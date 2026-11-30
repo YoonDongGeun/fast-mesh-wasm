@@ -758,12 +758,11 @@ export function useSculptStroke(params: {
             hoverLocal = point;
             inspect.sculpt.hovering = true;
             showBall(point, hit.mesh);
-            // Step nesting is the sync scene's (or any Dyntopo stroke); non-dyntopo Worker steps per dab.
-            const useSteps = !("status" in scene) || dyntopoRef.current;
+            // Every brush stroke (Sync or WorkerScene, Vertex/Split/Dyntopo) coalesces into 1 atomic undo step.
             const steps: StrokeSteps = {
-              beginStep: useSteps ? () => store.beginStep() : undefined,
-              endStep: useSteps ? () => store.endStep() : undefined,
-              cancelStep: useSteps ? () => store.cancelStep() : undefined,
+              beginStep: () => store.beginStep(),
+              endStep: () => store.endStep(),
+              cancelStep: () => store.cancelStep(),
             };
             const mesh = strokeTargetMesh;
             ensureRest(mesh);
@@ -789,6 +788,15 @@ export function useSculptStroke(params: {
                 const dispatch = async (): Promise<
                   readonly { moved?: number; removedVertices?: Uint32Array }[]
                 > => {
+                  const opName = brushRef.current.op;
+                  const prettyOp = opName.length > 0 ? opName[0].toUpperCase() + opName.slice(1) : "Brush";
+                  const modeTag = dyntopoRef.current
+                    ? "Dyntopo"
+                    : liveRef.current || remeshRef.current
+                      ? "Split"
+                      : "Vertex";
+                  const targetName = itemsRef.current.find((i) => i.mesh === mesh)?.name;
+                  app.setPendingHistoryLabel?.(`Sculpt · ${prettyOp} (${modeTag})`, targetName);
                   if (dyntopoRef.current) {
                     const opts = buildDyntopoOptions(
                       dyntopoModeRef.current,

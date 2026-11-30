@@ -6,7 +6,9 @@ import { demoMeshes } from "./demo";
 import { NO_IMPORT_SCALE, scalePositions } from "../shared/ux/units";
 import { decimateStepTargets, decimateTargetFor } from "./big-file";
 import { extractSeries, meshSlices } from "./extract";
-import { bounds, type MeshData } from "./mesh-data";
+import { isosurface } from "./isosurface";
+import { bounds, checkMesh, type MeshData } from "./mesh-data";
+import { displayValues } from "../features/ct/ux/volume-data";
 import { parseMeshFilesAsync } from "./parse";
 import { PHANTOM_FIELD, phantomSlices } from "./phantom";
 import type { DecimateOnLoadOptions, LoadedMesh, LoaderReply, LoaderRequest, VolumePayload } from "./protocol";
@@ -264,6 +266,42 @@ self.onmessage = async (event: MessageEvent<LoaderRequest>) => {
       }
       // A copy: transferring would neuter the retained original.
       post({ kind: "volume", id: req.id, volume: { ...v.meta, values: v.values.slice(), pseudoHu: v.pseudoHu } });
+      return;
+    }
+    if (req.kind === "extractIsosurface") {
+      const v = volumes.get(req.volumeId);
+      if (v === undefined) {
+        throw new Error(`volume ${req.volumeId} is no longer retained`);
+      }
+      post({ kind: "parsing", id: req.id });
+      progress(req.id, "parsing", 0.35);
+      const display = displayValues(v.values, v.pseudoHu);
+      const [sx, sy, sz] = v.meta.spacing;
+      const raw = isosurface(
+        display,
+        {
+          columns: v.meta.columns,
+          rows: v.meta.rows,
+          slices: v.meta.slices,
+          origin: v.meta.origin,
+          xStep: [sx, 0, 0],
+          yStep: [0, sy, 0],
+          sliceStep: [0, 0, sz],
+        },
+        req.threshold,
+        false,
+      );
+      if (isCancelled(req.id)) {
+        postCancelled(req.id);
+        return;
+      }
+      const label = req.name ?? `Extracted (iso ${Math.round(req.threshold)})`;
+      if (raw.indices.length === 0) {
+        throw new Error(`${label}: threshold ${Math.round(req.threshold)} produced no surface`);
+      }
+      progress(req.id, "parsing", 0.7);
+      const mesh = loaded(label, checkMesh(raw, label), null, null);
+      await postMeshes(req.id, [mesh], req.decimate);
       return;
     }
     if (req.kind === "dicom") {

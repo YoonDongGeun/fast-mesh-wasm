@@ -72,46 +72,74 @@ export function useSceneLoading(opts: {
         // Point the camera at what was just loaded: a file can be anywhere, at any scale.
         const last = added.at(-1);
         if (last !== undefined) {
+          if (last.volumeId !== null) {
+            selectMesh(app, select, null, last.mesh, false);
+            app.setActiveEditor("voxel");
+          }
           focusOn(last.mesh);
         }
       });
     },
-    [loader, focusOn],
+    [app, loader, focusOn, select],
   );
 
-  // ---- Boot: the CT head, selected and framed ----
-  // Once per page (StrictMode runs effects twice in development): the
-  // medical landing view (the sample suggests its Vessels preset).
-  // Everything else loads from its button.
+  // ---- Boot: clean Mesh Editor with demo meshes, unless ?voxel or ?sample is given ----
   const booted = useRef(false);
   useEffect(() => {
     if (booted.current) {
       return;
     }
     booted.current = true;
-    void loader.loadSample("headsq").then((added) => {
-      const last = added.at(-1);
-      if (last === undefined || last.volumeId === null) {
-        return;
+    let wantVoxel = false;
+    let sampleKind: SampleKind = "headsq";
+    try {
+      const params = new URLSearchParams(location.search);
+      wantVoxel = params.has("voxel") || params.has("sample");
+      const s = params.get("sample");
+      if (s === "lidc2" || s === "headsq") {
+        sampleKind = s;
       }
-      selectMesh(app, select, null, last.mesh, false);
-      // A three-quarter view of the volume box (the quads span it, past the
-      // mesh): the cutaway and its slice quads read best at an angle.
-      loader
-        .fetchVolume(last.volumeId)
-        .then((payload) => {
-          focusOn(last.mesh, [1, 0.55, 1.15], volumeLandingBox(payload, last.center, scene.matrix4(last.mesh)));
-        })
-        .catch(() => {
-          focusOn(last.mesh);
-        });
-    });
-  }, [app, scene, loader, focusOn, select]);
+    } catch {
+      // Ignore malformed location in non-browser harnesses
+    }
+
+    if (wantVoxel) {
+      app.setActiveEditor("voxel");
+      void loader.loadSample(sampleKind).then((added) => {
+        const last = added.at(-1);
+        if (last === undefined || last.volumeId === null) {
+          return;
+        }
+        selectMesh(app, select, null, last.mesh, false);
+        loader
+          .fetchVolume(last.volumeId)
+          .then((payload) => {
+            focusOn(last.mesh, [1, 0.55, 1.15], volumeLandingBox(payload, last.center, scene.matrix4(last.mesh)));
+          })
+          .catch(() => {
+            focusOn(last.mesh);
+          });
+      });
+    } else {
+      app.setActiveEditor("mesh");
+      void loader.loadDemo(demoBig).then((added) => {
+        const first = added[0];
+        if (first !== undefined) {
+          selectMesh(app, select, null, first.mesh, false);
+          focusOn(first.mesh);
+        }
+      });
+    }
+  }, [app, scene, loader, focusOn, select, demoBig]);
 
   const loadPhantom = (phantom: PhantomKind) => {
     void loader.loadDicomDemo(phantom).then((added) => {
       const last = added.at(-1);
       if (last !== undefined) {
+        selectMesh(app, select, null, last.mesh, false);
+        if (last.volumeId !== null) {
+          app.setActiveEditor("voxel");
+        }
         focusOn(last.mesh);
       }
     });
@@ -120,6 +148,10 @@ export function useSceneLoading(opts: {
     void loader.loadSample(sample).then((added) => {
       const last = added.at(-1);
       if (last !== undefined) {
+        selectMesh(app, select, null, last.mesh, false);
+        if (last.volumeId !== null) {
+          app.setActiveEditor("voxel");
+        }
         focusOn(last.mesh);
       }
     });

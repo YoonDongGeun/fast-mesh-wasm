@@ -47,6 +47,8 @@ export function useNamedGroups(app: AppState): {
   const items = useApp(app, (s) => s.items);
   const groups = useApp(app, (s) => s.meshGroups);
   const collision = useApp(app, (s) => s.wave6.collision);
+  const collisionGroupActive = useApp(app, (s) => s.activeTool === "collision" && s.collisionMode === "group");
+  const panelGroupMembers = useApp(app, (s) => s.group.members);
   const [groupRules, setGroupRules] = useState<Record<number, CollisionMode>>({});
   const lastGroupSigRef = useRef(new Map<number, string>());
   const lastSceneRef = useRef<object | null>(store.scene);
@@ -132,32 +134,61 @@ export function useNamedGroups(app: AppState): {
       }
     }
   }, [collision, groups, groupRules, items, store]);
-  // The contact-group ids currently applied: released when no longer wanted.
+  // The contact-group ids currently applied: released before any newly wanted
+  // group claims an overlapping mesh so SceneStore never rejects duplicate claims.
   const applied = useRef(new Set<number>());
+  const appliedMembers = useRef(new Map<number, MeshHandle[]>());
   useEffect(() => {
+    const reserved = new Set<MeshHandle>();
+    if (collisionGroupActive) {
+      for (const m of liveMembers(panelGroupMembers, items)) {
+        reserved.add(m);
+      }
+      if (reserved.size < 2) {
+        reserved.clear();
+      }
+    }
     const want = new Map<number, MeshHandle[]>();
     for (const g of groups) {
       const live = liveMembers(g.members, items);
-      if (g.colored && live.length >= 2) {
-        want.set(g.id, live);
+      if (!g.colored || live.length < 2) {
+        continue;
+      }
+      if (live.some((m) => reserved.has(m))) {
+        continue;
+      }
+      want.set(g.id, live);
+      for (const m of live) {
+        reserved.add(m);
+      }
+    }
+    for (const id of applied.current) {
+      const nextMembers = want.get(id);
+      const prevMembers = appliedMembers.current.get(id);
+      const sameMembers =
+        nextMembers !== undefined &&
+        prevMembers !== undefined &&
+        nextMembers.length === prevMembers.length &&
+        nextMembers.every((m, idx) => m === prevMembers[idx]);
+      if (nextMembers === undefined || !sameMembers) {
+        store.setContactGroup(contactId(id), null);
+        appliedMembers.current.delete(id);
       }
     }
     for (const [id, members] of want) {
       store.setContactGroup(contactId(id), { meshes: members, pairs: "all", coloring: groupHeat(items, members) });
-    }
-    for (const id of applied.current) {
-      if (!want.has(id)) {
-        store.setContactGroup(contactId(id), null);
-      }
+      appliedMembers.current.set(id, members);
     }
     applied.current = new Set(want.keys());
-  }, [store, groups, items]);
+  }, [store, groups, items, collisionGroupActive, panelGroupMembers]);
   useEffect(() => {
     const at = applied.current;
+    const prevMap = appliedMembers.current;
     return () => {
       for (const id of at) {
         store.setContactGroup(contactId(id), null);
       }
+      prevMap.clear();
     };
   }, [store]);
 

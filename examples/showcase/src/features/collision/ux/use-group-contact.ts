@@ -87,12 +87,20 @@ export function useGroupContact(
   // heatmap only recolours (the store keeps each member's field when its
   // bound and partners stay). Fewer than two members colour nothing.
   useEffect(() => {
+    if (members.length >= 2) {
+      const memberSet = new Set(members);
+      for (const g of app.getSnapshot().meshGroups) {
+        if (g.members.some((m) => memberSet.has(m))) {
+          store.setContactGroup(`showcase-named-${g.id}`, null);
+        }
+      }
+    }
     store.setContactGroup(
       GROUP_ID,
       members.length < 2 ? null : { meshes: members, pairs: group.pairs === "all" ? "all" : pairs, coloring: heat },
     );
     // `key` and `pairsKey` stand for `members` and `pairs` (new arrays on every list change).
-  }, [store, key, pairsKey, heat]);
+  }, [app, store, key, pairsKey, heat]);
   // Leaving Group mode uncolours the members and drops their fields.
   useEffect(() => () => store.setContactGroup(GROUP_ID, null), [store]);
 

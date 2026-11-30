@@ -5,19 +5,20 @@
 // `ux/use-modeling-ops.ts` and `ux/use-print-prep-ops.ts`.
 import type { HollowBackend, PlaceUpAxis } from "fast-mesh-wasm";
 import { useScene, useSelection } from "fast-mesh-wasm/react";
+import { useEffect, useRef } from "react";
 import { type AppState, useApp } from "../../../app/state/app-state";
 import type { OffsetModeAlgorithm } from "../../../engine/workbench-ops";
 import { LengthInput } from "../../../shared/ui/LengthInput";
-import { formatLength, lengthInputValue } from "../../../shared/ux/units";
+import { ScrubInput } from "../../../shared/ui/ScrubInput";
+import { lengthInputValue } from "../../../shared/ux/units";
 import {
   BOOLEAN_OPERATIONS,
   isVoxelOffset,
   offsetBlocked,
-  triangleCountInput,
   useModelingOps,
 } from "../ux/use-modeling-ops";
 import { useConvexHull } from "../ux/use-convex-hull";
-import { spinInput, stampScaleInput, taperInput, usePrintPrepOps } from "../ux/use-print-prep-ops";
+import { usePrintPrepOps } from "../ux/use-print-prep-ops";
 import { findCenterSurfaceHit } from "./HollowPlaceToolsLayer";
 import { BatchBooleanSection } from "./BatchBooleanSection";
 import { ExtrudeSection } from "./ExtrudeSection";
@@ -25,12 +26,27 @@ import { IsotropicRemeshSection } from "./IsotropicRemeshSection";
 import { LatticeSection } from "./LatticeSection";
 import { TextStampFields } from "./TextStampFields";
 
-export function ModelingPanel(props: { app: AppState }) {
-  const { app } = props;
+export type ModelingToolId =
+  | "boolean"
+  | "batchBoolean"
+  | "planeCut"
+  | "offset"
+  | "extrude"
+  | "convexHull"
+  | "simplify"
+  | "remesh"
+  | "hollow"
+  | "lattice"
+  | "drain"
+  | "stamp";
+
+export function ModelingPanel(props: { app: AppState; tool?: ModelingToolId | null }) {
+  const { app, tool = null } = props;
   const store = useScene();
   const [selection] = useSelection();
   const items = useApp(app, (s) => s.items);
   const units = useApp(app, (s) => s.units);
+  const preview = useApp(app, (s) => s.planeCutPreview);
   const prep = usePrintPrepOps({ app, store, findCenterHit: findCenterSurfaceHit });
 
   const selectedItem = selection === null ? null : (items.find((i) => i.mesh === selection) ?? null);
@@ -38,18 +54,53 @@ export function ModelingPanel(props: { app: AppState }) {
   const ops = useModelingOps({ app, store, items, activeItem, units });
   const hull = useConvexHull({ app, store, items, activeItem, runAction: ops.runAction });
   const disabled = ops.busy !== null || activeItem === null;
+  const show = (id: ModelingToolId): boolean => tool === null || tool === id;
+
+  const lastPostedOffset = useRef<number | null>(null);
+
+  // Sync interactive 3D Plane Cut preview with ModelingPanel state.
+  useEffect(() => {
+    if (tool !== "planeCut" || activeItem === null) {
+      return;
+    }
+    lastPostedOffset.current = ops.cutOffset;
+    app.setPlaneCutPreview({
+      mesh: activeItem.mesh,
+      axis: ops.cutAxis,
+      offset: ops.cutOffset,
+      customNormal: ops.cutCustomNormal,
+    });
+  }, [app, tool, activeItem, ops.cutAxis, ops.cutOffset, ops.cutCustomNormal]);
+
+  useEffect(() => {
+    if (tool === "planeCut" && preview !== null && preview.offset !== lastPostedOffset.current) {
+      lastPostedOffset.current = preview.offset;
+      ops.setCutOffset(preview.offset);
+    }
+  }, [tool, preview, ops.setCutOffset]);
+
+  useEffect(() => {
+    return () => {
+      if (tool === "planeCut") {
+        app.setPlaneCutPreview(null);
+      }
+    };
+  }, [app, tool]);
 
   return (
     <section className="panel modeling-panel" aria-label="Modeling & Resampling" data-panel="modeling">
-      <header className="panel-head">
-        <h2>Modeling &amp; Resampling</h2>
-      </header>
+      {tool === null ? (
+        <header className="panel-head">
+          <h2>Modeling &amp; Resampling</h2>
+        </header>
+      ) : null}
 
       {items.length === 0 ? (
         <p className="muted">Load or duplicate a mesh to enable CSG, plane cut, offset, shell, and resampling.</p>
       ) : (
         <>
           {/* ---- 1. Boolean CSG ---- */}
+          {show("boolean") ? (
           <div className="op">
             <h3>Boolean CSG</h3>
             <div className="picker">
@@ -123,11 +174,13 @@ export function ModelingPanel(props: { app: AppState }) {
               Run Boolean
             </button>
           </div>
+          ) : null}
 
           {/* ---- 1b. Multi-mesh Boolean (#254) ---- */}
-          <BatchBooleanSection app={app} store={store} items={items} />
+          {show("batchBoolean") ? <BatchBooleanSection app={app} store={store} items={items} /> : null}
 
           {/* ---- 2. Destructive Plane Cut ---- */}
+          {show("planeCut") ? (
           <div className="op">
             <h3>Plane Cut (Destructive)</h3>
             <p className="muted">Splits geometry destructively on {activeItem?.name ?? "selection"}.</p>
@@ -148,46 +201,29 @@ export function ModelingPanel(props: { app: AppState }) {
             {ops.cutAxis === "custom" ? (
               <div className="op-row">
                 {(["nx", "ny", "nz"] as const).map((label, idx) => (
-                  <label key={label} className="field">
-                    {label}
-                    <input
-                      type="number"
-                      step="any"
-                      aria-label={`Custom cut normal ${label}`}
-                      value={ops.cutCustomNormal[idx]}
-                      onChange={(e) => ops.setCutNormalComponent(idx, e.currentTarget.value)}
-                    />
-                  </label>
+                  <ScrubInput
+                    key={label}
+                    label={label}
+                    step={0.05}
+                    aria-label={`Custom cut normal ${label}`}
+                    value={ops.cutCustomNormal[idx]}
+                    onChange={(v) => ops.setCutNormalComponent(idx, String(v))}
+                  />
                 ))}
               </div>
             ) : null}
-            <label className="slider">
-              <div className="slider-head">
-                <span>Offset</span>
-                <output>{formatLength(ops.cutOffset, units)}</output>
-              </div>
-              <input
-                type="range"
-                aria-label="Cut plane offset slider"
-                min={ops.cutBounds[0]}
-                max={ops.cutBounds[1]}
-                step={(ops.cutBounds[1] - ops.cutBounds[0]) / 100 || 0.1}
-                value={Math.max(ops.cutBounds[0], Math.min(ops.cutBounds[1], ops.cutOffset))}
-                disabled={disabled}
-                onChange={(e) => ops.setCutOffset(Number(e.currentTarget.value))}
-              />
-            </label>
+            <LengthInput
+              label="Offset"
+              aria-label="Cut plane offset"
+              data-modeling-cut-offset
+              min={ops.cutBounds[0]}
+              max={ops.cutBounds[1]}
+              mm={ops.cutOffset}
+              unit={units}
+              presetsMm={[{ label: "Center", value: (ops.cutBounds[0] + ops.cutBounds[1]) / 2 }]}
+              onMm={ops.setCutOffset}
+            />
             <div className="op-row">
-              <label className="field">
-                offset ({units})
-                <LengthInput
-                  aria-label="Cut plane offset"
-                  data-modeling-cut-offset
-                  mm={ops.cutOffset}
-                  unit={units}
-                  onMm={ops.setCutOffset}
-                />
-              </label>
               <label className="check">
                 <input
                   type="checkbox"
@@ -225,8 +261,10 @@ export function ModelingPanel(props: { app: AppState }) {
               </button>
             </div>
           </div>
+          ) : null}
 
           {/* ---- 3. Offset & Shell ---- */}
+          {show("offset") ? (
           <div className="op">
             <h3>Offset &amp; Shell</h3>
             <div className="op-row">
@@ -245,16 +283,20 @@ export function ModelingPanel(props: { app: AppState }) {
                   <option value="fhEdt">FH EDT</option>
                 </select>
               </label>
-              <label className="field">
-                distance ({units})
-                <LengthInput
-                  aria-label="Offset distance"
-                  data-modeling-offset-distance
-                  mm={ops.offsetDistance}
-                  unit={units}
-                  onMm={ops.setOffsetDistance}
-                />
-              </label>
+              <LengthInput
+                label="Distance"
+                aria-label="Offset distance"
+                data-modeling-offset-distance
+                mm={ops.offsetDistance}
+                unit={units}
+                presetsMm={[
+                  { label: "-1mm", value: -1 },
+                  { label: "0.5mm", value: 0.5 },
+                  { label: "1mm", value: 1 },
+                  { label: "2mm", value: 2 },
+                ]}
+                onMm={ops.setOffsetDistance}
+              />
               {isVoxelOffset(ops.offsetAlgorithm) ? (
                 <label className="field">
                   voxel ({units})
@@ -280,17 +322,20 @@ export function ModelingPanel(props: { app: AppState }) {
               </button>
             </div>
             <div className="op-row">
-              <label className="field">
-                thickness ({units})
-                <LengthInput
-                  aria-label="Shell wall thickness"
-                  data-modeling-shell-thickness
-                  min={0}
-                  mm={ops.shellThickness}
-                  unit={units}
-                  onMm={(mm) => ops.setShellThickness(Math.max(0, mm))}
-                />
-              </label>
+              <LengthInput
+                label="Shell Wall"
+                aria-label="Shell wall thickness"
+                data-modeling-shell-thickness
+                min={0}
+                mm={ops.shellThickness}
+                unit={units}
+                presetsMm={[
+                  { label: "1mm", value: 1 },
+                  { label: "2mm", value: 2 },
+                  { label: "3mm", value: 3 },
+                ]}
+                onMm={(mm) => ops.setShellThickness(Math.max(0, mm))}
+              />
               <button
                 type="button"
                 data-modeling-shell-run
@@ -301,11 +346,13 @@ export function ModelingPanel(props: { app: AppState }) {
               </button>
             </div>
           </div>
+          ) : null}
 
           {/* ---- Extrude Faces & Base (#262) ---- */}
-          <ExtrudeSection app={app} store={store} activeItem={activeItem} units={units} />
+          {show("extrude") ? <ExtrudeSection app={app} store={store} activeItem={activeItem} units={units} /> : null}
 
           {/* ---- Convex Hull ---- */}
+          {show("convexHull") ? (
           <div className="op" data-modeling-hull-section>
             <h3>Convex Hull</h3>
             <p className="muted" data-modeling-hull-sources>
@@ -322,8 +369,10 @@ export function ModelingPanel(props: { app: AppState }) {
               Convex Hull
             </button>
           </div>
+          ) : null}
 
           {/* ---- 4. Resampling ---- */}
+          {show("simplify") ? (
           <div className="op">
             <h3>Resampling</h3>
             <label className="check">
@@ -337,33 +386,38 @@ export function ModelingPanel(props: { app: AppState }) {
               Lock boundaries
             </label>
             <div className="op-row">
-              <label className="field">
-                {ops.simplifyUseRatio ? "ratio (%)" : "target tris"}
-                {ops.simplifyUseRatio ? (
-                  <input
-                    type="number"
-                    min={1}
-                    max={100}
-                    step={5}
-                    aria-label="Simplify percentage"
-                    data-modeling-simplify-ratio
-                    value={ops.simplifyRatio}
-                    disabled={disabled}
-                    onChange={(e) => ops.setSimplifyPercent(e.currentTarget.value)}
-                  />
-                ) : (
-                  <input
-                    type="number"
-                    min={1}
-                    step={1}
-                    aria-label="Simplify target triangles"
-                    data-modeling-simplify-target
-                    value={ops.simplifyTarget}
-                    disabled={disabled}
-                    onChange={(e) => ops.setSimplifyTarget(triangleCountInput(e.currentTarget.value))}
-                  />
-                )}
-              </label>
+              {ops.simplifyUseRatio ? (
+                <ScrubInput
+                  label="Target Ratio"
+                  min={1}
+                  max={100}
+                  step={5}
+                  unit="%"
+                  precision={0}
+                  aria-label="Simplify percentage"
+                  data-modeling-simplify-ratio
+                  value={ops.simplifyRatio}
+                  disabled={disabled}
+                  presets={[
+                    { label: "25%", value: 25 },
+                    { label: "50%", value: 50 },
+                    { label: "75%", value: 75 },
+                  ]}
+                  onChange={(v) => ops.setSimplifyPercent(String(v))}
+                />
+              ) : (
+                <ScrubInput
+                  label="Target Tris"
+                  min={1}
+                  step={10}
+                  precision={0}
+                  aria-label="Simplify target triangles"
+                  data-modeling-simplify-target
+                  value={ops.simplifyTarget}
+                  disabled={disabled}
+                  onChange={(v) => ops.setSimplifyTarget(Math.max(1, Math.round(v)))}
+                />
+              )}
               <button
                 type="button"
                 data-modeling-simplify-mode
@@ -375,6 +429,7 @@ export function ModelingPanel(props: { app: AppState }) {
               </button>
               <button
                 type="button"
+                className="primary"
                 data-modeling-simplify-run
                 disabled={disabled || ops.liveTris <= 0}
                 onClick={() => ops.runSimplify()}
@@ -407,10 +462,12 @@ export function ModelingPanel(props: { app: AppState }) {
               </button>
             </div>
           </div>
+          ) : null}
 
           {/* ---- 4b. Isotropic Remesh (#254) ---- */}
-          <IsotropicRemeshSection store={store} activeItem={activeItem} units={units} />
+          {show("remesh") ? <IsotropicRemeshSection store={store} activeItem={activeItem} units={units} /> : null}
 
+          {show("hollow") ? (
           <div className="op" data-modeling-hollow-section>
             <span className="muted">5. Print Prep — Hollow Mesh</span>
             <div className="op-row">
@@ -483,8 +540,10 @@ export function ModelingPanel(props: { app: AppState }) {
               </button>
             </div>
           </div>
+          ) : null}
 
           {/* ---- 5b. Lattice Infill (#265) ---- */}
+          {show("lattice") ? (
           <LatticeSection
             app={app}
             store={store}
@@ -492,7 +551,9 @@ export function ModelingPanel(props: { app: AppState }) {
             units={units}
             disabled={disabled || prep.prepBusy !== null}
           />
+          ) : null}
 
+          {show("drain") ? (
           <div className="op" data-modeling-drain-section>
             <span className="muted">6. Print Prep — Drain Hole</span>
             <div className="op-row">
@@ -526,18 +587,17 @@ export function ModelingPanel(props: { app: AppState }) {
                   onMm={(mm) => prep.updateDrainParams({ outerChamfer: Math.max(0, mm) })}
                 />
               </label>
-              <label className="field">
-                <span>Taper (°)</span>
-                <input
-                  type="number"
-                  min={0}
-                  max={45}
-                  step={1}
-                  value={prep.printPrep.drainParams.taperDeg}
-                  data-modeling-drain-taper
-                  onChange={(e) => prep.updateDrainParams({ taperDeg: taperInput(e.target.value) })}
-                />
-              </label>
+              <ScrubInput
+                label="Taper"
+                min={0}
+                max={45}
+                step={1}
+                unit="°"
+                precision={0}
+                value={prep.printPrep.drainParams.taperDeg}
+                data-modeling-drain-taper
+                onChange={(v) => prep.updateDrainParams({ taperDeg: Math.max(0, Math.min(45, v)) })}
+              />
             </div>
             <div className="op-row">
               <label className="check">
@@ -580,7 +640,9 @@ export function ModelingPanel(props: { app: AppState }) {
               </button>
             </div>
           </div>
+          ) : null}
 
+          {show("stamp") ? (
           <div className="op" data-modeling-place-section>
             <span className="muted">7. Print Prep — Surface Stamp (Place Mesh)</span>
             <div className="op-row">
@@ -658,36 +720,34 @@ export function ModelingPanel(props: { app: AppState }) {
               </label>
             </div>
             <div className="op-row">
-              <label className="field">
-                <span>Scale</span>
-                <input
-                  type="number"
-                  min={0.05}
-                  step={0.1}
-                  value={prep.printPrep.placeParams.uniformScale}
-                  data-modeling-place-scale
-                  onChange={(e) => prep.updatePlaceParams({ uniformScale: stampScaleInput(e.target.value) })}
-                />
-              </label>
-              <label className="field">
-                <span>Embed</span>
-                <LengthInput
-                  mm={prep.printPrep.placeParams.embedDepth}
-                  unit={units}
-                  data-modeling-place-embed-depth
-                  onMm={(mm) => prep.updatePlaceParams({ embedDepth: mm })}
-                />
-              </label>
-              <label className="field">
-                <span>Spin (°)</span>
-                <input
-                  type="number"
-                  step={5}
-                  value={prep.printPrep.placeParams.twistDeg}
-                  data-modeling-place-spin
-                  onChange={(e) => prep.updatePlaceParams({ twistDeg: spinInput(e.target.value) })}
-                />
-              </label>
+              <ScrubInput
+                label="Scale"
+                min={0.05}
+                max={10}
+                step={0.1}
+                unit="×"
+                value={prep.printPrep.placeParams.uniformScale}
+                data-modeling-place-scale
+                onChange={(v) => prep.updatePlaceParams({ uniformScale: Math.max(0.05, v) })}
+              />
+              <LengthInput
+                label="Embed"
+                mm={prep.printPrep.placeParams.embedDepth}
+                unit={units}
+                data-modeling-place-embed-depth
+                onMm={(mm) => prep.updatePlaceParams({ embedDepth: mm })}
+              />
+              <ScrubInput
+                label="Spin"
+                min={-180}
+                max={180}
+                step={5}
+                unit="°"
+                precision={0}
+                value={prep.printPrep.placeParams.twistDeg}
+                data-modeling-place-spin
+                onChange={(v) => prep.updatePlaceParams({ twistDeg: v })}
+              />
             </div>
             <div className="op-row">
               <label className="check">
@@ -724,6 +784,7 @@ export function ModelingPanel(props: { app: AppState }) {
               </button>
             </div>
           </div>
+          ) : null}
 
           {prep.prepBusy !== null ? <p className="muted busy">{prep.prepBusy}...</p> : null}
           {prep.prepReport !== null ? (

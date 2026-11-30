@@ -28,7 +28,7 @@ export function useWorkspaceAutoSwitch(
   useEffect(() => {
     const wasVol = prevSelectedVolumeRef.current;
     prevSelectedVolumeRef.current = selectedIsVolume;
-    if (!wasVol && selectedIsVolume) {
+    if (!wasVol && selectedIsVolume && app.getSnapshot().activeEditor === "voxel") {
       app.setActiveTab("volume");
     } else if (wasVol && !selectedIsVolume && app.getSnapshot().activeTab === "volume") {
       app.setActiveTab(selection === null ? "home" : "select");
@@ -40,7 +40,9 @@ export function useWorkspaceAutoSwitch(
     const wasActive = prevSculptActiveRef.current;
     prevSculptActiveRef.current = nowActive;
     if (!wasActive && nowActive) {
+      app.setActiveEditor("mesh");
       app.setActiveTab("sculpt");
+      app.setActiveTool("sculpt");
     }
   }, [app, sculpt, maskPaint]);
 
@@ -48,7 +50,9 @@ export function useWorkspaceAutoSwitch(
     const was = prevInspectToolRef.current;
     prevInspectToolRef.current = inspectTool;
     if (was === null && inspectTool !== null) {
+      app.setActiveEditor("mesh");
       app.setActiveTab("inspect");
+      app.setActiveTool("inspect");
     }
   }, [app, inspectTool]);
 
@@ -56,7 +60,9 @@ export function useWorkspaceAutoSwitch(
     const was = prevCollisionModeRef.current;
     prevCollisionModeRef.current = collisionMode;
     if (was !== collisionMode) {
+      app.setActiveEditor("mesh");
       app.setActiveTab("align");
+      app.setActiveTool("collision");
     }
   }, [app, collisionMode]);
 }

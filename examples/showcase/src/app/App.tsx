@@ -1,65 +1,34 @@
-// The app shell: the mesh list on the left, the viewport in the centre, the
-// Repair and Collision panels on the right and the
-// status bar along the bottom. Files dropped anywhere on the page load.
-// What it does (loading, shortcuts, the drop target, the sidebars, the
-// tab auto-switching) lives in `ux/`; this file lays the shell out. The
-// panels not needed at boot come in chunks of their own (`ui/feature-parts`).
+// The modular editor shell:
+// - EditorTopBar with extensible EditorRegistry switcher (Mesh / Voxel / future editors)
+// - Active editor workspace sharing one SceneStore & AppState
+// - Slim StatusBar, CommandPalette, Help/Tour, and global file drop target
 import type { MeshHandle, Scene } from "fast-mesh-wasm";
-import { useScene, useSelection } from "fast-mesh-wasm/react";
+import { useSelection } from "fast-mesh-wasm/react";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
-import { useCallback, useState, type RefObject } from "react";
+import { useState } from "react";
 import type { Loader } from "../io/loader";
+import { registerBuiltinEditors } from "../editors/register-builtin";
+import { getEditor, useEditors, type EditorContextProps } from "../shell/editors/registry";
 import { CommandPalette } from "../shell/ui/CommandPalette";
-import { useReliefDrop } from "../features/mesh-edit/ux/use-relief-drop";
-import { GroupsBar } from "../features/collision/ui/GroupsBar";
+import { EditorTopBar } from "../shell/ui/EditorTopBar";
 import { HelpOverlay, TourCard } from "../shell/ui/Help";
-import { MeshList } from "../features/home/ui/MeshList";
-import { ObjectInfoBox } from "../features/inspect/ui/ObjectInfoBox";
-import { ProjectPanel } from "../features/home/ui/ProjectPanel";
-import {
-  HomeOverviewCard,
-  InspectorHeader,
-  SculptInspectorCard,
-  VolumeFallbackCard,
-  WorkbenchRibbon,
-} from "../shell/ui/Ribbon";
-import { TransformPanel } from "../features/transform/ui/TransformPanel";
+import { HistoryBar } from "../shell/ui/HistoryBar";
 import { StatusBar } from "../shell/ui/StatusBar";
 import { useHelpAndTour } from "../shell/ux/use-help-tour";
-import { tabMatchesSlot } from "../shell/ux/workbench-tabs";
-import { type AppState, useApp, type WorkbenchTab } from "./state/app-state";
-import {
-  AlignPanel,
-  BuildPlatePanel,
-  CollisionPanel,
-  CreatePrimitiveDialog,
-  DeformPanel,
-  ExportPanel,
-  FaceSelectionMarquee,
-  HoverTip,
-  InspectPanel,
-  ModelingPanel,
-  PointsPanel,
-  PolylinePanel,
-  ReliefDialog,
-  RepairPanel,
-  SelectPanel,
-  TextDialog,
-  VolumePanel,
-} from "./ui/feature-parts";
+import { useReliefDrop } from "../features/mesh-edit/ux/use-relief-drop";
+import { selectMesh } from "../features/select/ux/selection";
+import { type AppState, useApp } from "./state/app-state";
 import { useCameraRequests } from "./ux/use-camera-requests";
-import { sidebarResizeHandlers, useDisplaySettings } from "./ux/use-display-settings";
+import { useDisplaySettings } from "./ux/use-display-settings";
 import { useFeatureChunks } from "./ux/feature-chunks";
 import { useFileDrop } from "./ux/use-file-drop";
 import { useKeyboardShortcuts } from "./ux/use-keyboard-shortcuts";
 import { useSceneLoading } from "./ux/use-scene-loading";
 import { useUndoRedo } from "./ux/use-undo-redo";
 import { useWorkspaceAutoSwitch } from "./ux/use-workspace-auto-switch";
-import { coarsePointer, viewportHint } from "./ux/viewport-hint";
-import { ViewportNavigationHud } from "../features/view/ui/ViewCube";
-import { selectMesh } from "../features/select/ux/selection";
-import { VolumeOverlay } from "../features/ct/ui/VolumeOverlay";
-import { type GizmoMode, Viewport } from "../viewport/ui/Viewport";
+import type { GizmoMode } from "../viewport/ui/Viewport";
+
+registerBuiltinEditors();
 
 /** The engine behind the store, for the status bar. */
 export interface Engine {
@@ -85,41 +54,22 @@ export interface FocusRequest {
 
 export function App(props: { engine: Engine; app: AppState; loader: Loader }) {
   const { engine, app, loader } = props;
-  const store = useScene();
   const items = useApp(app, (s) => s.items);
-  const edgeSoftness = useApp(app, (s) => s.edgeSoftness);
   const wireframe = useApp(app, (s) => s.wireframe);
-  const grouped = useApp(app, (s) => s.collisionMode === "group");
-  const members = useApp(app, (s) => s.group.members);
+  const activeEditorId = useApp(app, (s) => s.activeEditor);
+  const editors = useEditors();
   const [selection, select] = useSelection();
   const { canUndo, canRedo, undo, redo } = useUndoRedo();
   const [mode, setMode] = useState<GizmoMode>("translate");
   const { focus, focusOn, resetView, requestResetView } = useCameraRequests();
-  const activeTab = useApp(app, (s) => s.activeTab);
   const ortho = useApp(app, (s) => s.cameraProjection === "orthographic");
   const units = useApp(app, (s) => s.units);
   const selectedItem = selection === null ? null : (items.find((i) => i.mesh === selection) ?? null);
   const selectedIsVolume = selectedItem !== null && selectedItem.volumeId !== null;
-  const hasVolume = items.some((i) => i.volumeId !== null);
-  const { shellRef, shellStyle, leftVisible, rightVisible } = useDisplaySettings(app);
+  const { shellRef, shellStyle } = useDisplaySettings(app);
 
-  const brushPick = useApp(app, (s) => s.brushPick);
-  const picking = brushPick !== null && brushPick.point === null ? brushPick.mesh : null;
   const sculpt = useApp(app, (s) => s.sculpt);
-  const sculptRemesh = useApp(app, (s) => s.sculptRemesh);
-  const sculptLiveRemesh = useApp(app, (s) => s.sculptLiveRemesh);
   const maskPaint = useApp(app, (s) => s.maskPaint);
-  const wave6SelectTool = useApp(app, (s) => s.wave6.select.activeTool);
-  const wave6DeformTool = useApp(app, (s) => s.wave6.deform.activeTool);
-  const wave6PrintTool = useApp(app, (s) => s.wave6.printPrep.activeTool);
-  const placementPick = useApp(app, (s) => s.placementTool.pick);
-  const landmarkPick = useApp(app, (s) => s.alignTool.landmarks?.picking === true);
-  const surfacePick = useApp(app, (s) => s.surfacePath.armed);
-  const onPickPoint = useCallback(
-    (mesh: MeshHandle, point: readonly [number, number, number]) =>
-      app.setBrushPick({ mesh, point: [point[0], point[1], point[2]] }),
-    [app],
-  );
 
   const { load, cancelLoad, loadPhantom, loadSample, loadDemo } = useSceneLoading({
     app,
@@ -130,6 +80,7 @@ export function App(props: { engine: Engine; app: AppState; loader: Loader }) {
   });
   const { helpOpen, setHelpOpen, openHelp, closeHelp, tourStep, nextTour, backTour, endTour, startTourFromHelp } =
     useHelpAndTour();
+
   useWorkspaceAutoSwitch(app, { selection, selectedIsVolume, sculpt, maskPaint });
   useFeatureChunks(app);
   useKeyboardShortcuts({
@@ -147,198 +98,44 @@ export function App(props: { engine: Engine; app: AppState; loader: Loader }) {
   });
   const dropping = useFileDrop(useReliefDrop(app, load));
 
-  const activateTabForSlot = (targetTab: WorkbenchTab) => {
-    app.setActiveTab(targetTab);
+  const ctx: EditorContextProps = {
+    app,
+    engine,
+    loader,
+    mode,
+    selection,
+    canUndo,
+    canRedo,
+    wireframe,
+    focus,
+    resetView,
+    onSetMode: setMode,
+    onResetView: requestResetView,
+    onFocus: (mesh, dir, box) => focusOn(mesh, dir, box),
+    onClearSelection: () => selectMesh(app, select, selection, null, false),
+    onUndo: undo,
+    onRedo: redo,
+    onOpenHelp: openHelp,
+    onLoadFiles: load,
+    onCancelLoad: cancelLoad,
+    onLoadPhantom: loadPhantom,
+    onLoadSample: loadSample,
+    onLoadDemo: loadDemo,
   };
+
+  const editor = getEditor(activeEditorId) ?? editors[0];
+  const Workspace = editor?.Workspace;
+
   return (
     <div ref={shellRef} className="app" style={shellStyle}>
-      <WorkbenchRibbon
-        app={app}
-        mode={mode}
-        canUndo={canUndo}
-        canRedo={canRedo}
-        wireframe={wireframe}
-        selection={selection}
-        hasItems={items.length > 0}
-        hasVolume={hasVolume}
-        onSetMode={setMode}
-        onResetView={requestResetView}
-        onFocusSelection={() => {
-          if (selection !== null) focusOn(selection);
-        }}
-        onClearSelection={() => selectMesh(app, select, selection, null, false)}
-        onUndo={undo}
-        onRedo={redo}
-        onOpenHelp={openHelp}
-      />
-      <aside className="sidebar sidebar-left" style={leftVisible ? undefined : { display: "none" }}>
-        <SidebarHandle side="left" shell={shellRef} app={app} />
-        <MeshList
-          app={app}
-          onLoad={load}
-          onCancelLoad={cancelLoad}
-          onLoadPhantom={loadPhantom}
-          onLoadSample={loadSample}
-          onLoadDemo={loadDemo}
-          onFocus={focusOn}
-          onFocusBox={(box) => focusOn(null, undefined, box)}
-        />
-        <GroupsBar app={app} />
-        <ProjectPanel app={app} />
-        <ObjectInfoBox app={app} scene={engine.scene} />
-      </aside>
-      <main className="viewport">
-        <Viewport
-          app={app}
-          items={items}
-          mode={mode}
-          focus={focus}
-          resetView={resetView}
-          edgeSoftness={edgeSoftness}
-          hoverable={grouped}
-          scene={engine.scene}
-          picking={picking}
-          onPickPoint={onPickPoint}
-          sculpt={sculpt}
-          sculptRemesh={sculptRemesh}
-          sculptLiveRemesh={sculptLiveRemesh}
-          maskPaint={maskPaint}
-          wireframe={wireframe}
-          loader={loader}
-        />
-        <FaceSelectionMarquee />
-        {grouped ? <HoverTip app={app} scene={engine.scene} items={items} members={members} /> : null}
-        <VolumeOverlay app={app} />
-        <ViewportNavigationHud app={app} />
-        <CreatePrimitiveDialog app={app} />
-        <TextDialog app={app} />
-        <ReliefDialog app={app} />
-        <p className="hint">
-          {viewportHint({
-            sculpting: sculpt !== null,
-            maskPaint,
-            selectTool: wave6SelectTool,
-            deformTool: wave6DeformTool,
-            printTool: wave6PrintTool,
-            picking: picking !== null,
-            placementPick: placementPick !== null,
-            landmarkPick,
-            surfacePick,
-            selected: selection !== null,
-            coarse: coarsePointer,
-          })}
-        </p>
-        {items.length === 0 ? <p className="empty">Drop STL, OBJ, PLY or DICOM series here</p> : null}
-      </main>
-      <aside className="sidebar sidebar-right" style={rightVisible ? undefined : { display: "none" }}>
-        <SidebarHandle side="right" shell={shellRef} app={app} />
-        <InspectorHeader app={app} activeTab={activeTab} />
-        <div
-          className={tabMatchesSlot(activeTab, "home") ? "inspector-slot" : "inspector-slot inspector-hidden"}
-          data-inspector-slot="home"
-        >
-          <HomeOverviewCard app={app} itemCount={items.length} onResetView={requestResetView} />
-        </div>
-        <div
-          className={tabMatchesSlot(activeTab, "buildPlate") ? "inspector-slot" : "inspector-slot inspector-hidden"}
-          data-inspector-slot="build-plate"
-          onClickCapture={() => activateTabForSlot("home")}
-        >
-          <BuildPlatePanel app={app} />
-        </div>
-        <div
-          className={tabMatchesSlot(activeTab, "transform") ? "inspector-slot" : "inspector-slot inspector-hidden"}
-          data-inspector-slot="transform"
-          onClickCapture={() => activateTabForSlot("select")}
-        >
-          <TransformPanel app={app} mode={mode} onMode={setMode} />
-        </div>
-        <div
-          className={tabMatchesSlot(activeTab, "select") ? "inspector-slot" : "inspector-slot inspector-hidden"}
-          data-inspector-slot="select"
-          onClickCapture={() => activateTabForSlot("select")}
-        >
-          <SelectPanel app={app} store={store} />
-        </div>
-        <div
-          className={tabMatchesSlot(activeTab, "sculpt") ? "inspector-slot" : "inspector-slot inspector-hidden"}
-          data-inspector-slot="sculpt"
-          onClickCapture={() => activateTabForSlot("sculpt")}
-        >
-          <SculptInspectorCard app={app} selection={selection} />
-        </div>
-        <div
-          className={tabMatchesSlot(activeTab, "deform") ? "inspector-slot" : "inspector-slot inspector-hidden"}
-          data-inspector-slot="deform"
-          onClickCapture={() => activateTabForSlot("sculpt")}
-        >
-          <DeformPanel app={app} store={store} />
-        </div>
-        <div
-          className={tabMatchesSlot(activeTab, "modeling") ? "inspector-slot" : "inspector-slot inspector-hidden"}
-          data-inspector-slot="modeling"
-          onClickCapture={() => activateTabForSlot("edit")}
-        >
-          <ModelingPanel app={app} />
-        </div>
-        <div
-          className={tabMatchesSlot(activeTab, "repair") ? "inspector-slot" : "inspector-slot inspector-hidden"}
-          data-inspector-slot="repair"
-          onClickCapture={() => activateTabForSlot("repair")}
-        >
-          <RepairPanel app={app} scene={engine.scene} />
-        </div>
-        <div
-          className={tabMatchesSlot(activeTab, "points") ? "inspector-slot" : "inspector-slot inspector-hidden"}
-          data-inspector-slot="points"
-          onClickCapture={() => activateTabForSlot("align")}
-        >
-          <PointsPanel app={app} store={store} />
-        </div>
-        <div
-          className={tabMatchesSlot(activeTab, "align") ? "inspector-slot" : "inspector-slot inspector-hidden"}
-          data-inspector-slot="align"
-          onClickCapture={() => activateTabForSlot("align")}
-        >
-          <AlignPanel app={app} />
-        </div>
-        <div
-          className={tabMatchesSlot(activeTab, "collision") ? "inspector-slot" : "inspector-slot inspector-hidden"}
-          data-inspector-slot="collision"
-          onClickCapture={() => activateTabForSlot("align")}
-        >
-          <CollisionPanel app={app} scene={engine.scene} />
-        </div>
-        <div
-          className={tabMatchesSlot(activeTab, "inspect") ? "inspector-slot" : "inspector-slot inspector-hidden"}
-          data-inspector-slot="inspect"
-          onClickCapture={() => activateTabForSlot("inspect")}
-        >
-          <InspectPanel app={app} scene={engine.scene} />
-        </div>
-        <div
-          className={tabMatchesSlot(activeTab, "polylines") ? "inspector-slot" : "inspector-slot inspector-hidden"}
-          data-inspector-slot="polylines"
-        >
-          <PolylinePanel app={app} />
-        </div>
-        <div
-          className={tabMatchesSlot(activeTab, "export") ? "inspector-slot" : "inspector-slot inspector-hidden"}
-          data-inspector-slot="export"
-          onClickCapture={() => activateTabForSlot("home")}
-        >
-          <ExportPanel app={app} scene={engine.scene} />
-        </div>
-        <div
-          className={tabMatchesSlot(activeTab, "volume") ? "inspector-slot" : "inspector-slot inspector-hidden"}
-          data-inspector-slot="volume"
-          onClickCapture={() => activateTabForSlot("volume")}
-        >
-          {!selectedIsVolume ? <VolumeFallbackCard app={app} /> : null}
-          <VolumePanel app={app} loader={loader} />
-        </div>
-      </aside>
-      <StatusBar engine={engine} app={app} />
+      <EditorTopBar {...ctx} />
+      <div className="editor-host">
+        {Workspace ? <Workspace {...ctx} /> : null}
+      </div>
+      <div className="bottom-dock">
+        <HistoryBar app={app} />
+        <StatusBar engine={engine} app={app} />
+      </div>
       <CommandPalette
         app={app}
         items={items}
@@ -357,31 +154,9 @@ export function App(props: { engine: Engine; app: AppState; loader: Loader }) {
         onRedo={redo}
         onOpenHelp={openHelp}
       />
-      {helpOpen ? (
-        <HelpOverlay onClose={closeHelp} onStartTour={startTourFromHelp} />
-      ) : null}
-      {tourStep !== null ? (
-        <TourCard index={tourStep} onNext={nextTour} onBack={backTour} onDone={endTour} />
-      ) : null}
+      {helpOpen ? <HelpOverlay onClose={closeHelp} onStartTour={startTourFromHelp} /> : null}
+      {tourStep !== null ? <TourCard index={tourStep} onNext={nextTour} onBack={backTour} onDone={endTour} /> : null}
       {dropping ? <div className="drop-overlay">Drop STL, OBJ, PLY or DICOM files to load them</div> : null}
     </div>
-  );
-}
-
-/** A sidebar's edge: drag to resize it (persisted), double-click for the default width. */
-function SidebarHandle(props: { side: "left" | "right"; shell: RefObject<HTMLDivElement | null>; app: AppState }) {
-  const { side, shell, app } = props;
-  const resize = sidebarResizeHandlers(side, shell, app);
-  return (
-    <div
-      className={`resize-handle resize-${side}`}
-      role="separator"
-      aria-orientation="vertical"
-      aria-label={side === "left" ? "Resize the left panel" : "Resize the right panel"}
-      title="Drag to resize · double-click to reset"
-      onDoubleClick={resize.onDoubleClick}
-      onPointerDown={resize.onPointerDown}
-      onPointerMove={resize.onPointerMove}
-    />
   );
 }

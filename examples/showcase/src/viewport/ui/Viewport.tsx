@@ -47,6 +47,7 @@ import { evaluateOverlayColor } from "../../engine/workbench-ops";
 import { SceneSlices } from "../../features/ct/ui/SceneSlices";
 import { SceneVolume } from "../../features/ct/ui/SceneVolume";
 import { matchVolume } from "../../features/ct/ux/volume-box";
+import { PlaneCutPreviewLayer } from "../../editors/mesh/PlaneCutPreviewLayer";
 import type { SculptBrush } from "../../features/sculpt/ux/sculpt";
 import {
   type AppliedShadingState,
@@ -147,13 +148,14 @@ export function Viewport(props: {
     inspectTool,
   });
   useMaskPaintDisarm({ app, maskPaint, selection, items, hasEligibleMesh });
+  const activeEditor = useApp(app, (s) => s.activeEditor);
   const mpr = useApp(app, (s) => s.volumeMpr);
   // The mesh shown as the scene volume instead of its surface, if any.
   // Sculpting shows the surface: the armed mesh drops out of volume mode.
   const volumeFound = matchVolume(items, selection, mpr);
   const sculptMesh = sculpt?.mesh ?? null;
   const volumeMesh =
-    volumeFound !== null && volumeFound.mpr.inScene && volumeFound.item.mesh !== sculptMesh
+    activeEditor === "voxel" && volumeFound !== null && volumeFound.mpr.inScene && volumeFound.item.mesh !== sculptMesh
       ? volumeFound.item.mesh
       : null;
   const { bindings, onBind } = useMeshBindings();
@@ -242,6 +244,7 @@ export function Viewport(props: {
       <TextPreviewLayer app={app} />
       <BuildPlateLayer app={app} />
       <ReliefPreviewLayer app={app} />
+      <PlaneCutPreviewLayer app={app} items={items} />
     </Canvas>
   );
 }
