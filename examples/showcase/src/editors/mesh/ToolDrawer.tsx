@@ -18,7 +18,6 @@ import {
 import { SculptToolbox } from "../../features/sculpt/ui/Toolbox";
 import { TransformPanel } from "../../features/transform/ui/TransformPanel";
 import type { EditorContextProps } from "../../shell/editors/registry";
-import { SculptInspectorCard } from "../../shell/ui/Ribbon";
 import { Icon, type IconName } from "../../shared/ui/Icons";
 
 const TOOL_META: Record<ActiveToolId, { title: string; icon: IconName }> = {
@@ -44,7 +43,10 @@ const TOOL_META: Record<ActiveToolId, { title: string; icon: IconName }> = {
   align: { title: "Align & ICP", icon: "target" },
   collision: { title: "Collision & Clearance", icon: "layers" },
   points: { title: "Point Cloud", icon: "sparkles" },
-  inspect: { title: "Inspect & Measure", icon: "ruler" },
+  inspect: { title: "Measure", icon: "ruler" },
+  inspectSection: { title: "Section & Clip", icon: "scissors" },
+  inspectMaps: { title: "Color Maps", icon: "layers" },
+  inspectMetrology: { title: "Metrology", icon: "target" },
   buildPlate: { title: "Build Plate", icon: "cube" },
   export: { title: "Export", icon: "download" },
 };
@@ -122,7 +124,6 @@ function renderToolBody(
       return (
         <div className="sculpt-drawer-stack">
           <SculptToolbox app={app} selection={selection} />
-          <SculptInspectorCard app={app} selection={selection} />
         </div>
       );
     case "deform":
@@ -134,7 +135,13 @@ function renderToolBody(
     case "points":
       return <PointsPanel app={app} store={store} />;
     case "inspect":
-      return <InspectPanel app={app} scene={engine.scene} />;
+      return <InspectPanel app={app} scene={engine.scene} focus="measure" />;
+    case "inspectSection":
+      return <InspectPanel app={app} scene={engine.scene} focus="section" />;
+    case "inspectMaps":
+      return <InspectPanel app={app} scene={engine.scene} focus="maps" />;
+    case "inspectMetrology":
+      return <InspectPanel app={app} scene={engine.scene} focus="metrology" />;
     case "buildPlate":
       return <BuildPlatePanel app={app} />;
     case "export":

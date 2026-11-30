@@ -216,4 +216,69 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
     expect(popoverInContainer).toBeNull();
     expect(popoverInBody).not.toBeNull();
   });
+
+  it("splits Inspect into 4 focused tool tiles and scopes InspectPanel controls by focus prop", async () => {
+    const { InspectPanel } = await import("../src/features/inspect/ui/InspectPanel");
+    const mockScene = {
+      ...createMockScene(),
+      onChanges: () => () => {},
+      views: () => ({
+        positions: () => new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]),
+        indices: () => new Uint32Array([0, 1, 2]),
+        bounds: () => ({ min: [0, 0, 0], max: [1, 1, 1] }),
+      }),
+      coloring: () => undefined,
+      sectionPlane: () => null,
+      clipBox: () => null,
+    } as unknown as Scene;
+    const store = createSceneStore(mockScene);
+    const app = new AppState();
+    app.setActiveTab("inspect");
+
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    let root: Root;
+
+    await act(async () => {
+      root = createRoot(container);
+      root.render(
+        createElement(
+          SceneProvider,
+          { store },
+          createElement(
+            "div",
+            null,
+            createElement(MeshToolStrip, { app }),
+            createElement(InspectPanel, { app, scene: mockScene, focus: "measure" }),
+          ),
+        ),
+      );
+    });
+    cleanups.push(async () => {
+      await act(async () => root.unmount());
+      container.remove();
+      store.dispose();
+    });
+
+    // All 4 inspect sub-tools exist in centered MeshToolStrip
+    expect(container.querySelector('[data-tool-btn="inspect"]')).not.toBeNull();
+    expect(container.querySelector('[data-tool-btn="inspectSection"]')).not.toBeNull();
+    expect(container.querySelector('[data-tool-btn="inspectMaps"]')).not.toBeNull();
+    expect(container.querySelector('[data-tool-btn="inspectMetrology"]')).not.toBeNull();
+
+    // Clicking Section & Clip switches activeTool cleanly
+    const secBtn = container.querySelector('[data-tool-btn="inspectSection"]') as HTMLButtonElement;
+    await act(async () => {
+      secBtn.click();
+    });
+    expect(app.getSnapshot().activeTool).toBe("inspectSection");
+
+    // Focused Measure view shows ruler/angle/query cards without Primitive Fit or Contour Slices clutter
+    expect(container.querySelector('[data-action="inspect-ruler"]')).not.toBeNull();
+    expect(container.querySelector('[data-action="inspect-angle"]')).not.toBeNull();
+    expect(container.querySelector('[data-action="inspect-query"]')).not.toBeNull();
+    expect(container.querySelector('[data-action="inspect-section"]')).toBeNull();
+    expect(container.querySelector("[data-inspect-primitive-fit]")).toBeNull();
+    expect(container.querySelector("[data-inspect-contours]")).toBeNull();
+  });
 });

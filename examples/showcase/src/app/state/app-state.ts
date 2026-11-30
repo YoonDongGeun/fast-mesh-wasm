@@ -187,6 +187,9 @@ export type ActiveToolId =
   | "collision"
   | "points"
   | "inspect"
+  | "inspectSection"
+  | "inspectMaps"
+  | "inspectMetrology"
   | "buildPlate"
   | "export";
 
@@ -516,12 +519,12 @@ export class AppState {
     maskRadius: 0.25,
     sculptMaskNotice: null,
     sculptRemesh: false,
-    sculptLiveRemesh: true,
+    sculptLiveRemesh: false,
     sculptDyntopo: false,
     sculptDyntopoMode: "brush-relative",
     sculptDyntopoDetail: 0.25,
     sculptMethods: {
-      inflate: "vertexNormal",
+      inflate: "averageNormal",
       smooth: "laplacian",
       grab: "sphere",
       twist: "vortex",

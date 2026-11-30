@@ -63,7 +63,10 @@ const CATEGORY_TOOLS: Record<MeshCategory, readonly ToolButtonDef[]> = {
     { tool: "points", label: "Point Cloud", icon: "sparkles", title: "Point cloud filtering & surface reconstruction" },
   ],
   inspect: [
-    { tool: "inspect", label: "Measure, Section & Maps", icon: "ruler", title: "Ruler, angle, cross-section, clip box & scalar maps" },
+    { tool: "inspect", label: "Measure", icon: "ruler", title: "Point-to-point distance, angle & value probe" },
+    { tool: "inspectSection", label: "Section & Clip", icon: "scissors", title: "Cross-section plane & 3D clip box" },
+    { tool: "inspectMaps", label: "Color Maps", icon: "layers", title: "Deviation, thickness, curvature, overhang & quality heatmaps" },
+    { tool: "inspectMetrology", label: "Metrology", icon: "target", title: "Geodesic paths, primitive fitting & contour slices" },
   ],
   print: [
     { tool: "hollow", label: "Hollow", icon: "shell", title: "Hollow part for resin/powder printing" },
@@ -85,6 +88,13 @@ function resolveCategory(activeTab: WorkbenchTab, activeTool: ActiveToolId | nul
     activeTool === "export"
   ) {
     return "print";
+  }
+  if (
+    activeTool === "inspectSection" ||
+    activeTool === "inspectMaps" ||
+    activeTool === "inspectMetrology"
+  ) {
+    return "inspect";
   }
   if (activeTab === "home" || activeTab === "volume") {
     return "select";
@@ -147,7 +157,7 @@ export function MeshToolStrip({ app }: { app: AppState }) {
             title={t.title}
             onClick={() => app.toggleActiveTool(t.tool)}
           >
-            <Icon name={t.icon} size={14} />
+            <Icon name={t.icon} size={18} />
             <span>{t.label}</span>
           </button>
         ))}
@@ -163,7 +173,7 @@ export function MeshToolStrip({ app }: { app: AppState }) {
               data-action="create-primitive"
               onClick={() => createDialogOf(app).open()}
             >
-              <Icon name="cube" size={14} />
+              <Icon name="cube" size={18} />
               <span>Create Shape…</span>
             </button>
             <button
@@ -172,7 +182,7 @@ export function MeshToolStrip({ app }: { app: AppState }) {
               data-action="text-tool"
               onClick={() => textDialogOf(app).open()}
             >
-              <Icon name="sparkles" size={14} />
+              <Icon name="sparkles" size={18} />
               <span>Text…</span>
             </button>
             <button
@@ -181,7 +191,7 @@ export function MeshToolStrip({ app }: { app: AppState }) {
               data-action="image-to-relief"
               onClick={() => reliefDialogOf(app).open()}
             >
-              <Icon name="layers" size={14} />
+              <Icon name="layers" size={18} />
               <span>Image Relief…</span>
             </button>
           </div>

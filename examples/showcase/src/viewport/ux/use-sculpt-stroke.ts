@@ -58,9 +58,9 @@ import { isExtraFinger } from "./touch";
 import { view } from "./view";
 
 /** Hold-still buildup: a forced dab this often while the button stays down without moving. */
-const BUILDUP_MS = 16;
+const BUILDUP_MS = 24;
 /** Holding this long builds up one full dab's strength. */
-const BUILDUP_FULL_MS = 90;
+const BUILDUP_FULL_MS = 240;
 
 /**
  * The sculpt brush on its mesh: hover shows the brush cursor (a translucent
@@ -301,6 +301,19 @@ export function useSculptStroke(params: {
           }
           maskTracker.endSplit(mesh, changed, slots, sr.vertices);
           adoptSplits(mesh, sr.vertices, slots);
+          if (sr.splits > 0) {
+            return store
+              .repair(mesh, {
+                op: "relax",
+                center: b.center,
+                radius: b.radius,
+                falloff: "smooth",
+                strength: 0.2,
+                cycles: 1,
+              })
+              .then(() => sr)
+              .catch(() => sr);
+          }
           return sr;
         })
         .catch(() => {
@@ -910,6 +923,23 @@ export function useSculptStroke(params: {
       pending = null;
       hideBall();
     };
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey) return;
+      const cur = brushRef.current;
+      e.preventDefault();
+      e.stopPropagation();
+      const maxR = Math.max(meshRadiusOf(cur.mesh) * 1.5, 0.05);
+      const nextRadius = Math.min(maxR, Math.max(0.005, cur.radius * (e.deltaY < 0 ? 1.1 : 0.9)));
+      if (nextRadius !== cur.radius) {
+        const updated = { ...cur, radius: nextRadius };
+        brushRef.current = updated;
+        app.setSculpt(updated);
+        if (hoverLocal !== null) {
+          showBall(hoverLocal, cur.mesh);
+        }
+      }
+    };
+    canvas.addEventListener("wheel", onWheel, { capture: true, passive: false });
     canvas.addEventListener("pointermove", onMove);
     canvas.addEventListener("pointerdown", onDown);
     canvas.addEventListener("pointerup", onUp);
@@ -918,6 +948,7 @@ export function useSculptStroke(params: {
     return () => {
       alive = false;
       clearTimeout(timer);
+      canvas.removeEventListener("wheel", onWheel, { capture: true });
       canvas.removeEventListener("pointermove", onMove);
       canvas.removeEventListener("pointerdown", onDown);
       canvas.removeEventListener("pointerup", onUp);

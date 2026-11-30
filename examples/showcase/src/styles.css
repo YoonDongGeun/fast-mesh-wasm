@@ -2431,3 +2431,256 @@ input[type="range"] {
   line-height: 1.35;
 }
 
+/* ---- MeshInspector-style Brush Panel ---- */
+.sculpt-panel-modern {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sculpt-primary-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.sculpt-brush-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 9px 6px 8px;
+  border-radius: 7px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  color: var(--text);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.sculpt-brush-card:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.sculpt-brush-card[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+
+.sculpt-brush-card-name {
+  line-height: 1.1;
+}
+
+.sculpt-secondary-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.sculpt-brush-pill {
+  padding: 4px 5px;
+  border-radius: 5px;
+  font-size: 11px;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sculpt-brush-pill[aria-pressed="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-text, var(--accent));
+  font-weight: 600;
+}
+
+.sculpt-control-block {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.sculpt-row-head,
+.sculpt-inline-field {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.sculpt-inline-field input {
+  width: 96px;
+}
+
+.sculpt-value-pill {
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.sculpt-preset-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.sculpt-preset-label {
+  font-size: 11px;
+  color: var(--muted);
+  margin-right: 2px;
+}
+
+.sculpt-preset-btn {
+  flex: 1;
+  padding: 3px 6px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  color: var(--text);
+}
+
+.sculpt-preset-btn.is-active,
+.sculpt-preset-btn:hover {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.sculpt-ctrl-hint {
+  margin: 2px 0 0;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.sculpt-advanced {
+  border-top: 1px solid var(--line);
+  padding-top: 6px;
+}
+
+.sculpt-advanced summary {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  user-select: none;
+  padding: 3px 0;
+}
+
+.sculpt-advanced[open] summary {
+  color: var(--text);
+  margin-bottom: 6px;
+}
+
+.sculpt-advanced-body {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.sculpt-reset-btn {
+  width: 100%;
+  justify-content: center;
+  padding: 7px 10px;
+  font-weight: 600;
+}
+
+/* ---- Focused Inspect & Measure Cards ---- */
+.inspect-panel-modern {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.inspect-tool-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.inspect-tool-grid.is-two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.inspect-tool-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 9px 6px 8px;
+  border-radius: 7px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  color: var(--text);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.inspect-tool-card:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.inspect-tool-card[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+
+.inspect-mode-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.inspect-subcard {
+  margin-top: 8px;
+  padding: 8px;
+  border-radius: 8px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.inspect-accordions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.inspect-accordion {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 6px 8px;
+  background: var(--panel-2);
+}
+
+.inspect-accordion summary {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  user-select: none;
+}
+
+.inspect-accordion[open] summary {
+  margin-bottom: 6px;
+}
+

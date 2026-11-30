@@ -142,6 +142,62 @@ export function SceneTreePanel(props: {
         />
       </div>
 
+      <div className="scene-quick-toolbar" role="toolbar" aria-label="Scene quick actions">
+        <button
+          type="button"
+          className="scene-row-icon"
+          disabled={items.length === 0}
+          title="Show all meshes"
+          onClick={() => {
+            for (const item of items) store.setDisplay(item.mesh, { visible: true });
+          }}
+        >
+          <Icon name="eye" size={13} />
+        </button>
+        <button
+          type="button"
+          className="scene-row-icon"
+          disabled={items.length === 0}
+          title="Hide all meshes"
+          onClick={() => {
+            for (const item of items) store.setDisplay(item.mesh, { visible: false });
+          }}
+        >
+          <Icon name="eyeOff" size={13} />
+        </button>
+        <button
+          type="button"
+          className="scene-row-icon"
+          disabled={selectedItem === null}
+          title="Focus selected mesh"
+          onClick={() => {
+            if (selectedItem) onFocus(selectedItem.mesh);
+          }}
+        >
+          <Icon name="target" size={13} />
+        </button>
+        <button
+          type="button"
+          className="scene-row-icon"
+          disabled={selectedItem === null}
+          title="Clone selected mesh"
+          onClick={actions.duplicate}
+        >
+          <Icon name="copy" size={13} />
+        </button>
+        <button
+          type="button"
+          className="scene-row-icon"
+          disabled={selectedItem === null}
+          title="Remove selected mesh"
+          onClick={() => {
+            if (selectedItem) app.removeMesh(store, selectedItem);
+          }}
+        >
+          <Icon name="trash" size={13} />
+        </button>
+      </div>
+
       <div className="scene-tree-scroll">
         {jobs.length > 0 ? (
           <ul className="jobs" aria-label="Loads">
@@ -462,8 +518,8 @@ function SceneTreeRow(props: {
     if (!rect) return;
     const vw = typeof window !== "undefined" ? window.innerWidth : 1280;
     const vh = typeof window !== "undefined" ? window.innerHeight : 720;
-    const menuW = 214;
-    const menuH = 190;
+    const menuW = 286;
+    const menuH = 218;
     setMenuPos({
       top: Math.min(vh - menuH - 8, Math.max(8, rect.bottom + 4)),
       left: Math.min(vw - menuW - 8, Math.max(8, rect.left)),
@@ -486,70 +542,90 @@ function SceneTreeRow(props: {
   const rowMenu = menuOpen ? (
     <div
       ref={menuRef}
-      className="scene-row-menu"
+      className="scene-row-menu scene-row-inspector"
       role="menu"
       style={{ top: menuPos.top, left: menuPos.left }}
     >
-      <ScrubInput
-        label="Opacity"
-        value={Math.round(state.desired.opacity * 100)}
-        min={10}
-        max={100}
-        step={5}
-        unit="%"
-        precision={0}
-        onChange={(v) => setDisplay({ opacity: v / 100 })}
-      />
-      <label className="field">
-        Shading
-        <select
-          value={item.shadingOverride ?? ""}
-          onChange={(e) => {
-            const v = e.currentTarget.value;
-            app.setMeshShadingOverride(item.mesh, v === "" ? null : (v as DiagnosticShadingMode));
-          }}
-        >
-          <option value="">Auto</option>
-          <option value="smooth">Smooth</option>
-          <option value="flat">Flat</option>
-          <option value="autoCrease">Auto-Crease</option>
-          <option value="wireframeShaded">Wire + Shaded</option>
-          <option value="matcap">MatCap</option>
-          <option value="backfaceWarning">Backface</option>
-        </select>
-      </label>
-      <div className="scene-row-menu-btns">
-        <button
-          type="button"
-          onClick={() => {
-            actions.duplicate();
-            setMenuOpen(false);
-          }}
-        >
-          <Icon name="copy" size={12} /> Duplicate
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            void actions.mirror();
-            setMenuOpen(false);
-          }}
-        >
-          <Icon name="layers" size={12} /> Mirror X
-        </button>
-        <button
-          type="button"
-          className="danger"
-          onClick={() => {
-            setMenuOpen(false);
-            app.removeMesh(store, item);
-          }}
-        >
-          <Icon name="trash" size={12} /> Remove
-        </button>
-        <button type="button" onClick={() => setMenuOpen(false)}>
-          <Icon name="close" size={12} /> Close
-        </button>
+      <div className="scene-inspector-cols">
+        <div className="scene-inspector-col">
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={state.desired.visible}
+              onChange={(e) => setDisplay({ visible: e.currentTarget.checked })}
+            />
+            Visibility
+          </label>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={item.locked}
+              onChange={(e) => app.setMeshLocked(item.mesh, e.currentTarget.checked)}
+            />
+            Lock Transform
+          </label>
+          <label className="field">
+            Shading
+            <select
+              value={item.shadingOverride ?? ""}
+              onChange={(e) => {
+                const v = e.currentTarget.value;
+                app.setMeshShadingOverride(item.mesh, v === "" ? null : (v as DiagnosticShadingMode));
+              }}
+            >
+              <option value="">Auto</option>
+              <option value="smooth">Smooth</option>
+              <option value="flat">Flat</option>
+              <option value="autoCrease">Auto-Crease</option>
+              <option value="wireframeShaded">Wire + Shaded</option>
+              <option value="matcap">MatCap</option>
+              <option value="backfaceWarning">Backface</option>
+            </select>
+          </label>
+        </div>
+
+        <div className="scene-inspector-col">
+          <ScrubInput
+            label="Opacity"
+            value={Math.round(state.desired.opacity * 100)}
+            min={10}
+            max={100}
+            step={5}
+            unit="%"
+            precision={0}
+            onChange={(v) => setDisplay({ opacity: v / 100 })}
+          />
+          <button
+            type="button"
+            className="primary scene-inspector-action"
+            onClick={() => {
+              actions.duplicate();
+              setMenuOpen(false);
+            }}
+          >
+            <Icon name="copy" size={12} /> Clone
+          </button>
+          <button
+            type="button"
+            className="scene-inspector-action"
+            onClick={() => {
+              void actions.mirror();
+              setMenuOpen(false);
+            }}
+          >
+            <Icon name="layers" size={12} /> Mirror X
+          </button>
+          <button
+            type="button"
+            className="scene-inspector-action danger"
+            onClick={() => {
+              setMenuOpen(false);
+              app.removeMesh(store, item);
+            }}
+          >
+            <Icon name="trash" size={12} /> Remove
+          </button>
+        </div>
       </div>
     </div>
   ) : null;

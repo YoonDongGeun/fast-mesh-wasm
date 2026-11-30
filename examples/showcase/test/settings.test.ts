@@ -97,7 +97,7 @@ describe("parseSettings", () => {
     expect(a.sculptFilter).not.toBe(b.sculptFilter);
     expect(a.sculptSymmetry).not.toBe(b.sculptSymmetry);
     expect(a.sculptMethods).toEqual({
-      inflate: "vertexNormal",
+      inflate: "averageNormal",
       smooth: "laplacian",
       grab: "sphere",
       twist: "vortex",
@@ -163,7 +163,7 @@ describe("parseSettings", () => {
       sculptSymmetry: { x: "yes", y: true, z: 1 },
     });
     expect(corrupt.sculptMethods).toEqual({
-      inflate: "vertexNormal",
+      inflate: "averageNormal",
       smooth: "laplacian",
       grab: "geodesic",
       twist: "vortex",

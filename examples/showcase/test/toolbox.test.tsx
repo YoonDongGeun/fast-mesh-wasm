@@ -60,6 +60,9 @@ describe("SculptToolbox UI controls (#177, #192)", () => {
       expect(html).toContain(`data-action="sculpt-tool-${tool}"`);
     }
     expect(html).toContain(`data-action="sculpt-method"`);
+    expect(html).toContain(`data-action="sculpt-radius-preset"`);
+    expect(html).toContain(`data-action="sculpt-codirected"`);
+    expect(html).toContain(`data-action="sculpt-reset-defaults"`);
     expect(html).toContain(`data-action="sculpt-filter"`);
     expect(html).toContain(`data-action="sculpt-sym-x"`);
     expect(html).toContain(`data-action="sculpt-sym-y"`);

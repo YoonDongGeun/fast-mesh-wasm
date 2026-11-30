@@ -58,7 +58,7 @@ export interface SculptBrush {
 }
 
 const DEFAULT_SCULPT_METHODS: SculptMethods = {
-  inflate: "vertexNormal",
+  inflate: "averageNormal",
   smooth: "laplacian",
   grab: "sphere",
   twist: "vortex",

@@ -10,6 +10,7 @@ import { SceneTreePanel } from "../src/editors/mesh/SceneTreePanel";
 import { GroupMode } from "../src/features/collision/ui/GroupMode";
 import { contactHeatmap } from "fast-mesh-wasm/store";
 import { SculptInspectorCard } from "../src/shell/ui/Ribbon";
+import { SculptToolbox } from "../src/features/sculpt/ui/Toolbox";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -314,5 +315,69 @@ describe("Shift-Select Right-Click Analyze Groups & Sculpt Topology Modes", () =
       `showcase-named-${afterSecond[1].id}`,
       expect.objectContaining({ meshes: [upper.mesh, scan.mesh] }),
     );
+  });
+
+  it("defaults sculpt to Vertex Only with averageNormal inflate and supports radius presets, co-directed filter, and Reset to Defaults", async () => {
+    const mock = createAnalyzeMockScene();
+    const store = createSceneStore(mock.scene);
+    const app = new AppState();
+    const item = addSampleMesh(app, store, "Tooth.stl");
+
+    expect(app.getSnapshot().sculptLiveRemesh).toBe(false);
+    expect(app.getSnapshot().sculptDyntopo).toBe(false);
+    expect(app.getSnapshot().sculptMethods.inflate).toBe("averageNormal");
+
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    let root: Root;
+
+    await act(async () => {
+      root = createRoot(container);
+      root.render(createElement(SceneProvider, { store }, createElement(SculptToolbox, { app, selection: item.mesh })));
+    });
+    cleanups.push(async () => {
+      await act(async () => root.unmount());
+      container.remove();
+      store.dispose();
+    });
+
+    // Arm Inflate card
+    const inflateBtn = container.querySelector('[data-action="sculpt-tool-inflate"]') as HTMLButtonElement;
+    await act(async () => {
+      inflateBtn.click();
+    });
+    expect(app.getSnapshot().sculpt?.tool).toBe("inflate");
+
+    // Click radius preset pill -> updates armed brush radius
+    const presets = [...container.querySelectorAll('[data-action="sculpt-radius-preset"]')] as HTMLButtonElement[];
+    expect(presets.length).toBe(4);
+    const firstVal = Number(presets[0].dataset.preset);
+    await act(async () => {
+      presets[0].click();
+    });
+    expect(app.getSnapshot().sculpt?.radius).toBeCloseTo(firstVal, 5);
+
+    // Toggle "Edit Only Co-directed Surface" -> sets normalAngle filter
+    const coDirected = container.querySelector('[data-action="sculpt-codirected"]') as HTMLInputElement;
+    await act(async () => {
+      coDirected.click();
+    });
+    expect(app.getSnapshot().sculptFilter.kind).toBe("normalAngle");
+
+    // Enable Edge Split, then click Reset to Defaults -> restores Vertex Only + averageNormal + none filter
+    const splitBtn = container.querySelector('[data-action="sculpt-topology-split"]') as HTMLButtonElement;
+    await act(async () => {
+      splitBtn.click();
+    });
+    expect(app.getSnapshot().sculptLiveRemesh).toBe(true);
+
+    const resetBtn = container.querySelector('[data-action="sculpt-reset-defaults"]') as HTMLButtonElement;
+    await act(async () => {
+      resetBtn.click();
+    });
+    expect(app.getSnapshot().sculptLiveRemesh).toBe(false);
+    expect(app.getSnapshot().sculptDyntopo).toBe(false);
+    expect(app.getSnapshot().sculptMethods.inflate).toBe("averageNormal");
+    expect(app.getSnapshot().sculptFilter.kind).toBe("none");
   });
 });
