@@ -174,54 +174,88 @@ export function AddMenuPopover(props: {
 
       <div className="add-popover-section">
         <span className="add-popover-label">Samples &amp; Medical CT</span>
-        <div className="add-popover-grid">
+        <div className="add-popover-model-grid">
+          {(Object.keys(PHANTOM_NAMES) as PhantomKind[]).map((kind) => {
+            const action = `dicom-demo-${kind}`;
+            const label = PHANTOM_NAMES[kind];
+            return (
+              <button
+                key={kind}
+                type="button"
+                className="add-popover-model-card model-card"
+                data-action={action}
+                title={`Mesh a procedural ${label.toLowerCase()} DICOM series`}
+                onClick={() => {
+                  onClose();
+                  onLoadPhantom(kind);
+                }}
+              >
+                <img
+                  src={`${import.meta.env.BASE_URL}previews/${action}.webp`}
+                  alt={`Preview of ${label}`}
+                  width={40}
+                  height={40}
+                  decoding="async"
+                />
+                <span>{label} CT</span>
+              </button>
+            );
+          })}
+          {(Object.keys(SAMPLE_NAMES) as SampleKind[]).map((kind) => {
+            const action = `sample-${kind}`;
+            const label = SAMPLE_NAMES[kind];
+            return (
+              <button
+                key={kind}
+                type="button"
+                className="add-popover-model-card model-card"
+                data-action={action}
+                title={`Mesh the bundled ${label.toLowerCase()} CT series`}
+                onClick={() => {
+                  onClose();
+                  onLoadSample(kind);
+                }}
+              >
+                <img
+                  src={`${import.meta.env.BASE_URL}previews/${action}.webp`}
+                  alt={`Preview of ${label}`}
+                  width={40}
+                  height={40}
+                  decoding="async"
+                />
+                <span>{label}</span>
+              </button>
+            );
+          })}
           <button
             type="button"
-            className="add-popover-item"
+            className="add-popover-model-card model-card"
             data-action="demo-meshes"
+            title="Generate the demo meshes A, B and C"
             onClick={() => {
               onClose();
               onLoadDemo();
             }}
           >
-            <Icon name="cube" size={14} />
-            Demo A/B/C
+            <img
+              src={`${import.meta.env.BASE_URL}previews/demo-meshes.webp`}
+              alt="Preview of Demo A/B/C"
+              width={40}
+              height={40}
+              decoding="async"
+            />
+            <span>Demo A/B/C</span>
           </button>
-          {(Object.keys(SAMPLE_NAMES) as SampleKind[]).map((kind) => (
-            <button
-              key={kind}
-              type="button"
-              className="add-popover-item"
-              data-action={`sample-${kind}`}
-              onClick={() => {
-                onClose();
-                onLoadSample(kind);
-              }}
-            >
-              <Icon name="volume" size={14} />
-              {SAMPLE_NAMES[kind]}
-            </button>
-          ))}
-          {(Object.keys(PHANTOM_NAMES) as PhantomKind[]).map((kind) => (
-            <button
-              key={kind}
-              type="button"
-              className="add-popover-item"
-              data-action={`dicom-demo-${kind}`}
-              onClick={() => {
-                onClose();
-                onLoadPhantom(kind);
-              }}
-            >
-              <Icon name="volume" size={14} />
-              {PHANTOM_NAMES[kind]} CT
-            </button>
-          ))}
         </div>
       </div>
 
       <div className="add-popover-section">
-        <button type="button" className="small" onClick={() => setShowImportOpts((v) => !v)}>
+        <button
+          type="button"
+          className="small"
+          data-action="toggle-import-settings"
+          onClick={() => setShowImportOpts((v) => !v)}
+        >
           {showImportOpts ? "Hide Import Settings" : "Import Settings…"}
         </button>
         {showImportOpts ? (

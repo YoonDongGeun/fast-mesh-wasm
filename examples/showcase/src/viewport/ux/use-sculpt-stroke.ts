@@ -301,19 +301,6 @@ export function useSculptStroke(params: {
           }
           maskTracker.endSplit(mesh, changed, slots, sr.vertices);
           adoptSplits(mesh, sr.vertices, slots);
-          if (sr.splits > 0) {
-            return store
-              .repair(mesh, {
-                op: "relax",
-                center: b.center,
-                radius: b.radius,
-                falloff: "smooth",
-                strength: 0.2,
-                cycles: 1,
-              })
-              .then(() => sr)
-              .catch(() => sr);
-          }
           return sr;
         })
         .catch(() => {

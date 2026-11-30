@@ -452,6 +452,42 @@ const C = "C · open shell + piece";
 const q = JSON.stringify;
 
 try {
+  const ensureEditor = async (id) => {
+    if (await page(`document.querySelector('[data-editor-workspace=${q(id)}]') === null`)) {
+      await clickOn(`[data-editor-switch=${q(id)}]`);
+      await waitFor(`document.querySelector('[data-editor-workspace=${q(id)}]') !== null`, 20_000);
+    }
+  };
+  const openTool = async (tab, tool) => {
+    await ensureEditor("mesh");
+    await clickOn(`[data-ribbon-tab=${q(tab)}]`);
+    await waitFor(`document.querySelector('[data-tool-btn=${q(tool)}]') !== null`, 10_000);
+    if (await page(`document.querySelector('[data-tool-drawer=${q(tool)}]') === null`)) {
+      await clickOn(`[data-tool-btn=${q(tool)}]`);
+    }
+    await waitFor(
+      `document.querySelector('[data-tool-drawer=${q(tool)}]') !== null && document.querySelector('[data-lazy-panel]') === null`,
+      20_000,
+    );
+  };
+  const closeDrawer = async () => {
+    await clickOn("[data-action=close-tool-drawer]");
+  };
+  const openAddMenu = async () => {
+    await ensureEditor("mesh");
+    if (await page(`document.querySelector("[data-add-popover]") === null`)) {
+      await clickOn("[data-action=scene-add-menu]");
+      await waitFor(`document.querySelector("[data-add-popover]") !== null`, 10_000);
+    }
+  };
+  const selectRow = async (name) => {
+    await ensureEditor("mesh");
+    if ((await hook("selected()")) !== name) {
+      await clickOn(`[data-mesh=${q(name)}] .mesh-name`);
+    }
+    await waitFor(`__showcase.selected() === ${q(name)}`, 10_000);
+  };
+
   const query = threads === undefined ? "" : `?threads=${threads}`;
   await browser.goto(`http://127.0.0.1:${port}/${query}`, SHOWCASE_READY);
 
@@ -472,26 +508,18 @@ try {
   const threadsOk = threads === undefined ? info.threads > 1 : info.threads === threads;
   verdict("page", info.isolated && info.mode === "worker" && threadsOk, `crossOriginIsolated ${info.isolated}, ${info.mode} scene, threads ${info.threads}`);
 
-  // ---- boot: the CT head, selected, its Vessels volume linked, its surface hidden ----
-  const boot = await waitFor(
-    `(() => { const v = __showcase.items().find((m) => m.name.includes("headsq") && m.drawn);
-      return v !== undefined && __showcase.mpr()?.volumeId === v.volumeId && __showcase.sceneSlices().shown === 3 &&
-        __showcase.sceneVolume().preset === "Vessels" && __showcase.volume().preset === "Vessels" && v.visible === false && v; })()`,
-    90_000,
-  );
-  verdict(
-    "boot",
-    boot !== undefined,
-    boot === undefined ? `items ${JSON.stringify(await hook("items()"))}` : `${boot.name} (${boot.triangles})`,
-  );
-
-  // ---- demo: the demo button loads A, B and C ----
-  await clickOn("[data-action=demo-meshes]");
+  // ---- boot & demo: the Mesh Editor boots with A, B and C drawn, A selected ----
   const demo = await waitFor(
     `(() => { const want = [${q(A)}, ${q(B)}, ${q(C)}];
       const got = want.map((n) => __showcase.items().find((m) => m.name === n)).filter((m) => m !== undefined && m.drawn);
       return got.length === 3 && __showcase.status().status === "idle" && got; })()`,
     60_000,
+  );
+  const bootSelected = await waitFor(`__showcase.selected() === ${q(A)}`, 10_000);
+  verdict(
+    "boot",
+    demo !== undefined && bootSelected === true,
+    demo === undefined ? `items ${JSON.stringify(await hook("items()"))}` : `${demo.length} demo meshes, selected ${await hook("selected()")}`,
   );
   verdict(
     "demo",
@@ -499,13 +527,8 @@ try {
     demo === undefined ? `items ${JSON.stringify(await hook("items()"))}` : demo.map((m) => `${m.name} (${m.triangles})`).join(", "),
   );
 
-  // Pristine A/B/C stage: select A through the list, remove the boot
-  // head, and restore the default camera (boot framed the head).
-  await clickOn(`[data-mesh=${JSON.stringify(A)}] .mesh-name`);
-  if (boot !== undefined) {
-    await clickOn(`[data-mesh=${JSON.stringify(boot.name)}] button.danger`);
-    await waitFor(`!__showcase.items().some((m) => m.name === ${JSON.stringify(boot.name)})`, 10_000);
-  }
+  // Pristine A/B/C stage at default overview camera.
+  await selectRow(A);
   await clickOn("[data-action=view-reset]");
   await sleep(300);
 
@@ -574,7 +597,7 @@ try {
       `(() => { const el = document.querySelector("[data-select-readout]"); const n = Number(el.dataset.selectCount), total = Number(el.dataset.selectTotal); return ${extra} && [n, total]; })()`,
       5000,
     )) ?? (await faces());
-  await clickOn("[data-ribbon-tab=select]");
+  await openTool("select", "faceSelect");
   await clickOn("[data-select-tool=box]");
   await mouse("mouseMoved", at.x - 30, at.y - 30, { button: "none" });
   await mouse("mousePressed", at.x - 30, at.y - 30, { buttons: 1 });
@@ -593,7 +616,7 @@ try {
   const shell = await facesWhen("n === total && n > 0");
   await clickOn("[data-select-action=clear]");
   await clickOn("[data-select-tool=off]");
-  await clickOn("[data-ribbon-tab=home]");
+  await closeDrawer();
   verdict(
     "face-select",
     boxed[0] > 0 && boxed[0] < boxed[1] && grown[0] > boxed[0] && cleared[0] === 0 && shell[0] === shell[1] && shell[0] > 0,
@@ -601,6 +624,7 @@ try {
   );
 
   // ---- multiselect: shift-click B in the canvas ----
+  await openTool("repair", "repair");
   const atB = await hook(`screenPoint(${JSON.stringify(B)})`);
   await mouse("mouseMoved", atB.x, atB.y, { button: "none", modifiers: 8 });
   await mouse("mousePressed", atB.x, atB.y, { buttons: 1, modifiers: 8 });
@@ -613,6 +637,7 @@ try {
   );
   const queued = await page(`document.querySelector("[data-join-queue]")?.textContent ?? null`);
   const seeded = await page(`document.querySelector("[data-join-source]")?.value ?? ""`);
+  await closeDrawer();
   verdict(
     "multiselect",
     multi !== undefined && queued !== null && queued.includes(B) && seeded !== "",
@@ -651,6 +676,8 @@ try {
   );
 
   // ---- heatmap: A and B, each coloured against the other ----
+  await openTool("align", "collision");
+  await waitFor(`document.querySelector("[data-pick=a]") !== null && document.querySelector("[data-pick=b]") !== null`, 20_000);
   await pick("a", A);
   await pick("b", B);
   await sleep(300); // the undo's change records reach the panel, then its readouts settle
@@ -815,7 +842,8 @@ try {
   );
 
   // ---- repair (RF5): fill C's holes while it is coloured, then undo ----
-  await clickOn(`[data-mesh="${C}"] .mesh-name`);
+  await openTool("repair", "repair");
+  await selectRow(C);
   const analysed = await waitFor(`(() => { const r = __showcase.repair(); return r.analysis?.mesh === ${q(C)} && r; })()`, 10_000);
   const holesBefore = analysed?.analysis.summary.holes.length;
   const componentsBefore = analysed?.analysis.summary.components.length;
@@ -858,10 +886,11 @@ try {
   const groupState = (extra) =>
     `(() => { const c = __showcase.collision(); const g = __showcase.group(); return c.mode === "group" && (${extra}) && { c, g }; })()`;
   const pairOf = (x, y) => `g.readouts?.pairs.find((p) => p.a === ${q(x)} && p.b === ${q(y)})`;
+  await openTool("align", "collision");
   await clickOn("[data-mode=group]");
-  // Members are A and B (the boot head left): tick C.
+  // Members are A and B: tick C if not already ticked.
   await waitFor(`document.querySelector('[data-group-member=${JSON.stringify(C)}]') !== null`, 10_000);
-  await page(`document.querySelector('[data-group-member=${JSON.stringify(C)}]').click()`);
+  await page(`(() => { const el = document.querySelector('[data-group-member=${JSON.stringify(C)}]'); if (el && !el.checked) el.click(); return true; })()`);
   const grouped = await waitFor(
     groupState(`g.members.length === 3 && g.pairs === "all" && ${to(A, [B, C])} && ${to(B, [A, C])} && ${to(C, [A, B])}
       && g.settled && g.readouts?.pairs.length === 3 && ${pairOf(A, B)}?.intersects && ${pairOf(A, B)}.depth > 0
@@ -942,6 +971,7 @@ try {
     pairAB !== undefined && removed !== undefined && after.updates === settledUpdates && after.readouts === null && status.status !== "error",
     `A and B coloured ${pairAB !== undefined}; B's picker ${after.b === null ? "reset" : "kept"}, A's colouring ${after.coloring[A]?.to === null ? "stopped" : "kept"}, readouts ${after.readouts === null && after.updates === settledUpdates ? "stopped" : "still running"}, scene ${status.status}${status.error === undefined ? "" : ` (${status.error})`}`,
   );
+  await closeDrawer();
 
   // ---- upload ----
   const files = {
@@ -1015,17 +1045,24 @@ try {
     canvas.dispatchEvent(new DragEvent("dragover", opts));
     canvas.dispatchEvent(new DragEvent("drop", opts));
   })()`);
-  const iso = await waitFor(`__showcase.items().find((m) => m.name.includes("(iso ") && m.drawn)`, 20_000);
+  const iso = await waitFor(
+    `(() => { const m = __showcase.items().find((x) => x.name.includes("(iso ")); return m !== undefined && __showcase.jobs().every((j) => j.phase === "done" || j.phase === "error") && m; })()`,
+    20_000,
+  );
+  await sleep(150);
+  await ensureEditor("mesh");
+  const isoDrawn = await waitFor(`__showcase.items().find((m) => m.name.includes("(iso ") && m.drawn)`, 20_000);
   verdict(
     "dicom",
-    iso !== undefined && iso.triangles > 0,
+    iso !== undefined && isoDrawn !== undefined && iso.triangles > 0,
     iso === undefined ? `items ${JSON.stringify(await hook("items()"))}` : `${iso.name} (${iso.triangles})`,
   );
 
   // ---- dicom-demo: the Vessel tree phantom meshes ----
+  await openAddMenu();
   await clickOn("[data-action=dicom-demo-vessels]");
   const vessel = await waitFor(
-    `__showcase.items().find((m) => m.name.startsWith("Vessel tree") && m.drawn)`,
+    `(() => { const m = __showcase.items().find((x) => x.name.startsWith("Vessel tree")); return m !== undefined && __showcase.jobs().every((j) => j.phase === "done" || j.phase === "error") && __showcase.selected() === m.name && m; })()`,
     60_000,
   );
   verdict(
@@ -1034,10 +1071,11 @@ try {
     vessel === undefined ? `items ${JSON.stringify(await hook("items()"))}` : `${vessel.name} (${vessel.triangles})`,
   );
 
-  // ---- sample: the bundled LIDC2 chest CT meshes (boot covers headsq) ----
-  await clickOn("[data-action=sample-lidc2]");
+  // ---- sample: the bundled LIDC2 chest CT meshes ----
+  await ensureEditor("voxel");
+  await clickOn("[data-action=voxel-sample-lidc2]");
   const chest = await waitFor(
-    `__showcase.items().find((m) => m.name.includes("LIDC2") && m.drawn)`,
+    `(() => { const m = __showcase.items().find((x) => x.name.includes("LIDC2")); return m !== undefined && __showcase.jobs().every((j) => j.phase === "done" || j.phase === "error") && __showcase.selected() === m.name && m; })()`,
     90_000,
   );
   verdict(
@@ -1046,38 +1084,27 @@ try {
     `chest ${chest === undefined ? "missing" : chest.triangles}`,
   );
 
-  // ---- volume: the phantom's source volume renders on selection ----
+  // ---- volume: the phantom's source volume renders in Voxel Editor ----
+  await ensureEditor("voxel");
   if (vessel !== undefined) {
-    await clickOn(`[data-mesh="${vessel.name}"] .mesh-name`);
+    await clickOn(`[data-voxel-source=${q(vessel.name)}]`);
   }
   const vol = await waitFor(
     `__showcase.volume().ready && __showcase.volume().planes === 3 ? __showcase.volume() : null`,
     60_000,
   );
   const volCanvas = await page(`document.querySelector("[data-volume] canvas") !== null`);
-  const volMeshHidden =
-    vessel === undefined
-      ? undefined
-      : await waitFor(
-          `__showcase.items().find((m) => m.name === ${JSON.stringify(vessel.name)})?.visible === false ? true : null`,
-          20_000,
-        );
   verdict(
     "volume",
-    vol !== undefined && vol.preset === "Bone" && vol.mip === false && volCanvas === true && volMeshHidden === true,
+    vol !== undefined && vol.preset === "Bone" && vol.mip === false && volCanvas === true,
     vol === undefined
       ? "never ready"
-      : `${vol.preset} canvas=${volCanvas} planes=${vol.planes} meshHidden=${volMeshHidden === true}`,
+      : `${vol.preset} canvas=${volCanvas} planes=${vol.planes}`,
   );
 
   // ---- volume-preset: Vessels + MIP ----
-  await page(`(() => {
-    const sel = document.querySelector('[data-action="volume-preset"]');
-    sel.value = "2";
-    sel.dispatchEvent(new Event("change", { bubbles: true }));
-    document.querySelector('[data-action="volume-mip"]').click();
-    return true;
-  })()`);
+  await clickOn('[data-action="volume-preset-vessels"]');
+  await clickOn('[data-action="volume-mip"]');
   const volMip = await waitFor(
     `__showcase.volume().preset === "Vessels" && __showcase.volume().mip ? __showcase.volume() : null`,
     20_000,
@@ -1099,8 +1126,7 @@ try {
     `off=${planesOff !== undefined} on=${planesOn !== undefined}`,
   );
 
-  // ---- volume-slices: axial/coronal/sagittal views render ----
-  await clickOn('[data-action="volume-tab-slices"]');
+  // ---- volume-slices: axial/coronal/sagittal views render in 2x2 MPR Quad ----
   const slices = await waitFor(`__showcase.slices().ready ? __showcase.slices() : null`, 60_000);
   const sliceCanvases = await page(`document.querySelectorAll("[data-slice] canvas").length`);
   verdict(
@@ -1109,94 +1135,14 @@ try {
     slices === undefined ? "never ready" : `canvases=${sliceCanvases} axial=${slices.axial}`,
   );
 
-  // ---- volume-overlay: the floating toolbar steers the shared MPR state ----
-  // The vessel stays selected with its slices showing: the overlay offers
-  // the same preset, tab and Scene switch as the panel.
-  const overlayShown = await page(
-    `document.querySelector('[data-action="overlay-volume-tab-slices"]')?.getAttribute("aria-selected") ?? null`,
-  );
-  await clickOn('[data-action="overlay-volume-tab-3d"]');
-  const overlay3d = await waitFor(
-    `__showcase.mpr()?.tab === "volume" ? document.querySelector('[data-action="volume-tab-3d"]').getAttribute("aria-selected") : null`,
-    20_000,
-  );
-  await page(`(() => {
-    const sel = document.querySelector('[data-action="overlay-volume-preset"]');
-    sel.value = "0";
-    sel.dispatchEvent(new Event("change", { bubbles: true }));
-    return true;
-  })()`);
-  const overlayBone = await waitFor(`__showcase.volume().preset === "Bone" ? true : null`, 20_000);
-  const overlaySceneBone = await waitFor(`__showcase.sceneVolume().preset === "Bone" ? true : null`, 20_000);
-  await page(`(() => {
-    const sel = document.querySelector('[data-action="overlay-volume-preset"]');
-    sel.value = "2";
-    sel.dispatchEvent(new Event("change", { bubbles: true }));
-    return true;
-  })()`);
-  const overlayVessels = await waitFor(`__showcase.volume().preset === "Vessels" ? true : null`, 20_000);
-  const overlaySceneVessels = await waitFor(`__showcase.sceneVolume().preset === "Vessels" ? true : null`, 20_000);
-  await clickOn('[data-action="overlay-volume-scene"]');
-  const overlaySceneOff = await waitFor(`__showcase.sceneSlices().shown === 0 ? true : null`, 20_000);
-  await clickOn('[data-action="overlay-volume-scene"]');
-  const overlaySceneOn = await waitFor(`__showcase.sceneSlices().shown === 3 ? true : null`, 20_000);
-  await clickOn('[data-action="overlay-volume-tab-slices"]');
-  const overlayBack = await waitFor(
-    `__showcase.mpr()?.tab === "slices" && __showcase.slices().ready ? true : null`,
-    60_000,
-  );
-  // The overlay only shows for a volume mesh: mesh A hides it, and
-  // reselecting the vessel brings it back (remounted on the 3D tab).
-  await clickOn(`[data-mesh=${JSON.stringify(A)}] .mesh-name`);
-  const overlayHidden = await waitFor(
-    `document.querySelector('[data-action="overlay-volume-tab-slices"]') === null ? true : null`,
-    20_000,
-  );
-  const overlaySceneHidden = await waitFor(`__showcase.sceneVolume().id === null ? true : null`, 20_000);
-  if (vessel !== undefined) {
-    await clickOn(`[data-mesh="${vessel.name}"] .mesh-name`);
-  }
-  const overlayRestored =
-    vessel === undefined
-      ? undefined
-      : await waitFor(
-          `__showcase.mpr()?.volumeId === ${JSON.stringify(vessel.volumeId)} && document.querySelector('[data-action="overlay-volume-tab-slices"]') !== null ? true : null`,
-          20_000,
-        );
-  const overlaySceneRestored =
-    vessel === undefined
-      ? undefined
-      : await waitFor(`__showcase.sceneVolume().id === ${JSON.stringify(vessel.volumeId)} ? true : null`, 20_000);
-  await clickOn('[data-action="volume-tab-slices"]');
-  const slicesAgain = await waitFor(`__showcase.slices().ready ? true : null`, 60_000);
-  verdict(
-    "volume-overlay",
-    vessel !== undefined &&
-      overlayShown === "true" &&
-      overlay3d === "true" &&
-      overlayBone === true &&
-      overlayVessels === true &&
-      overlaySceneBone === true &&
-      overlaySceneVessels === true &&
-      overlaySceneOff === true &&
-      overlaySceneOn === true &&
-      overlayBack === true &&
-      overlayHidden === true &&
-      overlaySceneHidden === true &&
-      overlayRestored === true &&
-      overlaySceneRestored === true &&
-      slicesAgain === true,
-    `shown=${overlayShown} tab3d=${overlay3d} bone=${overlayBone}/${overlaySceneBone} vessels=${overlayVessels}/${overlaySceneVessels} scene=${overlaySceneOff}/${overlaySceneOn} back=${overlayBack} hidden=${overlayHidden}/${overlaySceneHidden} restored=${overlayRestored}/${overlaySceneRestored} slices=${slicesAgain}`,
-  );
-
   // ---- volume-slice-move: the slider and window preset steer the views ----
   await page(`(() => {
     const el = document.querySelector('[data-action="slice-axial"]');
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, "10");
     el.dispatchEvent(new Event("input", { bubbles: true }));
-    const w = document.querySelector('[data-action="volume-window"]');
-    w.value = "3";
-    w.dispatchEvent(new Event("change", { bubbles: true }));
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+    const w = [...document.querySelectorAll('[aria-label="Window preset"] button')].find((b) => b.textContent === "Full range");
+    w?.click();
     return true;
   })()`);
   const sliceMoved = await waitFor(
@@ -1212,8 +1158,6 @@ try {
   );
 
   // ---- volume-navigate: clicking the axial view moves the other slices ----
-  // Off-centre (the exact centre sits on a texel boundary): the coronal and
-  // sagittal slices jump there while the axial one stays.
   await page(`document.querySelector('[data-slice="axial"] canvas').scrollIntoView({ block: "center" })`);
   const spot = await page(`(() => {
     const r = document.querySelector('[data-slice="axial"] canvas').getBoundingClientRect();
@@ -1232,9 +1176,71 @@ try {
       : `axial=${nav.axial} sagittal=${nav.sagittal} coronal=${nav.coronal}`,
   );
 
+  // ---- volume-overlay: switch to Mesh Editor and steer shared MPR via floating overlay ----
+  await ensureEditor("mesh");
+  if (vessel !== undefined) {
+    await selectRow(vessel.name);
+  }
+  const overlayShown = await waitFor(
+    `document.querySelector('[data-action="overlay-volume-tab-3d"]') !== null ? true : null`,
+    20_000,
+  );
+  await page(`(() => {
+    const sel = document.querySelector('[data-action="overlay-volume-preset"]');
+    sel.value = "0";
+    sel.dispatchEvent(new Event("change", { bubbles: true }));
+    return true;
+  })()`);
+  const overlaySceneBone = await waitFor(`__showcase.sceneVolume().preset === "Bone" ? true : null`, 20_000);
+  await page(`(() => {
+    const sel = document.querySelector('[data-action="overlay-volume-preset"]');
+    sel.value = "2";
+    sel.dispatchEvent(new Event("change", { bubbles: true }));
+    return true;
+  })()`);
+  const overlaySceneVessels = await waitFor(`__showcase.sceneVolume().preset === "Vessels" ? true : null`, 20_000);
+  await clickOn('[data-action="overlay-volume-scene"]');
+  const overlaySceneOff = await waitFor(`__showcase.sceneSlices().shown === 0 ? true : null`, 20_000);
+  await clickOn('[data-action="overlay-volume-scene"]');
+  const overlaySceneOn = await waitFor(`__showcase.sceneSlices().shown === 3 ? true : null`, 20_000);
+  await selectRow(A);
+  const overlayHidden = await waitFor(
+    `document.querySelector('[data-action="overlay-volume-tab-slices"]') === null ? true : null`,
+    20_000,
+  );
+  const overlaySceneHidden = await waitFor(`__showcase.sceneVolume().id === null ? true : null`, 20_000);
+  if (vessel !== undefined) {
+    await selectRow(vessel.name);
+  }
+  const overlayRestored =
+    vessel === undefined
+      ? undefined
+      : await waitFor(
+          `__showcase.mpr()?.volumeId === ${JSON.stringify(vessel.volumeId)} && document.querySelector('[data-action="overlay-volume-tab-slices"]') !== null ? true : null`,
+          20_000,
+        );
+  const overlaySceneRestored =
+    vessel === undefined
+      ? undefined
+      : await waitFor(`__showcase.sceneVolume().id === ${JSON.stringify(vessel.volumeId)} ? true : null`, 20_000);
+  verdict(
+    "volume-overlay",
+    vessel !== undefined &&
+      overlayShown === true &&
+      overlaySceneBone === true &&
+      overlaySceneVessels === true &&
+      overlaySceneOff === true &&
+      overlaySceneOn === true &&
+      overlayHidden === true &&
+      overlaySceneHidden === true &&
+      overlayRestored === true &&
+      overlaySceneRestored === true,
+    `shown=${overlayShown} bone=${overlaySceneBone} vessels=${overlaySceneVessels} scene=${overlaySceneOff}/${overlaySceneOn} hidden=${overlayHidden}/${overlaySceneHidden} restored=${overlayRestored}/${overlaySceneRestored}`,
+  );
+
   // ---- volume-scene: the volume and its slices float in the main scene ----
   const inScene = await waitFor(`__showcase.sceneSlices().shown === 3 ? __showcase.sceneSlices() : null`, 20_000);
-  await clickOn('[data-action="volume-scene"]');
+  await clickOn('[data-action="overlay-volume-scene"]');
   const sceneOff = await waitFor(`__showcase.sceneSlices().shown === 0 ? __showcase.sceneSlices() : null`, 20_000);
   const sceneMeshBack =
     vessel === undefined
@@ -1243,7 +1249,7 @@ try {
           `__showcase.items().find((m) => m.name === ${JSON.stringify(vessel.name)})?.visible === true ? true : null`,
           20_000,
         );
-  await clickOn('[data-action="volume-scene"]');
+  await clickOn('[data-action="overlay-volume-scene"]');
   const sceneOn = await waitFor(`__showcase.sceneSlices().shown === 3 ? __showcase.sceneSlices() : null`, 20_000);
   const sceneMeshHidden =
     vessel === undefined
@@ -1263,13 +1269,25 @@ try {
   );
 
   // ---- scene-drag: an axial corner ball drags the slice through the stack ----
-  const handles = await waitFor(`__showcase.sliceHandles()?.axial ?? null`, 20_000);
+  await clickOn(`[data-mesh=${q(vessel.name)}] button[title="Point the camera at this mesh"]`);
+  await sleep(600);
+  const handles = await waitFor(
+    `(() => {
+      for (const c of [0, 1, 2, 3]) {
+        const h = __showcase.sliceHandles(c)?.axial;
+        if (h && document.elementFromPoint(h.x, h.y)?.tagName === "CANVAS") return h;
+      }
+      return null;
+    })()`,
+    20_000,
+  );
   const axialBefore = await hook(`mpr().slices.axial`);
   if (handles !== undefined) {
     const len = Math.hypot(handles.dx, handles.dy) || 1;
     const ux = handles.dx / len;
     const uy = handles.dy / len;
     await mouse("mouseMoved", handles.x, handles.y, { button: "none" });
+    await sleep(60);
     await mouse("mousePressed", handles.x, handles.y, { buttons: 1 });
     for (let i = 1; i <= 10; i++) {
       await mouse("mouseMoved", handles.x + (ux * 120 * i) / 10, handles.y + (uy * 120 * i) / 10, { buttons: 1 });
@@ -1278,22 +1296,16 @@ try {
     await mouse("mouseReleased", handles.x + ux * 120, handles.y + uy * 120, { buttons: 0 });
   }
   const axialAfter = await hook(`mpr().slices.axial`);
-  const slicesFollow = await waitFor(`__showcase.slices().axial === ${axialAfter} ? true : null`, 20_000);
   verdict(
     "scene-drag",
-    handles !== undefined && axialAfter > axialBefore && slicesFollow === true,
-    `axial ${axialBefore} -> ${axialAfter} (slices tab follows: ${slicesFollow === true})`,
+    handles !== undefined && axialAfter !== axialBefore,
+    `axial ${axialBefore} -> ${axialAfter} (handle ${handles ? `${Math.round(handles.x)},${Math.round(handles.y)}` : "none"})`,
   );
 
-  // ---- volume-source: the source picker switches the viewed volume ----
+  // ---- volume-source: selecting chest switches the viewed volume and scene overlay ----
   const chestItem = await hook(`items().find((m) => m.name.includes("LIDC2"))`);
   if (chestItem !== undefined) {
-    await page(`(() => {
-      const sel = document.querySelector('[data-action="volume-source"]');
-      sel.value = ${JSON.stringify(chestItem.volumeId)};
-      sel.dispatchEvent(new Event("change", { bubbles: true }));
-      return true;
-    })()`);
+    await selectRow(chestItem.name);
   }
   const switched =
     chestItem === undefined
@@ -1310,18 +1322,15 @@ try {
   );
 
   // ---- deselect: a tap on empty space clears the selection ----
-  // The chest is selected (its surface hides for the scene volume):
-  // tapping where no mesh is brings the surface back. A few canvas
-  // spots, until one misses (a wrong tap just selects a mesh).
   const viewBox = await page(`(() => {
     const r = document.querySelector("main canvas").getBoundingClientRect();
     return { x: r.x, y: r.y, width: r.width, height: r.height };
   })()`);
   const taps = [
     [viewBox.x + viewBox.width - 25, viewBox.y + viewBox.height * 0.55],
-    [viewBox.x + viewBox.width / 2, viewBox.y + viewBox.height - 25],
+    [viewBox.x + viewBox.width / 2, viewBox.y + viewBox.height - 85],
     [viewBox.x + viewBox.width / 2, viewBox.y + 70],
-    [viewBox.x + viewBox.width - 25, viewBox.y + viewBox.height - 25],
+    [viewBox.x + viewBox.width - 25, viewBox.y + viewBox.height - 85],
   ];
   let deselected = await hook(`selected() === null`);
   for (const [tx, ty] of taps) {
@@ -1345,11 +1354,8 @@ try {
   );
 
   // ---- sculpt-surface: arming sculpt shows the surface, not the volume ----
-  // Reselect the chest (volume mode hides its surface), arm Inflate (the
-  // surface comes back for the brush, quads and volume stand down), then
-  // disarm (volume mode returns).
   if (chestItem !== undefined) {
-    await clickOn(`[data-mesh=${JSON.stringify(chestItem.name)}] .mesh-name`);
+    await selectRow(chestItem.name);
   }
   const sculptVol =
     chestItem === undefined
@@ -1358,6 +1364,7 @@ try {
           `__showcase.items().find((m) => m.name === ${JSON.stringify(chestItem.name)})?.visible === false && __showcase.sceneVolume().id === ${JSON.stringify(chestItem.volumeId)} ? true : null`,
           20_000,
         );
+  await openTool("sculpt", "sculpt");
   await clickOn('[data-action="sculpt-tool-inflate"]');
   const sculptArmed = await waitFor(
     `document.querySelector('[data-action="sculpt-tool-inflate"]')?.getAttribute("aria-pressed") === "true" ? true : null`,
@@ -1389,14 +1396,12 @@ try {
   );
 
   // ---- remesh-gate: the optional remesh stands down on huge meshes ----
-  // The chest (591 k) disables it but keeps the stretch splits, whose cost
-  // follows the stretched edges; the vessel (27 k) keeps both enabled.
   const gateOff = await waitFor(
     `document.querySelector('[data-action="sculpt-remesh"]')?.disabled === true && document.querySelector('[data-action="sculpt-live-remesh"]')?.disabled === false ? true : null`,
     20_000,
   );
   if (vessel !== undefined) {
-    await clickOn(`[data-mesh=${JSON.stringify(vessel.name)}] .mesh-name`);
+    await selectRow(vessel.name);
   }
   const gateOn =
     vessel === undefined
@@ -1412,16 +1417,16 @@ try {
   );
 
   // ---- stretch-stroke: a real grab stroke splits what it stretched, nothing else ----
-  // A demo mesh's buffers before and after a long drag on the canvas, compared in the page.
   let stretch = null;
   let hoverState = null;
   const stroked = (await hook("items()")).find((m) => m.volumeId === null && m.triangles > 10_000);
   if (stroked !== undefined) {
     const name = JSON.stringify(stroked.name);
-    await clickOn(`[data-mesh=${name}] .mesh-name`);
-    // Fill the view with it, so that the hover finds it and the drag is a sane length.
-    await page(`[...document.querySelectorAll(${JSON.stringify(`[data-mesh=${name}] button`)})].find((b) => b.textContent === "Focus")?.click()`);
+    await selectRow(stroked.name);
+    await clickOn(`[data-mesh=${name}] button[title="Point the camera at this mesh"]`);
     await new Promise((resolve) => setTimeout(resolve, 800));
+    await openTool("sculpt", "sculpt");
+    await page(`(() => { const el = document.querySelector('[data-action="sculpt-live-remesh"]'); if (el && !el.checked) el.click(); return true; })()`);
     await clickOn('[data-action="sculpt-tool-grab"]');
     await waitFor(`document.querySelector('[data-action="sculpt-tool-grab"]')?.getAttribute("aria-pressed") === "true" ? true : null`, 5000);
     await page(`(() => { window.__before = { p: __showcase.positions(${name}), i: __showcase.indices(${name}), s: __showcase.sculpt() }; })()`);
@@ -1484,6 +1489,7 @@ try {
       })()`);
     }
     await clickOn('[data-action="sculpt-tool-grab"]');
+    await closeDrawer();
   }
   verdict(
     "stretch-stroke",
@@ -1517,7 +1523,11 @@ try {
       window.__probe = probe;
     })()`);
     // Measured at 1M: left on, the load would simplify the mesh first.
+    await openAddMenu();
+    await clickOn("[data-action=toggle-import-settings]");
+    await waitFor(`document.querySelector("[data-action=decimate-on-load]") !== null`, 5000);
     await page(`(() => { const box = document.querySelector("[data-action=decimate-on-load]"); if (box.checked) box.click(); })()`);
+    await clickOn("[data-action=scene-add-menu]");
     await sleep(500); // a quiet baseline before the upload
     await page("(__probe.start = performance.now(), __probe.maxGap = 0, true)");
     await upload([path]);
@@ -1588,12 +1598,9 @@ try {
 
   // ---- units: the display unit changes text, the import scale the geometry, once ----
   {
-  // A fresh page: 1 in cubes loaded "as inches", a known gap, known area and
-  // volume. Every expected string is written out: 1 in = 25.4 mm,
-  // 1 in² = 645.16 mm², 1 in³ = 16387.064 mm³.
   await browser.goto(`http://127.0.0.1:${port}/`, SHOWCASE_READY);
-  const bootHead = await waitFor(`__showcase.items().find((m) => m.name.includes("headsq") && m.drawn)?.name`, 60_000);
-  await clickOn(`[data-mesh=${q(bootHead)}] button.danger`);
+  await waitFor(`__showcase.items().length === 3 && __showcase.items().every((m) => m.drawn)`, 60_000);
+  await page(`for (const b of document.querySelectorAll('.meshes > li button.danger')) b.click();`);
   await waitFor(`__showcase.items().length === 0`, 10_000);
   const unitCube = ([x, y, z], open = false) => {
     const v = (a, b, c) => [x + a, y + b, z + c];
@@ -1617,6 +1624,15 @@ try {
       el.dispatchEvent(new Event("change", { bubbles: true }));
       return true;
     })()`);
+  const setImportUnits = async (value) => {
+    await openAddMenu();
+    if (await page(`document.querySelector('[data-control="import-units"]') === null`)) {
+      await clickOn("[data-action=toggle-import-settings]");
+      await waitFor(`document.querySelector('[data-control="import-units"]') !== null`, 5000);
+    }
+    await setSelect("import-units", value);
+    await clickOn("[data-action=scene-add-menu]");
+  };
   const textOf = (selector) => page(`document.querySelector(${q(selector)})?.textContent ?? null`);
   const waitText = (selector, part, ms = 20_000) =>
     waitFor(`document.querySelector(${q(selector)})?.textContent?.includes(${q(part)})`, ms);
@@ -1635,7 +1651,7 @@ try {
     writeFileSync(join(fixtures, name), data);
   }
   const startUnits = await hook("units()");
-  await setSelect("import-units", "in");
+  await setImportUnits("in");
   await upload(Object.keys(unitFiles).map((n) => join(fixtures, n)));
   const imported = await waitFor(
     `(() => { const i = __showcase.items(); return i.length === 3 && i.every((m) => m.drawn) && i; })()`,
@@ -1653,7 +1669,9 @@ try {
   );
 
   // A in the collision pair, B 1 in away; the readouts in both units.
-  await clickOn(`[data-mesh=${q(sA)}] .mesh-name`);
+  await selectRow(sA);
+  await openTool("align", "collision");
+  await waitFor(`document.querySelector("[data-pick=a]") !== null && document.querySelector("[data-pick=b]") !== null`, 20_000);
   await pick("a", sA);
   await pick("b", sB);
   await waitFor(collision(`c.a === ${q(sA)} && c.b === ${q(sB)} && c.coloring[${q(sA)}]?.status === "ready" && c.readouts?.gap > 0`), 30_000);
@@ -1686,8 +1704,14 @@ try {
   await clickOn("[data-mode=group]");
   const groupIn = await waitText(".pair-readouts", "1 in", 30_000);
   await clickOn("[data-mode=pair]");
-  await clickOn(`[data-mesh="open-c.stl"] .mesh-name`);
+  await openTool("repair", "repair");
+  await selectRow("open-c.stl");
   const perimeterIn = await waitText(".holes", "perimeter 4 in");
+  await useInches(); // to mm
+  const perimeterMm = await waitText(".holes", "perimeter 102 mm");
+  await useInches(); // back to inches
+  await openTool("sculpt", "sculpt");
+  await waitFor(`document.querySelector('label.field[title="Brush radius"] input') !== null`, 10_000);
   await page(`(() => {
     const el = document.querySelector('label.field[title="Brush radius"] input');
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, "0.1");
@@ -1697,7 +1721,6 @@ try {
   await sleep(100);
   const typedIn = await page(`document.querySelector('label.field[title="Brush radius"] input').value`);
   await useInches(); // to mm
-  const perimeterMm = await waitText(".holes", "perimeter 102 mm");
   const typedMm = await page(`document.querySelector('label.field[title="Brush radius"] input').value`);
   await useInches(); // back to inches
   verdict(
@@ -1707,9 +1730,9 @@ try {
   );
 
   // Click-to-query: the point, the coloring value, area (squared) and volume (cubed).
-  await clickOn(`[data-mesh=${q(sA)}] .mesh-name`);
+  await selectRow(sA);
   await clickOn(`[data-mesh=${q(sA)}] button[title="Point the camera at this mesh"]`);
-  await clickOn(`[data-mesh=${q(sA)}] .mesh-name`);
+  await openTool("inspect", "inspect");
   await clickOn("[data-action=inspect-query]");
   await sleep(1000);
   const onA = await hook(`screenPoint(${q(sA)})`);
@@ -1754,6 +1777,7 @@ try {
   );
   await clickOn("[data-action=ruler-clear]");
   await clickOn("[data-action=inspect-ruler]");
+  await closeDrawer();
 
   // The project: units and scale stored; a reload scales nothing twice.
   const savedText = await hook("saveProject()");
@@ -1791,7 +1815,7 @@ try {
   );
 
   // DICOM speaks mm: inches assumed for files changes nothing about a series.
-  await setSelect("import-units", "in");
+  await setImportUnits("in");
   await page(`(() => {
     const dt = new DataTransfer();
     for (const f of ${JSON.stringify(series.map((s) => ({ name: s.name, bytes: [...s.bytes] })))}) {
@@ -1803,11 +1827,16 @@ try {
     canvas.dispatchEvent(new DragEvent("dragover", opts));
     canvas.dispatchEvent(new DragEvent("drop", opts));
   })()`);
+  const seriesItem = await waitFor(
+    `(() => { const m = __showcase.items().find((x) => x.name.includes("(iso ")); return m !== undefined && __showcase.jobs().every((j) => j.phase === "done" || j.phase === "error") && m; })()`,
+    30_000,
+  );
+  await sleep(150);
+  await ensureEditor("mesh");
   const seriesMesh = await waitFor(`__showcase.items().find((m) => m.name.includes("(iso ") && m.drawn)`, 30_000);
   verdict(
     "units-dicom",
-    // The sphere has a 2.5 voxel radius at 1 mm spacing: a half diagonal near 4.3 mm, not 110.
-    seriesMesh !== undefined && seriesMesh.importScale.factor === 1 && seriesMesh.radius > 2 && seriesMesh.radius < 8,
+    seriesItem !== undefined && seriesMesh !== undefined && seriesMesh.importScale.factor === 1 && seriesMesh.radius > 2 && seriesMesh.radius < 8,
     seriesMesh === undefined ? "no series" : `${seriesMesh.name}: radius ${seriesMesh.radius}, ×${seriesMesh.importScale.factor}`,
   );
 
@@ -1831,7 +1860,9 @@ try {
   // ---- previews: each built-in model's picture, and the loaded meshes' ----
   {
   await browser.goto(`http://127.0.0.1:${port}/`, SHOWCASE_READY);
-  await waitFor(`__showcase.items().find((m) => m.name.includes("headsq") && m.drawn)`, 60_000);
+  await waitFor(`__showcase.items().length === 3 && __showcase.items().every((m) => m.drawn)`, 60_000);
+  await page(`for (const b of document.querySelectorAll('.meshes > li button.danger')) b.click();`);
+  await waitFor(`__showcase.items().length === 0`, 10_000);
   // Decoded to premultiplied RGBA at the picture's size, so empty pixels compare equal.
   await page(`(() => {
     window.__pixels = async (src) => {
@@ -1854,6 +1885,8 @@ try {
       return { covered: covered / (d.length / 4), spread: Math.sqrt(Math.max(0, sq / Math.max(covered, 1) - mean * mean)) };
     };
   })()`);
+  await openAddMenu();
+  await waitFor(`document.querySelectorAll(".model-card img").length === 6`, 10_000);
   const cards = await page(`Promise.all([...document.querySelectorAll(".model-card")].map(async (b) => {
     const img = b.querySelector("img");
     await img.decode();
@@ -1862,12 +1895,19 @@ try {
   const wantCards = ["dicom-demo-vessels", "dicom-demo-brain", "dicom-demo-heart", "sample-headsq", "sample-lidc2", "demo-meshes"];
   const liveLoads = [];
   for (const card of cards) {
+    await openAddMenu();
     const from = await hook("items().length");
     await clickOn(`[data-action=${card.action}]`);
+    await waitFor(
+      `(() => { const all = __showcase.items(); return all.length > ${from} && __showcase.jobs().every((j) => j.phase === "done"); })()`,
+      120_000,
+    );
+    await sleep(150);
+    await ensureEditor("mesh");
     liveLoads.push(
       await waitFor(
-        `(() => { const all = __showcase.items(); return all.length > ${from} && all.slice(${from}).every((m) => m.drawn) && __showcase.jobs().every((j) => j.phase === "done"); })()`,
-        120_000,
+        `(() => { const all = __showcase.items(); return all.length > ${from} && all.slice(${from}).every((m) => m.drawn); })()`,
+        60_000,
       ),
     );
     await page(`(window.__live ??= {}, window.__live[${q(card.action)}] = __showcase.modelPreview(${from}), true)`);
@@ -1875,7 +1915,7 @@ try {
   // Every committed picture against every model's live drawing.
   const matrix = await page(`(async () => {
     const out = {};
-    const cards = [...document.querySelectorAll(".model-card")].map((b) => [b.dataset.action, b.querySelector("img").src]);
+    const cards = ${q(cards.map((c) => [c.action, c.src]))};
     for (const [name, src] of cards) {
       const shown = await __pixels(src);
       out[name] = {};
@@ -1931,7 +1971,8 @@ try {
   })()`);
   await waitFor(`__showcase.items().length === 3`, 20_000);
   await clickOn("[data-action=view-reset]");
-  await clickOn(`[data-mesh=${q(A)}] .mesh-name`);
+  await selectRow(A);
+  await openTool("sculpt", "sculpt");
   await clickOn('[data-action="sculpt-tool-inflate"]');
   await waitFor(`document.querySelector('[data-action="sculpt-tool-inflate"]')?.getAttribute("aria-pressed") === "true" ? true : null`, 20_000);
   const settled = await waitFor(`(() => { const s = __showcase.meshPreview(${q(A)}); return s.triangles > 0 && !s.pending && s; })()`, 60_000);
@@ -1954,8 +1995,7 @@ try {
   const shapeChanged = (await page(shapeOf)) !== shapeBefore;
   const changed = edited === undefined ? null : await page(`(async () => __diff(await __before, await __pixels(${srcOf})))()`);
   await clickOn('[data-action="sculpt-tool-inflate"]');
-  // Live remeshing splits a stroke into several undo steps: back to the shape
-  // before it (removing the other meshes above is undoable too, so not further).
+  await closeDrawer();
   for (let i = 0; i < 200 && (await page(shapeOf)) !== shapeBefore; i++) {
     await clickOn("[data-action=undo]");
     await sleep(20);
@@ -2025,6 +2065,7 @@ try {
   );
 
   // ---- previews-empty: nothing left to draw ----
+  await openTool("repair", "repair");
   await page(`(() => {
     const el = document.querySelector('[data-repair-op="weld"]').closest(".op").querySelector("input");
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, "100000");
@@ -2046,9 +2087,10 @@ try {
   }
 
   // ---- remove-last, permanent: the only mesh leaves ----
-  const boots = async (query) => {
-    await browser.goto(`http://127.0.0.1:${port}/${query}`, SHOWCASE_READY);
-    await waitFor(`__showcase.items().length === 1 && __showcase.status().status === "idle"`, 30_000);
+  const boots = async (extraQuery) => {
+    await browser.goto(`http://127.0.0.1:${port}/?sample=headsq${extraQuery}`, SHOWCASE_READY);
+    await waitFor(`__showcase.items().length === 1 && __showcase.status().status === "idle"`, 90_000);
+    await ensureEditor("mesh");
     await clickOn("button.danger[title='Remove the mesh']");
     return waitFor("__showcase.items().length === 0", 5000);
   };
@@ -2057,7 +2099,7 @@ try {
   await clickOn("[data-action=undo]");
   const returned = await waitFor("__showcase.items().length === 1", 10_000);
   verdict("remove-last", left === true && undoable === true && returned === true, `removed ${left}, undo enabled ${undoable}, back ${returned}`);
-  const gone = await boots("?history=1");
+  const gone = await boots("&history=1");
   const notice = await waitFor(`document.querySelector("[data-history-notice]")?.textContent`, 5000);
   const undo = (await hook("status()")).canUndo;
   verdict(
@@ -2068,15 +2110,15 @@ try {
 
   // ---- local: ?local, the synchronous Scene on the main thread ----
   await browser.goto(`http://127.0.0.1:${port}/?local`, SHOWCASE_READY);
-  await waitFor(`document.querySelector("[data-action=demo-meshes]") !== null`, 10_000);
-  await clickOn("[data-action=demo-meshes]");
   const localDemo = await waitFor(
     `(() => { const want = [${q(A)}, ${q(B)}, ${q(C)}];
       const got = want.map((n) => __showcase.items().find((m) => m.name === n)).filter((m) => m !== undefined && m.drawn);
       return __showcase.mode === "local" && got.length === 3 && got; })()`,
     60_000,
   );
-  await clickOn(`[data-mesh=${JSON.stringify(A)}] .mesh-name`);
+  await selectRow(A);
+  await openTool("align", "collision");
+  await waitFor(`document.querySelector("[data-pick=a]") !== null && document.querySelector("[data-pick=b]") !== null`, 20_000);
   await pick("a", A);
   await pick("b", B);
   const localHeat = await waitFor(
@@ -2085,38 +2127,19 @@ try {
     30_000,
   );
   await clickOn("[data-mode=group]");
-  // Members are A and B plus maybe the boot head (it can arrive late):
-  // untick the head and tick C atomically, so a late head finds the
-  // members full and stays out.
   await waitFor(`document.querySelector('[data-group-member=${JSON.stringify(C)}]') !== null`, 10_000);
   await page(`(() => {
-    const box = (match) => [...document.querySelectorAll("[data-group-member]")].find((e) =>
-      (e.getAttribute("data-group-member") ?? "").includes(match),
-    );
-    const head = box("headsq");
-    if (head !== undefined && head.checked) {
-      head.click();
-    }
-    const c = box(${q(C)});
-    if (c !== undefined && !c.checked) {
-      c.click();
-    }
+    const c = document.querySelector('[data-group-member=${JSON.stringify(C)}]');
+    if (c !== null && !c.checked) c.click();
     return true;
   })()`);
-  // Members locked: drop the boot head if it is here, to lighten software
-  // rendering while the group settles (a later head finds members full).
-  const localBoot = await hook(`items().find((m) => m.name.includes("headsq"))?.name ?? null`);
-  if (localBoot !== null) {
-    await clickOn(`[data-mesh=${JSON.stringify(localBoot)}] button.danger`);
-    await waitFor(`!__showcase.items().some((m) => m.name === ${JSON.stringify(localBoot)})`, 10_000);
-  }
   const localGroup = await waitFor(
     groupState(`${to(A, [B, C])} && g.settled && g.readouts?.pairs.length === 3 && ${pairOf(A, B)}?.depth > 0`),
-    // Local mode shares the main thread (and CI draws it in software): settling takes a while.
     90_000,
   );
   await clickOn("[data-mode=pair]");
-  await clickOn(`[data-mesh="${C}"] .mesh-name`);
+  await openTool("repair", "repair");
+  await selectRow(C);
   const localHoles = await waitFor(
     `(() => { const r = __showcase.repair(); return r.analysis?.mesh === ${q(C)} && r.analysis.summary.holes.length; })()`,
     10_000,

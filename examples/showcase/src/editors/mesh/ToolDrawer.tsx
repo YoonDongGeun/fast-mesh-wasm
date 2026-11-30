@@ -55,35 +55,48 @@ export function ToolDrawer(props: EditorContextProps) {
   const { app, engine, mode, selection, onSetMode } = props;
   const store = useScene();
   const activeTool = useApp(app, (s) => s.activeTool);
+  const collisionMode = useApp(app, (s) => s.collisionMode);
+  const collision = useApp(app, (s) => s.collision);
+  const collisionAlive = collisionMode === "group" || (collision.a !== null && collision.b !== null);
+  const keepCollisionBg = collisionAlive && activeTool !== "collision";
 
-  if (activeTool === null) {
+  if (activeTool === null && !keepCollisionBg) {
     return null;
   }
 
-  const meta = TOOL_META[activeTool];
+  const meta = activeTool !== null ? TOOL_META[activeTool] : null;
 
   return (
-    <aside className="tool-drawer" aria-label={meta.title} data-tool-drawer={activeTool}>
-      <header className="tool-drawer-head">
-        <span className="tool-drawer-title">
-          <Icon name={meta.icon} size={15} />
-          <span>{meta.title}</span>
-        </span>
-        <button
-          type="button"
-          className="tool-drawer-close"
-          data-action="close-tool-drawer"
-          aria-label={`Close ${meta.title}`}
-          title="Close tool (Esc)"
-          onClick={() => app.setActiveTool(null)}
-        >
-          <Icon name="close" size={14} />
-        </button>
-      </header>
-      <div className="tool-drawer-body">
-        {renderToolBody(activeTool, props, store, mode, onSetMode, selection, engine)}
-      </div>
-    </aside>
+    <>
+      {keepCollisionBg ? (
+        <div hidden aria-hidden="true" data-background-collision>
+          <CollisionPanel app={app} scene={engine.scene} />
+        </div>
+      ) : null}
+      {activeTool !== null && meta !== null ? (
+        <aside className="tool-drawer" aria-label={meta.title} data-tool-drawer={activeTool}>
+          <header className="tool-drawer-head">
+            <span className="tool-drawer-title">
+              <Icon name={meta.icon} size={15} />
+              <span>{meta.title}</span>
+            </span>
+            <button
+              type="button"
+              className="tool-drawer-close"
+              data-action="close-tool-drawer"
+              aria-label={`Close ${meta.title}`}
+              title="Close tool (Esc)"
+              onClick={() => app.setActiveTool(null)}
+            >
+              <Icon name="close" size={14} />
+            </button>
+          </header>
+          <div className="tool-drawer-body">
+            {renderToolBody(activeTool, props, store, mode, onSetMode, selection, engine)}
+          </div>
+        </aside>
+      ) : null}
+    </>
   );
 }
 

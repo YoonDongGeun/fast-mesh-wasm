@@ -361,7 +361,7 @@ function VoxelLoadedWorkspace(props: {
     setPreset,
     setWindow,
     setSlices,
-  } = useVolumeMpr(app, payload, volumeId, initialPreset);
+  } = useVolumeMpr(app, payload, volumeId, initialPreset, true);
 
   const [mip, setMip] = useState(false);
   const [planesOn, setPlanesOn] = useState(true);

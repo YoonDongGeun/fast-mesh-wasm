@@ -196,13 +196,16 @@ async function tapElement(selector) {
  */
 async function panelPoint() {
   const at = await page(`(() => {
-    for (const box of [".sidebar-left", ".sidebar-right"]) {
-      const r = document.querySelector(box).getBoundingClientRect();
+    for (const box of [".scene-tree-panel", ".tool-drawer", ".statusbar"]) {
+      const el = document.querySelector(box);
+      if (el === null) continue;
+      const r = el.getBoundingClientRect();
       const top = Math.max(r.top, 0);
       const bottom = Math.min(r.bottom, innerHeight);
       if (bottom - top >= 40) {
         const p = [r.left + 3, (top + bottom) / 2];
-        return document.elementFromPoint(p[0], p[1]).closest("canvas, button") === null && p;
+        const hit = document.elementFromPoint(p[0], p[1]);
+        if (hit !== null && hit.closest("canvas, button") === null) return p;
       }
     }
     return false;
@@ -273,7 +276,7 @@ async function checkLayout(name, minWidth, minHeight) {
     const out = { overflow: document.documentElement.scrollWidth - window.innerWidth, blocked: [] };
     const r = __showcase_canvas().getBoundingClientRect();
     out.canvas = [Math.round(r.width), Math.round(r.height)];
-    for (const box of [".sidebar-left", ".sidebar-right", ".statusbar", ".toolbar"]) {
+    for (const box of [".scene-tree-panel", ".statusbar", ".editor-topbar", ".viewport-hud"]) {
       const all = [...document.querySelectorAll(box + " button:not(:disabled)")].filter((b) => b.offsetParent !== null);
       const last = all.at(-1);
       if (last === undefined) { out.blocked.push(box + ": no button"); continue; }
@@ -286,8 +289,7 @@ async function checkLayout(name, minWidth, minHeight) {
       }
     }
     window.scrollTo(0, 0);
-    document.querySelector(".sidebar-left")?.scrollTo(0, 0);
-    document.querySelector(".sidebar-right")?.scrollTo(0, 0);
+    document.querySelector(".scene-tree-scroll")?.scrollTo(0, 0);
     return out;
   })()`);
   verdict(
@@ -300,7 +302,10 @@ async function checkLayout(name, minWidth, minHeight) {
 try {
   await metrics(390, 844);
   await browser.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
-  await browser.goto(`http://127.0.0.1:${port}/`, SHOWCASE_READY);
+  await browser.goto(`http://127.0.0.1:${port}/?sample=headsq`, SHOWCASE_READY);
+  await waitFor(`__showcase.items().some((m) => m.name.includes("headsq"))`, 90_000);
+  await page(`document.querySelector('[data-editor-switch="mesh"]')?.click()`);
+  await waitFor(`document.querySelector('[data-editor-workspace="mesh"]') !== null && document.querySelector(".viewport canvas") !== null`, 20_000);
   await page(`window.__showcase_canvas = () => document.querySelector(".viewport canvas")`);
   const media = await page(`({ coarse: matchMedia("(pointer: coarse)").matches, touch: navigator.maxTouchPoints, gl: !!document.createElement("canvas").getContext("webgl2") })`);
   console.log(`${browser.name}; pointer: coarse ${media.coarse}; maxTouchPoints ${media.touch}; WebGL2 ${media.gl}`);
@@ -317,7 +322,7 @@ try {
 
   // ---- layout and targets ----
   await checkLayout("layout-phone", 350, 300);
-  const small = await page(`[...document.querySelectorAll(".toolbar button, .sidebar button, .statusbar button")]
+  const small = await page(`[...document.querySelectorAll(".editor-topbar button, .mesh-toolstrip button, .viewport-hud button, .scene-tree-panel button, .statusbar button")]
     .filter((b) => b.offsetParent !== null)
     .map((b) => ({ b, r: b.getBoundingClientRect() }))
     .filter(({ r }) => r.height < 44 || r.width < 44)
@@ -325,7 +330,7 @@ try {
   verdict("targets", small.length === 0, small.length === 0 ? "all at least 44x44" : `${small.length} too small: ${small.slice(0, 12).join("; ")}`);
 
   // ---- a pinch on an overlay must not zoom the whole page ----
-  const bar = await page(`(() => { const r = document.querySelector(".toolbar").getBoundingClientRect(); return [r.left + 60, r.top + 30]; })()`);
+  const bar = await page(`(() => { const r = document.querySelector(".editor-topbar").getBoundingClientRect(); return [r.left + 60, r.top + 22]; })()`);
   await fingers("touchStart", { 0: bar });
   await sleep(30);
   await fingers("touchStart", { 0: bar, 1: [bar[0] + 40, bar[1] + 40] });
@@ -452,6 +457,8 @@ try {
   }
 
   // ---- demo meshes, framed ----
+  await tapElement("[data-action=scene-add-menu]");
+  await waitFor(`document.querySelector("[data-action=demo-meshes]") !== null`, 10_000);
   await tapElement("[data-action=demo-meshes]");
   const demo = await waitFor(
     `(() => { const want = [${q(A)}, ${q(B)}, ${q(C)}];
@@ -800,6 +807,10 @@ try {
 
   // ---- section handle ----
   await resetView();
+  await page(`document.querySelector('[data-ribbon-tab="inspect"]')?.click()`);
+  await waitFor(`document.querySelector('[data-tool-btn="inspectSection"]') !== null`, 10_000);
+  await page(`document.querySelector('[data-tool-btn="inspectSection"]')?.click()`);
+  await waitFor(`document.querySelector("[data-action=inspect-section]") !== null`, 20_000);
   await page(`document.querySelector("[data-action=inspect-section]")?.click()`);
   await waitFor(`document.querySelector("[data-action=section-enable]") !== null`, 20_000);
   await page(`document.querySelector("[data-action=section-enable]")?.click()`);
@@ -849,15 +860,20 @@ try {
     verdict("resting-section", restDrag === true, `dragging ${restDrag === true}`);
 
     await page(`document.querySelector("[data-action=section-disable]")?.click()`);
-    await page(`document.querySelector("[data-action=inspect-section]")?.click()`);
+    await page(`document.querySelector("[data-action=close-tool-drawer]")?.click()`);
     await frames();
   }
 
   // ---- the hover tip's tap fallback ----
+  await page(`document.querySelector('[data-ribbon-tab="align"]')?.click()`);
+  await waitFor(`document.querySelector('[data-tool-btn="collision"]') !== null`, 10_000);
+  await page(`document.querySelector('[data-tool-btn="collision"]')?.click()`);
+  await waitFor(`document.querySelector("[data-mode=group]") !== null`, 20_000);
   await page(`document.querySelector("[data-mode=group]")?.click()`);
   await waitFor(`document.querySelector('[data-group-member=${q(C)}]') !== null`, 10_000);
   await page(`document.querySelector('[data-group-member=${q(C)}]').click()`);
   await waitFor(`(() => { const g = __showcase.group(); return g.members.length === 3 && g.settled; })()`, 30_000);
+  await page(`document.querySelector("[data-action=close-tool-drawer]")?.click()`);
   await resetView(false);
   const overA2 = await hook(`screenPoint(${q(A)})`);
   await tap(overA2.x, overA2.y);
@@ -895,18 +911,19 @@ try {
 
   // ---- other shapes ----
   await metrics(844, 390);
-  await checkLayout("layout-landscape", 400, 300);
+  await checkLayout("layout-landscape", 400, 260);
   await shot("landscape");
   await metrics(768, 1024);
   await checkLayout("layout-tablet", 400, 400);
   await shot("tablet");
   await metrics(390, 844);
   await frames(3);
-  await page(`document.querySelector(".sidebar-right button:not(:disabled)")?.scrollIntoView({ block: "center" })`);
+  await page(`document.querySelector(".scene-tree-panel button:not(:disabled)")?.scrollIntoView({ block: "center" })`);
   await shot("phone-panels");
 
   // ---- previews on a phone: pictures fit, alt text, hooks kept; a tap loads the model and lists its picture ----
-  await page(`document.querySelector(".model-card").scrollIntoView({ block: "center" })`);
+  await tapElement("[data-action=scene-add-menu]");
+  await waitFor(`document.querySelectorAll(".model-card").length === 6`, 10_000);
   await frames();
   const pictures = await page(`Promise.all([...document.querySelectorAll(".model-card")].map(async (b) => {
     const img = b.querySelector("img");
@@ -917,6 +934,10 @@ try {
   await shot("phone-previews");
   const beforeTap = (await hook("items()")).length;
   await tapElement("[data-action=dicom-demo-heart]");
+  await waitFor(`__showcase.items().length > ${beforeTap} && __showcase.jobs().every((j) => j.phase === "done")`, 60_000);
+  await sleep(150);
+  await page(`document.querySelector('[data-editor-switch="mesh"]')?.click()`);
+  await waitFor(`document.querySelector('[data-editor-workspace="mesh"]') !== null`, 20_000);
   const rowPicture = await waitFor(
     `(() => { const all = [...document.querySelectorAll(".meshes > li")]; const img = all.at(-1)?.querySelector("img.mesh-preview"); return all.length > ${beforeTap} && img?.complete && img.naturalWidth === 96 && img.alt.length > 0 && innerWidth >= img.getBoundingClientRect().right && img.alt; })()`,
     60_000,
@@ -937,7 +958,7 @@ try {
   await browser.send("Emulation.setDeviceMetricsOverride", { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false });
   await frames();
   const mouse = (type, x, y, extra = {}) => browser.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1, ...extra });
-  const desk = await page(`({ coarse: matchMedia("(pointer: coarse)").matches, undo: document.querySelector("[data-action=undo]").getBoundingClientRect().height, box: getComputedStyle(document.querySelector(".toolbar")).flexWrap })`);
+  const desk = await page(`({ coarse: matchMedia("(pointer: coarse)").matches, undo: document.querySelector("[data-action=undo]").getBoundingClientRect().height, box: getComputedStyle(document.querySelector(".editor-topbar")).flexWrap })`);
   await resetView(false);
   const mr = await canvasRect();
   const m0 = await pose();

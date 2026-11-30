@@ -20,6 +20,7 @@ import {
 import { duplicateMesh, mirrorMesh } from "../../engine/workbench-ops";
 import { liveMembers } from "../../features/collision/ux/groups";
 import { useNamedGroups } from "../../features/collision/ux/use-named-groups";
+import { useMeshPreview } from "../../features/home/ui/mesh-preview";
 import { clickRow, formatCount, LOAD_PHASE, useMeshActions, useTriangleCount } from "../../features/home/ux/mesh-list";
 import { PolylineList } from "../../features/polylines/ui/PolylineList";
 import { selectMesh } from "../../features/select/ux/selection";
@@ -365,7 +366,7 @@ export function SceneTreePanel(props: {
         ) : visibleItems.length === 0 ? (
           <p className="muted small">No meshes matching &ldquo;{searchQuery}&rdquo;.</p>
         ) : (
-          <ul className="scene-tree-list">
+          <ul className="scene-tree-list meshes">
             {visibleItems.map((item) => (
               <SceneTreeRow
                 key={item.id}
@@ -687,6 +688,7 @@ function SceneTreeRow(props: {
   const menuRef = useRef<HTMLDivElement>(null);
   const [menuPos, setMenuPos] = useState<{ top: number; left: number }>({ top: 100, left: 100 });
   const swatch = `#${item.color.toString(16).padStart(6, "0")}`;
+  const preview = useMeshPreview(store, item);
   const actions = useMeshActions(store, app, item);
 
   useEffect(() => {
@@ -827,7 +829,23 @@ function SceneTreeRow(props: {
       data-mesh={item.name}
       onContextMenu={(e) => onContextMenu(e, state.desired.visible, state.desired.opacity)}
     >
-      <span className="scene-row-dot" style={{ background: swatch }} aria-hidden="true" />
+      <span className="scene-row-thumb" aria-hidden={preview.url === null && !preview.empty}>
+        {preview.url !== null ? (
+          <img className="mesh-preview" src={preview.url} alt={`Preview of ${item.name}`} width={26} height={26} />
+        ) : preview.empty ? (
+          <span
+            className="mesh-preview empty"
+            role="img"
+            aria-label={`${item.name} has nothing to draw`}
+            data-preview-empty
+          >
+            ∅
+          </span>
+        ) : (
+          <span className="mesh-preview" aria-hidden="true" />
+        )}
+        <span className="scene-row-dot swatch" style={{ background: swatch }} aria-hidden="true" />
+      </span>
       {renaming ? (
         <input
           type="text"
@@ -852,7 +870,7 @@ function SceneTreeRow(props: {
       ) : (
         <button
           type="button"
-          className="scene-row-select"
+          className="scene-row-select mesh-name"
           aria-pressed={selected}
           title={`${item.name} (${triangles.toLocaleString()} tris) · Double-click to focus · Shift+Click to multi-select · Right-click for menu`}
           onClick={(e) => clickRow(app, select, selection, item.mesh, multi, e.shiftKey)}
@@ -871,7 +889,18 @@ function SceneTreeRow(props: {
               CT
             </span>
           ) : null}
-          <span className="scene-row-tris">{loading ? "loading…" : formatCount(triangles)}</span>
+          {item.importScale.factor === 1 ? null : (
+            <span
+              className="scene-row-scale"
+              data-import-scale={item.importScale.factor}
+              title={`Loaded as ${item.importScale.units ?? "a custom unit"}: ×${item.importScale.factor} mm`}
+            >
+              ×{item.importScale.factor}
+            </span>
+          )}
+          <span className="scene-row-tris count" title="triangles">
+            {loading ? "loading…" : formatCount(triangles)}
+          </span>
         </button>
       )}
 
@@ -898,10 +927,18 @@ function SceneTreeRow(props: {
         <button
           type="button"
           className="scene-row-icon is-hover-only"
-          title="Focus camera (F)"
+          title="Point the camera at this mesh"
           onClick={() => onFocus(item.mesh)}
         >
           <Icon name="target" size={13} />
+        </button>
+        <button
+          type="button"
+          className="scene-row-icon danger is-hover-only"
+          title="Remove the mesh"
+          onClick={() => app.removeMesh(store, item)}
+        >
+          <Icon name="trash" size={13} />
         </button>
         <button
           ref={moreBtnRef}

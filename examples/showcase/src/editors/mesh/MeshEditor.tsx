@@ -4,13 +4,14 @@
 // - Full-bleed 3D Viewport + floating ViewportHud + compact ViewCube
 // - 3D Viewport right-click ViewportContextMenu (mesh-aware & empty-canvas menus)
 // - On-demand content-fitted floating right ToolDrawer (zero overlap with HUD/ViewCube)
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { MeshHandle } from "fast-mesh-wasm";
 import { useScene, useSelection, useStoreSelector } from "fast-mesh-wasm/react";
 import { meshState } from "fast-mesh-wasm/store";
 import * as THREE from "three";
 import { type ActiveToolId, type Item, useApp } from "../../app/state/app-state";
 import { duplicateMesh, mirrorMesh } from "../../engine/workbench-ops";
+import { VOLUME_PRESETS } from "../../features/ct/ux/volume-presets";
 import { liveMembers } from "../../features/collision/ux/groups";
 import { selectMesh } from "../../features/select/ux/selection";
 import {
@@ -22,6 +23,7 @@ import {
 } from "../../app/ui/feature-parts";
 import { coarsePointer, viewportHint } from "../../app/ux/viewport-hint";
 import { ViewportNavigationHud } from "../../features/view/ui/ViewCube";
+import { VolumeOverlay } from "../../features/ct/ui/VolumeOverlay";
 import type { EditorContextProps } from "../../shell/editors/registry";
 import { Icon } from "../../shared/ui/Icons";
 import { Viewport } from "../../viewport/ui/Viewport";
@@ -73,6 +75,55 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
   const hiddenCount = useStoreSelector((s) =>
     items.reduce((n, item) => (meshState(s, item.mesh).desired.visible ? n : n + 1), 0),
   );
+
+  // Keep linked volumeMpr synced when viewing/selecting a CT volume mesh inside Mesh Editor.
+  const selectedVolumeItem = useMemo(
+    () => (selection === null ? null : (items.find((i) => i.mesh === selection && i.volumeId !== null) ?? null)),
+    [items, selection],
+  );
+  useEffect(() => {
+    const cur = app.getSnapshot().volumeMpr;
+    if (cur !== null && !items.some((i) => i.volumeId === cur.volumeId)) {
+      app.setVolumeMpr(null);
+    }
+  }, [app, items]);
+  useEffect(() => {
+    if (selectedVolumeItem === null || selectedVolumeItem.volumeId === null) {
+      return;
+    }
+    const vid = selectedVolumeItem.volumeId;
+    if (app.getSnapshot().volumeMpr?.volumeId === vid) {
+      return;
+    }
+    let alive = true;
+    loader
+      .fetchVolume(vid)
+      .then((payload) => {
+        if (!alive || app.getSnapshot().volumeMpr?.volumeId === vid) {
+          return;
+        }
+        const suggested =
+          selectedVolumeItem.preset === null
+            ? -1
+            : VOLUME_PRESETS.findIndex((p) => p.name === selectedVolumeItem.preset);
+        app.setVolumeMpr({
+          volumeId: vid,
+          slices: {
+            axial: Math.floor((payload.slices - 1) / 2),
+            coronal: Math.floor((payload.rows - 1) / 2),
+            sagittal: Math.floor((payload.columns - 1) / 2),
+          },
+          window: 0,
+          inScene: true,
+          preset: suggested < 0 ? 0 : suggested,
+          tab: "volume",
+        });
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [app, loader, selectedVolumeItem]);
 
   const coloredAnalyzeMembers = useMemo(() => {
     const seen = new Set<MeshHandle>();
@@ -278,6 +329,7 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
 
           <FaceSelectionMarquee />
           {hoverEnabled ? <HoverTip app={app} scene={engine.scene} items={items} members={hoverMembers} /> : null}
+          <VolumeOverlay app={app} />
           <ViewportNavigationHud app={app} />
           <ViewportHud
             app={app}

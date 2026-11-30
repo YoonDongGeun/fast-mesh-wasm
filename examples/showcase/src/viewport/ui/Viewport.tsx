@@ -148,7 +148,6 @@ export function Viewport(props: {
     inspectTool,
   });
   useMaskPaintDisarm({ app, maskPaint, selection, items, hasEligibleMesh });
-  const activeEditor = useApp(app, (s) => s.activeEditor);
   const theme = useApp(app, (s) => s.theme);
   const mpr = useApp(app, (s) => s.volumeMpr);
   // The mesh shown as the scene volume instead of its surface, if any.
@@ -156,7 +155,7 @@ export function Viewport(props: {
   const volumeFound = matchVolume(items, selection, mpr);
   const sculptMesh = sculpt?.mesh ?? null;
   const volumeMesh =
-    activeEditor === "voxel" && volumeFound !== null && volumeFound.mpr.inScene && volumeFound.item.mesh !== sculptMesh
+    volumeFound !== null && volumeFound.mpr.inScene && volumeFound.item.mesh !== sculptMesh
       ? volumeFound.item.mesh
       : null;
   const { bindings, onBind } = useMeshBindings();
