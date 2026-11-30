@@ -44,7 +44,11 @@ export type IconName =
   | "wireframe"
   | "reset"
   | "check"
-  | "more";
+  | "more"
+  | "pencil"
+  | "wand"
+  | "solo"
+  | "panelLeft";
 
 const ICONS: Record<IconName, React.ReactNode> = {
   cube: (
@@ -271,6 +275,30 @@ const ICONS: Record<IconName, React.ReactNode> = {
       <circle cx="6" cy="12" r="1.4" fill="currentColor" stroke="none" />
       <circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none" />
       <circle cx="18" cy="12" r="1.4" fill="currentColor" stroke="none" />
+    </>
+  ),
+  pencil: (
+    <>
+      <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4L16.5 3.5Z" />
+      <path d="m14.5 5.5 3 3" />
+    </>
+  ),
+  wand: (
+    <>
+      <path d="M15 4V2M15 16v-2M8 9h2M20 9h2M17.8 11.8 19 13M17.8 6.2 19 5M12.2 6.2 11 5" />
+      <path d="m3 21 9-9" />
+    </>
+  ),
+  solo: (
+    <>
+      <circle cx="12" cy="12" r="8" />
+      <circle cx="12" cy="12" r="3" fill="currentColor" stroke="none" />
+    </>
+  ),
+  panelLeft: (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M9 4v16" />
     </>
   ),
 };

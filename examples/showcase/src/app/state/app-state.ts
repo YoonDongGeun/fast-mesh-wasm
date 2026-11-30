@@ -487,6 +487,8 @@ export interface AppSnapshot {
   polylineSelection: readonly number[];
   /** The latest action that cannot be undone (or redone), in words, until it is dismissed (#281). */
   historyNotice: { readonly text: string } | null;
+  /** Simplified Mesh Editor mode showing only essential everyday tools in a single compact bar. */
+  simpleMode: boolean;
 }
 
 const PALETTE = [0xd9735f, 0x6ea8d9, 0x8fc46e, 0xc9a0dc, 0xe0b45c, 0x5fc4b8, 0xe08bb0, 0xa3a3f0];
@@ -596,6 +598,7 @@ export class AppState {
     polylines: [],
     polylineSelection: [],
     historyNotice: null,
+    simpleMode: false,
   };
 
   /** Starts with the stored display settings (`main.tsx` passes them; tests take the defaults). */
@@ -1256,6 +1259,18 @@ export class AppState {
     this.setActiveTool(this.#snap.activeTool === tool ? null : tool);
   }
 
+  /** Enables or disables the simplified single-strip Mesh Editor mode. */
+  setSimpleMode(simpleMode: boolean): void {
+    if (this.#snap.simpleMode !== simpleMode) {
+      this.#set({ simpleMode });
+    }
+  }
+
+  /** Toggles simplified Mesh Editor mode. */
+  toggleSimpleMode(): void {
+    this.setSimpleMode(!this.#snap.simpleMode);
+  }
+
   /** Updates or clears the live 3D Plane Cut preview plane. */
   setPlaneCutPreview(planeCutPreview: PlaneCutPreview | null): void {
     this.#set({ planeCutPreview });
@@ -1453,6 +1468,25 @@ export class AppState {
       }
       changed = true;
       return { ...item, shadingOverride };
+    });
+    if (changed) {
+      this.#set({ items });
+    }
+  }
+
+  /** Renames a mesh in the scene tree (display metadata, trimmed, non-empty). */
+  renameMesh(mesh: MeshHandle, name: string): void {
+    const trimmed = name.trim();
+    if (trimmed.length === 0) {
+      return;
+    }
+    let changed = false;
+    const items = this.#snap.items.map((item) => {
+      if (item.mesh !== mesh || item.name === trimmed) {
+        return item;
+      }
+      changed = true;
+      return { ...item, name: trimmed };
     });
     if (changed) {
       this.#set({ items });

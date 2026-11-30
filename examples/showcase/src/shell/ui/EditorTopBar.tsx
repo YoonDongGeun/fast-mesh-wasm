@@ -10,6 +10,7 @@ export function EditorTopBar(props: EditorContextProps) {
   const { app, canUndo, canRedo, onUndo, onRedo, onOpenHelp } = props;
   const editors = useEditors();
   const activeEditorId = useApp(app, (s) => s.activeEditor);
+  const simpleMode = useApp(app, (s) => s.simpleMode);
   const units = useApp(app, (s) => s.units);
   const theme = useApp(app, (s) => s.theme);
   const activeEditor = getEditor(activeEditorId) ?? editors[0];
@@ -51,6 +52,24 @@ export function EditorTopBar(props: EditorContextProps) {
       </div>
 
       <div className="topbar-right">
+        {activeEditorId === "mesh" ? (
+          <button
+            type="button"
+            className={`topbar-mode-btn${simpleMode ? " is-simple" : ""}`}
+            data-action="toggle-simple-mode"
+            aria-pressed={simpleMode}
+            onClick={() => app.toggleSimpleMode()}
+            title={
+              simpleMode
+                ? "Simple Mode active — click for Full Mode with all tool categories"
+                : "Switch to Simple Mode (essential tools in one compact strip)"
+            }
+          >
+            <Icon name="wand" size={13} />
+            <span>{simpleMode ? "Simple" : "Full"}</span>
+          </button>
+        ) : null}
+
         <div className="topbar-icon-group">
           <button
             type="button"

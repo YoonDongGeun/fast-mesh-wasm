@@ -3,9 +3,10 @@
 // - Active editor workspace sharing one SceneStore & AppState
 // - Slim StatusBar, CommandPalette, Help/Tour, and global file drop target
 import type { MeshHandle, Scene } from "fast-mesh-wasm";
-import { useSelection } from "fast-mesh-wasm/react";
+import { useScene, useSelection } from "fast-mesh-wasm/react";
+import { meshState } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import type { Loader } from "../io/loader";
 import { registerBuiltinEditors } from "../editors/register-builtin";
 import { getEditor, useEditors, type EditorContextProps } from "../shell/editors/registry";
@@ -58,6 +59,7 @@ export function App(props: { engine: Engine; app: AppState; loader: Loader }) {
   const wireframe = useApp(app, (s) => s.wireframe);
   const activeEditorId = useApp(app, (s) => s.activeEditor);
   const editors = useEditors();
+  const store = useScene();
   const [selection, select] = useSelection();
   const { canUndo, canRedo, undo, redo } = useUndoRedo();
   const [mode, setMode] = useState<GizmoMode>("translate");
@@ -81,6 +83,12 @@ export function App(props: { engine: Engine; app: AppState; loader: Loader }) {
   const { helpOpen, setHelpOpen, openHelp, closeHelp, tourStep, nextTour, backTour, endTour, startTourFromHelp } =
     useHelpAndTour();
 
+  const toggleHideSelected = useCallback(() => {
+    if (selection === null) return;
+    const vis = meshState(store.getSnapshot(), selection).desired.visible;
+    store.setDisplay(selection, { visible: !vis });
+  }, [store, selection]);
+
   useWorkspaceAutoSwitch(app, { selection, selectedIsVolume, sculpt, maskPaint });
   useFeatureChunks(app);
   useKeyboardShortcuts({
@@ -91,6 +99,7 @@ export function App(props: { engine: Engine; app: AppState; loader: Loader }) {
     redo,
     focusOn,
     setMode,
+    onToggleHideSelected: toggleHideSelected,
     helpOpen,
     setHelpOpen,
     tourStep,

@@ -553,7 +553,7 @@ export function SculptToolbox(props: { app: AppState; selection?: MeshHandle | n
 
       <button
         type="button"
-        className="primary sculpt-reset-btn"
+        className="sculpt-reset-btn"
         data-action="sculpt-reset-defaults"
         onClick={resetDefaults}
       >

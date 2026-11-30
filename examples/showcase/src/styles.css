@@ -2091,6 +2091,54 @@ input[type="range"] {
   color: var(--muted);
 }
 
+.topbar-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 7px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.topbar-mode-btn:hover {
+  color: var(--text);
+  border-color: var(--line-strong);
+}
+
+.topbar-mode-btn.is-simple {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+.top-simple-banner {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.top-simple-link {
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--accent-text);
+  font-size: 11px;
+  font-weight: 600;
+}
+
 /* ---- Scrubbable Numeric Input ---- */
 .scrub-wrap {
   display: flex;

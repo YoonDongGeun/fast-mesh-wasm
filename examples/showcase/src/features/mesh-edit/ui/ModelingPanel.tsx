@@ -182,8 +182,8 @@ export function ModelingPanel(props: { app: AppState; tool?: ModelingToolId | nu
           {/* ---- 2. Destructive Plane Cut ---- */}
           {show("planeCut") ? (
           <div className="op">
-            <h3>Plane Cut (Destructive)</h3>
-            <p className="muted">Splits geometry destructively on {activeItem?.name ?? "selection"}.</p>
+            {tool === null ? <h3>Plane Cut (Destructive)</h3> : null}
+            <p className="muted small">Drag the 3D handle or scrub offset to slice {activeItem?.name ?? "selection"}.</p>
             <div className="modes" role="group" aria-label="Cut plane axis">
               {(["x", "y", "z", "custom"] as const).map((ax) => (
                 <button
@@ -223,7 +223,7 @@ export function ModelingPanel(props: { app: AppState; tool?: ModelingToolId | nu
               presetsMm={[{ label: "Center", value: (ops.cutBounds[0] + ops.cutBounds[1]) / 2 }]}
               onMm={ops.setCutOffset}
             />
-            <div className="op-row">
+            <div className="op-row cut-options-row">
               <label className="check">
                 <input
                   type="checkbox"
@@ -234,10 +234,7 @@ export function ModelingPanel(props: { app: AppState; tool?: ModelingToolId | nu
                 />
                 Cap holes
               </label>
-            </div>
-            <div className="op-row">
-              <span className="muted">Keep side:</span>
-              <div className="modes" role="group" aria-label="Keep side">
+              <div className="modes cut-side-modes" role="group" aria-label="Keep side">
                 {(["+", "-"] as const).map((side) => (
                   <button
                     key={side}
@@ -247,19 +244,20 @@ export function ModelingPanel(props: { app: AppState; tool?: ModelingToolId | nu
                     disabled={disabled}
                     onClick={() => ops.setCutKeepSide(side)}
                   >
-                    {side} side
+                    Keep {side}
                   </button>
                 ))}
               </div>
-              <button
-                type="button"
-                data-modeling-cut-run
-                disabled={disabled}
-                onClick={() => ops.runCut()}
-              >
-                Cut Mesh
-              </button>
             </div>
+            <button
+              type="button"
+              className="primary cut-run-btn"
+              data-modeling-cut-run
+              disabled={disabled}
+              onClick={() => ops.runCut()}
+            >
+              Cut Mesh
+            </button>
           </div>
           ) : null}
 

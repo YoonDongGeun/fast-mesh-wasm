@@ -1,13 +1,23 @@
 // Slim MeshInspector-style Scene Tree panel:
-// - Header with "+ Add" portal popover & collapse toggle
-// - Active load progress jobs
-// - Compact object rows with loading state badge + hover Eye / Lock / Focus / portal More menu
-// - Compact Selection Info & quick Export footer
+// - Header with "+ Add" portal popover, search toggle, and collapse button
+// - Compact quick actions bar + optional filter input
+// - Active load progress jobs (auto-hides completed loads)
+// - Roomy object rows with double-click Focus, inline Rename, Eye toggle, hover Focus/More
+// - Rich right-click SceneContextMenu (Quick Tools, inline Shading/Opacity, Isolate, Rename, Clone, Mirror, Export)
+// - Drag-to-resize right border handle + informative selection footer
 import type { CollisionMode, MeshHandle } from "fast-mesh-wasm";
-import { useMeshDisplay, useScene, useSelection } from "fast-mesh-wasm/react";
+import { useMeshDisplay, useScene, useSelection, useStoreSelector } from "fast-mesh-wasm/react";
+import { meshState } from "fast-mesh-wasm/store";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { type AppState, type DiagnosticShadingMode, type Item, useApp } from "../../app/state/app-state";
+import {
+  type ActiveToolId,
+  type AppState,
+  type DiagnosticShadingMode,
+  type Item,
+  useApp,
+} from "../../app/state/app-state";
+import { duplicateMesh, mirrorMesh } from "../../engine/workbench-ops";
 import { liveMembers } from "../../features/collision/ux/groups";
 import { useNamedGroups } from "../../features/collision/ux/use-named-groups";
 import { clickRow, formatCount, LOAD_PHASE, useMeshActions, useTriangleCount } from "../../features/home/ux/mesh-list";
@@ -37,18 +47,41 @@ export function SceneTreePanel(props: {
   const items = useApp(app, (s) => s.items);
   const multi = useApp(app, (s) => s.multi);
   const jobs = useApp(app, (s) => s.jobs);
+  const simpleMode = useApp(app, (s) => s.simpleMode);
   const ruler = useApp(app, (s) => s.ruler);
   const inspectSection = useApp(app, (s) => s.inspectSection);
   const clipBox = useApp(app, (s) => s.clipBox);
   const named = useNamedGroups(app);
   const [addOpen, setAddOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [renamingId, setRenamingId] = useState<number | null>(null);
   const [soloGroupId, setSoloGroupId] = useState<number | null>(null);
-  const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; targets: Item[]; singleVisible?: boolean } | null>(null);
+  const [ctxMenu, setCtxMenu] = useState<{
+    x: number;
+    y: number;
+    targets: Item[];
+    singleVisible?: boolean;
+    singleOpacity?: number;
+  } | null>(null);
+  const panelRef = useRef<HTMLElement>(null);
   const addBtnRef = useRef<HTMLButtonElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const selectedItem = selection === null ? null : (items.find((i) => i.mesh === selection) ?? null);
   const actions = useMeshActions(store, app, selectedItem);
   const multiItems = multi.length >= 2 ? items.filter((i) => multi.includes(i.mesh)) : [];
+
+  const hiddenCount = useStoreSelector((s) =>
+    items.reduce((n, item) => (meshState(s, item.mesh).desired.visible ? n : n + 1), 0),
+  );
+
+  // Only show in-progress or failed jobs in the tree so finished loads don't clutter the list.
+  const activeJobs = jobs.filter((j) => j.phase !== "done");
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const visibleItems =
+    normalizedQuery.length > 0
+      ? items.filter((i) => i.name.toLowerCase().includes(normalizedQuery))
+      : items;
 
   useEffect(() => {
     if (soloGroupId !== null && !named.groups.some((g) => g.id === soloGroupId)) {
@@ -70,12 +103,24 @@ export function SceneTreePanel(props: {
     }
   };
 
+  const isolateTargets = (targets: readonly Item[]) => {
+    const keep = new Set(targets.map((t) => t.mesh));
+    for (const item of items) {
+      store.setDisplay(item.mesh, { visible: keep.has(item.mesh) });
+    }
+    setSoloGroupId(null);
+  };
+
+  const showAllMeshes = () => {
+    for (const item of items) {
+      store.setDisplay(item.mesh, { visible: true });
+    }
+    setSoloGroupId(null);
+  };
+
   const toggleSoloGroup = (groupId: number, live: readonly MeshHandle[]) => {
     if (soloGroupId === groupId) {
-      for (const item of items) {
-        store.setDisplay(item.mesh, { visible: true });
-      }
-      setSoloGroupId(null);
+      showAllMeshes();
       return;
     }
     const memberSet = new Set(live);
@@ -85,14 +130,48 @@ export function SceneTreePanel(props: {
     setSoloGroupId(groupId);
   };
 
+  const openToolForTarget = (tool: ActiveToolId, targets: readonly Item[]) => {
+    if (targets[0] && selection !== targets[0].mesh) {
+      selectMesh(app, select, selection, targets[0].mesh, false);
+    }
+    if (tool === "sculpt") {
+      app.setActiveTab("sculpt");
+    } else if (tool === "repair") {
+      app.setActiveTab("repair");
+    } else if (tool === "planeCut") {
+      app.setActiveTab("edit");
+    } else if (tool === "transform") {
+      app.setActiveTab("select");
+    }
+    app.setActiveTool(tool);
+  };
+
   return (
-    <aside className="scene-tree-panel" aria-label="Scene tree" data-tour="mesh-list">
+    <aside ref={panelRef} className="scene-tree-panel" aria-label="Scene tree" data-tour="mesh-list">
       <div className="scene-tree-head">
         <div className="scene-tree-title">
           <span>Scene</span>
           <span className="scene-tree-count">{items.length}</span>
         </div>
         <div className="scene-tree-head-actions">
+          {items.length >= 3 ? (
+            <button
+              type="button"
+              className="scene-row-icon"
+              data-action="scene-search-toggle"
+              aria-pressed={searchOpen}
+              onClick={() => {
+                setSearchOpen((v) => {
+                  if (v) setSearchQuery("");
+                  return !v;
+                });
+              }}
+              title="Filter scene meshes"
+              aria-label="Filter scene meshes"
+            >
+              <Icon name="search" size={13} />
+            </button>
+          ) : null}
           <button
             ref={addBtnRef}
             type="button"
@@ -142,83 +221,129 @@ export function SceneTreePanel(props: {
         />
       </div>
 
-      <div className="scene-quick-toolbar" role="toolbar" aria-label="Scene quick actions">
-        <button
-          type="button"
-          className="scene-row-icon"
-          disabled={items.length === 0}
-          title="Show all meshes"
-          onClick={() => {
-            for (const item of items) store.setDisplay(item.mesh, { visible: true });
-          }}
-        >
-          <Icon name="eye" size={13} />
-        </button>
-        <button
-          type="button"
-          className="scene-row-icon"
-          disabled={items.length === 0}
-          title="Hide all meshes"
-          onClick={() => {
-            for (const item of items) store.setDisplay(item.mesh, { visible: false });
-          }}
-        >
-          <Icon name="eyeOff" size={13} />
-        </button>
-        <button
-          type="button"
-          className="scene-row-icon"
-          disabled={selectedItem === null}
-          title="Focus selected mesh"
-          onClick={() => {
-            if (selectedItem) onFocus(selectedItem.mesh);
-          }}
-        >
-          <Icon name="target" size={13} />
-        </button>
-        <button
-          type="button"
-          className="scene-row-icon"
-          disabled={selectedItem === null}
-          title="Clone selected mesh"
-          onClick={actions.duplicate}
-        >
-          <Icon name="copy" size={13} />
-        </button>
-        <button
-          type="button"
-          className="scene-row-icon"
-          disabled={selectedItem === null}
-          title="Remove selected mesh"
-          onClick={() => {
-            if (selectedItem) app.removeMesh(store, selectedItem);
-          }}
-        >
-          <Icon name="trash" size={13} />
-        </button>
-      </div>
+      {!simpleMode ? (
+        <div className="scene-quick-toolbar" role="toolbar" aria-label="Scene quick actions">
+          <button
+            type="button"
+            className="scene-row-icon"
+            disabled={items.length === 0}
+            title="Show all meshes"
+            onClick={showAllMeshes}
+          >
+            <Icon name="eye" size={13} />
+          </button>
+          <button
+            type="button"
+            className="scene-row-icon"
+            disabled={items.length === 0}
+            title="Hide all meshes"
+            onClick={() => {
+              for (const item of items) store.setDisplay(item.mesh, { visible: false });
+            }}
+          >
+            <Icon name="eyeOff" size={13} />
+          </button>
+          <button
+            type="button"
+            className="scene-row-icon"
+            disabled={selectedItem === null}
+            title="Isolate (Solo) selected mesh"
+            onClick={() => {
+              if (selectedItem) isolateTargets([selectedItem]);
+            }}
+          >
+            <Icon name="solo" size={13} />
+          </button>
+          <span className="scene-quick-sep" aria-hidden="true" />
+          <button
+            type="button"
+            className="scene-row-icon"
+            disabled={selectedItem === null}
+            title="Focus selected mesh (F)"
+            onClick={() => {
+              if (selectedItem) onFocus(selectedItem.mesh);
+            }}
+          >
+            <Icon name="target" size={13} />
+          </button>
+          <button
+            type="button"
+            className="scene-row-icon"
+            disabled={selectedItem === null}
+            title="Clone selected mesh"
+            onClick={actions.duplicate}
+          >
+            <Icon name="copy" size={13} />
+          </button>
+          <button
+            type="button"
+            className="scene-row-icon"
+            disabled={selectedItem === null}
+            title="Remove selected mesh"
+            onClick={() => {
+              if (selectedItem) app.removeMesh(store, selectedItem);
+            }}
+          >
+            <Icon name="trash" size={13} />
+          </button>
+        </div>
+      ) : null}
+
+      {searchOpen ? (
+        <div className="scene-search-bar">
+          <Icon name="search" size={12} />
+          <input
+            type="search"
+            className="scene-search-input"
+            data-scene-search-input
+            placeholder="Filter meshes…"
+            aria-label="Filter meshes"
+            value={searchQuery}
+            autoFocus
+            onChange={(e) => setSearchQuery(e.currentTarget.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                e.stopPropagation();
+                setSearchQuery("");
+                setSearchOpen(false);
+              }
+            }}
+          />
+        </div>
+      ) : null}
 
       <div className="scene-tree-scroll">
-        {jobs.length > 0 ? (
+        {activeJobs.length > 0 ? (
           <ul className="jobs" aria-label="Loads">
-            {jobs.map((job) => (
+            {activeJobs.map((job) => (
               <li key={job.id} className={`job job-${job.phase}`} data-phase={job.phase}>
                 <span className="job-name" title={job.name}>
                   {job.name}
                 </span>
                 <span className="job-phase">{job.message === "cancelled" ? "cancelled" : LOAD_PHASE[job.phase]}</span>
-                {job.phase !== "done" && job.phase !== "error" ? (
+                {job.phase !== "error" ? (
                   <button type="button" className="icon" onClick={() => onCancelLoad(job.id)}>
                     ×
                   </button>
-                ) : job.phase === "error" ? (
+                ) : (
                   <button type="button" className="icon" onClick={() => app.dropJob(job.id)}>
                     ×
                   </button>
-                ) : null}
+                )}
               </li>
             ))}
           </ul>
+        ) : null}
+
+        {hiddenCount > 0 ? (
+          <div className="scene-hidden-banner" data-panel="scene-hidden-banner">
+            <span>
+              {hiddenCount} {hiddenCount === 1 ? "mesh" : "meshes"} hidden
+            </span>
+            <button type="button" className="small" data-action="scene-show-all" onClick={showAllMeshes}>
+              Show All
+            </button>
+          </div>
         ) : null}
 
         {multiItems.length >= 2 ? (
@@ -235,17 +360,21 @@ export function SceneTreePanel(props: {
           </div>
         ) : null}
 
-        {items.length === 0 && jobs.length === 0 ? (
+        {items.length === 0 && activeJobs.length === 0 ? (
           <p className="muted small">Scene is empty. Click + Add or drop STL, OBJ, PLY, or DICOM files.</p>
+        ) : visibleItems.length === 0 ? (
+          <p className="muted small">No meshes matching &ldquo;{searchQuery}&rdquo;.</p>
         ) : (
           <ul className="scene-tree-list">
-            {items.map((item) => (
+            {visibleItems.map((item) => (
               <SceneTreeRow
                 key={item.id}
                 app={app}
                 item={item}
+                renaming={renamingId === item.id}
+                onFinishRename={() => setRenamingId(null)}
                 onFocus={onFocus}
-                onContextMenu={(e, visibleNow) => {
+                onContextMenu={(e, visibleNow, opacityNow) => {
                   e.preventDefault();
                   e.stopPropagation();
                   const inMulti = multi.length >= 2 && multi.includes(item.mesh);
@@ -253,7 +382,13 @@ export function SceneTreePanel(props: {
                   if (!inMulti) {
                     selectMesh(app, select, selection, item.mesh, false);
                   }
-                  setCtxMenu({ x: e.clientX, y: e.clientY, targets, singleVisible: visibleNow });
+                  setCtxMenu({
+                    x: e.clientX,
+                    y: e.clientY,
+                    targets,
+                    singleVisible: visibleNow,
+                    singleOpacity: opacityNow,
+                  });
                 }}
               />
             ))}
@@ -348,10 +483,7 @@ export function SceneTreePanel(props: {
                         title="Dissolve group (meshes stay in scene)"
                         onClick={() => {
                           if (isSolo) {
-                            for (const item of items) {
-                              store.setDisplay(item.mesh, { visible: true });
-                            }
-                            setSoloGroupId(null);
+                            showAllMeshes();
                           }
                           named.ungroup(g.id, live);
                         }}
@@ -376,7 +508,7 @@ export function SceneTreePanel(props: {
                 <li className="tree-extra-row">
                   <span className="tree-node-tag">Section</span>
                   <span className="tree-extra-name">Active plane</span>
-                  <button type="button" onClick={() => app.setActiveTool("inspect")}>
+                  <button type="button" onClick={() => app.setActiveTool("inspectSection")}>
                     Edit
                   </button>
                 </li>
@@ -410,10 +542,19 @@ export function SceneTreePanel(props: {
 
       <div className="scene-tree-footer">
         <div className="scene-tree-footer-row">
-          <span className="muted small" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-            {selectedItem ? selectedItem.name : "No selection"}
-          </span>
-          <div style={{ display: "flex", gap: 4 }}>
+          <div className="scene-footer-info">
+            <span className="scene-footer-name" title={selectedItem?.name ?? "No selection"}>
+              {selectedItem ? selectedItem.name : "No selection"}
+            </span>
+            {selectedItem ? (
+              <span className="scene-footer-meta">
+                {formatCount(selectedItem.triangles)} tris · Right-click for menu
+              </span>
+            ) : (
+              <span className="scene-footer-meta">Right-click mesh or viewport</span>
+            )}
+          </div>
+          <div style={{ display: "flex", gap: 4, flexShrink: 0 }}>
             <button
               type="button"
               className="small"
@@ -438,11 +579,29 @@ export function SceneTreePanel(props: {
         </div>
       </div>
 
+      {/* Drag-to-resize right edge handle */}
+      <div
+        className="resize-handle resize-left"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize scene tree"
+        title="Drag to resize · double-click to reset"
+        onDoubleClick={() => app.setLeftWidth(256)}
+        onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
+        onPointerMove={(e) => {
+          if (e.buttons !== 1 || !e.isPrimary) return;
+          const rect = panelRef.current?.getBoundingClientRect();
+          if (!rect) return;
+          app.setLeftWidth(Math.min(360, Math.max(210, e.clientX - rect.left)));
+        }}
+      />
+
       {ctxMenu ? (
         <SceneContextMenu
           anchor={{ x: ctxMenu.x, y: ctxMenu.y }}
           targets={ctxMenu.targets}
           singleVisible={ctxMenu.singleVisible}
+          singleOpacity={ctxMenu.singleOpacity}
           groups={named.groups}
           onCreateAnalyzeGroup={() => handleCreateAnalyzeGroup(ctxMenu.targets.map((t) => t.mesh))}
           onAddToGroup={(groupId) =>
@@ -460,9 +619,11 @@ export function SceneTreePanel(props: {
               app.setActiveTool("boolean");
             }
           }}
+          onOpenTool={(tool) => openToolForTarget(tool, ctxMenu.targets)}
           onFocus={(targets) => {
             if (targets[0]) onFocus(targets[0].mesh);
           }}
+          onIsolate={(targets) => isolateTargets(targets)}
           onToggleVisible={(targets, visible) => {
             for (const t of targets) {
               store.setDisplay(t.mesh, { visible });
@@ -472,6 +633,18 @@ export function SceneTreePanel(props: {
             for (const t of targets) {
               app.setMeshLocked(t.mesh, locked);
             }
+          }}
+          onSetOpacity={(item, opacity) => {
+            store.setDisplay(item.mesh, { opacity });
+            setCtxMenu((prev) => (prev ? { ...prev, singleOpacity: opacity } : null));
+          }}
+          onSetShading={(item, shading) => {
+            app.setMeshShadingOverride(item.mesh, shading);
+          }}
+          onStartRename={(item) => setRenamingId(item.id)}
+          onDuplicate={(item) => duplicateMesh(store, app, item)}
+          onMirror={(item) => {
+            void mirrorMesh(store, item.mesh, "x");
           }}
           onRemove={(targets) => {
             store.beginStep();
@@ -493,10 +666,12 @@ export function SceneTreePanel(props: {
 function SceneTreeRow(props: {
   app: AppState;
   item: Item;
+  renaming: boolean;
+  onFinishRename: () => void;
   onFocus: (mesh: Item["mesh"]) => void;
-  onContextMenu: (e: React.MouseEvent<HTMLLIElement>, visible: boolean) => void;
+  onContextMenu: (e: React.MouseEvent<HTMLLIElement>, visible: boolean, opacity: number) => void;
 }) {
-  const { app, item, onFocus, onContextMenu } = props;
+  const { app, item, renaming, onFinishRename, onFocus, onContextMenu } = props;
   const store = useScene();
   const [selection, select] = useSelection();
   const [state, setDisplay] = useMeshDisplay(item.mesh);
@@ -505,12 +680,20 @@ function SceneTreeRow(props: {
   const selected = selection === item.mesh;
   const secondary = !selected && multi.includes(item.mesh);
   const loading = state.status === "computing";
+  const hidden = !state.desired.visible;
+  const [draftName, setDraftName] = useState(item.name);
   const [menuOpen, setMenuOpen] = useState(false);
   const moreBtnRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const [menuPos, setMenuPos] = useState<{ top: number; left: number }>({ top: 100, left: 100 });
   const swatch = `#${item.color.toString(16).padStart(6, "0")}`;
   const actions = useMeshActions(store, app, item);
+
+  useEffect(() => {
+    if (renaming) {
+      setDraftName(item.name);
+    }
+  }, [renaming, item.name]);
 
   useLayoutEffect(() => {
     if (!menuOpen) return;
@@ -538,6 +721,14 @@ function SceneTreeRow(props: {
     window.addEventListener("pointerdown", onDown);
     return () => window.removeEventListener("pointerdown", onDown);
   }, [menuOpen]);
+
+  const commitRename = () => {
+    const trimmed = draftName.trim();
+    if (trimmed.length > 0 && trimmed !== item.name) {
+      app.renameMesh(item.mesh, trimmed);
+    }
+    onFinishRename();
+  };
 
   const rowMenu = menuOpen ? (
     <div
@@ -632,47 +823,71 @@ function SceneTreeRow(props: {
 
   return (
     <li
-      className={`scene-row${selected ? " is-selected" : secondary ? " is-secondary" : ""}${loading ? " is-loading" : ""}`}
+      className={`scene-row${selected ? " is-selected" : secondary ? " is-secondary" : ""}${loading ? " is-loading" : ""}${hidden ? " is-hidden" : ""}`}
       data-mesh={item.name}
-      onContextMenu={(e) => onContextMenu(e, state.desired.visible)}
+      onContextMenu={(e) => onContextMenu(e, state.desired.visible, state.desired.opacity)}
     >
       <span className="scene-row-dot" style={{ background: swatch }} aria-hidden="true" />
-      <button
-        type="button"
-        className="scene-row-select"
-        aria-pressed={selected}
-        title={`${item.name} (${triangles.toLocaleString()} tris) · Shift+Click to multi-select`}
-        onClick={(e) => clickRow(app, select, selection, item.mesh, multi, e.shiftKey)}
-      >
-        <span className="scene-row-name">{item.name}</span>
-        {item.volumeId !== null ? (
-          <span
-            className="scene-row-ct"
-            title="Open in Voxel / DICOM Editor"
-            onClick={(e) => {
+      {renaming ? (
+        <input
+          type="text"
+          className="scene-row-rename-input"
+          data-scene-rename-input
+          value={draftName}
+          autoFocus
+          onFocus={(e) => e.currentTarget.select()}
+          onChange={(e) => setDraftName(e.currentTarget.value)}
+          onBlur={commitRename}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              commitRename();
+            } else if (e.key === "Escape") {
+              e.preventDefault();
               e.stopPropagation();
-              selectMeshThenVoxel(app, select, selection, item.mesh);
-            }}
-          >
-            CT
-          </span>
-        ) : null}
-        <span className="scene-row-tris">{loading ? "loading…" : formatCount(triangles)}</span>
-      </button>
+              onFinishRename();
+            }
+          }}
+        />
+      ) : (
+        <button
+          type="button"
+          className="scene-row-select"
+          aria-pressed={selected}
+          title={`${item.name} (${triangles.toLocaleString()} tris) · Double-click to focus · Shift+Click to multi-select · Right-click for menu`}
+          onClick={(e) => clickRow(app, select, selection, item.mesh, multi, e.shiftKey)}
+          onDoubleClick={() => onFocus(item.mesh)}
+        >
+          <span className="scene-row-name">{item.name}</span>
+          {item.volumeId !== null ? (
+            <span
+              className="scene-row-ct"
+              title="Open in Voxel / DICOM Editor"
+              onClick={(e) => {
+                e.stopPropagation();
+                selectMeshThenVoxel(app, select, selection, item.mesh);
+              }}
+            >
+              CT
+            </span>
+          ) : null}
+          <span className="scene-row-tris">{loading ? "loading…" : formatCount(triangles)}</span>
+        </button>
+      )}
 
       <div className="scene-row-actions">
         <button
           type="button"
           className="scene-row-icon"
           aria-pressed={!state.desired.visible}
-          title={state.desired.visible ? "Hide" : "Show"}
+          title={state.desired.visible ? "Hide (H)" : "Show (H)"}
           onClick={() => setDisplay({ visible: !state.desired.visible })}
         >
           <Icon name={state.desired.visible ? "eye" : "eyeOff"} size={13} />
         </button>
         <button
           type="button"
-          className="scene-row-icon"
+          className={`scene-row-icon${item.locked ? "" : " is-hover-only"}`}
           data-lock={item.name}
           aria-pressed={item.locked}
           title={item.locked ? "Unlock" : "Lock"}
@@ -682,8 +897,8 @@ function SceneTreeRow(props: {
         </button>
         <button
           type="button"
-          className="scene-row-icon"
-          title="Focus camera"
+          className="scene-row-icon is-hover-only"
+          title="Focus camera (F)"
           onClick={() => onFocus(item.mesh)}
         >
           <Icon name="target" size={13} />
@@ -691,7 +906,7 @@ function SceneTreeRow(props: {
         <button
           ref={moreBtnRef}
           type="button"
-          className="scene-row-icon"
+          className="scene-row-icon is-hover-only"
           aria-expanded={menuOpen}
           title="More actions"
           onClick={() => setMenuOpen((v) => !v)}

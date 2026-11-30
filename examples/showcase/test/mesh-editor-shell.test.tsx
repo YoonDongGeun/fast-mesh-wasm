@@ -281,4 +281,249 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
     expect(container.querySelector("[data-inspect-primitive-fit]")).toBeNull();
     expect(container.querySelector("[data-inspect-contours]")).toBeNull();
   });
+
+  it("toggles Simple Mode and exposes one-click Repair strip actions in Full Mode", async () => {
+    clearEditorsForTest();
+    const regMod = await import("../src/shell/editors/registry");
+    const { MeshEditorWorkspace } = await import("../src/editors/mesh/MeshEditor");
+    const { MeshTopTools } = await import("../src/editors/mesh/MeshToolStrip");
+    regMod.registerEditor({
+      id: "mesh",
+      label: "Mesh Editor",
+      shortLabel: "Mesh",
+      icon: "cube",
+      description: "Mesh editor",
+      order: 10,
+      Workspace: MeshEditorWorkspace,
+      TopTools: MeshTopTools,
+    });
+
+    const store = createSceneStore(createMockScene());
+    const app = new AppState();
+    app.addMesh(store, {
+      name: "PartA",
+      positions: Float64Array.from([0, 0, 0, 1, 0, 0, 0, 1, 0]),
+      indices: Uint32Array.from([0, 1, 2]),
+      center: [0, 0, 0],
+      radius: 1,
+      volumeId: null,
+      preset: null,
+    });
+
+    const ctx = makeCtx(app);
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    let root: Root;
+
+    await act(async () => {
+      root = createRoot(container);
+      root.render(
+        createElement(
+          SceneProvider,
+          { store },
+          createElement("div", null, createElement(EditorTopBar, ctx), createElement(MeshToolStrip, { app })),
+        ),
+      );
+    });
+    cleanups.push(async () => {
+      await act(async () => root.unmount());
+      container.remove();
+      store.dispose();
+    });
+
+    // Repair tab in Full Mode shows Mesh Healer + 4 one-click repair buttons
+    const repairTab = container.querySelector('[data-ribbon-tab="repair"]') as HTMLButtonElement;
+    await act(async () => {
+      repairTab.click();
+    });
+    expect(container.querySelector('[data-action="quick-repair-auto"]')).not.toBeNull();
+    expect(container.querySelector('[data-action="quick-repair-holes"]')).not.toBeNull();
+    expect(container.querySelector('[data-action="quick-repair-orient"]')).not.toBeNull();
+    expect(container.querySelector('[data-action="quick-repair-manifold"]')).not.toBeNull();
+
+    // Toggle Simple Mode -> single quick strip with essential tools
+    const simpleBtn = container.querySelector('[data-action="toggle-simple-mode"]') as HTMLButtonElement;
+    await act(async () => {
+      simpleBtn.click();
+    });
+    expect(app.getSnapshot().simpleMode).toBe(true);
+    expect(container.querySelector('[data-simple-banner]')).not.toBeNull();
+    expect(container.querySelector('[data-mesh-toolstrip="simple"]')).not.toBeNull();
+    expect(container.querySelector('[data-tool-btn="planeCut"]')).not.toBeNull();
+    expect(container.querySelector('[data-tool-btn="sculpt"]')).not.toBeNull();
+    expect(container.querySelector('[data-tool-btn="export"]')).not.toBeNull();
+
+    // Toggle back to Full Mode
+    await act(async () => {
+      simpleBtn.click();
+    });
+    expect(app.getSnapshot().simpleMode).toBe(false);
+    expect(container.querySelector('[data-ribbon-tab="edit"]')).not.toBeNull();
+  });
+
+  it("supports ViewportContextMenu for mesh and empty viewport and blocks Escape bubbling", async () => {
+    const { ViewportContextMenu } = await import("../src/editors/mesh/ViewportContextMenu");
+    const store = createSceneStore(createMockScene());
+    const app = new AppState();
+    const item = app.addMesh(store, {
+      name: "Crown.stl",
+      positions: Float64Array.from([0, 0, 0, 1, 0, 0, 0, 1, 0]),
+      indices: Uint32Array.from([0, 1, 2]),
+      center: [0, 0, 0],
+      radius: 1,
+      volumeId: null,
+      preset: null,
+    });
+
+    const onClose = vi.fn();
+    const onOpenTool = vi.fn();
+    const onSetMode = vi.fn();
+    const windowEscSpy = vi.fn();
+    window.addEventListener("keydown", windowEscSpy);
+
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    let root: Root;
+
+    await act(async () => {
+      root = createRoot(container);
+      root.render(
+        createElement(ViewportContextMenu, {
+          app,
+          anchor: { x: 200, y: 200 },
+          targets: [item],
+          mode: "translate",
+          wireframe: false,
+          ortho: false,
+          shadingMode: "smooth",
+          hasHidden: false,
+          isIsolated: false,
+          onSetMode,
+          onOpenTool,
+          onCreateAnalyzeGroup: vi.fn(),
+          onOpenBoolean: vi.fn(),
+          onFocus: vi.fn(),
+          onIsolate: vi.fn(),
+          onShowAll: vi.fn(),
+          onHide: vi.fn(),
+          onToggleLocked: vi.fn(),
+          onDuplicate: vi.fn(),
+          onMirror: vi.fn(),
+          onRemove: vi.fn(),
+          onResetView: vi.fn(),
+          onClose,
+        }),
+      );
+    });
+    cleanups.push(async () => {
+      window.removeEventListener("keydown", windowEscSpy);
+      await act(async () => root.unmount());
+      container.remove();
+      store.dispose();
+    });
+
+    expect(document.body.querySelector('[data-panel="viewport-context-menu"]')).not.toBeNull();
+    const sculptAction = document.body.querySelector('[data-action="vp-ctx-sculpt"]') as HTMLButtonElement;
+    expect(sculptAction).not.toBeNull();
+    await act(async () => {
+      sculptAction.click();
+    });
+    expect(onOpenTool).toHaveBeenCalledWith("sculpt");
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    // Escape closes context menu without bubbling to window-level selection clear
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    });
+    expect(onClose).toHaveBeenCalledTimes(2);
+    expect(windowEscSpy).not.toHaveBeenCalled();
+  });
+
+  it("renames a mesh inline via SceneTreePanel right-click menu and isolates/restores hidden meshes", async () => {
+    const { SceneTreePanel } = await import("../src/editors/mesh/SceneTreePanel");
+    const store = createSceneStore(createMockScene());
+    const app = new AppState();
+    app.addMesh(store, {
+      name: "MeshA",
+      positions: Float64Array.from([0, 0, 0, 1, 0, 0, 0, 1, 0]),
+      indices: Uint32Array.from([0, 1, 2]),
+      center: [0, 0, 0],
+      radius: 1,
+      volumeId: null,
+      preset: null,
+    });
+    app.addMesh(store, {
+      name: "MeshB",
+      positions: Float64Array.from([0, 0, 0, 1, 0, 0, 0, 1, 0]),
+      indices: Uint32Array.from([0, 1, 2]),
+      center: [0, 0, 0],
+      radius: 1,
+      volumeId: null,
+      preset: null,
+    });
+
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    let root: Root;
+
+    await act(async () => {
+      root = createRoot(container);
+      root.render(
+        createElement(
+          SceneProvider,
+          { store },
+          createElement(SceneTreePanel, {
+            app,
+            onLoad: vi.fn(),
+            onCancelLoad: vi.fn(),
+            onLoadPhantom: vi.fn(),
+            onLoadSample: vi.fn(),
+            onLoadDemo: vi.fn(),
+            onFocus: vi.fn(),
+          }),
+        ),
+      );
+    });
+    cleanups.push(async () => {
+      await act(async () => root.unmount());
+      container.remove();
+      store.dispose();
+    });
+
+    const rowA = container.querySelector('[data-mesh="MeshA"]') as HTMLLIElement;
+    await act(async () => {
+      rowA.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 80, clientY: 120 }));
+    });
+    const isolateBtn = document.body.querySelector('[data-action="ctx-isolate"]') as HTMLButtonElement;
+    expect(isolateBtn).not.toBeNull();
+    await act(async () => {
+      isolateBtn.click();
+    });
+    expect(container.querySelector('[data-panel="scene-hidden-banner"]')).not.toBeNull();
+
+    const showAllBtn = container.querySelector('[data-action="scene-show-all"]') as HTMLButtonElement;
+    await act(async () => {
+      showAllBtn.click();
+    });
+    expect(container.querySelector('[data-panel="scene-hidden-banner"]')).toBeNull();
+
+    // Right-click -> Rename -> commit new name
+    await act(async () => {
+      rowA.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 80, clientY: 120 }));
+    });
+    const renameBtn = document.body.querySelector('[data-action="ctx-rename"]') as HTMLButtonElement;
+    expect(renameBtn).not.toBeNull();
+    await act(async () => {
+      renameBtn.click();
+    });
+    const input = container.querySelector('[data-scene-rename-input]') as HTMLInputElement;
+    expect(input).not.toBeNull();
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+      setter.call(input, "UpperArch");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    expect(app.getSnapshot().items[0].name).toBe("UpperArch");
+  });
 });

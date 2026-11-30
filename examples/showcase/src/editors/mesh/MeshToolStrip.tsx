@@ -1,4 +1,8 @@
 // Mesh Editor top category tabs (placed in EditorTopBar) and secondary contextual tool strip.
+// Supports both Full Mode (7 MeshInspector-style categories + 1-click Repair actions) and
+// Simple Mode (single calm bar with the 7 essential everyday mesh tools).
+import { useScene, useSelection } from "fast-mesh-wasm/react";
+import { useState } from "react";
 import { type ActiveToolId, type AppState, useApp, type WorkbenchTab } from "../../app/state/app-state";
 import { preloadTab } from "../../app/ux/feature-chunks";
 import { createDialogOf } from "../../features/home/ux/create-dialog-state";
@@ -31,7 +35,18 @@ interface ToolButtonDef {
   label: string;
   icon: IconName;
   title: string;
+  preload?: WorkbenchTab;
 }
+
+const SIMPLE_TOOLS: readonly ToolButtonDef[] = [
+  { tool: "transform", label: "Transform", icon: "move", title: "Move, rotate & scale mesh", preload: "select" },
+  { tool: "repair", label: "Repair", icon: "wrench", title: "Analyze defects, auto heal & fill holes", preload: "repair" },
+  { tool: "planeCut", label: "Plane Cut", icon: "scissors", title: "Slice mesh with an interactive 3D plane", preload: "edit" },
+  { tool: "simplify", label: "Simplify", icon: "sliders", title: "Reduce triangle count or smooth subdivide", preload: "edit" },
+  { tool: "sculpt", label: "Sculpt", icon: "brush", title: "3D sculpting brushes & smooth", preload: "sculpt" },
+  { tool: "inspect", label: "Measure", icon: "ruler", title: "Point-to-point distance, angle & query", preload: "inspect" },
+  { tool: "export", label: "Export", icon: "download", title: "Export STL, OBJ, PLY or glTF", preload: "home" },
+];
 
 const CATEGORY_TOOLS: Record<MeshCategory, readonly ToolButtonDef[]> = {
   select: [
@@ -40,7 +55,7 @@ const CATEGORY_TOOLS: Record<MeshCategory, readonly ToolButtonDef[]> = {
     { tool: "placement", label: "Placement", icon: "target", title: "Center, lay flat, align & bake placement" },
   ],
   repair: [
-    { tool: "repair", label: "Mesh Healer & Repair", icon: "wrench", title: "Analyze defects, auto heal, fill holes, weld & wrap" },
+    { tool: "repair", label: "Mesh Healer", icon: "wrench", title: "Open Mesh Healer & full repair inspector" },
   ],
   edit: [
     { tool: "planeCut", label: "Plane Cut", icon: "scissors", title: "Slice mesh with an interactive 3D plane" },
@@ -105,7 +120,24 @@ function resolveCategory(activeTab: WorkbenchTab, activeTool: ActiveToolId | nul
 export function MeshTopTools({ app }: EditorContextProps) {
   const activeTab = useApp(app, (s) => s.activeTab);
   const activeTool = useApp(app, (s) => s.activeTool);
+  const simpleMode = useApp(app, (s) => s.simpleMode);
   const current = resolveCategory(activeTab, activeTool);
+
+  if (simpleMode) {
+    return (
+      <div className="top-simple-banner" data-simple-banner>
+        <Icon name="wand" size={13} />
+        <span>Simple Mode — essential mesh tools</span>
+        <button
+          type="button"
+          className="top-simple-link"
+          onClick={() => app.setSimpleMode(false)}
+        >
+          Show all categories
+        </button>
+      </div>
+    );
+  }
 
   const pickCategory = (cat: CategoryMeta) => {
     preloadTab(cat.preload);
@@ -139,13 +171,33 @@ export function MeshTopTools({ app }: EditorContextProps) {
 }
 
 export function MeshToolStrip({ app }: { app: AppState }) {
+  const store = useScene();
+  const [selection] = useSelection();
+  const items = useApp(app, (s) => s.items);
   const activeTab = useApp(app, (s) => s.activeTab);
   const activeTool = useApp(app, (s) => s.activeTool);
+  const simpleMode = useApp(app, (s) => s.simpleMode);
+  const [repairBusy, setRepairBusy] = useState<string | null>(null);
   const category = resolveCategory(activeTab, activeTool);
-  const tools = CATEGORY_TOOLS[category];
+  const tools = simpleMode ? SIMPLE_TOOLS : CATEGORY_TOOLS[category];
+  const targetMesh = selection ?? items[0]?.mesh ?? null;
+
+  const runQuickRepair = (
+    key: string,
+    op: Parameters<typeof store.repair>[1],
+  ) => {
+    if (targetMesh === null || repairBusy !== null) return;
+    setRepairBusy(key);
+    void Promise.resolve(store.repair(targetMesh, op)).finally(() => setRepairBusy(null));
+  };
 
   return (
-    <div className="mesh-toolstrip" role="toolbar" aria-label={`${category} tools`} data-mesh-toolstrip={category}>
+    <div
+      className="mesh-toolstrip"
+      role="toolbar"
+      aria-label={simpleMode ? "Essential mesh tools" : `${category} tools`}
+      data-mesh-toolstrip={simpleMode ? "simple" : category}
+    >
       <div className="mesh-toolstrip-group">
         {tools.map((t) => (
           <button
@@ -155,7 +207,13 @@ export function MeshToolStrip({ app }: { app: AppState }) {
             data-tool-btn={t.tool}
             aria-pressed={activeTool === t.tool}
             title={t.title}
-            onClick={() => app.toggleActiveTool(t.tool)}
+            onPointerEnter={() => {
+              if (t.preload) preloadTab(t.preload);
+            }}
+            onClick={() => {
+              if (t.preload) preloadTab(t.preload);
+              app.toggleActiveTool(t.tool);
+            }}
           >
             <Icon name={t.icon} size={18} />
             <span>{t.label}</span>
@@ -163,7 +221,84 @@ export function MeshToolStrip({ app }: { app: AppState }) {
         ))}
       </div>
 
-      {category === "edit" ? (
+      {simpleMode ? (
+        <>
+          <span className="mesh-toolstrip-divider" aria-hidden="true" />
+          <div className="mesh-toolstrip-group">
+            <button
+              type="button"
+              className="mesh-tool-btn"
+              data-action="create-primitive"
+              title="Add a parametric box, sphere, cylinder or torus"
+              onClick={() => createDialogOf(app).open()}
+            >
+              <Icon name="cube" size={18} />
+              <span>Add Shape…</span>
+            </button>
+          </div>
+        </>
+      ) : null}
+
+      {!simpleMode && category === "repair" ? (
+        <>
+          <span className="mesh-toolstrip-divider" aria-hidden="true" />
+          <div className="mesh-toolstrip-group" aria-label="One-click repair actions">
+            <button
+              type="button"
+              className="mesh-tool-btn"
+              data-action="quick-repair-auto"
+              disabled={targetMesh === null || repairBusy !== null}
+              title="One-click Auto Heal (degenerate, orient, manifold & fill holes)"
+              onClick={() =>
+                runQuickRepair("auto", [
+                  { op: "removeDegenerate" },
+                  { op: "orient" },
+                  { op: "makeManifold" },
+                  { op: "fillHoles", fair: true, maxEdges: 1000 },
+                ])
+              }
+            >
+              <Icon name="wand" size={18} />
+              <span>{repairBusy === "auto" ? "Healing…" : "Auto Heal"}</span>
+            </button>
+            <button
+              type="button"
+              className="mesh-tool-btn"
+              data-action="quick-repair-holes"
+              disabled={targetMesh === null || repairBusy !== null}
+              title="Fill all open boundary holes on the selected mesh"
+              onClick={() => runQuickRepair("holes", { op: "fillHoles", fair: true, maxEdges: 1000 })}
+            >
+              <Icon name="sparkles" size={18} />
+              <span>{repairBusy === "holes" ? "Filling…" : "Fill Holes"}</span>
+            </button>
+            <button
+              type="button"
+              className="mesh-tool-btn"
+              data-action="quick-repair-orient"
+              disabled={targetMesh === null || repairBusy !== null}
+              title="Fix inverted face normals & consistent winding"
+              onClick={() => runQuickRepair("orient", { op: "orient" })}
+            >
+              <Icon name="reset" size={18} />
+              <span>{repairBusy === "orient" ? "Fixing…" : "Fix Normals"}</span>
+            </button>
+            <button
+              type="button"
+              className="mesh-tool-btn"
+              data-action="quick-repair-manifold"
+              disabled={targetMesh === null || repairBusy !== null}
+              title="Remove non-manifold edges and vertices"
+              onClick={() => runQuickRepair("manifold", { op: "makeManifold" })}
+            >
+              <Icon name="check" size={18} />
+              <span>{repairBusy === "manifold" ? "Cleaning…" : "Make Manifold"}</span>
+            </button>
+          </div>
+        </>
+      ) : null}
+
+      {!simpleMode && category === "edit" ? (
         <>
           <span className="mesh-toolstrip-divider" aria-hidden="true" />
           <div className="mesh-toolstrip-group">

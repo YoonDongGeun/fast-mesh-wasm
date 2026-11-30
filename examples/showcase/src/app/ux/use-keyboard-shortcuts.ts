@@ -19,12 +19,26 @@ export function useKeyboardShortcuts(opts: {
   redo: () => void;
   focusOn: (mesh: MeshHandle) => void;
   setMode: Dispatch<SetStateAction<GizmoMode>>;
+  onToggleHideSelected?: () => void;
   helpOpen: boolean;
   setHelpOpen: Dispatch<SetStateAction<boolean>>;
   tourStep: number | null;
   endTour: () => void;
 }): void {
-  const { app, select, selection, undo, redo, focusOn, setMode, helpOpen, setHelpOpen, tourStep, endTour } = opts;
+  const {
+    app,
+    select,
+    selection,
+    undo,
+    redo,
+    focusOn,
+    setMode,
+    onToggleHideSelected,
+    helpOpen,
+    setHelpOpen,
+    tourStep,
+    endTour,
+  } = opts;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const key = e.key.toLowerCase();
@@ -104,11 +118,26 @@ export function useKeyboardShortcuts(opts: {
         setMode("scale");
       } else if (key === "f" && selection !== null) {
         focusOn(selection);
+      } else if (key === "h" && selection !== null && onToggleHideSelected !== undefined) {
+        onToggleHideSelected();
       } else if (key === "w") {
         app.setWireframe(!app.getSnapshot().wireframe);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [undo, redo, select, selection, focusOn, app, helpOpen, tourStep, endTour, setMode, setHelpOpen]);
+  }, [
+    undo,
+    redo,
+    select,
+    selection,
+    focusOn,
+    app,
+    helpOpen,
+    tourStep,
+    endTour,
+    setMode,
+    setHelpOpen,
+    onToggleHideSelected,
+  ]);
 }
