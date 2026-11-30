@@ -20,6 +20,9 @@ export function StatusBar(props: { engine: Engine; app: AppState }) {
   const leftVisible = useApp(app, (s) => s.leftVisible);
   const rightVisible = useApp(app, (s) => s.rightVisible);
   const units = useApp(app, (s) => s.units);
+  const historyOpen = useApp(app, (s) => s.historyOpen);
+  const historyStack = useApp(app, (s) => s.historyStack);
+  const activeStep = historyStack.cursor > 0 ? historyStack.steps[historyStack.cursor - 1] : null;
 
   const label = restarting ? "Restarting…" : status === "error" ? "Error" : status === "computing" ? "Computing…" : "Ready";
   const threads = engine.threads();
@@ -34,6 +37,20 @@ export function StatusBar(props: { engine: Engine; app: AppState }) {
       <span>
         {items.length} {items.length === 1 ? "mesh" : "meshes"}
       </span>
+      <button
+        type="button"
+        className="statusbar-history-btn"
+        data-action="toggle-history"
+        aria-expanded={historyOpen}
+        aria-pressed={historyOpen}
+        onClick={() => app.setHistoryOpen(!historyOpen)}
+        title="Show or hide the step-by-step Undo/Redo history stack"
+      >
+        <span>History</span>
+        <span className="statusbar-history-pill">
+          {activeStep ? activeStep.label : "Initial"} ({historyStack.cursor}/{historyStack.steps.length})
+        </span>
+      </button>
       {notice !== null ? (
         <span className="history-notice" data-history-notice>
           <span className="warn" title={notice}>

@@ -179,18 +179,36 @@ const A = "A · blobby sphere";
 const B = "B · rounded box";
 
 try {
+  const openTool = async (tab, tool) => {
+    await clickOn(`[data-ribbon-tab=${q(tab)}]`);
+    await waitFor(`document.querySelector('[data-tool-btn=${q(tool)}]') !== null`, 10_000);
+    if (await page(`document.querySelector('[data-tool-drawer=${q(tool)}]') === null`)) {
+      await clickOn(`[data-tool-btn=${q(tool)}]`);
+    }
+    await waitFor(
+      `document.querySelector('[data-tool-drawer=${q(tool)}]') !== null && document.querySelector('[data-lazy-panel]') === null`,
+      20_000,
+    );
+  };
+  const setLiveRemesh = async (on) => {
+    await openTool("sculpt", "sculpt");
+    await page(`(() => {
+      const el = document.querySelector('[data-action="sculpt-live-remesh"]');
+      if (el && el.checked !== ${Boolean(on)}) el.click();
+      return true;
+    })()`);
+  };
+
   await browser.goto(`http://127.0.0.1:${port}/`, SHOWCASE_READY);
-  const bootHead = await waitFor(`__showcase.items().find((m) => m.name.includes("headsq") && m.drawn)?.name`, 90_000);
-  await clickOn(`[data-mesh=${q(bootHead)}] button.danger`);
-  await clickOn("[data-action=demo-meshes]");
   await waitFor(
     `(() => { const i = __showcase.items(); return i.length === 3 && i.every((m) => m.drawn) && __showcase.selected() !== undefined; })()`,
     60_000,
   );
-  await clickOn(`[data-mesh=${q(A)}] .mesh-name`);
+  if ((await hook("selected()")) !== A) {
+    await clickOn(`[data-mesh=${q(A)}] .mesh-name`);
+  }
   await waitFor(`__showcase.selected() === ${q(A)}`);
 
-  // The demo meshes fill the view: the boot framed the head they replaced.
   await clickOn("[data-action=view-reset]");
   await frames(8);
 
@@ -225,7 +243,7 @@ try {
     await page(`(() => {
       const s = document.createElement("style");
       s.id = "shot-hide";
-      s.textContent = ".toolbox { visibility: hidden !important; }";
+      s.textContent = ".toolbox, .tool-drawer, .viewport-hud, .view-cube-hud, .hint { visibility: hidden !important; }";
       document.head.append(s);
       return true;
     })()`);
@@ -295,12 +313,15 @@ try {
   // ---- heatmap: the tint leaves the contact colours alone ----
   const center = await hook(`screenPoint(${q(A)})`);
   const armPaint = async () => {
+    await openTool("sculpt", "sculpt");
     await clickOn('[data-action="sculpt-mask-paint"]');
     await waitFor(`document.querySelector('[data-action="sculpt-mask-paint"]')?.getAttribute("aria-pressed") === "true"`);
   };
-  await armPaint();
+  await openTool("align", "collision");
+  await waitFor(`document.querySelector('[data-pick=a]') !== null && document.querySelector('[data-pick=b]') !== null`, 20_000);
   await pick("a", A);
   await pick("b", B);
+  await armPaint();
   const heat = await waitFor(
     `(() => { const c = __showcase.collision(); return c.a === ${q(A)} && c.b === ${q(B)} && c.coloring[${q(A)}]?.status === "ready" && c.settled; })()`,
     30_000,
@@ -484,6 +505,7 @@ try {
   const s0 = await hook("sculpt()");
   await clickOn('[data-action="sculpt-tool-inflate"]');
   await waitFor(`document.querySelector('[data-action="sculpt-tool-inflate"]')?.getAttribute("aria-pressed") === "true"`);
+  await setLiveRemesh(true);
   // The optional stroke-end remesh on, to see it stand down. Held until a live
   // split pass ran, however slow the runner.
   await clickOn('[data-action="sculpt-remesh"]');
@@ -641,12 +663,13 @@ try {
     const blockStart = await positions();
     await clickOn('[data-action="sculpt-mask-paint"]');
     await arm("sculpt-tool-grab");
+    await setLiveRemesh(true);
     // A stroke with splitting on: the mesh now holds its rest sizes.
     await drag({ x: center.x - 70, y: center.y + 20 }, -3, 3, 2);
     // A lump pulled with no splits: stretched against them, and it stays stretched.
-    await clickOn('[data-action="sculpt-live-remesh"]');
+    await setLiveRemesh(false);
     await drag(center, 40, -70, 8);
-    await clickOn('[data-action="sculpt-live-remesh"]');
+    await setLiveRemesh(true);
     const afterLump = await positions();
     await clickOn('[data-action="sculpt-tool-grab"]');
     await arm("sculpt-mask-paint");
@@ -697,7 +720,7 @@ try {
   await clickOn('[data-action="sculpt-tool-inflate"]');
   await waitFor(`document.querySelector('[data-action="sculpt-tool-inflate"]')?.getAttribute("aria-pressed") === "true"`);
   // No split passes: their new slots would refresh a cache keyed on the slot count.
-  await clickOn('[data-action="sculpt-live-remesh"]');
+  await setLiveRemesh(false);
   await stroke(center, 200);
   const weldSlots = (await positions()).length;
   const welded = await hook(`runRepair(${q(A)}, { op: "weld", tolerance: 0.03 })`);
@@ -709,7 +732,7 @@ try {
   const w1 = await hook("sculpt()");
   const weldNotice = await hook("sculptMaskNotice()");
   const weldMask = await hook("sculptMask()");
-  await clickOn('[data-action="sculpt-live-remesh"]');
+  await setLiveRemesh(true);
   verdict(
     "weld",
     welded.mergedVertices > 0 && weldKept && weldMask === null && typeof weldNotice === "string" && w1.maskStale === w0.maskStale + 1 && w1.dabs > w0.dabs,
@@ -769,8 +792,9 @@ try {
     // A fresh page, with load-time decimation out of the way: the point is a
     // mesh that stays at 1M triangles.
     await browser.goto(`http://127.0.0.1:${port}/?decimate-tris=2000000000`, SHOWCASE_READY);
-    const head = await waitFor(`__showcase.items().find((m) => m.name.includes("headsq") && m.drawn)?.name`, 90_000);
-    await clickOn(`[data-mesh=${q(head)}] button.danger`);
+    await waitFor(`__showcase.items().length === 3 && __showcase.items().every((m) => m.drawn)`, 60_000);
+    await page(`for (const b of document.querySelectorAll('.meshes > li button.danger')) b.click();`);
+    await waitFor(`__showcase.items().length === 0`, 10_000);
     const dir = mkdtempSync(join(tmpdir(), "fast-mesh-mask-"));
     const { buf, count } = bigSphereStl(1000, 501);
     const path = join(dir, "big-sphere.stl");

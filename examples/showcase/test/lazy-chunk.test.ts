@@ -199,7 +199,7 @@ describe("the page's static imports", () => {
   it("are followed", () => {
     expect(page.has("app/App.tsx")).toBe(true);
     expect(page.has("viewport/ui/Viewport.tsx")).toBe(true);
-    expect(page.has("features/home/ui/MeshList.tsx")).toBe(true);
+    expect(page.has("editors/mesh/SceneTreePanel.tsx")).toBe(true);
   });
 
   it("leave the feature chunks and the test hook out", () => {

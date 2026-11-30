@@ -154,12 +154,21 @@ export function useSculptToolbox(app: AppState, selectionProp: MeshHandle | null
   const armed = sculpt !== null && targetMesh !== null && sculpt.mesh === targetMesh;
   const activeTool = armed && sculpt.tool !== undefined ? sculpt.tool : tool;
   const lastTargetMeshRef = useRef<MeshHandle | null>(null);
+  const pushedRadiusRef = useRef<number>(radius);
 
   useEffect(() => {
     if (armed && sculpt.tool !== undefined && sculpt.tool !== tool) {
       setTool(sculpt.tool);
     }
   }, [armed, sculpt?.tool, tool]);
+
+  // Sync external radius changes (e.g. Ctrl+Scroll wheel resize on canvas).
+  useEffect(() => {
+    if (armed && sculpt && Math.abs(sculpt.radius - pushedRadiusRef.current) > 1e-6) {
+      pushedRadiusRef.current = sculpt.radius;
+      setRadius(sculpt.radius);
+    }
+  }, [armed, sculpt?.radius]);
 
   // If all eligible meshes disappear (hidden/locked/removed), disarm sculpting.
   useEffect(() => {
@@ -177,10 +186,13 @@ export function useSculptToolbox(app: AppState, selectionProp: MeshHandle | null
     if (lastTargetMeshRef.current !== targetItem.mesh) {
       lastTargetMeshRef.current = targetItem.mesh;
       if (sculpt !== null && sculpt.mesh === targetItem.mesh) {
+        pushedRadiusRef.current = sculpt.radius;
         setRadius(sculpt.radius);
         return;
       }
-      setRadius(targetItem.radius / 4);
+      const nextR = targetItem.radius / 4;
+      pushedRadiusRef.current = nextR;
+      setRadius(nextR);
     }
   }, [targetItem?.mesh, targetItem?.radius, sculpt]);
 
@@ -188,6 +200,7 @@ export function useSculptToolbox(app: AppState, selectionProp: MeshHandle | null
   // stay adjustable mid-stroke).
   useEffect(() => {
     if (armed && targetMesh !== null) {
+      pushedRadiusRef.current = radius;
       armSculptBrush(app, targetMesh, activeTool, radius, strengths[activeTool], falloff, {
         methods,
         grabPoisson,
@@ -209,12 +222,28 @@ export function useSculptToolbox(app: AppState, selectionProp: MeshHandle | null
     setTool(next);
     // One pointer owner: sculpting disarms the mask paint.
     app.setMaskPaint(false);
+    pushedRadiusRef.current = radius;
     armSculptBrush(app, targetMesh, next, radius, strengths[next], falloff, {
       methods,
       grabPoisson,
       filter,
       symmetry,
     });
+  };
+
+  /** Resets brush size/strength/falloff/topology/filter/symmetry to safe clean defaults. */
+  const resetDefaults = () => {
+    const defaultR = targetItem ? targetItem.radius / 4 : 0.25;
+    pushedRadiusRef.current = defaultR;
+    setRadius(defaultR);
+    setStrengths({ ...DEFAULT_STRENGTHS });
+    setFalloff("smooth");
+    app.setSculptDyntopo(false);
+    app.setSculptLiveRemesh(false);
+    app.setSculptRemesh(false);
+    app.setSculptMethods({ inflate: "averageNormal" });
+    app.setSculptFilter({ kind: "none", threshold: 0.05, contrast: 0.5, maxAngleDeg: 45 });
+    app.setSculptSymmetry({ x: false, y: false, z: false });
   };
 
   /** Sets the active tool's strength. */
@@ -261,6 +290,7 @@ export function useSculptToolbox(app: AppState, selectionProp: MeshHandle | null
     symmetry,
     units,
     pickTool,
+    resetDefaults,
     remeshRoi,
   };
 }

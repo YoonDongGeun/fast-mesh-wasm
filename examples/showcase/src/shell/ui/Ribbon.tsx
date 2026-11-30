@@ -706,11 +706,36 @@ export function SculptInspectorCard(props: { app: AppState; selection: MeshHandl
     exitToSelect,
   } = useSculptInspector(app, selection);
 
+  const topologyMode: "vertex" | "split" | "dyntopo" = dyntopo
+    ? "dyntopo"
+    : liveRemesh || remesh
+      ? "split"
+      : "vertex";
+
+  const applyTopologyMode = (next: "vertex" | "split" | "dyntopo") => {
+    if (next === "vertex") {
+      app.setSculptDyntopo(false);
+      app.setSculptLiveRemesh(false);
+      app.setSculptRemesh(false);
+    } else if (next === "split") {
+      app.setSculptDyntopo(false);
+      app.setSculptLiveRemesh(true);
+    } else {
+      app.setSculptDyntopo(true);
+    }
+  };
+
   return (
     <section className="panel sculpt-inspector-panel" aria-label="Sculpt Parameters" data-panel="sculpt-inspector">
       <header className="panel-head">
         <h2>Sculpt &amp; Deform</h2>
-        <span className="muted">{sculpt ? sculpt.tool : maskPaint ? "Mask paint" : "Ready"}</span>
+        <span className={`topo-badge is-${topologyMode}`}>
+          {topologyMode === "vertex"
+            ? "Vertex Only"
+            : topologyMode === "split"
+              ? "Edge Split"
+              : "Manifold Dyntopo"}
+        </span>
       </header>
       <p className="muted">
         {pinToActive
@@ -720,7 +745,43 @@ export function SculptInspectorCard(props: { app: AppState; selection: MeshHandl
           : "Hover any visible unlocked mesh to sculpt; Alt+Click selects/pins a mesh."}
       </p>
       <div className="op">
-        <h3>Targeting &amp; Remeshing</h3>
+        <h3>Topology Mode</h3>
+        <div className="modes topo-segmented" role="group" aria-label="Sculpt topology mode">
+          <button
+            type="button"
+            data-action="sculpt-inspector-topology-vertex"
+            aria-pressed={topologyMode === "vertex"}
+            onClick={() => applyTopologyMode("vertex")}
+          >
+            Vertex Only
+          </button>
+          <button
+            type="button"
+            data-action="sculpt-inspector-topology-split"
+            aria-pressed={topologyMode === "split"}
+            onClick={() => applyTopologyMode("split")}
+          >
+            Edge Split
+          </button>
+          <button
+            type="button"
+            data-action="sculpt-inspector-topology-dyntopo"
+            aria-pressed={topologyMode === "dyntopo"}
+            onClick={() => applyTopologyMode("dyntopo")}
+          >
+            Dyntopo
+          </button>
+        </div>
+        <p className="muted topo-hint">
+          {topologyMode === "vertex"
+            ? "Moves vertices only; preserves triangle connectivity and vertex count."
+            : topologyMode === "split"
+              ? "Refines stretched triangles when needed while preserving overall topology."
+              : "Actively subdivides & collapses manifold edges under the brush."}
+        </p>
+      </div>
+      <div className="op">
+        <h3>Targeting &amp; Refinement</h3>
         <label className="check">
           <input
             type="checkbox"
@@ -733,6 +794,7 @@ export function SculptInspectorCard(props: { app: AppState; selection: MeshHandl
           <input
             type="checkbox"
             checked={liveRemesh}
+            disabled={dyntopo}
             onChange={(e) => app.setSculptLiveRemesh(e.currentTarget.checked)}
           />
           Auto-split stretched edges (live)
@@ -741,13 +803,14 @@ export function SculptInspectorCard(props: { app: AppState; selection: MeshHandl
           <input
             type="checkbox"
             checked={remesh}
+            disabled={dyntopo}
             onChange={(e) => app.setSculptRemesh(e.currentTarget.checked)}
           />
           Remesh stroke region on release
         </label>
       </div>
       <div className="op">
-        <h3>Dynamic Topology (Dyntopo)</h3>
+        <h3>Manifold Connectivity (Dyntopo)</h3>
         <label className="check">
           <input
             type="checkbox"

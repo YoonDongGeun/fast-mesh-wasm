@@ -47,6 +47,7 @@ import { evaluateOverlayColor } from "../../engine/workbench-ops";
 import { SceneSlices } from "../../features/ct/ui/SceneSlices";
 import { SceneVolume } from "../../features/ct/ui/SceneVolume";
 import { matchVolume } from "../../features/ct/ux/volume-box";
+import { PlaneCutPreviewLayer } from "../../editors/mesh/PlaneCutPreviewLayer";
 import type { SculptBrush } from "../../features/sculpt/ux/sculpt";
 import {
   type AppliedShadingState,
@@ -147,6 +148,7 @@ export function Viewport(props: {
     inspectTool,
   });
   useMaskPaintDisarm({ app, maskPaint, selection, items, hasEligibleMesh });
+  const theme = useApp(app, (s) => s.theme);
   const mpr = useApp(app, (s) => s.volumeMpr);
   // The mesh shown as the scene volume instead of its surface, if any.
   // Sculpting shows the surface: the armed mesh drops out of volume mode.
@@ -163,15 +165,20 @@ export function Viewport(props: {
   const radiusOf = useCallback((mesh: MeshHandle) => items.find((i) => i.mesh === mesh)?.radius ?? 1, [items]);
   // Shared live-mask cache between MaskLayer and SculptLayer.
   const maskTracker = useMaskTracker(scene, store);
+  const isLight = theme === "light";
 
   return (
     <Canvas camera={{ position: [-0.6, 3.4, 8.2], fov: 45, near: 0.01, far: 5000 }} onPointerMissed={onMissed}>
       <FrameDriver />
-      <color attach="background" args={["#1b1e23"]} />
-      <hemisphereLight args={["#e8eef8", "#30343c", 1.1]} />
-      <directionalLight position={[3, 6, 4]} intensity={2} />
-      <directionalLight position={[-4, -2, -3]} intensity={0.5} />
-      <gridHelper args={[20, 20, "#3a404a", "#2a2f36"]} position={[0, -0.4, 0]} />
+      <color attach="background" args={[isLight ? "#e8edf3" : "#191c22"]} />
+      <hemisphereLight args={[isLight ? "#ffffff" : "#e8eef8", isLight ? "#b8c2d0" : "#30343c", isLight ? 1.25 : 1.1]} />
+      <directionalLight position={[3, 6, 4]} intensity={isLight ? 1.8 : 2} />
+      <directionalLight position={[-4, -2, -3]} intensity={0.55} />
+      <gridHelper
+        key={theme}
+        args={[20, 20, isLight ? "#aeb8c6" : "#353c48", isLight ? "#cfd7e2" : "#242932"]}
+        position={[0, -0.4, 0]}
+      />
       {items.map((item) => (
         <MeshView
           key={item.id}
@@ -242,6 +249,7 @@ export function Viewport(props: {
       <TextPreviewLayer app={app} />
       <BuildPlateLayer app={app} />
       <ReliefPreviewLayer app={app} />
+      <PlaneCutPreviewLayer app={app} items={items} />
     </Canvas>
   );
 }

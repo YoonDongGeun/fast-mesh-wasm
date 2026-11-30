@@ -148,7 +148,7 @@ async function settle(browser, quiet = 3000) {
   return waitFor(browser, `${SHOWCASE_READY} && document.readyState === 'complete'`, 30_000);
 }
 
-/** The page's isolation and thread count, then the head boot, the demo meshes and the A-B heatmap. */
+/** The page's isolation and thread count, then the demo meshes boot and the A-B heatmap. */
 async function scene(browser) {
   const info = await browser.evaluate(`({
     isolated: crossOriginIsolated,
@@ -156,12 +156,6 @@ async function scene(browser) {
     mode: __showcase.mode,
     threads: __showcase.threads(),
   })`);
-  const boot = await waitFor(
-    browser,
-    '(() => { const v = __showcase.items().find((m) => m.name.includes("headsq") && m.drawn); return v !== undefined && v; })()',
-    90_000,
-  );
-  await browser.evaluate(`document.querySelector("[data-action=demo-meshes]").click()`);
   const demo = await waitFor(
     browser,
     `(() => { const want = [${q(A)}, ${q(B)}, ${q(C)}];
@@ -169,6 +163,16 @@ async function scene(browser) {
       return got.length === 3 && got; })()`,
     60_000,
   );
+  await browser.evaluate(`(() => {
+    document.querySelector('[data-ribbon-tab="align"]')?.click();
+    return true;
+  })()`);
+  await waitFor(browser, `document.querySelector('[data-tool-btn="collision"]') !== null`, 10_000);
+  await browser.evaluate(`(() => {
+    document.querySelector('[data-tool-btn="collision"]')?.click();
+    return true;
+  })()`);
+  await waitFor(browser, `document.querySelector("[data-pick=a]") !== null && document.querySelector("[data-pick=b]") !== null`, 20_000);
   await browser.evaluate(`(() => {
     for (const [side, name] of [["a", ${q(A)}], ["b", ${q(B)}]]) {
       const sel = document.querySelector("[data-pick=" + side + "]");
@@ -187,8 +191,8 @@ async function scene(browser) {
     60_000,
   );
   const colors = heat === undefined ? null : await browser.evaluate(`__showcase.colorCounts(${q(A)})`);
-  const ok = boot !== undefined && demo !== undefined && heat !== undefined && colors?.red > 0 && colors?.gap > 0;
-  const detail = `boot ${boot === undefined ? "missing" : "head"}, meshes ${
+  const ok = demo !== undefined && heat !== undefined && colors?.red > 0 && colors?.gap > 0;
+  const detail = `meshes ${
     demo === undefined ? "not drawn" : demo.length
   }, heatmap ${
     heat === undefined ? "not ready" : `penetration ${heat.readouts.penetration.depth.toFixed(3)}, A's vertices ${q(colors)}`
@@ -229,8 +233,10 @@ try {
       `crossOriginIsolated ${s.isolated}, controlled ${s.controlled}, ${s.mode} scene, threads ${s.threads}, ${navigations} navigation(s)`,
     );
     verdict("scene", s.ok, s.detail);
+    await browser.evaluate(`document.querySelector('[data-action="scene-add-menu"]')?.click()`);
+    await waitFor(browser, `document.querySelectorAll(".model-card img").length === 6`, 10_000);
     const pictures = await browser.evaluate(`Promise.all([...document.querySelectorAll(".model-card img")].map((i) => i.decode().then(() => i.naturalWidth, () => 0)))`);
-    verdict("previews", pictures.length > 0 && pictures.every((w) => w === 96), `model pictures under the subpath: ${q(pictures)}`);
+    verdict("previews", pictures.length === 6 && pictures.every((w) => w === 96), `model pictures under the subpath: ${q(pictures)}`);
 
     navigations = 0;
     await browser.goto(url, "document.readyState !== 'loading'");

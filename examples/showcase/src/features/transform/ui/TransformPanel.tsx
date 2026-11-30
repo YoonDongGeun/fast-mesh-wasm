@@ -8,7 +8,14 @@ import { type AppState, useApp } from "../../../app/state/app-state";
 import { usePlacementHelpers } from "../ux/use-placement-helpers";
 import { useTransformFields } from "../ux/use-transform-fields";
 import { LengthInput } from "../../../shared/ui/LengthInput";
+import { ScrubInput } from "../../../shared/ui/ScrubInput";
 import { PlacementHelpers } from "./PlacementHelpers";
+
+const AXIS_ACCENT: Record<"x" | "y" | "z", string> = {
+  x: "#ef4444",
+  y: "#22c55e",
+  z: "#3b82f6",
+};
 
 export function TransformPanel(props: {
   app: AppState;
@@ -48,37 +55,51 @@ export function TransformPanel(props: {
         <>
           <div className="op">
             <h3>Position ({units})</h3>
-            <div className="transform-grid">
+            <div className="transform-stack">
               {(["x", "y", "z"] as const).map((axis, idx) => (
-                <label key={axis} className="field">
-                  {axis.toUpperCase()}
-                  <LengthInput
-                    aria-label={`Position ${axis.toUpperCase()}`}
-                    data-transform-pos={axis}
-                    mm={pos[idx]}
-                    unit={units}
-                    onMm={(mm) => fields.setPosAxis(idx, mm)}
-                  />
-                </label>
+                <LengthInput
+                  key={axis}
+                  label={axis.toUpperCase()}
+                  accent={AXIS_ACCENT[axis]}
+                  aria-label={`Position ${axis.toUpperCase()}`}
+                  data-transform-pos={axis}
+                  mm={pos[idx]}
+                  unit={units}
+                  onMm={(mm) => fields.setPosAxis(idx, mm)}
+                />
               ))}
             </div>
           </div>
 
           <div className="op">
             <h3>Rotation (deg)</h3>
-            <div className="transform-grid">
+            <div className="transform-stack">
               {(["x", "y", "z"] as const).map((axis, idx) => (
-                <label key={axis} className="field">
-                  {axis.toUpperCase()}
-                  <input
-                    type="number"
-                    step={1}
-                    aria-label={`Rotation ${axis.toUpperCase()} degrees`}
-                    data-transform-rot={axis}
-                    value={rotDeg[idx]}
-                    onChange={(e) => fields.setRotAxis(idx, Number(e.currentTarget.value))}
-                  />
-                </label>
+                <ScrubInput
+                  key={axis}
+                  label={axis.toUpperCase()}
+                  accent={AXIS_ACCENT[axis]}
+                  step={1}
+                  min={-360}
+                  max={360}
+                  unit="°"
+                  aria-label={`Rotation ${axis.toUpperCase()} degrees`}
+                  data-transform-rot={axis}
+                  value={rotDeg[idx]}
+                  onChange={(v) => fields.setRotAxis(idx, v)}
+                />
+              ))}
+            </div>
+            <div className="scrub-presets" role="group" aria-label="Quick rotation">
+              {([-90, 90, 180] as const).map((deg) => (
+                <button
+                  key={deg}
+                  type="button"
+                  className="scrub-preset-btn"
+                  onClick={() => fields.setRotAxis(2, rotDeg[2] + deg)}
+                >
+                  Z {deg > 0 ? `+${deg}°` : `${deg}°`}
+                </button>
               ))}
             </div>
           </div>
@@ -97,26 +118,38 @@ export function TransformPanel(props: {
                 Uniform
               </label>
             </div>
-            <div className="transform-grid">
+            <div className="transform-stack">
               {(["x", "y", "z"] as const).map((axis, idx) => (
-                <label key={axis} className="field">
-                  {axis.toUpperCase()}
-                  <input
-                    type="number"
-                    min={0.001}
-                    step={0.1}
-                    aria-label={`Scale ${axis.toUpperCase()}`}
-                    data-transform-scale={axis}
-                    value={scaleVal[idx]}
-                    disabled={busy}
-                    onChange={(e) => fields.editScale(idx, Number(e.currentTarget.value))}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        void commitScale(scaleVal);
-                      }
-                    }}
-                  />
-                </label>
+                <ScrubInput
+                  key={axis}
+                  label={axis.toUpperCase()}
+                  accent={AXIS_ACCENT[axis]}
+                  min={0.001}
+                  max={100}
+                  step={0.05}
+                  unit="×"
+                  aria-label={`Scale ${axis.toUpperCase()}`}
+                  data-transform-scale={axis}
+                  value={scaleVal[idx]}
+                  disabled={busy}
+                  onChange={(v) => fields.editScale(idx, v)}
+                  onCommit={() => {
+                    void commitScale(scaleVal);
+                  }}
+                />
+              ))}
+            </div>
+            <div className="scrub-presets" role="group" aria-label="Quick scale">
+              {[0.5, 1, 2].map((factor) => (
+                <button
+                  key={factor}
+                  type="button"
+                  className="scrub-preset-btn"
+                  disabled={busy}
+                  onClick={() => void commitScale([factor, factor, factor])}
+                >
+                  {factor}×
+                </button>
               ))}
             </div>
             <div className="op-row">

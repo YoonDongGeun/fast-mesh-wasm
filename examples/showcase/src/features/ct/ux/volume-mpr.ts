@@ -30,6 +30,7 @@ export function useVolumeMpr(
   payload: VolumePayload,
   volumeId: string,
   initialPreset: number,
+  preserveOnUnmount = false,
 ): {
   live: VolumeMpr | null;
   tab: VolumeMpr["tab"];
@@ -47,24 +48,27 @@ export function useVolumeMpr(
   const mpr = useApp(app, (s) => s.volumeMpr);
   const tab = mpr !== null && mpr.volumeId === volumeId ? mpr.tab : "volume";
   useEffect(() => {
-    app.setVolumeMpr({
-      volumeId,
-      slices: {
-        axial: Math.floor((payload.slices - 1) / 2),
-        coronal: Math.floor((payload.rows - 1) / 2),
-        sagittal: Math.floor((payload.columns - 1) / 2),
-      },
-      window: 0,
-      inScene: true,
-      preset: initialPreset,
-      tab: "volume",
-    });
+    const existing = app.getSnapshot().volumeMpr;
+    if (existing === null || existing.volumeId !== volumeId) {
+      app.setVolumeMpr({
+        volumeId,
+        slices: {
+          axial: Math.floor((payload.slices - 1) / 2),
+          coronal: Math.floor((payload.rows - 1) / 2),
+          sagittal: Math.floor((payload.columns - 1) / 2),
+        },
+        window: 0,
+        inScene: true,
+        preset: initialPreset,
+        tab: "volume",
+      });
+    }
     return () => {
-      if (app.getSnapshot().volumeMpr?.volumeId === volumeId) {
+      if (!preserveOnUnmount && app.getSnapshot().volumeMpr?.volumeId === volumeId) {
         app.setVolumeMpr(null);
       }
     };
-  }, [app, payload, volumeId, initialPreset]);
+  }, [app, payload, volumeId, initialPreset, preserveOnUnmount]);
   const display = useMemo(() => displayValues(payload.values, payload.pseudoHu), [payload]);
   const range = useMemo(() => dataRange(display), [display]);
   const live = mpr !== null && mpr.volumeId === volumeId ? mpr : null;

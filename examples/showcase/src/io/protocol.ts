@@ -31,6 +31,8 @@ export type LoaderRequest =
   | { kind: "phantom"; id: number; phantom: PhantomKind; decimate?: DecimateOnLoadOptions }
   /** Mesh a bundled sample CT through the same extraction pipeline. */
   | { kind: "sample"; id: number; sample: SampleKind; decimate?: DecimateOnLoadOptions }
+  /** Extract an isosurface surface mesh from a retained volume into the shared scene. */
+  | { kind: "extractIsosurface"; id: number; volumeId: string; threshold: number; name?: string; decimate?: DecimateOnLoadOptions }
   /** Fetch a retained source volume (page cache miss). */
   | { kind: "volume"; id: number; volumeId: string }
   /** Drop a retained source volume (fire-and-forget: no reply). */

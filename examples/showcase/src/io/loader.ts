@@ -166,6 +166,12 @@ export class Loader {
     return this.#start(`${SAMPLE_NAMES[sample]} (sample CT)`, { kind: "sample", id: 0, sample });
   }
 
+  /** Extracts an editable surface mesh from a retained volume at `threshold` HU. */
+  extractVolumeMesh(volumeId: string, threshold: number, name?: string): Promise<Item[]> {
+    const label = name ?? `ISO ${Math.round(threshold)} HU`;
+    return this.#start(label, { kind: "extractIsosurface", id: 0, volumeId, threshold, name: label });
+  }
+
   #workerFor(): Worker {
     if (this.#worker === null) {
       const worker = new Worker(new URL("./parser.worker.ts", import.meta.url), { type: "module" });
@@ -203,7 +209,7 @@ export class Loader {
 
   #start(
     name: string,
-    request: Extract<LoaderRequest, { kind: "file" | "dicom" | "phantom" | "sample" | "demo" }>,
+    request: Extract<LoaderRequest, { kind: "file" | "dicom" | "phantom" | "sample" | "demo" | "extractIsosurface" }>,
   ): Promise<Item[]> {
     const id = this.#nextJob++;
     this.#startedAt.set(id, Date.now());

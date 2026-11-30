@@ -14,10 +14,12 @@ import type { SculptBrush, SculptMask } from "../../features/sculpt/ux/sculpt";
 import { installDiagnosticShader } from "../../features/view/ui/shading";
 import type { OrbitDirection, RollDirection } from "../../features/view/ux/view-steps";
 import {
+  addMembersToGroup,
   createGroup,
   dropMember,
   type NamedGroup,
   removeGroup,
+  renameGroup,
   restoreMember,
   setColored,
   toggleCheck,
@@ -154,6 +156,60 @@ export interface VolumeMpr {
   inScene: boolean;
   preset: number;
   tab: "volume" | "slices";
+  customWindow?: number | null;
+  customLevel?: number | null;
+  isoThreshold?: number | null;
+  showIsoPreview?: boolean;
+  layout?: "quad" | "3d" | "slices";
+}
+
+export type ActiveToolId =
+  | "transform"
+  | "faceSelect"
+  | "placement"
+  | "repair"
+  | "boolean"
+  | "batchBoolean"
+  | "planeCut"
+  | "offset"
+  | "extrude"
+  | "convexHull"
+  | "simplify"
+  | "remesh"
+  | "hollow"
+  | "lattice"
+  | "drain"
+  | "stamp"
+  | "polylines"
+  | "sculpt"
+  | "deform"
+  | "align"
+  | "collision"
+  | "points"
+  | "inspect"
+  | "inspectSection"
+  | "inspectMaps"
+  | "inspectMetrology"
+  | "buildPlate"
+  | "export";
+
+export interface PlaneCutPreview {
+  mesh: MeshHandle;
+  axis: "x" | "y" | "z" | "custom";
+  offset: number;
+  customNormal: [number, number, number];
+}
+
+export interface HistoryStackStep {
+  readonly id: number;
+  readonly label: string;
+  readonly detail?: string;
+  readonly at: number;
+}
+
+export interface HistoryStackState {
+  readonly steps: readonly HistoryStackStep[];
+  readonly cursor: number;
 }
 
 /** One repair-issue kind drawn in 3D (see `viewport/repair-overlays`). */
@@ -391,6 +447,16 @@ export interface AppSnapshot {
   showAxisBasis: boolean;
   /** Active workspace ribbon tab driving tier-2 shelf and single right inspector (#228). */
   activeTab: WorkbenchTab;
+  /** Active editor workspace id ("mesh", "voxel", or registered custom editors). */
+  activeEditor: string;
+  /** Active single-tool drawer id in the Mesh Editor (`null` when collapsed). */
+  activeTool: ActiveToolId | null;
+  /** Live 3D cutting plane preview state when Plane Cut is open. */
+  planeCutPreview: PlaneCutPreview | null;
+  /** Labeled undo/redo step timeline synchronized with SceneStore history. */
+  historyStack: HistoryStackState;
+  /** Whether the bottom history stack timeline bar is expanded. */
+  historyOpen: boolean;
   /** Whether sculpt/mask hover restricts to `selection` instead of any visible unlocked mesh (#229). */
   sculptPinToActive: boolean;
   /** Viewport diagnostic shading mode (#232). */
@@ -421,9 +487,22 @@ export interface AppSnapshot {
   polylineSelection: readonly number[];
   /** The latest action that cannot be undone (or redone), in words, until it is dismissed (#281). */
   historyNotice: { readonly text: string } | null;
+  /** Simplified Mesh Editor mode showing only essential everyday tools in a single compact bar. */
+  simpleMode: boolean;
 }
 
 const PALETTE = [0xd9735f, 0x6ea8d9, 0x8fc46e, 0xc9a0dc, 0xe0b45c, 0x5fc4b8, 0xe08bb0, 0xa3a3f0];
+
+function uncolorOverlapping(
+  groups: readonly NamedGroup<MeshHandle>[],
+  members: readonly MeshHandle[],
+  exceptId?: number,
+): NamedGroup<MeshHandle>[] {
+  const memberSet = new Set(members);
+  return groups.map((g) =>
+    g.id !== exceptId && g.colored && g.members.some((m) => memberSet.has(m)) ? { ...g, colored: false } : g,
+  );
+}
 
 export class AppState {
   #snap: AppSnapshot = {
@@ -442,12 +521,12 @@ export class AppState {
     maskRadius: 0.25,
     sculptMaskNotice: null,
     sculptRemesh: false,
-    sculptLiveRemesh: true,
+    sculptLiveRemesh: false,
     sculptDyntopo: false,
     sculptDyntopoMode: "brush-relative",
     sculptDyntopoDetail: 0.25,
     sculptMethods: {
-      inflate: "vertexNormal",
+      inflate: "averageNormal",
       smooth: "laplacian",
       grab: "sphere",
       twist: "vortex",
@@ -499,6 +578,11 @@ export class AppState {
     scaleIndicator: "ruler",
     showAxisBasis: true,
     activeTab: "home",
+    activeEditor: "mesh",
+    activeTool: null,
+    planeCutPreview: null,
+    historyStack: { steps: [], cursor: 0 },
+    historyOpen: false,
     sculptPinToActive: false,
     shadingMode: "smooth",
     creaseAngleDeg: 35,
@@ -514,6 +598,7 @@ export class AppState {
     polylines: [],
     polylineSelection: [],
     historyNotice: null,
+    simpleMode: false,
   };
 
   /** Starts with the stored display settings (`main.tsx` passes them; tests take the defaults). */
@@ -563,6 +648,8 @@ export class AppState {
   #nextColor = 0;
   #nextGroup = 1;
   #nextPolyline = 1;
+  #nextHistoryStep = 1;
+  #pendingHistoryLabel: { label: string; detail?: string } | null = null;
 
   getSnapshot = (): AppSnapshot => this.#snap;
 
@@ -930,6 +1017,12 @@ export class AppState {
     this.#set({ group: { ...this.#snap.group, pairs } });
   }
 
+  /** Replaces the active collision group setup directly (disables auto-grouping). */
+  setGroup(group: GroupSetup): void {
+    this.#autoGroup = false;
+    this.#set({ group });
+  }
+
   /** Ticks (`on`) or unticks a mesh in the list, kept in list order. */
   toggleCheck(mesh: MeshHandle, on: boolean): void {
     const order = this.#snap.items.map((i) => i.mesh);
@@ -946,6 +1039,50 @@ export class AppState {
     this.#set({ meshGroups: createGroup(this.#snap.meshGroups, id, name, `Group ${id}`, members) });
   }
 
+  /**
+   * Creates an occlusion/clearance Analyze Group from explicit `members` (deduplicated)
+   * and immediately enables contact/clearance heatmap coloring (`colored: true`).
+   */
+  createAnalyzeGroup(members: readonly MeshHandle[], name?: string): number | null {
+    const live = new Set(this.#snap.items.map((i) => i.mesh));
+    const unique: MeshHandle[] = [];
+    const seen = new Set<MeshHandle>();
+    for (const m of members) {
+      if (live.has(m) && !seen.has(m)) {
+        seen.add(m);
+        unique.push(m);
+      }
+    }
+    if (unique.length < 2) {
+      return null;
+    }
+    const id = this.#nextGroup++;
+    const cleared = uncolorOverlapping(this.#snap.meshGroups, unique);
+    const nextGroups = setColored(
+      createGroup(cleared, id, name ?? "", `Analyze ${id}`, unique),
+      id,
+      true,
+    );
+    this.#set({ meshGroups: nextGroups });
+    return id;
+  }
+
+  /** Appends additional members to an existing group. */
+  addMembersToGroup(id: number, members: readonly MeshHandle[]): void {
+    const nextGroups = addMembersToGroup(this.#snap.meshGroups, id, members);
+    if (nextGroups !== this.#snap.meshGroups) {
+      this.#set({ meshGroups: nextGroups });
+    }
+  }
+
+  /** Renames an existing group. */
+  renameGroup(id: number, name: string): void {
+    const nextGroups = renameGroup(this.#snap.meshGroups, id, name);
+    if (nextGroups !== this.#snap.meshGroups) {
+      this.#set({ meshGroups: nextGroups });
+    }
+  }
+
   /** Removes the named group `id` (its meshes stay). */
   removeGroup(id: number): void {
     this.#set({ meshGroups: removeGroup(this.#snap.meshGroups, id) });
@@ -953,7 +1090,14 @@ export class AppState {
 
   /** Colours (`on`) or uncolours the named group `id` by its contacts. */
   setGroupColored(id: number, on: boolean): void {
-    this.#set({ meshGroups: setColored(this.#snap.meshGroups, id, on) });
+    let base = this.#snap.meshGroups;
+    if (on) {
+      const target = base.find((g) => g.id === id);
+      if (target) {
+        base = uncolorOverlapping(base, target.members, id);
+      }
+    }
+    this.#set({ meshGroups: setColored(base, id, on) });
   }
 
   /** Arms, lands or clears (`null`) the brush-center pick. */
@@ -1093,6 +1237,106 @@ export class AppState {
     }
   }
 
+  /** Switches the active editor workspace ("mesh", "voxel", or registered custom editors). */
+  setActiveEditor(activeEditor: string): void {
+    if (this.#snap.activeEditor !== activeEditor) {
+      this.#set({ activeEditor });
+    }
+  }
+
+  /** Opens or closes the Mesh Editor single-tool right drawer. */
+  setActiveTool(activeTool: ActiveToolId | null): void {
+    if (this.#snap.activeTool !== activeTool) {
+      this.#set({
+        activeTool,
+        ...(activeTool !== "planeCut" && this.#snap.planeCutPreview !== null ? { planeCutPreview: null } : {}),
+      });
+    }
+  }
+
+  /** Toggles a tool in the Mesh Editor single-tool right drawer. */
+  toggleActiveTool(tool: ActiveToolId): void {
+    this.setActiveTool(this.#snap.activeTool === tool ? null : tool);
+  }
+
+  /** Enables or disables the simplified single-strip Mesh Editor mode. */
+  setSimpleMode(simpleMode: boolean): void {
+    if (this.#snap.simpleMode !== simpleMode) {
+      this.#set({ simpleMode });
+    }
+  }
+
+  /** Toggles simplified Mesh Editor mode. */
+  toggleSimpleMode(): void {
+    this.setSimpleMode(!this.#snap.simpleMode);
+  }
+
+  /** Updates or clears the live 3D Plane Cut preview plane. */
+  setPlaneCutPreview(planeCutPreview: PlaneCutPreview | null): void {
+    this.#set({ planeCutPreview });
+  }
+
+  /** Appends a labeled step to the history timeline, truncating any undone redo branch. */
+  pushHistoryStep(label: string, detail?: string): void {
+    const cur = this.#snap.historyStack;
+    const base = cur.steps.slice(0, cur.cursor);
+    const nextStep: HistoryStackStep = {
+      id: this.#nextHistoryStep++,
+      label,
+      ...(detail === undefined ? {} : { detail }),
+      at: Date.now(),
+    };
+    const combined = [...base, nextStep];
+    const trimmed = combined.length > 100 ? combined.slice(combined.length - 100) : combined;
+    this.#set({
+      historyStack: {
+        steps: trimmed,
+        cursor: trimmed.length,
+      },
+    });
+  }
+
+  /** Moves the history timeline cursor by `delta` (`-1` on undo, `+1` on redo). */
+  moveHistoryCursor(delta: number): void {
+    const cur = this.#snap.historyStack;
+    const nextCursor = Math.max(0, Math.min(cur.steps.length, cur.cursor + delta));
+    if (nextCursor !== cur.cursor) {
+      this.#set({
+        historyStack: {
+          steps: cur.steps,
+          cursor: nextCursor,
+        },
+      });
+    }
+  }
+
+  /** Clears the history timeline (e.g. when a new project resets scene history). */
+  resetHistoryStack(): void {
+    this.#pendingHistoryLabel = null;
+    if (this.#snap.historyStack.steps.length > 0 || this.#snap.historyStack.cursor !== 0) {
+      this.#set({ historyStack: { steps: [], cursor: 0 } });
+    }
+  }
+
+  /** Registers an explicit label/detail override for the currently closing coalesced history step. */
+  setPendingHistoryLabel(label: string, detail?: string): void {
+    this.#pendingHistoryLabel = detail === undefined ? { label } : { label, detail };
+  }
+
+  /** Reads and clears any pending coalesced history step label override. */
+  consumePendingHistoryLabel(): { label: string; detail?: string } | null {
+    const pending = this.#pendingHistoryLabel;
+    this.#pendingHistoryLabel = null;
+    return pending;
+  }
+
+  /** Expands or collapses the bottom history stack tray. */
+  setHistoryOpen(historyOpen: boolean): void {
+    if (this.#snap.historyOpen !== historyOpen) {
+      this.#set({ historyOpen });
+    }
+  }
+
   /** Sets whether sculpt/mask paint restricts hover to `selection` (#229). */
   setSculptPinToActive(sculptPinToActive: boolean): void {
     this.#set({ sculptPinToActive });
@@ -1224,6 +1468,25 @@ export class AppState {
       }
       changed = true;
       return { ...item, shadingOverride };
+    });
+    if (changed) {
+      this.#set({ items });
+    }
+  }
+
+  /** Renames a mesh in the scene tree (display metadata, trimmed, non-empty). */
+  renameMesh(mesh: MeshHandle, name: string): void {
+    const trimmed = name.trim();
+    if (trimmed.length === 0) {
+      return;
+    }
+    let changed = false;
+    const items = this.#snap.items.map((item) => {
+      if (item.mesh !== mesh || item.name === trimmed) {
+        return item;
+      }
+      changed = true;
+      return { ...item, name: trimmed };
     });
     if (changed) {
       this.#set({ items });

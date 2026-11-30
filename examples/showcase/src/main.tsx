@@ -17,6 +17,7 @@ import { loadSettings, saveSettings, settingsFromSnapshot } from "./shared/ux/se
 import { AppState } from "./app/state/app-state";
 import { preloadTab } from "./app/ux/feature-chunks";
 import { historyBudgetParam } from "./app/ux/history-notice";
+import { installHistoryTracker } from "./app/ux/history-stack";
 import "./styles.css";
 
 const params = new URLSearchParams(location.search);
@@ -70,6 +71,7 @@ async function start(): Promise<void> {
     });
     // The list follows undone and redone adds and removals.
     app.follow(store);
+    installHistoryTracker(store, app);
     const loader = new Loader(store, app);
     root.render(
       <StrictMode>

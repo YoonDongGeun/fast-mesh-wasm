@@ -44,6 +44,34 @@ export function setColored<M>(groups: readonly NamedGroup<M>[], id: number, on: 
   return groups.map((g) => (g.id === id ? { ...g, colored: on } : g));
 }
 
+/** Appends unique members to an existing group without duplicating existing handles. */
+export function addMembersToGroup<M>(
+  groups: readonly NamedGroup<M>[],
+  id: number,
+  extra: readonly M[],
+): NamedGroup<M>[] {
+  if (extra.length === 0) return [...groups];
+  return groups.map((g) => {
+    if (g.id !== id) return g;
+    const seen = new Set(g.members);
+    const merged = [...g.members];
+    for (const m of extra) {
+      if (!seen.has(m)) {
+        seen.add(m);
+        merged.push(m);
+      }
+    }
+    return merged.length === g.members.length ? g : { ...g, members: merged };
+  });
+}
+
+/** Renames the group `id`, ignoring blank names. */
+export function renameGroup<M>(groups: readonly NamedGroup<M>[], id: number, name: string): NamedGroup<M>[] {
+  const clean = name.trim();
+  if (!clean) return [...groups];
+  return groups.map((g) => (g.id === id ? { ...g, name: clean } : g));
+}
+
 /** The `members` still listed in `items`, in member order. */
 export function liveMembers<M>(members: readonly M[], items: readonly { mesh: M }[]): M[] {
   return members.filter((m) => items.some((i) => i.mesh === m));

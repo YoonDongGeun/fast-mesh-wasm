@@ -11,7 +11,7 @@ import { useScene, useSelection } from "fast-mesh-wasm/react";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useState } from "react";
-import { type AppState, type InspectSection, type Item, type SurfaceColormap, useApp } from "../../../app/state/app-state";
+import { type AppState, type InspectSection, type InspectTool, type Item, type SurfaceColormap, useApp } from "../../../app/state/app-state";
 import { type Wave6MetrologyState } from "../../../app/state/wave6-state";
 import { formatCoord, INSPECT_TOOLS, rulerDistance } from "../ux/inspect-tools";
 import {
@@ -52,8 +52,51 @@ const INITIAL_METROLOGY: Wave6MetrologyState = {
   pointCloudReport: null,
 };
 
-export function InspectPanel(props: { app: AppState; scene: Scene | WorkerScene }) {
-  const { app, scene } = props;
+export type InspectPanelFocus = "all" | "measure" | "section" | "maps" | "metrology";
+
+function InspectToolIcon({ tool }: { tool: InspectTool }) {
+  switch (tool) {
+    case "ruler":
+      return (
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+          <path d="M4 16 16 4l4 4L8 20 4 16Z" strokeLinejoin="round" />
+          <path d="m13 7 2 2M10 10l2 2M7 13l2 2" strokeLinecap="round" />
+        </svg>
+      );
+    case "angle":
+      return (
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+          <path d="M5 18h14M5 18 15 6" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M10.5 18a6 6 0 0 0-2-4.4" strokeLinecap="round" />
+        </svg>
+      );
+    case "query":
+      return (
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+          <circle cx="12" cy="12" r="7" />
+          <circle cx="12" cy="12" r="2" fill="currentColor" />
+          <path d="M12 2v3M12 19v3M2 12h3M19 12h3" strokeLinecap="round" />
+        </svg>
+      );
+    case "section":
+      return (
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+          <rect x="4" y="5" width="16" height="14" rx="2" strokeDasharray="3 2" />
+          <path d="M3 12h18" strokeLinecap="round" />
+        </svg>
+      );
+    case "clip":
+      return (
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+          <path d="M5 8V5h3M16 5h3v3M5 16v3h3M16 19h3v-3" strokeLinecap="round" strokeLinejoin="round" />
+          <rect x="8" y="8" width="8" height="8" rx="1" />
+        </svg>
+      );
+  }
+}
+
+export function InspectPanel(props: { app: AppState; scene: Scene | WorkerScene; focus?: InspectPanelFocus }) {
+  const { app, scene, focus = "all" } = props;
   const store = useScene();
   const [selection] = useSelection();
   const items = useApp(app, (s) => s.items);
@@ -80,45 +123,102 @@ export function InspectPanel(props: { app: AppState; scene: Scene | WorkerScene 
     releaseGeodesicOverlay(app);
   };
 
+  const visibleTools =
+    focus === "measure"
+      ? INSPECT_TOOLS.filter((t) => t.tool === "ruler" || t.tool === "angle" || t.tool === "query")
+      : focus === "section"
+        ? INSPECT_TOOLS.filter((t) => t.tool === "section" || t.tool === "clip")
+        : focus === "all"
+          ? INSPECT_TOOLS
+          : [];
+  const showMeasure = focus === "all" || focus === "measure";
+  const showSection = focus === "all" || focus === "section";
+  const showMaps = focus === "all" || focus === "maps";
+  const showMetrology = focus === "all" || focus === "metrology";
+
   return (
-    <section className="panel" aria-label="Inspect">
-      <h2>Inspect</h2>
-      <div className="modes" role="group" aria-label="Inspection tool">
-        {INSPECT_TOOLS.map((t) => (
-          <button
-            key={t.tool}
-            type="button"
-            data-action={`inspect-${t.tool}`}
-            aria-pressed={tool === t.tool}
-            title={t.title}
-            onClick={() => app.setInspectTool(tool === t.tool ? null : t.tool)}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-      {tool === "ruler" ? (
-        <p className="muted small">Click two vertices in the viewport; Esc clears the selection first.</p>
+    <section className="panel inspect-panel-modern" aria-label="Inspect">
+      {focus === "all" ? <h2>Inspect</h2> : null}
+      {visibleTools.length > 0 ? (
+        <div
+          className={`inspect-tool-grid${visibleTools.length === 2 ? " is-two" : ""}`}
+          role="group"
+          aria-label="Inspection tool"
+        >
+          {visibleTools.map((t) => (
+            <button
+              key={t.tool}
+              type="button"
+              className="inspect-tool-card"
+              data-action={`inspect-${t.tool}`}
+              aria-pressed={tool === t.tool}
+              title={t.title}
+              onClick={() => app.setInspectTool(tool === t.tool ? null : t.tool)}
+            >
+              <InspectToolIcon tool={t.tool} />
+              <span>{t.label}</span>
+            </button>
+          ))}
+        </div>
       ) : null}
-      {tool === "query" ? (
-        <p className="muted small">Click a vertex in the viewport to read its coloring value.</p>
+      {showMeasure && tool === "ruler" ? (
+        <p className="muted small">Click two vertices on the mesh to measure distance (Esc clears).</p>
       ) : null}
-      <RulerReadout app={app} ruler={ruler} distance={distance} unit={units} />
-      <AngleReadout app={app} tool={tool} />
-      <QueryReadout query={query} items={items} value={queryValue} measure={queryMeasure} unit={units} />
-      <SectionControls app={app} scene={scene} store={store} items={items} item={item} section={section} active={tool === "section"} unit={units} />
-      {tool === "clip" || clip !== null ? <ClipControls app={app} scene={scene} items={items} item={item} clip={clip} unit={units} /> : null}
-      <SurfaceFieldControls field={surfaceField} items={items} unit={units} />
-      <InspectMapControls
-        app={app}
-        items={items}
-        selection={selection}
-        unit={units}
-        onTakeOverlay={takeOverlayFromField}
-      />
-      <SurfacePathControls app={app} items={items} selection={selection} unit={units} onTakeOverlay={takeOverlayFromField} />
-      <PrimitiveFitControls app={app} store={store} items={items} item={item} metrology={metrology} unit={units} />
-      <ContourSliceControls app={app} store={store} items={items} item={item} metrology={metrology} unit={units} />
+      {showMeasure && tool === "angle" ? (
+        <p className="muted small">Click three vertices to measure the angle at the middle vertex.</p>
+      ) : null}
+      {showMeasure && tool === "query" ? (
+        <p className="muted small">Click any vertex on the mesh to inspect coordinates and map value.</p>
+      ) : null}
+      {showMeasure ? (
+        <>
+          <RulerReadout app={app} ruler={ruler} distance={distance} unit={units} />
+          <AngleReadout app={app} tool={tool} />
+          <QueryReadout query={query} items={items} value={queryValue} measure={queryMeasure} unit={units} />
+        </>
+      ) : null}
+      {showSection ? (
+        <>
+          <SectionControls app={app} scene={scene} store={store} items={items} item={item} section={section} active={tool === "section"} unit={units} />
+          {tool === "clip" || clip !== null ? <ClipControls app={app} scene={scene} items={items} item={item} clip={clip} unit={units} /> : null}
+        </>
+      ) : null}
+      {showMaps ? (
+        <>
+          <SurfaceFieldControls field={surfaceField} items={items} unit={units} />
+          <InspectMapControls
+            app={app}
+            items={items}
+            selection={selection}
+            unit={units}
+            onTakeOverlay={takeOverlayFromField}
+          />
+        </>
+      ) : null}
+      {showMetrology ? (
+        focus === "metrology" ? (
+          <div className="inspect-accordions">
+            <details className="inspect-accordion" open>
+              <summary>Surface Geodesic Path</summary>
+              <SurfacePathControls app={app} items={items} selection={selection} unit={units} onTakeOverlay={takeOverlayFromField} />
+            </details>
+            <details className="inspect-accordion">
+              <summary>Primitive Fitting &amp; Datum</summary>
+              <PrimitiveFitControls app={app} store={store} items={items} item={item} metrology={metrology} unit={units} />
+            </details>
+            <details className="inspect-accordion">
+              <summary>Contour Slices</summary>
+              <ContourSliceControls app={app} store={store} items={items} item={item} metrology={metrology} unit={units} />
+            </details>
+          </div>
+        ) : (
+          <>
+            <SurfacePathControls app={app} items={items} selection={selection} unit={units} onTakeOverlay={takeOverlayFromField} />
+            <PrimitiveFitControls app={app} store={store} items={items} item={item} metrology={metrology} unit={units} />
+            <ContourSliceControls app={app} store={store} items={items} item={item} metrology={metrology} unit={units} />
+          </>
+        )
+      ) : null}
     </section>
   );
 }
@@ -134,7 +234,7 @@ function SurfaceFieldControls(props: {
   return (
     <div className="op surface-field-panel">
       <h3>Surface Field Analysis</h3>
-      <div className="modes" role="group" aria-label="Surface field mode">
+      <div className="modes inspect-mode-grid" role="group" aria-label="Surface field mode">
         {SURFACE_FIELD_MODES.map((m) => (
           <button
             key={m.id}
@@ -151,7 +251,7 @@ function SurfaceFieldControls(props: {
       </div>
 
       {sf.mode !== "none" && items.length > 0 ? (
-        <>
+        <div className="inspect-subcard">
           <div className="picker">
             <span>On</span>
             <select
@@ -264,7 +364,7 @@ function SurfaceFieldControls(props: {
               min {summary.min.toPrecision(3)} · mean {summary.mean.toPrecision(3)} · max {summary.max.toPrecision(3)}
             </p>
           ) : null}
-        </>
+        </div>
       ) : null}
 
       {busy ? <p className="muted busy">Computing surface field...</p> : null}

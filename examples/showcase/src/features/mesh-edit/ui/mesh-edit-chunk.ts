@@ -2,7 +2,7 @@
 // app/ux/feature-chunks.ts. Import nothing from here in what the page boots with.
 export { HollowPlaceToolsLayer } from "./HollowPlaceToolsLayer";
 export { LatticePreviewLayer, LatticeSeeThrough } from "./LatticePreviewLayer";
-export { ModelingPanel } from "./ModelingPanel";
+export { ModelingPanel, type ModelingToolId } from "./ModelingPanel";
 export { ReliefDialog } from "./ReliefDialog";
 export { ReliefPreviewLayer } from "./ReliefPreviewLayer";
 export { TextDialog } from "./TextDialog";

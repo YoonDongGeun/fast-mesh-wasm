@@ -58,9 +58,9 @@ import { isExtraFinger } from "./touch";
 import { view } from "./view";
 
 /** Hold-still buildup: a forced dab this often while the button stays down without moving. */
-const BUILDUP_MS = 16;
+const BUILDUP_MS = 24;
 /** Holding this long builds up one full dab's strength. */
-const BUILDUP_FULL_MS = 90;
+const BUILDUP_FULL_MS = 240;
 
 /**
  * The sculpt brush on its mesh: hover shows the brush cursor (a translucent
@@ -758,12 +758,11 @@ export function useSculptStroke(params: {
             hoverLocal = point;
             inspect.sculpt.hovering = true;
             showBall(point, hit.mesh);
-            // Step nesting is the sync scene's (or any Dyntopo stroke); non-dyntopo Worker steps per dab.
-            const useSteps = !("status" in scene) || dyntopoRef.current;
+            // Every brush stroke (Sync or WorkerScene, Vertex/Split/Dyntopo) coalesces into 1 atomic undo step.
             const steps: StrokeSteps = {
-              beginStep: useSteps ? () => store.beginStep() : undefined,
-              endStep: useSteps ? () => store.endStep() : undefined,
-              cancelStep: useSteps ? () => store.cancelStep() : undefined,
+              beginStep: () => store.beginStep(),
+              endStep: () => store.endStep(),
+              cancelStep: () => store.cancelStep(),
             };
             const mesh = strokeTargetMesh;
             ensureRest(mesh);
@@ -789,6 +788,15 @@ export function useSculptStroke(params: {
                 const dispatch = async (): Promise<
                   readonly { moved?: number; removedVertices?: Uint32Array }[]
                 > => {
+                  const opName = brushRef.current.op;
+                  const prettyOp = opName.length > 0 ? opName[0].toUpperCase() + opName.slice(1) : "Brush";
+                  const modeTag = dyntopoRef.current
+                    ? "Dyntopo"
+                    : liveRef.current || remeshRef.current
+                      ? "Split"
+                      : "Vertex";
+                  const targetName = itemsRef.current.find((i) => i.mesh === mesh)?.name;
+                  app.setPendingHistoryLabel?.(`Sculpt · ${prettyOp} (${modeTag})`, targetName);
                   if (dyntopoRef.current) {
                     const opts = buildDyntopoOptions(
                       dyntopoModeRef.current,
@@ -902,6 +910,23 @@ export function useSculptStroke(params: {
       pending = null;
       hideBall();
     };
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey) return;
+      const cur = brushRef.current;
+      e.preventDefault();
+      e.stopPropagation();
+      const maxR = Math.max(meshRadiusOf(cur.mesh) * 1.5, 0.05);
+      const nextRadius = Math.min(maxR, Math.max(0.005, cur.radius * (e.deltaY < 0 ? 1.1 : 0.9)));
+      if (nextRadius !== cur.radius) {
+        const updated = { ...cur, radius: nextRadius };
+        brushRef.current = updated;
+        app.setSculpt(updated);
+        if (hoverLocal !== null) {
+          showBall(hoverLocal, cur.mesh);
+        }
+      }
+    };
+    canvas.addEventListener("wheel", onWheel, { capture: true, passive: false });
     canvas.addEventListener("pointermove", onMove);
     canvas.addEventListener("pointerdown", onDown);
     canvas.addEventListener("pointerup", onUp);
@@ -910,6 +935,7 @@ export function useSculptStroke(params: {
     return () => {
       alive = false;
       clearTimeout(timer);
+      canvas.removeEventListener("wheel", onWheel, { capture: true });
       canvas.removeEventListener("pointermove", onMove);
       canvas.removeEventListener("pointerdown", onDown);
       canvas.removeEventListener("pointerup", onUp);
