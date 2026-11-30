@@ -92,11 +92,29 @@ export function VoxelTopTools({ app }: EditorContextProps) {
 
 export function VoxelEditorWorkspace(props: EditorContextProps) {
   const { app, loader, onLoadPhantom, onLoadSample, onFocus } = props;
+  const store = useScene();
   const [selection, select] = useSelection();
   const items = useApp(app, (s) => s.items);
   const leftVisible = useApp(app, (s) => s.leftVisible);
   const volumes = useMemo(() => items.filter((i) => i.volumeId !== null), [items]);
   const meshItems = useMemo(() => items.filter((i) => i.volumeId === null), [items]);
+
+  // Keep SceneStore / WorkerScene flushing while MeshEditor's <Viewport> (and its R3F
+  // useFrameDriver) is unmounted, so CT sample loads and "Extract Mesh to Scene" settle
+  // immediately instead of waiting until the user switches back to Mesh Editor.
+  useEffect(() => {
+    let raf = 0;
+    const tick = () => {
+      try {
+        store.commitFrame();
+      } catch {
+        return;
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [store]);
 
   // Active volume is either selected volume item or the first loaded volume
   const activeVolumeItem =
