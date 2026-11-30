@@ -184,11 +184,17 @@ export function MeshToolStrip({ app }: { app: AppState }) {
 
   const runQuickRepair = (
     key: string,
+    label: string,
     op: Parameters<typeof store.repair>[1],
   ) => {
     if (targetMesh === null || repairBusy !== null) return;
     setRepairBusy(key);
-    void Promise.resolve(store.repair(targetMesh, op)).finally(() => setRepairBusy(null));
+    void Promise.resolve(store.repair(targetMesh, op))
+      .then(() => app.showToast(`${label} applied (Ctrl+Z to undo)`, "success"))
+      .catch((err: unknown) =>
+        app.showToast(`${label} failed: ${err instanceof Error ? err.message : String(err)}`, "warn"),
+      )
+      .finally(() => setRepairBusy(null));
   };
 
   return (
@@ -250,7 +256,7 @@ export function MeshToolStrip({ app }: { app: AppState }) {
               disabled={targetMesh === null || repairBusy !== null}
               title="One-click Auto Heal (degenerate, orient, manifold & fill holes)"
               onClick={() =>
-                runQuickRepair("auto", [
+                runQuickRepair("auto", "Auto Heal", [
                   { op: "removeDegenerate" },
                   { op: "orient" },
                   { op: "makeManifold" },
@@ -267,7 +273,7 @@ export function MeshToolStrip({ app }: { app: AppState }) {
               data-action="quick-repair-holes"
               disabled={targetMesh === null || repairBusy !== null}
               title="Fill all open boundary holes on the selected mesh"
-              onClick={() => runQuickRepair("holes", { op: "fillHoles", fair: true, maxEdges: 1000 })}
+              onClick={() => runQuickRepair("holes", "Fill Holes", { op: "fillHoles", fair: true, maxEdges: 1000 })}
             >
               <Icon name="sparkles" size={18} />
               <span>{repairBusy === "holes" ? "Filling…" : "Fill Holes"}</span>
@@ -278,7 +284,7 @@ export function MeshToolStrip({ app }: { app: AppState }) {
               data-action="quick-repair-orient"
               disabled={targetMesh === null || repairBusy !== null}
               title="Fix inverted face normals & consistent winding"
-              onClick={() => runQuickRepair("orient", { op: "orient" })}
+              onClick={() => runQuickRepair("orient", "Fix Normals", { op: "orient" })}
             >
               <Icon name="reset" size={18} />
               <span>{repairBusy === "orient" ? "Fixing…" : "Fix Normals"}</span>
@@ -289,7 +295,7 @@ export function MeshToolStrip({ app }: { app: AppState }) {
               data-action="quick-repair-manifold"
               disabled={targetMesh === null || repairBusy !== null}
               title="Remove non-manifold edges and vertices"
-              onClick={() => runQuickRepair("manifold", { op: "makeManifold" })}
+              onClick={() => runQuickRepair("manifold", "Make Manifold", { op: "makeManifold" })}
             >
               <Icon name="check" size={18} />
               <span>{repairBusy === "manifold" ? "Cleaning…" : "Make Manifold"}</span>

@@ -101,8 +101,8 @@ export function ModelingPanel(props: { app: AppState; tool?: ModelingToolId | nu
         <>
           {/* ---- 1. Boolean CSG ---- */}
           {show("boolean") ? (
-          <div className="op">
-            <h3>Boolean CSG</h3>
+          <div className="op modeling-card">
+            {tool === null ? <h3>Boolean CSG</h3> : null}
             <div className="picker">
               <span>A</span>
               <select
@@ -141,7 +141,7 @@ export function ModelingPanel(props: { app: AppState; tool?: ModelingToolId | nu
                 ))}
               </select>
             </div>
-            <div className="modes" role="group" aria-label="Boolean operation">
+            <div className="modes modeling-bool-modes" role="group" aria-label="Boolean operation">
               {BOOLEAN_OPERATIONS.map(([op, label]) => (
                 <button
                   key={op}
@@ -167,6 +167,7 @@ export function ModelingPanel(props: { app: AppState; tool?: ModelingToolId | nu
             </label>
             <button
               type="button"
+              className="primary modeling-primary-cta"
               data-modeling-boolean-run
               disabled={ops.busy !== null || ops.targetItem === null || ops.sourceItem === null || items.length < 2}
               onClick={() => ops.runBoolean()}
@@ -263,11 +264,11 @@ export function ModelingPanel(props: { app: AppState; tool?: ModelingToolId | nu
 
           {/* ---- 3. Offset & Shell ---- */}
           {show("offset") ? (
-          <div className="op">
-            <h3>Offset &amp; Shell</h3>
-            <div className="op-row">
+          <div className="modeling-card-stack">
+            <div className="op modeling-card">
+              {tool === null ? <h3>Offset &amp; Shell</h3> : <span className="modeling-subhead">Surface Offset</span>}
               <label className="field">
-                algorithm
+                Algorithm
                 <select
                   aria-label="Offset algorithm"
                   data-modeling-offset-algorithm
@@ -312,14 +313,16 @@ export function ModelingPanel(props: { app: AppState; tool?: ModelingToolId | nu
               ) : null}
               <button
                 type="button"
+                className="primary modeling-primary-cta"
                 data-modeling-offset-run
                 disabled={disabled || offsetBlocked(ops.offsetAlgorithm, ops.offsetDistance, ops.offsetVoxelSize)}
                 onClick={() => ops.runOffset()}
               >
-                {isVoxelOffset(ops.offsetAlgorithm) && ops.offsetDistance === 0 ? "Voxel remesh" : "Offset"}
+                {isVoxelOffset(ops.offsetAlgorithm) && ops.offsetDistance === 0 ? "Voxel Remesh" : "Apply Offset"}
               </button>
             </div>
-            <div className="op-row">
+            <div className="op modeling-card">
+              <span className="modeling-subhead">Solidify Shell</span>
               <LengthInput
                 label="Shell Wall"
                 aria-label="Shell wall thickness"
@@ -336,11 +339,12 @@ export function ModelingPanel(props: { app: AppState; tool?: ModelingToolId | nu
               />
               <button
                 type="button"
+                className="modeling-sub-cta"
                 data-modeling-shell-run
                 disabled={disabled || !(ops.shellThickness > 0)}
                 onClick={() => ops.runShell()}
               >
-                Shell
+                Create Shell
               </button>
             </div>
           </div>
@@ -351,15 +355,16 @@ export function ModelingPanel(props: { app: AppState; tool?: ModelingToolId | nu
 
           {/* ---- Convex Hull ---- */}
           {show("convexHull") ? (
-          <div className="op" data-modeling-hull-section>
-            <h3>Convex Hull</h3>
-            <p className="muted" data-modeling-hull-sources>
+          <div className="op modeling-card" data-modeling-hull-section>
+            {tool === null ? <h3>Convex Hull</h3> : null}
+            <p className="muted small" data-modeling-hull-sources>
               {hull.hullSources.length > 1
                 ? `Hull of ${hull.hullSources.length} selected meshes, as a new mesh.`
                 : `Hull of ${activeItem?.name ?? "the selection"}, as a new mesh. Shift-click to add meshes.`}
             </p>
             <button
               type="button"
+              className="primary modeling-primary-cta"
               data-modeling-hull-run
               disabled={disabled || hull.hullSources.length === 0}
               onClick={() => hull.runHull()}
@@ -371,19 +376,31 @@ export function ModelingPanel(props: { app: AppState; tool?: ModelingToolId | nu
 
           {/* ---- 4. Resampling ---- */}
           {show("simplify") ? (
-          <div className="op">
-            <h3>Resampling</h3>
-            <label className="check">
-              <input
-                type="checkbox"
-                data-modeling-lock-boundaries
-                checked={ops.lockBoundaries}
-                disabled={disabled}
-                onChange={(e) => ops.setLockBoundaries(e.currentTarget.checked)}
-              />
-              Lock boundaries
-            </label>
-            <div className="op-row">
+          <div className="modeling-card-stack">
+            <div className="op modeling-card">
+              <div className="modeling-card-head">
+                <span className="modeling-subhead">{tool === null ? "Resampling — Simplify" : "Decimate / Simplify"}</span>
+                <button
+                  type="button"
+                  className="modeling-mode-chip"
+                  data-modeling-simplify-mode
+                  disabled={disabled}
+                  onClick={() => ops.setSimplifyUseRatio((v) => !v)}
+                  title="Switch between triangle percentage ratio and exact count"
+                >
+                  {ops.simplifyUseRatio ? "By Count" : "By Ratio"}
+                </button>
+              </div>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  data-modeling-lock-boundaries
+                  checked={ops.lockBoundaries}
+                  disabled={disabled}
+                  onChange={(e) => ops.setLockBoundaries(e.currentTarget.checked)}
+                />
+                Lock open boundaries
+              </label>
               {ops.simplifyUseRatio ? (
                 <ScrubInput
                   label="Target Ratio"
@@ -418,46 +435,40 @@ export function ModelingPanel(props: { app: AppState; tool?: ModelingToolId | nu
               )}
               <button
                 type="button"
-                data-modeling-simplify-mode
-                disabled={disabled}
-                onClick={() => ops.setSimplifyUseRatio((v) => !v)}
-                title="Switch between triangle percentage ratio and exact count"
-              >
-                {ops.simplifyUseRatio ? "Count" : "Ratio"}
-              </button>
-              <button
-                type="button"
-                className="primary"
+                className="primary modeling-primary-cta"
                 data-modeling-simplify-run
                 disabled={disabled || ops.liveTris <= 0}
                 onClick={() => ops.runSimplify()}
               >
-                Simplify ({ops.simplifyCount})
+                Simplify ({ops.simplifyCount.toLocaleString("en")} tris)
               </button>
             </div>
-            <div className="op-row">
-              <label className="field">
-                levels
-                <select
-                  aria-label="Subdivide levels"
-                  data-modeling-subdivide-levels
-                  value={String(ops.subdivideLevels)}
+            <div className="op modeling-card">
+              <span className="modeling-subhead">Loop Subdivide</span>
+              <div className="modeling-inline-run">
+                <label className="field">
+                  Levels
+                  <select
+                    aria-label="Subdivide levels"
+                    data-modeling-subdivide-levels
+                    value={String(ops.subdivideLevels)}
+                    disabled={disabled}
+                    onChange={(e) => ops.setSubdivideLevels(Number(e.currentTarget.value))}
+                  >
+                    <option value="1">1 (×4 tris)</option>
+                    <option value="2">2 (×16 tris)</option>
+                    <option value="3">3 (×64 tris)</option>
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  data-modeling-subdivide-run
                   disabled={disabled}
-                  onChange={(e) => ops.setSubdivideLevels(Number(e.currentTarget.value))}
+                  onClick={() => ops.runSubdivide()}
                 >
-                  <option value="1">1 (×4 tris)</option>
-                  <option value="2">2 (×16 tris)</option>
-                  <option value="3">3 (×64 tris)</option>
-                </select>
-              </label>
-              <button
-                type="button"
-                data-modeling-subdivide-run
-                disabled={disabled}
-                onClick={() => ops.runSubdivide()}
-              >
-                Subdivide (Loop)
-              </button>
+                  Subdivide
+                </button>
+              </div>
             </div>
           </div>
           ) : null}
@@ -466,8 +477,8 @@ export function ModelingPanel(props: { app: AppState; tool?: ModelingToolId | nu
           {show("remesh") ? <IsotropicRemeshSection store={store} activeItem={activeItem} units={units} /> : null}
 
           {show("hollow") ? (
-          <div className="op" data-modeling-hollow-section>
-            <span className="muted">5. Print Prep — Hollow Mesh</span>
+          <div className="op modeling-card" data-modeling-hollow-section>
+            {tool === null ? <span className="muted">5. Print Prep — Hollow Mesh</span> : null}
             <div className="op-row">
               <label className="field">
                 <span>Wall</span>
@@ -517,26 +528,24 @@ export function ModelingPanel(props: { app: AppState; tool?: ModelingToolId | nu
                 </select>
               </label>
             </div>
-            <div className="op-row">
-              <label className="check">
-                <input
-                  type="checkbox"
-                  checked={prep.hollowCapInnerShell}
-                  data-modeling-hollow-inner-shell
-                  onChange={(e) => prep.setHollowCapInnerShell(e.target.checked)}
-                />
-                <span>Cap inner shell (≤12k tris)</span>
-              </label>
-              <button
-                type="button"
-                className="primary"
-                disabled={disabled || prep.prepBusy !== null}
-                data-modeling-hollow-run
-                onClick={() => void prep.runHollow(activeItem)}
-              >
-                Hollow Mesh
-              </button>
-            </div>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={prep.hollowCapInnerShell}
+                data-modeling-hollow-inner-shell
+                onChange={(e) => prep.setHollowCapInnerShell(e.target.checked)}
+              />
+              <span>Cap inner shell (≤12k tris)</span>
+            </label>
+            <button
+              type="button"
+              className="primary modeling-primary-cta"
+              disabled={disabled || prep.prepBusy !== null}
+              data-modeling-hollow-run
+              onClick={() => void prep.runHollow(activeItem)}
+            >
+              Hollow Mesh
+            </button>
           </div>
           ) : null}
 
@@ -552,8 +561,8 @@ export function ModelingPanel(props: { app: AppState; tool?: ModelingToolId | nu
           ) : null}
 
           {show("drain") ? (
-          <div className="op" data-modeling-drain-section>
-            <span className="muted">6. Print Prep — Drain Hole</span>
+          <div className="op modeling-card" data-modeling-drain-section>
+            {tool === null ? <span className="muted">6. Print Prep — Drain Hole</span> : null}
             <div className="op-row">
               <label className="field">
                 <span>Radius</span>
@@ -641,8 +650,8 @@ export function ModelingPanel(props: { app: AppState; tool?: ModelingToolId | nu
           ) : null}
 
           {show("stamp") ? (
-          <div className="op" data-modeling-place-section>
-            <span className="muted">7. Print Prep — Surface Stamp (Place Mesh)</span>
+          <div className="op modeling-card" data-modeling-place-section>
+            {tool === null ? <span className="muted">7. Print Prep — Surface Stamp (Place Mesh)</span> : null}
             <div className="op-row">
               <label className="field">
                 <span>Stamp</span>

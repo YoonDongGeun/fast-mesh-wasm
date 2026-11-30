@@ -64,6 +64,8 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
   const meshGroups = useApp(app, (s) => s.meshGroups);
   const edgeSoftness = useApp(app, (s) => s.edgeSoftness);
   const activeTool = useApp(app, (s) => s.activeTool);
+  const rightVisible = useApp(app, (s) => s.rightVisible);
+  const toast = useApp(app, (s) => s.toast);
   const shadingMode = useApp(app, (s) => s.shadingMode);
   const ortho = useApp(app, (s) => s.cameraProjection === "orthographic");
   const grouped = useApp(app, (s) => s.collisionMode === "group");
@@ -71,6 +73,16 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
 
   const [vpMenu, setVpMenu] = useState<{ x: number; y: number; targets: Item[] } | null>(null);
   const rightDownRef = useRef<{ x: number; y: number } | null>(null);
+
+  // Auto-dismiss transient action toast after 4.5 s.
+  useEffect(() => {
+    if (toast === null) {
+      return;
+    }
+    const id = toast.id;
+    const timer = window.setTimeout(() => app.clearToast(id), 4500);
+    return () => window.clearTimeout(timer);
+  }, [app, toast]);
 
   const hiddenCount = useStoreSelector((s) =>
     items.reduce((n, item) => (meshState(s, item.mesh).desired.visible ? n : n + 1), 0),
@@ -260,7 +272,7 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
     [app, engine.scene, items.length, select, selection],
   );
 
-  const hasDrawer = activeTool !== null;
+  const hasDrawer = activeTool !== null && rightVisible;
   const isMenuIsolated =
     vpMenu !== null &&
     vpMenu.targets.length > 0 &&
@@ -374,6 +386,7 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
                   for (const m of handles) {
                     store.setDisplay(m, { visible: true });
                   }
+                  app.showToast(`Created analyze group "${baseName}"`, "success");
                 }
               }}
               onOpenBoolean={() => {
@@ -393,25 +406,40 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
                 for (const it of items) {
                   store.setDisplay(it.mesh, { visible: keep.has(it.mesh) });
                 }
+                app.showToast(
+                  targets.length === 1 ? `Isolated "${targets[0].name}"` : `Isolated ${targets.length} meshes`,
+                  "info",
+                );
               }}
               onShowAll={() => {
                 for (const it of items) {
                   store.setDisplay(it.mesh, { visible: true });
                 }
+                app.showToast("All meshes visible", "info");
               }}
               onHide={(targets) => {
                 for (const t of targets) {
                   store.setDisplay(t.mesh, { visible: false });
                 }
+                app.showToast(
+                  targets.length === 1 ? `Hidden "${targets[0].name}"` : `Hidden ${targets.length} meshes`,
+                  "info",
+                );
               }}
               onToggleLocked={(targets, locked) => {
                 for (const t of targets) {
                   app.setMeshLocked(t.mesh, locked);
                 }
+                app.showToast(locked ? "Transform locked" : "Transform unlocked", "info");
               }}
-              onDuplicate={(item) => duplicateMesh(store, app, item)}
+              onDuplicate={(item) => {
+                duplicateMesh(store, app, item);
+                app.showToast(`Duplicated "${item.name}"`, "success");
+              }}
               onMirror={(item) => {
-                void mirrorMesh(store, item.mesh, "x");
+                void Promise.resolve(mirrorMesh(store, item.mesh, "x")).then(() =>
+                  app.showToast(`Mirrored "${item.name}" across X (Ctrl+Z to undo)`, "success"),
+                );
               }}
               onRemove={(targets) => {
                 store.beginStep();
@@ -422,10 +450,40 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
                 } finally {
                   store.endStep();
                 }
+                app.showToast(
+                  targets.length === 1
+                    ? `Removed "${targets[0].name}" (Ctrl+Z to undo)`
+                    : `Removed ${targets.length} meshes (Ctrl+Z to undo)`,
+                  "info",
+                );
               }}
               onResetView={onResetView}
               onClose={() => setVpMenu(null)}
             />
+          ) : null}
+
+          {toast !== null ? (
+            <div
+              className={`viewport-toast is-${toast.kind}`}
+              role="status"
+              aria-live="polite"
+              data-toast
+              data-toast-kind={toast.kind}
+            >
+              <Icon
+                name={toast.kind === "success" ? "check" : toast.kind === "warn" ? "wrench" : "sparkles"}
+                size={13}
+              />
+              <span>{toast.message}</span>
+              <button
+                type="button"
+                className="viewport-toast-close"
+                aria-label="Dismiss notification"
+                onClick={() => app.clearToast(toast.id)}
+              >
+                <Icon name="close" size={12} />
+              </button>
+            </div>
           ) : null}
 
           <p className="hint">

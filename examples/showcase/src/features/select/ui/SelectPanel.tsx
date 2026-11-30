@@ -17,10 +17,11 @@ import { SelectCriteriaSection } from "./SelectCriteriaSection";
 export interface SelectPanelProps {
   app: AppState;
   store: SceneStore;
+  inDrawer?: boolean;
 }
 
 /** Control panel for Wave 6 interactive face selection and face-set mesh editing. */
-export function SelectPanel({ app, store }: SelectPanelProps) {
+export function SelectPanel({ app, store, inDrawer = false }: SelectPanelProps) {
   const {
     select,
     items,
@@ -52,29 +53,43 @@ export function SelectPanel({ app, store }: SelectPanelProps) {
   const units = useApp(app, (s) => s.units);
 
   return (
-    <section className="panel select-panel" aria-label="Face Selection" data-panel="select">
-      <header className="panel-head">
-        <h2>Select</h2>
-      </header>
+    <section className="panel select-panel select-panel-modern" aria-label="Face Selection" data-panel="select">
+      {!inDrawer ? (
+        <header className="panel-head">
+          <h2>Select</h2>
+        </header>
+      ) : null}
 
       <div
-        className="readout"
+        className={`readout select-readout-card${hasSelection ? " has-selection" : ""}`}
         data-select-readout
         data-select-count={selectedCount}
         data-select-total={liveTriCount}
       >
         {activeItem
-          ? `${selectedCount} / ${liveTriCount} triangles — ${activeItem.name}`
+          ? `${selectedCount.toLocaleString("en")} / ${liveTriCount.toLocaleString("en")} triangles — ${activeItem.name}`
           : items.length === 0
             ? "No mesh loaded"
             : "No active mesh"}
       </div>
 
-      <div className="op">
-        <div className="op-row">
+      {report && (
+        <p
+          className={report.error ? "report error" : "report"}
+          data-select-report
+          data-select-error={report.error ? "true" : "false"}
+        >
+          {report.text}
+        </p>
+      )}
+
+      {/* Primary Selection Tool & Combine Mode */}
+      <div className="op select-card">
+        <div className="select-section-head">
           <span>Selection Tool</span>
           <button
             type="button"
+            className="select-off-btn"
             disabled={busy || select.activeTool === null}
             data-select-tool="off"
             data-select-disarm="true"
@@ -84,7 +99,7 @@ export function SelectPanel({ app, store }: SelectPanelProps) {
             Off
           </button>
         </div>
-        <div className="modes" role="group" aria-label="Selection tool">
+        <div className="modes select-tool-grid" role="group" aria-label="Selection tool">
           {TOOL_OPTIONS.map((opt) => (
             <button
               key={opt.id}
@@ -98,11 +113,11 @@ export function SelectPanel({ app, store }: SelectPanelProps) {
             </button>
           ))}
         </div>
-      </div>
 
-      <div className="op">
-        <span>Combine Mode</span>
-        <div className="modes" role="group" aria-label="Combine mode">
+        <div className="select-section-head">
+          <span>Combine Mode</span>
+        </div>
+        <div className="modes select-combine-grid" role="group" aria-label="Combine mode">
           {COMBINE_OPTIONS.map((opt) => (
             <button
               key={opt.id}
@@ -118,33 +133,83 @@ export function SelectPanel({ app, store }: SelectPanelProps) {
         </div>
       </div>
 
-      <div className="op">
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={select.visibleOnly}
-            disabled={busy}
-            data-select-visible-only
-            onChange={(e) => patchSelect({ visibleOnly: e.currentTarget.checked })}
-          />
-          <span>Visible faces only</span>
-        </label>
+      {/* Prominent Mesh Actions right above the fold */}
+      {activeItem ? (
+        <div className="op select-card">
+          <div className="select-section-head">
+            <span>Mesh Actions</span>
+          </div>
+          <div className="select-action-grid">
+            <button
+              type="button"
+              className="primary"
+              disabled={busy || !hasRepair || !hasSelection}
+              data-select-action="extract"
+              onClick={onExtract}
+            >
+              Extract
+            </button>
+            <button
+              type="button"
+              disabled={busy || !hasRepair || !hasSelection}
+              data-select-action="split"
+              onClick={onSplit}
+            >
+              Split
+            </button>
+            <button
+              type="button"
+              className="danger"
+              disabled={busy || !hasRepair || !hasSelection}
+              data-select-action="delete"
+              onClick={onDelete}
+            >
+              Delete
+            </button>
+            <button
+              type="button"
+              disabled={busy || !hasRepair || liveTriCount === 0}
+              data-select-action="fill-holes"
+              onClick={onFillMeshHoles}
+            >
+              Fill Mesh Holes
+            </button>
+          </div>
+        </div>
+      ) : (
+        <p className="muted">Load or select a mesh to edit its face selection.</p>
+      )}
 
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={select.backfaceCull}
-            disabled={busy}
-            data-select-backface-cull
-            onChange={(e) => patchSelect({ backfaceCull: e.currentTarget.checked })}
-          />
-          <span>Ignore backfaces</span>
-        </label>
+      {/* Tool Options & Sliders */}
+      <div className="op select-card">
+        <div className="select-check-row">
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={select.visibleOnly}
+              disabled={busy}
+              data-select-visible-only
+              onChange={(e) => patchSelect({ visibleOnly: e.currentTarget.checked })}
+            />
+            <span>Visible only</span>
+          </label>
 
-        <div className="slider">
-          <label htmlFor="select-brush-radius">
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={select.backfaceCull}
+              disabled={busy}
+              data-select-backface-cull
+              onChange={(e) => patchSelect({ backfaceCull: e.currentTarget.checked })}
+            />
+            <span>Ignore backfaces</span>
+          </label>
+        </div>
+
+        <div className="slider select-slider">
+          <label htmlFor="select-brush-radius" className="select-slider-head">
             <span>Brush radius</span>
-            <span>{select.brushRadius.toFixed(2)}</span>
+            <output className="select-slider-val">{select.brushRadius.toFixed(2)}</output>
           </label>
           <input
             id="select-brush-radius"
@@ -159,10 +224,10 @@ export function SelectPanel({ app, store }: SelectPanelProps) {
           />
         </div>
 
-        <div className="slider">
-          <label htmlFor="select-crease-angle">
+        <div className="slider select-slider">
+          <label htmlFor="select-crease-angle" className="select-slider-head">
             <span>Crease angle</span>
-            <span>{Math.round(select.creaseAngleDeg)} deg</span>
+            <output className="select-slider-val">{Math.round(select.creaseAngleDeg)}°</output>
           </label>
           <input
             id="select-crease-angle"
@@ -177,10 +242,10 @@ export function SelectPanel({ app, store }: SelectPanelProps) {
           />
         </div>
 
-        <div className="slider">
-          <label htmlFor="select-island-max-faces">
+        <div className="slider select-slider">
+          <label htmlFor="select-island-max-faces" className="select-slider-head">
             <span>Max island / hole tris</span>
-            <span>{Math.round(select.islandMaxFaces)}</span>
+            <output className="select-slider-val">{Math.round(select.islandMaxFaces)}</output>
           </label>
           <input
             id="select-island-max-faces"
@@ -195,9 +260,9 @@ export function SelectPanel({ app, store }: SelectPanelProps) {
           />
         </div>
 
-        <div className="op-row">
+        <div className="select-section-head">
           <span>Adjacency</span>
-          <div className="modes" role="group" aria-label="Grow/shrink adjacency">
+          <div className="modes select-adjacency-modes" role="group" aria-label="Grow/shrink adjacency">
             {ADJACENCY_OPTIONS.map((opt) => (
               <button
                 key={opt.id}
@@ -214,23 +279,11 @@ export function SelectPanel({ app, store }: SelectPanelProps) {
         </div>
       </div>
 
-      {!activeItem ? (
-        <p className="muted">Load or select a mesh to edit its face selection.</p>
-      ) : (
-        <>
-          <SelectCriteriaSection
-            criterion={criteria.criterion}
-            params={criteria.params}
-            unit={units}
-            disabled={busy || liveTriCount === 0}
-            onCriterion={criteria.setCriterion}
-            onParams={criteria.patchParams}
-            onSelect={criteria.onSelectByCriterion}
-          />
-
-          <div className="op">
-            <span>Modify Selection</span>
-            <div className="op-row">
+      {activeItem ? (
+        <div className="inspect-accordions">
+          <details className="inspect-accordion" open>
+            <summary>Modify Selection</summary>
+            <div className="select-modify-grid">
               <button
                 type="button"
                 disabled={busy || !hasSelection}
@@ -263,8 +316,6 @@ export function SelectPanel({ app, store }: SelectPanelProps) {
               >
                 Shrink
               </button>
-            </div>
-            <div className="op-row">
               <button
                 type="button"
                 disabled={busy || !hasRepair || !hasSelection}
@@ -298,8 +349,6 @@ export function SelectPanel({ app, store }: SelectPanelProps) {
               >
                 Components
               </button>
-            </div>
-            <div className="op-row">
               <button
                 type="button"
                 disabled={busy || !hasRepair || !hasSelection}
@@ -317,59 +366,22 @@ export function SelectPanel({ app, store }: SelectPanelProps) {
                 From Mask
               </button>
             </div>
-          </div>
+          </details>
 
-          <div className="op">
-            <span>Mesh Actions</span>
-            <div className="op-row">
-              <button
-                type="button"
-                className="primary"
-                disabled={busy || !hasRepair || !hasSelection}
-                data-select-action="extract"
-                onClick={onExtract}
-              >
-                Extract
-              </button>
-              <button
-                type="button"
-                disabled={busy || !hasRepair || !hasSelection}
-                data-select-action="split"
-                onClick={onSplit}
-              >
-                Split
-              </button>
-              <button
-                type="button"
-                className="danger"
-                disabled={busy || !hasRepair || !hasSelection}
-                data-select-action="delete"
-                onClick={onDelete}
-              >
-                Delete
-              </button>
-              <button
-                type="button"
-                disabled={busy || !hasRepair || liveTriCount === 0}
-                data-select-action="fill-holes"
-                onClick={onFillMeshHoles}
-              >
-                Fill Mesh Holes
-              </button>
-            </div>
-          </div>
-        </>
-      )}
-
-      {report && (
-        <p
-          className={report.error ? "report error" : "report"}
-          data-select-report
-          data-select-error={report.error ? "true" : "false"}
-        >
-          {report.text}
-        </p>
-      )}
+          <details className="inspect-accordion">
+            <summary>Select by Criteria</summary>
+            <SelectCriteriaSection
+              criterion={criteria.criterion}
+              params={criteria.params}
+              unit={units}
+              disabled={busy || liveTriCount === 0}
+              onCriterion={criteria.setCriterion}
+              onParams={criteria.patchParams}
+              onSelect={criteria.onSelectByCriterion}
+            />
+          </details>
+        </div>
+      ) : null}
     </section>
   );
 }

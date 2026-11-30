@@ -451,6 +451,8 @@ export interface AppSnapshot {
   activeEditor: string;
   /** Active single-tool drawer id in the Mesh Editor (`null` when collapsed). */
   activeTool: ActiveToolId | null;
+  /** Transient status toast shown in the viewport bottom-left for quick actions. */
+  toast: { id: number; message: string; kind: "info" | "success" | "warn" } | null;
   /** Live 3D cutting plane preview state when Plane Cut is open. */
   planeCutPreview: PlaneCutPreview | null;
   /** Labeled undo/redo step timeline synchronized with SceneStore history. */
@@ -580,6 +582,7 @@ export class AppState {
     activeTab: "home",
     activeEditor: "mesh",
     activeTool: null,
+    toast: null,
     planeCutPreview: null,
     historyStack: { steps: [], cursor: 0 },
     historyOpen: false,
@@ -1246,9 +1249,11 @@ export class AppState {
 
   /** Opens or closes the Mesh Editor single-tool right drawer. */
   setActiveTool(activeTool: ActiveToolId | null): void {
-    if (this.#snap.activeTool !== activeTool) {
+    const needReveal = activeTool !== null && !this.#snap.rightVisible;
+    if (this.#snap.activeTool !== activeTool || needReveal) {
       this.#set({
         activeTool,
+        ...(needReveal ? { rightVisible: true } : {}),
         ...(activeTool !== "planeCut" && this.#snap.planeCutPreview !== null ? { planeCutPreview: null } : {}),
       });
     }
@@ -1256,7 +1261,28 @@ export class AppState {
 
   /** Toggles a tool in the Mesh Editor single-tool right drawer. */
   toggleActiveTool(tool: ActiveToolId): void {
-    this.setActiveTool(this.#snap.activeTool === tool ? null : tool);
+    if (this.#snap.activeTool === tool && this.#snap.rightVisible) {
+      this.setActiveTool(null);
+    } else {
+      this.setActiveTool(tool);
+    }
+  }
+
+  /** Displays a transient bottom-left action toast in the workspace. */
+  showToast(message: string, kind: "info" | "success" | "warn" = "info"): void {
+    const id = (this.#snap.toast?.id ?? 0) + 1;
+    this.#set({ toast: { id, message, kind } });
+  }
+
+  /** Dismisses the active action toast (optionally only if its id matches). */
+  clearToast(id?: number): void {
+    if (this.#snap.toast === null) {
+      return;
+    }
+    if (id !== undefined && this.#snap.toast.id !== id) {
+      return;
+    }
+    this.#set({ toast: null });
   }
 
   /** Enables or disables the simplified single-strip Mesh Editor mode. */
