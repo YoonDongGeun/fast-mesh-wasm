@@ -1575,15 +1575,10 @@ input[type="range"] {
 }
 
 @media (max-width: 900px) {
-  .app {
-    grid-template-columns: 240px minmax(0, 1fr);
-    grid-template-areas:
-      "ribbon ribbon"
-      "left view"
-      "right right"
-      "status status";
-    /* The right panel scrolls in its share: at auto it would squeeze the canvas to nothing. */
-    grid-template-rows: auto minmax(0, 1fr) minmax(0, 40%) auto;
+  .statusbar {
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    white-space: normal;
   }
 }
 
@@ -1745,7 +1740,7 @@ input[type="range"] {
   }
 }
 
-/* A phone held sideways: the same, with the panels beside the canvas. */
+/* A phone held sideways: keep the modern shell full-width and allow vertical scroll if chrome is tall. */
 @media (pointer: coarse) and (max-height: 500px) and (min-width: 601px) {
   html,
   body,
@@ -1755,26 +1750,7 @@ input[type="range"] {
   }
   .app {
     height: auto;
-    grid-template-columns: minmax(0, 1fr) 300px;
-    grid-template-rows: auto auto auto auto minmax(0, 1fr);
-    grid-template-areas:
-      "view ribbon"
-      "view left"
-      "view right"
-      "view status"
-      "view .";
-  }
-  .viewport {
-    position: sticky;
-    top: 0;
-    align-self: start;
-    height: 100vh;
-    height: 100svh;
-  }
-  .sidebar {
-    overflow: visible;
-    border: 0;
-    border-bottom: 1px solid var(--line);
+    min-height: 100dvh;
   }
   .resize-handle {
     display: none;

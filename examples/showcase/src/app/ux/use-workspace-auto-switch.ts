@@ -52,7 +52,7 @@ export function useWorkspaceAutoSwitch(
     if (was === null && inspectTool !== null) {
       app.setActiveEditor("mesh");
       app.setActiveTab("inspect");
-      app.setActiveTool("inspect");
+      app.setActiveTool(inspectTool === "section" || inspectTool === "clip" ? "inspectSection" : "inspect");
     }
   }, [app, inspectTool]);
 

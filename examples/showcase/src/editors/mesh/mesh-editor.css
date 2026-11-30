@@ -1263,9 +1263,30 @@
   }
 }
 
+@media (max-width: 900px) and (min-width: 601px) {
+  .mesh-workspace-body {
+    grid-template-columns: 220px minmax(0, 1fr);
+  }
+}
+
 @media (pointer: coarse) and (max-height: 500px) and (min-width: 601px) {
+  .editor-host,
+  .mesh-editor {
+    height: auto;
+    overflow: visible;
+  }
+
   .mesh-workspace-body {
     grid-template-columns: 200px minmax(0, 1fr);
+    min-height: 300px;
+  }
+
+  .mesh-viewport-stage {
+    min-height: 300px;
+  }
+
+  .mesh-viewport-stage > div:first-of-type {
+    min-height: 300px !important;
   }
 }
 
