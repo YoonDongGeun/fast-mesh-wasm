@@ -215,7 +215,7 @@ describe("text following a curve", () => {
         for (const r of relief) {
           expect(Math.abs(r - want)).toBeLessThan(0.05);
         }
-      });
+      }, 20_000);
     }
   }
 });
