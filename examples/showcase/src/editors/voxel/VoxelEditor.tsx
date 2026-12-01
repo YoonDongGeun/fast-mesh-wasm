@@ -32,6 +32,14 @@ const ISO_TISSUE_PRESETS = [
   { label: "Bone +300", value: 300 },
 ] as const;
 
+const ANATOMICAL_HU_PRESETS = [
+  { id: "bone", label: "Bone", hu: 300, window: 1800, level: 400, swatch: "#f1f5f9", hint: "≥ +300 HU" },
+  { id: "teeth", label: "Teeth / Enamel", hu: 1200, window: 2500, level: 1000, swatch: "#fef08a", hint: "≥ +1200 HU" },
+  { id: "soft", label: "Soft Tissue", hu: 40, window: 400, level: 40, swatch: "#f472b6", hint: "≥ +40 HU" },
+  { id: "skin", label: "Skin", hu: -200, window: 600, level: -100, swatch: "#fdba74", hint: "≥ -200 HU" },
+  { id: "airway", label: "Airway", hu: -700, window: 1500, level: -600, swatch: "#38bdf8", hint: "≥ -700 HU" },
+] as const;
+
 export function VoxelTopTools({ app }: EditorContextProps) {
   const [selection] = useSelection();
   const items = useApp(app, (s) => s.items);
@@ -566,6 +574,41 @@ function VoxelLoadedWorkspace(props: {
           ))}
         </div>
 
+        <div className="voxel-card" data-voxel-hu-presets>
+          <div className="voxel-card-head">
+            <h3>Anatomical HU Presets</h3>
+          </div>
+          <div className="voxel-hu-preset-grid" role="group" aria-label="Anatomical HU presets">
+            {ANATOMICAL_HU_PRESETS.map((p) => {
+              const clampedIso = Math.max(range[0], Math.min(range[1], p.hu));
+              const active = Math.abs(isoThreshold - clampedIso) < 15 && showIsoPreview;
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  className="voxel-hu-card"
+                  data-hu-preset={p.id}
+                  aria-pressed={active}
+                  onClick={() => {
+                    patchVolumeMpr(app, volumeId, {
+                      customWindow: p.window,
+                      customLevel: p.level,
+                      isoThreshold: clampedIso,
+                      showIsoPreview: true,
+                    });
+                  }}
+                >
+                  <span className="voxel-hu-swatch" style={{ background: p.swatch }} aria-hidden="true" />
+                  <span className="voxel-hu-info">
+                    <strong>{p.label}</strong>
+                    <small>{p.hint}</small>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         <div className="voxel-card" data-voxel-extract-card>
           <div className="voxel-card-head">
             <h3>Extract Surface Mesh</h3>
@@ -581,6 +624,32 @@ function VoxelLoadedWorkspace(props: {
             presets={ISO_TISSUE_PRESETS.filter((p) => p.value >= range[0] && p.value <= range[1])}
             onChange={(v) => patchVolumeMpr(app, volumeId, { isoThreshold: v })}
           />
+          {(() => {
+            // Fast sampled coverage estimate for live isosurface preview feedback (#300).
+            const stride = Math.max(1, Math.floor(display.length / 16384));
+            let above = 0;
+            let sampled = 0;
+            for (let i = 0; i < display.length; i += stride) {
+              sampled++;
+              if (display[i] >= isoThreshold) above++;
+            }
+            const pct = sampled > 0 ? (above / sampled) * 100 : 0;
+            const estVoxels = Math.round((pct / 100) * display.length);
+            return (
+              <div className="voxel-iso-stats" data-voxel-iso-stats>
+                <div className="voxel-iso-stats-row">
+                  <span>Live Isosurface Coverage</span>
+                  <strong>{pct.toFixed(1)}%</strong>
+                </div>
+                <div className="voxel-iso-bar-track" aria-hidden="true">
+                  <div className="voxel-iso-bar-fill" style={{ width: `${Math.min(100, pct)}%` }} />
+                </div>
+                <span className="muted small">
+                  ~{estVoxels.toLocaleString("en")} voxels ≥ {Math.round(isoThreshold)} HU
+                </span>
+              </div>
+            );
+          })()}
           <label className="check">
             <input
               type="checkbox"
@@ -588,7 +657,7 @@ function VoxelLoadedWorkspace(props: {
               checked={showIsoPreview}
               onChange={(e) => patchVolumeMpr(app, volumeId, { showIsoPreview: e.currentTarget.checked })}
             />
-            Preview threshold mask on slices
+            Preview threshold mask &amp; contour on slices
           </label>
           <button
             type="button"

@@ -5,6 +5,7 @@
 // mask conversion), and selection-driven mesh operations (`extract`, `split`, `delete`).
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { type AppState, useApp } from "../../../app/state/app-state";
+import { Icon, type IconName } from "../../../shared/ui/Icons";
 import {
   ADJACENCY_OPTIONS,
   COMBINE_OPTIONS,
@@ -13,6 +14,14 @@ import {
 } from "../ux/use-face-selection-actions";
 import { useSelectCriteria } from "../ux/use-select-criteria";
 import { SelectCriteriaSection } from "./SelectCriteriaSection";
+
+const TOOL_CARD_META: Record<string, { label: string; icon: IconName }> = {
+  brush: { label: "Brush", icon: "brush" },
+  box: { label: "Box", icon: "select" },
+  lasso: { label: "Lasso", icon: "pencil" },
+  shell: { label: "Shell", icon: "layers" },
+  crease: { label: "By Angle", icon: "sparkles" },
+};
 
 export interface SelectPanelProps {
   app: AppState;
@@ -83,7 +92,7 @@ export function SelectPanel({ app, store, inDrawer = false }: SelectPanelProps) 
         </p>
       )}
 
-      {/* Primary Selection Tool & Combine Mode */}
+      {/* Primary Visual Icon Cards for Selection Tool & Combine Mode (#296) */}
       <div className="op select-card">
         <div className="select-section-head">
           <span>Selection Tool</span>
@@ -99,19 +108,24 @@ export function SelectPanel({ app, store, inDrawer = false }: SelectPanelProps) 
             Off
           </button>
         </div>
-        <div className="modes select-tool-grid" role="group" aria-label="Selection tool">
-          {TOOL_OPTIONS.map((opt) => (
-            <button
-              key={opt.id}
-              type="button"
-              disabled={busy}
-              data-select-tool={opt.id}
-              aria-pressed={select.activeTool === opt.id}
-              onClick={() => patchSelect({ activeTool: opt.id })}
-            >
-              {opt.label}
-            </button>
-          ))}
+        <div className="modes select-tool-icon-grid" role="group" aria-label="Selection tool">
+          {TOOL_OPTIONS.map((opt) => {
+            const meta = TOOL_CARD_META[opt.id] ?? { label: opt.label, icon: "select" as IconName };
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                className="visual-action-card select-tool-card"
+                disabled={busy}
+                data-select-tool={opt.id}
+                aria-pressed={select.activeTool === opt.id}
+                onClick={() => patchSelect({ activeTool: opt.id })}
+              >
+                <Icon name={meta.icon} size={15} />
+                <span>{meta.label}</span>
+              </button>
+            );
+          })}
         </div>
 
         <div className="select-section-head">

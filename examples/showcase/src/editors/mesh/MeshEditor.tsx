@@ -31,8 +31,11 @@ import { view } from "../../viewport/ux/view";
 import { MeshToolStrip } from "./MeshToolStrip";
 import { SceneTreePanel } from "./SceneTreePanel";
 import { ToolDrawer } from "./ToolDrawer";
+import { ViewportColorbar } from "./ViewportColorbar";
 import { ViewportContextMenu } from "./ViewportContextMenu";
 import { ViewportHud } from "./ViewportHud";
+import { ViewportQuickBar } from "./ViewportQuickBar";
+import { ViewportSelectionBar } from "./ViewportSelectionBar";
 import "./mesh-editor.css";
 
 const RIGHT_CLICK_SLOP_PX = 5;
@@ -169,6 +172,7 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
   const placementPick = useApp(app, (s) => s.placementTool.pick);
   const landmarkPick = useApp(app, (s) => s.alignTool.landmarks?.picking === true);
   const surfacePick = useApp(app, (s) => s.surfacePath.armed);
+  const segmentCut = useApp(app, (s) => s.segmentCut);
 
   const onPickPoint = useCallback(
     (mesh: MeshHandle, point: readonly [number, number, number]) =>
@@ -185,7 +189,7 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
         app.setActiveTab("sculpt");
       } else if (tool === "repair") {
         app.setActiveTab("repair");
-      } else if (tool === "planeCut" || tool === "simplify") {
+      } else if (tool === "planeCut" || tool === "segmentCut" || tool === "simplify") {
         app.setActiveTab("edit");
       } else if (tool === "inspect") {
         app.setActiveTab("inspect");
@@ -342,7 +346,16 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
           <FaceSelectionMarquee />
           {hoverEnabled ? <HoverTip app={app} scene={engine.scene} items={items} members={hoverMembers} /> : null}
           <VolumeOverlay app={app} />
+          <ViewportQuickBar
+            app={app}
+            mode={mode}
+            wireframe={wireframe}
+            onSetMode={onSetMode}
+            onResetView={onResetView}
+          />
+          <ViewportColorbar app={app} />
           <ViewportNavigationHud app={app} />
+          <ViewportSelectionBar app={app} />
           <ViewportHud
             app={app}
             mode={mode}
@@ -486,7 +499,7 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
             </div>
           ) : null}
 
-          <p className="hint">
+          <p className="hint" data-viewport-hint>
             {viewportHint({
               sculpting: sculpt !== null,
               maskPaint,
@@ -497,6 +510,12 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
               placementPick: placementPick !== null,
               landmarkPick,
               surfacePick,
+              segmentCut: {
+                armed: segmentCut.armed,
+                mode: segmentCut.mode,
+                pointCount: segmentCut.mode === "line" ? segmentCut.linePoints.length : segmentCut.seeds.length,
+              },
+              activeTool,
               selected: selection !== null,
               coarse: coarsePointer,
             })}

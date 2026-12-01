@@ -21,6 +21,35 @@ export const SHORTCUTS: Array<[string, string]> = [
   ["?", "This help"],
 ];
 
+const SHORTCUT_GROUPS: readonly { title: string; items: readonly [string, string][] }[] = [
+  {
+    title: "Transform & Edit",
+    items: [
+      ["T / R", "Move / rotate gizmo"],
+      ["S", "Scale gizmo"],
+      ["Ctrl+Z · Ctrl+Shift+Z (Ctrl+Y)", "Undo / redo"],
+      ["Right-click", "Context menu on mesh, viewport or scene tree"],
+    ],
+  },
+  {
+    title: "Navigation & View",
+    items: [
+      ["F", "Frame the selection"],
+      ["H", "Hide / show selected mesh"],
+      ["W", "Wireframe every mesh"],
+      ["1 / 3 / 7 · Shift", "Front / left / top view · Shift: back / right / bottom"],
+    ],
+  },
+  {
+    title: "Quick Search & Workspace",
+    items: [
+      ["Ctrl+K · /", "Search commands & tools"],
+      ["Esc", "Disarm, cancel the pick, deselect"],
+      ["?", "This help"],
+    ],
+  },
+];
+
 export function HelpOverlay(props: { onClose: () => void; onStartTour: () => void }) {
   const { onClose, onStartTour } = props;
   return (
@@ -33,25 +62,34 @@ export function HelpOverlay(props: { onClose: () => void; onStartTour: () => voi
         }
       }}
     >
-      <section className="help-card" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts">
+      <section className="help-card help-card-hud" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts">
         <header className="panel-head">
-          <h2>Shortcuts</h2>
+          <h2>Keyboard Shortcuts</h2>
           <button type="button" data-action="help-close" onClick={onClose}>
             Close
           </button>
         </header>
-        <dl className="keys">
-          {SHORTCUTS.map(([keys, what]) => (
-            <div key={keys}>
-              <dt>{keys}</dt>
-              <dd>{what}</dd>
+        <div className="help-groups" data-help-groups>
+          {SHORTCUT_GROUPS.map((group) => (
+            <div key={group.title} className="help-group">
+              <h3 className="help-group-title">{group.title}</h3>
+              <dl className="keys">
+                {group.items.map(([keys, what]) => (
+                  <div key={keys}>
+                    <dt>{keys}</dt>
+                    <dd>{what}</dd>
+                  </div>
+                ))}
+              </dl>
             </div>
           ))}
-        </dl>
-        <p className="muted small">New here? The tour walks the mesh list, the gizmo, repair and collision.</p>
-        <button type="button" className="primary" data-action="tour-start" onClick={onStartTour}>
-          Take the tour
-        </button>
+        </div>
+        <div className="help-foot">
+          <p className="muted small">New here? The tour walks the mesh list, the gizmo, repair and collision.</p>
+          <button type="button" className="primary" data-action="tour-start" onClick={onStartTour}>
+            Take the tour
+          </button>
+        </div>
       </section>
     </div>
   );

@@ -252,109 +252,112 @@ function InterObjectRulesSection(props: {
         <p className="muted small">Pick A and B above to configure a pair override rule.</p>
       )}
 
-      <RuleSelect
-        label="Role"
-        control="role"
-        value={collision.role}
-        options={ROLE_OPTIONS}
-        onChange={(role) => applyCollisionPatch({ role })}
-      />
-      <RuleSelect
-        label="Distance Backend"
-        control="distance-backend"
-        value={collision.distanceBackend}
-        options={DISTANCE_BACKEND_OPTIONS}
-        onChange={(distanceBackend) => applyCollisionPatch({ distanceBackend })}
-      />
-      <RuleSelect
-        label="Cut Method"
-        control="cut-backend"
-        value={collision.cutBackend}
-        options={CUT_BACKEND_OPTIONS}
-        onChange={(cutBackend) => applyCollisionPatch({ cutBackend })}
-      />
-      <RuleSelect
-        label="Cut Trigger"
-        control="cut-trigger"
-        value={collision.cutTrigger}
-        options={CUT_TRIGGER_OPTIONS}
-        onChange={(cutTrigger) => applyCollisionPatch({ cutTrigger })}
-      />
-      <RuleSelect
-        label="Soft Solver"
-        control="soft-solver"
-        value={collision.softSolver}
-        options={SOFT_SOLVER_OPTIONS}
-        onChange={(softSolver) => applyCollisionPatch({ softSolver })}
-      />
-      <RuleSelect
-        label="Material Memory"
-        control="memory"
-        value={collision.materialMemory}
-        options={MEMORY_OPTIONS}
-        onChange={(materialMemory) => applyCollisionPatch({ materialMemory })}
-      />
-
-      <RuleRange
-        label="Compliance"
-        control="compliance"
-        min={0}
-        max={1}
-        step={0.01}
-        value={collision.compliance}
-        displayValue={formatDistance(collision.compliance)}
-        onChange={applyCompliance}
-      />
-      <RuleRange
-        label="Soft Stiffness"
-        control="stiffness"
-        min={0}
-        max={2}
-        step={0.05}
-        value={stiffness}
-        displayValue={formatDistance(stiffness)}
-        onChange={applyStiffness}
-      />
-      <RuleRange
-        label="Elastic Recovery"
-        control="recovery"
-        min={0}
-        max={1}
-        step={0.05}
-        value={collision.recoveryRate}
-        displayValue={formatDistance(collision.recoveryRate)}
-        onChange={applyRecovery}
-      />
-      <RuleRange
-        label="Contact Margin"
-        control="margin"
-        min={marginRange.min}
-        max={marginRange.max}
-        step={marginRange.step}
-        value={toDisplayLength(contactMargin, unit)}
-        displayValue={formatLength(contactMargin, unit)}
-        onChange={applyContactMargin}
-      />
-
-      <label className="check">
-        <input
-          type="checkbox"
-          data-collision-rigid-slide
-          checked={collision.rigidSlide}
-          onChange={(e) => applyCollisionPatch({ rigidSlide: e.currentTarget.checked })}
+      <details className="inspect-accordion">
+        <summary>Advanced</summary>
+        <RuleSelect
+          label="Role"
+          control="role"
+          value={collision.role}
+          options={ROLE_OPTIONS}
+          onChange={(role) => applyCollisionPatch({ role })}
         />
-        Rigid slide along contact
-      </label>
-
-      <label className="check">
-        <input
-          type="checkbox"
-          data-collision-self-guard
-          checked={collision.preventSelfIntersection}
-          onChange={(e) => applyCollisionPatch({ preventSelfIntersection: e.currentTarget.checked })}
+        <RuleSelect
+          label="Distance Backend"
+          control="distance-backend"
+          value={collision.distanceBackend}
+          options={DISTANCE_BACKEND_OPTIONS}
+          onChange={(distanceBackend) => applyCollisionPatch({ distanceBackend })}
         />
-        Prevent self-intersection
-      </label>
+        <RuleSelect
+          label="Cut Method"
+          control="cut-backend"
+          value={collision.cutBackend}
+          options={CUT_BACKEND_OPTIONS}
+          onChange={(cutBackend) => applyCollisionPatch({ cutBackend })}
+        />
+        <RuleSelect
+          label="Cut Trigger"
+          control="cut-trigger"
+          value={collision.cutTrigger}
+          options={CUT_TRIGGER_OPTIONS}
+          onChange={(cutTrigger) => applyCollisionPatch({ cutTrigger })}
+        />
+        <RuleSelect
+          label="Soft Solver"
+          control="soft-solver"
+          value={collision.softSolver}
+          options={SOFT_SOLVER_OPTIONS}
+          onChange={(softSolver) => applyCollisionPatch({ softSolver })}
+        />
+        <RuleSelect
+          label="Material Memory"
+          control="memory"
+          value={collision.materialMemory}
+          options={MEMORY_OPTIONS}
+          onChange={(materialMemory) => applyCollisionPatch({ materialMemory })}
+        />
+
+        <RuleRange
+          label="Compliance"
+          control="compliance"
+          min={0}
+          max={1}
+          step={0.01}
+          value={collision.compliance}
+          displayValue={formatDistance(collision.compliance)}
+          onChange={applyCompliance}
+        />
+        <RuleRange
+          label="Soft Stiffness"
+          control="stiffness"
+          min={0}
+          max={2}
+          step={0.05}
+          value={stiffness}
+          displayValue={formatDistance(stiffness)}
+          onChange={applyStiffness}
+        />
+        <RuleRange
+          label="Elastic Recovery"
+          control="recovery"
+          min={0}
+          max={1}
+          step={0.05}
+          value={collision.recoveryRate}
+          displayValue={formatDistance(collision.recoveryRate)}
+          onChange={applyRecovery}
+        />
+        <RuleRange
+          label="Contact Margin"
+          control="margin"
+          min={marginRange.min}
+          max={marginRange.max}
+          step={marginRange.step}
+          value={toDisplayLength(contactMargin, unit)}
+          displayValue={formatLength(contactMargin, unit)}
+          onChange={applyContactMargin}
+        />
+
+        <label className="check">
+          <input
+            type="checkbox"
+            data-collision-rigid-slide
+            checked={collision.rigidSlide}
+            onChange={(e) => applyCollisionPatch({ rigidSlide: e.currentTarget.checked })}
+          />
+          Rigid slide along contact
+        </label>
+
+        <label className="check">
+          <input
+            type="checkbox"
+            data-collision-self-guard
+            checked={collision.preventSelfIntersection}
+            onChange={(e) => applyCollisionPatch({ preventSelfIntersection: e.currentTarget.checked })}
+          />
+          Prevent self-intersection
+        </label>
+      </details>
 
       {activePair && (
         <div className="ops">

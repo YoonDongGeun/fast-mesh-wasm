@@ -3,6 +3,7 @@
 // selected mesh with its legend and readouts. Behaviour is in
 // `ux/use-inspect-maps.ts`, the math and wording in `ux/inspect-maps.ts`.
 import type { MeshHandle } from "fast-mesh-wasm";
+import { useEffect } from "react";
 import type { AppState, Item } from "../../../app/state/app-state";
 import { LengthInput } from "../../../shared/ui/LengthInput";
 import type { LengthUnit } from "../../../shared/ux/units";
@@ -15,6 +16,7 @@ import {
   QUALITY_METRICS,
 } from "../ux/inspect-maps";
 import { useInspectMaps } from "../ux/use-inspect-maps";
+import { COLORMAPS } from "../ux/use-surface-field";
 import { FieldLegend } from "./FieldLegend";
 
 /** A typed number, or `null` for an empty or non-finite one (the input keeps its value). */
@@ -46,6 +48,24 @@ export function InspectMapControls(props: {
       ? []
       : inspectMapReadoutLines(report, unit, report.kind === "deviation" ? nameOf(report.request.reference) : null);
   const needsReference = settings.kind === "deviation" && reference === null;
+
+  useEffect(() => {
+    if (legend === null || report === null) {
+      app.setActiveColorbar(null);
+      return;
+    }
+    const meta = COLORMAPS.find((c) => c.id === legend.map) ?? COLORMAPS[0];
+    const title =
+      INSPECT_MAP_KINDS.find((k) => k.kind === report.kind)?.label ?? "Color Map";
+    const verticalGradient = meta.gradient.replace("90deg", "to top");
+    app.setActiveColorbar({
+      title,
+      unit: report.kind === "deviation" ? unit : report.kind === "overhang" ? "°" : "",
+      gradient: verticalGradient,
+      ticks: [legend.hi, legend.lo],
+      band: legend.band ?? null,
+    });
+  }, [app, legend, report, unit]);
 
   return (
     <div className="op surface-field-panel" data-inspect-maps tabIndex={-1}>

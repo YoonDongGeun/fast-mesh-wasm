@@ -5,5 +5,6 @@ export { LatticePreviewLayer, LatticeSeeThrough } from "./LatticePreviewLayer";
 export { ModelingPanel, type ModelingToolId } from "./ModelingPanel";
 export { ReliefDialog } from "./ReliefDialog";
 export { ReliefPreviewLayer } from "./ReliefPreviewLayer";
+export { SegmentCutPanel } from "./SegmentCutPanel";
 export { TextDialog } from "./TextDialog";
 export { TextPreviewLayer } from "./TextPreviewLayer";

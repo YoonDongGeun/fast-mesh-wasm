@@ -141,19 +141,43 @@ export function ModelingPanel(props: { app: AppState; tool?: ModelingToolId | nu
                 ))}
               </select>
             </div>
-            <div className="modes modeling-bool-modes" role="group" aria-label="Boolean operation">
-              {BOOLEAN_OPERATIONS.map(([op, label]) => (
-                <button
-                  key={op}
-                  type="button"
-                  data-modeling-boolean-op={op}
-                  aria-pressed={ops.boolOp === op}
-                  disabled={ops.busy !== null}
-                  onClick={() => ops.setBoolOp(op)}
-                >
-                  {label}
-                </button>
-              ))}
+            <div className="modes modeling-bool-cards" role="group" aria-label="Boolean operation">
+              {BOOLEAN_OPERATIONS.map(([op, label]) => {
+                const formula = op === "union" ? "A ∪ B" : op === "subtract" ? "A − B" : "A ∩ B";
+                return (
+                  <button
+                    key={op}
+                    type="button"
+                    className="visual-action-card bool-op-card"
+                    data-modeling-boolean-op={op}
+                    aria-pressed={ops.boolOp === op}
+                    disabled={ops.busy !== null}
+                    onClick={() => ops.setBoolOp(op)}
+                  >
+                    <svg viewBox="0 0 28 20" width="26" height="18" aria-hidden="true" className="bool-venn-icon">
+                      {op === "union" ? (
+                        <>
+                          <circle cx="10" cy="10" r="6.5" fill="currentColor" fillOpacity="0.28" stroke="currentColor" strokeWidth="1.5" />
+                          <circle cx="18" cy="10" r="6.5" fill="currentColor" fillOpacity="0.28" stroke="currentColor" strokeWidth="1.5" />
+                        </>
+                      ) : op === "subtract" ? (
+                        <>
+                          <circle cx="10" cy="10" r="6.5" fill="currentColor" fillOpacity="0.32" stroke="currentColor" strokeWidth="1.5" />
+                          <circle cx="18" cy="10" r="6.5" fill="none" stroke="currentColor" strokeWidth="1.4" strokeDasharray="2.5 2" />
+                        </>
+                      ) : (
+                        <>
+                          <circle cx="10" cy="10" r="6.5" fill="none" stroke="currentColor" strokeWidth="1.3" opacity="0.6" />
+                          <circle cx="18" cy="10" r="6.5" fill="none" stroke="currentColor" strokeWidth="1.3" opacity="0.6" />
+                          <path d="M14 4.8a6.5 6.5 0 0 1 0 10.4 6.5 6.5 0 0 1 0-10.4Z" fill="currentColor" fillOpacity="0.55" />
+                        </>
+                      )}
+                    </svg>
+                    <span className="bool-card-title">{label}</span>
+                    <span className="bool-card-sym">{formula}</span>
+                  </button>
+                );
+              })}
             </div>
             <label className="check">
               <input
@@ -267,21 +291,6 @@ export function ModelingPanel(props: { app: AppState; tool?: ModelingToolId | nu
           <div className="modeling-card-stack">
             <div className="op modeling-card">
               {tool === null ? <h3>Offset &amp; Shell</h3> : <span className="modeling-subhead">Surface Offset</span>}
-              <label className="field">
-                Algorithm
-                <select
-                  aria-label="Offset algorithm"
-                  data-modeling-offset-algorithm
-                  value={ops.offsetAlgorithm}
-                  disabled={disabled}
-                  onChange={(e) => ops.setOffsetAlgorithm(e.currentTarget.value as OffsetModeAlgorithm)}
-                >
-                  <option value="auto">Auto</option>
-                  <option value="normal">Normal</option>
-                  <option value="bvhSdf">BVH SDF</option>
-                  <option value="fhEdt">FH EDT</option>
-                </select>
-              </label>
               <LengthInput
                 label="Distance"
                 aria-label="Offset distance"
@@ -296,21 +305,39 @@ export function ModelingPanel(props: { app: AppState; tool?: ModelingToolId | nu
                 ]}
                 onMm={ops.setOffsetDistance}
               />
-              {isVoxelOffset(ops.offsetAlgorithm) ? (
+              <details className="inspect-accordion">
+                <summary>Advanced</summary>
                 <label className="field">
-                  voxel ({units})
-                  <input
-                    type="number"
-                    min={0}
-                    step="any"
-                    aria-label="Offset voxel size"
-                    data-modeling-offset-voxel-size
-                    placeholder="auto"
-                    value={ops.offsetVoxelSize === "" ? "" : lengthInputValue(Number(ops.offsetVoxelSize), units)}
-                    onChange={(e) => ops.setOffsetVoxelInput(e.currentTarget.value)}
-                  />
+                  Algorithm
+                  <select
+                    aria-label="Offset algorithm"
+                    data-modeling-offset-algorithm
+                    value={ops.offsetAlgorithm}
+                    disabled={disabled}
+                    onChange={(e) => ops.setOffsetAlgorithm(e.currentTarget.value as OffsetModeAlgorithm)}
+                  >
+                    <option value="auto">Auto</option>
+                    <option value="normal">Normal</option>
+                    <option value="bvhSdf">BVH SDF</option>
+                    <option value="fhEdt">FH EDT</option>
+                  </select>
                 </label>
-              ) : null}
+                {isVoxelOffset(ops.offsetAlgorithm) ? (
+                  <label className="field">
+                    voxel ({units})
+                    <input
+                      type="number"
+                      min={0}
+                      step="any"
+                      aria-label="Offset voxel size"
+                      data-modeling-offset-voxel-size
+                      placeholder="auto"
+                      value={ops.offsetVoxelSize === "" ? "" : lengthInputValue(Number(ops.offsetVoxelSize), units)}
+                      onChange={(e) => ops.setOffsetVoxelInput(e.currentTarget.value)}
+                    />
+                  </label>
+                ) : null}
+              </details>
               <button
                 type="button"
                 className="primary modeling-primary-cta"
@@ -331,6 +358,7 @@ export function ModelingPanel(props: { app: AppState; tool?: ModelingToolId | nu
                 mm={ops.shellThickness}
                 unit={units}
                 presetsMm={[
+                  { label: "0.5mm", value: 0.5 },
                   { label: "1mm", value: 1 },
                   { label: "2mm", value: 2 },
                   { label: "3mm", value: 3 },
@@ -391,16 +419,24 @@ export function ModelingPanel(props: { app: AppState; tool?: ModelingToolId | nu
                   {ops.simplifyUseRatio ? "By Count" : "By Ratio"}
                 </button>
               </div>
-              <label className="check">
-                <input
-                  type="checkbox"
-                  data-modeling-lock-boundaries
-                  checked={ops.lockBoundaries}
-                  disabled={disabled}
-                  onChange={(e) => ops.setLockBoundaries(e.currentTarget.checked)}
-                />
-                Lock open boundaries
-              </label>
+              <div className="preset-chip-row" role="group" aria-label="Simplify triangle presets">
+                {([25, 50, 75] as const).map((pct) => (
+                  <button
+                    key={pct}
+                    type="button"
+                    className="preset-chip"
+                    data-simplify-preset={pct}
+                    aria-pressed={ops.simplifyUseRatio && ops.simplifyRatio === pct}
+                    disabled={disabled}
+                    onClick={() => {
+                      ops.setSimplifyUseRatio(true);
+                      ops.setSimplifyPercent(String(pct));
+                    }}
+                  >
+                    {pct}% tris
+                  </button>
+                ))}
+              </div>
               {ops.simplifyUseRatio ? (
                 <ScrubInput
                   label="Target Ratio"
@@ -413,11 +449,6 @@ export function ModelingPanel(props: { app: AppState; tool?: ModelingToolId | nu
                   data-modeling-simplify-ratio
                   value={ops.simplifyRatio}
                   disabled={disabled}
-                  presets={[
-                    { label: "25%", value: 25 },
-                    { label: "50%", value: 50 },
-                    { label: "75%", value: 75 },
-                  ]}
                   onChange={(v) => ops.setSimplifyPercent(String(v))}
                 />
               ) : (
@@ -433,6 +464,19 @@ export function ModelingPanel(props: { app: AppState; tool?: ModelingToolId | nu
                   onChange={(v) => ops.setSimplifyTarget(Math.max(1, Math.round(v)))}
                 />
               )}
+              <details className="inspect-accordion">
+                <summary>Advanced</summary>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    data-modeling-lock-boundaries
+                    checked={ops.lockBoundaries}
+                    disabled={disabled}
+                    onChange={(e) => ops.setLockBoundaries(e.currentTarget.checked)}
+                  />
+                  Lock open boundaries
+                </label>
+              </details>
               <button
                 type="button"
                 className="primary modeling-primary-cta"
@@ -479,29 +523,58 @@ export function ModelingPanel(props: { app: AppState; tool?: ModelingToolId | nu
           {show("hollow") ? (
           <div className="op modeling-card" data-modeling-hollow-section>
             {tool === null ? <span className="muted">5. Print Prep — Hollow Mesh</span> : null}
-            <div className="op-row">
-              <label className="field">
-                <span>Wall</span>
-                <LengthInput
-                  mm={prep.hollowWallMm}
-                  unit={units}
-                  data-modeling-hollow-thickness
-                  onMm={(mm) => prep.setHollowWallMm(Math.max(0.1, mm))}
-                />
-              </label>
-              <label className="field">
-                <span>Backend</span>
-                <select
-                  value={prep.hollowBackend}
-                  data-modeling-hollow-backend
-                  onChange={(e) => prep.setHollowBackend(e.target.value as HollowBackend)}
+            <div className="preset-chip-row" role="group" aria-label="Hollow wall thickness presets">
+              {([1, 1.5, 2, 3] as const).map((mm) => (
+                <button
+                  key={mm}
+                  type="button"
+                  className="preset-chip"
+                  data-hollow-preset={mm}
+                  aria-pressed={Math.abs(prep.hollowWallMm - mm) < 0.01}
+                  disabled={disabled || prep.prepBusy !== null}
+                  onClick={() => prep.setHollowWallMm(mm)}
                 >
-                  <option value="bvhSdf">BVH SDF</option>
-                  <option value="fhEdt">Fast EDT</option>
-                </select>
-              </label>
+                  {mm} mm
+                </button>
+              ))}
             </div>
-            <div className="op-row">
+            <label className="field">
+              <span>Wall</span>
+              <LengthInput
+                mm={prep.hollowWallMm}
+                unit={units}
+                data-modeling-hollow-thickness
+                onMm={(mm) => prep.setHollowWallMm(Math.max(0.1, mm))}
+              />
+            </label>
+            <details className="inspect-accordion">
+              <summary>Advanced</summary>
+              <div className="op-row">
+                <label className="field">
+                  <span>Backend</span>
+                  <select
+                    value={prep.hollowBackend}
+                    data-modeling-hollow-backend
+                    onChange={(e) => prep.setHollowBackend(e.target.value as HollowBackend)}
+                  >
+                    <option value="bvhSdf">BVH SDF</option>
+                    <option value="fhEdt">Fast EDT</option>
+                  </select>
+                </label>
+                <label className="field">
+                  <span>Max Voxels</span>
+                  <select
+                    value={prep.hollowMaxVoxels}
+                    data-modeling-hollow-max-voxels
+                    onChange={(e) => prep.setHollowMaxVoxels(Number(e.target.value))}
+                  >
+                    <option value={262144}>256k</option>
+                    <option value={524288}>512k</option>
+                    <option value={1048576}>1M</option>
+                    <option value={2097152}>2M</option>
+                  </select>
+                </label>
+              </div>
               <label className="field">
                 <span>Voxel (mm)</span>
                 <input
@@ -514,29 +587,16 @@ export function ModelingPanel(props: { app: AppState; tool?: ModelingToolId | nu
                   onChange={(e) => prep.setHollowVoxelSizeText(e.target.value)}
                 />
               </label>
-              <label className="field">
-                <span>Max Voxels</span>
-                <select
-                  value={prep.hollowMaxVoxels}
-                  data-modeling-hollow-max-voxels
-                  onChange={(e) => prep.setHollowMaxVoxels(Number(e.target.value))}
-                >
-                  <option value={262144}>256k</option>
-                  <option value={524288}>512k</option>
-                  <option value={1048576}>1M</option>
-                  <option value={2097152}>2M</option>
-                </select>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={prep.hollowCapInnerShell}
+                  data-modeling-hollow-inner-shell
+                  onChange={(e) => prep.setHollowCapInnerShell(e.target.checked)}
+                />
+                <span>Cap inner shell (≤12k tris)</span>
               </label>
-            </div>
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={prep.hollowCapInnerShell}
-                data-modeling-hollow-inner-shell
-                onChange={(e) => prep.setHollowCapInnerShell(e.target.checked)}
-              />
-              <span>Cap inner shell (≤12k tris)</span>
-            </label>
+            </details>
             <button
               type="button"
               className="primary modeling-primary-cta"

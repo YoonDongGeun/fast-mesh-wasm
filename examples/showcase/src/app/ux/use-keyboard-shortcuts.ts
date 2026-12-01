@@ -101,6 +101,8 @@ export function useKeyboardShortcuts(opts: {
             app.setAlignTool({ landmarks: { ...snap.alignTool.landmarks, picking: false } });
           } else if (snap.surfacePath.armed !== null) {
             app.setSurfacePath({ armed: null });
+          } else if (snap.segmentCut.armed) {
+            app.patchSegmentCut({ armed: false });
           } else if (snap.activeTool !== null) {
             app.setActiveTool(null);
           } else {

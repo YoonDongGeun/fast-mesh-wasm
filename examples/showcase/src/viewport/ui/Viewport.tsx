@@ -48,6 +48,7 @@ import { SceneSlices } from "../../features/ct/ui/SceneSlices";
 import { SceneVolume } from "../../features/ct/ui/SceneVolume";
 import { matchVolume } from "../../features/ct/ux/volume-box";
 import { PlaneCutPreviewLayer } from "../../editors/mesh/PlaneCutPreviewLayer";
+import { SegmentCutLayer } from "../../editors/mesh/SegmentCutLayer";
 import type { SculptBrush } from "../../features/sculpt/ux/sculpt";
 import {
   type AppliedShadingState,
@@ -129,14 +130,16 @@ export function Viewport(props: {
   const wave6PrintTool = useApp(app, (s) => s.wave6.printPrep.activeTool);
   // An armed placement pick (#256) or landmark pick (#253) owns the pointer like the Wave 6 tools.
   const placementPicking = useApp(app, (s) => s.placementTool.pick !== null || s.alignTool.landmarks?.picking === true);
-  // So does an armed geodesic or path pick (#252).
+  // So does an armed geodesic or path pick (#252) or 2-Point Segment & Cut (#294).
   const surfacePicking = useApp(app, (s) => s.surfacePath.armed !== null);
+  const segmentCutArmed = useApp(app, (s) => s.segmentCut.armed);
   const pointerOwnedByWave6 =
     wave6SelectTool !== null ||
     wave6DeformTool !== null ||
     wave6PrintTool !== null ||
     placementPicking ||
-    surfacePicking;
+    surfacePicking ||
+    segmentCutArmed;
   const { downAt, onMissed, onPick } = useSelectionClicks({
     app,
     select,
@@ -229,7 +232,8 @@ export function Viewport(props: {
           wave6SelectTool !== null ||
           wave6PrintTool !== null ||
           placementPicking ||
-          surfacePicking
+          surfacePicking ||
+          segmentCutArmed
         }
       />
       <MissTracker track={downAt} />
@@ -250,6 +254,7 @@ export function Viewport(props: {
       <BuildPlateLayer app={app} />
       <ReliefPreviewLayer app={app} />
       <PlaneCutPreviewLayer app={app} items={items} />
+      <SegmentCutLayer app={app} items={items} scene={scene} />
     </Canvas>
   );
 }

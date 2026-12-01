@@ -5,6 +5,7 @@
 // alignment, and the mirror across the plane, is one undo step.
 import { useScene, useSelection } from "fast-mesh-wasm/react";
 import { type AppState, useApp } from "../../../app/state/app-state";
+import { Icon } from "../../../shared/ui/Icons";
 import { LengthInput } from "../../../shared/ui/LengthInput";
 import { formatLength, type LengthUnit } from "../../../shared/ux/units";
 import { COARSE_METHODS, formatNormal, ICP_OBJECTIVES, landmarkPrompt, MIN_LANDMARK_PAIRS } from "../ux/align-tools";
@@ -54,86 +55,108 @@ export function AlignPanel(props: { app: AppState }) {
         <p className="muted">Load at least two meshes to run rigid ICP registration.</p>
       ) : (
         <>
-          <div className="picker">
-            <span>M</span>
-            <select
-              aria-label="Moving mesh"
-              data-align-moving
-              value={resolvedMoving === null ? "" : String(indexOf(resolvedMoving))}
-              disabled={anyBusy}
-              onChange={(e) => align.chooseMoving(Number(e.currentTarget.value))}
-            >
-              {items.map((it, idx) => (
-                <option key={it.id} value={String(idx)}>
-                  {it.name} (moving)
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="picker">
-            <span>F</span>
-            <select
-              aria-label="Fixed mesh"
-              data-align-fixed
-              value={resolvedFixed === null ? "" : String(indexOf(resolvedFixed))}
-              disabled={anyBusy}
-              onChange={(e) => align.chooseFixed(Number(e.currentTarget.value))}
-            >
-              {items.map((it, idx) => (
-                <option key={it.id} value={String(idx)}>
-                  {it.name} (fixed)
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <h3>ICP</h3>
-          <div className="op-row">
-            <label className="field">
-              maxIterations
-              <input
-                type="number"
-                min={1}
-                max={500}
-                step={5}
-                aria-label="Max iterations"
-                data-align-iterations
-                value={maxIterations}
+          <div className="op modeling-card">
+            <div className="picker">
+              <span>M</span>
+              <select
+                aria-label="Moving mesh"
+                data-align-moving
+                value={resolvedMoving === null ? "" : String(indexOf(resolvedMoving))}
                 disabled={anyBusy}
-                onChange={(e) => align.setMaxIterations(Number(e.currentTarget.value))}
-              />
-            </label>
-            <label className="field">
-              overlap
-              <input
-                type="number"
-                min={0.05}
-                max={1}
-                step={0.05}
-                aria-label="Expected overlap"
-                data-align-overlap
-                value={overlap}
+                onChange={(e) => align.chooseMoving(Number(e.currentTarget.value))}
+              >
+                {items.map((it, idx) => (
+                  <option key={it.id} value={String(idx)}>
+                    {it.name} (moving)
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="picker">
+              <span>F</span>
+              <select
+                aria-label="Fixed mesh"
+                data-align-fixed
+                value={resolvedFixed === null ? "" : String(indexOf(resolvedFixed))}
                 disabled={anyBusy}
-                onChange={(e) => align.setOverlap(Number(e.currentTarget.value))}
-              />
-            </label>
-          </div>
+                onChange={(e) => align.chooseFixed(Number(e.currentTarget.value))}
+              >
+                {items.map((it, idx) => (
+                  <option key={it.id} value={String(idx)}>
+                    {it.name} (fixed)
+                  </option>
+                ))}
+              </select>
+            </div>
 
-          <div className="op-row">
-            <label className="field">
-              maxDistance ({units})
-              <LengthInput
-                aria-label="Max correspondence distance"
-                data-align-max-distance
-                min={0}
-                mm={maxDistance}
-                unit={units}
-                onMm={(mm) => align.setMaxDistance(mm)}
-              />
-            </label>
-            <button type="button" data-align-run disabled={!canRun || anyBusy} onClick={() => void align.onRun()}>
-              {busy ? "Aligning..." : "Align (ICP)"}
-            </button>
+            {/* Visual Align Action Cards (#297) */}
+            <div className="align-quick-cards" role="group" aria-label="Quick align actions">
+              <button
+                type="button"
+                className="primary visual-action-card"
+                data-align-run
+                disabled={!canRun || anyBusy}
+                onClick={() => void align.onRun()}
+              >
+                <Icon name="target" size={16} />
+                <span>{busy ? "Aligning…" : "Auto ICP Align"}</span>
+              </button>
+              <button
+                type="button"
+                className="visual-action-card"
+                data-align-card="coarse-icp"
+                disabled={!multi.canRun || anyBusy || movingLocked}
+                onClick={() => void multi.run()}
+              >
+                <Icon name="wand" size={16} />
+                <span>Coarse + ICP</span>
+              </button>
+            </div>
+
+            <details className="inspect-accordion">
+              <summary>Advanced ICP Settings</summary>
+              <div className="op-row">
+                <label className="field">
+                  maxIterations
+                  <input
+                    type="number"
+                    min={1}
+                    max={500}
+                    step={5}
+                    aria-label="Max iterations"
+                    data-align-iterations
+                    value={maxIterations}
+                    disabled={anyBusy}
+                    onChange={(e) => align.setMaxIterations(Number(e.currentTarget.value))}
+                  />
+                </label>
+                <label className="field">
+                  overlap
+                  <input
+                    type="number"
+                    min={0.05}
+                    max={1}
+                    step={0.05}
+                    aria-label="Expected overlap"
+                    data-align-overlap
+                    value={overlap}
+                    disabled={anyBusy}
+                    onChange={(e) => align.setOverlap(Number(e.currentTarget.value))}
+                  />
+                </label>
+              </div>
+              <label className="field">
+                maxDistance ({units})
+                <LengthInput
+                  aria-label="Max correspondence distance"
+                  data-align-max-distance
+                  min={0}
+                  mm={maxDistance}
+                  unit={units}
+                  onMm={(mm) => align.setMaxDistance(mm)}
+                />
+              </label>
+            </details>
           </div>
 
           {error !== null ? (
