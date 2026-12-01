@@ -318,7 +318,7 @@ export function ModelingPanel(props: { app: AppState; tool?: ModelingToolId | nu
                 disabled={disabled || offsetBlocked(ops.offsetAlgorithm, ops.offsetDistance, ops.offsetVoxelSize)}
                 onClick={() => ops.runOffset()}
               >
-                {isVoxelOffset(ops.offsetAlgorithm) && ops.offsetDistance === 0 ? "Voxel Remesh" : "Apply Offset"}
+                {isVoxelOffset(ops.offsetAlgorithm) && ops.offsetDistance === 0 ? "Voxel remesh" : "Offset"}
               </button>
             </div>
             <div className="op modeling-card">
@@ -344,7 +344,7 @@ export function ModelingPanel(props: { app: AppState; tool?: ModelingToolId | nu
                 disabled={disabled || !(ops.shellThickness > 0)}
                 onClick={() => ops.runShell()}
               >
-                Create Shell
+                Shell
               </button>
             </div>
           </div>
