@@ -6,7 +6,15 @@
 //   Projection, quick Shading pills, Show All Hidden, Open Files, Create Shape, Command Search.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { ActiveToolId, AppState, CameraPreset, DiagnosticShadingMode, Item } from "../../app/state/app-state";
+import {
+  type ActiveToolId,
+  type AppState,
+  type CameraPreset,
+  type DiagnosticShadingMode,
+  type Item,
+  useApp,
+} from "../../app/state/app-state";
+import { sculptBrush, type SculptTool } from "../../features/sculpt/ux/sculpt";
 import { createDialogOf } from "../../features/home/ux/create-dialog-state";
 import { openFilePicker } from "../../shell/ux/panel-triggers";
 import { Icon } from "../../shared/ui/Icons";
@@ -46,6 +54,21 @@ const SHADING_PILLS: readonly { mode: DiagnosticShadingMode; label: string }[] =
   { mode: "matcap", label: "MatCap" },
 ];
 
+const QUICK_SCULPT_BRUSHES: readonly { tool: SculptTool; label: string }[] = [
+  { tool: "inflate", label: "Inflate" },
+  { tool: "deflate", label: "Deflate" },
+  { tool: "smooth", label: "Smooth" },
+  { tool: "grab", label: "Grab" },
+  { tool: "flatten", label: "Flatten" },
+];
+
+const QUICK_RADIUS_PRESETS: readonly { id: string; label: string; factor: number }[] = [
+  { id: "s", label: "S", factor: 0.05 },
+  { id: "m", label: "M", factor: 0.12 },
+  { id: "l", label: "L", factor: 0.25 },
+  { id: "xl", label: "XL", factor: 0.5 },
+];
+
 export function ViewportContextMenu(props: ViewportContextMenuProps) {
   const {
     app,
@@ -73,20 +96,26 @@ export function ViewportContextMenu(props: ViewportContextMenuProps) {
     onClose,
   } = props;
 
+  const sculpt = useApp(app, (s) => s.sculpt);
+  const sculptDyntopo = useApp(app, (s) => s.sculptDyntopo);
+  const sculptLiveRemesh = useApp(app, (s) => s.sculptLiveRemesh);
+  const sculptRemesh = useApp(app, (s) => s.sculptRemesh);
+  const items = useApp(app, (s) => s.items);
+
   const menuRef = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number }>({ left: anchor.x, top: anchor.y });
 
   useLayoutEffect(() => {
     const el = menuRef.current;
-    const width = el?.offsetWidth || 244;
-    const height = el?.offsetHeight || 340;
+    const width = el?.offsetWidth || 248;
+    const height = el?.offsetHeight || 360;
     const vw = typeof window !== "undefined" ? window.innerWidth : 1280;
     const vh = typeof window !== "undefined" ? window.innerHeight : 800;
     setPos({
       left: Math.max(8, Math.min(anchor.x, vw - width - 8)),
       top: Math.max(8, Math.min(anchor.y, vh - height - 8)),
     });
-  }, [anchor.x, anchor.y, targets.length]);
+  }, [anchor.x, anchor.y, targets.length, sculpt !== null]);
 
   useEffect(() => {
     const onPointerDown = (e: PointerEvent) => {
@@ -113,6 +142,26 @@ export function ViewportContextMenu(props: ViewportContextMenuProps) {
   const isMulti = targets.length >= 2;
   const primary = targets[0] ?? null;
   const anyUnlocked = targets.some((t) => !t.locked);
+  const sculptItem = sculpt !== null ? (items.find((i) => i.mesh === sculpt.mesh) ?? null) : null;
+  const sculptTargetRadius = sculptItem?.radius ?? 1;
+  const sculptTopology: "vertex" | "split" | "dyntopo" = sculptDyntopo
+    ? "dyntopo"
+    : sculptLiveRemesh || sculptRemesh
+      ? "split"
+      : "vertex";
+
+  const applySculptTopology = (next: "vertex" | "split" | "dyntopo") => {
+    if (next === "vertex") {
+      app.setSculptDyntopo(false);
+      app.setSculptLiveRemesh(false);
+      app.setSculptRemesh(false);
+    } else if (next === "split") {
+      app.setSculptDyntopo(false);
+      app.setSculptLiveRemesh(true);
+    } else {
+      app.setSculptDyntopo(true);
+    }
+  };
 
   const pickPreset = (preset: CameraPreset) => {
     app.requestCameraPreset(preset);
@@ -129,7 +178,130 @@ export function ViewportContextMenu(props: ViewportContextMenuProps) {
       style={{ position: "fixed", left: pos.left, top: pos.top }}
       onContextMenu={(e) => e.preventDefault()}
     >
-      {hasTargets ? (
+      {sculpt !== null ? (
+        <div className="ctx-sculpt-block" data-ctx-sculpt-block>
+          <div className="scene-context-head">
+            <Icon name="brush" size={13} />
+            <span className="scene-context-head-name">
+              Sculpt · {sculptItem?.name ?? "Active Mesh"}
+            </span>
+          </div>
+          <div className="ctx-section-label">Brush</div>
+          <div className="ctx-sculpt-brush-grid" role="group" aria-label="Quick sculpt brushes">
+            {QUICK_SCULPT_BRUSHES.map((b) => (
+              <button
+                key={b.tool}
+                type="button"
+                className={`ctx-pill-btn${sculpt.tool === b.tool ? " is-active" : ""}`}
+                data-action={`vp-ctx-sculpt-brush-${b.tool}`}
+                onClick={() => {
+                  const snap = app.getSnapshot();
+                  app.setSculpt(
+                    sculptBrush(b.tool, sculpt.mesh, sculpt.radius, Math.abs(sculpt.strength), sculpt.falloff, {
+                      methods: snap.sculptMethods,
+                      grabPoisson: snap.sculptGrabPoisson,
+                      filter: snap.sculptFilter,
+                      symmetry: snap.sculptSymmetry,
+                    }),
+                  );
+                  onClose();
+                }}
+              >
+                {b.label}
+              </button>
+            ))}
+          </div>
+          <div className="ctx-section-label">Brush Size</div>
+          <div className="ctx-pill-row ctx-pill-row-4" role="group" aria-label="Quick brush radius">
+            {QUICK_RADIUS_PRESETS.map((p) => {
+              const rVal = Math.max(0.01, Number((sculptTargetRadius * p.factor).toPrecision(3)));
+              const active = Math.abs(sculpt.radius - rVal) <= Math.max(0.002, rVal * 0.12);
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  className={`ctx-pill-btn${active ? " is-active" : ""}`}
+                  data-action={`vp-ctx-sculpt-radius-${p.id}`}
+                  onClick={() => {
+                    app.setSculpt({ ...sculpt, radius: rVal });
+                    onClose();
+                  }}
+                >
+                  {p.label}
+                </button>
+              );
+            })}
+          </div>
+          <div className="ctx-section-label">Topology</div>
+          <div className="ctx-pill-row" role="group" aria-label="Sculpt topology mode">
+            {(
+              [
+                ["vertex", "Vertex"],
+                ["split", "Split"],
+                ["dyntopo", "Dyntopo"],
+              ] as const
+            ).map(([m, label]) => (
+              <button
+                key={m}
+                type="button"
+                className={`ctx-pill-btn${sculptTopology === m ? " is-active" : ""}`}
+                data-action={`vp-ctx-sculpt-topo-${m}`}
+                onClick={() => {
+                  applySculptTopology(m);
+                  onClose();
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <div className="scene-context-sep" />
+          {sculptItem ? (
+            <button
+              type="button"
+              className="scene-context-item"
+              role="menuitem"
+              data-action="vp-ctx-focus"
+              onClick={() => {
+                onFocus([sculptItem]);
+                onClose();
+              }}
+            >
+              <Icon name="target" size={13} />
+              <span>Focus Mesh</span>
+              <kbd className="ctx-kbd">F</kbd>
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className="scene-context-item"
+            role="menuitem"
+            data-action="vp-ctx-reset-view"
+            onClick={() => {
+              onResetView();
+              onClose();
+            }}
+          >
+            <Icon name="reset" size={13} />
+            <span>Reset View</span>
+          </button>
+          <button
+            type="button"
+            className="scene-context-item"
+            role="menuitem"
+            data-action="vp-ctx-sculpt-exit"
+            onClick={() => {
+              app.setSculpt(null);
+              app.showToast("Exited Sculpt mode", "info");
+              onClose();
+            }}
+          >
+            <Icon name="close" size={13} />
+            <span>Exit Sculpt</span>
+            <kbd className="ctx-kbd">Esc</kbd>
+          </button>
+        </div>
+      ) : hasTargets ? (
         <>
           <div className="scene-context-head">
             {!isMulti && primary ? (

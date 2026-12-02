@@ -55,16 +55,18 @@ export function ToolDrawer(props: EditorContextProps) {
   const { app, engine, mode, selection, onSetMode } = props;
   const store = useScene();
   const activeTool = useApp(app, (s) => s.activeTool);
+  const rightVisible = useApp(app, (s) => s.rightVisible);
   const collisionMode = useApp(app, (s) => s.collisionMode);
   const collision = useApp(app, (s) => s.collision);
   const collisionAlive = collisionMode === "group" || (collision.a !== null && collision.b !== null);
-  const keepCollisionBg = collisionAlive && activeTool !== "collision";
+  const drawerVisible = activeTool !== null && rightVisible;
+  const keepCollisionBg = collisionAlive && !(drawerVisible && activeTool === "collision");
 
-  if (activeTool === null && !keepCollisionBg) {
+  if (!drawerVisible && !keepCollisionBg) {
     return null;
   }
 
-  const meta = activeTool !== null ? TOOL_META[activeTool] : null;
+  const meta = drawerVisible && activeTool !== null ? TOOL_META[activeTool] : null;
 
   return (
     <>
@@ -73,7 +75,7 @@ export function ToolDrawer(props: EditorContextProps) {
           <CollisionPanel app={app} scene={engine.scene} />
         </div>
       ) : null}
-      {activeTool !== null && meta !== null ? (
+      {drawerVisible && activeTool !== null && meta !== null ? (
         <aside className="tool-drawer" aria-label={meta.title} data-tool-drawer={activeTool}>
           <header className="tool-drawer-head">
             <span className="tool-drawer-title">
@@ -115,9 +117,9 @@ function renderToolBody(
     case "placement":
       return <TransformPanel app={app} mode={mode} onMode={onSetMode} />;
     case "faceSelect":
-      return <SelectPanel app={app} store={store} />;
+      return <SelectPanel app={app} store={store} inDrawer />;
     case "repair":
-      return <RepairPanel app={app} scene={engine.scene} />;
+      return <RepairPanel app={app} scene={engine.scene} inDrawer />;
     case "boolean":
     case "batchBoolean":
     case "planeCut":

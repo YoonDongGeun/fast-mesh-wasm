@@ -526,4 +526,109 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
     });
     expect(app.getSnapshot().items[0].name).toBe("UpperArch");
   });
+
+  it("shows Sculpt Quick Controls in ViewportContextMenu when sculpting is armed and updates brush/topology/exit", async () => {
+    const { ViewportContextMenu } = await import("../src/editors/mesh/ViewportContextMenu");
+    const { sculptBrush } = await import("../src/features/sculpt/ux/sculpt");
+    const store = createSceneStore(createMockScene());
+    const app = new AppState();
+    const item = app.addMesh(store, {
+      name: "ClayBall",
+      positions: Float64Array.from([0, 0, 0, 1, 0, 0, 0, 1, 0]),
+      indices: Uint32Array.from([0, 1, 2]),
+      center: [0, 0, 0],
+      radius: 2,
+      volumeId: null,
+      preset: null,
+    });
+    app.setSculpt(sculptBrush("inflate", item.mesh, 0.24, 0.4, "smooth"));
+
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    let root: Root;
+    const onClose = vi.fn();
+
+    await act(async () => {
+      root = createRoot(container);
+      root.render(
+        createElement(ViewportContextMenu, {
+          app,
+          anchor: { x: 200, y: 200 },
+          targets: [item],
+          mode: "translate",
+          wireframe: false,
+          ortho: false,
+          shadingMode: "smooth",
+          hasHidden: false,
+          isIsolated: false,
+          onSetMode: vi.fn(),
+          onOpenTool: vi.fn(),
+          onCreateAnalyzeGroup: vi.fn(),
+          onOpenBoolean: vi.fn(),
+          onFocus: vi.fn(),
+          onIsolate: vi.fn(),
+          onShowAll: vi.fn(),
+          onHide: vi.fn(),
+          onToggleLocked: vi.fn(),
+          onDuplicate: vi.fn(),
+          onMirror: vi.fn(),
+          onRemove: vi.fn(),
+          onResetView: vi.fn(),
+          onClose,
+        }),
+      );
+    });
+    cleanups.push(async () => {
+      await act(async () => root.unmount());
+      container.remove();
+      store.dispose();
+    });
+
+    expect(document.body.querySelector("[data-ctx-sculpt-block]")).not.toBeNull();
+
+    // Switch brush to Smooth
+    const smoothBtn = document.body.querySelector('[data-action="vp-ctx-sculpt-brush-smooth"]') as HTMLButtonElement;
+    expect(smoothBtn).not.toBeNull();
+    await act(async () => smoothBtn.click());
+    expect(app.getSnapshot().sculpt?.tool).toBe("smooth");
+    expect(app.getSnapshot().sculpt?.op).toBe("smooth");
+
+    // Switch radius preset to XL (0.5 * radius 2 = 1.0)
+    const xlBtn = document.body.querySelector('[data-action="vp-ctx-sculpt-radius-xl"]') as HTMLButtonElement;
+    await act(async () => xlBtn.click());
+    expect(app.getSnapshot().sculpt?.radius).toBeCloseTo(1, 3);
+
+    // Switch topology to Dyntopo
+    const dyntopoBtn = document.body.querySelector('[data-action="vp-ctx-sculpt-topo-dyntopo"]') as HTMLButtonElement;
+    await act(async () => dyntopoBtn.click());
+    expect(app.getSnapshot().sculptDyntopo).toBe(true);
+
+    // Exit Sculpt disarms brush and emits toast
+    const exitBtn = document.body.querySelector('[data-action="vp-ctx-sculpt-exit"]') as HTMLButtonElement;
+    await act(async () => exitBtn.click());
+    expect(app.getSnapshot().sculpt).toBeNull();
+    expect(app.getSnapshot().toast?.message).toContain("Exited Sculpt");
+  });
+
+  it("manages transient toasts and auto-reveals rightVisible when opening a tool", () => {
+    const app = new AppState();
+    app.showToast("Auto Heal applied", "success");
+    const t = app.getSnapshot().toast;
+    expect(t?.message).toBe("Auto Heal applied");
+    expect(t?.kind).toBe("success");
+
+    // Mismatched id does not clear newer toast
+    app.clearToast((t?.id ?? 0) + 99);
+    expect(app.getSnapshot().toast).not.toBeNull();
+    app.clearToast(t?.id);
+    expect(app.getSnapshot().toast).toBeNull();
+
+    // Hiding right panel then opening a tool reveals it again
+    app.setActiveTool("repair");
+    app.setRightVisible(false);
+    expect(app.getSnapshot().rightVisible).toBe(false);
+    app.setActiveTool("boolean");
+    expect(app.getSnapshot().activeTool).toBe("boolean");
+    expect(app.getSnapshot().rightVisible).toBe(true);
+  });
 });
