@@ -1145,7 +1145,7 @@
 
 /* ---- Volume Overlay positioning in Mesh Editor ---- */
 .mesh-viewport-stage .volume-overlay {
-  top: 10px;
+  top: 54px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 6;
@@ -2003,6 +2003,15 @@
   border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line));
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.36);
   backdrop-filter: blur(12px);
+  max-width: calc(100% - 16px);
+  box-sizing: border-box;
+  overflow-x: auto;
+  scrollbar-width: none;
+  touch-action: none;
+}
+
+.viewport-selection-bar::-webkit-scrollbar {
+  display: none;
 }
 
 .vsb-count {
@@ -2032,6 +2041,14 @@
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
   backdrop-filter: blur(12px);
   max-width: calc(100% - 24px);
+  box-sizing: border-box;
+  overflow-x: auto;
+  scrollbar-width: none;
+  touch-action: none;
+}
+
+.viewport-quick-bar::-webkit-scrollbar {
+  display: none;
 }
 
 .vqb-btn {
@@ -2047,6 +2064,7 @@
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .vqb-btn:hover {
@@ -2057,6 +2075,20 @@
   background: color-mix(in srgb, var(--accent) 22%, transparent);
   border-color: color-mix(in srgb, var(--accent) 60%, transparent);
   color: var(--fg);
+}
+
+@media (max-width: 960px) {
+  .viewport-quick-bar .vqb-btn span {
+    display: none;
+  }
+}
+
+/* On narrow portrait phones, ViewportHud + MeshToolStrip already cover these actions
+   and the top corners hold the ViewCube & XYZ triad, so keep the canvas unobstructed. */
+@media (max-width: 600px) {
+  .viewport-quick-bar {
+    display: none;
+  }
 }
 
 .transform-quick-grid {
@@ -2124,6 +2156,8 @@
   backdrop-filter: blur(12px);
   min-width: 96px;
   max-width: 155px;
+  box-sizing: border-box;
+  touch-action: none;
 }
 
 .vcb-header {
