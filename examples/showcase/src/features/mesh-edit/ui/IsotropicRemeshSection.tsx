@@ -20,14 +20,41 @@ export function IsotropicRemeshSection(props: {
   const r = useIsotropicRemesh(props);
   const disabled = r.busy !== null || props.activeItem === null;
 
+  const applyDensityPreset = (factor: number) => {
+    const base = r.stats.meanEdge > 0 ? r.stats.meanEdge : r.target > 0 ? r.target : 1;
+    r.setTarget(Math.max(0.01, Math.round(base * factor * 1000) / 1000));
+  };
+
   return (
-    <div className="op" data-isotropic-section>
+    <div className="op modeling-card" data-isotropic-section>
       <h3>Isotropic Remesh</h3>
       <p className="muted" data-isotropic-stats>
         {props.activeItem?.name ?? "No mesh"}: {r.stats.triangles.toLocaleString("en")} triangles, mean edge{" "}
         {formatLength(r.stats.meanEdge, units)}
         {r.estimate > 0 ? ` → about ${r.estimate.toLocaleString("en")} triangles` : ""}
       </p>
+
+      <div className="preset-chip-row" role="group" aria-label="Remesh density presets">
+        {(
+          [
+            ["coarse", "Coarse", 1.5],
+            ["medium", "Medium", 1.0],
+            ["fine", "Fine", 0.6],
+          ] as const
+        ).map(([id, label, factor]) => (
+          <button
+            key={id}
+            type="button"
+            className="preset-chip"
+            data-remesh-preset={id}
+            disabled={disabled}
+            onClick={() => applyDensityPreset(factor)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
       <div className="op-row">
         <label className="field">
           edge ({units})
@@ -51,60 +78,73 @@ export function IsotropicRemeshSection(props: {
         >
           Mean
         </button>
-        <label className="field">
-          passes
-          <input
-            type="number"
-            min={1}
-            max={MAX_REMESH_ITERATIONS}
-            step={1}
-            aria-label="Isotropic remesh passes"
-            data-isotropic-iterations
-            value={r.iterations}
-            disabled={disabled}
-            onChange={(e) => r.setIterationsText(e.currentTarget.value)}
-          />
-        </label>
       </div>
-      <div className="op-row">
-        <label className="check">
-          <input
-            type="checkbox"
-            data-isotropic-lock-boundaries
-            checked={r.lockBoundaries}
-            disabled={disabled}
-            onChange={(e) => r.setLockBoundaries(e.currentTarget.checked)}
-          />
-          Lock boundaries
-        </label>
-        <label className="check">
-          <input
-            type="checkbox"
-            data-isotropic-creases
-            checked={r.preserveCreases}
-            disabled={disabled}
-            onChange={(e) => r.setPreserveCreases(e.currentTarget.checked)}
-          />
-          Preserve creases
-        </label>
-        {r.preserveCreases ? (
+
+      <details className="inspect-accordion">
+        <summary>Advanced</summary>
+        <div className="op-row">
           <label className="field">
-            angle (°)
+            passes
             <input
               type="number"
-              min={0}
-              max={180}
+              min={1}
+              max={MAX_REMESH_ITERATIONS}
               step={1}
-              aria-label="Crease angle"
-              data-isotropic-crease-angle
-              value={r.creaseAngle}
+              aria-label="Isotropic remesh passes"
+              data-isotropic-iterations
+              value={r.iterations}
               disabled={disabled}
-              onChange={(e) => r.setCreaseAngleText(e.currentTarget.value)}
+              onChange={(e) => r.setIterationsText(e.currentTarget.value)}
             />
           </label>
-        ) : null}
-      </div>
-      <button type="button" data-isotropic-run disabled={disabled || r.blocked} onClick={() => void r.run()}>
+        </div>
+        <div className="op-row">
+          <label className="check">
+            <input
+              type="checkbox"
+              data-isotropic-lock-boundaries
+              checked={r.lockBoundaries}
+              disabled={disabled}
+              onChange={(e) => r.setLockBoundaries(e.currentTarget.checked)}
+            />
+            Lock boundaries
+          </label>
+          <label className="check">
+            <input
+              type="checkbox"
+              data-isotropic-creases
+              checked={r.preserveCreases}
+              disabled={disabled}
+              onChange={(e) => r.setPreserveCreases(e.currentTarget.checked)}
+            />
+            Preserve creases
+          </label>
+          {r.preserveCreases ? (
+            <label className="field">
+              angle (°)
+              <input
+                type="number"
+                min={0}
+                max={180}
+                step={1}
+                aria-label="Crease angle"
+                data-isotropic-crease-angle
+                value={r.creaseAngle}
+                disabled={disabled}
+                onChange={(e) => r.setCreaseAngleText(e.currentTarget.value)}
+              />
+            </label>
+          ) : null}
+        </div>
+      </details>
+
+      <button
+        type="button"
+        className="primary modeling-primary-cta"
+        data-isotropic-run
+        disabled={disabled || r.blocked}
+        onClick={() => void r.run()}
+      >
         Remesh (Isotropic)
       </button>
       {r.busy !== null ? <p className="muted busy">{r.busy}...</p> : null}

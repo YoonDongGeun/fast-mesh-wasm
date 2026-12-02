@@ -68,6 +68,18 @@ export function CommandPalette(props: CommandPaletteContext) {
             ))
           )}
         </ul>
+        <footer className="command-palette-foot">
+          <span>
+            <kbd>↑</kbd> <kbd>↓</kbd> Navigate
+          </span>
+          <span>
+            <kbd>Enter</kbd> Open tool
+          </span>
+          <span>
+            <kbd>Esc</kbd> Close
+          </span>
+          <span className="command-palette-count">{filtered.length} results</span>
+        </footer>
       </div>
     </div>
   );

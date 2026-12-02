@@ -27,6 +27,12 @@ export function groupHeat(items: readonly Item[], members: readonly MeshHandle[]
   return contactHeatmap({ depth, gap, tolerance: clampTolerance(scale / 50, depth, gap, step), exactDepth: true });
 }
 
+export interface AnalyzeGroupMetrics {
+  readonly minGap: number | null;
+  readonly maxOverlap: number;
+  readonly intersecting: boolean;
+}
+
 /**
  * The named groups' scene wiring. `groupRules` holds each group's response
  * override (none: the default rule); `setGroupCollisionMode` sets or clears
@@ -38,6 +44,7 @@ export function useNamedGroups(app: AppState): {
   groups: readonly NamedGroup<MeshHandle>[];
   collision: Wave6CollisionState;
   groupRules: Record<number, CollisionMode>;
+  groupMetrics: Record<number, AnalyzeGroupMetrics>;
   setGroupCollisionMode: (groupId: number, members: readonly MeshHandle[], mode: CollisionMode | "default") => void;
   setVisible: (members: readonly MeshHandle[], visible: boolean) => void;
   ungroup: (groupId: number, members: readonly MeshHandle[]) => void;
@@ -50,6 +57,8 @@ export function useNamedGroups(app: AppState): {
   const collisionGroupActive = useApp(app, (s) => s.activeTool === "collision" && s.collisionMode === "group");
   const panelGroupMembers = useApp(app, (s) => s.group.members);
   const [groupRules, setGroupRules] = useState<Record<number, CollisionMode>>({});
+  const [groupMetrics, setGroupMetrics] = useState<Record<number, AnalyzeGroupMetrics>>({});
+  const [sceneTick, setSceneTick] = useState(0);
   const lastGroupSigRef = useRef(new Map<number, string>());
   const lastSceneRef = useRef<object | null>(store.scene);
 
@@ -57,6 +66,11 @@ export function useNamedGroups(app: AppState): {
     lastSceneRef.current = store.scene;
     lastGroupSigRef.current.clear();
   }
+
+  useEffect(() => {
+    const unsub = store.scene.onChanges(() => setSceneTick((t) => t + 1));
+    return unsub;
+  }, [store.scene]);
 
   function syncGroupPairRules(groupId: number, members: readonly MeshHandle[], mode: CollisionMode | "default") {
     if (mode === "default") {
@@ -192,6 +206,80 @@ export function useNamedGroups(app: AppState): {
     };
   }, [store]);
 
+  // Compute live inline Min Gap / Max Overlap readouts for each Analyze Group (#299).
+  useEffect(() => {
+    if (groups.length === 0) {
+      setGroupMetrics({});
+      return;
+    }
+    let cancelled = false;
+    const inspect = store.scene.inspect;
+    if (!inspect) {
+      return;
+    }
+    const compute = async () => {
+      const next: Record<number, AnalyzeGroupMetrics> = {};
+      for (const g of groups) {
+        const live = liveMembers(g.members, items);
+        if (live.length < 2) continue;
+        let minGap = Infinity;
+        let maxOverlap = 0;
+        let intersecting = false;
+        for (let i = 0; i < live.length; i++) {
+          for (let j = i + 1; j < live.length; j++) {
+            try {
+              const hit = await Promise.resolve(inspect.intersects(live[i], live[j]));
+              if (hit) {
+                intersecting = true;
+                minGap = 0;
+              } else {
+                const d = await Promise.resolve(inspect.meshDistance(live[i], live[j]));
+                if (d !== null && Number.isFinite(d.distance) && d.distance < minGap) {
+                  minGap = d.distance;
+                }
+              }
+            } catch {
+              // Skip pair if mesh is mid-edit or removed.
+            }
+          }
+        }
+        // When colored, also inspect active signed distance field values for deepest penetration.
+        if (g.colored) {
+          for (const m of live) {
+            try {
+              const views = store.scene.views(m) as { field?: () => Float32Array | null };
+              const vals = views.field?.();
+              if (vals) {
+                for (let k = 0; k < vals.length; k++) {
+                  const v = vals[k];
+                  if (Number.isFinite(v) && v < 0 && -v > maxOverlap) {
+                    maxOverlap = -v;
+                    intersecting = true;
+                    minGap = 0;
+                  }
+                }
+              }
+            } catch {
+              // Optional field view may not be ready yet.
+            }
+          }
+        }
+        next[g.id] = {
+          minGap: Number.isFinite(minGap) ? minGap : null,
+          maxOverlap,
+          intersecting,
+        };
+      }
+      if (!cancelled) {
+        setGroupMetrics(next);
+      }
+    };
+    void compute();
+    return () => {
+      cancelled = true;
+    };
+  }, [groups, items, sceneTick, store.scene]);
+
   const setVisible = (members: readonly MeshHandle[], visible: boolean) => {
     for (const m of members) {
       store.setDisplay(m, { visible });
@@ -214,6 +302,7 @@ export function useNamedGroups(app: AppState): {
     groups,
     collision,
     groupRules,
+    groupMetrics,
     setGroupCollisionMode,
     setVisible,
     ungroup: (groupId, members) => {

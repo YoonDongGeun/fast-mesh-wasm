@@ -41,6 +41,7 @@ interface ToolButtonDef {
 const SIMPLE_TOOLS: readonly ToolButtonDef[] = [
   { tool: "transform", label: "Transform", icon: "move", title: "Move, rotate & scale mesh", preload: "select" },
   { tool: "repair", label: "Repair", icon: "wrench", title: "Analyze defects, auto heal & fill holes", preload: "repair" },
+  { tool: "segmentCut", label: "Segment / Cut", icon: "scissors", title: "2-Point Line Cut & Smart Curvature Seed Segmentation", preload: "edit" },
   { tool: "planeCut", label: "Plane Cut", icon: "scissors", title: "Slice mesh with an interactive 3D plane", preload: "edit" },
   { tool: "simplify", label: "Simplify", icon: "sliders", title: "Reduce triangle count or smooth subdivide", preload: "edit" },
   { tool: "sculpt", label: "Sculpt", icon: "brush", title: "3D sculpting brushes & smooth", preload: "sculpt" },
@@ -58,6 +59,7 @@ const CATEGORY_TOOLS: Record<MeshCategory, readonly ToolButtonDef[]> = {
     { tool: "repair", label: "Mesh Healer", icon: "wrench", title: "Open Mesh Healer & full repair inspector" },
   ],
   edit: [
+    { tool: "segmentCut", label: "Segment / Cut", icon: "scissors", title: "2-Point Screen-Line Cut & Multi-Point Smart Curvature / Geodesic Segmentation" },
     { tool: "planeCut", label: "Plane Cut", icon: "scissors", title: "Slice mesh with an interactive 3D plane" },
     { tool: "boolean", label: "Boolean", icon: "boolean", title: "Union, intersection or difference" },
     { tool: "batchBoolean", label: "Multi-Bool", icon: "layers", title: "Combine multiple meshes" },

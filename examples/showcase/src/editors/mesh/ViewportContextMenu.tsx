@@ -410,6 +410,19 @@ export function ViewportContextMenu(props: ViewportContextMenuProps) {
             type="button"
             className="scene-context-item"
             role="menuitem"
+            data-action="vp-ctx-segment-cut"
+            onClick={() => {
+              onOpenTool("segmentCut");
+              onClose();
+            }}
+          >
+            <Icon name="scissors" size={13} />
+            <span>Segment &amp; Cut…</span>
+          </button>
+          <button
+            type="button"
+            className="scene-context-item"
+            role="menuitem"
             data-action="vp-ctx-planecut"
             onClick={() => {
               onOpenTool("planeCut");

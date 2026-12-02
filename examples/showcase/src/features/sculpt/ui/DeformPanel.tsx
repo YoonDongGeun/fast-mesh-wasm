@@ -78,12 +78,13 @@ export function DeformPanel({ app, store }: DeformPanelProps) {
           </span>
         </div>
 
-        <div className="modes" role="group" aria-label="Deform method">
+        <div className="modes deform-algo-cards" role="group" aria-label="Deform method">
           {ALGORITHMS.map((alg) => (
             <button
               key={alg.id}
               type="button"
-              className={deform.algorithm === alg.id ? "active" : ""}
+              className={`visual-action-card compact${deform.algorithm === alg.id ? " active" : ""}`}
+              data-deform-algo={alg.id}
               aria-pressed={deform.algorithm === alg.id}
               onClick={() => patchDeform({ algorithm: alg.id })}
             >
@@ -115,8 +116,22 @@ export function DeformPanel({ app, store }: DeformPanelProps) {
 
       {/* Algorithm-specific controls */}
       {deform.algorithm === "ffd" && (
-        <div className="op">
+        <div className="op modeling-card">
           <h4>FFD Lattice</h4>
+          <div className="preset-chip-row" role="group" aria-label="FFD lattice presets">
+            {([2, 3, 4] as const).map((n) => (
+              <button
+                key={n}
+                type="button"
+                className="preset-chip"
+                data-deform-ffd-preset={`${n}x${n}x${n}`}
+                aria-pressed={deform.ffdDims[0] === n && deform.ffdDims[1] === n && deform.ffdDims[2] === n}
+                onClick={() => patchDeform({ ffdDims: [n, n, n] })}
+              >
+                {n}×{n}×{n}
+              </button>
+            ))}
+          </div>
           <div className="op-row">
             <label className="field">
               <span>Nx</span>
@@ -165,19 +180,21 @@ export function DeformPanel({ app, store }: DeformPanelProps) {
             </label>
           </div>
 
-          <div className="op-row">
-            <label className="field">
-              <span>Basis</span>
-              <select
-                aria-label="FFD basis"
-                value={deform.ffdBasis}
-                onChange={(e) => patchDeform({ ffdBasis: e.target.value as FfdBasis })}
-              >
-                <option value="bernstein">Bernstein</option>
-                <option value="cubicBSpline">Cubic B-Spline</option>
-              </select>
-            </label>
-            <label className="field">
+          <details className="inspect-accordion">
+            <summary>Advanced</summary>
+            <div className="op-row">
+              <label className="field">
+                <span>Basis</span>
+                <select
+                  aria-label="FFD basis"
+                  value={deform.ffdBasis}
+                  onChange={(e) => patchDeform({ ffdBasis: e.target.value as FfdBasis })}
+                >
+                  <option value="bernstein">Bernstein</option>
+                  <option value="cubicBSpline">Cubic B-Spline</option>
+                </select>
+              </label>
+              <label className="field">
               <span>Padding</span>
               <input
                 aria-label="FFD padding"
@@ -200,6 +217,7 @@ export function DeformPanel({ app, store }: DeformPanelProps) {
               </select>
             </label>
           </div>
+          </details>
 
           <div className="op-row">
             <button type="button" className="primary" disabled={busy || activeMesh === null} onClick={handleBuildLattice}>

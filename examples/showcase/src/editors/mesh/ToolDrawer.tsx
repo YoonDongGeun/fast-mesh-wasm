@@ -13,6 +13,7 @@ import {
   PointsPanel,
   PolylinePanel,
   RepairPanel,
+  SegmentCutPanel,
   SelectPanel,
 } from "../../app/ui/feature-parts";
 import { SculptToolbox } from "../../features/sculpt/ui/Toolbox";
@@ -28,6 +29,7 @@ const TOOL_META: Record<ActiveToolId, { title: string; icon: IconName }> = {
   boolean: { title: "Boolean CSG", icon: "boolean" },
   batchBoolean: { title: "Multi-Mesh Boolean", icon: "layers" },
   planeCut: { title: "Plane Cut", icon: "scissors" },
+  segmentCut: { title: "Segment & Cut", icon: "scissors" },
   offset: { title: "Offset & Shell", icon: "shell" },
   extrude: { title: "Extrude", icon: "arrowRight" },
   convexHull: { title: "Convex Hull", icon: "cube" },
@@ -120,6 +122,8 @@ function renderToolBody(
       return <SelectPanel app={app} store={store} inDrawer />;
     case "repair":
       return <RepairPanel app={app} scene={engine.scene} inDrawer />;
+    case "segmentCut":
+      return <SegmentCutPanel app={app} scene={engine.scene} />;
     case "boolean":
     case "batchBoolean":
     case "planeCut":

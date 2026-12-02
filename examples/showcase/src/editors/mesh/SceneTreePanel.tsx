@@ -426,13 +426,44 @@ export function SceneTreePanel(props: {
                         Heat
                       </label>
                     </div>
-                    {g.colored && live.length >= 2 ? (
-                      <div className="analyze-heat-legend" title="Red = intersection · Yellow = contact · Blue = clearance gap">
-                        <span className="legend-overlap">Overlap</span>
-                        <span className="legend-bar" aria-hidden="true" />
-                        <span className="legend-gap">Clearance</span>
-                      </div>
-                    ) : null}
+                    {live.length >= 2 ? (() => {
+                      const m = named.groupMetrics[g.id];
+                      const units = app.getSnapshot().units;
+                      return (
+                        <>
+                          {m ? (
+                            <div className="analyze-group-metrics" data-group-metrics={g.name}>
+                              <span className="analyze-metric-pill" data-group-min-gap={g.name}>
+                                Min Gap:{" "}
+                                <strong>
+                                  {m.minGap !== null ? `${m.minGap.toFixed(2)} ${units}` : "—"}
+                                </strong>
+                              </span>
+                              <span
+                                className={`analyze-metric-pill${m.intersecting ? " is-overlap" : ""}`}
+                                data-group-max-overlap={g.name}
+                              >
+                                Max Overlap:{" "}
+                                <strong>
+                                  {m.maxOverlap > 0
+                                    ? `${m.maxOverlap.toFixed(2)} ${units}`
+                                    : m.intersecting
+                                      ? "Contact"
+                                      : `0.00 ${units}`}
+                                </strong>
+                              </span>
+                            </div>
+                          ) : null}
+                          {g.colored ? (
+                            <div className="analyze-heat-legend" title="Red = intersection · Yellow = contact · Blue = clearance gap">
+                              <span className="legend-overlap">Overlap</span>
+                              <span className="legend-bar" aria-hidden="true" />
+                              <span className="legend-gap">Clearance</span>
+                            </div>
+                          ) : null}
+                        </>
+                      );
+                    })() : null}
                     <div className="analyze-group-actions">
                       <select
                         className="analyze-rule-select"

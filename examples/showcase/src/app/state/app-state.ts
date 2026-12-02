@@ -171,6 +171,7 @@ export type ActiveToolId =
   | "boolean"
   | "batchBoolean"
   | "planeCut"
+  | "segmentCut"
   | "offset"
   | "extrude"
   | "convexHull"
@@ -198,6 +199,70 @@ export interface PlaneCutPreview {
   axis: "x" | "y" | "z" | "custom";
   offset: number;
   customNormal: [number, number, number];
+}
+
+export interface SegmentCutSeed {
+  readonly id: number;
+  readonly triIndex: number;
+  readonly vertexIndex: number;
+  readonly point: Vec3;
+  readonly colorHex: number;
+  readonly colorCss: string;
+  readonly label: string;
+}
+
+export interface SegmentCutState {
+  /** Whether clicking in the 3D viewport places cut points / segmentation seeds. */
+  armed: boolean;
+  /** Active sub-mode: 2-point screen-line plane split or 2+ point curvature/geodesic seed segmentation. */
+  mode: "line" | "seeds";
+  /** Target mesh being segmented/cut. */
+  mesh: MeshHandle | null;
+  /** Up to 2 world-space points for the 2-point screen-line cut. */
+  linePoints: readonly Vec3[];
+  /** Camera view direction captured when the 2nd point was placed (`(B - A) x viewDir`). */
+  lineViewDir: Vec3 | null;
+  /** Whether plane cuts cap open rims. */
+  lineCap: boolean;
+  /** 2 or more surface seeds for curvature-aware / geodesic segmentation. */
+  seeds: readonly SegmentCutSeed[];
+  /** Segmentation algorithm: curvature/concavity-weighted watershed or WASM geodesic Voronoi. */
+  algorithm: "curvature" | "geodesic";
+  /** Concave-crease curvature sensitivity multiplier (0 = pure Euclidean dual-graph, 6 = default smart). */
+  curvatureSensitivity: number;
+  /** Apply majority-vote boundary smoothing after partitioning. */
+  smoothBoundary: boolean;
+  /** Keep the original unsplit mesh when splitting into segments. */
+  keepOriginal: boolean;
+  /** Per-triangle segment label preview (`0..seeds.length-1`, `-1` dead), or null when not computed. */
+  previewLabels: Int32Array | null;
+  /** Per-seed triangle counts for the live preview. */
+  previewCounts: readonly number[];
+}
+
+export const DEFAULT_SEGMENT_CUT: SegmentCutState = {
+  armed: false,
+  mode: "line",
+  mesh: null,
+  linePoints: [],
+  lineViewDir: null,
+  lineCap: true,
+  seeds: [],
+  algorithm: "curvature",
+  curvatureSensitivity: 6,
+  smoothBoundary: true,
+  keepOriginal: false,
+  previewLabels: null,
+  previewCounts: [],
+};
+
+/** Persistent on-canvas colorbar metadata for Inspect Color Maps (#299). */
+export interface ActiveColorbarLegend {
+  title: string;
+  unit: string;
+  gradient: string;
+  ticks: readonly string[];
+  band?: { color: string; label: string } | null;
 }
 
 export interface HistoryStackStep {
@@ -455,6 +520,10 @@ export interface AppSnapshot {
   toast: { id: number; message: string; kind: "info" | "success" | "warn" } | null;
   /** Live 3D cutting plane preview state when Plane Cut is open. */
   planeCutPreview: PlaneCutPreview | null;
+  /** 2-Point Line Cut & 2+ Point Curvature/Geodesic Seed Segmentation state (#294). */
+  segmentCut: SegmentCutState;
+  /** Active Inspect Color Map colorbar legend metadata for persistent 3D viewport display (#299). */
+  activeColorbar: ActiveColorbarLegend | null;
   /** Labeled undo/redo step timeline synchronized with SceneStore history. */
   historyStack: HistoryStackState;
   /** Whether the bottom history stack timeline bar is expanded. */
@@ -584,6 +653,8 @@ export class AppState {
     activeTool: null,
     toast: null,
     planeCutPreview: null,
+    segmentCut: DEFAULT_SEGMENT_CUT,
+    activeColorbar: null,
     historyStack: { steps: [], cursor: 0 },
     historyOpen: false,
     sculptPinToActive: false,
@@ -1255,6 +1326,9 @@ export class AppState {
         activeTool,
         ...(needReveal ? { rightVisible: true } : {}),
         ...(activeTool !== "planeCut" && this.#snap.planeCutPreview !== null ? { planeCutPreview: null } : {}),
+        ...(activeTool !== "segmentCut" && this.#snap.segmentCut.armed
+          ? { segmentCut: { ...this.#snap.segmentCut, armed: false } }
+          : {}),
       });
     }
   }
@@ -1300,6 +1374,21 @@ export class AppState {
   /** Updates or clears the live 3D Plane Cut preview plane. */
   setPlaneCutPreview(planeCutPreview: PlaneCutPreview | null): void {
     this.#set({ planeCutPreview });
+  }
+
+  /** Partially updates the 2-Point Segment & Cut tool state (#294). */
+  patchSegmentCut(patch: Partial<SegmentCutState>): void {
+    this.#set({ segmentCut: { ...this.#snap.segmentCut, ...patch } });
+  }
+
+  /** Resets the 2-Point Segment & Cut tool state cleanly. */
+  resetSegmentCut(): void {
+    this.#set({ segmentCut: DEFAULT_SEGMENT_CUT });
+  }
+
+  /** Updates or clears the active Inspect Color Map colorbar legend (#299). */
+  setActiveColorbar(activeColorbar: ActiveColorbarLegend | null): void {
+    this.#set({ activeColorbar });
   }
 
   /** Appends a labeled step to the history timeline, truncating any undone redo branch. */

@@ -33,6 +33,10 @@ export const ModelingPanel = lazyPanel(featureChunks.meshEdit, (m) => m.Modeling
   title: "Modeling & Resampling",
   height: 2844,
 });
+export const SegmentCutPanel = lazyPanel(featureChunks.meshEdit, (m) => m.SegmentCutPanel, {
+  title: "Segment & Cut",
+  height: 420,
+});
 export const RepairPanel = lazyPanel(featureChunks.meshRepair, (m) => m.RepairPanel, { title: "Repair", height: 42 });
 export const PointsPanel = lazyPanel(featureChunks.points, (m) => m.PointsPanel, {
   title: "Point Cloud Source",

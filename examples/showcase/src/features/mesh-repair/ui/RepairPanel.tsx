@@ -24,6 +24,7 @@ import { useRepairOptions, wholeAtLeast, wholeNumber } from "../ux/use-repair-op
 import { useRepairRunner } from "../ux/use-repair-runner";
 import { useSurfaceCleanup } from "../ux/use-surface-cleanup";
 import { formatLength, type LengthUnit } from "../../../shared/ux/units";
+import { Icon } from "../../../shared/ui/Icons";
 import { LengthInput } from "../../../shared/ui/LengthInput";
 import { MeshHealerSection } from "./MeshHealerSection";
 import { REPAIR_OVERLAY_COLORS } from "./repair-overlays";
@@ -42,6 +43,8 @@ export function RepairPanel(props: { app: AppState; scene: Scene | WorkerScene; 
   const mesh = item?.mesh ?? null;
   const units = useApp(app, (s) => s.units);
   const repairAnalysis = useApp(app, (snap) => snap.repairAnalysis);
+  const repairOverlays = useApp(app, (snap) => snap.repairOverlays);
+  const healerOverlays = useApp(app, (snap) => snap.healerOverlays);
 
   const options = useRepairOptions();
   const runner = useRepairRunner(mesh);
@@ -86,6 +89,9 @@ export function RepairPanel(props: { app: AppState; scene: Scene | WorkerScene; 
   const disabled = runner.busy !== null;
   const issueTags = collectHealthIssues(s, live.selfIntersects);
   const hasIssues = issueTags.length > 0;
+  const nmCount = s ? s.nonManifoldEdges + s.nonManifoldVertices + s.pinchVertices : 0;
+  const degCount = s ? s.degenerate + s.duplicate : 0;
+  const shellCount = s ? s.components.length : 0;
 
   return (
     <section className="panel repair-panel-modern" aria-label="Repair" data-repair={item.name} data-tour="repair">
@@ -95,7 +101,7 @@ export function RepairPanel(props: { app: AppState; scene: Scene | WorkerScene; 
         </header>
       ) : null}
 
-      {/* MeshInspector-style Health Banner */}
+      {/* MeshInspector-style Health Summary Banner with 1-click overlay highlight badges (#295) */}
       <div
         className={`repair-health-banner${s === null ? " is-pending" : hasIssues ? " is-warn" : " is-ok"}`}
         data-repair-health={s === null ? "pending" : hasIssues ? "issues" : "healthy"}
@@ -126,51 +132,77 @@ export function RepairPanel(props: { app: AppState; scene: Scene | WorkerScene; 
             {live.analyzing ? "…" : "Analyze"}
           </button>
         </div>
-        {hasIssues ? (
-          <div className="repair-issue-pills" aria-label="Detected mesh issues">
-            {issueTags.map((tag) => (
-              <span key={tag} className="repair-issue-pill">
-                {tag}
-              </span>
-            ))}
+        {s !== null ? (
+          <div className="repair-health-badges" role="group" aria-label="Mesh health summary badges">
+            <button
+              type="button"
+              className={`repair-health-badge${s.holes.length > 0 ? " is-warn" : " is-ok"}`}
+              data-repair-health-badge="holes"
+              aria-pressed={repairOverlays.holes}
+              title="Toggle 3D hole boundary highlight overlay"
+              onClick={() => app.setRepairOverlay("holes", !repairOverlays.holes)}
+            >
+              <span className="repair-badge-label">Holes</span>
+              <strong className="repair-badge-val">{s.holes.length}</strong>
+            </button>
+            <button
+              type="button"
+              className={`repair-health-badge${nmCount > 0 ? " is-warn" : " is-ok"}`}
+              data-repair-health-badge="nonManifold"
+              aria-pressed={repairOverlays.nonManifold}
+              title="Toggle 3D non-manifold highlight overlay"
+              onClick={() => app.setRepairOverlay("nonManifold", !repairOverlays.nonManifold)}
+            >
+              <span className="repair-badge-label">Non-Manifold</span>
+              <strong className="repair-badge-val">{nmCount}</strong>
+            </button>
+            <button
+              type="button"
+              className={`repair-health-badge${live.selfIntersects ? " is-warn" : " is-ok"}`}
+              data-repair-health-badge="selfIntersections"
+              aria-pressed={healerOverlays.selfIntersections}
+              title="Toggle 3D self-intersection highlight overlay"
+              onClick={() => {
+                if (!live.checkSelfIntersections) {
+                  live.toggleSelfIntersections(true);
+                }
+                app.setHealerOverlay("selfIntersections", !healerOverlays.selfIntersections);
+              }}
+            >
+              <span className="repair-badge-label">Self-Int</span>
+              <strong className="repair-badge-val">
+                {live.selfIntersects === null ? "?" : live.selfIntersects ? "Yes" : "0"}
+              </strong>
+            </button>
+            <button
+              type="button"
+              className={`repair-health-badge${degCount > 0 ? " is-warn" : " is-ok"}`}
+              data-repair-health-badge="degenerate"
+              aria-pressed={repairOverlays.degenerate}
+              title="Toggle 3D degenerate triangle highlight overlay"
+              onClick={() => app.setRepairOverlay("degenerate", !repairOverlays.degenerate)}
+            >
+              <span className="repair-badge-label">Degenerate</span>
+              <strong className="repair-badge-val">{degCount}</strong>
+            </button>
+            <button
+              type="button"
+              className={`repair-health-badge${shellCount > 1 ? " is-warn" : " is-ok"}`}
+              data-repair-health-badge="shells"
+              aria-pressed={repairOverlays.components}
+              title="Toggle 3D disconnected shell highlight overlay"
+              onClick={() => app.setRepairOverlay("components", !repairOverlays.components)}
+            >
+              <span className="repair-badge-label">Shells</span>
+              <strong className="repair-badge-val">{shellCount}</strong>
+            </button>
           </div>
         ) : null}
       </div>
 
-      {/* Primary Auto Repair Card (above the fold) */}
+      {/* Primary 1-Click Auto Heal CTA + Common Fixes Icon Cards (#295) */}
       <div className="ops repair-auto-card">
         <div className="op">
-          <div className="repair-preset-grid">
-            <label className="field" title="Domain repair preset selecting pipeline stages and tolerances">
-              Preset
-              <select
-                data-repair-preset
-                value={options.preset}
-                onChange={(e) => options.setPreset(e.currentTarget.value as AutoRepairPreset)}
-              >
-                {(Object.keys(AUTO_REPAIR_PRESET_LABELS) as AutoRepairPreset[]).map((p) => (
-                  <option key={p} value={p}>
-                    {AUTO_REPAIR_PRESET_LABELS[p]}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="field" title="Override self-intersection healing stage for Auto repair">
-              Intersections
-              <select
-                data-repair-si-mode
-                value={options.siOverride}
-                onChange={(e) => options.setSiOverride(e.currentTarget.value as SelfIntersectionMode | "auto")}
-              >
-                <option value="auto">Preset default</option>
-                {(Object.keys(SELF_INTERSECTION_MODE_LABELS) as SelfIntersectionMode[]).map((mode) => (
-                  <option key={mode} value={mode}>
-                    {SELF_INTERSECTION_MODE_LABELS[mode]}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
           <button
             type="button"
             className="primary repair-primary-cta"
@@ -178,11 +210,90 @@ export function RepairPanel(props: { app: AppState; scene: Scene | WorkerScene; 
             disabled={disabled}
             onClick={() => void actions.autoRepair()}
           >
-            Auto Repair
+            <Icon name="wand" size={15} />
+            <span>Auto Heal Mesh</span>
           </button>
-          <p className="muted small">
-            {autoRepairNote(options.preset, options.siOverride)}
-          </p>
+
+          <div className="repair-quick-cards" role="group" aria-label="Quick repair fixes">
+            <button
+              type="button"
+              className="visual-action-card"
+              data-repair-quick="fillHoles"
+              disabled={disabled || s?.holes.length === 0}
+              onClick={() => void actions.fillHoles()}
+            >
+              <Icon name="sparkles" size={16} />
+              <span>Fill Holes</span>
+            </button>
+            <button
+              type="button"
+              className="visual-action-card"
+              data-repair-quick="orient"
+              disabled={disabled}
+              onClick={() => void actions.orient()}
+            >
+              <Icon name="reset" size={16} />
+              <span>Fix Normals</span>
+            </button>
+            <button
+              type="button"
+              className="visual-action-card"
+              data-repair-quick="makeManifold"
+              disabled={disabled}
+              onClick={() => void actions.makeManifold()}
+            >
+              <Icon name="check" size={16} />
+              <span>Make Manifold</span>
+            </button>
+            <button
+              type="button"
+              className="visual-action-card"
+              data-repair-quick="removeSmallParts"
+              disabled={disabled || (s !== null && s.components.length <= 1)}
+              onClick={() => void actions.removeSmallComponents()}
+            >
+              <Icon name="trash" size={16} />
+              <span>Remove Small Parts</span>
+            </button>
+          </div>
+
+          <details className="inspect-accordion repair-advanced-inline">
+            <summary>Advanced Auto-Heal Settings</summary>
+            <div className="repair-preset-grid">
+              <label className="field" title="Domain repair preset selecting pipeline stages and tolerances">
+                Preset
+                <select
+                  data-repair-preset
+                  value={options.preset}
+                  onChange={(e) => options.setPreset(e.currentTarget.value as AutoRepairPreset)}
+                >
+                  {(Object.keys(AUTO_REPAIR_PRESET_LABELS) as AutoRepairPreset[]).map((p) => (
+                    <option key={p} value={p}>
+                      {AUTO_REPAIR_PRESET_LABELS[p]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="field" title="Override self-intersection healing stage for Auto repair">
+                Intersections
+                <select
+                  data-repair-si-mode
+                  value={options.siOverride}
+                  onChange={(e) => options.setSiOverride(e.currentTarget.value as SelfIntersectionMode | "auto")}
+                >
+                  <option value="auto">Preset default</option>
+                  {(Object.keys(SELF_INTERSECTION_MODE_LABELS) as SelfIntersectionMode[]).map((mode) => (
+                    <option key={mode} value={mode}>
+                      {SELF_INTERSECTION_MODE_LABELS[mode]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <p className="muted small">
+              {autoRepairNote(options.preset, options.siOverride)}
+            </p>
+          </details>
         </div>
       </div>
 
