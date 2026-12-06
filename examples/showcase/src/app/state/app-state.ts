@@ -28,6 +28,7 @@ import {
 } from "../../shared/ux/settings";
 import { type ImportScale, type LengthUnit, NO_IMPORT_SCALE } from "../../shared/ux/units";
 import { describePermanent } from "../ux/history-notice";
+import { getToolClosePatch } from "../ux/interaction-controller";
 import {
   addMembersToGroup,
   computeBoundingRadius,
@@ -715,10 +716,7 @@ export class AppState {
       this.#set({
         activeTool,
         ...(needReveal ? { rightVisible: true } : {}),
-        ...(activeTool !== "planeCut" && this.#snap.planeCutPreview !== null ? { planeCutPreview: null } : {}),
-        ...(activeTool !== "segmentCut" && this.#snap.segmentCut.armed
-          ? { segmentCut: { ...this.#snap.segmentCut, armed: false } }
-          : {}),
+        ...getToolClosePatch(this.#snap, activeTool),
       });
     }
   }

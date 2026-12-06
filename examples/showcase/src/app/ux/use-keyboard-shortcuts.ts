@@ -10,6 +10,7 @@ import { selectMesh } from "../../features/select/ux/selection";
 import { cameraPresetForKey } from "../../features/view/ux/navigation-hud";
 import type { GizmoMode } from "../../viewport/ui/Viewport";
 import type { AppState } from "../state/app-state";
+import { disarmForGizmoMode, dismissActiveInteraction } from "./interaction-controller";
 
 export function useKeyboardShortcuts(opts: {
   app: AppState;
@@ -79,44 +80,21 @@ export function useKeyboardShortcuts(opts: {
           setHelpOpen(false);
         } else if (tourStep !== null) {
           endTour();
+        } else if (dismissActiveInteraction(app)) {
+          // Highest-priority armed viewport interaction disarmed (#307).
+        } else if (snap.activeTool !== null) {
+          app.setActiveTool(null);
         } else {
-          // Sculpt first (it owns the pointer), then mask paint, then active Wave 6 tool,
-          // then brush pick (never selects), then mesh selection.
-          const hasWave6Tool =
-            snap.wave6.select.activeTool !== null ||
-            snap.wave6.deform.activeTool !== null ||
-            snap.wave6.printPrep.activeTool !== null;
-          if (snap.sculpt !== null) {
-            app.setSculpt(null);
-          } else if (snap.maskPaint) {
-            app.setMaskPaint(false);
-          } else if (hasWave6Tool) {
-            app.disarmWave6Tools();
-          } else if (snap.brushPick !== null) {
-            app.setBrushPick(null);
-          } else if (snap.placementTool.pick !== null) {
-            app.setPlacementTool({ pick: null });
-          } else if (snap.alignTool.landmarks?.picking === true) {
-            // Stops picking landmark pairs; the points stay (#253).
-            app.setAlignTool({ landmarks: { ...snap.alignTool.landmarks, picking: false } });
-          } else if (snap.surfacePath.armed !== null) {
-            app.setSurfacePath({ armed: null });
-          } else if (snap.segmentCut.armed) {
-            app.patchSegmentCut({ armed: false });
-          } else if (snap.activeTool !== null) {
-            app.setActiveTool(null);
-          } else {
-            selectMesh(app, select, selection, null, false);
-          }
+          selectMesh(app, select, selection, null, false);
         }
       } else if (key === "t") {
-        app.disarmWave6Tools();
+        disarmForGizmoMode(app);
         setMode("translate");
       } else if (key === "r") {
-        app.disarmWave6Tools();
+        disarmForGizmoMode(app);
         setMode("rotate");
       } else if (key === "s") {
-        app.disarmWave6Tools();
+        disarmForGizmoMode(app);
         setMode("scale");
       } else if (key === "f" && selection !== null) {
         focusOn(selection);

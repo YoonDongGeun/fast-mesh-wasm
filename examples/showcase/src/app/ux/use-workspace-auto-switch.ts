@@ -7,6 +7,7 @@
 import type { MeshHandle } from "fast-mesh-wasm";
 import { useEffect, useRef } from "react";
 import { type AppSnapshot, type AppState, useApp } from "../state/app-state";
+import { applyWorkspaceTarget, getInteractionWorkspaceTarget } from "./interaction-controller";
 
 export function useWorkspaceAutoSwitch(
   app: AppState,
@@ -40,9 +41,10 @@ export function useWorkspaceAutoSwitch(
     const wasActive = prevSculptActiveRef.current;
     prevSculptActiveRef.current = nowActive;
     if (!wasActive && nowActive) {
-      app.setActiveEditor("mesh");
-      app.setActiveTab("sculpt");
-      app.setActiveTool("sculpt");
+      const target = getInteractionWorkspaceTarget(app.getSnapshot(), sculpt !== null ? "sculpt" : "maskPaint");
+      if (target !== null) {
+        applyWorkspaceTarget(app, target);
+      }
     }
   }, [app, sculpt, maskPaint]);
 
@@ -50,9 +52,10 @@ export function useWorkspaceAutoSwitch(
     const was = prevInspectToolRef.current;
     prevInspectToolRef.current = inspectTool;
     if (was === null && inspectTool !== null) {
-      app.setActiveEditor("mesh");
-      app.setActiveTab("inspect");
-      app.setActiveTool(inspectTool === "section" || inspectTool === "clip" ? "inspectSection" : "inspect");
+      const target = getInteractionWorkspaceTarget(app.getSnapshot(), "inspect");
+      if (target !== null) {
+        applyWorkspaceTarget(app, target);
+      }
     }
   }, [app, inspectTool]);
 

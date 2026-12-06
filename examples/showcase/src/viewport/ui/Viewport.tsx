@@ -23,6 +23,7 @@ import type { FocusRequest } from "../../app/App";
 import type { Loader } from "../../io/loader";
 import { inspect } from "../../app/state/readouts";
 import { type AppState, type Item, useApp } from "../../app/state/app-state";
+import { getInteractionCapabilitiesFromMask, getInteractionMask } from "../../app/ux/interaction-controller";
 import {
   AlignToolsLayer,
   BuildPlateLayer,
@@ -123,33 +124,16 @@ export function Viewport(props: {
     items.map((i) => (!i.locked && meshState(s, i.mesh).desired.visible ? "1" : "0")).join(""),
   );
   const hasEligibleMesh = visMask.includes("1");
-  // Sculpt, mask paint, and Wave 6 viewport tools own the pointer; while an
-  // inspect tool is armed the selection stays put (see `useSelectionClicks`).
-  const inspectTool = useApp(app, (s) => s.inspectTool);
-  const wave6SelectTool = useApp(app, (s) => s.wave6.select.activeTool);
-  const wave6DeformTool = useApp(app, (s) => s.wave6.deform.activeTool);
-  const wave6PrintTool = useApp(app, (s) => s.wave6.printPrep.activeTool);
-  // An armed placement pick (#256) or landmark pick (#253) owns the pointer like the Wave 6 tools.
-  const placementPicking = useApp(app, (s) => s.placementTool.pick !== null || s.alignTool.landmarks?.picking === true);
-  // So does an armed geodesic or path pick (#252) or 2-Point Segment & Cut (#294).
-  const surfacePicking = useApp(app, (s) => s.surfacePath.armed !== null);
-  const segmentCutArmed = useApp(app, (s) => s.segmentCut.armed);
-  const pointerOwnedByWave6 =
-    wave6SelectTool !== null ||
-    wave6DeformTool !== null ||
-    wave6PrintTool !== null ||
-    placementPicking ||
-    surfacePicking ||
-    segmentCutArmed;
+  // Unified viewport interaction ownership (#307): primitive bitmask keeps
+  // `useSyncExternalStore` stable while aggregating capabilities across armed tools.
+  const interactionMask = useApp(app, getInteractionMask);
+  const interaction = useMemo(() => getInteractionCapabilitiesFromMask(interactionMask), [interactionMask]);
   const { downAt, onMissed, onPick } = useSelectionClicks({
     app,
     select,
     selection,
-    sculpt,
-    maskPaint,
-    pointerOwnedByWave6,
-    picking,
-    inspectTool,
+    ownsPointer: interaction.ownsPointer,
+    preservesSelectionOnClick: interaction.preservesSelectionOnClick,
   });
   useMaskPaintDisarm({ app, maskPaint, selection, items, hasEligibleMesh });
   const theme = useApp(app, (s) => s.theme);
@@ -165,7 +149,6 @@ export function Viewport(props: {
   const { bindings, onBind } = useMeshBindings();
   const selected = selection === null ? null : (bindings.get(selection) ?? null);
   const selectedItem = selection === null ? null : (items.find((i) => i.mesh === selection) ?? null);
-  const pointerOwnedByPaint = sculpt !== null || maskPaint;
   const radiusOf = useCallback((mesh: MeshHandle) => items.find((i) => i.mesh === mesh)?.radius ?? 1, [items]);
   // Shared live-mask cache between MaskLayer and SculptLayer.
   const maskTracker = useMaskTracker(scene, store);
@@ -198,16 +181,16 @@ export function Viewport(props: {
           onPickPoint={onPickPoint}
           scene={scene}
           sculpted={sculpt?.mesh === item.mesh}
-          suppressClick={pointerOwnedByPaint || pointerOwnedByWave6}
+          suppressClick={interaction.suppressesMeshClick}
           wireframe={wireframe}
           bound={bindings.get(item.mesh) ?? null}
         />
       ))}
-      {/* Sculpt, mask paint, and Wave 6 pointer tools (or a locked item) stand the gizmo down cleanly (#229, #235). */}
+      {/* Pointer-owning tools (or a locked item) stand the gizmo down cleanly (#229, #235, #307). */}
       <Controls
         app={app}
         items={items}
-        bound={pointerOwnedByPaint || pointerOwnedByWave6 || selectedItem?.locked ? null : selected}
+        bound={interaction.suppressesGizmo || selectedItem?.locked ? null : selected}
         mode={mode}
         focus={focus}
         resetView={resetView}
@@ -226,17 +209,7 @@ export function Viewport(props: {
       ) : null}
       {/* Mask paint owns the pointer while armed (like sculpt, it disarms the gizmo's claim); sculpt wins when both arm. */}
       {maskPaint && sculpt === null ? <MaskLayer app={app} scene={scene} maskTracker={maskTracker} /> : null}
-      <PickCursor
-        picking={
-          picking !== null ||
-          sculpt !== null ||
-          wave6SelectTool !== null ||
-          wave6PrintTool !== null ||
-          placementPicking ||
-          surfacePicking ||
-          segmentCutArmed
-        }
-      />
+      <PickCursor picking={interaction.showsPickCursor} />
       <MissTracker track={downAt} />
       <SceneSlices app={app} loader={loader} scene={scene} />
       <SceneVolume app={app} loader={loader} scene={scene} />
