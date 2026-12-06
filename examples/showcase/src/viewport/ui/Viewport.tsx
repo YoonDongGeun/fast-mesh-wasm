@@ -59,6 +59,7 @@ import {
   countRepairOverlays,
 } from "../../features/mesh-repair/ux/repair-overlay-data";
 import { buildHealerOverlayGroup, disposeHealerOverlayGroup } from "../../features/mesh-repair/ui/healer-overlays";
+import { getSceneMaterials } from "../ux/scene-materials";
 import { useCameraRequests, useOrbitCamera } from "../ux/use-camera-controller";
 import { useGizmoDrag, useMeshBindings } from "../ux/use-gizmo";
 import { useHoverRay } from "../ux/use-hover-ray";
@@ -333,15 +334,16 @@ function MeshView(props: {
   const globalShading = useApp(app, (s) => s.shadingMode);
   const creaseAngleDeg = useApp(app, (s) => s.creaseAngleDeg);
   const effectiveShading = item.shadingOverride ?? globalShading;
+  const material = getSceneMaterials(app).ensure(item);
   const shadingStateRef = useRef<AppliedShadingState | null>(null);
   useLayoutEffect(() => {
-    item.material.emissive.set(selected ? 0x3a2a08 : secondary ? 0x1c1a10 : 0x000000);
-  }, [item.material, selected, secondary]);
+    material.emissive.set(selected ? 0x3a2a08 : secondary ? 0x1c1a10 : 0x000000);
+  }, [material, selected, secondary]);
   useLayoutEffect(() => {
     if (bound !== null) {
       shadingStateRef.current = syncMeshDiagnosticShading({
         bound,
-        material: item.material,
+        material,
         mode: effectiveShading,
         globalWireframe: wireframe,
         creaseAngleDeg,
@@ -350,11 +352,11 @@ function MeshView(props: {
     }
     return () => {
       if (bound !== null) {
-        clearMeshDiagnosticShading(bound, item.material);
+        clearMeshDiagnosticShading(bound, material);
         shadingStateRef.current = null;
       }
     };
-  }, [bound, item.material, effectiveShading, wireframe, creaseAngleDeg]);
+  }, [bound, material, effectiveShading, wireframe, creaseAngleDeg]);
   useFrame(() => {
     if (bound !== null && effectiveShading === "autoCrease") {
       const idxCount = bound.object.geometry.getIndex()?.count ?? 0;
@@ -362,7 +364,7 @@ function MeshView(props: {
       if (shadingStateRef.current?.triCount !== triCount) {
         shadingStateRef.current = syncMeshDiagnosticShading({
           bound,
-          material: item.material,
+          material,
           mode: effectiveShading,
           globalWireframe: wireframe,
           creaseAngleDeg,
@@ -386,7 +388,7 @@ function MeshView(props: {
     <>
       <FastMesh
         mesh={item.mesh}
-        material={item.material}
+        material={material}
         shading="fragment"
         edgeSoftness={edgeSoftness}
         visible={!volumeShown}
