@@ -12,6 +12,7 @@ import { init, Scene } from "../../../packages/fast-mesh-wasm/dist/web.js";
 import { AppState, type Item } from "../src/app/state/app-state";
 import { MeshList } from "../src/features/home/ui/MeshList";
 import { selectMesh } from "../src/features/select/ux/selection";
+import { getSceneMaterials } from "../src/viewport/ux/scene-materials";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -51,12 +52,14 @@ describe("the mesh list's Remove button", () => {
     });
     const [a, b, c] = ["A", "B", "C"].map((n, k) => addTetra(store, app, n, 3 * k));
     app.setMeshShadingOverride(b.mesh, "flat");
-    const color = b.material.color.getHex();
+    const materials = getSceneMaterials(app);
+    const mat = materials.ensure(b);
+    const color = mat.color.getHex();
     store.setDisplay(b.mesh, { opacity: 0.5 });
     store.setPlacement(b.mesh, { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [0, 2, 0] });
     store.commitFrame();
     const disposed = vi.fn();
-    b.material.addEventListener("dispose", disposed);
+    mat.addEventListener("dispose", disposed);
     const list = document.createElement("div");
     document.body.appendChild(list);
     const root = createRoot(list);
@@ -86,7 +89,7 @@ describe("the mesh list's Remove button", () => {
     const back = app.getSnapshot().items[1];
     expect(back).toBe(listed);
     expect(back.id).toBe(b.id);
-    expect(back.material.color.getHex()).toBe(color);
+    expect(materials.ensure(back).color.getHex()).toBe(color);
     expect(back.shadingOverride).toBe("flat");
     expect(store.getSnapshot().meshes.get(b.mesh)!.display.opacity).toBe(0.5);
     expect(store.scene.placement(b.mesh).translation).toEqual([0, 2, 0]);

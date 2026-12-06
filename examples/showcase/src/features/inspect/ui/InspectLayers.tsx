@@ -15,6 +15,7 @@ import { formatLength } from "../../../shared/ux/units";
 import { boxFaces, rulerDistance } from "../ux/inspect-tools";
 import { useSectionDrag } from "../ux/use-section-drag";
 import { setBoxClip, setSectionClip } from "../../../viewport/ux/clip-planes";
+import { getSceneMaterials } from "../../../viewport/ux/scene-materials";
 import { view } from "../../../viewport/ux/view";
 import { ObjectInfoLayers } from "./ObjectInfoLayers";
 
@@ -164,19 +165,23 @@ function SectionLayer(props: { app: AppState; scene: Scene | WorkerScene; items:
         new THREE.Vector3(section.plane.origin[0], section.plane.origin[1], section.plane.origin[2]),
       );
     }
+    const materials = getSceneMaterials(app);
     for (const item of items) {
-      setSectionClip(item.material, section === null ? null : plane);
+      setSectionClip(materials.ensure(item), section === null ? null : plane);
     }
     return () => {
       for (const item of items) {
-        try {
-          setSectionClip(item.material, null);
-        } catch {
-          // Removed meanwhile.
+        const mat = materials.get(item.mesh);
+        if (mat !== undefined) {
+          try {
+            setSectionClip(mat, null);
+          } catch {
+            // Removed meanwhile.
+          }
         }
       }
     };
-  }, [gl, plane, section, items]);
+  }, [app, gl, plane, section, items]);
 
   // The gizmo rides the plane: sized by the selection.
   useLayoutEffect(() => {
@@ -302,19 +307,23 @@ function ClipBoxLayer(props: { app: AppState; items: readonly Item[] }) {
 
   useLayoutEffect(() => {
     gl.localClippingEnabled = true;
+    const materials = getSceneMaterials(app);
     for (const item of items) {
-      setBoxClip(item.material, planes);
+      setBoxClip(materials.ensure(item), planes);
     }
     return () => {
       for (const item of items) {
-        try {
-          setBoxClip(item.material, null);
-        } catch {
-          // Removed meanwhile.
+        const mat = materials.get(item.mesh);
+        if (mat !== undefined) {
+          try {
+            setBoxClip(mat, null);
+          } catch {
+            // Removed meanwhile.
+          }
         }
       }
     };
-  }, [gl, planes, items]);
+  }, [app, gl, planes, items]);
 
   if (helper === null) {
     return null;

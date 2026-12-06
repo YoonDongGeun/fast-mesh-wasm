@@ -9,6 +9,7 @@ import { createSceneStore, type SceneStore } from "fast-mesh-wasm/store";
 import { createWorkerScene, type WorkerLike, type WorkerScene } from "fast-mesh-wasm/worker";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppState, type Item } from "../src/app/state/app-state";
+import { getSceneMaterials } from "../src/viewport/ux/scene-materials";
 import { runWrap } from "../src/engine/workbench-ops";
 import { splitAlongPath } from "../src/features/inspect/ux/surface-path-actions";
 import { closePath, extendPath, type SurfacePath, startPath, traceLeg } from "../src/features/inspect/ux/surface-paths";
@@ -150,35 +151,44 @@ async function expectAddUndoes(h: Harness, before: readonly Item[], added: Item,
   const listed = [...before, added];
   expect(app.getSnapshot().items).toEqual(listed);
   expect(store.getSnapshot().history.canRedo).toBe(false);
+  const materials = getSceneMaterials(app);
+  const { name, color, triangles } = added;
+  app.setItemColor(added.mesh, 0x123456);
+  const coloredAdded = app.getSnapshot().items[before.length];
+  const coloredListed = [...before, coloredAdded];
   const disposed = vi.fn();
-  added.material.addEventListener("dispose", disposed);
-  const { name, color, material, triangles } = added;
-  added.color = 0x123456;
-  material.color.setHex(0x123456);
-  const shapes = listed.map((i) => shape(h, i.mesh));
+  let material = materials.ensure(coloredAdded);
+  material.addEventListener("dispose", disposed);
+  expect(material.color.getHex()).toBe(0x123456);
+  const shapes = coloredListed.map((i) => shape(h, i.mesh));
   expect(shapes[before.length].length).toBeGreaterThan(0);
 
   for (let k = 0; k < 2; k++) {
     store.undo();
     await h.settle();
     expect(app.getSnapshot().items).toEqual(before);
-    expect(store.getSnapshot().meshes.has(added.mesh)).toBe(false);
+    expect(store.getSnapshot().meshes.has(coloredAdded.mesh)).toBe(false);
     expect(store.getSnapshot().meshes.size).toBe(before.length);
-    expect((h.scene as Scene).has(added.mesh)).toBe(false);
-    expect(store.isRestorable(added.mesh)).toBe(true);
+    expect((h.scene as Scene).has(coloredAdded.mesh)).toBe(false);
+    expect(store.isRestorable(coloredAdded.mesh)).toBe(true);
     expect(store.getSnapshot().history.canUndo).toBe(false);
     expect(disposed).toHaveBeenCalledTimes(k + 1);
+    expect(materials.get(coloredAdded.mesh)).toBeUndefined();
     expect(before.map((i) => shape(h, i.mesh))).toEqual(wereShapes);
 
     store.redo();
     await h.settle();
-    expect(app.getSnapshot().items).toEqual(listed);
-    expect(app.getSnapshot().items[before.length]).toBe(added);
-    expect(added).toMatchObject({ name, color: 0x123456, triangles });
-    expect(added.material).toBe(material);
-    expect(store.getSnapshot().meshes.has(added.mesh)).toBe(true);
+    expect(app.getSnapshot().items).toEqual(coloredListed);
+    expect(app.getSnapshot().items[before.length]).toBe(coloredAdded);
+    expect(coloredAdded).toMatchObject({ name, color: 0x123456, triangles });
+    const nextMaterial = materials.ensure(coloredAdded);
+    expect(nextMaterial).not.toBe(material);
+    expect(nextMaterial.color.getHex()).toBe(0x123456);
+    material = nextMaterial;
+    material.addEventListener("dispose", disposed);
+    expect(store.getSnapshot().meshes.has(coloredAdded.mesh)).toBe(true);
     expect(store.getSnapshot().history).toEqual({ canUndo: true, canRedo: false });
-    expect(listed.map((i) => shape(h, i.mesh))).toEqual(shapes);
+    expect(coloredListed.map((i) => shape(h, i.mesh))).toEqual(shapes);
   }
   expect(color).not.toBe(0x123456);
 }
@@ -371,43 +381,46 @@ for (const [mode, open] of [
       app.createGroup("Both");
       (h.scene as Scene).setCollisionRule(a.mesh, source.mesh, { mode: "rigid", contactMargin: 0.25 });
       await h.settle();
-      source.material.color.setHex(0xabcdef);
+      const materials = getSceneMaterials(app);
+      app.setItemColor(source.mesh, 0xabcdef);
+      const coloredSource = app.getSnapshot().items[1];
+      expect(materials.ensure(coloredSource).color.getHex()).toBe(0xabcdef);
       const { collision, meshGroups, group } = app.getSnapshot();
-      const were = [a, source, c].map((i) => shape(h, i.mesh));
+      const were = [a, coloredSource, c].map((i) => shape(h, i.mesh));
       const loopOf = async (mesh: MeshHandle) => (await h.settle(Promise.resolve(h.scene.analyze(mesh)))).loops[0].id;
-      const loops = { loopA: await loopOf(a.mesh), loopB: await loopOf(source.mesh) };
+      const loops = { loopA: await loopOf(a.mesh), loopB: await loopOf(coloredSource.mesh) };
 
       // A join that fails takes nothing.
       const stale = { ...loops, loopB: { ...loops.loopB, hash: loops.loopB.hash ^ 1n } };
-      await expect(h.settle(joinMeshes(store, app, a.mesh, source, stale))).rejects.toThrow();
+      await expect(h.settle(joinMeshes(store, app, a.mesh, coloredSource, stale))).rejects.toThrow();
       await h.settle();
-      expect(app.getSnapshot().items).toEqual([a, source, c]);
+      expect(app.getSnapshot().items).toEqual([a, coloredSource, c]);
       expect(store.getSnapshot().history.canUndo).toBe(false);
 
-      const r = await h.settle(joinMeshes(store, app, a.mesh, source, loops));
+      const r = await h.settle(joinMeshes(store, app, a.mesh, coloredSource, loops));
       expect(r).toEqual({ verticesAdded: 4, trianglesAdded: 2, bridgeTrianglesAdded: 8 });
       await h.settle();
       const joined = shape(h, a.mesh);
       for (let k = 0; k < 2; k++) {
         expect(app.getSnapshot().items).toEqual([a, c]);
-        expect(store.getSnapshot().meshes.has(source.mesh)).toBe(false);
-        expect(store.isRestorable(source.mesh)).toBe(true);
+        expect(store.getSnapshot().meshes.has(coloredSource.mesh)).toBe(false);
+        expect(store.isRestorable(coloredSource.mesh)).toBe(true);
         expect(app.getSnapshot().collision).toEqual({ a: a.mesh, b: null });
         expect(app.getSnapshot().meshGroups[0].members).toEqual([a.mesh]);
         expect(shape(h, a.mesh)).toEqual(joined);
 
         store.undo();
         await h.settle();
-        expect(app.getSnapshot().items).toEqual([a, source, c]);
-        expect(app.getSnapshot().items[1]).toBe(source);
-        expect(source.material.color.getHex()).toBe(0xabcdef);
-        expect([a, source, c].map((i) => shape(h, i.mesh))).toEqual(were);
+        expect(app.getSnapshot().items).toEqual([a, coloredSource, c]);
+        expect(app.getSnapshot().items[1]).toBe(coloredSource);
+        expect(materials.ensure(coloredSource).color.getHex()).toBe(0xabcdef);
+        expect([a, coloredSource, c].map((i) => shape(h, i.mesh))).toEqual(were);
         expect(store.getSnapshot().history).toEqual({ canUndo: false, canRedo: true });
         // Its pair, groups and collision rule come back with it.
         expect(app.getSnapshot().collision).toEqual(collision);
         expect(new Set(app.getSnapshot().group.members)).toEqual(new Set(group.members));
         expect(app.getSnapshot().meshGroups).toEqual(meshGroups);
-        expect((h.scene as Scene).collisionRule(a.mesh, source.mesh)).toMatchObject({ mode: "rigid", contactMargin: 0.25 });
+        expect((h.scene as Scene).collisionRule(a.mesh, coloredSource.mesh)).toMatchObject({ mode: "rigid", contactMargin: 0.25 });
 
         store.redo();
         await h.settle();

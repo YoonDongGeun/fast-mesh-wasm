@@ -12,10 +12,16 @@ import { deepestPenetration } from "./collision-math";
 import { meshesKey, useLiveReadouts, useTopologyWarnings } from "./live";
 import type { Heatmap } from "./use-heatmap-settings";
 
+export interface PairContactState {
+  readonly active: readonly [MeshHandle, MeshHandle] | null;
+  readonly readouts: Readouts | null;
+  readonly warnings: string[];
+}
+
 /**
- * Colours the pair with `heat` while two different meshes are picked, and
- * keeps their readouts (contacts within `tolerance`) and warnings live.
- * `active` is the pair once two different meshes are picked, else `null`.
+ * Colours the pair with `heat` while `enabled` and two different meshes are
+ * picked, and keeps their readouts (contacts within `tolerance`) and warnings
+ * live. `active` is the pair once two different meshes are picked, else `null`.
  */
 export function usePairContact(
   scene: Scene | WorkerScene,
@@ -23,15 +29,16 @@ export function usePairContact(
   pair: CollisionPair,
   heat: Heatmap,
   tolerance: number,
-): { active: readonly [MeshHandle, MeshHandle] | null; readouts: Readouts | null; warnings: string[] } {
+  enabled = true,
+): PairContactState {
   const store = useScene();
   const { a, b } = pair;
-  const ready = a !== null && b !== null && a !== b;
+  const ready = enabled && a !== null && b !== null && a !== b;
 
   // Colour both, each against the other. Picking another mesh (or removing
   // one: AppState.removeMesh resets its picker) stops the old colouring.
   useEffect(() => {
-    if (a === null || b === null || a === b) {
+    if (!enabled || a === null || b === null || a === b) {
       return;
     }
     store.setDisplay(a, { coloring: { distanceTo: b, ...heat } });
@@ -43,7 +50,7 @@ export function usePairContact(
         }
       }
     };
-  }, [store, a, b, heat]);
+  }, [store, enabled, a, b, heat]);
 
   const nameOf = (m: MeshHandle) => items.find((i) => i.mesh === m)?.name ?? "the mesh";
   // B's warning first: the side A's colours are measured to.
@@ -88,7 +95,9 @@ export function usePairContact(
   useEffect(() => poke(), [tolerance, bound]);
   const warnings = useTopologyWarnings(scene, watched, key, nameOf);
   useEffect(() => {
-    inspect.collision.warnings = warnings;
+    if (enabled) {
+      inspect.collision.warnings = warnings;
+    }
   });
   return { active: ready ? [a, b] : null, readouts, warnings };
 }

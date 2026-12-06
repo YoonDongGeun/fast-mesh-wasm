@@ -52,11 +52,23 @@ export async function readMember(
   return { mesh, values, nearest, partners };
 }
 
+export interface GroupContactState {
+  readonly members: MeshHandle[];
+  readonly pairs: [MeshHandle, MeshHandle][];
+  readonly ready: boolean;
+  readonly bound: number;
+  readonly readouts: GroupReadouts | null;
+  readonly warnings: string[];
+  readonly nameOf: (m: MeshHandle) => string;
+  readonly setAllPairs: (on: boolean) => void;
+  readonly togglePair: (a: MeshHandle, b: MeshHandle) => void;
+}
+
 /**
  * The contact group of `group`'s members still listed, coloured with `heat`
- * while it has two or more (`ready`), with its pairs, readouts and warnings.
- * `setAllPairs` measures every pair (or lists them all, to untick some), and
- * `togglePair` ticks or unticks one.
+ * while `enabled` and it has two or more (`ready`), with its pairs, readouts
+ * and warnings. `setAllPairs` measures every pair (or lists them all, to
+ * untick some), and `togglePair` ticks or unticks one.
  */
 export function useGroupContact(
   app: AppState,
@@ -64,17 +76,8 @@ export function useGroupContact(
   items: readonly Item[],
   group: GroupSetup,
   heat: Heatmap,
-): {
-  members: MeshHandle[];
-  pairs: [MeshHandle, MeshHandle][];
-  ready: boolean;
-  bound: number;
-  readouts: GroupReadouts | null;
-  warnings: string[];
-  nameOf: (m: MeshHandle) => string;
-  setAllPairs: (on: boolean) => void;
-  togglePair: (a: MeshHandle, b: MeshHandle) => void;
-} {
+  enabled = true,
+): GroupContactState {
   const store = useScene();
   // Members still listed (a removal updates the group in the same tick).
   const members = useMemo(() => liveMembers(group.members, items), [group.members, items]);
@@ -87,6 +90,9 @@ export function useGroupContact(
   // heatmap only recolours (the store keeps each member's field when its
   // bound and partners stay). Fewer than two members colour nothing.
   useEffect(() => {
+    if (!enabled) {
+      return;
+    }
     if (members.length >= 2) {
       const memberSet = new Set(members);
       for (const g of app.getSnapshot().meshGroups) {
@@ -100,16 +106,22 @@ export function useGroupContact(
       members.length < 2 ? null : { meshes: members, pairs: group.pairs === "all" ? "all" : pairs, coloring: heat },
     );
     // `key` and `pairsKey` stand for `members` and `pairs` (new arrays on every list change).
-  }, [app, store, key, pairsKey, heat]);
+  }, [app, store, enabled, key, pairsKey, heat]);
   // Leaving Group mode uncolours the members and drops their fields.
-  useEffect(() => () => store.setContactGroup(GROUP_ID, null), [store]);
+  useEffect(() => {
+    if (!enabled) {
+      return;
+    }
+    return () => store.setContactGroup(GROUP_ID, null);
+  }, [store, enabled]);
 
   const bound = heat.maxDistance;
   const ready = members.length >= 2;
+  const active = enabled && ready;
   const { readouts, poke } = useLiveReadouts<GroupReadouts>(
     store,
-    ready ? members : null,
-    `${key}/${pairsKey}`,
+    active ? members : null,
+    active ? `${key}/${pairsKey}` : "",
     async () => {
       const entries = await Promise.all(members.map((m) => readMember(store, scene, m)));
       const each = await Promise.all(
@@ -132,9 +144,12 @@ export function useGroupContact(
   );
   // A new bound changes how the depths read (the colours follow through change records).
   useEffect(() => poke(), [bound]);
-  const warnings = useTopologyWarnings(scene, members, key, nameOf);
+  const watchedMembers = enabled ? members : [];
+  const warnings = useTopologyWarnings(scene, watchedMembers, enabled ? key : "", nameOf);
   useEffect(() => {
-    inspect.group.warnings = warnings;
+    if (enabled) {
+      inspect.group.warnings = warnings;
+    }
   });
 
   return {

@@ -630,9 +630,7 @@ export function restoreProject(store: SceneStore, app: AppState, doc: ProjectDoc
       preset: null,
       importScale: mesh.importScale ?? NO_IMPORT_SCALE,
     });
-    item.name = mesh.name;
-    item.color = mesh.color;
-    item.material.color.setHex(mesh.color);
+    app.setItemColor(item.mesh, mesh.color);
     store.setPlacement(item.mesh, {
       rotation: [...mesh.placement.rotation],
       translation: [...mesh.placement.translation] as [number, number, number],

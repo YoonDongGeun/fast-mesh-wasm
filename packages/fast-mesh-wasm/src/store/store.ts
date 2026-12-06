@@ -54,6 +54,63 @@ import {
 /** A change to a section's declarative parts. */
 export type SectionPatch = Partial<SectionParts>;
 
+/** Optional caller-supplied metadata describing a history step. */
+export interface HistoryStepMeta {
+  readonly label?: string;
+  readonly detail?: string;
+}
+
+/** An undoable mutation recorded through {@link SceneStore}. */
+export type HistoryOperation =
+  | { readonly kind: "addMesh"; readonly mesh: MeshHandle; readonly meta?: HistoryStepMeta }
+  | { readonly kind: "removeMesh"; readonly mesh: MeshHandle; readonly meta?: HistoryStepMeta }
+  | { readonly kind: "setPlacement"; readonly mesh: MeshHandle; readonly meta?: HistoryStepMeta }
+  | { readonly kind: "drag"; readonly mesh: MeshHandle; readonly meta?: HistoryStepMeta }
+  | { readonly kind: "edit"; readonly mesh: MeshHandle; readonly ops: readonly EditOp[]; readonly meta?: HistoryStepMeta }
+  | {
+      readonly kind: "repair";
+      readonly mesh: MeshHandle;
+      readonly op: RepairOp | readonly RepairOp[] | AutoRepairRequest;
+      readonly meta?: HistoryStepMeta;
+    }
+  | {
+      readonly kind: "sculpt";
+      readonly mesh: MeshHandle;
+      readonly op: SculptOp | readonly SculptOp[];
+      readonly meta?: HistoryStepMeta;
+    }
+  | { readonly kind: "entry"; readonly mesh?: MeshHandle; readonly meta?: HistoryStepMeta };
+
+/** An event emitted by {@link SceneStore.onHistory}. */
+export type HistoryEvent =
+  | {
+      readonly type: "commit";
+      readonly operations: readonly HistoryOperation[];
+      readonly meta?: HistoryStepMeta;
+    }
+  | { readonly type: "undo" }
+  | { readonly type: "redo" }
+  | { readonly type: "cancel" }
+  | { readonly type: "clear" };
+
+/** Listener called with each history lifecycle event on a {@link SceneStore}. */
+export type HistoryListener = (event: HistoryEvent) => void;
+
+/** Copies and freezes non-empty step metadata, or returns `undefined`. */
+function normalizeMeta(meta?: HistoryStepMeta): HistoryStepMeta | undefined {
+  if (meta === undefined) {
+    return undefined;
+  }
+  const out: { label?: string; detail?: string } = {};
+  if (meta.label !== undefined) {
+    out.label = meta.label;
+  }
+  if (meta.detail !== undefined) {
+    out.detail = meta.detail;
+  }
+  return out.label === undefined && out.detail === undefined ? undefined : Object.freeze(out);
+}
+
 /**
  * The distance field the store owns for a mesh's colouring, keyed by
  * `(to, maxDistance, sign)`, `to` taken as a set: kept while the colouring is
@@ -294,6 +351,14 @@ export class SceneStore {
   /** The host's `presenceVersion` last followed. */
   #presenceSeen = 0;
   readonly #listeners = new Set<() => void>();
+  readonly #historyListeners = new Set<HistoryListener>();
+  #stepDepth = 0;
+  #stepOps: HistoryOperation[] = [];
+  #stepMeta: HistoryStepMeta | undefined;
+  #historyWasNonEmpty = false;
+  #inHistoryJump = false;
+  #clearInFlight = false;
+  #historyCleared = false;
   readonly #unsubscribe: (() => void)[];
   /** Meshes whose display changed since the last flush. */
   readonly #pendingDisplay = new Set<MeshEntry>();
@@ -386,7 +451,7 @@ export class SceneStore {
   getSnapshot = (): SceneSnapshot => {
     if (!this.#disposed && (this.#stale || this.#host.changed.size > 0)) {
       this.#refresh();
-      if (this.#owed) {
+      if (this.#owed || this.#historyCleared) {
         this.#queueUpdate();
       }
     }
@@ -445,6 +510,9 @@ export class SceneStore {
     });
     this.#dirtyMeshes.add(handle);
     this.#update();
+    if (options?.undoable === true) {
+      this.#recordHistoryOp({ kind: "addMesh", mesh: handle });
+    }
     return handle;
   }
 
@@ -493,6 +561,9 @@ export class SceneStore {
     this.#host.removeMesh(mesh, options);
     this.#leave([mesh], false);
     this.#update();
+    if (options?.undoable !== false) {
+      this.#recordHistoryOp({ kind: "removeMesh", mesh });
+    }
   }
 
   /**
@@ -829,6 +900,7 @@ export class SceneStore {
     this.#alive();
     this.#host.setPlacement(mesh, placement);
     this.#update();
+    this.#recordHistoryOp({ kind: "setPlacement", mesh });
   }
 
   /** Starts a drag of a mesh; see the scene's `drag()`. Ending or cancelling it updates the snapshot. */
@@ -846,8 +918,12 @@ export class SceneStore {
         return session.active;
       },
       end: () => {
+        const wasActive = session.active;
         session.end();
         after();
+        if (wasActive && !this.#disposed) {
+          this.#recordHistoryOp({ kind: "drag", mesh });
+        }
       },
       cancel: () => {
         session.cancel();
@@ -859,7 +935,9 @@ export class SceneStore {
   /** Edits a mesh's triangles (one undo step). */
   edit(mesh: MeshHandle, ops: readonly EditOp[]): Promise<EditResult> {
     this.#alive();
-    return this.#settled(this.#host.edit(mesh, ops));
+    const settled = this.#settled(this.#host.edit(mesh, ops));
+    this.#recordHistoryOp({ kind: "edit", mesh, ops: Object.freeze([...ops]) });
+    return settled;
   }
 
   /** Repairs a mesh (one undo step). */
@@ -875,7 +953,9 @@ export class SceneStore {
     op: RepairOp | readonly RepairOp[] | AutoRepairRequest,
   ): Promise<RepairReport | RepairReport[] | AutoRepairReport> {
     this.#alive();
-    return this.#settled(this.#host.repair(mesh, op as RepairOp));
+    const settled = this.#settled(this.#host.repair(mesh, op as RepairOp));
+    this.#recordHistoryOp({ kind: "repair", mesh, op: Array.isArray(op) ? Object.freeze([...op]) : op });
+    return settled;
   }
 
   /** Sculpts a mesh (`Scene.sculpt`), updating the snapshot when it settles. */
@@ -887,7 +967,9 @@ export class SceneStore {
   sculpt(mesh: MeshHandle, op: SculptOp | readonly SculptOp[]): Promise<SculptReport | SculptReport[]>;
   sculpt(mesh: MeshHandle, op: SculptOp | readonly SculptOp[]): Promise<SculptReport | SculptReport[]> {
     this.#alive();
-    return this.#settled(this.#host.sculpt(mesh, op));
+    const settled = this.#settled(this.#host.sculpt(mesh, op));
+    this.#recordHistoryOp({ kind: "sculpt", mesh, op: Array.isArray(op) ? Object.freeze([...op]) : op });
+    return settled;
   }
 
   /**
@@ -930,23 +1012,57 @@ export class SceneStore {
    */
   undo(): void {
     this.#alive();
-    this.#host.undo();
-    this.#followHistory();
-    this.#update();
+    const canUndo = this.#host.canUndo();
+    this.#stepDepth = 0;
+    this.#stepOps = [];
+    this.#stepMeta = undefined;
+    this.#inHistoryJump = true;
+    try {
+      this.#host.undo();
+      this.#followHistory();
+      this.#update();
+    } finally {
+      this.#inHistoryJump = false;
+    }
+    if (canUndo) {
+      this.#emitHistory({ type: "undo" });
+    }
   }
 
   /** Redoes the latest undone step; meshes follow as for {@link undo}. */
   redo(): void {
     this.#alive();
-    this.#host.redo();
-    this.#followHistory();
-    this.#update();
+    const canRedo = this.#host.canRedo();
+    this.#stepDepth = 0;
+    this.#stepOps = [];
+    this.#stepMeta = undefined;
+    this.#inHistoryJump = true;
+    try {
+      this.#host.redo();
+      this.#followHistory();
+      this.#update();
+    } finally {
+      this.#inHistoryJump = false;
+    }
+    if (canRedo) {
+      this.#emitHistory({ type: "redo" });
+    }
   }
 
-  /** Opens a nested transaction step; edits/repairs/placements coalesce until {@link endStep}. */
-  beginStep(): void {
+  /**
+   * Opens a nested transaction step; edits/repairs/placements coalesce until
+   * {@link endStep}. Optional `meta` attaches a caller-supplied label/detail
+   * to the committed history event (outermost or first non-empty meta wins).
+   */
+  beginStep(meta?: HistoryStepMeta): void {
     this.#alive();
     this.#host.beginStep();
+    this.#clearInFlight = false;
+    this.#stepDepth += 1;
+    const normalized = normalizeMeta(meta);
+    if (normalized !== undefined && this.#stepMeta === undefined) {
+      this.#stepMeta = normalized;
+    }
     this.#update();
   }
 
@@ -954,15 +1070,50 @@ export class SceneStore {
   endStep(): void {
     this.#alive();
     this.#host.endStep();
+    let commit: { operations: readonly HistoryOperation[]; meta?: HistoryStepMeta } | undefined;
+    if (this.#stepDepth > 0) {
+      this.#stepDepth -= 1;
+      if (this.#stepDepth === 0) {
+        const ops = this.#stepOps;
+        const meta = this.#stepMeta;
+        this.#stepOps = [];
+        this.#stepMeta = undefined;
+        if (ops.length > 0 || meta !== undefined) {
+          commit = meta === undefined ? { operations: Object.freeze(ops) } : { operations: Object.freeze(ops), meta };
+        }
+      }
+    }
     this.#update();
+    if (commit !== undefined) {
+      this.#emitHistory({ type: "commit", ...commit });
+    }
   }
 
   /** Reverts and discards the active step transaction, however deeply nested. */
   cancelStep(): void {
     this.#alive();
     this.#host.cancelStep();
+    this.#stepDepth = 0;
+    this.#stepOps = [];
+    this.#stepMeta = undefined;
     this.#followHistory();
     this.#update();
+    this.#emitHistory({ type: "cancel" });
+  }
+
+  /** Closes any open step and clears every undo and redo step. */
+  clearHistory(): void {
+    this.#alive();
+    this.#host.clearHistory();
+    this.#stepDepth = 0;
+    this.#stepOps = [];
+    this.#stepMeta = undefined;
+    this.#historyWasNonEmpty = false;
+    this.#historyCleared = false;
+    this.#clearInFlight = this.mode === "worker";
+    this.#followHistory();
+    this.#update();
+    this.#emitHistory({ type: "clear" });
   }
 
   /**
@@ -999,6 +1150,7 @@ export class SceneStore {
       ...(coalesce === undefined ? {} : { coalesce }),
     });
     this.#update();
+    this.#recordHistoryOp({ kind: "entry" });
   }
 
   /** The scene has undone or redone a step and calls the application: the snapshot follows first. */
@@ -1049,6 +1201,46 @@ export class SceneStore {
    */
   onPermanent(listener: PermanentListener): () => void {
     return this.#host.onPermanent(listener);
+  }
+
+  /**
+   * Registers a listener for history lifecycle events (`commit`, `undo`,
+   * `redo`, `cancel`, `clear`). Returns the function that removes it.
+   * A listener that throws does not stop the others nor the action that
+   * triggered it: its error is reported with `reportError`.
+   */
+  onHistory(listener: HistoryListener): () => void {
+    if (this.#disposed) {
+      return () => {};
+    }
+    this.#historyListeners.add(listener);
+    return () => {
+      this.#historyListeners.delete(listener);
+    };
+  }
+
+  #recordHistoryOp(op: HistoryOperation): void {
+    this.#clearInFlight = false;
+    const frozenOp = Object.freeze(op);
+    if (this.#stepDepth > 0) {
+      this.#stepOps.push(frozenOp);
+      return;
+    }
+    this.#emitHistory({ type: "commit", operations: Object.freeze([frozenOp]) });
+  }
+
+  #emitHistory(event: HistoryEvent): void {
+    if (this.#disposed || this.#historyListeners.size === 0) {
+      return;
+    }
+    const frozen = Object.freeze(event);
+    for (const listener of [...this.#historyListeners]) {
+      try {
+        listener(frozen);
+      } catch (error) {
+        reportListenerError(error);
+      }
+    }
   }
 
   // ---- Display ----
@@ -1420,6 +1612,11 @@ export class SceneStore {
     this.#pendingDisplay.clear();
     this.#pendingSections.clear();
     this.#parked.clear();
+    this.#historyListeners.clear();
+    this.#stepDepth = 0;
+    this.#stepOps = [];
+    this.#stepMeta = undefined;
+    this.#historyCleared = false;
   }
 
   // ---- Internals ----
@@ -1832,7 +2029,7 @@ export class SceneStore {
       // Nothing left to do when a refresh in the meantime took the event (a
       // store `commitFrame()` takes its own scene's): no scene call then, so
       // a scene freed in the same task is never touched.
-      if (!this.#disposed && (this.#stale || this.#host.changed.size > 0 || this.#owed)) {
+      if (!this.#disposed && (this.#stale || this.#host.changed.size > 0 || this.#owed || this.#historyCleared)) {
         this.#update();
       }
     });
@@ -1991,6 +2188,21 @@ export class SceneStore {
       overall = { status: "computing" };
     }
     const status = overall.status === "ready" ? "idle" : overall.status;
+    if (!canUndo && !canRedo) {
+      this.#clearInFlight = false;
+      if (this.#historyWasNonEmpty) {
+        if (this.#inHistoryJump) {
+          if (status !== "computing") {
+            this.#historyWasNonEmpty = false;
+          }
+        } else if (this.#stepDepth === 0 && status !== "computing") {
+          this.#historyWasNonEmpty = false;
+          this.#historyCleared = true;
+        }
+      }
+    } else if (!this.#clearInFlight) {
+      this.#historyWasNonEmpty = true;
+    }
     if (status !== prev.status || overall.error !== prev.error) {
       changed = true;
     }
@@ -2014,17 +2226,21 @@ export class SceneStore {
 
   /** Calls the listeners once for the snapshots published since they were last called. */
   #notify(): void {
-    if (!this.#owed) {
-      return;
-    }
-    this.#owed = false;
-    // Every listener runs even if one throws; errors are reported, not thrown.
-    for (const listener of [...this.#listeners]) {
-      try {
-        listener();
-      } catch (error) {
-        reportListenerError(error);
+    const cleared = this.#historyCleared;
+    this.#historyCleared = false;
+    if (this.#owed) {
+      this.#owed = false;
+      // Every listener runs even if one throws; errors are reported, not thrown.
+      for (const listener of [...this.#listeners]) {
+        try {
+          listener();
+        } catch (error) {
+          reportListenerError(error);
+        }
       }
+    }
+    if (cleared) {
+      this.#emitHistory({ type: "clear" });
     }
   }
 

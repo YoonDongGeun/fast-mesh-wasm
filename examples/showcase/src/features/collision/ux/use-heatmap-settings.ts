@@ -9,6 +9,19 @@ import { heatmapLimits, meshScale } from "./collision-math";
 
 export type Heatmap = Omit<DistanceColoring, "distanceTo">;
 
+export interface HeatmapSettings {
+  readonly scale: number;
+  readonly step: number;
+  readonly depth: number;
+  readonly gap: number;
+  readonly tolerance: number;
+  readonly toleranceMax: number;
+  readonly fast: boolean;
+  readonly softness: number;
+  readonly heat: Heatmap;
+  readonly set: (patch: Partial<HeatmapParams>) => void;
+}
+
 /**
  * The heatmap settings for the meshes `shown`. The values are in mm, whatever
  * the display unit: changing that moves no value, so no colouring (only the
@@ -18,18 +31,7 @@ export function useHeatmapSettings(
   app: AppState,
   items: readonly Item[],
   shown: readonly (MeshHandle | null)[],
-): {
-  scale: number;
-  step: number;
-  depth: number;
-  gap: number;
-  tolerance: number;
-  toleranceMax: number;
-  fast: boolean;
-  softness: number;
-  heat: Heatmap;
-  set: (patch: Partial<HeatmapParams>) => void;
-} {
+): HeatmapSettings {
   const scale = meshScale(items, shown);
   // `null` until a slider moves: the defaults then follow the scale.
   // In the app state (persisted: last-used), not local: the status bar's

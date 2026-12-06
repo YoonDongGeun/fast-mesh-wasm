@@ -8,8 +8,9 @@ import { useStoreSelector } from "fast-mesh-wasm/react";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { type AppState, type GroupSetup, type Item, useApp } from "../../../app/state/app-state";
 import type { GroupReadouts } from "../../../app/state/readouts";
+import { useOptionalCollisionController } from "../ux/collision-controller";
 import { meshesKey } from "../ux/live";
-import { useGroupContact } from "../ux/use-group-contact";
+import { type GroupContactState, useGroupContact } from "../ux/use-group-contact";
 import type { Heatmap } from "../ux/use-heatmap-settings";
 import { formatLength, type LengthUnit } from "../../../shared/ux/units";
 
@@ -19,16 +20,37 @@ export function GroupMode(props: {
   items: readonly Item[];
   group: GroupSetup;
   heat: Heatmap;
+  groupContact?: GroupContactState;
+}) {
+  const controller = useOptionalCollisionController();
+  const contact = props.groupContact ?? controller?.groupContact ?? null;
+  if (contact !== null) {
+    return <GroupModeView app={props.app} items={props.items} group={props.group} contact={contact} />;
+  }
+  return <StandaloneGroupMode {...props} />;
+}
+
+function StandaloneGroupMode(props: {
+  app: AppState;
+  scene: Scene | WorkerScene;
+  items: readonly Item[];
+  group: GroupSetup;
+  heat: Heatmap;
 }) {
   const { app, scene, items, group, heat } = props;
+  const contact = useGroupContact(app, scene, items, group, heat);
+  return <GroupModeView app={app} items={items} group={group} contact={contact} />;
+}
+
+function GroupModeView(props: {
+  app: AppState;
+  items: readonly Item[];
+  group: GroupSetup;
+  contact: GroupContactState;
+}) {
+  const { app, items, group, contact } = props;
   const units = useApp(app, (s) => s.units);
-  const { members, pairs, ready, bound, readouts, warnings, nameOf, setAllPairs, togglePair } = useGroupContact(
-    app,
-    scene,
-    items,
-    group,
-    heat,
-  );
+  const { members, pairs, ready, bound, readouts, warnings, nameOf, setAllPairs, togglePair } = contact;
 
   const all = group.pairs === "all";
   const short = (m: MeshHandle) => nameOf(m).split(" ")[0];

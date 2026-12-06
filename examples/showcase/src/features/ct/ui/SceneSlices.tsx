@@ -23,6 +23,7 @@ import {
   type SlicePlanes,
 } from "../ux/volume-slice";
 import { setSliceClip } from "../../../viewport/ux/clip-planes";
+import { getSceneMaterials } from "../../../viewport/ux/scene-materials";
 import { view } from "../../../viewport/ux/view";
 import { useSceneVolume } from "../ux/use-scene-volume";
 import { useSliceDrag } from "../ux/use-slice-drag";
@@ -255,6 +256,7 @@ export function SceneSlices(props: { app: AppState; loader: Loader; scene: Scene
   const mesh: MeshHandle | null = item?.mesh ?? null;
 
   useEffect(() => {
+    const materials = getSceneMaterials(app);
     if (!active || payload === null || display === null || range === null || mpr === null || item === null) {
       quads.setSlices(null, {
         origin: [0, 0, 0],
@@ -265,7 +267,10 @@ export function SceneSlices(props: { app: AppState; loader: Loader; scene: Scene
         center: [0, 0, 0],
       });
       if (item !== null) {
-        setSliceClip(item.material, null);
+        const mat = materials.get(item.mesh);
+        if (mat !== undefined) {
+          setSliceClip(mat, null);
+        }
       }
       if (inspect.sceneSlices.id !== null) {
         inspect.sceneSlices = { id: null, shown: 0 };
@@ -290,13 +295,16 @@ export function SceneSlices(props: { app: AppState; loader: Loader; scene: Scene
         center: item.center,
       },
     );
-    setSliceClip(item.material, quads.clip);
+    setSliceClip(materials.ensure(item), quads.clip);
     inspect.sceneSlices = { id: mpr.volumeId, shown: 3 };
     return () => {
       // The selection may move on: never leave a cutaway behind.
-      setSliceClip(item.material, null);
+      const mat = materials.get(item.mesh);
+      if (mat !== undefined) {
+        setSliceClip(mat, null);
+      }
     };
-  }, [active, payload, display, range, mpr, item, quads]);
+  }, [app, active, payload, display, range, mpr, item, quads]);
 
   useEffect(
     () => () => {

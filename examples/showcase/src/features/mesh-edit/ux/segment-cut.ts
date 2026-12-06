@@ -632,8 +632,8 @@ export async function executeLineCut(params: {
     if (mode === "split") {
       addedItem = app.adoptSceneMesh(store, report.removed, `${baseName} (Part B)`);
       const partBColor = segmentColorFor(1).hex;
-      addedItem.color = partBColor;
-      addedItem.material.color.setHex(partBColor);
+      app.setItemColor(addedItem.mesh, partBColor);
+      addedItem = app.getSnapshot().items.find((it) => it.mesh === report.removed) ?? addedItem;
     } else {
       (store.scene as unknown as { removeMesh: (m: MeshHandle) => void }).removeMesh(report.removed);
     }
@@ -691,9 +691,8 @@ export async function executeSeedSplit(params: {
         repair.extractSelectedFaces(item.mesh, Uint32Array.from(part.tris)),
       );
       const adopted = app.adoptSceneMesh(store, extracted, `${baseName} — Segment ${i + 1}`);
-      adopted.color = part.seed.colorHex;
-      adopted.material.color.setHex(part.seed.colorHex);
-      created.push(adopted);
+      app.setItemColor(adopted.mesh, part.seed.colorHex);
+      created.push(app.getSnapshot().items.find((it) => it.mesh === extracted) ?? adopted);
     }
     if (!keepOriginal) {
       app.removeMesh(store, item);

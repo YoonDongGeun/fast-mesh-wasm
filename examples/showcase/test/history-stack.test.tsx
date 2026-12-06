@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import type { MeshHandle, Scene } from "fast-mesh-wasm";
 import { SceneProvider } from "fast-mesh-wasm/react";
-import { createSceneStore } from "fast-mesh-wasm/store";
+import { createSceneStore, SceneStore } from "fast-mesh-wasm/store";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -67,6 +67,15 @@ function createHistoryMockScene() {
     cancelStep: () => {
       stepDepth = 0;
     },
+    clearHistory: () => {
+      stepDepth = 0;
+      undoCount = 0;
+      redoCount = 0;
+    },
+    recordEntry: () => {
+      pushStep();
+    },
+    onPermanent: () => () => {},
     undo: () => {
       if (undoCount > 0) {
         undoCount -= 1;
@@ -235,6 +244,93 @@ describe("HistoryStackTracker & HistoryBar", () => {
     expect(app.getSnapshot().historyStack.cursor).toBe(0);
 
     uninstall();
+    store.dispose();
+  });
+
+  it("does not monkey-patch SceneStore methods and supports step meta, cancel, clear, and reinstall", async () => {
+    const store = createSceneStore(createHistoryMockScene());
+    const app = new AppState();
+    const stopFollow = app.follow(store);
+    const uninstall = installHistoryTracker(store, app);
+
+    const methods = [
+      "beginStep",
+      "endStep",
+      "cancelStep",
+      "clearHistory",
+      "undo",
+      "redo",
+      "drag",
+      "setPlacement",
+      "addMesh",
+      "removeMesh",
+      "repair",
+      "sculpt",
+      "edit",
+      "recordEntry",
+    ] as const;
+
+    for (const name of methods) {
+      expect(Object.getOwnPropertyDescriptor(store, name)).toBeUndefined();
+      expect(store[name]).toBe(SceneStore.prototype[name]);
+    }
+
+    // Double-install is guarded via WeakSet (no duplicate steps)
+    const noopUninstall = installHistoryTracker(store, app);
+
+    const item = app.addMesh(store, {
+      name: "Crown",
+      positions: new Float64Array([0, 0, 0, 1, 0, 0, 0, 1, 0]),
+      indices: new Uint32Array([0, 1, 2]),
+      center: [0, 0, 0],
+      radius: 1,
+      volumeId: null,
+      preset: null,
+    });
+
+    // beginStep(meta) supplies label/detail directly
+    store.beginStep({ label: "Align Crown", detail: "Crown" });
+    store.setPlacement(item.mesh, { translation: [1, 2, 3], rotation: [0, 0, 0, 1], scale: [1, 1, 1] });
+    store.endStep();
+    expect(app.getSnapshot().historyStack.steps.map((s) => ({ label: s.label, detail: s.detail }))).toEqual([
+      { label: "Align Crown", detail: "Crown" },
+    ]);
+
+    // cancelStep discards buffered ops and clears pending label
+    store.beginStep();
+    app.setPendingHistoryLabel("Cancelled Op", "Crown");
+    store.setPlacement(item.mesh, { translation: [4, 5, 6], rotation: [0, 0, 0, 1], scale: [1, 1, 1] });
+    store.cancelStep();
+    expect(app.getSnapshot().historyStack.steps).toHaveLength(1);
+    expect(app.consumePendingHistoryLabel()).toBeNull();
+
+    // removeMesh preserves mesh name even after app.follow removes item from items
+    app.removeMesh(store, item);
+    expect(app.getSnapshot().historyStack.steps.at(-1)).toMatchObject({
+      label: "Remove Mesh",
+      detail: "Crown",
+    });
+
+    // clearHistory resets the timeline
+    store.clearHistory();
+    expect(app.getSnapshot().historyStack).toEqual({ steps: [], cursor: 0 });
+
+    // Calling the duplicate no-op uninstall does not remove the active tracker
+    noopUninstall();
+    store.recordEntry({ undo: () => {}, redo: () => {} });
+    expect(app.getSnapshot().historyStack.steps.map((s) => s.label)).toEqual(["Scene Edit"]);
+
+    // Real uninstall removes tracking, and reinstalling works cleanly
+    uninstall();
+    store.recordEntry({ undo: () => {}, redo: () => {} });
+    expect(app.getSnapshot().historyStack.steps).toHaveLength(1);
+
+    const reinstall = installHistoryTracker(store, app);
+    store.recordEntry({ undo: () => {}, redo: () => {} });
+    expect(app.getSnapshot().historyStack.steps).toHaveLength(2);
+
+    reinstall();
+    stopFollow();
     store.dispose();
   });
 });

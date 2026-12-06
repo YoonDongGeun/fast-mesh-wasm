@@ -10,7 +10,6 @@ import type { AppState, InspectTool } from "../../app/state/app-state";
 import { nextAnglePoints } from "../../features/inspect/ux/angle-measure";
 import { pickVertex } from "../../features/inspect/ux/pick-vertex";
 import { selectMesh } from "../../features/select/ux/selection";
-import type { SculptBrush } from "../../features/sculpt/ux/sculpt";
 import { localHitPoint } from "./surface-raycast";
 import { isExtraFinger, tapSlop } from "./touch";
 import { view } from "./view";
@@ -24,17 +23,14 @@ export function useSelectionClicks(params: {
   app: AppState;
   select: (mesh: MeshHandle | null) => void;
   selection: MeshHandle | null;
-  sculpt: SculptBrush | null;
-  maskPaint: boolean;
-  pointerOwnedByWave6: boolean;
-  picking: MeshHandle | null;
-  inspectTool: InspectTool | null;
+  ownsPointer: boolean;
+  preservesSelectionOnClick: boolean;
 }): {
   downAt: RefObject<{ x: number; y: number } | null>;
   onMissed: (e: MouseEvent) => void;
   onPick: (mesh: MeshHandle, additive: boolean) => void;
 } {
-  const { app, select, selection, sculpt, maskPaint, pointerOwnedByWave6, picking, inspectTool } = params;
+  const { app, select, selection, ownsPointer, preservesSelectionOnClick } = params;
   const downAt = useRef<{ x: number; y: number } | null>(null);
   const lastDragEnd = useRef(0);
   useEffect(() => {
@@ -49,25 +45,19 @@ export function useSelectionClicks(params: {
     };
   }, []);
 
-  // A tap on empty space clears the selection; sculpt, mask paint, and Wave 6
-  // viewport tools own the pointer, and gizmo drags and orbits are not taps.
-  // While an inspect tool is armed the selection stays put (the ruler and query
-  // click meshes without selecting them).
+  // A tap on empty space clears the selection; pointer-owning tools claim the
+  // canvas, and gizmo drags and orbits are not taps. While an inspect tool is
+  // armed (`preservesSelectionOnClick`) the selection stays put.
   const onMissed = useCallback(
     (e: MouseEvent) => {
       if (
-        sculpt !== null ||
-        maskPaint ||
-        pointerOwnedByWave6 ||
-        picking !== null ||
+        ownsPointer ||
+        preservesSelectionOnClick ||
         view.dragging ||
         view.multiTouch ||
         view.pressTaken ||
         selection === null
       ) {
-        return;
-      }
-      if (inspectTool !== null) {
         return;
       }
       if (view.gizmo !== null && view.gizmo.axis !== null) {
@@ -83,7 +73,7 @@ export function useSelectionClicks(params: {
       // Through clickMulti: a shift-click on nothing is ignored, like on a mesh.
       selectMesh(app, select, selection, null, e.shiftKey);
     },
-    [app, select, selection, sculpt, maskPaint, pointerOwnedByWave6, picking, inspectTool],
+    [app, select, selection, ownsPointer, preservesSelectionOnClick],
   );
   const onPick = useCallback(
     (mesh: MeshHandle, additive: boolean) => selectMesh(app, select, selection, mesh, additive),
