@@ -66,6 +66,7 @@ export interface Host {
   beginStep(): void;
   endStep(): void;
   cancelStep(): void;
+  clearHistory(): void;
   canUndo(): boolean;
   canRedo(): boolean;
   recordEntry(entry: HistoryEntry): void;
@@ -209,6 +210,7 @@ export function localHost(scene: Scene): Host {
     beginStep: () => scene.beginStep(),
     endStep: () => scene.endStep(),
     cancelStep: () => scene.cancelStep(),
+    clearHistory: () => scene.clearHistory(),
     canUndo: () => scene.canUndo(),
     canRedo: () => scene.canRedo(),
     recordEntry: (entry) => scene.recordEntry(entry),
@@ -285,6 +287,7 @@ export function workerHost(scene: WorkerScene): Host {
     beginStep: () => scene.beginStep(),
     endStep: () => scene.endStep(),
     cancelStep: () => scene.cancelStep(),
+    clearHistory: () => scene.clearHistory(),
     canUndo: () => scene.canUndo,
     canRedo: () => scene.canRedo,
     recordEntry: (entry) => scene.recordEntry(entry),

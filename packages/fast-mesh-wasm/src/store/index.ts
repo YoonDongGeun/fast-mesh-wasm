@@ -41,4 +41,13 @@ export type {
   VertexProtection,
 } from "../scene.js";
 export type { HistoryEntry, PermanentListener, PermanentStep } from "../history.js";
-export { createSceneStore, SceneStore, type SceneStoreOptions, type SectionPatch } from "./store.js";
+export {
+  createSceneStore,
+  type HistoryEvent,
+  type HistoryListener,
+  type HistoryOperation,
+  type HistoryStepMeta,
+  SceneStore,
+  type SceneStoreOptions,
+  type SectionPatch,
+} from "./store.js";
