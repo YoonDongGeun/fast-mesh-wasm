@@ -88,7 +88,9 @@ export class InteractionTimer {
 export function useFieldInteraction(app: AppState, scene: Scene | WorkerScene): void {
   useEffect(() => {
     const timer = new InteractionTimer((active) => {
-      scene.setFieldInteraction(active ? INTERACTION_POINTS : null);
+      if (typeof scene.setFieldInteraction === "function") {
+        scene.setFieldInteraction(active ? INTERACTION_POINTS : null);
+      }
       interaction.active = active;
       for (const l of interaction.listeners) {
         l(active);

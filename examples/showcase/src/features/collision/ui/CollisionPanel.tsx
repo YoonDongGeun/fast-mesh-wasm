@@ -7,13 +7,17 @@
 import type { MeshHandle, Scene } from "fast-mesh-wasm";
 import { useMeshDisplay } from "fast-mesh-wasm/react";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
-import { type AppState, type CollisionPair, type Item, useApp } from "../../../app/state/app-state";
-import { formatDistance, summarizeCollisionStepReport } from "../ux/collision-math";
-import { GroupMode } from "./GroupMode";
+import type { AppState, CollisionPair, Item } from "../../../app/state/app-state";
 import type { Readouts } from "../../../app/state/readouts";
-import { useFieldInteraction } from "../ux/interaction";
 import { formatLength, formatLengthValue, fromDisplayLength, type LengthUnit, rangeToDisplay, toDisplayLength } from "../../../shared/ux/units";
 import {
+  type CollisionControllerState,
+  useCollisionControllerState,
+  useOptionalCollisionController,
+} from "../ux/collision-controller";
+import { formatDistance, summarizeCollisionStepReport } from "../ux/collision-math";
+import {
+  type CollisionRulesState,
   CUT_BACKEND_OPTIONS,
   CUT_TRIGGER_OPTIONS,
   DISTANCE_BACKEND_OPTIONS,
@@ -21,25 +25,31 @@ import {
   MODE_OPTIONS,
   ROLE_OPTIONS,
   SOFT_SOLVER_OPTIONS,
-  useCollisionRules,
 } from "../ux/use-collision-rules";
-import { type Heatmap, useHeatmapSettings } from "../ux/use-heatmap-settings";
-import { usePairContact } from "../ux/use-pair-contact";
+import type { PairContactState } from "../ux/use-pair-contact";
+import { GroupMode } from "./GroupMode";
 
 export function CollisionPanel(props: { app: AppState; scene: Scene | WorkerScene }) {
-  const { app, scene } = props;
-  const items = useApp(app, (s) => s.items);
-  const pair = useApp(app, (s) => s.collision);
-  const mode = useApp(app, (s) => s.collisionMode);
-  const group = useApp(app, (s) => s.group);
-  const shown = mode === "pair" ? [pair.a, pair.b] : group.members;
-  const units = useApp(app, (s) => s.units);
-  useFieldInteraction(app, scene);
-  const { scale, step, depth, gap, tolerance, toleranceMax: tolMax, fast, softness, heat, set } = useHeatmapSettings(
-    app,
-    items,
-    shown,
-  );
+  const controller = useOptionalCollisionController();
+  if (controller !== null) {
+    return <CollisionPanelView app={props.app} scene={props.scene} controller={controller} />;
+  }
+  return <StandaloneCollisionPanel app={props.app} scene={props.scene} />;
+}
+
+function StandaloneCollisionPanel(props: { app: AppState; scene: Scene | WorkerScene }) {
+  const controller = useCollisionControllerState(props.app, props.scene);
+  return <CollisionPanelView app={props.app} scene={props.scene} controller={controller} />;
+}
+
+function CollisionPanelView(props: {
+  app: AppState;
+  scene: Scene | WorkerScene;
+  controller: CollisionControllerState;
+}) {
+  const { app, scene, controller } = props;
+  const { items, pair, mode, group, units, heatmap, pairContact, groupContact, rules } = controller;
+  const { scale, step, depth, gap, tolerance, toleranceMax: tolMax, fast, softness, heat, set } = heatmap;
 
   return (
     <section className="panel" aria-label="Collision" data-tour="collision">
@@ -121,11 +131,11 @@ export function CollisionPanel(props: { app: AppState; scene: Scene | WorkerScen
         Fast mode (large meshes)
       </label>
       {mode === "pair" ? (
-        <PairMode app={app} scene={scene} items={items} pair={pair} heat={heat} tolerance={tolerance} unit={units} />
+        <PairMode app={app} items={items} pair={pair} pairContact={pairContact} bound={heat.maxDistance} unit={units} />
       ) : (
-        <GroupMode app={app} scene={scene} items={items} group={group} heat={heat} />
+        <GroupMode app={app} scene={scene} items={items} group={group} heat={heat} groupContact={groupContact} />
       )}
-      <InterObjectRulesSection app={app} scene={scene} items={items} pair={pair} unit={units} />
+      <InterObjectRulesSection rules={rules} unit={units} />
     </section>
   );
 }
@@ -184,13 +194,10 @@ function RuleRange(props: {
 
 /** Wave 6 inter-object collision response rules, pair overrides, and step probe. */
 function InterObjectRulesSection(props: {
-  app: AppState;
-  scene: Scene | WorkerScene;
-  items: readonly Item[];
-  pair: CollisionPair;
+  rules: CollisionRulesState;
   unit: LengthUnit;
 }) {
-  const { app, scene, items, pair, unit } = props;
+  const { rules, unit } = props;
   const {
     collision,
     stiffness,
@@ -209,7 +216,7 @@ function InterObjectRulesSection(props: {
     nudgeError,
     lastReport,
     nudgeBTowardA,
-  } = useCollisionRules(app, scene, items, pair, unit);
+  } = rules;
 
   const marginRange = rangeToDisplay({ min: 0, max: 10, step: 0.05, value: contactMargin }, unit);
 
@@ -385,16 +392,15 @@ function InterObjectRulesSection(props: {
 /** Two picked meshes, each coloured against the other, and their readouts. */
 function PairMode(props: {
   app: AppState;
-  scene: Scene | WorkerScene;
   items: readonly Item[];
   pair: CollisionPair;
-  heat: Heatmap;
-  tolerance: number;
+  pairContact: PairContactState;
+  bound: number;
   unit: LengthUnit;
 }) {
-  const { app, scene, items, pair, heat, tolerance, unit } = props;
+  const { app, items, pair, pairContact, bound, unit } = props;
   const { a, b } = pair;
-  const { active, readouts, warnings } = usePairContact(scene, items, pair, heat, tolerance);
+  const { active, readouts, warnings } = pairContact;
 
   return (
     <div className="pair">
@@ -407,7 +413,7 @@ function PairMode(props: {
       ) : (
         <>
           <PairStatus a={active[0]} b={active[1]} />
-          <ReadoutList readouts={readouts} bound={heat.maxDistance} unit={unit} />
+          <ReadoutList readouts={readouts} bound={bound} unit={unit} />
           {warnings.map((w) => (
             <p key={w} className="warn small" data-warning>
               {w}

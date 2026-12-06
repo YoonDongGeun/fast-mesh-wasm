@@ -10,6 +10,7 @@ import { useEffect, useRef, useState } from "react";
 import { type AppState, type Item, useApp } from "../../../app/state/app-state";
 import type { Wave6CollisionState } from "../../../app/state/wave6-state";
 import { buildCollisionRule, clampTolerance, collisionRuleSignature, meshScale } from "./collision-math";
+import { useHasCollisionController } from "./collision-controller";
 import { liveMembers, type NamedGroup } from "./groups";
 import type { Heatmap } from "./use-heatmap-settings";
 
@@ -54,7 +55,12 @@ export function useNamedGroups(app: AppState): {
   const items = useApp(app, (s) => s.items);
   const groups = useApp(app, (s) => s.meshGroups);
   const collision = useApp(app, (s) => s.wave6.collision);
-  const collisionGroupActive = useApp(app, (s) => s.activeTool === "collision" && s.collisionMode === "group");
+  const hasCollisionController = useHasCollisionController();
+  const collisionGroupActive = useApp(app, (s) =>
+    hasCollisionController
+      ? s.collisionMode === "group"
+      : s.activeTool === "collision" && s.collisionMode === "group",
+  );
   const panelGroupMembers = useApp(app, (s) => s.group.members);
   const [groupRules, setGroupRules] = useState<Record<number, CollisionMode>>({});
   const [groupMetrics, setGroupMetrics] = useState<Record<number, AnalyzeGroupMetrics>>({});

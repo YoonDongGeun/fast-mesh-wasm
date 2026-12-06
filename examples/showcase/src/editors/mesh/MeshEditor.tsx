@@ -12,6 +12,7 @@ import * as THREE from "three";
 import { type ActiveToolId, type Item, useApp } from "../../app/state/app-state";
 import { duplicateMesh, mirrorMesh } from "../../engine/workbench-ops";
 import { VOLUME_PRESETS } from "../../features/ct/ux/volume-presets";
+import { CollisionControllerProvider } from "../../features/collision/ux/collision-controller";
 import { liveMembers } from "../../features/collision/ux/groups";
 import { selectMesh } from "../../features/select/ux/selection";
 import {
@@ -284,7 +285,8 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
     hiddenCount >= items.length - vpMenu.targets.length;
 
   return (
-    <div className="mesh-editor" data-editor-workspace="mesh">
+    <CollisionControllerProvider app={app} scene={engine.scene}>
+      <div className="mesh-editor" data-editor-workspace="mesh">
       <MeshToolStrip app={app} />
 
       <div
@@ -523,5 +525,6 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
         </main>
       </div>
     </div>
+    </CollisionControllerProvider>
   );
 }

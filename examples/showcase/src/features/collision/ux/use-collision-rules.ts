@@ -86,6 +86,26 @@ function canonicalPairKey(a: MeshHandle, b: MeshHandle): string {
   return a < b ? `${a}:${b}` : `${b}:${a}`;
 }
 
+export interface CollisionRulesState {
+  readonly collision: Wave6CollisionState;
+  readonly stiffness: number;
+  readonly contactMargin: number;
+  readonly activePair: readonly [MeshHandle, MeshHandle] | null;
+  readonly activePairMode: CollisionMode | undefined;
+  readonly applyCollisionPatch: (patch: Partial<Wave6CollisionState>) => void;
+  readonly applyCompliance: (value: number) => void;
+  readonly applyRecovery: (value: number) => void;
+  readonly applyStiffness: (raw: number) => void;
+  readonly applyContactMargin: (displayValue: number) => void;
+  readonly setPairOverride: (a: MeshHandle, b: MeshHandle, mode: CollisionMode | "default") => void;
+  readonly clearPairOverride: (a: MeshHandle, b: MeshHandle) => void;
+  readonly canNudge: boolean;
+  readonly nudging: boolean;
+  readonly nudgeError: string | null;
+  readonly lastReport: CollisionStepReport<MeshHandle> | null;
+  readonly nudgeBTowardA: () => Promise<void>;
+}
+
 /**
  * The response rules for the meshes in `items`, with the picked `pair`'s
  * override (`activePair` once two different meshes are picked). The
@@ -100,25 +120,7 @@ export function useCollisionRules(
   items: readonly Item[],
   pair: CollisionPair,
   unit: LengthUnit,
-): {
-  collision: Wave6CollisionState;
-  stiffness: number;
-  contactMargin: number;
-  activePair: readonly [MeshHandle, MeshHandle] | null;
-  activePairMode: CollisionMode | undefined;
-  applyCollisionPatch: (patch: Partial<Wave6CollisionState>) => void;
-  applyCompliance: (value: number) => void;
-  applyRecovery: (value: number) => void;
-  applyStiffness: (raw: number) => void;
-  applyContactMargin: (displayValue: number) => void;
-  setPairOverride: (a: MeshHandle, b: MeshHandle, mode: CollisionMode | "default") => void;
-  clearPairOverride: (a: MeshHandle, b: MeshHandle) => void;
-  canNudge: boolean;
-  nudging: boolean;
-  nudgeError: string | null;
-  lastReport: CollisionStepReport<MeshHandle> | null;
-  nudgeBTowardA: () => Promise<void>;
-} {
+): CollisionRulesState {
   const store = useScene();
   const collision = useApp(app, (s) => s.wave6.collision);
   const [stiffness, setStiffness] = useState(DEFAULT_COLLISION_STIFFNESS);
