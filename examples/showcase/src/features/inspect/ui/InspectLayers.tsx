@@ -15,7 +15,7 @@ import { formatLength } from "../../../shared/ux/units";
 import { boxFaces, rulerDistance } from "../ux/inspect-tools";
 import { useSectionDrag } from "../ux/use-section-drag";
 import { setBoxClip, setSectionClip } from "../../../viewport/ux/clip-planes";
-import { getSceneMaterials } from "../../../viewport/ux/scene-materials";
+import { getMeshMaterialCache } from "../../../viewport/ux/mesh-material-cache";
 import { view } from "../../../viewport/ux/view";
 import { ObjectInfoLayers } from "./ObjectInfoLayers";
 
@@ -165,7 +165,7 @@ function SectionLayer(props: { app: AppState; scene: Scene | WorkerScene; items:
         new THREE.Vector3(section.plane.origin[0], section.plane.origin[1], section.plane.origin[2]),
       );
     }
-    const materials = getSceneMaterials(app);
+    const materials = getMeshMaterialCache(app);
     for (const item of items) {
       setSectionClip(materials.ensure(item), section === null ? null : plane);
     }
@@ -307,7 +307,7 @@ function ClipBoxLayer(props: { app: AppState; items: readonly Item[] }) {
 
   useLayoutEffect(() => {
     gl.localClippingEnabled = true;
-    const materials = getSceneMaterials(app);
+    const materials = getMeshMaterialCache(app);
     for (const item of items) {
       setBoxClip(materials.ensure(item), planes);
     }

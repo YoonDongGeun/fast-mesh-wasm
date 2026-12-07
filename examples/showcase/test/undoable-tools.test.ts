@@ -9,7 +9,7 @@ import { createSceneStore, type SceneStore } from "fast-mesh-wasm/store";
 import { createWorkerScene, type WorkerLike, type WorkerScene } from "fast-mesh-wasm/worker";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppState, type Item } from "../src/app/state/app-state";
-import { getSceneMaterials } from "../src/viewport/ux/scene-materials";
+import { getMeshMaterialCache } from "../src/viewport/ux/mesh-material-cache";
 import { runWrap } from "../src/engine/workbench-ops";
 import { splitAlongPath } from "../src/features/inspect/ux/surface-path-actions";
 import { closePath, extendPath, type SurfacePath, startPath, traceLeg } from "../src/features/inspect/ux/surface-paths";
@@ -151,7 +151,7 @@ async function expectAddUndoes(h: Harness, before: readonly Item[], added: Item,
   const listed = [...before, added];
   expect(app.getSnapshot().items).toEqual(listed);
   expect(store.getSnapshot().history.canRedo).toBe(false);
-  const materials = getSceneMaterials(app);
+  const materials = getMeshMaterialCache(app);
   const { name, color, triangles } = added;
   app.setItemColor(added.mesh, 0x123456);
   const coloredAdded = app.getSnapshot().items[before.length];
@@ -381,7 +381,7 @@ for (const [mode, open] of [
       app.createGroup("Both");
       (h.scene as Scene).setCollisionRule(a.mesh, source.mesh, { mode: "rigid", contactMargin: 0.25 });
       await h.settle();
-      const materials = getSceneMaterials(app);
+      const materials = getMeshMaterialCache(app);
       app.setItemColor(source.mesh, 0xabcdef);
       const coloredSource = app.getSnapshot().items[1];
       expect(materials.ensure(coloredSource).color.getHex()).toBe(0xabcdef);

@@ -61,8 +61,8 @@ import {
 } from "../../features/mesh-repair/ux/repair-overlay-data";
 import { buildHealerOverlayGroup, disposeHealerOverlayGroup } from "../../features/mesh-repair/ui/healer-overlays";
 import { useOptionalEditor } from "../../editor-core/react";
-import { getSceneMaterials } from "../ux/scene-materials";
-import { ThreeRendererAdapter } from "../ux/three-renderer-adapter";
+import { getMeshMaterialCache } from "../ux/mesh-material-cache";
+import { ThreeViewportAdapter } from "../ux/three-viewport-adapter";
 import { useCameraRequests, useOrbitCamera } from "../ux/use-camera-controller";
 import { useGizmoDrag, useMeshBindings } from "../ux/use-gizmo";
 import { useHoverRay } from "../ux/use-hover-ray";
@@ -125,8 +125,8 @@ export function Viewport(props: {
     if (editor === null) {
       return;
     }
-    const adapter = new ThreeRendererAdapter({ app, editor });
-    return editor.scene.attach(adapter);
+    const adapter = new ThreeViewportAdapter({ app, editor });
+    return editor.viewport.attach(adapter);
   }, [app, editor]);
   const [selection, select] = useSelection();
   const multi = useApp(app, (s) => s.multi);
@@ -317,7 +317,7 @@ function MeshView(props: {
   const globalShading = useApp(app, (s) => s.shadingMode);
   const creaseAngleDeg = useApp(app, (s) => s.creaseAngleDeg);
   const effectiveShading = item.shadingOverride ?? globalShading;
-  const material = getSceneMaterials(app).ensure(item);
+  const material = getMeshMaterialCache(app).ensure(item);
   const shadingStateRef = useRef<AppliedShadingState | null>(null);
   useLayoutEffect(() => {
     material.emissive.set(selected ? 0x3a2a08 : secondary ? 0x1c1a10 : 0x000000);

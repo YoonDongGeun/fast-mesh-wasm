@@ -1,37 +1,36 @@
-// Deterministic GPU/scene resource registry (inspired by SceneResources).
-// Tracks model-owned resources and dependent overlays/handles so that whenever
-// a model leaves the scene (or a tool AbortSignal fires, or the editor disposes),
-// dependent overlays are released in reverse (LIFO) order BEFORE the model itself.
-// 100% headless: no Three.js or DOM imports.
+// Deterministic cleanup registry for mesh-bound and tool-bound resources.
+// When a mesh leaves the scene (or a tool's AbortSignal fires, or the editor
+// disposes), dependent overlays are released in reverse order BEFORE the mesh.
+// Headless: no Three.js or DOM imports.
 import type { MeshHandle } from "fast-mesh-wasm";
 
-export type ResourceRelease = () => void;
+export type CleanupFn = () => void;
 
-export interface OwnResourceOptions {
-  /** Meshes this overlay/resource depends on; releasing any of them releases this first. */
+export interface TrackOverlayOptions {
+  /** Meshes this overlay depends on; removing any of them releases this overlay first. */
   meshes?: readonly MeshHandle[];
-  /** Optional AbortSignal (e.g. `toolLifetime` or `editor.lifetime`) that auto-releases this resource. */
+  /** Optional AbortSignal (e.g. tool or editor lifetime) that auto-releases this overlay. */
   signal?: AbortSignal;
 }
 
 interface OverlayEntry {
   readonly id: number;
-  readonly release: ResourceRelease;
+  readonly release: CleanupFn;
   readonly meshes: readonly MeshHandle[];
   readonly cleanupSignal?: () => void;
   released: boolean;
 }
 
-function safeRelease(fn: ResourceRelease): void {
+function safeRun(fn: CleanupFn): void {
   try {
     fn();
   } catch (err) {
-    console.error("SceneResources release failed:", err);
+    console.error("CleanupRegistry release failed:", err);
   }
 }
 
-export class SceneResources {
-  readonly #models = new Map<MeshHandle, ResourceRelease>();
+export class CleanupRegistry {
+  readonly #meshes = new Map<MeshHandle, CleanupFn>();
   readonly #overlays = new Map<number, OverlayEntry>();
   readonly #byMesh = new Map<MeshHandle, Set<number>>();
   #nextId = 1;
@@ -41,42 +40,36 @@ export class SceneResources {
     return this.#disposed;
   }
 
-  get modelCount(): number {
-    return this.#models.size;
+  get meshCount(): number {
+    return this.#meshes.size;
   }
 
   get overlayCount(): number {
     return this.#overlays.size;
   }
 
-  /**
-   * Registers the primary release callback for a model (`MeshHandle`).
-   * Replacing an existing registration releases the prior one first.
-   */
-  ownModel(mesh: MeshHandle, release: ResourceRelease): ResourceRelease {
+  /** Registers the primary cleanup callback for a mesh; replacing one releases the prior callback. */
+  trackMesh(mesh: MeshHandle, release: CleanupFn): CleanupFn {
     if (this.#disposed) {
-      safeRelease(release);
+      safeRun(release);
       return () => {};
     }
-    const prev = this.#models.get(mesh);
+    const prev = this.#meshes.get(mesh);
     if (prev !== undefined && prev !== release) {
-      safeRelease(prev);
+      safeRun(prev);
     }
-    this.#models.set(mesh, release);
+    this.#meshes.set(mesh, release);
     return () => {
-      if (this.#models.get(mesh) === release) {
-        this.releaseModel(mesh);
+      if (this.#meshes.get(mesh) === release) {
+        this.releaseMesh(mesh);
       }
     };
   }
 
-  /**
-   * Registers an overlay or auxiliary resource tied to optional `meshes` and/or an `AbortSignal`.
-   * Returns an idempotent manual release function.
-   */
-  own(release: ResourceRelease, options: OwnResourceOptions = {}): ResourceRelease {
+  /** Registers an overlay/auxiliary cleanup callback tied to optional meshes and/or an AbortSignal. */
+  trackOverlay(release: CleanupFn, options: TrackOverlayOptions = {}): CleanupFn {
     if (this.#disposed || options.signal?.aborted) {
-      safeRelease(release);
+      safeRun(release);
       return () => {};
     }
     const id = this.#nextId++;
@@ -105,11 +98,8 @@ export class SceneResources {
     return () => this.#releaseOverlay(id);
   }
 
-  /**
-   * Releases all overlays dependent on `mesh` in reverse registration (LIFO) order,
-   * and then releases the model's own resource.
-   */
-  releaseModel(mesh: MeshHandle): void {
+  /** Releases overlays attached to `mesh` in reverse registration order, then releases `mesh`. */
+  releaseMesh(mesh: MeshHandle): void {
     const depSet = this.#byMesh.get(mesh);
     if (depSet !== undefined) {
       const ids = [...depSet].sort((a, b) => b - a);
@@ -118,35 +108,29 @@ export class SceneResources {
       }
       this.#byMesh.delete(mesh);
     }
-    const modelRelease = this.#models.get(mesh);
-    if (modelRelease !== undefined) {
-      this.#models.delete(mesh);
-      safeRelease(modelRelease);
+    const meshRelease = this.#meshes.get(mesh);
+    if (meshRelease !== undefined) {
+      this.#meshes.delete(mesh);
+      safeRun(meshRelease);
     }
   }
 
-  /**
-   * Diffs tracked models against `liveMeshes` and deterministically releases
-   * any model (and its dependent overlays) no longer present.
-   */
-  retainModels(liveMeshes: Iterable<MeshHandle>): void {
+  /** Diffs tracked meshes against `liveMeshes` and releases any mesh (and its overlays) that vanished. */
+  syncLiveMeshes(liveMeshes: Iterable<MeshHandle>): void {
     const live = new Set(liveMeshes);
-    for (const mesh of [...this.#models.keys()]) {
+    for (const mesh of [...this.#meshes.keys()]) {
       if (!live.has(mesh)) {
-        this.releaseModel(mesh);
+        this.releaseMesh(mesh);
       }
     }
     for (const mesh of [...this.#byMesh.keys()]) {
       if (!live.has(mesh)) {
-        this.releaseModel(mesh);
+        this.releaseMesh(mesh);
       }
     }
   }
 
-  /**
-   * Releases every overlay in reverse (LIFO) order, followed by every model resource.
-   * Safe to call multiple times.
-   */
+  /** Releases all overlays in reverse order, followed by all meshes. Safe to call multiple times. */
   dispose(): void {
     if (this.#disposed) {
       return;
@@ -157,10 +141,10 @@ export class SceneResources {
       this.#releaseOverlay(id);
     }
     this.#byMesh.clear();
-    const models = [...this.#models.values()].reverse();
-    this.#models.clear();
-    for (const rel of models) {
-      safeRelease(rel);
+    const meshes = [...this.#meshes.values()].reverse();
+    this.#meshes.clear();
+    for (const rel of meshes) {
+      safeRun(rel);
     }
   }
 
@@ -181,6 +165,6 @@ export class SceneResources {
         }
       }
     }
-    safeRelease(entry.release);
+    safeRun(entry.release);
   }
 }

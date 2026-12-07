@@ -1,6 +1,6 @@
 // Headless state types and slice contracts for Showcase's AppState.
 // Zero Three.js or DOM imports: renderer resources (like THREE.Material) live
-// in `viewport/ux/scene-materials.ts` keyed by `MeshHandle`.
+// in `viewport/ux/mesh-material-cache.ts` keyed by `MeshHandle`.
 import type { Analysis, DyntopoMode, MeshHandle, SectionHandle, SectionPlane } from "fast-mesh-wasm";
 import type { NamedGroup } from "../../features/collision/ux/groups";
 import type { SliceAxis } from "../../features/ct/ux/volume-slice";

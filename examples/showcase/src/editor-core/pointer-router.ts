@@ -1,7 +1,6 @@
-// Headless pointer & input arbiter owned by EditorCore.
-// Unifies InteractionController capabilities, exclusive tool pointer bindings,
-// and stroke/drag runtime guards (`afterStroke`, `dragging`, `stroking`) so
-// editor commands no longer need to reach directly into the module-global `view`.
+// Headless 3D pointer & interaction router owned by Editor.
+// Combines InteractionController priority rules, exclusive pointer handler binding,
+// and drag/stroke guards (`afterStroke`, `dragging`, `stroking`).
 import type { AppSnapshot, AppState } from "../app/state/app-state";
 import {
   disarmForGizmoMode,
@@ -16,7 +15,7 @@ import {
 
 export type PointerPhase = "down" | "move" | "up" | "cancel";
 
-export interface EditorPointerSample {
+export interface PointerSample {
   readonly phase: PointerPhase;
   readonly clientX: number;
   readonly clientY: number;
@@ -25,8 +24,8 @@ export interface EditorPointerSample {
   readonly pointerType: string;
 }
 
-/** Return `true` to claim/consume the pointer event and suppress default viewport selection. */
-export type PointerHandler = (sample: EditorPointerSample) => boolean | void;
+/** Return `true` to consume the pointer event and suppress default mesh selection. */
+export type PointerHandler = (sample: PointerSample) => boolean | void;
 
 interface PointerBinding {
   readonly owner: InteractionKind | null;
@@ -34,7 +33,7 @@ interface PointerBinding {
   readonly cleanupSignal?: () => void;
 }
 
-export class EditorInput {
+export class PointerRouter {
   readonly #state: AppState;
   readonly #bindings = new Set<PointerBinding>();
   readonly #dragListeners = new Set<(dragging: boolean) => void>();
@@ -104,7 +103,7 @@ export class EditorInput {
   }
 
   /**
-   * Runs a history action unless a stroke's button is currently down (ignored).
+   * Runs a history command unless a brush stroke is currently held down (ignored).
    * Once released, waits for any in-flight `strokeLanding` promise before running.
    */
   afterStroke(run: () => void): void {
@@ -124,11 +123,8 @@ export class EditorInput {
     run();
   }
 
-  /**
-   * Registers a pointer handler scoped to an `InteractionKind` (or `null` for idle mode).
-   * Only bindings matching the active interaction owner receive dispatched pointer samples.
-   */
-  bindPointer(owner: InteractionKind | null, handler: PointerHandler, signal?: AbortSignal): () => void {
+  /** Registers a pointer handler scoped to a specific `InteractionKind` (or `null` for idle mode). */
+  bind(owner: InteractionKind | null, handler: PointerHandler, signal?: AbortSignal): () => void {
     if (this.#disposed || signal?.aborted) {
       return () => {};
     }
@@ -146,11 +142,8 @@ export class EditorInput {
     return unbind;
   }
 
-  /**
-   * Dispatches a normalized pointer sample exclusively to bindings matching `activeOwner`.
-   * Returns `true` if any matching handler claimed the event.
-   */
-  dispatchPointer(sample: EditorPointerSample): boolean {
+  /** Routes a pointer sample exclusively to handlers matching `activeOwner`. */
+  dispatch(sample: PointerSample): boolean {
     if (this.#disposed) {
       return false;
     }
@@ -163,7 +156,7 @@ export class EditorInput {
     return false;
   }
 
-  /** Dismisses the highest-priority active viewport interaction (Escape semantics). */
+  /** Dismisses the highest-priority active viewport interaction (Escape key). */
   dismiss(): boolean {
     return dismissActiveInteraction(this.#state);
   }

@@ -1,23 +1,23 @@
-// Unit tests for the headless EditorCore architecture:
-// - SceneResources deterministic LIFO overlay-before-model disposal
-// - EditorCamera & EditorScene renderer attachment/detachment
-// - EditorInput exclusive pointer dispatch, drag listeners, and afterStroke
-// - ToolRegistry & ToolSession open/switch/cancel/dispose + AbortSignal
-// - EditorCore full lifecycle cascade (`dispose()`)
-// - ThreeRendererAdapter integration with EditorScene
+// Unit tests for the headless Editor architecture:
+// - CleanupRegistry deterministic reverse-order overlay-before-mesh disposal
+// - CameraBridge & ViewportBridge renderer attachment/detachment
+// - PointerRouter exclusive pointer dispatch, drag listeners, and afterStroke
+// - ToolManager & ToolSession open/switch/cancel/dispose + AbortSignal
+// - Editor full lifecycle teardown (`dispose()`)
+// - ThreeViewportAdapter integration with ViewportBridge
 import { init, type MeshHandle, Scene } from "fast-mesh-wasm";
 import { createSceneStore } from "fast-mesh-wasm/store";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { AppState } from "../src/app/state/app-state";
 import {
-  type CameraViewport,
-  EditorCamera,
-  EditorCore,
-  type EditorRenderer,
-  SceneResources,
+  CameraBridge,
+  type CameraPort,
+  CleanupRegistry,
+  Editor,
   type ToolDefinition,
+  type ViewportRenderer,
 } from "../src/editor-core";
-import { ThreeRendererAdapter } from "../src/viewport/ux/three-renderer-adapter";
+import { ThreeViewportAdapter } from "../src/viewport/ux/three-viewport-adapter";
 import { setDragging } from "../src/viewport/ux/view";
 
 const TRI_POS = new Float64Array([0, 0, 0, 1, 0, 0, 0, 1, 0]);
@@ -27,101 +27,100 @@ beforeAll(async () => {
   await init();
 });
 
-function makeCore() {
+function makeEditor() {
   const scene = new Scene();
   const store = createSceneStore(scene);
   const state = new AppState();
-  const editor = new EditorCore({ store, state });
+  const editor = new Editor({ store, state });
   return { scene, store, state, editor };
 }
 
-describe("SceneResources", () => {
-  it("releases dependent overlays in reverse (LIFO) order BEFORE the model itself", () => {
-    const res = new SceneResources();
+describe("CleanupRegistry", () => {
+  it("releases dependent overlays in reverse order BEFORE the mesh itself", () => {
+    const cleanup = new CleanupRegistry();
     const m1 = 1 as unknown as MeshHandle;
     const order: string[] = [];
 
-    res.ownModel(m1, () => order.push("model:1"));
-    res.own(() => order.push("overlay:A"), { meshes: [m1] });
-    res.own(() => order.push("overlay:B"), { meshes: [m1] });
+    cleanup.trackMesh(m1, () => order.push("mesh:1"));
+    cleanup.trackOverlay(() => order.push("overlay:A"), { meshes: [m1] });
+    cleanup.trackOverlay(() => order.push("overlay:B"), { meshes: [m1] });
 
-    expect(res.modelCount).toBe(1);
-    expect(res.overlayCount).toBe(2);
+    expect(cleanup.meshCount).toBe(1);
+    expect(cleanup.overlayCount).toBe(2);
 
-    res.releaseModel(m1);
+    cleanup.releaseMesh(m1);
 
-    expect(order).toEqual(["overlay:B", "overlay:A", "model:1"]);
-    expect(res.modelCount).toBe(0);
-    expect(res.overlayCount).toBe(0);
+    expect(order).toEqual(["overlay:B", "overlay:A", "mesh:1"]);
+    expect(cleanup.meshCount).toBe(0);
+    expect(cleanup.overlayCount).toBe(0);
   });
 
-  it("auto-releases signal-bound overlays when AbortSignal fires and diffs live meshes in retainModels", () => {
-    const res = new SceneResources();
+  it("auto-releases signal-bound overlays on AbortSignal and diffs live meshes in syncLiveMeshes", () => {
+    const cleanup = new CleanupRegistry();
     const m1 = 10 as unknown as MeshHandle;
     const m2 = 20 as unknown as MeshHandle;
     const ac = new AbortController();
     const events: string[] = [];
 
-    res.ownModel(m1, () => events.push("m1"));
-    res.ownModel(m2, () => events.push("m2"));
-    res.own(() => events.push("tool-overlay"), { meshes: [m1], signal: ac.signal });
+    cleanup.trackMesh(m1, () => events.push("m1"));
+    cleanup.trackMesh(m2, () => events.push("m2"));
+    cleanup.trackOverlay(() => events.push("tool-overlay"), { meshes: [m1], signal: ac.signal });
 
     ac.abort();
     expect(events).toEqual(["tool-overlay"]);
-    expect(res.overlayCount).toBe(0);
+    expect(cleanup.overlayCount).toBe(0);
 
-    res.retainModels([m1]);
+    cleanup.syncLiveMeshes([m1]);
     expect(events).toEqual(["tool-overlay", "m2"]);
-    expect(res.modelCount).toBe(1);
+    expect(cleanup.meshCount).toBe(1);
 
-    res.dispose();
+    cleanup.dispose();
     expect(events).toEqual(["tool-overlay", "m2", "m1"]);
-    expect(res.disposed).toBe(true);
+    expect(cleanup.disposed).toBe(true);
   });
 });
 
-describe("EditorCamera & EditorScene", () => {
-  it("forwards commands to the latest attached CameraViewport and cleanly detaches", () => {
-    const cam = new EditorCamera();
+describe("CameraBridge", () => {
+  it("forwards commands to the latest attached CameraPort and cleanly detaches", () => {
+    const cam = new CameraBridge();
     const m1 = 1 as unknown as MeshHandle;
-    const vp: CameraViewport = {
+    const port: CameraPort = {
       focusOn: vi.fn(),
       resetView: vi.fn(),
       requestPreset: vi.fn(),
     };
 
-    // Headless no-op before attach
     cam.focusOn(m1);
     expect(cam.attached).toBe(false);
 
-    const detach = cam.attach(vp);
+    const detach = cam.attach(port);
     expect(cam.attached).toBe(true);
     cam.focusOn(m1);
     cam.resetView();
     cam.requestPreset?.("top");
 
-    expect(vp.focusOn).toHaveBeenCalledWith(m1, undefined);
-    expect(vp.resetView).toHaveBeenCalledTimes(1);
-    expect(vp.requestPreset).toHaveBeenCalledWith("top");
+    expect(port.focusOn).toHaveBeenCalledWith(m1, undefined);
+    expect(port.resetView).toHaveBeenCalledTimes(1);
+    expect(port.requestPreset).toHaveBeenCalledWith("top");
 
     detach();
     expect(cam.attached).toBe(false);
   });
 });
 
-describe("EditorCore lifecycle, ToolSession, EditorInput, and Renderer attachment", () => {
-  it("manages ToolSession open/switch/cancel/dispose with fresh toolLifetime AbortSignals", () => {
-    const { editor, state } = makeCore();
+describe("Editor lifecycle, ToolManager, PointerRouter, and ViewportBridge", () => {
+  it("manages ToolSession open/cancel/dispose with fresh AbortSignals", () => {
+    const { editor, state } = makeEditor();
     const log: string[] = [];
     let activeSignal: AbortSignal | null = null;
 
     const customDef: ToolDefinition = {
       id: "offset",
       selection: "single",
-      open: ({ signal, resources }) => {
+      open: ({ signal, cleanup }) => {
         activeSignal = signal;
         log.push("open:offset");
-        resources.own(() => log.push("res:offset"), { signal });
+        cleanup.trackOverlay(() => log.push("res:offset"), { signal });
         return {
           cancel: () => log.push("cancel:offset"),
           dispose: () => log.push("dispose:offset"),
@@ -134,20 +133,20 @@ describe("EditorCore lifecycle, ToolSession, EditorInput, and Renderer attachmen
     expect(editor.tools.activeId).toBe("offset");
     expect(activeSignal).not.toBeNull();
     expect(activeSignal!.aborted).toBe(false);
-    expect(editor.scene.resources.overlayCount).toBe(1);
+    expect(editor.viewport.cleanup.overlayCount).toBe(1);
 
     editor.cancelTool();
     expect(state.getSnapshot().activeTool).toBeNull();
     expect(editor.tools.activeId).toBeNull();
     expect(activeSignal!.aborted).toBe(true);
-    expect(editor.scene.resources.overlayCount).toBe(0);
+    expect(editor.viewport.cleanup.overlayCount).toBe(0);
     expect(log).toEqual(["open:offset", "cancel:offset", "dispose:offset", "res:offset"]);
 
     editor.dispose();
   });
 
   it("syncs selection across SceneStore and AppState.multi and routes pointers only to active owner", () => {
-    const { editor, store, state } = makeCore();
+    const { editor, store, state } = makeEditor();
     const m1 = store.addMesh(TRI_POS, TRI_IDX);
     const m2 = store.addMesh(TRI_POS, TRI_IDX);
     state.listMesh(m1, { name: "A", triangles: 1, center: [0, 0, 0], radius: 1 });
@@ -160,40 +159,40 @@ describe("EditorCore lifecycle, ToolSession, EditorInput, and Renderer attachmen
 
     const idleHandler = vi.fn(() => true);
     const segHandler = vi.fn(() => true);
-    editor.input.bindPointer(null, idleHandler);
-    editor.input.bindPointer("segmentCut", segHandler);
+    editor.pointer.bind(null, idleHandler);
+    editor.pointer.bind("segmentCut", segHandler);
 
     const sample = { phase: "down" as const, clientX: 10, clientY: 20, button: 0, shiftKey: false, pointerType: "mouse" };
-    expect(editor.input.dispatchPointer(sample)).toBe(true);
+    expect(editor.pointer.dispatch(sample)).toBe(true);
     expect(idleHandler).toHaveBeenCalledTimes(1);
     expect(segHandler).toHaveBeenCalledTimes(0);
 
     state.patchSegmentCut({ armed: true });
-    expect(editor.input.activeOwner).toBe("segmentCut");
-    expect(editor.input.dispatchPointer(sample)).toBe(true);
+    expect(editor.pointer.activeOwner).toBe("segmentCut");
+    expect(editor.pointer.dispatch(sample)).toBe(true);
     expect(idleHandler).toHaveBeenCalledTimes(1);
     expect(segHandler).toHaveBeenCalledTimes(1);
 
-    expect(editor.input.dismiss()).toBe(true);
-    expect(editor.input.activeOwner).toBeNull();
+    expect(editor.pointer.dismiss()).toBe(true);
+    expect(editor.pointer.activeOwner).toBeNull();
 
     editor.dispose();
   });
 
   it("queues history actions in afterStroke until strokeLanding resolves and ignores while stroking", async () => {
-    const { editor } = makeCore();
+    const { editor } = makeEditor();
     const ran = vi.fn();
 
-    editor.input.setStroking(true, null);
-    editor.input.afterStroke(ran);
+    editor.pointer.setStroking(true, null);
+    editor.pointer.afterStroke(ran);
     expect(ran).not.toHaveBeenCalled();
 
     let finishStroke!: () => void;
     const landing = new Promise<void>((resolve) => {
       finishStroke = resolve;
     });
-    editor.input.setStroking(false, landing);
-    editor.input.afterStroke(ran);
+    editor.pointer.setStroking(false, landing);
+    editor.pointer.afterStroke(ran);
     expect(ran).not.toHaveBeenCalled();
 
     finishStroke();
@@ -204,50 +203,50 @@ describe("EditorCore lifecycle, ToolSession, EditorInput, and Renderer attachmen
     editor.dispose();
   });
 
-  it("aborts lifetime, detaches renderer, releases SceneResources, and runs onDispose on editor.dispose()", () => {
-    const { editor, store, state } = makeCore();
+  it("aborts lifetime, detaches renderer, runs CleanupRegistry, and calls onDispose on editor.dispose()", () => {
+    const { editor, store, state } = makeEditor();
     const events: string[] = [];
 
     const m1 = store.addMesh(TRI_POS, TRI_IDX);
     state.listMesh(m1, { name: "Mesh1", triangles: 1, center: [0, 0, 0], radius: 1 });
-    editor.scene.resources.ownModel(m1, () => events.push("model:released"));
-    editor.scene.resources.own(() => events.push("overlay:released"), { meshes: [m1] });
+    editor.viewport.cleanup.trackMesh(m1, () => events.push("mesh:released"));
+    editor.viewport.cleanup.trackOverlay(() => events.push("overlay:released"), { meshes: [m1] });
 
-    const renderer: EditorRenderer = {
+    const renderer: ViewportRenderer = {
       id: "mock",
       attach: () => () => events.push("renderer:detached"),
       dispose: () => events.push("renderer:disposed"),
     };
-    editor.scene.attach(renderer);
+    editor.viewport.attach(renderer);
     editor.onDispose(() => events.push("custom:cleanup"));
 
     expect(editor.lifetime.aborted).toBe(false);
-    expect(editor.scene.attached).toBe(true);
+    expect(editor.viewport.attached).toBe(true);
 
     editor.dispose();
 
     expect(editor.disposed).toBe(true);
     expect(editor.lifetime.aborted).toBe(true);
-    expect(editor.scene.attached).toBe(false);
+    expect(editor.viewport.attached).toBe(false);
     expect(events).toContain("custom:cleanup");
     expect(events).toContain("renderer:detached");
     expect(events).toContain("renderer:disposed");
-    expect(events.indexOf("overlay:released")).toBeLessThan(events.indexOf("model:released"));
+    expect(events.indexOf("overlay:released")).toBeLessThan(events.indexOf("mesh:released"));
   });
 
-  it("connects ThreeRendererAdapter to EditorScene and bridges view dragging state into EditorInput", () => {
-    const { editor, state } = makeCore();
-    const adapter = new ThreeRendererAdapter({ app: state, editor });
-    const detach = editor.scene.attach(adapter);
+  it("connects ThreeViewportAdapter to ViewportBridge and bridges dragging state into PointerRouter", () => {
+    const { editor, state } = makeEditor();
+    const adapter = new ThreeViewportAdapter({ app: state, editor });
+    const detach = editor.viewport.attach(adapter);
 
-    expect(editor.scene.renderer).toBe(adapter);
+    expect(editor.viewport.renderer).toBe(adapter);
     setDragging(true);
-    expect(editor.input.dragging).toBe(true);
+    expect(editor.pointer.dragging).toBe(true);
     setDragging(false);
-    expect(editor.input.dragging).toBe(false);
+    expect(editor.pointer.dragging).toBe(false);
 
     detach();
-    expect(editor.scene.attached).toBe(false);
+    expect(editor.viewport.attached).toBe(false);
     editor.dispose();
   });
 });

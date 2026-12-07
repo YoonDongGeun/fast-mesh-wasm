@@ -14,7 +14,7 @@ import { parseBigFileParams } from "../../io/big-file";
 import { buildCollisionRows, readSectionContours } from "../../features/home/ux/export-actions";
 import { shadeProbe } from "./shade-probe";
 import type { AppState } from "../state/app-state";
-import { getSceneMaterials } from "../../viewport/ux/scene-materials";
+import { getMeshMaterialCache } from "../../viewport/ux/mesh-material-cache";
 import { view } from "../../viewport/ux/view";
 import { hasRepairOverlays } from "../../features/mesh-repair/ui/repair-overlays";
 import { hasWireOverlay } from "../../features/view/ui/wire";
@@ -165,7 +165,7 @@ export function installTestHook(
     /** Sets the mesh's base colour (`null` restores the one it had), like a project load does. */
     meshColor: (name: string, hex: number | null) => {
       const item = find(name);
-      const material = getSceneMaterials(app).ensure(item);
+      const material = getMeshMaterialCache(app).ensure(item);
       if (hex === null) {
         material.color.copy(baseColors.get(item.mesh) ?? material.color);
         return;

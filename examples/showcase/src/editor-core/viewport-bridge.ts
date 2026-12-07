@@ -1,13 +1,15 @@
-// Framework-agnostic scene, camera, and renderer port contracts for EditorCore.
-// Keeps the editor core 100% free of Three.js / R3F / DOM imports while letting
-// concrete adapters (e.g. ThreeRendererAdapter) attach and detach deterministically.
+// Framework-agnostic bridge between the headless Editor and any 3D viewport renderer.
+// Exposes three clear responsibilities without importing Three.js or DOM:
+// - `camera`: CameraBridge forwarding camera commands to the attached `CameraPort`
+// - `cleanup`: CleanupRegistry tracking mesh-bound and tool-bound teardown callbacks
+// - `attach(renderer)`: connects/disconnects a concrete `ViewportRenderer` adapter
 import type { MeshHandle } from "fast-mesh-wasm";
 import type { CameraPreset, CameraStep } from "../app/state/types";
 import type { Vec3 } from "../io/mesh-data";
-import { SceneResources } from "./scene-resources";
+import { CleanupRegistry } from "./cleanup-registry";
 
-/** Viewport camera port implemented by a concrete 3D renderer adapter. */
-export interface CameraViewport {
+/** Camera control contract implemented by the active 3D viewport. */
+export interface CameraPort {
   focusOn(mesh: MeshHandle, dir?: readonly [number, number, number]): void;
   focusBox?(box: { center: readonly [number, number, number]; radius: number }, dir?: readonly [number, number, number]): void;
   resetView(): void;
@@ -16,30 +18,27 @@ export interface CameraViewport {
   requestStep?(step: CameraStep): void;
 }
 
-/**
- * Renderer-agnostic camera facade owned by `EditorScene`.
- * Calls silently no-op when no viewport is attached (headless / SSR / tests).
- */
-export class EditorCamera {
-  readonly #attachments: CameraViewport[] = [];
+/** Headless camera controller that safely no-ops when no 3D viewport is attached. */
+export class CameraBridge {
+  readonly #ports: CameraPort[] = [];
 
   get attached(): boolean {
-    return this.#attachments.length > 0;
+    return this.#ports.length > 0;
   }
 
-  get active(): CameraViewport | null {
-    return this.#attachments.length > 0 ? this.#attachments[this.#attachments.length - 1] : null;
+  get active(): CameraPort | null {
+    return this.#ports.length > 0 ? this.#ports[this.#ports.length - 1] : null;
   }
 
-  attach(viewport: CameraViewport, signal?: AbortSignal): () => void {
+  attach(port: CameraPort, signal?: AbortSignal): () => void {
     if (signal?.aborted) {
       return () => {};
     }
-    this.#attachments.push(viewport);
+    this.#ports.push(port);
     const detach = () => {
-      const idx = this.#attachments.lastIndexOf(viewport);
+      const idx = this.#ports.lastIndexOf(port);
       if (idx !== -1) {
-        this.#attachments.splice(idx, 1);
+        this.#ports.splice(idx, 1);
       }
       signal?.removeEventListener("abort", detach);
     };
@@ -72,33 +71,30 @@ export class EditorCamera {
   }
 
   dispose(): void {
-    this.#attachments.length = 0;
+    this.#ports.length = 0;
   }
 }
 
-/** Concrete 3D renderer adapter contract (implemented by `ThreeRendererAdapter`). */
-export interface EditorRenderer {
+/** Contract for a concrete 3D renderer adapter (e.g. `ThreeViewportAdapter`). */
+export interface ViewportRenderer {
   readonly id: string;
-  readonly camera?: CameraViewport;
-  /** Optional hook called when attached to an `EditorScene`; may return a cleanup callback. */
-  attach?(scene: EditorScene): (() => void) | void;
-  /** Releases renderer-owned GPU resources (materials, bindings, listeners). */
+  readonly camera?: CameraPort;
+  /** Called when attached to `ViewportBridge`; may return a detach cleanup callback. */
+  attach?(bridge: ViewportBridge): (() => void) | void;
+  /** Releases renderer-owned GPU resources on detach or editor dispose. */
   dispose(): void;
 }
 
-/**
- * Headless scene coordinator owned by `EditorCore`.
- * Manages renderer attachment, camera port delegation, and deterministic `SceneResources`.
- */
-export class EditorScene {
-  readonly camera = new EditorCamera();
-  readonly resources = new SceneResources();
-  #renderer: EditorRenderer | null = null;
+/** Connects the headless Editor to a 3D viewport renderer, camera port, and cleanup registry. */
+export class ViewportBridge {
+  readonly camera = new CameraBridge();
+  readonly cleanup = new CleanupRegistry();
+  #renderer: ViewportRenderer | null = null;
   #detachRenderer: (() => void) | null = null;
   #detachCamera: (() => void) | null = null;
   #disposed = false;
 
-  get renderer(): EditorRenderer | null {
+  get renderer(): ViewportRenderer | null {
     return this.#renderer;
   }
 
@@ -106,11 +102,7 @@ export class EditorScene {
     return this.#renderer !== null;
   }
 
-  /**
-   * Attaches a renderer adapter to this scene, replacing any previous attachment.
-   * Returns an idempotent detach function.
-   */
-  attach(renderer: EditorRenderer, signal?: AbortSignal): () => void {
+  attach(renderer: ViewportRenderer, signal?: AbortSignal): () => void {
     if (this.#disposed || signal?.aborted) {
       return () => {};
     }
@@ -150,7 +142,7 @@ export class EditorScene {
     }
     this.#disposed = true;
     this.detach();
-    this.resources.dispose();
+    this.cleanup.dispose();
     this.camera.dispose();
   }
 }

@@ -1,22 +1,21 @@
-// Standardized ToolDefinition / ToolSession contract & AbortSignal-backed ToolRegistry.
-// Decouples tool open/cancel/dispose lifecycles from React drawer mount/unmount so
-// tools clean up deterministically via `toolLifetime` AbortSignal on switch, Escape, or dispose.
+// Standardized ToolDefinition / ToolSession lifecycle manager backed by AbortSignal.
+// Decouples tool open / cancel / dispose from React drawer mounting.
 import type { ActiveToolId } from "../app/state/app-state";
-import type { EditorCore } from "./editor-core";
-import type { SceneResources } from "./scene-resources";
+import type { CleanupRegistry } from "./cleanup-registry";
+import type { Editor } from "./editor";
 
 export type ToolSelectionMode = "none" | "single" | "multiple";
 
 export interface ToolContext {
-  readonly editor: EditorCore;
+  readonly editor: Editor;
   /** Aborted automatically when the tool closes, switches, cancels, or the editor disposes. */
   readonly signal: AbortSignal;
-  /** Shared deterministic scene resource registry for registering tool overlays. */
-  readonly resources: SceneResources;
+  /** Shared mesh/overlay cleanup registry owned by `editor.viewport.cleanup`. */
+  readonly cleanup: CleanupRegistry;
 }
 
 export interface ToolSession {
-  /** Called on explicit cancel (e.g. Escape / cancelTool) prior to dispose. */
+  /** Called on explicit cancel (e.g. Escape / cancelTool) before dispose. */
   cancel?(): void;
   /** Called whenever the tool closes, switches to another tool, or the editor disposes. */
   dispose?(): void;
@@ -34,7 +33,7 @@ interface ActiveToolEntry {
   readonly controller: AbortController;
 }
 
-export class ToolRegistry {
+export class ToolManager {
   readonly #definitions = new Map<ActiveToolId, ToolDefinition>();
   readonly #listeners = new Set<() => void>();
   #active: ActiveToolEntry | null = null;
@@ -72,12 +71,7 @@ export class ToolRegistry {
     };
   }
 
-  /**
-   * Synchronizes the active session to `id` (`null` closes the current session).
-   * If `id` is registered, opens a fresh session with a fresh `AbortController`.
-   * Unregistered tools simply close any prior session cleanly.
-   */
-  syncActive(editor: EditorCore, id: ActiveToolId | null): void {
+  syncActive(editor: Editor, id: ActiveToolId | null): void {
     if (this.#disposed) {
       return;
     }
@@ -98,13 +92,12 @@ export class ToolRegistry {
     const session = definition.open({
       editor,
       signal: controller.signal,
-      resources: editor.scene.resources,
+      cleanup: editor.viewport.cleanup,
     });
     this.#active = { definition, session, controller };
     this.#notify();
   }
 
-  /** Explicitly cancels the active session (invoking `cancel()` before `dispose()` + abort). */
   cancel(): void {
     if (this.#active === null) {
       return;
@@ -113,7 +106,6 @@ export class ToolRegistry {
     this.#notify();
   }
 
-  /** Closes the active session cleanly (invoking `dispose()` + abort). */
   close(): void {
     if (this.#active === null) {
       return;
@@ -169,11 +161,8 @@ export class ToolRegistry {
   }
 }
 
-/**
- * Registers standard showcase tools with declarative selection metadata and
- * deterministic teardown hooks on the editor's `ToolRegistry`.
- */
-export function registerBuiltinTools(editor: EditorCore): () => void {
+/** Registers standard showcase tool definitions and teardown hooks on `editor.tools`. */
+export function registerBuiltinTools(editor: Editor): () => void {
   const defs: readonly ToolDefinition[] = [
     {
       id: "planeCut",
@@ -253,31 +242,11 @@ export function registerBuiltinTools(editor: EditorCore): () => void {
         },
       }),
     },
-    {
-      id: "boolean",
-      selection: "multiple",
-      open: () => ({}),
-    },
-    {
-      id: "batchBoolean",
-      selection: "multiple",
-      open: () => ({}),
-    },
-    {
-      id: "collision",
-      selection: "multiple",
-      open: () => ({}),
-    },
-    {
-      id: "inspect",
-      selection: "none",
-      open: () => ({}),
-    },
-    {
-      id: "inspectSection",
-      selection: "none",
-      open: () => ({}),
-    },
+    { id: "boolean", selection: "multiple", open: () => ({}) },
+    { id: "batchBoolean", selection: "multiple", open: () => ({}) },
+    { id: "collision", selection: "multiple", open: () => ({}) },
+    { id: "inspect", selection: "none", open: () => ({}) },
+    { id: "inspectSection", selection: "none", open: () => ({}) },
   ];
   const offs = defs.map((def) => editor.tools.register(def));
   return () => {

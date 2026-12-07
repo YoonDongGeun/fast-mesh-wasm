@@ -1,19 +1,19 @@
-// Renderer-owned THREE.MeshStandardMaterial map keyed by MeshHandle (#308).
-// Keeps AppState 100% headless (zero Three.js imports) while preserving
-// automatic material lifecycle cleanup and colour sync when AppState items change.
+// Renderer-owned THREE.MeshStandardMaterial cache keyed by MeshHandle (#308).
+// Keeps AppState 100% headless (zero Three.js imports) while managing material
+// creation, diagnostic shader setup, colour sync, clipping cleanup, and disposal.
 import type { MeshHandle } from "fast-mesh-wasm";
 import * as THREE from "three";
 import type { AppState, Item } from "../../app/state/app-state";
 import { installDiagnosticShader } from "../../features/view/ui/shading";
 import { clearClip } from "./clip-planes";
 
-export class SceneMaterials {
+export class MeshMaterialCache {
   readonly #materials = new Map<MeshHandle, THREE.MeshStandardMaterial>();
   readonly #lastColors = new Map<MeshHandle, number>();
 
   /**
-   * Returns the existing material for `item.mesh`, or lazily creates a
-   * double-sided `MeshStandardMaterial` with the diagnostic shader installed.
+   * Returns the cached material for `item.mesh`, or lazily creates a double-sided
+   * `MeshStandardMaterial` with the diagnostic shader installed.
    */
   ensure(item: Pick<Item, "mesh" | "color">): THREE.MeshStandardMaterial {
     const existing = this.#materials.get(item.mesh);
@@ -51,10 +51,10 @@ export class SceneMaterials {
   }
 
   /**
-   * Synchronises the material registry with the current live `items`:
+   * Synchronises cached materials with the current live `items`:
    * - disposes (and clears clip state on) materials whose mesh left `items`,
-   * - updates base colour only for live items whose `item.color` actually changed
-   *   since the last sync (preserving temporary viewport overrides such as test-hook colours).
+   * - updates base colour only when `item.color` actually changed since last sync
+   *   (preserving temporary viewport overrides such as test-hook colours).
    */
   syncItems(items: readonly Pick<Item, "mesh" | "color">[]): void {
     const live = new Set<MeshHandle>();
@@ -87,7 +87,7 @@ export class SceneMaterials {
     material.dispose();
   }
 
-  /** Clears clipping state and disposes every managed material. */
+  /** Clears clipping state and disposes every cached material. */
   disposeAll(): void {
     for (const mesh of [...this.#materials.keys()]) {
       this.disposeMesh(mesh);
@@ -95,21 +95,21 @@ export class SceneMaterials {
   }
 }
 
-const registry = new WeakMap<AppState, SceneMaterials>();
+const cacheByApp = new WeakMap<AppState, MeshMaterialCache>();
 
 /**
- * Returns the `SceneMaterials` instance bound to `app`, lazily creating and
- * subscribing it to `app` so removed/recoloured items sync automatically.
+ * Returns the `MeshMaterialCache` bound to `app`, lazily creating and subscribing
+ * it to `app` so removed/recoloured items stay in sync automatically.
  */
-export function getSceneMaterials(app: AppState): SceneMaterials {
-  const existing = registry.get(app);
+export function getMeshMaterialCache(app: AppState): MeshMaterialCache {
+  const existing = cacheByApp.get(app);
   if (existing !== undefined) {
     return existing;
   }
-  const materials = new SceneMaterials();
-  registry.set(app, materials);
+  const cache = new MeshMaterialCache();
+  cacheByApp.set(app, cache);
   app.subscribe(() => {
-    materials.syncItems(app.getSnapshot().items);
+    cache.syncItems(app.getSnapshot().items);
   });
-  return materials;
+  return cache;
 }

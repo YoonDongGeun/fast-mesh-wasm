@@ -12,7 +12,7 @@ import { init, Scene } from "../../../packages/fast-mesh-wasm/dist/web.js";
 import { AppState, type Item } from "../src/app/state/app-state";
 import { MeshList } from "../src/features/home/ui/MeshList";
 import { selectMesh } from "../src/features/select/ux/selection";
-import { getSceneMaterials } from "../src/viewport/ux/scene-materials";
+import { getMeshMaterialCache } from "../src/viewport/ux/mesh-material-cache";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -52,7 +52,7 @@ describe("the mesh list's Remove button", () => {
     });
     const [a, b, c] = ["A", "B", "C"].map((n, k) => addTetra(store, app, n, 3 * k));
     app.setMeshShadingOverride(b.mesh, "flat");
-    const materials = getSceneMaterials(app);
+    const materials = getMeshMaterialCache(app);
     const mat = materials.ensure(b);
     const color = mat.color.getHex();
     store.setDisplay(b.mesh, { opacity: 0.5 });

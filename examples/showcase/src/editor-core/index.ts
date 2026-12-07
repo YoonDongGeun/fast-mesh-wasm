@@ -1,13 +1,13 @@
-// Headless EditorCore public entry point (React-free, DOM-free, Three.js-free).
-export { EditorCore, type EditorCoreOptions } from "./editor-core";
-export { EditorInput, type EditorPointerSample, type PointerHandler, type PointerPhase } from "./editor-input";
-export { type CameraViewport, EditorCamera, type EditorRenderer, EditorScene } from "./editor-scene";
-export { type OwnResourceOptions, type ResourceRelease, SceneResources } from "./scene-resources";
+// Headless editor-core entry point (React-free, DOM-free, Three.js-free).
+export { type CleanupFn, CleanupRegistry, type TrackOverlayOptions } from "./cleanup-registry";
+export { Editor, type EditorOptions } from "./editor";
+export { type PointerHandler, type PointerPhase, PointerRouter, type PointerSample } from "./pointer-router";
 export {
   registerBuiltinTools,
   type ToolContext,
   type ToolDefinition,
-  ToolRegistry,
+  ToolManager,
   type ToolSelectionMode,
   type ToolSession,
-} from "./tool-session";
+} from "./tool-manager";
+export { CameraBridge, type CameraPort, ViewportBridge, type ViewportRenderer } from "./viewport-bridge";

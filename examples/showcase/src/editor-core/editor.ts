@@ -1,18 +1,16 @@
-// Central headless EditorCore orchestrator for the showcase.
-// Owns the 5 core subsystems (`store`, `state`, `input`, `scene`, `tools`) and
-// a deterministic `AbortController` lifetime so mounting/unmounting or switching
-// workspaces tears down subscriptions, tool sessions, and GPU resources in one call.
-// 100% framework-agnostic: zero React, DOM, or Three.js imports.
+// Headless Editor hub owning store, state, pointer routing, viewport bridge,
+// tool sessions, and a single AbortSignal lifetime for deterministic cleanup.
+// Zero React, DOM, or Three.js imports.
 import type { MeshHandle } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import type { ActiveToolId, AppState } from "../app/state/app-state";
 import { installHistoryTracker } from "../app/ux/history-stack";
 import { selectMesh } from "../features/select/ux/selection";
-import { EditorInput } from "./editor-input";
-import { EditorScene } from "./editor-scene";
-import { registerBuiltinTools, ToolRegistry } from "./tool-session";
+import { PointerRouter } from "./pointer-router";
+import { registerBuiltinTools, ToolManager } from "./tool-manager";
+import { ViewportBridge } from "./viewport-bridge";
 
-export interface EditorCoreOptions {
+export interface EditorOptions {
   readonly store: SceneStore;
   readonly state: AppState;
   /** Automatically wire `state.follow(store)` (default: `true`). */
@@ -23,23 +21,23 @@ export interface EditorCoreOptions {
   readonly registerBuiltinTools?: boolean;
 }
 
-export class EditorCore {
+export class Editor {
   readonly store: SceneStore;
   readonly state: AppState;
-  readonly input: EditorInput;
-  readonly scene: EditorScene;
-  readonly tools: ToolRegistry;
+  readonly pointer: PointerRouter;
+  readonly viewport: ViewportBridge;
+  readonly tools: ToolManager;
 
   readonly #lifetime = new AbortController();
   readonly #cleanups: (() => void)[] = [];
   #disposed = false;
 
-  constructor(options: EditorCoreOptions) {
+  constructor(options: EditorOptions) {
     this.store = options.store;
     this.state = options.state;
-    this.input = new EditorInput(this.state);
-    this.scene = new EditorScene();
-    this.tools = new ToolRegistry();
+    this.pointer = new PointerRouter(this.state);
+    this.viewport = new ViewportBridge();
+    this.tools = new ToolManager();
 
     if (options.followStore !== false) {
       this.#cleanups.push(this.state.follow(this.store));
@@ -51,7 +49,6 @@ export class EditorCore {
       this.#cleanups.push(registerBuiltinTools(this));
     }
 
-    // Keep ToolRegistry sessions and SceneResources synchronized with AppState.
     let prevItems = this.state.getSnapshot().items;
     let prevTool = this.state.getSnapshot().activeTool;
     if (prevTool !== null) {
@@ -62,7 +59,7 @@ export class EditorCore {
         const snap = this.state.getSnapshot();
         if (snap.items !== prevItems) {
           prevItems = snap.items;
-          this.scene.resources.retainModels(snap.items.map((i) => i.mesh));
+          this.viewport.cleanup.syncLiveMeshes(snap.items.map((i) => i.mesh));
         }
         if (snap.activeTool !== prevTool) {
           prevTool = snap.activeTool;
@@ -91,7 +88,6 @@ export class EditorCore {
     this.select(null, false);
   }
 
-  /** Opens a tool drawer and activates its `ToolSession` (if registered). */
   openTool(tool: ActiveToolId | null): void {
     this.state.setActiveTool(tool);
   }
@@ -104,7 +100,6 @@ export class EditorCore {
     this.state.setActiveTool(null);
   }
 
-  /** Cancels the active tool session (invoking `cancel()` + `dispose()`) and closes the drawer. */
   cancelTool(): void {
     this.tools.cancel();
     if (this.state.getSnapshot().activeTool !== null) {
@@ -112,20 +107,14 @@ export class EditorCore {
     }
   }
 
-  /** Undoes through `SceneStore`, respecting in-flight sculpt strokes via `input.afterStroke`. */
   undo(): void {
-    this.input.afterStroke(() => this.store.undo());
+    this.pointer.afterStroke(() => this.store.undo());
   }
 
-  /** Redoes through `SceneStore`, respecting in-flight sculpt strokes via `input.afterStroke`. */
   redo(): void {
-    this.input.afterStroke(() => this.store.redo());
+    this.pointer.afterStroke(() => this.store.redo());
   }
 
-  /**
-   * Registers an additional cleanup callback tied to this editor's lifetime
-   * (e.g. settings persistence in `main.tsx`).
-   */
   onDispose(cleanup: () => void): void {
     if (this.#disposed) {
       cleanup();
@@ -134,14 +123,6 @@ export class EditorCore {
     this.#cleanups.push(cleanup);
   }
 
-  /**
-   * Deterministic teardown cascade:
-   * 1. Aborts `lifetime` signal (cancelling async tasks & signal-bound resources)
-   * 2. Closes active tool session (aborting `toolLifetime`)
-   * 3. Unsubscribes store/history/state listeners
-   * 4. Detaches renderer & releases SceneResources (overlays LIFO → models)
-   * 5. Clears input bindings
-   */
   dispose(): void {
     if (this.#disposed) {
       return;
@@ -156,10 +137,10 @@ export class EditorCore {
       try {
         fn();
       } catch (err) {
-        console.error("EditorCore cleanup failed:", err);
+        console.error("Editor cleanup failed:", err);
       }
     }
-    this.scene.dispose();
-    this.input.dispose();
+    this.viewport.dispose();
+    this.pointer.dispose();
   }
 }

@@ -17,7 +17,7 @@ import { loadSettings, saveSettings, settingsFromSnapshot } from "./shared/ux/se
 import { AppState } from "./app/state/app-state";
 import { preloadTab } from "./app/ux/feature-chunks";
 import { historyBudgetParam } from "./app/ux/history-notice";
-import { EditorCore } from "./editor-core";
+import { Editor } from "./editor-core";
 import { EditorProvider } from "./editor-core/react";
 import "./styles.css";
 
@@ -66,8 +66,8 @@ async function start(): Promise<void> {
     } catch {
       // The stored prefs stand.
     }
-    // Central EditorCore owns store following, history tracking, tool sessions, and cleanup.
-    const editor = new EditorCore({ store, state: app });
+    // Central Editor owns store following, history tracking, tool sessions, and cleanup.
+    const editor = new Editor({ store, state: app });
     // Every display change persists (prefs only: meshes stay file-based).
     editor.onDispose(
       app.subscribe(() => {

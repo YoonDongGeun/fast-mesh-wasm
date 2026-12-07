@@ -2,7 +2,7 @@
 //   - SceneMetaSlice (`scene-meta-slice.ts`): items, jobs, collision/groups, polylines, history
 //   - ViewPrefsSlice (`view-prefs-slice.ts`): theme, layout, shading, camera, units, settings
 //   - ToolStateSlice (`tool-state-slice.ts`): active editor/tab/tool, sculpt, inspect, overlays
-// Zero Three.js imports: per-mesh materials live in `viewport/ux/scene-materials.ts` (#308).
+// Zero Three.js imports: per-mesh materials live in `viewport/ux/mesh-material-cache.ts` (#308).
 import type { DyntopoMode, MeshHandle } from "fast-mesh-wasm";
 import type { PermanentStep, SceneStore } from "fast-mesh-wasm/store";
 import { useSyncExternalStore } from "react";
