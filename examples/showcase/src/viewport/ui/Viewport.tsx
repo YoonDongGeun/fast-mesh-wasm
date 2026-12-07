@@ -60,7 +60,9 @@ import {
   countRepairOverlays,
 } from "../../features/mesh-repair/ux/repair-overlay-data";
 import { buildHealerOverlayGroup, disposeHealerOverlayGroup } from "../../features/mesh-repair/ui/healer-overlays";
+import { useOptionalEditor } from "../../editor-core/react";
 import { getSceneMaterials } from "../ux/scene-materials";
+import { ThreeRendererAdapter } from "../ux/three-renderer-adapter";
 import { useCameraRequests, useOrbitCamera } from "../ux/use-camera-controller";
 import { useGizmoDrag, useMeshBindings } from "../ux/use-gizmo";
 import { useHoverRay } from "../ux/use-hover-ray";
@@ -118,6 +120,14 @@ export function Viewport(props: {
     loader,
   } = props;
   const store = useScene();
+  const editor = useOptionalEditor();
+  useEffect(() => {
+    if (editor === null) {
+      return;
+    }
+    const adapter = new ThreeRendererAdapter({ app, editor });
+    return editor.scene.attach(adapter);
+  }, [app, editor]);
   const [selection, select] = useSelection();
   const multi = useApp(app, (s) => s.multi);
   const visMask = useStoreSelector((s) =>

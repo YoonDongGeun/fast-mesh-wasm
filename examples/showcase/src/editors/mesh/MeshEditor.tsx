@@ -4,11 +4,10 @@
 // - Full-bleed 3D Viewport + floating ViewportHud + compact ViewCube
 // - 3D Viewport right-click ViewportContextMenu (mesh-aware & empty-canvas menus)
 // - On-demand content-fitted floating right ToolDrawer (zero overlap with HUD/ViewCube)
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { MeshHandle } from "fast-mesh-wasm";
 import { useScene, useSelection, useStoreSelector } from "fast-mesh-wasm/react";
 import { meshState } from "fast-mesh-wasm/store";
-import * as THREE from "three";
 import { type ActiveToolId, type Item, useApp } from "../../app/state/app-state";
 import { duplicateMesh, mirrorMesh } from "../../engine/workbench-ops";
 import { VOLUME_PRESETS } from "../../features/ct/ux/volume-presets";
@@ -28,7 +27,7 @@ import { VolumeOverlay } from "../../features/ct/ui/VolumeOverlay";
 import type { EditorContextProps } from "../../shell/editors/registry";
 import { Icon } from "../../shared/ui/Icons";
 import { Viewport } from "../../viewport/ui/Viewport";
-import { view } from "../../viewport/ux/view";
+import { useContextMenuRaycast } from "../../viewport/ux/use-context-menu-raycast";
 import { MeshToolStrip } from "./MeshToolStrip";
 import { SceneTreePanel } from "./SceneTreePanel";
 import { ToolDrawer } from "./ToolDrawer";
@@ -38,8 +37,6 @@ import { ViewportHud } from "./ViewportHud";
 import { ViewportQuickBar } from "./ViewportQuickBar";
 import { ViewportSelectionBar } from "./ViewportSelectionBar";
 import "./mesh-editor.css";
-
-const RIGHT_CLICK_SLOP_PX = 5;
 
 export function MeshEditorWorkspace(props: EditorContextProps) {
   const {
@@ -76,7 +73,6 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
   const members = useApp(app, (s) => s.group.members);
 
   const [vpMenu, setVpMenu] = useState<{ x: number; y: number; targets: Item[] } | null>(null);
-  const rightDownRef = useRef<{ x: number; y: number } | null>(null);
 
   // Auto-dismiss transient action toast after 4.5 s.
   useEffect(() => {
@@ -202,80 +198,16 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
     [app, select, selection],
   );
 
-  // Distinguish clean 3D viewport right-clicks from right-drag camera pans.
-  const handleStagePointerDown = useCallback((e: React.PointerEvent<HTMLElement>) => {
-    if (e.button === 2 && e.target instanceof HTMLCanvasElement) {
-      rightDownRef.current = { x: e.clientX, y: e.clientY };
-    } else {
-      rightDownRef.current = null;
-    }
-  }, []);
-
-  const handleStageContextMenu = useCallback(
-    (e: React.MouseEvent<HTMLElement>) => {
-      if (!(e.target instanceof HTMLCanvasElement)) {
-        return;
-      }
-      e.preventDefault();
-      const down = rightDownRef.current;
-      rightDownRef.current = null;
-      if (down !== null && Math.hypot(e.clientX - down.x, e.clientY - down.y) > RIGHT_CLICK_SLOP_PX) {
-        // User right-dragged to pan the camera — don't pop up the context menu.
-        return;
-      }
-
-      const clientX = e.clientX;
-      const clientY = e.clientY;
-      const canvas = view.canvas ?? e.target;
-      const camera = view.camera;
-
-      if (camera === null || items.length === 0) {
-        setVpMenu({ x: clientX, y: clientY, targets: [] });
-        return;
-      }
-
-      const rect = canvas.getBoundingClientRect();
-      if (rect.width <= 0 || rect.height <= 0) {
-        setVpMenu({ x: clientX, y: clientY, targets: [] });
-        return;
-      }
-      const ndc = new THREE.Vector2(
-        ((clientX - rect.left) / rect.width) * 2 - 1,
-        -((clientY - rect.top) / rect.height) * 2 + 1,
-      );
-      const raycaster = new THREE.Raycaster();
-      raycaster.setFromCamera(ndc, camera);
-      const { origin, direction } = raycaster.ray;
-
-      void Promise.resolve()
-        .then(() =>
-          engine.scene.raycast(
-            [origin.x, origin.y, origin.z],
-            [direction.x, direction.y, direction.z],
-          ),
-        )
-        .then((hit) => {
-          const snap = app.getSnapshot();
-          const hitItem = hit !== null ? (snap.items.find((i) => i.mesh === hit.mesh) ?? null) : null;
-          if (hitItem !== null) {
-            const inMulti = snap.multi.length >= 2 && snap.multi.includes(hitItem.mesh);
-            const targets = inMulti
-              ? snap.items.filter((i) => snap.multi.includes(i.mesh))
-              : [hitItem];
-            if (!inMulti) {
-              selectMesh(app, select, selection, hitItem.mesh, false);
-            }
-            setVpMenu({ x: clientX, y: clientY, targets });
-          } else {
-            setVpMenu({ x: clientX, y: clientY, targets: [] });
-          }
-        })
-        .catch(() => {
-          setVpMenu({ x: clientX, y: clientY, targets: [] });
-        });
-    },
-    [app, engine.scene, items.length, select, selection],
-  );
+  // Delegate 3D right-click raycasting to the viewport adapter hook (zero Three.js in UI shell).
+  const { onStagePointerDown: handleStagePointerDown, onStageContextMenu: handleStageContextMenu } =
+    useContextMenuRaycast({
+      app,
+      scene: engine.scene,
+      itemCount: items.length,
+      selection,
+      select,
+      onOpen: setVpMenu,
+    });
 
   const hasDrawer = activeTool !== null && rightVisible;
   const isMenuIsolated =

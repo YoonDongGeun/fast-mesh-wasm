@@ -6,8 +6,10 @@ import type { MeshHandle, Scene } from "fast-mesh-wasm";
 import { useScene, useSelection } from "fast-mesh-wasm/react";
 import { meshState } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Loader } from "../io/loader";
+import { EditorCore } from "../editor-core";
+import { EditorProvider, useOptionalEditor } from "../editor-core/react";
 import { registerBuiltinEditors } from "../editors/register-builtin";
 import { getEditor, useEditors, type EditorContextProps } from "../shell/editors/registry";
 import { CommandPalette } from "../shell/ui/CommandPalette";
@@ -53,17 +55,42 @@ export interface FocusRequest {
   box?: { center: readonly [number, number, number]; radius: number };
 }
 
-export function App(props: { engine: Engine; app: AppState; loader: Loader }) {
-  const { engine, app, loader } = props;
+export function App(props: { engine: Engine; app: AppState; loader: Loader; editor?: EditorCore }) {
+  const { engine, app, loader, editor: propEditor } = props;
+  const ctxEditor = useOptionalEditor();
   const items = useApp(app, (s) => s.items);
   const wireframe = useApp(app, (s) => s.wireframe);
   const activeEditorId = useApp(app, (s) => s.activeEditor);
   const editors = useEditors();
   const store = useScene();
+  // Ensure an EditorCore always exists even when `<App />` is mounted standalone in tests.
+  const ownedEditorRef = useRef<EditorCore | null>(null);
+  const externalEditor = propEditor ?? ctxEditor;
+  if (externalEditor === null && ownedEditorRef.current === null) {
+    ownedEditorRef.current = new EditorCore({ store, state: app });
+  }
+  const editorCore = externalEditor ?? ownedEditorRef.current!;
+  useEffect(() => {
+    return () => {
+      ownedEditorRef.current?.dispose();
+      ownedEditorRef.current = null;
+    };
+  }, []);
   const [selection, select] = useSelection();
   const { canUndo, canRedo, undo, redo } = useUndoRedo();
   const [mode, setMode] = useState<GizmoMode>("translate");
   const { focus, focusOn, resetView, requestResetView } = useCameraRequests();
+  // Attach camera viewport port to EditorCore.scene.camera so core/tools can drive camera headlessly.
+  useEffect(() => {
+    return editorCore.scene.camera.attach({
+      focusOn: (mesh, dir) => focusOn(mesh, dir),
+      focusBox: (box, dir) => focusOn(null, dir, box),
+      resetView: requestResetView,
+      requestPreset: (preset) => app.requestCameraPreset(preset),
+      requestDirection: (dir, up) => app.requestCameraDirection(dir, up),
+      requestStep: (step) => app.requestCameraStep(step),
+    });
+  }, [app, editorCore, focusOn, requestResetView]);
   const ortho = useApp(app, (s) => s.cameraProjection === "orthographic");
   const units = useApp(app, (s) => s.units);
   const selectedItem = selection === null ? null : (items.find((i) => i.mesh === selection) ?? null);
@@ -135,7 +162,7 @@ export function App(props: { engine: Engine; app: AppState; loader: Loader }) {
   const editor = getEditor(activeEditorId) ?? editors[0];
   const Workspace = editor?.Workspace;
 
-  return (
+  const content = (
     <div ref={shellRef} className="app" style={shellStyle}>
       <EditorTopBar {...ctx} />
       <div className="editor-host">
@@ -168,4 +195,6 @@ export function App(props: { engine: Engine; app: AppState; loader: Loader }) {
       {dropping ? <div className="drop-overlay">Drop STL, OBJ, PLY or DICOM files to load them</div> : null}
     </div>
   );
+
+  return ctxEditor === editorCore ? content : <EditorProvider editor={editorCore}>{content}</EditorProvider>;
 }

@@ -17,7 +17,8 @@ import { loadSettings, saveSettings, settingsFromSnapshot } from "./shared/ux/se
 import { AppState } from "./app/state/app-state";
 import { preloadTab } from "./app/ux/feature-chunks";
 import { historyBudgetParam } from "./app/ux/history-notice";
-import { installHistoryTracker } from "./app/ux/history-stack";
+import { EditorCore } from "./editor-core";
+import { EditorProvider } from "./editor-core/react";
 import "./styles.css";
 
 const params = new URLSearchParams(location.search);
@@ -65,18 +66,21 @@ async function start(): Promise<void> {
     } catch {
       // The stored prefs stand.
     }
+    // Central EditorCore owns store following, history tracking, tool sessions, and cleanup.
+    const editor = new EditorCore({ store, state: app });
     // Every display change persists (prefs only: meshes stay file-based).
-    app.subscribe(() => {
-      saveSettings(settingsFromSnapshot(app.getSnapshot()));
-    });
-    // The list follows undone and redone adds and removals.
-    app.follow(store);
-    installHistoryTracker(store, app);
+    editor.onDispose(
+      app.subscribe(() => {
+        saveSettings(settingsFromSnapshot(app.getSnapshot()));
+      }),
+    );
     const loader = new Loader(store, app);
     root.render(
       <StrictMode>
         <SceneProvider store={store}>
-          <App engine={engine} app={app} loader={loader} />
+          <EditorProvider editor={editor}>
+            <App engine={engine} app={app} loader={loader} editor={editor} />
+          </EditorProvider>
         </SceneProvider>
       </StrictMode>,
     );
