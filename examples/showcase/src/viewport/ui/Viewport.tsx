@@ -63,6 +63,8 @@ import { buildHealerOverlayGroup, disposeHealerOverlayGroup } from "../../featur
 import { useOptionalEditor } from "../../editor-core/react";
 import { getMeshMaterialCache } from "../ux/mesh-material-cache";
 import { ThreeViewportAdapter } from "../ux/three-viewport-adapter";
+import { view } from "../ux/view";
+import { ViewportRuntimeProvider } from "../ux/viewport-runtime";
 import { useCameraRequests, useOrbitCamera } from "../ux/use-camera-controller";
 import { useGizmoDrag, useMeshBindings } from "../ux/use-gizmo";
 import { useHoverRay } from "../ux/use-hover-ray";
@@ -121,13 +123,16 @@ export function Viewport(props: {
   } = props;
   const store = useScene();
   const editor = useOptionalEditor();
+  const adapter = useMemo(
+    () => new ThreeViewportAdapter({ app, editor, runtime: view }),
+    [app, editor],
+  );
   useEffect(() => {
     if (editor === null) {
       return;
     }
-    const adapter = new ThreeViewportAdapter({ app, editor });
-    return editor.viewport.attach(adapter);
-  }, [app, editor]);
+    return editor.scene.attach(adapter);
+  }, [adapter, editor]);
   const [selection, select] = useSelection();
   const multi = useApp(app, (s) => s.multi);
   const visMask = useStoreSelector((s) =>
@@ -165,7 +170,8 @@ export function Viewport(props: {
   const isLight = theme === "light";
 
   return (
-    <Canvas camera={{ position: [-0.6, 3.4, 8.2], fov: 45, near: 0.01, far: 5000 }} onPointerMissed={onMissed}>
+    <ViewportRuntimeProvider runtime={adapter.runtime}>
+      <Canvas camera={{ position: [-0.6, 3.4, 8.2], fov: 45, near: 0.01, far: 5000 }} onPointerMissed={onMissed}>
       <FrameDriver />
       <color attach="background" args={[isLight ? "#e8edf3" : "#191c22"]} />
       <hemisphereLight args={[isLight ? "#ffffff" : "#e8eef8", isLight ? "#b8c2d0" : "#30343c", isLight ? 1.25 : 1.1]} />
@@ -238,8 +244,9 @@ export function Viewport(props: {
       <BuildPlateLayer app={app} />
       <ReliefPreviewLayer app={app} />
       <PlaneCutPreviewLayer app={app} items={items} />
-      <SegmentCutLayer app={app} items={items} scene={scene} />
-    </Canvas>
+        <SegmentCutLayer app={app} items={items} scene={scene} />
+      </Canvas>
+    </ViewportRuntimeProvider>
   );
 }
 
@@ -471,6 +478,7 @@ function RepairOverlays(props: {
   bound: MeshBinding | null;
 }) {
   const { app, scene, item, bound } = props;
+  const editor = useOptionalEditor();
   const analysis = useApp(app, (s) => s.repairAnalysis);
   const kinds = useApp(app, (s) => s.repairOverlays);
   const healerKinds = useApp(app, (s) => s.healerOverlays);
@@ -507,13 +515,26 @@ function RepairOverlays(props: {
     if (group !== null) {
       object.add(group);
     }
-    return () => {
+    let cleaned = false;
+    const teardown = () => {
+      if (cleaned) {
+        return;
+      }
+      cleaned = true;
       if (group !== null) {
         object.remove(group);
         disposeHealerOverlayGroup(group);
       }
     };
-  }, [scene, item.mesh, bound, analysis, kinds, healerKinds]);
+    const untrack = editor !== null ? editor.scene.cleanup.trackOverlay(teardown, { meshes: [item.mesh] }) : null;
+    return () => {
+      if (untrack !== null) {
+        untrack();
+      } else {
+        teardown();
+      }
+    };
+  }, [editor, scene, item.mesh, bound, analysis, kinds, healerKinds]);
   return null;
 }
 

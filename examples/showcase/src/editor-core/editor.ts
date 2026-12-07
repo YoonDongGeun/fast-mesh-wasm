@@ -1,14 +1,16 @@
-// Headless Editor hub owning store, state, pointer routing, viewport bridge,
-// tool sessions, and a single AbortSignal lifetime for deterministic cleanup.
-// Zero React, DOM, or Three.js imports.
+// Headless showcase Editor implementing `EditorCore` from `fast-mesh-wasm/editor`.
+// Owns store, AppState, ShowcasePointerRouter, EditorScene, ToolManager, and a
+// single AbortSignal lifetime for deterministic cleanup. Zero React, DOM, or Three.js imports.
 import type { MeshHandle } from "fast-mesh-wasm";
+import { type EditorCore, EditorScene, ToolManager } from "fast-mesh-wasm/editor";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import type { ActiveToolId, AppState } from "../app/state/app-state";
+import type { CameraPreset, CameraStep } from "../app/state/types";
 import { installHistoryTracker } from "../app/ux/history-stack";
+import type { InteractionKind } from "../app/ux/interaction-controller";
 import { selectMesh } from "../features/select/ux/selection";
-import { PointerRouter } from "./pointer-router";
-import { registerBuiltinTools, ToolManager } from "./tool-manager";
-import { ViewportBridge } from "./viewport-bridge";
+import { ShowcasePointerRouter } from "./pointer-router";
+import { registerBuiltinTools } from "./tool-manager";
 
 export interface EditorOptions {
   readonly store: SceneStore;
@@ -21,12 +23,12 @@ export interface EditorOptions {
   readonly registerBuiltinTools?: boolean;
 }
 
-export class Editor {
+export class Editor implements EditorCore<AppState, ActiveToolId, InteractionKind, CameraPreset, CameraStep> {
   readonly store: SceneStore;
   readonly state: AppState;
-  readonly pointer: PointerRouter;
-  readonly viewport: ViewportBridge;
-  readonly tools: ToolManager;
+  readonly pointer: ShowcasePointerRouter;
+  readonly scene: EditorScene<CameraPreset, CameraStep>;
+  readonly tools: ToolManager<ActiveToolId, Editor>;
 
   readonly #lifetime = new AbortController();
   readonly #cleanups: (() => void)[] = [];
@@ -35,9 +37,9 @@ export class Editor {
   constructor(options: EditorOptions) {
     this.store = options.store;
     this.state = options.state;
-    this.pointer = new PointerRouter(this.state);
-    this.viewport = new ViewportBridge();
-    this.tools = new ToolManager();
+    this.pointer = new ShowcasePointerRouter(this.state);
+    this.scene = new EditorScene<CameraPreset, CameraStep>();
+    this.tools = new ToolManager<ActiveToolId, Editor>();
 
     if (options.followStore !== false) {
       this.#cleanups.push(this.state.follow(this.store));
@@ -59,7 +61,7 @@ export class Editor {
         const snap = this.state.getSnapshot();
         if (snap.items !== prevItems) {
           prevItems = snap.items;
-          this.viewport.cleanup.syncLiveMeshes(snap.items.map((i) => i.mesh));
+          this.scene.cleanup.syncLiveMeshes(snap.items.map((i) => i.mesh));
         }
         if (snap.activeTool !== prevTool) {
           prevTool = snap.activeTool;
@@ -140,7 +142,7 @@ export class Editor {
         console.error("Editor cleanup failed:", err);
       }
     }
-    this.viewport.dispose();
+    this.scene.dispose();
     this.pointer.dispose();
   }
 }

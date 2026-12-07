@@ -1,44 +1,50 @@
 // Concrete Three.js / R3F adapter implementing the headless `ViewportRenderer` port.
-// Connects `MeshMaterialCache`, viewport drag state, and optional `CameraPort`
-// into `editor.viewport.attach(adapter)` with deterministic cleanup on unmount.
-import type { AppState } from "../../app/state/app-state";
-import type { CameraPort, Editor, ViewportBridge, ViewportRenderer } from "../../editor-core";
+// Each adapter owns an isolated `ViewportRuntime` (for multi-viewport isolation),
+// connects `MeshMaterialCache`, and bridges drag state into `editor.pointer`.
+import type { AppState, CameraPreset, CameraStep } from "../../app/state/app-state";
+import type { CameraPort, Editor, EditorScene, ViewportRenderer } from "../../editor-core";
 import { getMeshMaterialCache, type MeshMaterialCache } from "./mesh-material-cache";
-import { view } from "./view";
+import { ViewportRuntime } from "./viewport-runtime";
 
 export interface ThreeViewportAdapterOptions {
   readonly app: AppState;
   readonly editor?: Editor | null;
-  readonly camera?: CameraPort;
+  readonly camera?: CameraPort<CameraPreset, CameraStep>;
+  /** Optional shared `ViewportRuntime` (defaults to a fresh isolated instance per adapter). */
+  readonly runtime?: ViewportRuntime;
   /** Whether `dispose()` should dispose all cached materials (default: `false`). */
   readonly ownMaterials?: boolean;
 }
 
-export class ThreeViewportAdapter implements ViewportRenderer {
+export class ThreeViewportAdapter implements ViewportRenderer<CameraPreset, CameraStep> {
   readonly id = "three-r3f";
   readonly materials: MeshMaterialCache;
-  readonly camera?: CameraPort;
+  readonly runtime: ViewportRuntime;
+  readonly camera?: CameraPort<CameraPreset, CameraStep>;
   readonly #editor: Editor | null;
   readonly #ownMaterials: boolean;
+  readonly #ownRuntime: boolean;
   #disposed = false;
 
   constructor(options: ThreeViewportAdapterOptions) {
     this.materials = getMeshMaterialCache(options.app);
+    this.runtime = options.runtime ?? new ViewportRuntime();
+    this.#ownRuntime = options.runtime === undefined;
     this.camera = options.camera;
     this.#editor = options.editor ?? null;
     this.#ownMaterials = options.ownMaterials ?? false;
   }
 
-  attach(_bridge: ViewportBridge): () => void {
+  attach(_scene: EditorScene<CameraPreset, CameraStep>): () => void {
     const editor = this.#editor;
     if (editor === null) {
       return () => {};
     }
     const onDrag = (dragging: boolean) => editor.pointer.setDragging(dragging);
-    view.dragListeners.add(onDrag);
-    editor.pointer.setDragging(view.dragging);
+    this.runtime.dragListeners.add(onDrag);
+    editor.pointer.setDragging(this.runtime.dragging);
     return () => {
-      view.dragListeners.delete(onDrag);
+      this.runtime.dragListeners.delete(onDrag);
       editor.pointer.setDragging(false);
     };
   }
@@ -48,6 +54,9 @@ export class ThreeViewportAdapter implements ViewportRenderer {
       return;
     }
     this.#disposed = true;
+    if (this.#ownRuntime) {
+      this.runtime.dispose();
+    }
     if (this.#ownMaterials) {
       this.materials.disposeAll();
     }

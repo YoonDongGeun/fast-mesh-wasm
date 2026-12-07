@@ -80,9 +80,9 @@ export function App(props: { engine: Engine; app: AppState; loader: Loader; edit
   const { canUndo, canRedo, undo, redo } = useUndoRedo();
   const [mode, setMode] = useState<GizmoMode>("translate");
   const { focus, focusOn, resetView, requestResetView } = useCameraRequests();
-  // Attach camera port to editor.viewport.camera so core/tools can drive camera headlessly.
+  // Attach camera port to editor.scene.camera so core/tools can drive camera headlessly.
   useEffect(() => {
-    return editorCore.viewport.camera.attach({
+    return editorCore.scene.camera.attach({
       focusOn: (mesh, dir) => focusOn(mesh, dir),
       focusBox: (box, dir) => focusOn(null, dir, box),
       resetView: requestResetView,

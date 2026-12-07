@@ -6,6 +6,7 @@ import type { Scene } from "fast-mesh-wasm";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useEffect } from "react";
 import { type AppState } from "../../../app/state/app-state";
+import { useOptionalEditor } from "../../../editor-core/react";
 import { view } from "../../../viewport/ux/view";
 
 /**
@@ -86,6 +87,7 @@ export class InteractionTimer {
 
 /** Runs the scene's field interaction during gizmo drags and sculpt strokes. */
 export function useFieldInteraction(app: AppState, scene: Scene | WorkerScene): void {
+  const editor = useOptionalEditor();
   useEffect(() => {
     const timer = new InteractionTimer((active) => {
       if (typeof scene.setFieldInteraction === "function") {
@@ -105,7 +107,8 @@ export function useFieldInteraction(app: AppState, scene: Scene | WorkerScene): 
     };
     const onMove = () => timer.touch();
     const onUp = () => {
-      if (!view.dragging) {
+      const stillDragging = editor !== null ? editor.pointer.dragging || view.dragging : view.dragging;
+      if (!stillDragging) {
         timer.release();
       }
     };
@@ -114,19 +117,26 @@ export function useFieldInteraction(app: AppState, scene: Scene | WorkerScene): 
         timer.touch();
       }
     });
-    view.dragListeners.add(onDrag);
+    const offDrag = editor !== null ? editor.pointer.onDragChange(onDrag) : null;
+    if (offDrag === null) {
+      view.dragListeners.add(onDrag);
+    }
     window.addEventListener("pointerdown", onDown, true);
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
     window.addEventListener("pointercancel", onUp);
     return () => {
       off();
-      view.dragListeners.delete(onDrag);
+      if (offDrag !== null) {
+        offDrag();
+      } else {
+        view.dragListeners.delete(onDrag);
+      }
       window.removeEventListener("pointerdown", onDown, true);
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onUp);
       timer.release();
     };
-  }, [app, scene]);
+  }, [app, editor, scene]);
 }

@@ -13,6 +13,8 @@ export default defineConfig({
     "worker-entry": "src/worker/entry.ts",
     // `fast-mesh-wasm/store`: free of React, three.js and the wasm glue.
     store: "src/store/index.ts",
+    // `fast-mesh-wasm/editor`: headless editor primitives; free of React, DOM, three.js and the wasm glue.
+    editor: "src/editor/index.ts",
     // `fast-mesh-wasm/io`: mesh exporters over a SceneLike; wasm-free.
     io: "src/io/index.ts",
     // `fast-mesh-wasm/react`: hooks over the store; React is a peer.

@@ -1,11 +1,14 @@
 // Deterministic cleanup registry for mesh-bound and tool-bound resources.
 // When a mesh leaves the scene (or a tool's AbortSignal fires, or the editor
 // disposes), dependent overlays are released in reverse order BEFORE the mesh.
-// Headless: no Three.js or DOM imports.
-import type { MeshHandle } from "fast-mesh-wasm";
+// Headless: no React, DOM, Three.js, or WebAssembly glue imports.
+import { reportListenerError } from "../core.js";
+import type { MeshHandle } from "../handles.js";
 
+/** A zero-argument teardown callback. */
 export type CleanupFn = () => void;
 
+/** Options for {@link CleanupRegistry.trackOverlay}. */
 export interface TrackOverlayOptions {
   /** Meshes this overlay depends on; removing any of them releases this overlay first. */
   meshes?: readonly MeshHandle[];
@@ -25,10 +28,14 @@ function safeRun(fn: CleanupFn): void {
   try {
     fn();
   } catch (err) {
-    console.error("CleanupRegistry release failed:", err);
+    reportListenerError(err);
   }
 }
 
+/**
+ * Tracks mesh-bound and overlay/tool-bound teardown callbacks so dependent
+ * overlays are always released in reverse registration order before their mesh.
+ */
 export class CleanupRegistry {
   readonly #meshes = new Map<MeshHandle, CleanupFn>();
   readonly #overlays = new Map<number, OverlayEntry>();

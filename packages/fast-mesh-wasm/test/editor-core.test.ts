@@ -1,0 +1,470 @@
+// Unit tests for the headless `fast-mesh-wasm/editor` subpath:
+// - CleanupRegistry reverse-order overlay-before-mesh disposal & error isolation
+// - CameraBridge & EditorScene renderer/camera attachment, stacking, and teardown
+// - PointerRouter exclusive owner dispatch, drag listeners, and afterStroke
+// - ToolManager & ToolSession open/switch/cancel/dispose + AbortSignal + cleanup
+// - EditorCore interface conformance
+// - Package export layout (React-free, DOM-free, Three.js-free, WASM-glue-free)
+import { existsSync, readFileSync } from "node:fs";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  CameraBridge,
+  type CameraPort,
+  CleanupRegistry,
+  type EditorCore,
+  EditorScene,
+  PointerRouter,
+  type PointerSample,
+  type ToolDefinition,
+  ToolManager,
+  type ViewportRenderer,
+} from "../src/editor/index.js";
+import type { MeshHandle } from "../src/handles.js";
+import type { SceneStore } from "../src/store/index.js";
+
+const SAMPLE: PointerSample = {
+  phase: "down",
+  clientX: 12,
+  clientY: 34,
+  button: 0,
+  shiftKey: false,
+  pointerType: "mouse",
+};
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe("CleanupRegistry", () => {
+  it("releases dependent overlays in reverse order BEFORE the mesh itself", () => {
+    const cleanup = new CleanupRegistry();
+    const m1 = 1 as unknown as MeshHandle;
+    const order: string[] = [];
+
+    cleanup.trackMesh(m1, () => order.push("mesh:1"));
+    cleanup.trackOverlay(() => order.push("overlay:A"), { meshes: [m1] });
+    cleanup.trackOverlay(() => order.push("overlay:B"), { meshes: [m1] });
+
+    expect(cleanup.meshCount).toBe(1);
+    expect(cleanup.overlayCount).toBe(2);
+
+    cleanup.releaseMesh(m1);
+
+    expect(order).toEqual(["overlay:B", "overlay:A", "mesh:1"]);
+    expect(cleanup.meshCount).toBe(0);
+    expect(cleanup.overlayCount).toBe(0);
+  });
+
+  it("auto-releases signal-bound overlays, diffs syncLiveMeshes, and runs immediately after dispose", () => {
+    const cleanup = new CleanupRegistry();
+    const m1 = 10 as unknown as MeshHandle;
+    const m2 = 20 as unknown as MeshHandle;
+    const ac = new AbortController();
+    const events: string[] = [];
+
+    const untrackM1 = cleanup.trackMesh(m1, () => events.push("m1:old"));
+    cleanup.trackMesh(m1, () => events.push("m1:new"));
+    expect(events).toEqual(["m1:old"]);
+    // Stale untrack handle does not release the replacement callback.
+    untrackM1();
+    expect(cleanup.meshCount).toBe(1);
+
+    cleanup.trackMesh(m2, () => events.push("m2"));
+    cleanup.trackOverlay(() => events.push("tool-overlay"), { meshes: [m1], signal: ac.signal });
+
+    ac.abort();
+    expect(events).toEqual(["m1:old", "tool-overlay"]);
+    expect(cleanup.overlayCount).toBe(0);
+
+    cleanup.syncLiveMeshes([m1]);
+    expect(events).toEqual(["m1:old", "tool-overlay", "m2"]);
+    expect(cleanup.meshCount).toBe(1);
+
+    cleanup.dispose();
+    cleanup.dispose(); // idempotent
+    expect(events).toEqual(["m1:old", "tool-overlay", "m2", "m1:new"]);
+    expect(cleanup.disposed).toBe(true);
+
+    // Tracking after dispose executes the cleanup immediately.
+    cleanup.trackMesh(m2, () => events.push("late:mesh"));
+    cleanup.trackOverlay(() => events.push("late:overlay"));
+    expect(events.slice(-2)).toEqual(["late:mesh", "late:overlay"]);
+  });
+
+  it("isolates throwing callbacks via reportError so remaining cleanups still run", () => {
+    const reported: unknown[] = [];
+    vi.stubGlobal("reportError", (err: unknown) => reported.push(err));
+
+    const cleanup = new CleanupRegistry();
+    const m1 = 1 as unknown as MeshHandle;
+    const order: string[] = [];
+    const boom = new Error("overlay failed");
+
+    cleanup.trackMesh(m1, () => order.push("mesh:1"));
+    cleanup.trackOverlay(() => order.push("overlay:A"), { meshes: [m1] });
+    cleanup.trackOverlay(
+      () => {
+        order.push("overlay:B");
+        throw boom;
+      },
+      { meshes: [m1] },
+    );
+
+    cleanup.releaseMesh(m1);
+
+    expect(order).toEqual(["overlay:B", "overlay:A", "mesh:1"]);
+    expect(reported).toEqual([boom]);
+  });
+});
+
+describe("CameraBridge & EditorScene", () => {
+  it("forwards camera commands to the latest attached CameraPort and handles AbortSignal", () => {
+    type Preset = "top" | "front";
+    type Step = { kind: "zoom"; delta: number };
+
+    const cam = new CameraBridge<Preset, Step>();
+    const m1 = 1 as unknown as MeshHandle;
+    const port1: CameraPort<Preset, Step> = {
+      focusOn: vi.fn(),
+      focusBox: vi.fn(),
+      resetView: vi.fn(),
+      requestPreset: vi.fn(),
+      requestDirection: vi.fn(),
+      requestStep: vi.fn(),
+    };
+    const port2: CameraPort<Preset, Step> = {
+      focusOn: vi.fn(),
+      resetView: vi.fn(),
+    };
+
+    // Safe no-ops while detached.
+    cam.focusOn(m1);
+    cam.focusBox({ center: [0, 0, 0], radius: 2 });
+    cam.resetView();
+    cam.requestPreset("top");
+    cam.requestDirection([0, 0, 1], [0, 1, 0]);
+    cam.requestStep({ kind: "zoom", delta: 1 });
+    expect(cam.attached).toBe(false);
+    expect(cam.active).toBeNull();
+
+    const detach1 = cam.attach(port1);
+    expect(cam.attached).toBe(true);
+    expect(cam.active).toBe(port1);
+
+    cam.focusOn(m1, [1, 0, 0]);
+    cam.focusBox({ center: [1, 2, 3], radius: 4 }, [0, 1, 0]);
+    cam.resetView();
+    cam.requestPreset("top");
+    cam.requestDirection([0, 0, 1], [0, 1, 0]);
+    cam.requestStep({ kind: "zoom", delta: -1 });
+
+    expect(port1.focusOn).toHaveBeenCalledWith(m1, [1, 0, 0]);
+    expect(port1.focusBox).toHaveBeenCalledWith({ center: [1, 2, 3], radius: 4 }, [0, 1, 0]);
+    expect(port1.resetView).toHaveBeenCalledTimes(1);
+    expect(port1.requestPreset).toHaveBeenCalledWith("top");
+    expect(port1.requestDirection).toHaveBeenCalledWith([0, 0, 1], [0, 1, 0]);
+    expect(port1.requestStep).toHaveBeenCalledWith({ kind: "zoom", delta: -1 });
+
+    // Stacking a second port routes to it until aborted.
+    const ac = new AbortController();
+    cam.attach(port2, ac.signal);
+    expect(cam.active).toBe(port2);
+    cam.resetView();
+    expect(port2.resetView).toHaveBeenCalledTimes(1);
+    expect(port1.resetView).toHaveBeenCalledTimes(1);
+
+    ac.abort();
+    expect(cam.active).toBe(port1);
+
+    detach1();
+    expect(cam.attached).toBe(false);
+  });
+
+  it("attaches and swaps ViewportRenderer, forwards its CameraPort, and disposes cleanly", () => {
+    const scene = new EditorScene<"top", string>();
+    const events: string[] = [];
+    const camPort: CameraPort<"top", string> = {
+      focusOn: vi.fn(),
+      resetView: vi.fn(),
+    };
+
+    const r1: ViewportRenderer<"top", string> = {
+      id: "r1",
+      camera: camPort,
+      attach: (s) => {
+        expect(s).toBe(scene);
+        events.push("r1:attach");
+        return () => events.push("r1:detach");
+      },
+      dispose: () => events.push("r1:dispose"),
+    };
+    const r2: ViewportRenderer<"top", string> = {
+      id: "r2",
+      attach: () => {
+        events.push("r2:attach");
+        return () => events.push("r2:detach");
+      },
+      dispose: () => events.push("r2:dispose"),
+    };
+
+    const m1 = 1 as unknown as MeshHandle;
+    scene.cleanup.trackMesh(m1, () => events.push("mesh:1"));
+    scene.cleanup.trackOverlay(() => events.push("overlay:1"), { meshes: [m1] });
+
+    scene.attach(r1);
+    expect(scene.attached).toBe(true);
+    expect(scene.renderer).toBe(r1);
+    expect(scene.camera.active).toBe(camPort);
+
+    // Replacing r1 detaches and disposes r1 (and its camera port) before attaching r2.
+    const ac = new AbortController();
+    scene.attach(r2, ac.signal);
+    expect(scene.renderer).toBe(r2);
+    expect(scene.camera.attached).toBe(false);
+    expect(events).toEqual(["r1:attach", "r1:detach", "r1:dispose", "r2:attach"]);
+
+    ac.abort();
+    expect(scene.attached).toBe(false);
+    expect(events).toEqual(["r1:attach", "r1:detach", "r1:dispose", "r2:attach", "r2:detach", "r2:dispose"]);
+
+    scene.dispose();
+    expect(scene.cleanup.disposed).toBe(true);
+    expect(events.slice(-2)).toEqual(["overlay:1", "mesh:1"]);
+  });
+});
+
+describe("PointerRouter", () => {
+  it("dispatches exclusively to activeOwner, supports AbortSignal, drag listeners, and afterStroke", async () => {
+    type Owner = "sculpt" | "cut";
+    let currentOwner: Owner | null = null;
+    const router = new PointerRouter<Owner>(() => currentOwner);
+
+    const idleHandler = vi.fn(() => true);
+    const cutHandler = vi.fn(() => true);
+    const ac = new AbortController();
+
+    router.bind(null, idleHandler);
+    router.bind("cut", cutHandler, ac.signal);
+
+    expect(router.activeOwner).toBeNull();
+    expect(router.dispatch(SAMPLE)).toBe(true);
+    expect(idleHandler).toHaveBeenCalledTimes(1);
+    expect(cutHandler).toHaveBeenCalledTimes(0);
+
+    currentOwner = "cut";
+    expect(router.activeOwner).toBe("cut");
+    expect(router.dispatch(SAMPLE)).toBe(true);
+    expect(idleHandler).toHaveBeenCalledTimes(1);
+    expect(cutHandler).toHaveBeenCalledTimes(1);
+
+    // Aborting unbinds the handler.
+    ac.abort();
+    expect(router.dispatch(SAMPLE)).toBe(false);
+
+    // Drag notifications
+    const drags: boolean[] = [];
+    const dragAc = new AbortController();
+    router.onDragChange((d) => drags.push(d), dragAc.signal);
+    router.setDragging(true);
+    router.setDragging(true); // duplicate ignored
+    router.setDragging(false);
+    dragAc.abort();
+    router.setDragging(true);
+    expect(drags).toEqual([true, false]);
+
+    // Stroke guards & afterStroke
+    const ran = vi.fn();
+    router.setStroking(true, null);
+    expect(router.stroking).toBe(true);
+    router.afterStroke(ran);
+    expect(ran).not.toHaveBeenCalled();
+
+    let land!: () => void;
+    const landing = new Promise<void>((resolve) => {
+      land = resolve;
+    });
+    router.setStroking(false, landing);
+    expect(router.strokeLanding).toBe(landing);
+    router.afterStroke(ran);
+    expect(ran).not.toHaveBeenCalled();
+
+    land();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(ran).toHaveBeenCalledTimes(1);
+    expect(router.strokeLanding).toBeNull();
+
+    router.dispose();
+    expect(router.dispatch(SAMPLE)).toBe(false);
+  });
+});
+
+describe("ToolManager & EditorCore", () => {
+  it("manages tool sessions, AbortSignals, cancel vs close ordering, and cleanup registry integration", () => {
+    type ToolId = "cut" | "sculpt";
+    const scene = new EditorScene();
+    const editor = { scene };
+    const tools = new ToolManager<ToolId, typeof editor>();
+    const log: string[] = [];
+    const notifications = vi.fn();
+    tools.subscribe(notifications);
+
+    const cutDef: ToolDefinition<ToolId, typeof editor> = {
+      id: "cut",
+      selection: "single",
+      open: ({ signal, cleanup }) => {
+        log.push("open:cut");
+        cleanup.trackOverlay(() => log.push("overlay:cut"), { signal });
+        return {
+          cancel: () => log.push("cancel:cut"),
+          dispose: () => log.push("dispose:cut"),
+        };
+      },
+    };
+    const sculptDef: ToolDefinition<ToolId, typeof editor> = {
+      id: "sculpt",
+      selection: "single",
+      open: ({ signal, cleanup }) => {
+        log.push("open:sculpt");
+        cleanup.trackOverlay(() => log.push("overlay:sculpt"), { signal });
+        return {
+          cancel: () => log.push("cancel:sculpt"),
+          dispose: () => log.push("dispose:sculpt"),
+        };
+      },
+    };
+
+    const unregCut = tools.register(cutDef);
+    tools.register(sculptDef);
+    expect(tools.has("cut")).toBe(true);
+    expect(tools.list().map((d) => d.id)).toEqual(["cut", "sculpt"]);
+
+    tools.syncActive(editor, "cut");
+    expect(tools.activeId).toBe("cut");
+    expect(tools.activeSession).not.toBeNull();
+    expect(tools.activeSignal?.aborted).toBe(false);
+    expect(scene.cleanup.overlayCount).toBe(1);
+
+    // Switching closes previous without cancel.
+    const cutSignal = tools.activeSignal!;
+    tools.syncActive(editor, "sculpt");
+    expect(cutSignal.aborted).toBe(true);
+    expect(tools.activeId).toBe("sculpt");
+    expect(log).toEqual(["open:cut", "dispose:cut", "overlay:cut", "open:sculpt"]);
+
+    // Cancelling runs cancel -> dispose -> signal abort -> overlay cleanup.
+    const sculptSignal = tools.activeSignal!;
+    tools.cancel();
+    expect(sculptSignal.aborted).toBe(true);
+    expect(tools.activeId).toBeNull();
+    expect(scene.cleanup.overlayCount).toBe(0);
+    expect(log).toEqual([
+      "open:cut",
+      "dispose:cut",
+      "overlay:cut",
+      "open:sculpt",
+      "cancel:sculpt",
+      "dispose:sculpt",
+      "overlay:sculpt",
+    ]);
+
+    // Unregistering an active tool closes it.
+    tools.syncActive(editor, "cut");
+    unregCut();
+    expect(tools.has("cut")).toBe(false);
+    expect(tools.activeId).toBeNull();
+
+    expect(notifications.mock.calls.length).toBeGreaterThanOrEqual(4);
+    tools.dispose();
+    scene.dispose();
+  });
+
+  it("allows implementing EditorCore with custom state, tool ids, pointer owners, and camera types", () => {
+    type MyTool = "measure";
+    type MyOwner = "measure";
+    class MinimalEditor implements EditorCore<{ activeTool: MyTool | null }, MyTool, MyOwner> {
+      readonly store = {} as SceneStore;
+      readonly state: { activeTool: MyTool | null } = { activeTool: null };
+      readonly pointer = new PointerRouter<MyOwner>(() => (this.state.activeTool === "measure" ? "measure" : null));
+      readonly scene = new EditorScene();
+      readonly tools = new ToolManager<MyTool, MinimalEditor>();
+      readonly #ac = new AbortController();
+      #disposed = false;
+
+      get lifetime(): AbortSignal {
+        return this.#ac.signal;
+      }
+      get disposed(): boolean {
+        return this.#disposed;
+      }
+      select(): void {}
+      clearSelection(): void {}
+      openTool(tool: MyTool | null): void {
+        this.state.activeTool = tool;
+        this.tools.syncActive(this, tool);
+      }
+      closeTool(): void {
+        this.openTool(null);
+      }
+      cancelTool(): void {
+        this.tools.cancel();
+        this.state.activeTool = null;
+      }
+      undo(): void {}
+      redo(): void {}
+      onDispose(cleanup: () => void): void {
+        this.#ac.signal.addEventListener("abort", cleanup, { once: true });
+      }
+      dispose(): void {
+        if (this.#disposed) return;
+        this.#disposed = true;
+        this.tools.dispose();
+        this.#ac.abort();
+        this.scene.dispose();
+        this.pointer.dispose();
+      }
+    }
+
+    const ed = new MinimalEditor();
+    const core: EditorCore<{ activeTool: MyTool | null }, MyTool, MyOwner> = ed;
+    core.openTool("measure");
+    expect(core.pointer.activeOwner).toBe("measure");
+    core.dispose();
+    expect(core.disposed).toBe(true);
+    expect(core.lifetime.aborted).toBe(true);
+  });
+});
+
+describe("fast-mesh-wasm/editor package", () => {
+  it("exports ./editor free of React, DOM, three.js, and WebAssembly glue", () => {
+    const dist = new URL("../dist/", import.meta.url);
+    expect(existsSync(new URL("editor.js", dist))).toBe(true);
+    expect(existsSync(new URL("editor.d.ts", dist))).toBe(true);
+
+    const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+    expect(pkg.exports["./editor"]).toEqual({ types: "./dist/editor.d.ts", default: "./dist/editor.js" });
+
+    const graph = (file: string, seen = new Set<string>()): Set<string> => {
+      if (seen.has(file)) {
+        return seen;
+      }
+      seen.add(file);
+      const src = readFileSync(new URL(file, dist), "utf8");
+      for (const m of src.matchAll(/(?:import|export)\s[^"']*?from\s*["']([^"']+)["']|import\s*["']([^"']+)["']/g)) {
+        const spec = m[1] ?? m[2];
+        if (spec.startsWith("./")) {
+          graph(new URL(spec, new URL(file, dist)).href.slice(dist.href.length), seen);
+        } else {
+          seen.add(spec);
+        }
+      }
+      return seen;
+    };
+
+    const files = [...graph("editor.js")];
+    expect(files.filter((f) => /react|three|fast_mesh_wasm\.js|^wasm\//.test(f))).toEqual([]);
+    for (const f of files.filter((f) => f.endsWith(".js"))) {
+      expect(readFileSync(new URL(f, dist), "utf8"), f).not.toMatch(/\bimport\(/);
+    }
+  });
+});
