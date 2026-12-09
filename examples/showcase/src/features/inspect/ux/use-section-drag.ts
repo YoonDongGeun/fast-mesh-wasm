@@ -9,7 +9,7 @@ import * as THREE from "three";
 import type { AppState } from "../../../app/state/app-state";
 import { dragPlaneNormal, planeHit } from "../../ct/ux/slice-drag";
 import { isExtraFinger } from "../../../viewport/ux/touch";
-import { setDragging, view } from "../../../viewport/ux/view";
+import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 import { normalTravel } from "./inspect-tools";
 
 /** The drawn gizmo the drag reads: its group (for visibility) and the handle ball it grabs. */
@@ -30,6 +30,7 @@ export function useSectionDrag(
   gl: THREE.WebGLRenderer,
   gizmo: SectionGizmoTarget,
 ): void {
+  const runtime = useViewportRuntime();
   const drag = useRef<{
     pointerId: number;
     grab: [number, number, number];
@@ -76,7 +77,7 @@ export function useSectionDrag(
     const onDown = (e: PointerEvent) => {
       const snap = app.getSnapshot();
       const cur = snap.inspectSection;
-      if (e.button !== 0 || isExtraFinger(e) || drag.current !== null || view.dragging || cur === null) {
+      if (e.button !== 0 || isExtraFinger(e) || drag.current !== null || runtime.dragging || cur === null) {
         return;
       }
       if (snap.sculpt !== null || snap.brushPick !== null) {
@@ -116,16 +117,16 @@ export function useSectionDrag(
       } catch {
         // Already released: the drag still tracks until the button lifts.
       }
-      if (view.orbit !== null) {
-        view.orbit.enabled = false;
+      if (runtime.orbit !== null) {
+        runtime.orbit.enabled = false;
       }
-      setDragging(true);
+      runtime.setDragging(true);
       canvas.style.cursor = "grabbing";
     };
     const onMove = (e: PointerEvent) => {
       const d = drag.current;
       if (d === null) {
-        if (e.buttons !== 0 || view.dragging) {
+        if (e.buttons !== 0 || runtime.dragging) {
           return;
         }
         const cur = app.getSnapshot().inspectSection;
@@ -173,10 +174,10 @@ export function useSectionDrag(
       }
       drag.current = null;
       canvas.style.cursor = "";
-      if (view.orbit !== null) {
-        view.orbit.enabled = true;
+      if (runtime.orbit !== null) {
+        runtime.orbit.enabled = true;
       }
-      setDragging(false);
+      runtime.setDragging(false);
     };
     const onUp = (e: PointerEvent) => endDrag(e, true);
     const onCancel = (e: PointerEvent) => endDrag(e, false);
@@ -198,5 +199,5 @@ export function useSectionDrag(
       canvas.removeEventListener("pointerleave", onLeave);
       drag.current = null;
     };
-  }, [app, store, camera, gl, gizmo]);
+  }, [app, store, camera, gl, gizmo, runtime]);
 }

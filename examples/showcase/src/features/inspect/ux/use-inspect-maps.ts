@@ -10,7 +10,7 @@ import type { MeshHandle } from "fast-mesh-wasm";
 import { useScene } from "fast-mesh-wasm/react";
 import { useEffect, useRef, useState } from "react";
 import { type AppState, type Item, type SurfaceFieldOverlayData, useApp } from "../../../app/state/app-state";
-import { view } from "../../../viewport/ux/view";
+import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 import {
   buildInspectMapRequest,
   DEFAULT_INSPECT_MAP_SETTINGS,
@@ -61,6 +61,7 @@ export function useInspectMaps(
   onTakeOverlay: () => void,
 ) {
   const store = useScene();
+  const runtime = useViewportRuntime();
   const overlay = useApp(app, (s) => s.surfaceFieldValues);
   const [settings, setSettings] = useState<InspectMapSettings>(DEFAULT_INSPECT_MAP_SETTINGS);
   const [report, setReport] = useState<InspectMapReport | null>(null);
@@ -132,7 +133,7 @@ export function useInspectMaps(
   /** The request for `next` on `mesh`, with the build direction read now; sets the error when there is none. */
   const requestFor = (next: InspectMapSettings, mesh: MeshHandle): InspectMapRequest | null => {
     const ref = resolveReference(next.reference, mesh, meshes);
-    const direction = resolveBuildDirection(next.buildFrom, view.camera?.matrixWorld.elements ?? null);
+    const direction = resolveBuildDirection(next.buildFrom, runtime.camera?.matrixWorld.elements ?? null);
     const request = buildInspectMapRequest(next, mesh, ref, direction);
     if (request === null) {
       setError("Load a second mesh to measure the deviation against.");
@@ -213,10 +214,10 @@ export function useInspectMaps(
         if (!alive) {
           return;
         }
-        if (view.stroking || view.dragging) {
+        if (runtime.stroking || runtime.dragging) {
           schedule();
-        } else if (view.strokeLanding !== null) {
-          void view.strokeLanding.then(() => alive && schedule());
+        } else if (runtime.strokeLanding !== null) {
+          void runtime.strokeLanding.then(() => alive && schedule());
         } else {
           void runRef.current(request);
         }
@@ -236,7 +237,7 @@ export function useInspectMaps(
       off();
       clearTimeout(timer);
     };
-  }, [store, active, report]);
+  }, [store, active, report, runtime]);
 
   // The test hook's view, after every render.
   useEffect(() => {

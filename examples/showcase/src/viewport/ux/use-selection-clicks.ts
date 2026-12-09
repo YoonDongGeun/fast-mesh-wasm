@@ -12,7 +12,7 @@ import { pickVertex } from "../../features/inspect/ux/pick-vertex";
 import { selectMesh } from "../../features/select/ux/selection";
 import { localHitPoint } from "./surface-raycast";
 import { isExtraFinger, tapSlop } from "./touch";
-import { view } from "./view";
+import { useViewportRuntime } from "./viewport-runtime";
 
 /**
  * The viewport's selection clicks: `onPick` selects a clicked mesh, and
@@ -31,6 +31,7 @@ export function useSelectionClicks(params: {
   onPick: (mesh: MeshHandle, additive: boolean) => void;
 } {
   const { app, select, selection, ownsPointer, preservesSelectionOnClick } = params;
+  const runtime = useViewportRuntime();
   const downAt = useRef<{ x: number; y: number } | null>(null);
   const lastDragEnd = useRef(0);
   useEffect(() => {
@@ -39,11 +40,11 @@ export function useSelectionClicks(params: {
         lastDragEnd.current = Date.now();
       }
     };
-    view.dragListeners.add(onDrag);
+    runtime.dragListeners.add(onDrag);
     return () => {
-      view.dragListeners.delete(onDrag);
+      runtime.dragListeners.delete(onDrag);
     };
-  }, []);
+  }, [runtime]);
 
   // A tap on empty space clears the selection; pointer-owning tools claim the
   // canvas, and gizmo drags and orbits are not taps. While an inspect tool is
@@ -53,27 +54,27 @@ export function useSelectionClicks(params: {
       if (
         ownsPointer ||
         preservesSelectionOnClick ||
-        view.dragging ||
-        view.multiTouch ||
-        view.pressTaken ||
+        runtime.dragging ||
+        runtime.multiTouch ||
+        runtime.pressTaken ||
         selection === null
       ) {
         return;
       }
-      if (view.gizmo !== null && view.gizmo.axis !== null) {
+      if (runtime.gizmo !== null && runtime.gizmo.axis !== null) {
         return;
       }
       if (Date.now() - lastDragEnd.current < 350) {
         return;
       }
       const down = downAt.current;
-      if (down === null || Math.hypot(e.clientX - down.x, e.clientY - down.y) > tapSlop(view.pointerType, 6)) {
+      if (down === null || Math.hypot(e.clientX - down.x, e.clientY - down.y) > tapSlop(runtime.pointerType, 6)) {
         return;
       }
       // Through clickMulti: a shift-click on nothing is ignored, like on a mesh.
       selectMesh(app, select, selection, null, e.shiftKey);
     },
-    [app, select, selection, ownsPointer, preservesSelectionOnClick],
+    [app, select, selection, ownsPointer, preservesSelectionOnClick, runtime],
   );
   const onPick = useCallback(
     (mesh: MeshHandle, additive: boolean) => selectMesh(app, select, selection, mesh, additive),
@@ -84,21 +85,22 @@ export function useSelectionClicks(params: {
 
 /** Records canvas pointerdowns into `track`, so a missed click can tell a drag from a tap and a finger from a pinch. */
 export function usePressTracker(track: { current: { x: number; y: number } | null }): void {
+  const runtime = useViewportRuntime();
   const gl = useThree((s) => s.gl);
   useEffect(() => {
     const el = gl.domElement;
     const onDown = (e: PointerEvent) => {
-      view.pointerType = e.pointerType;
-      view.multiTouch = isExtraFinger(e);
-      if (!view.multiTouch) {
-        view.pressTaken = false;
+      runtime.pointerType = e.pointerType;
+      runtime.multiTouch = isExtraFinger(e);
+      if (!runtime.multiTouch) {
+        runtime.pressTaken = false;
         track.current = e.button === 0 ? { x: e.clientX, y: e.clientY } : null;
       }
     };
     // Capture: before the tools' listeners, which may take this press.
     el.addEventListener("pointerdown", onDown, true);
     return () => el.removeEventListener("pointerdown", onDown, true);
-  }, [gl, track]);
+  }, [gl, runtime, track]);
 }
 
 /**
@@ -119,17 +121,18 @@ export function useMeshClick(params: {
   onPickPoint: (mesh: MeshHandle, point: readonly [number, number, number]) => void;
 }): (e: ThreeEvent<MouseEvent>) => void {
   const { app, mesh, scene, tool, picking, sculpted, suppressClick, onPick, onPickPoint } = params;
+  const runtime = useViewportRuntime();
   return useCallback(
     (e: ThreeEvent<MouseEvent>) => {
       e.stopPropagation();
       // The end of an orbit drag that started on the mesh is not a click,
       // nor is a pinch's lift.
-      if (e.delta > tapSlop(view.pointerType, 2) || view.multiTouch) {
+      if (e.delta > tapSlop(runtime.pointerType, 2) || runtime.multiTouch) {
         return;
       }
       // A stroke's release on the mesh is not a click either, nor on a mesh
       // behind it, which the sculpted mesh's missing handler lets the click reach.
-      if (sculpted || suppressClick || view.pressTaken) {
+      if (sculpted || suppressClick || runtime.pressTaken) {
         return;
       }
       // The inspect tools own the click while armed, and never select: the
@@ -185,6 +188,6 @@ export function useMeshClick(params: {
           // Removed meanwhile: the pick stays armed.
         });
     },
-    [mesh, onPick, picking, onPickPoint, scene, sculpted, suppressClick, tool, app],
+    [mesh, onPick, picking, onPickPoint, scene, sculpted, suppressClick, tool, app, runtime],
   );
 }

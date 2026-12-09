@@ -53,25 +53,14 @@ function makeContext(app: AppState, loader: Loader) {
     app,
     engine: { mode: "local", scene: createMockScene(), threads: () => 1, isolated: false } as unknown as Engine,
     loader,
-    mode: "translate" as const,
-    selection: null,
-    canUndo: false,
-    canRedo: false,
-    wireframe: false,
-    focus: null,
-    resetView: 0,
-    onSetMode: vi.fn(),
-    onResetView: vi.fn(),
-    onFocus: vi.fn(),
-    onClearSelection: vi.fn(),
-    onUndo: vi.fn(),
-    onRedo: vi.fn(),
+    files: {
+      loadFiles: vi.fn(),
+      cancelLoad: vi.fn(),
+      loadPhantom: vi.fn(),
+      loadSample: vi.fn(),
+      loadDemo: vi.fn(),
+    },
     onOpenHelp: vi.fn(),
-    onLoadFiles: vi.fn(),
-    onCancelLoad: vi.fn(),
-    onLoadPhantom: vi.fn(),
-    onLoadSample: vi.fn(),
-    onLoadDemo: vi.fn(),
   };
 }
 
@@ -101,7 +90,7 @@ describe("VoxelEditorWorkspace", () => {
     await act(async () => {
       headBtn.click();
     });
-    expect(ctx.onLoadSample).toHaveBeenCalledWith("headsq");
+    expect(ctx.files.loadSample).toHaveBeenCalledWith("headsq");
   });
 
   it("renders 2x2 MPR layout, switches layouts, steps slices by wheel, and extracts mesh to Mesh Editor", async () => {

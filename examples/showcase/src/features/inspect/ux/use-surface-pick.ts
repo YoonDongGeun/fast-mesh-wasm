@@ -12,11 +12,12 @@ import { useEffect } from "react";
 import { type AppState, useApp } from "../../../app/state/app-state";
 import { rayThroughPointer, raycastVisibleSurface } from "../../../viewport/ux/surface-raycast";
 import { tapSlop } from "../../../viewport/ux/touch";
-import { view } from "../../../viewport/ux/view";
+import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 import { queueSurfaceTap } from "./surface-path-actions";
 
 /** Takes the canvas's taps while a geodesic or path pick is armed (inside the Canvas). */
 export function useSurfacePickPointer(app: AppState, store: SceneStore): void {
+  const runtime = useViewportRuntime();
   const armed = useApp(app, (s) => s.surfacePath.armed !== null);
   const { camera, gl, raycaster } = useThree();
 
@@ -28,12 +29,12 @@ export function useSurfacePickPointer(app: AppState, store: SceneStore): void {
     let down: { x: number; y: number; id: number } | null = null;
 
     const onDown = (e: PointerEvent) => {
-      down = e.button === 0 && !view.multiTouch ? { x: e.clientX, y: e.clientY, id: e.pointerId } : null;
+      down = e.button === 0 && !runtime.multiTouch ? { x: e.clientX, y: e.clientY, id: e.pointerId } : null;
     };
     const onUp = (e: PointerEvent) => {
       const at = down;
       down = null;
-      if (at === null || at.id !== e.pointerId || e.button !== 0 || view.dragging || view.multiTouch) {
+      if (at === null || at.id !== e.pointerId || e.button !== 0 || runtime.dragging || runtime.multiTouch) {
         return;
       }
       if (Math.hypot(e.clientX - at.x, e.clientY - at.y) > tapSlop(e.pointerType, 4)) {
@@ -60,5 +61,5 @@ export function useSurfacePickPointer(app: AppState, store: SceneStore): void {
       dom.removeEventListener("pointerdown", onDown);
       dom.removeEventListener("pointerup", onUp);
     };
-  }, [app, store, armed, camera, gl, raycaster]);
+  }, [app, store, armed, camera, gl, raycaster, runtime]);
 }

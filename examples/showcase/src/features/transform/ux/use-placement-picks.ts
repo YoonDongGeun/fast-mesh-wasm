@@ -12,7 +12,7 @@ import { useEffect } from "react";
 import { type AppState, useApp } from "../../../app/state/app-state";
 import { rayThroughPointer, raycastVisibleSurface } from "../../../viewport/ux/surface-raycast";
 import { tapSlop } from "../../../viewport/ux/touch";
-import { view } from "../../../viewport/ux/view";
+import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 import { placeMesh, worldTriangleNormal } from "./placement-helpers";
 import { addPlacementHit, placementForPick, pickReport } from "./placement-picks";
 
@@ -51,6 +51,7 @@ export function landPlacementHit(
 
 /** Takes the canvas's taps while a placement pick is armed (inside the Canvas). */
 export function usePlacementPickPointer(app: AppState, store: SceneStore): void {
+  const runtime = useViewportRuntime();
   const armed = useApp(app, (s) => s.placementTool.pick !== null);
   const { camera, gl, raycaster } = useThree();
 
@@ -63,12 +64,12 @@ export function usePlacementPickPointer(app: AppState, store: SceneStore): void 
     let busy = false;
 
     const onDown = (e: PointerEvent) => {
-      down = e.button === 0 && !view.multiTouch ? { x: e.clientX, y: e.clientY, id: e.pointerId } : null;
+      down = e.button === 0 && !runtime.multiTouch ? { x: e.clientX, y: e.clientY, id: e.pointerId } : null;
     };
     const onUp = (e: PointerEvent) => {
       const at = down;
       down = null;
-      if (at === null || at.id !== e.pointerId || e.button !== 0 || view.dragging || view.multiTouch || busy) {
+      if (at === null || at.id !== e.pointerId || e.button !== 0 || runtime.dragging || runtime.multiTouch || busy) {
         return;
       }
       if (Math.hypot(e.clientX - at.x, e.clientY - at.y) > tapSlop(e.pointerType, 4)) {
@@ -106,5 +107,5 @@ export function usePlacementPickPointer(app: AppState, store: SceneStore): void 
       dom.removeEventListener("pointerdown", onDown);
       dom.removeEventListener("pointerup", onUp);
     };
-  }, [app, store, armed, camera, gl, raycaster]);
+  }, [app, store, armed, camera, gl, raycaster, runtime]);
 }

@@ -28,6 +28,7 @@ import type { EditorContextProps } from "../../shell/editors/registry";
 import { Icon } from "../../shared/ui/Icons";
 import { Viewport } from "../../viewport/ui/Viewport";
 import { useContextMenuRaycast } from "../../viewport/ux/use-context-menu-raycast";
+import { ViewportRuntime, ViewportRuntimeProvider } from "../../viewport/ux/viewport-runtime";
 import { MeshToolStrip } from "./MeshToolStrip";
 import { SceneTreePanel } from "./SceneTreePanel";
 import { ToolDrawer } from "./ToolDrawer";
@@ -39,31 +40,29 @@ import { ViewportSelectionBar } from "./ViewportSelectionBar";
 import "./mesh-editor.css";
 
 export function MeshEditorWorkspace(props: EditorContextProps) {
-  const {
-    app,
-    engine,
-    loader,
-    mode,
-    selection,
-    wireframe,
-    focus,
-    resetView,
-    onSetMode,
-    onResetView,
-    onFocus,
-    onLoadFiles,
-    onCancelLoad,
-    onLoadPhantom,
-    onLoadSample,
-    onLoadDemo,
-  } = props;
+  const { app, engine, loader, files } = props;
 
   const store = useScene();
-  const [, select] = useSelection();
+  const [selection, select] = useSelection();
+  // Isolated per-workspace ViewportRuntime shared by `<Viewport />`, its `<Canvas>` layers,
+  // and sibling DOM overlays (HoverTip, ViewCube, CollisionController, ContextMenu).
+  const viewportRuntime = useMemo(() => new ViewportRuntime(), []);
+  useEffect(() => () => viewportRuntime.dispose(), [viewportRuntime]);
   const items = useApp(app, (s) => s.items);
+  const mode = useApp(app, (s) => s.gizmoMode);
+  const wireframe = useApp(app, (s) => s.wireframe);
+  const onSetMode = useCallback((next: typeof mode) => app.setGizmoMode(next), [app]);
+  const onResetView = useCallback(() => app.requestResetView(), [app]);
+  const onFocus = useCallback(
+    (
+      mesh: MeshHandle | null,
+      dir?: readonly [number, number, number],
+      box?: { center: readonly [number, number, number]; radius: number },
+    ) => app.requestFocus(mesh, dir, box),
+    [app],
+  );
   const multi = useApp(app, (s) => s.multi);
   const meshGroups = useApp(app, (s) => s.meshGroups);
-  const edgeSoftness = useApp(app, (s) => s.edgeSoftness);
   const activeTool = useApp(app, (s) => s.activeTool);
   const rightVisible = useApp(app, (s) => s.rightVisible);
   const toast = useApp(app, (s) => s.toast);
@@ -160,8 +159,6 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
   const brushPick = useApp(app, (s) => s.brushPick);
   const picking = brushPick !== null && brushPick.point === null ? brushPick.mesh : null;
   const sculpt = useApp(app, (s) => s.sculpt);
-  const sculptRemesh = useApp(app, (s) => s.sculptRemesh);
-  const sculptLiveRemesh = useApp(app, (s) => s.sculptLiveRemesh);
   const maskPaint = useApp(app, (s) => s.maskPaint);
   const wave6SelectTool = useApp(app, (s) => s.wave6.select.activeTool);
   const wave6DeformTool = useApp(app, (s) => s.wave6.deform.activeTool);
@@ -170,12 +167,6 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
   const landmarkPick = useApp(app, (s) => s.alignTool.landmarks?.picking === true);
   const surfacePick = useApp(app, (s) => s.surfacePath.armed);
   const segmentCut = useApp(app, (s) => s.segmentCut);
-
-  const onPickPoint = useCallback(
-    (mesh: MeshHandle, point: readonly [number, number, number]) =>
-      app.setBrushPick({ mesh, point: [point[0], point[1], point[2]] }),
-    [app],
-  );
 
   const openToolForTargets = useCallback(
     (tool: ActiveToolId, targets: readonly Item[]) => {
@@ -207,6 +198,7 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
       selection,
       select,
       onOpen: setVpMenu,
+      runtime: viewportRuntime,
     });
 
   const hasDrawer = activeTool !== null && rightVisible;
@@ -217,6 +209,7 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
     hiddenCount >= items.length - vpMenu.targets.length;
 
   return (
+    <ViewportRuntimeProvider runtime={viewportRuntime}>
     <CollisionControllerProvider app={app} scene={engine.scene}>
       <div className="mesh-editor" data-editor-workspace="mesh">
       <MeshToolStrip app={app} />
@@ -228,11 +221,11 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
         {leftVisible ? (
           <SceneTreePanel
             app={app}
-            onLoad={onLoadFiles}
-            onCancelLoad={onCancelLoad}
-            onLoadPhantom={onLoadPhantom}
-            onLoadSample={onLoadSample}
-            onLoadDemo={onLoadDemo}
+            onLoad={files.loadFiles}
+            onCancelLoad={files.cancelLoad}
+            onLoadPhantom={files.loadPhantom}
+            onLoadSample={files.loadSample}
+            onLoadDemo={files.loadDemo}
             onFocus={(m) => onFocus(m)}
             onFocusBox={(box) => onFocus(null, undefined, box)}
           />
@@ -260,21 +253,9 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
 
           <Viewport
             app={app}
-            items={items}
-            mode={mode}
-            focus={focus}
-            resetView={resetView}
-            edgeSoftness={edgeSoftness}
-            hoverable={hoverEnabled}
             scene={engine.scene}
-            picking={picking}
-            onPickPoint={onPickPoint}
-            sculpt={sculpt}
-            sculptRemesh={sculptRemesh}
-            sculptLiveRemesh={sculptLiveRemesh}
-            maskPaint={maskPaint}
-            wireframe={wireframe}
             loader={loader}
+            hoverable={hoverEnabled}
           />
 
           <FaceSelectionMarquee />
@@ -301,7 +282,7 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
             onFocusSelection={() => {
               if (selection !== null) onFocus(selection);
             }}
-            onLoadDemo={onLoadDemo}
+            onLoadDemo={files.loadDemo}
           />
           <ToolDrawer {...props} />
           <CreatePrimitiveDialog app={app} />
@@ -458,5 +439,6 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
       </div>
     </div>
     </CollisionControllerProvider>
+    </ViewportRuntimeProvider>
   );
 }

@@ -9,7 +9,7 @@ import { useEffect, useRef } from "react";
 import type * as THREE from "three";
 import type { AppState, Item } from "../../../app/state/app-state";
 import type { Wave6SelectState } from "../../../app/state/wave6-state";
-import { view } from "../../../viewport/ux/view";
+import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 import { setFaceSelectionMarquee } from "./face-selection-marquee";
 import {
   applyScreenFaceSelection,
@@ -41,6 +41,7 @@ export function useFaceSelectionTools(
   gl: THREE.WebGLRenderer,
   activeTool: Wave6SelectState["activeTool"],
 ): void {
+  const runtime = useViewportRuntime();
   const orbitLockRef = useRef(false);
 
   useEffect(() => {
@@ -48,10 +49,10 @@ export function useFaceSelectionTools(
 
     const releaseOrbitLock = () => {
       if (orbitLockRef.current) {
-        if (view.orbit !== null) {
-          view.orbit.enabled = true;
+        if (runtime.orbit !== null) {
+          runtime.orbit.enabled = true;
         }
-        view.pressTaken = false;
+        runtime.pressTaken = false;
         orbitLockRef.current = false;
       }
     };
@@ -192,10 +193,10 @@ export function useFaceSelectionTools(
     };
 
     const acquireOrbitLock = (pointerId: number) => {
-      if (view.orbit !== null) {
-        view.orbit.enabled = false;
+      if (runtime.orbit !== null) {
+        runtime.orbit.enabled = false;
       }
-      view.pressTaken = true;
+      runtime.pressTaken = true;
       orbitLockRef.current = true;
       try {
         dom.setPointerCapture?.(pointerId);
@@ -220,7 +221,7 @@ export function useFaceSelectionTools(
     };
 
     const onPointerDown = (e: PointerEvent) => {
-      if (e.button !== 0 || e.altKey || view.dragging || view.multiTouch || view.pressTaken) {
+      if (e.button !== 0 || e.altKey || runtime.dragging || runtime.multiTouch || runtime.pressTaken) {
         return;
       }
       if (drag !== null) {
@@ -372,5 +373,5 @@ export function useFaceSelectionTools(
       setFaceSelectionMarquee(null);
       releaseOrbitLock();
     };
-  }, [app, store, camera, gl, activeTool]);
+  }, [app, store, camera, gl, activeTool, runtime]);
 }

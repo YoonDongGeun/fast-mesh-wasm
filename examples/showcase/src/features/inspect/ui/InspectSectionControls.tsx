@@ -1,0 +1,183 @@
+// Section plane and axis-aligned clip box controls for the Inspect panel.
+import type { Scene } from "fast-mesh-wasm";
+import type { useScene } from "fast-mesh-wasm/react";
+import type { WorkerScene } from "fast-mesh-wasm/worker";
+import { useState } from "react";
+import type { AppState, InspectSection, Item } from "../../../app/state/app-state";
+import { formatCoordLength, formatPoint, type LengthUnit } from "../../../shared/ux/units";
+import { keepSectionText } from "../../polylines/ux/polyline-actions";
+import { formatCoord } from "../ux/inspect-tools";
+import {
+  AXES,
+  type PanelSection,
+  clipBoxWithEnd,
+  clipSliderBounds,
+  fitWorldBox,
+  sectionActions,
+  sectionReadout,
+} from "../ux/section-clip";
+
+export function SectionControls(props: {
+  app: AppState;
+  scene: Scene | WorkerScene;
+  store: ReturnType<typeof useScene>;
+  items: readonly Item[];
+  item: Item | null;
+  section: PanelSection | null;
+  active: boolean;
+  unit: LengthUnit;
+}) {
+  const { app, scene, store, items, item, section, active, unit } = props;
+  const [kept, setKept] = useState<{ text: string; error: boolean } | null>(null);
+  if (!active && section === null) {
+    return null;
+  }
+  const readout = sectionReadout(scene, section, item);
+  const { center, axis, range, offset } = readout;
+  const actions = sectionActions(app, store, items, section, readout);
+
+  return (
+    <div className="readout" data-readout="section">
+      {section === null ? (
+        <p>
+          <button type="button" data-action="section-enable" disabled={items.length === 0} onClick={actions.enable} title="Cut the meshes with a plane">
+            Cut with a plane
+          </button>
+        </p>
+      ) : (
+        <>
+          <p className="muted small">
+            origin {formatPoint(section.plane.origin, unit)} · normal (
+            {section.plane.normal.map(formatCoord).join(", ")}) · drag the handle in the viewport
+          </p>
+          <div className="modes" role="group" aria-label="Section axis">
+            {AXES.map((a) => (
+              <button
+                key={a}
+                type="button"
+                data-axis={a}
+                aria-pressed={axis === a}
+                onClick={() => actions.setAxis(a)}
+              >
+                {a.toUpperCase()}
+              </button>
+            ))}
+            <button
+              type="button"
+              data-action="section-flip"
+              title="Flip the kept side"
+              onClick={actions.flip}
+            >
+              Flip
+            </button>
+          </div>
+          <label className="slider">
+            offset <output>{formatCoordLength(offset, unit)}</output>
+            <input
+              type="range"
+              min={-range}
+              max={range}
+              step={range / 200}
+              value={Math.min(range, Math.max(-range, offset))}
+              disabled={center === null}
+              onChange={(e) => actions.setOffset(Number(e.currentTarget.value))}
+            />
+          </label>
+          <p>
+            <button
+              type="button"
+              data-action="section-keep"
+              title="Keep the plane's contours as polyline objects of the scene"
+              onClick={() => setKept(keepSectionText(app, store, scene, section as InspectSection))}
+            >
+              Keep contours
+            </button>{" "}
+            <button
+              type="button"
+              data-action="section-disable"
+              onClick={actions.remove}
+            >
+              Remove plane
+            </button>
+          </p>
+          {kept !== null ? (
+            <p className={kept.error ? "report error small" : "muted small"} data-section-kept>
+              {kept.text}
+            </p>
+          ) : null}
+        </>
+      )}
+    </div>
+  );
+}
+
+export function ClipControls(props: {
+  app: AppState;
+  scene: Scene | WorkerScene;
+  items: readonly Item[];
+  item: Item | null;
+  clip: { min: [number, number, number]; max: [number, number, number] } | null;
+  unit: LengthUnit;
+}) {
+  const { app, scene, items, item, clip, unit } = props;
+  if (clip === null) {
+    return (
+      <p>
+        <button
+          type="button"
+          data-action="clip-fit"
+          disabled={item === null}
+          onClick={() => {
+            const fit = item === null ? null : fitWorldBox(scene, item);
+            if (fit !== null) {
+              app.setClipBox(fit);
+            }
+          }}
+          title="Keep the selected mesh's middle half"
+        >
+          Clip to selection
+        </button>
+      </p>
+    );
+  }
+  const { lo, hi } = clipSliderBounds(clip);
+  void items;
+  const set = (axis: number, end: 0 | 1, v: number) => {
+    app.setClipBox(clipBoxWithEnd(clip, axis, end, v));
+  };
+  return (
+    <div className="readout" data-readout="clip">
+      {AXES.map((a, i) => (
+        <div key={a}>
+          <label className="slider">
+            {a} min <output>{formatCoordLength(clip.min[i], unit)}</output>
+            <input
+              type="range"
+              min={lo[i]}
+              max={hi[i]}
+              step={(hi[i] - lo[i]) / 200}
+              value={clip.min[i]}
+              onChange={(e) => set(i, 0, Number(e.currentTarget.value))}
+            />
+          </label>
+          <label className="slider">
+            {a} max <output>{formatCoordLength(clip.max[i], unit)}</output>
+            <input
+              type="range"
+              min={lo[i]}
+              max={hi[i]}
+              step={(hi[i] - lo[i]) / 200}
+              value={clip.max[i]}
+              onChange={(e) => set(i, 1, Number(e.currentTarget.value))}
+            />
+          </label>
+        </div>
+      ))}
+      <p>
+        <button type="button" data-action="clip-clear" onClick={() => app.setClipBox(null)}>
+          Clear box
+        </button>
+      </p>
+    </div>
+  );
+}

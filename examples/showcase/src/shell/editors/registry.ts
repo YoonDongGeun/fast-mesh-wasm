@@ -2,44 +2,35 @@
 // "voxel", or custom plugins) to register into the top switcher while sharing
 // one SceneStore + AppState.
 import { type ComponentType, useSyncExternalStore } from "react";
-import type { MeshHandle } from "fast-mesh-wasm";
-import type { Engine, FocusRequest } from "../../app/App";
+import type { Engine } from "../../app/App";
 import type { AppState } from "../../app/state/app-state";
 import type { Loader } from "../../io/loader";
 import type { PhantomKind } from "../../io/phantom";
 import type { SampleKind } from "../../io/vtkjs";
 import type { IconName } from "../../shared/ui/Icons";
-import type { GizmoMode } from "../../viewport/ui/Viewport";
 
 export type EditorId = "mesh" | "voxel" | (string & {});
 
+/** Host-provided file/sample loading actions injected by the outer app shell. */
+export interface EditorFileActions {
+  readonly loadFiles: (files: Iterable<File>) => void;
+  readonly cancelLoad: (id: number) => void;
+  readonly loadPhantom: (kind: PhantomKind) => void;
+  readonly loadSample: (kind: SampleKind) => void;
+  readonly loadDemo: () => void;
+}
+
+/**
+ * Slim host props passed to registered editor workspaces and top toolbars.
+ * Scene selection, undo/redo, wireframe, gizmo mode, and camera focus/reset
+ * are read directly from `useScene()`, `useEditor()`, and `useApp(app, ...)`.
+ */
 export interface EditorContextProps {
-  app: AppState;
-  engine: Engine;
-  loader: Loader;
-  mode: GizmoMode;
-  selection: MeshHandle | null;
-  canUndo: boolean;
-  canRedo: boolean;
-  wireframe: boolean;
-  focus: FocusRequest | null;
-  resetView: number;
-  onSetMode: (mode: GizmoMode) => void;
-  onResetView: () => void;
-  onFocus: (
-    mesh: MeshHandle | null,
-    dir?: readonly [number, number, number],
-    box?: { center: readonly [number, number, number]; radius: number },
-  ) => void;
-  onClearSelection: () => void;
-  onUndo: () => void;
-  onRedo: () => void;
-  onOpenHelp: () => void;
-  onLoadFiles: (files: Iterable<File>) => void;
-  onCancelLoad: (id: number) => void;
-  onLoadPhantom: (kind: PhantomKind) => void;
-  onLoadSample: (kind: SampleKind) => void;
-  onLoadDemo: () => void;
+  readonly app: AppState;
+  readonly engine: Engine;
+  readonly loader: Loader;
+  readonly files: EditorFileActions;
+  readonly onOpenHelp: () => void;
 }
 
 export interface EditorDefinition {

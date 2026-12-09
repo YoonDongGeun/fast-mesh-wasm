@@ -4,7 +4,14 @@
 import type { MeshHandle } from "fast-mesh-wasm";
 import { type EditorCore, EditorScene, ToolManager } from "fast-mesh-wasm/editor";
 import type { SceneStore } from "fast-mesh-wasm/store";
-import type { ActiveToolId, AppState } from "../app/state/app-state";
+import type {
+  ActiveToolId,
+  AppState,
+  SceneState,
+  ToolState,
+  ViewState,
+  WorkspaceState,
+} from "../app/state/app-state";
 import type { CameraPreset, CameraStep } from "../app/state/types";
 import { installHistoryTracker } from "../app/ux/history-stack";
 import type { InteractionKind } from "../app/ux/interaction-controller";
@@ -41,6 +48,19 @@ export class Editor implements EditorCore<AppState, ActiveToolId, InteractionKin
     this.scene = new EditorScene<CameraPreset, CameraStep>();
     this.tools = new ToolManager<ActiveToolId, Editor>();
 
+    // Headless default camera port backed directly by AppState camera requests.
+    // A custom renderer or test can still override it via `editor.scene.camera.attach(...)`.
+    this.#cleanups.push(
+      this.scene.camera.attach({
+        focusOn: (mesh, dir) => this.state.requestFocus(mesh, dir),
+        focusBox: (box, dir) => this.state.requestFocus(null, dir, box),
+        resetView: () => this.state.requestResetView(),
+        requestPreset: (preset) => this.state.requestCameraPreset(preset),
+        requestDirection: (dir, up) => this.state.requestCameraDirection(dir, up),
+        requestStep: (step) => this.state.requestCameraStep(step),
+      }),
+    );
+
     if (options.followStore !== false) {
       this.#cleanups.push(this.state.follow(this.store));
     }
@@ -69,6 +89,26 @@ export class Editor implements EditorCore<AppState, ActiveToolId, InteractionKin
         }
       }),
     );
+  }
+
+  /** Scene/document metadata store (`items`, `meshGroups`, `multi`, `polylines`). */
+  get sceneState(): SceneState {
+    return this.state.scene;
+  }
+
+  /** Viewport & display preferences store (`theme`, `wireframe`, `gizmoMode`, camera requests, `units`). */
+  get view(): ViewState {
+    return this.state.view;
+  }
+
+  /** Workspace shell store (`activeEditor`, `activeTab`, `activeTool`, `toast`, `jobs`, `historyStack`). */
+  get workspace(): WorkspaceState {
+    return this.state.workspace;
+  }
+
+  /** Ephemeral interactive tool session store (`sculpt`, `wave6`, `segmentCut`, `inspect`, `align`, etc.). */
+  get toolState(): ToolState {
+    return this.state.tools;
   }
 
   /** Aborted when `dispose()` runs; bind timers, listeners, and async work to this signal. */

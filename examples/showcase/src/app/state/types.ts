@@ -23,6 +23,19 @@ import type {
 import type { ImportScale, LengthUnit } from "../../shared/ux/units";
 import type { Wave6State } from "./wave6-state";
 
+export type GizmoMode = "translate" | "rotate" | "scale";
+
+/** A request to point the camera at a mesh (or bounding box); `n` distinguishes repeated requests. */
+export interface FocusRequest {
+  /** `null` with a `box` that is no mesh's. */
+  mesh: MeshHandle | null;
+  n: number;
+  /** Look from this direction (default: the camera's current one). */
+  dir?: readonly [number, number, number];
+  /** Frame this world box instead of the mesh (the boot landing frames the volume). */
+  box?: { center: readonly [number, number, number]; radius: number };
+}
+
 export interface Item {
   /** A React key. */
   id: number;
@@ -387,6 +400,12 @@ export interface ViewPrefsSlice {
   shadingMode: DiagnosticShadingMode;
   /** Dihedral crease threshold in degrees for Auto-Crease shading (#232). */
   creaseAngleDeg: number;
+  /** Active TransformControls gizmo mode ("translate" | "rotate" | "scale"). */
+  gizmoMode: GizmoMode;
+  /** Latest camera focus request; `n` distinguishes repeated clicks. */
+  focusRequest: FocusRequest | null;
+  /** Monotonic tick triggering a viewport reset-view animation. */
+  resetViewTick: number;
   /** Viewport camera projection mode (#195; persisted since #255). */
   cameraProjection: CameraProjection;
   /** Latest camera preset request; `n` distinguishes repeated clicks (#195). */

@@ -2,6 +2,7 @@
 // - 2x2 MPR Quad (3D Volume + Axial/Coronal/Sagittal), 3D-only, or 3-Slice layouts
 // - Custom Window / Level scrubbers + HU presets
 // - Live ISO threshold preview on slices + off-thread "Extract Mesh to Scene"
+import type { MeshHandle } from "fast-mesh-wasm";
 import { useScene, useSelection } from "fast-mesh-wasm/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { type AppState, type Item, useApp } from "../../app/state/app-state";
@@ -99,7 +100,13 @@ export function VoxelTopTools({ app }: EditorContextProps) {
 }
 
 export function VoxelEditorWorkspace(props: EditorContextProps) {
-  const { app, loader, onLoadPhantom, onLoadSample, onFocus } = props;
+  const { app, loader, files } = props;
+  const { loadPhantom: onLoadPhantom, loadSample: onLoadSample } = files;
+  const onFocus = (
+    mesh: MeshHandle | null,
+    dir?: readonly [number, number, number],
+    box?: { center: readonly [number, number, number]; radius: number },
+  ) => app.requestFocus(mesh, dir, box);
   const store = useScene();
   const [selection, select] = useSelection();
   const items = useApp(app, (s) => s.items);
@@ -303,12 +310,18 @@ export function VoxelEditorWorkspace(props: EditorContextProps) {
   );
 }
 
+type FocusCallback = (
+  mesh: MeshHandle | null,
+  dir?: readonly [number, number, number],
+  box?: { center: readonly [number, number, number]; radius: number },
+) => void;
+
 function VoxelActiveSession(props: {
   app: AppState;
   loader: EditorContextProps["loader"];
   item: Item;
   volumeId: string;
-  onFocus: EditorContextProps["onFocus"];
+  onFocus: FocusCallback;
 }) {
   const { app, loader, item, volumeId, onFocus } = props;
   const store = useScene();
@@ -374,7 +387,7 @@ function VoxelLoadedWorkspace(props: {
   payload: VolumePayload;
   volumeId: string;
   initialPreset: number;
-  onFocus: EditorContextProps["onFocus"];
+  onFocus: FocusCallback;
 }) {
   const { app, loader, payload, volumeId, initialPreset, select, onFocus } = props;
   const {

@@ -6,7 +6,7 @@ import type { MeshHandle, Scene } from "fast-mesh-wasm";
 import { useScene, useSelection } from "fast-mesh-wasm/react";
 import { meshState } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { Loader } from "../io/loader";
 import { Editor } from "../editor-core";
 import { EditorProvider, useOptionalEditor } from "../editor-core/react";
@@ -20,8 +20,7 @@ import { StatusBar } from "../shell/ui/StatusBar";
 import { useHelpAndTour } from "../shell/ux/use-help-tour";
 import { useReliefDrop } from "../features/mesh-edit/ux/use-relief-drop";
 import { selectMesh } from "../features/select/ux/selection";
-import { type AppState, useApp } from "./state/app-state";
-import { useCameraRequests } from "./ux/use-camera-requests";
+import { type AppState, type FocusRequest, type GizmoMode, useApp } from "./state/app-state";
 import { useDisplaySettings } from "./ux/use-display-settings";
 import { useFeatureChunks } from "./ux/feature-chunks";
 import { useFileDrop } from "./ux/use-file-drop";
@@ -29,7 +28,8 @@ import { useKeyboardShortcuts } from "./ux/use-keyboard-shortcuts";
 import { useSceneLoading } from "./ux/use-scene-loading";
 import { useUndoRedo } from "./ux/use-undo-redo";
 import { useWorkspaceAutoSwitch } from "./ux/use-workspace-auto-switch";
-import type { GizmoMode } from "../viewport/ui/Viewport";
+
+export type { FocusRequest };
 
 registerBuiltinEditors();
 
@@ -44,22 +44,10 @@ export interface Engine {
   isolated: boolean;
 }
 
-/** A request to point the camera at a mesh; `n` makes a repeated request new. */
-export interface FocusRequest {
-  /** `null` with a `box` that is no mesh's. */
-  mesh: MeshHandle | null;
-  n: number;
-  /** Look from this direction (default: the camera's current one). */
-  dir?: readonly [number, number, number];
-  /** Frame this world box instead of the mesh (the boot landing frames the volume). */
-  box?: { center: readonly [number, number, number]; radius: number };
-}
-
 export function App(props: { engine: Engine; app: AppState; loader: Loader; editor?: Editor }) {
   const { engine, app, loader, editor: propEditor } = props;
   const ctxEditor = useOptionalEditor();
   const items = useApp(app, (s) => s.items);
-  const wireframe = useApp(app, (s) => s.wireframe);
   const activeEditorId = useApp(app, (s) => s.activeEditor);
   const editors = useEditors();
   const store = useScene();
@@ -78,19 +66,22 @@ export function App(props: { engine: Engine; app: AppState; loader: Loader; edit
   }, []);
   const [selection, select] = useSelection();
   const { canUndo, canRedo, undo, redo } = useUndoRedo();
-  const [mode, setMode] = useState<GizmoMode>("translate");
-  const { focus, focusOn, resetView, requestResetView } = useCameraRequests();
-  // Attach camera port to editor.scene.camera so core/tools can drive camera headlessly.
-  useEffect(() => {
-    return editorCore.scene.camera.attach({
-      focusOn: (mesh, dir) => focusOn(mesh, dir),
-      focusBox: (box, dir) => focusOn(null, dir, box),
-      resetView: requestResetView,
-      requestPreset: (preset) => app.requestCameraPreset(preset),
-      requestDirection: (dir, up) => app.requestCameraDirection(dir, up),
-      requestStep: (step) => app.requestCameraStep(step),
-    });
-  }, [app, editorCore, focusOn, requestResetView]);
+  const setMode = useCallback(
+    (next: GizmoMode | ((prev: GizmoMode) => GizmoMode)) => {
+      const resolved = typeof next === "function" ? next(app.getSnapshot().gizmoMode) : next;
+      app.setGizmoMode(resolved);
+    },
+    [app],
+  );
+  const focusOn = useCallback(
+    (
+      mesh: MeshHandle | null,
+      dir?: readonly [number, number, number],
+      box?: { center: readonly [number, number, number]; radius: number },
+    ) => app.requestFocus(mesh, dir, box),
+    [app],
+  );
+  const requestResetView = useCallback(() => app.requestResetView(), [app]);
   const ortho = useApp(app, (s) => s.cameraProjection === "orthographic");
   const units = useApp(app, (s) => s.units);
   const selectedItem = selection === null ? null : (items.find((i) => i.mesh === selection) ?? null);
@@ -134,29 +125,23 @@ export function App(props: { engine: Engine; app: AppState; loader: Loader; edit
   });
   const dropping = useFileDrop(useReliefDrop(app, load));
 
+  const files = useMemo(
+    () => ({
+      loadFiles: load,
+      cancelLoad,
+      loadPhantom,
+      loadSample,
+      loadDemo,
+    }),
+    [load, cancelLoad, loadPhantom, loadSample, loadDemo],
+  );
+
   const ctx: EditorContextProps = {
     app,
     engine,
     loader,
-    mode,
-    selection,
-    canUndo,
-    canRedo,
-    wireframe,
-    focus,
-    resetView,
-    onSetMode: setMode,
-    onResetView: requestResetView,
-    onFocus: (mesh, dir, box) => focusOn(mesh, dir, box),
-    onClearSelection: () => selectMesh(app, select, selection, null, false),
-    onUndo: undo,
-    onRedo: redo,
+    files,
     onOpenHelp: openHelp,
-    onLoadFiles: load,
-    onCancelLoad: cancelLoad,
-    onLoadPhantom: loadPhantom,
-    onLoadSample: loadSample,
-    onLoadDemo: loadDemo,
   };
 
   const editor = getEditor(activeEditorId) ?? editors[0];

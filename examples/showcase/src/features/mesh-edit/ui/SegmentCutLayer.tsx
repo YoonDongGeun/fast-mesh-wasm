@@ -10,12 +10,12 @@ import { useScene } from "fast-mesh-wasm/react";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
-import { type AppState, type Item, useApp } from "../../app/state/app-state";
+import { type AppState, type Item, useApp } from "../../../app/state/app-state";
 import {
   computeScreenLineCutPlane,
   nearestVertexOfTriangle,
   segmentColorFor,
-} from "../../features/mesh-edit/ux/segment-cut";
+} from "../ux/segment-cut";
 
 const CLICK_SLOP_PX = 6;
 

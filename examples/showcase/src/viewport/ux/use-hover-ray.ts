@@ -1,4 +1,4 @@
-// The vertex under the pointer, for the Group mode's hover tip (`view.hover`).
+// The vertex under the pointer, for the Group mode's hover tip (`runtime.hover`).
 import { useThree } from "@react-three/fiber";
 import type { Scene } from "fast-mesh-wasm";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
@@ -6,10 +6,10 @@ import { useEffect } from "react";
 import * as THREE from "three";
 import { HOVER_PERIOD_MS, nearestCorner, rayThroughPointer } from "./surface-raycast";
 import { isExtraFinger, tapSlop } from "./touch";
-import { setHover, view } from "./view";
+import { useViewportRuntime } from "./viewport-runtime";
 
 /**
- * The vertex under the pointer, into `view.hover`: the engine's raycast
+ * The vertex under the pointer, into `runtime.hover`: the engine's raycast
  * (its BVH) from the camera through the pointer, the hit triangle's corner
  * with the largest barycentric weight. One raycast at a time, at most every
  * HOVER_PERIOD_MS, for the latest pointer position; none while a button is
@@ -17,6 +17,7 @@ import { setHover, view } from "./view";
  * the canvas and on unmount.
  */
 export function useHoverRay(scene: Scene | WorkerScene): void {
+  const runtime = useViewportRuntime();
   const camera = useThree((s) => s.camera);
   const gl = useThree((s) => s.gl);
 
@@ -57,10 +58,10 @@ export function useHoverRay(scene: Scene | WorkerScene): void {
               return;
             }
             if (hit === null) {
-              setHover(null);
+              runtime.setHover(null);
               return;
             }
-            setHover({ mesh: hit.mesh, slot: nearestCorner(scene, hit), x: at.x, y: at.y });
+            runtime.setHover({ mesh: hit.mesh, slot: nearestCorner(scene, hit), x: at.x, y: at.y });
           },
           () => {
             // A mesh removed (or the scene restarted) meanwhile: the next move asks again.
@@ -72,7 +73,7 @@ export function useHoverRay(scene: Scene | WorkerScene): void {
         });
     };
     const onMove = (e: PointerEvent) => {
-      if (e.buttons !== 0 || view.dragging) {
+      if (e.buttons !== 0 || runtime.dragging) {
         return;
       }
       pending = { x: e.clientX, y: e.clientY };
@@ -84,7 +85,7 @@ export function useHoverRay(scene: Scene | WorkerScene): void {
         return;
       }
       pending = null;
-      setHover(null);
+      runtime.setHover(null);
     };
     const onDown = (e: PointerEvent) => {
       if (e.pointerType !== "touch") {
@@ -93,7 +94,7 @@ export function useHoverRay(scene: Scene | WorkerScene): void {
       fingerDown = true;
       fingerAt = isExtraFinger(e) ? null : { x: e.clientX, y: e.clientY };
       pending = null;
-      setHover(null);
+      runtime.setHover(null);
     };
     const onUp = (e: PointerEvent) => {
       if (e.pointerType !== "touch") {
@@ -120,7 +121,7 @@ export function useHoverRay(scene: Scene | WorkerScene): void {
       canvas.removeEventListener("pointerdown", onDown);
       canvas.removeEventListener("pointerup", onUp);
       canvas.removeEventListener("pointercancel", onUp);
-      setHover(null);
+      runtime.setHover(null);
     };
-  }, [scene, camera, gl]);
+  }, [scene, camera, gl, runtime]);
 }

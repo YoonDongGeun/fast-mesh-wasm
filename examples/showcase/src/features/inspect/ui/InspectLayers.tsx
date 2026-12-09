@@ -16,7 +16,7 @@ import { boxFaces, rulerDistance } from "../ux/inspect-tools";
 import { useSectionDrag } from "../ux/use-section-drag";
 import { setBoxClip, setSectionClip } from "../../../viewport/ux/clip-planes";
 import { getMeshMaterialCache } from "../../../viewport/ux/mesh-material-cache";
-import { view } from "../../../viewport/ux/view";
+import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 import { ObjectInfoLayers } from "./ObjectInfoLayers";
 
 export function InspectLayers(props: { app: AppState; scene: Scene | WorkerScene; items: readonly Item[] }) {
@@ -147,6 +147,7 @@ function QueryMarker(props: { app: AppState; items: readonly Item[] }) {
  */
 function SectionLayer(props: { app: AppState; scene: Scene | WorkerScene; items: readonly Item[] }) {
   const { app, items } = props;
+  const runtime = useViewportRuntime();
   const store = useScene();
   const [selection] = useSelection();
   const section = useAppOf(app, (s) => s.inspectSection);
@@ -201,11 +202,11 @@ function SectionLayer(props: { app: AppState; scene: Scene | WorkerScene; items:
   }, [gizmo, section, items, selection]);
 
   useEffect(() => {
-    view.sectionHandle = gizmo.handle;
+    runtime.sectionHandle = gizmo.handle;
     return () => {
-      view.sectionHandle = null;
+      runtime.sectionHandle = null;
     };
-  }, [gizmo]);
+  }, [gizmo, runtime]);
 
   useSectionDrag(app, store, camera, gl, gizmo);
 

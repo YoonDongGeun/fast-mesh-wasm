@@ -19,11 +19,10 @@ import type { MeshBinding } from "fast-mesh-wasm/three";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
-import type { FocusRequest } from "../../app/App";
+import { type AppState, type FocusRequest, type GizmoMode, type Item, useApp } from "../../app/state/app-state";
 import type { Loader } from "../../io/loader";
 import { inspect } from "../../app/state/readouts";
-import { type AppState, type Item, useApp } from "../../app/state/app-state";
-import { getInteractionCapabilitiesFromMask, getInteractionMask } from "../../app/ux/interaction-controller";
+import { getInteractionCapabilitiesFromMask, getInteractionMask } from "../../editor-core/pointer-router";
 import {
   AlignToolsLayer,
   BuildPlateLayer,
@@ -48,8 +47,8 @@ import { evaluateOverlayColor } from "../../engine/workbench-ops";
 import { SceneSlices } from "../../features/ct/ui/SceneSlices";
 import { SceneVolume } from "../../features/ct/ui/SceneVolume";
 import { matchVolume } from "../../features/ct/ux/volume-box";
-import { PlaneCutPreviewLayer } from "../../editors/mesh/PlaneCutPreviewLayer";
-import { SegmentCutLayer } from "../../editors/mesh/SegmentCutLayer";
+import { PlaneCutPreviewLayer } from "../../features/mesh-edit/ui/PlaneCutPreviewLayer";
+import { SegmentCutLayer } from "../../features/mesh-edit/ui/SegmentCutLayer";
 import type { SculptBrush } from "../../features/sculpt/ux/sculpt";
 import {
   type AppliedShadingState,
@@ -63,69 +62,48 @@ import { buildHealerOverlayGroup, disposeHealerOverlayGroup } from "../../featur
 import { useOptionalEditor } from "../../editor-core/react";
 import { getMeshMaterialCache } from "../ux/mesh-material-cache";
 import { ThreeViewportAdapter } from "../ux/three-viewport-adapter";
-import { view } from "../ux/view";
-import { ViewportRuntimeProvider } from "../ux/viewport-runtime";
+import { useViewportRuntime, ViewportRuntimeProvider } from "../ux/viewport-runtime";
 import { useCameraRequests, useOrbitCamera } from "../ux/use-camera-controller";
 import { useGizmoDrag, useMeshBindings } from "../ux/use-gizmo";
 import { useHoverRay } from "../ux/use-hover-ray";
 import { useMaskPaintDisarm, useMaskTracker } from "../ux/use-mask-tracker";
 import { useMeshClick, usePressTracker, useSelectionClicks } from "../ux/use-selection-clicks";
 
-export type GizmoMode = "translate" | "rotate" | "scale";
+export type { GizmoMode };
 
 export function Viewport(props: {
   app: AppState;
-  items: readonly Item[];
-  mode: GizmoMode;
-  focus: FocusRequest | null;
-  /** Bumped to restore the default camera pose. */
-  resetView: number;
-  /** Fragment shading's edge softness, in distance units. */
-  edgeSoftness: number;
-  /** Track the vertex under the pointer (`view.hover`). */
-  hoverable: boolean;
-  /** The engine's scene, for the hover raycast. */
+  /** The engine's scene, for raycasts and diagnostic overlays. */
   scene: Scene | WorkerScene;
-  /** The mesh whose brush center is being picked, if the pick is armed. */
-  picking: MeshHandle | null;
-  /** A landed brush-center pick, in the mesh's local coordinates. */
-  onPickPoint: (mesh: MeshHandle, point: readonly [number, number, number]) => void;
-  /** The sculpt brush armed on a mesh, if any. */
-  sculpt: SculptBrush | null;
-  /** A stroke's end remeshes its region. */
-  sculptRemesh: boolean;
-  /** A stroke is remeshed live while it paints. */
-  sculptLiveRemesh: boolean;
-  /** The mask paint is armed: press-and-hold paints the protected region. */
-  maskPaint: boolean;
-  /** Lay the wireframe overlay over every shaded mesh. */
-  wireframe: boolean;
   /** The loader, for the scene slice overlay's volume fetch. */
   loader: Loader;
+  /** Track the vertex under the pointer (`runtime.hover`). */
+  hoverable: boolean;
 }) {
-  const {
-    app,
-    items,
-    mode,
-    focus,
-    resetView,
-    edgeSoftness,
-    hoverable,
-    scene,
-    picking,
-    onPickPoint,
-    sculpt,
-    sculptRemesh,
-    sculptLiveRemesh,
-    maskPaint,
-    wireframe,
-    loader,
-  } = props;
+  const { app, scene, loader, hoverable } = props;
+  const items = useApp(app, (s) => s.items);
+  const mode = useApp(app, (s) => s.gizmoMode);
+  const focus = useApp(app, (s) => s.focusRequest);
+  const resetView = useApp(app, (s) => s.resetViewTick);
+  const edgeSoftness = useApp(app, (s) => s.edgeSoftness);
+  const brushPick = useApp(app, (s) => s.brushPick);
+  const picking = brushPick !== null && brushPick.point === null ? brushPick.mesh : null;
+  const onPickPoint = useCallback(
+    (mesh: MeshHandle, point: readonly [number, number, number]) =>
+      app.setBrushPick({ mesh, point: [point[0], point[1], point[2]] }),
+    [app],
+  );
+  const sculpt = useApp(app, (s) => s.sculpt);
+  const sculptRemesh = useApp(app, (s) => s.sculptRemesh);
+  const sculptLiveRemesh = useApp(app, (s) => s.sculptLiveRemesh);
+  const maskPaint = useApp(app, (s) => s.maskPaint);
+  const wireframe = useApp(app, (s) => s.wireframe);
   const store = useScene();
   const editor = useOptionalEditor();
+  const runtime = useViewportRuntime();
   const adapter = useMemo(
-    () => new ThreeViewportAdapter({ app, editor, runtime: view }),
-    [app, editor],
+    () => new ThreeViewportAdapter({ app, editor, runtime }),
+    [app, editor, runtime],
   );
   useEffect(() => {
     if (editor === null) {
@@ -172,6 +150,7 @@ export function Viewport(props: {
   return (
     <ViewportRuntimeProvider runtime={adapter.runtime}>
       <Canvas camera={{ position: [-0.6, 3.4, 8.2], fov: 45, near: 0.01, far: 5000 }} onPointerMissed={onMissed}>
+        <ViewportRuntimeProvider runtime={adapter.runtime}>
       <FrameDriver />
       <color attach="background" args={[isLight ? "#e8edf3" : "#191c22"]} />
       <hemisphereLight args={[isLight ? "#ffffff" : "#e8eef8", isLight ? "#b8c2d0" : "#30343c", isLight ? 1.25 : 1.1]} />
@@ -245,6 +224,7 @@ export function Viewport(props: {
       <ReliefPreviewLayer app={app} />
       <PlaneCutPreviewLayer app={app} items={items} />
         <SegmentCutLayer app={app} items={items} scene={scene} />
+        </ViewportRuntimeProvider>
       </Canvas>
     </ViewportRuntimeProvider>
   );

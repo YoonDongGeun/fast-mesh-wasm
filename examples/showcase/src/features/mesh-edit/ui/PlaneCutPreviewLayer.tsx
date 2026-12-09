@@ -4,8 +4,8 @@
 import { type ThreeEvent, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
-import { type AppState, type Item, useApp } from "../../app/state/app-state";
-import { view } from "../../viewport/ux/view";
+import { type AppState, type Item, useApp } from "../../../app/state/app-state";
+import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 
 function resolveNormal(axis: "x" | "y" | "z" | "custom", custom: readonly [number, number, number]): THREE.Vector3 {
   if (axis === "x") return new THREE.Vector3(1, 0, 0);
@@ -17,6 +17,7 @@ function resolveNormal(axis: "x" | "y" | "z" | "custom", custom: readonly [numbe
 
 export function PlaneCutPreviewLayer(props: { app: AppState; items: readonly Item[] }) {
   const { app, items } = props;
+  const runtime = useViewportRuntime();
   const preview = useApp(app, (s) => s.planeCutPreview);
   const { camera, gl } = useThree();
   const dragRef = useRef<{
@@ -84,8 +85,8 @@ export function PlaneCutPreviewLayer(props: { app: AppState; items: readonly Ite
     const onUp = () => {
       if (dragRef.current) {
         dragRef.current = null;
-        if (view.orbit) {
-          view.orbit.enabled = true;
+        if (runtime.orbit) {
+          runtime.orbit.enabled = true;
         }
         gl.domElement.style.cursor = "";
       }
@@ -100,7 +101,7 @@ export function PlaneCutPreviewLayer(props: { app: AppState; items: readonly Ite
       window.removeEventListener("pointercancel", onUp);
       onUp();
     };
-  }, [app, camera, gl]);
+  }, [app, camera, gl, runtime]);
 
   if (preview === null || item === null) {
     return null;
@@ -125,8 +126,8 @@ export function PlaneCutPreviewLayer(props: { app: AppState; items: readonly Ite
       startT: t,
       startOffset: preview.offset,
     };
-    if (view.orbit) {
-      view.orbit.enabled = false;
+    if (runtime.orbit) {
+      runtime.orbit.enabled = false;
     }
     gl.domElement.style.cursor = "grabbing";
   };

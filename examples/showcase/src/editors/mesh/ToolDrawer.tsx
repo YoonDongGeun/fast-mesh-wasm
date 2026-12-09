@@ -1,7 +1,7 @@
 // On-demand single-tool floating right drawer for the Mesh Editor.
 // Renders nothing when `activeTool === null` so the 3D viewport stays wide open.
-import { useScene } from "fast-mesh-wasm/react";
-import { type ActiveToolId, useApp } from "../../app/state/app-state";
+import { useScene, useSelection } from "fast-mesh-wasm/react";
+import { type ActiveToolId, type GizmoMode, useApp } from "../../app/state/app-state";
 import {
   AlignPanel,
   BuildPlatePanel,
@@ -54,8 +54,11 @@ const TOOL_META: Record<ActiveToolId, { title: string; icon: IconName }> = {
 };
 
 export function ToolDrawer(props: EditorContextProps) {
-  const { app, engine, mode, selection, onSetMode } = props;
+  const { app, engine } = props;
   const store = useScene();
+  const [selection] = useSelection();
+  const mode = useApp(app, (s) => s.gizmoMode);
+  const onSetMode = (next: GizmoMode) => app.setGizmoMode(next);
   const activeTool = useApp(app, (s) => s.activeTool);
   const rightVisible = useApp(app, (s) => s.rightVisible);
   const drawerVisible = activeTool !== null && rightVisible;
@@ -95,9 +98,9 @@ function renderToolBody(
   activeTool: ActiveToolId,
   props: EditorContextProps,
   store: ReturnType<typeof useScene>,
-  mode: EditorContextProps["mode"],
-  onSetMode: EditorContextProps["onSetMode"],
-  selection: EditorContextProps["selection"],
+  mode: GizmoMode,
+  onSetMode: (mode: GizmoMode) => void,
+  selection: ReturnType<typeof useSelection>[0],
   engine: EditorContextProps["engine"],
 ) {
   const { app } = props;

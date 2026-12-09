@@ -4,7 +4,7 @@
 import type { AppState, CameraPreset, CameraStep } from "../../app/state/app-state";
 import type { CameraPort, Editor, EditorScene, ViewportRenderer } from "../../editor-core";
 import { getMeshMaterialCache, type MeshMaterialCache } from "./mesh-material-cache";
-import { ViewportRuntime } from "./viewport-runtime";
+import { defaultViewportRuntime, ViewportRuntime } from "./viewport-runtime";
 
 export interface ThreeViewportAdapterOptions {
   readonly app: AppState;
@@ -61,4 +61,16 @@ export class ThreeViewportAdapter implements ViewportRenderer<CameraPreset, Came
       this.materials.disposeAll();
     }
   }
+}
+
+/**
+ * Returns the `ViewportRuntime` attached to `editor.scene.renderer` when it is
+ * a `ThreeViewportAdapter`, or falls back to `defaultViewportRuntime`.
+ */
+export function getEditorViewportRuntime(editor: Editor | null | undefined): ViewportRuntime {
+  const renderer = editor?.scene.renderer;
+  if (renderer instanceof ThreeViewportAdapter) {
+    return renderer.runtime;
+  }
+  return defaultViewportRuntime;
 }

@@ -12,13 +12,14 @@ import { TransformControls } from "three/addons/controls/TransformControls.js";
 import { applyMeshScale, scaleFactor } from "../../features/transform/ux/transform-math";
 import type { GizmoMode } from "../ui/Viewport";
 import { isExtraFinger } from "./touch";
-import { setDragging, view } from "./view";
+import { useViewportRuntime } from "./viewport-runtime";
 
-/** Each mesh's binding, as `<FastMesh onBind>` delivers it (`onBind`): for the gizmo, and as `view.bindings`. */
+/** Each mesh's binding, as `<FastMesh onBind>` delivers it (`onBind`): for the gizmo, and as `runtime.bindings`. */
 export function useMeshBindings(): {
   bindings: ReadonlyMap<MeshHandle, MeshBinding>;
   onBind: (mesh: MeshHandle, bound: MeshBinding | null) => void;
 } {
+  const runtime = useViewportRuntime();
   const [bindings, setBindings] = useState<ReadonlyMap<MeshHandle, MeshBinding>>(() => new Map());
   const onBind = useCallback((mesh: MeshHandle, bound: MeshBinding | null) => {
     setBindings((prev) => {
@@ -32,15 +33,15 @@ export function useMeshBindings(): {
     });
   }, []);
   useEffect(() => {
-    view.bindings = bindings;
-  }, [bindings]);
+    runtime.bindings = bindings;
+  }, [bindings, runtime]);
   return { bindings, onBind };
 }
 
 /**
  * A TransformControls gizmo on `bound` in `mode`, while the trackball is up.
- * The trackball stands down while it drags (`view.dragging`), and it is
- * published as `view.gizmo`.
+ * The trackball stands down while it drags (`runtime.dragging`), and it is
+ * published as `runtime.gizmo`.
  */
 export function useGizmoDrag(params: {
   orbit: TrackballControls | null;
@@ -48,6 +49,7 @@ export function useGizmoDrag(params: {
   mode: GizmoMode;
 }): void {
   const { orbit, bound, mode } = params;
+  const runtime = useViewportRuntime();
   const store = useScene();
   const camera = useThree((s) => s.camera);
   const gl = useThree((s) => s.gl);
@@ -90,7 +92,7 @@ export function useGizmoDrag(params: {
     const onDragging = (e: { value: unknown }) => {
       const active = e.value === true;
       orbit.enabled = !active;
-      setDragging(active);
+      runtime.setDragging(active);
       if (isScale && active) {
         startScale.copy(bound.object.scale);
       }
@@ -111,7 +113,7 @@ export function useGizmoDrag(params: {
       }
     };
     controls.addEventListener("dragging-changed", onDragging);
-    view.gizmo = controls;
+    runtime.gizmo = controls;
     setGizmo(controls);
     return () => {
       for (const type of POINTER_EVENTS) {
@@ -125,13 +127,13 @@ export function useGizmoDrag(params: {
       scene.remove(helper);
       controls.dispose();
       orbit.enabled = true;
-      setDragging(false);
-      if (view.gizmo === controls) {
-        view.gizmo = null;
+      runtime.setDragging(false);
+      if (runtime.gizmo === controls) {
+        runtime.gizmo = null;
       }
       setGizmo((g) => (g === controls ? null : g));
     };
-  }, [store, camera, gl, scene, orbit, bound, isScale]);
+  }, [store, camera, gl, scene, orbit, bound, isScale, runtime]);
 
   useEffect(() => {
     gizmo?.setMode(mode);

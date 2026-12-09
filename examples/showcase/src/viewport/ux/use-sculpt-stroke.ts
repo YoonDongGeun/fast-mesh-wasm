@@ -55,7 +55,7 @@ import {
 import { applyAltPinClick, scaleBrushRadiusForTarget, shouldAllowStrokeHit } from "./brush-target";
 import { castVisibleSurface, HOVER_PERIOD_MS, STROKE_PERIOD_MS } from "./surface-raycast";
 import { isExtraFinger } from "./touch";
-import { view } from "./view";
+import { useViewportRuntime } from "./viewport-runtime";
 
 /** Hold-still buildup: a forced dab this often while the button stays down without moving. */
 const BUILDUP_MS = 24;
@@ -85,6 +85,7 @@ export function useSculptStroke(params: {
   ball: THREE.Group;
 }): void {
   const { app, scene, sculpt, remesh, liveRemesh, maskTracker, ball } = params;
+  const runtime = useViewportRuntime();
   const store = useScene();
   const [selection, select] = useSelection();
   const camera = useThree((s) => s.camera);
@@ -406,7 +407,7 @@ export function useSculptStroke(params: {
 
     /** The cursor on the surface point: a child of the mesh, in its local frame. */
     const showBall = (point: readonly [number, number, number], mesh: MeshHandle = strokeTargetMesh ?? brushRef.current.mesh) => {
-      const binding = view.bindings.get(mesh);
+      const binding = runtime.bindings.get(mesh);
       if (binding === undefined) {
         hideBall();
         return;
@@ -459,7 +460,7 @@ export function useSculptStroke(params: {
     const endStroke = () => {
       const mesh = strokeTargetMesh ?? brushRef.current.mesh;
       strokeTargetMesh = null;
-      view.stroking = false;
+      runtime.stroking = false;
       clearInterval(buildup);
       buildup = undefined;
       active = -1;
@@ -475,11 +476,11 @@ export function useSculptStroke(params: {
         inspect.sculpt.strokes++;
         // Undo and redo wait for all of this to land.
         const landing: Promise<void> = s.done.then(() => {
-          if (view.strokeLanding === landing) {
-            view.strokeLanding = null;
+          if (runtime.strokeLanding === landing) {
+            runtime.strokeLanding = null;
           }
         });
-        view.strokeLanding = landing;
+        runtime.strokeLanding = landing;
         // The last dabs since the live pass get their splits before the step
         // closes: one undo step for the stroke and its splits (on the sync
         // scene). `pass` keeps them in order, and the stroke open until they land.
@@ -532,8 +533,8 @@ export function useSculptStroke(params: {
         }
         s.end();
       }
-      if (view.orbit !== null) {
-        view.orbit.enabled = true;
+      if (runtime.orbit !== null) {
+        runtime.orbit.enabled = true;
       }
     };
 
@@ -554,7 +555,7 @@ export function useSculptStroke(params: {
     const trackGrab = (x: number, y: number, point: readonly [number, number, number]) => {
       const from = grabFrom;
       const activeMesh = strokeTargetMesh ?? brushRef.current.mesh;
-      const binding = view.bindings.get(activeMesh);
+      const binding = runtime.bindings.get(activeMesh);
       if (from === null || binding === undefined) {
         return;
       }
@@ -704,7 +705,7 @@ export function useSculptStroke(params: {
       run();
     };
     const onDown = (e: PointerEvent) => {
-      if (e.button !== 0 || isExtraFinger(e) || active !== -1 || view.dragging) {
+      if (e.button !== 0 || isExtraFinger(e) || active !== -1 || runtime.dragging) {
         return;
       }
       const altPressed = e.altKey;
@@ -717,7 +718,7 @@ export function useSculptStroke(params: {
             // The gizmo's own pointerdown runs first (its listeners attached
             // first): a grab there owns the gesture, not a stroke. A second
             // finger landed meanwhile: the camera's pinch owns it.
-            if (!alive || active !== -1 || view.dragging || view.multiTouch) {
+            if (!alive || active !== -1 || runtime.dragging || runtime.multiTouch) {
               return;
             }
             if (hit === null) {
@@ -727,7 +728,7 @@ export function useSculptStroke(params: {
               if (!isEligibleMesh(hit.mesh)) {
                 return;
               }
-              view.pressTaken = true;
+              runtime.pressTaken = true;
               const nowPinned = applyAltPinClick({
                 app,
                 select: selectRef.current,
@@ -842,12 +843,12 @@ export function useSculptStroke(params: {
             );
             active = e.pointerId;
             stroke = s;
-            view.stroking = true;
+            runtime.stroking = true;
             // Its release is not a click on whatever is behind the mesh.
-            view.pressTaken = true;
+            runtime.pressTaken = true;
             counted = 0;
-            if (view.orbit !== null) {
-              view.orbit.enabled = false;
+            if (runtime.orbit !== null) {
+              runtime.orbit.enabled = false;
             }
             const needsStrokeState =
               brush.op === "grab" || (brush.op === "inflate" && brush.methods?.inflate === "strokeNormal");
@@ -944,5 +945,5 @@ export function useSculptStroke(params: {
       endStroke();
       hideBall();
     };
-  }, [scene, camera, gl, store, ball, app, maskTracker]);
+  }, [scene, camera, gl, store, ball, app, maskTracker, runtime]);
 }

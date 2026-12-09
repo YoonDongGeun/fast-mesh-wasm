@@ -279,6 +279,19 @@ export function getInteractionCapabilities(snap: AppSnapshot): InteractionCapabi
 }
 
 /**
+ * Disarms a specific interaction kind if it is currently active and dismissible.
+ * Returns `true` if disarmed, `false` otherwise.
+ */
+export function dismissInteractionKind(app: AppState, kind: InteractionKind): boolean {
+  const desc = DESCRIPTOR_BY_KIND[kind];
+  if (desc.dismiss === undefined || !desc.isActive(app.getSnapshot())) {
+    return false;
+  }
+  desc.dismiss(app);
+  return true;
+}
+
+/**
  * Disarms the highest-priority active Escape-dismissible interaction.
  * Returns `true` if an interaction was disarmed, `false` otherwise.
  */
@@ -330,37 +343,4 @@ export function applyWorkspaceTarget(app: AppState, target: WorkspaceTarget): vo
   app.setActiveEditor(target.editor);
   app.setActiveTab(target.tab);
   app.setActiveTool(target.tool);
-}
-
-export type ToolTeardownHandler = (snap: AppSnapshot) => Partial<AppSnapshot> | null;
-
-/**
- * Declarative tool-lifecycle cleanup registry for `AppState.setActiveTool`.
- * When switching away from a registered tool (`nextTool !== toolId`), its
- * handler returns any snapshot fields that should be cleared or disarmed.
- */
-export const TOOL_TEARDOWN_REGISTRY: Partial<Record<ActiveToolId, ToolTeardownHandler>> = {
-  planeCut: (snap) => (snap.planeCutPreview !== null ? { planeCutPreview: null } : null),
-  segmentCut: (snap) => (snap.segmentCut.armed ? { segmentCut: { ...snap.segmentCut, armed: false } } : null),
-};
-
-/**
- * Computes the combined teardown snapshot patch when transitioning
- * `activeTool` to `nextTool`.
- */
-export function getToolClosePatch(snap: AppSnapshot, nextTool: ActiveToolId | null): Partial<AppSnapshot> {
-  let patch: Partial<AppSnapshot> = {};
-  for (const [toolId, teardown] of Object.entries(TOOL_TEARDOWN_REGISTRY) as [
-    ActiveToolId,
-    ToolTeardownHandler | undefined,
-  ][]) {
-    if (toolId === nextTool || teardown === undefined) {
-      continue;
-    }
-    const contribution = teardown(snap);
-    if (contribution !== null) {
-      patch = { ...patch, ...contribution };
-    }
-  }
-  return patch;
 }

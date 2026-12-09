@@ -7,7 +7,7 @@ import * as THREE from "three";
 import type { AppState } from "../../../app/state/app-state";
 import type { VolumePayload } from "../../../io/protocol";
 import { isExtraFinger } from "../../../viewport/ux/touch";
-import { view } from "../../../viewport/ux/view";
+import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 import type { SceneSliceQuads } from "../ui/SceneSlices";
 import { clampSlice, dragPlaneNormal, planeHit, sliceSteps } from "./slice-drag";
 import type { SliceAxis } from "./volume-slice";
@@ -34,6 +34,7 @@ type SliceDragState = {
  * `active` as the pointer acts.
  */
 export function useSliceDrag(app: AppState, quads: SceneSliceQuads, payload: VolumePayload | null, active: boolean): void {
+  const runtime = useViewportRuntime();
   const camera = useThree((s) => s.camera);
   const gl = useThree((s) => s.gl);
   const payloadRef = useRef(payload);
@@ -60,13 +61,13 @@ export function useSliceDrag(app: AppState, quads: SceneSliceQuads, payload: Vol
       drag = null;
       pointerId = -1;
       canvas.style.cursor = "";
-      if (view.orbit !== null) {
-        view.orbit.enabled = true;
+      if (runtime.orbit !== null) {
+        runtime.orbit.enabled = true;
       }
     };
 
     const onDown = (e: PointerEvent): void => {
-      if (e.button !== 0 || isExtraFinger(e) || drag !== null || view.dragging) {
+      if (e.button !== 0 || isExtraFinger(e) || drag !== null || runtime.dragging) {
         return;
       }
       const snap = app.getSnapshot();
@@ -122,21 +123,21 @@ export function useSliceDrag(app: AppState, quads: SceneSliceQuads, payload: Vol
         count,
       };
       pointerId = e.pointerId;
-      view.pressTaken = true;
+      runtime.pressTaken = true;
       try {
         canvas.setPointerCapture(e.pointerId);
       } catch {
         // Already released: the drag still tracks until the button lifts.
       }
-      if (view.orbit !== null) {
-        view.orbit.enabled = false;
+      if (runtime.orbit !== null) {
+        runtime.orbit.enabled = false;
       }
       canvas.style.cursor = "grabbing";
     };
 
     const onMove = (e: PointerEvent): void => {
       if (drag === null) {
-        if (e.buttons !== 0 || view.dragging) {
+        if (e.buttons !== 0 || runtime.dragging) {
           return;
         }
         const snap = app.getSnapshot();
@@ -201,5 +202,5 @@ export function useSliceDrag(app: AppState, quads: SceneSliceQuads, payload: Vol
       canvas.removeEventListener("pointerleave", onLeave);
       endDrag();
     };
-  }, [app, quads, camera, gl]);
+  }, [app, quads, camera, gl, runtime]);
 }

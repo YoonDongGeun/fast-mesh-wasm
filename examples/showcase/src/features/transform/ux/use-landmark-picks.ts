@@ -11,7 +11,7 @@ import { useEffect } from "react";
 import { type AppState, useApp } from "../../../app/state/app-state";
 import { localHitPoint, rayThroughPointer, raycastVisibleSurface } from "../../../viewport/ux/surface-raycast";
 import { tapSlop } from "../../../viewport/ux/touch";
-import { view } from "../../../viewport/ux/view";
+import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 import { addLandmark, type LandmarkSet, nextLandmarkSide } from "./align-tools";
 
 /** The mesh the next landmark click lands on. */
@@ -44,6 +44,7 @@ export function landLandmarkHit(
 
 /** Takes the canvas's taps while landmark pairs are being picked (inside the Canvas). */
 export function useLandmarkPickPointer(app: AppState, store: SceneStore): void {
+  const runtime = useViewportRuntime();
   const armed = useApp(app, (s) => s.alignTool.landmarks?.picking === true);
   const { camera, gl, raycaster } = useThree();
 
@@ -56,12 +57,12 @@ export function useLandmarkPickPointer(app: AppState, store: SceneStore): void {
     let busy = false;
 
     const onDown = (e: PointerEvent) => {
-      down = e.button === 0 && !view.multiTouch ? { x: e.clientX, y: e.clientY, id: e.pointerId } : null;
+      down = e.button === 0 && !runtime.multiTouch ? { x: e.clientX, y: e.clientY, id: e.pointerId } : null;
     };
     const onUp = (e: PointerEvent) => {
       const at = down;
       down = null;
-      if (at === null || at.id !== e.pointerId || e.button !== 0 || view.dragging || view.multiTouch || busy) {
+      if (at === null || at.id !== e.pointerId || e.button !== 0 || runtime.dragging || runtime.multiTouch || busy) {
         return;
       }
       if (Math.hypot(e.clientX - at.x, e.clientY - at.y) > tapSlop(e.pointerType, 4)) {
@@ -99,5 +100,5 @@ export function useLandmarkPickPointer(app: AppState, store: SceneStore): void {
       dom.removeEventListener("pointerdown", onDown);
       dom.removeEventListener("pointerup", onUp);
     };
-  }, [app, store, armed, camera, gl, raycaster]);
+  }, [app, store, armed, camera, gl, raycaster, runtime]);
 }

@@ -16,7 +16,7 @@ import { applyMaskPaintStep, type MaskLiveTracker } from "../../features/sculpt/
 import { applyAltPinClick, shouldAllowStrokeHit } from "./brush-target";
 import { castVisibleSurface, HOVER_PERIOD_MS, STROKE_PERIOD_MS } from "./surface-raycast";
 import { isExtraFinger } from "./touch";
-import { view } from "./view";
+import { useViewportRuntime } from "./viewport-runtime";
 
 /**
  * The mask paint on the selected mesh: hover shows the paint ball (blue,
@@ -33,6 +33,7 @@ export function useMaskPaint(params: {
   ball: THREE.Group;
 }): void {
   const { app, scene, maskTracker, ball } = params;
+  const runtime = useViewportRuntime();
   const store = useScene();
   const [selection, select] = useSelection();
   const camera = useThree((s) => s.camera);
@@ -113,7 +114,7 @@ export function useMaskPaint(params: {
 
     /** The cursor on the surface point: a child of the mesh, in its local frame. */
     const showBall = (mesh: MeshHandle, point: readonly [number, number, number]) => {
-      const binding = view.bindings.get(mesh);
+      const binding = runtime.bindings.get(mesh);
       if (binding === undefined) {
         hideBall();
         return;
@@ -165,8 +166,8 @@ export function useMaskPaint(params: {
     const endPaint = () => {
       active = -1;
       paintMesh = null;
-      if (view.orbit !== null) {
-        view.orbit.enabled = true;
+      if (runtime.orbit !== null) {
+        runtime.orbit.enabled = true;
       }
     };
 
@@ -231,7 +232,7 @@ export function useMaskPaint(params: {
       run();
     };
     const onDown = (e: PointerEvent) => {
-      if (e.button !== 0 || isExtraFinger(e) || active !== -1 || view.dragging) {
+      if (e.button !== 0 || isExtraFinger(e) || active !== -1 || runtime.dragging) {
         return;
       }
       const altPressed = e.altKey;
@@ -241,7 +242,7 @@ export function useMaskPaint(params: {
         .then(() => cast(e.clientX, e.clientY))
         .then(
           (hit) => {
-            if (!alive || active !== -1 || view.dragging || view.multiTouch) {
+            if (!alive || active !== -1 || runtime.dragging || runtime.multiTouch) {
               return;
             }
             if (hit === null) {
@@ -251,7 +252,7 @@ export function useMaskPaint(params: {
               if (!isEligibleMesh(hit.mesh)) {
                 return;
               }
-              view.pressTaken = true;
+              runtime.pressTaken = true;
               applyAltPinClick({
                 app,
                 select: selectRef.current,
@@ -281,10 +282,10 @@ export function useMaskPaint(params: {
             }
             active = e.pointerId;
             // Its release is not a click on whatever is behind the mesh.
-            view.pressTaken = true;
+            runtime.pressTaken = true;
             paintMesh = mesh;
-            if (view.orbit !== null) {
-              view.orbit.enabled = false;
+            if (runtime.orbit !== null) {
+              runtime.orbit.enabled = false;
             }
             void enqueuePaint(mesh, point);
           },
@@ -326,5 +327,5 @@ export function useMaskPaint(params: {
       endPaint();
       hideBall();
     };
-  }, [scene, store, camera, gl, ball, app, maskTracker]);
+  }, [scene, store, camera, gl, ball, app, maskTracker, runtime]);
 }

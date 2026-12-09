@@ -86,7 +86,7 @@ async function start(): Promise<void> {
     );
     // Read by the checks, not by the page: after the first render, in a chunk of its own.
     import("./app/testing/test-hook").then(
-      ({ installTestHook }) => installTestHook(store, engine, app, loader),
+      ({ installTestHook }) => installTestHook(store, engine, app, loader, editor),
       (error: unknown) => console.warn("The test hook did not load.", error),
     );
   } catch (error) {

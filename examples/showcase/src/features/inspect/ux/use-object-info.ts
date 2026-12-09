@@ -17,7 +17,7 @@ import { downloadReportText, reportFileName } from "../../../io/report";
 import { summarize } from "../../mesh-repair/ux/repair-summary";
 import { MAX_LISTED } from "../../mesh-repair/ux/use-repair-analysis";
 import type { LengthUnit } from "../../../shared/ux/units";
-import { view } from "../../../viewport/ux/view";
+import { useViewportRuntime, type ViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 import {
   type Box,
   type MeasureInfo,
@@ -116,6 +116,7 @@ export function watchMesh(
   scene: { onChanges(listener: (c: MeshChange[]) => void): () => void },
   mesh: MeshHandle,
   on: { onSettled: (kind: MeshChangeKind) => void; onRemoved?: () => void; hold?: () => boolean },
+  runtime: ViewportRuntime,
 ): () => void {
   let alive = true;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -126,10 +127,10 @@ export function watchMesh(
       if (!alive) {
         return;
       }
-      if (view.stroking || view.dragging || on.hold?.() === true) {
+      if (runtime.stroking || runtime.dragging || on.hold?.() === true) {
         schedule();
-      } else if (view.strokeLanding !== null) {
-        void view.strokeLanding.then(() => alive && schedule());
+      } else if (runtime.strokeLanding !== null) {
+        void runtime.strokeLanding.then(() => alive && schedule());
       } else if (pending !== null) {
         const kind = pending;
         pending = null;
@@ -178,6 +179,7 @@ export function useObjectInfo(
   enabled: boolean,
 ): { info: MeshInfo | null; measuring: boolean } {
   const store = useScene();
+  const runtime = useViewportRuntime();
   const [state, setState] = useState<{ mesh: MeshHandle; info: MeshInfo; measuring: boolean } | null>(null);
 
   useEffect(() => {
@@ -226,7 +228,7 @@ export function useObjectInfo(
         if (!alive || n !== seq) {
           return;
         }
-        if (large() && (brushArmed(app) || view.stroking || view.dragging)) {
+        if (large() && (brushArmed(app) || runtime.stroking || runtime.dragging)) {
           measureTimer = setTimeout(measure, LARGE_MEASURE_DELAY_MS);
           return;
         }
@@ -248,21 +250,26 @@ export function useObjectInfo(
     };
 
     refresh("topology");
-    const stop = watchMesh(store.scene, mesh, {
-      onSettled: refresh,
-      onRemoved: () => {
-        seq++;
-        clearTimeout(measureTimer);
-        setState(null);
+    const stop = watchMesh(
+      store.scene,
+      mesh,
+      {
+        onSettled: refresh,
+        onRemoved: () => {
+          seq++;
+          clearTimeout(measureTimer);
+          setState(null);
+        },
+        hold,
       },
-      hold,
-    });
+      runtime,
+    );
     return () => {
       alive = false;
       clearTimeout(measureTimer);
       stop();
     };
-  }, [app, store, scene, mesh, enabled]);
+  }, [app, store, scene, mesh, enabled, runtime]);
 
   const current = state !== null && state.mesh === mesh ? state : null;
   return { info: current?.info ?? null, measuring: current?.measuring ?? false };

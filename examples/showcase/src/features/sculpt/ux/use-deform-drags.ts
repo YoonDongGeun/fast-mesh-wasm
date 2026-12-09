@@ -10,7 +10,7 @@ import * as THREE from "three";
 import type { AppState } from "../../../app/state/app-state";
 import type { Wave6DeformState } from "../../../app/state/wave6-state";
 import { isExtraFinger } from "../../../viewport/ux/touch";
-import { setDragging, view } from "../../../viewport/ux/view";
+import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 import { dragProtection } from "./deform-protection";
 import {
   arapOptions,
@@ -91,6 +91,7 @@ export function useFfdCageDrag(
 ): { hoveredCp: number | null; activeCp: number | null } {
   const { app, store, activeTool, activeMesh, hasLattice, cpMeshRefs, deformRef, maskRef } = input;
   const { camera, gl, raycaster, invalidate } = input.three;
+  const runtime = useViewportRuntime();
   const [hoveredCp, setHoveredCp] = useState<number | null>(null);
   const [activeCp, setActiveCp] = useState<number | null>(null);
 
@@ -119,15 +120,15 @@ export function useFfdCageDrag(
     let disposed = false;
 
     const releaseDrag = () => {
-      if (view.orbit) {
-        view.orbit.enabled = true;
+      if (runtime.orbit) {
+        runtime.orbit.enabled = true;
       }
-      setDragging(false);
+      runtime.setDragging(false);
       setActiveCp(null);
     };
 
     const onPointerDown = (e: PointerEvent) => {
-      if (e.button !== 0 || isExtraFinger(e) || view.multiTouch) return;
+      if (e.button !== 0 || isExtraFinger(e) || runtime.multiTouch) return;
       const targets = cpMeshRefs.current.filter((m): m is THREE.Mesh => m !== null);
       if (targets.length === 0) return;
 
@@ -142,11 +143,11 @@ export function useFfdCageDrag(
       if (!curLattice) return;
 
       e.stopPropagation();
-      view.pressTaken = true;
-      setDragging(true);
+      runtime.pressTaken = true;
+      runtime.setDragging(true);
       setActiveCp(cpIndex);
-      if (view.orbit) {
-        view.orbit.enabled = false;
+      if (runtime.orbit) {
+        runtime.orbit.enabled = false;
       }
 
       const startWorld = new THREE.Vector3();
@@ -257,7 +258,7 @@ export function useFfdCageDrag(
         releaseDrag();
       }
     };
-  }, [activeTool, activeMesh, hasLattice, app, store, gl, camera, raycaster, invalidate]);
+  }, [activeTool, activeMesh, hasLattice, app, store, gl, camera, raycaster, invalidate, runtime]);
 
   return { hoveredCp, activeCp };
 }
@@ -269,6 +270,7 @@ export function useFfdCageDrag(
 export function useSurfaceDeformDrag(input: DeformDragInput): KelvinletPreview | null {
   const { app, store, activeTool, activeMesh, deformRef, maskRef } = input;
   const { camera, gl, raycaster, invalidate } = input.three;
+  const runtime = useViewportRuntime();
   const [kelvinletPreview, setKelvinletPreview] = useState<KelvinletPreview | null>(null);
 
   useEffect(() => {
@@ -308,15 +310,15 @@ export function useSurfaceDeformDrag(input: DeformDragInput): KelvinletPreview |
       | null = null;
 
     const releaseDrag = () => {
-      if (view.orbit) {
-        view.orbit.enabled = true;
+      if (runtime.orbit) {
+        runtime.orbit.enabled = true;
       }
-      setDragging(false);
+      runtime.setDragging(false);
     };
 
     const onPointerDown = (e: PointerEvent) => {
-      if (e.button !== 0 || isExtraFinger(e) || view.multiTouch) return;
-      const binding = view.bindings.get(activeMesh);
+      if (e.button !== 0 || isExtraFinger(e) || runtime.multiTouch) return;
+      const binding = runtime.bindings.get(activeMesh);
       if (!binding) return;
 
       setNdcFromPointer(e, dom, ndc);
@@ -345,7 +347,7 @@ export function useSurfaceDeformDrag(input: DeformDragInput): KelvinletPreview |
         const slot = nearestTriangleVertex(firstHit, positions, invMat);
         if (slot === null) return;
         e.stopPropagation();
-        view.pressTaken = true;
+        runtime.pressTaken = true;
         updateDeform(app, (prev) => {
           const exists = prev.arapAnchors.includes(slot);
           const nextAnchors = exists ? prev.arapAnchors.filter((v) => v !== slot) : [...prev.arapAnchors, slot];
@@ -367,10 +369,10 @@ export function useSurfaceDeformDrag(input: DeformDragInput): KelvinletPreview |
         const vPos: Vec3Tuple = [positions[b], positions[b + 1], positions[b + 2]];
 
         e.stopPropagation();
-        view.pressTaken = true;
-        setDragging(true);
-        if (view.orbit) {
-          view.orbit.enabled = false;
+        runtime.pressTaken = true;
+        runtime.setDragging(true);
+        if (runtime.orbit) {
+          runtime.orbit.enabled = false;
         }
         camera.getWorldDirection(camDir);
         const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(camDir, firstHit.point);
@@ -395,10 +397,10 @@ export function useSurfaceDeformDrag(input: DeformDragInput): KelvinletPreview |
 
       // tool === "kelvinletDrag"
       e.stopPropagation();
-      view.pressTaken = true;
-      setDragging(true);
-      if (view.orbit) {
-        view.orbit.enabled = false;
+      runtime.pressTaken = true;
+      runtime.setDragging(true);
+      if (runtime.orbit) {
+        runtime.orbit.enabled = false;
       }
       camera.getWorldDirection(camDir);
       const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(camDir, firstHit.point);
@@ -510,7 +512,7 @@ export function useSurfaceDeformDrag(input: DeformDragInput): KelvinletPreview |
         releaseDrag();
       }
     };
-  }, [activeTool, activeMesh, app, store, gl, camera, raycaster, invalidate]);
+  }, [activeTool, activeMesh, app, store, gl, camera, raycaster, invalidate, runtime]);
 
   return kelvinletPreview;
 }

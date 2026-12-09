@@ -15,12 +15,11 @@ import {
   getInteractionCapabilitiesFromMask,
   getInteractionMask,
   getInteractionWorkspaceTarget,
-  getToolClosePatch,
   INTERACTION_DESCRIPTORS,
   type InteractionCapabilities,
   type InteractionKind,
-  TOOL_TEARDOWN_REGISTRY,
 } from "../src/app/ux/interaction-controller";
+import { getToolClosePatch, TOOL_TEARDOWN_REGISTRY } from "../src/editor-core/tool-manager";
 import type { SculptBrush } from "../src/features/sculpt/ux/sculpt";
 
 const MESH_A = 1 as unknown as MeshHandle;

@@ -7,7 +7,7 @@ import { type MouseEvent, type PointerEvent, useCallback, useRef } from "react";
 import * as THREE from "three";
 import type { AppState, Item } from "../../app/state/app-state";
 import { selectMesh } from "../../features/select/ux/selection";
-import { view } from "./view";
+import { useViewportRuntime, type ViewportRuntime } from "./viewport-runtime";
 
 const RIGHT_CLICK_SLOP_PX = 5;
 
@@ -24,11 +24,14 @@ export function useContextMenuRaycast(options: {
   selection: MeshHandle | null;
   select: (mesh: MeshHandle | null) => void;
   onOpen: (menu: ContextMenuHit) => void;
+  runtime?: ViewportRuntime;
 }): {
   onStagePointerDown: (e: PointerEvent<HTMLElement>) => void;
   onStageContextMenu: (e: MouseEvent<HTMLElement>) => void;
 } {
   const { app, scene, itemCount, selection, select, onOpen } = options;
+  const ctxRuntime = useViewportRuntime();
+  const runtime = options.runtime ?? ctxRuntime;
   const rightDownRef = useRef<{ x: number; y: number } | null>(null);
 
   const onStagePointerDown = useCallback((e: PointerEvent<HTMLElement>) => {
@@ -54,8 +57,8 @@ export function useContextMenuRaycast(options: {
 
       const clientX = e.clientX;
       const clientY = e.clientY;
-      const canvas = view.canvas ?? e.target;
-      const camera = view.camera;
+      const canvas = runtime.canvas ?? e.target;
+      const camera = runtime.camera;
 
       if (camera === null || itemCount === 0) {
         onOpen({ x: clientX, y: clientY, targets: [] });
@@ -102,7 +105,7 @@ export function useContextMenuRaycast(options: {
           onOpen({ x: clientX, y: clientY, targets: [] });
         });
     },
-    [app, itemCount, onOpen, scene, select, selection],
+    [app, itemCount, onOpen, runtime, scene, select, selection],
   );
 
   return { onStagePointerDown, onStageContextMenu };

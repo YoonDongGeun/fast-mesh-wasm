@@ -7,7 +7,7 @@ import type { SceneStore } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useEffect, useRef, useState } from "react";
 import type { Item } from "../../../app/state/app-state";
-import { view } from "../../../viewport/ux/view";
+import { useViewportRuntime, type ViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 import { topologyOf } from "./collision-math";
 import type { LiveProbe } from "../../../app/state/readouts";
 import { interaction } from "./interaction";
@@ -34,8 +34,8 @@ const TOPOLOGY_DELAY_MS = 250;
  * removed mid-query rejects: that refresh is dropped. `key` names the set of
  * meshes; a new key starts over. `probe` mirrors the state for the test hook.
  */
-function paused(): boolean {
-  return view.dragging || interaction.active;
+function paused(runtime: ViewportRuntime): boolean {
+  return runtime.dragging || interaction.active;
 }
 
 export function useLiveReadouts<T>(
@@ -45,6 +45,7 @@ export function useLiveReadouts<T>(
   query: () => Promise<T>,
   probe: LiveProbe<T>,
 ): { readouts: T | null; poke: () => void } {
+  const runtime = useViewportRuntime();
   const [readouts, setReadouts] = useState<T | null>(null);
   const live = useRef({ query, meshes });
   live.current = { query, meshes };
@@ -67,7 +68,7 @@ export function useLiveReadouts<T>(
 
     const kick = () => {
       probe.settled = !dirty && !running;
-      if (!alive || running || !dirty || paused()) {
+      if (!alive || running || !dirty || paused(runtime)) {
         // A drag or a stroke pauses the readouts; its end kicks them again.
         return;
       }
@@ -86,7 +87,7 @@ export function useLiveReadouts<T>(
       Promise.resolve()
         .then(() => {
           probe.starts++;
-          if (view.dragging) {
+          if (runtime.dragging) {
             probe.startsWhileDragging++;
           }
           return live.current.query();
@@ -97,7 +98,7 @@ export function useLiveReadouts<T>(
             if (!alive) {
               return;
             }
-            if (paused()) {
+            if (paused(runtime)) {
               // Started before the gesture: it describes the state before it.
               // Drop it; the gesture's end refreshes.
               dirty = true;
@@ -137,7 +138,7 @@ export function useLiveReadouts<T>(
         kick();
       }
     };
-    view.dragListeners.add(onDrag);
+    runtime.dragListeners.add(onDrag);
     interaction.listeners.add(onDrag);
     poke.current = () => {
       dirty = true;
@@ -147,13 +148,13 @@ export function useLiveReadouts<T>(
     return () => {
       alive = false;
       off();
-      view.dragListeners.delete(onDrag);
+      runtime.dragListeners.delete(onDrag);
       interaction.listeners.delete(onDrag);
       clearTimeout(timer);
       poke.current = () => {};
       probe.settled = true;
     };
-  }, [store, key, active, probe]);
+  }, [store, runtime, key, active, probe]);
 
   return { readouts: active ? readouts : null, poke: () => poke.current() };
 }

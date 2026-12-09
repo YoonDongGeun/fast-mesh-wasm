@@ -12,7 +12,7 @@ import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { type AppState, useApp } from "../../../app/state/app-state";
 import type { Wave6PrintPrepState } from "../../../app/state/wave6-state";
-import { view } from "../../../viewport/ux/view";
+import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 import { executeDrainHoleAtHit, executePlaceStampAtHit, getPlaceAlignToNormal } from "./print-prep-ops";
 import { computeHitPointAndWorldNormal, orientationFromSurfaceNormal } from "./surface-orientation";
 
@@ -105,6 +105,7 @@ export function usePrintPrepPointerTool(args: {
   raycast: SurfaceRaycast;
 }): void {
   const { app, store, printPrep, active, preview, raycast } = args;
+  const runtime = useViewportRuntime();
   const items = useApp(app, (s) => s.items);
   const { camera, gl, raycaster } = useThree();
 
@@ -176,7 +177,7 @@ export function usePrintPrepPointerTool(args: {
     };
 
     const onPointerDown = (e: PointerEvent) => {
-      if (e.button !== 0 || view.multiTouch) {
+      if (e.button !== 0 || runtime.multiTouch) {
         downRef.current = null;
         return;
       }
@@ -184,7 +185,7 @@ export function usePrintPrepPointerTool(args: {
     };
 
     const onPointerMove = (e: PointerEvent) => {
-      if (view.dragging || view.multiTouch || !e.isPrimary) {
+      if (runtime.dragging || runtime.multiTouch || !e.isPrimary) {
         preview.hide();
         return;
       }
@@ -204,8 +205,8 @@ export function usePrintPrepPointerTool(args: {
         down === null ||
         down.pointerId !== e.pointerId ||
         e.button !== 0 ||
-        view.dragging ||
-        view.multiTouch ||
+        runtime.dragging ||
+        runtime.multiTouch ||
         busyRef.current
       ) {
         return;
@@ -268,5 +269,5 @@ export function usePrintPrepPointerTool(args: {
       dom.removeEventListener("pointerleave", onPointerLeave);
       preview.hide();
     };
-  }, [app, camera, gl, active, preview, raycaster, store, raycast]);
+  }, [app, camera, gl, active, preview, raycaster, store, raycast, runtime]);
 }

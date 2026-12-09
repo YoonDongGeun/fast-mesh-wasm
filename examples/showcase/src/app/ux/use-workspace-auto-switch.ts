@@ -7,6 +7,7 @@
 import type { MeshHandle } from "fast-mesh-wasm";
 import { useEffect, useRef } from "react";
 import { type AppSnapshot, type AppState, useApp } from "../state/app-state";
+import { useOptionalEditor } from "../../editor-core/react";
 import { applyWorkspaceTarget, getInteractionWorkspaceTarget } from "./interaction-controller";
 
 export function useWorkspaceAutoSwitch(
@@ -19,6 +20,7 @@ export function useWorkspaceAutoSwitch(
   },
 ): void {
   const { selection, selectedIsVolume, sculpt, maskPaint } = trigger;
+  const editor = useOptionalEditor();
   const inspectTool = useApp(app, (s) => s.inspectTool);
   const collisionMode = useApp(app, (s) => s.collisionMode);
   const prevSelectedVolumeRef = useRef<boolean>(false);
@@ -41,23 +43,38 @@ export function useWorkspaceAutoSwitch(
     const wasActive = prevSculptActiveRef.current;
     prevSculptActiveRef.current = nowActive;
     if (!wasActive && nowActive) {
-      const target = getInteractionWorkspaceTarget(app.getSnapshot(), sculpt !== null ? "sculpt" : "maskPaint");
+      const kind = sculpt !== null ? "sculpt" : "maskPaint";
+      const target =
+        editor !== null
+          ? editor.pointer.getWorkspaceTarget(kind)
+          : getInteractionWorkspaceTarget(app.getSnapshot(), kind);
       if (target !== null) {
-        applyWorkspaceTarget(app, target);
+        if (editor !== null) {
+          editor.pointer.applyWorkspaceTarget(target);
+        } else {
+          applyWorkspaceTarget(app, target);
+        }
       }
     }
-  }, [app, sculpt, maskPaint]);
+  }, [app, editor, sculpt, maskPaint]);
 
   useEffect(() => {
     const was = prevInspectToolRef.current;
     prevInspectToolRef.current = inspectTool;
     if (was === null && inspectTool !== null) {
-      const target = getInteractionWorkspaceTarget(app.getSnapshot(), "inspect");
+      const target =
+        editor !== null
+          ? editor.pointer.getWorkspaceTarget("inspect")
+          : getInteractionWorkspaceTarget(app.getSnapshot(), "inspect");
       if (target !== null) {
-        applyWorkspaceTarget(app, target);
+        if (editor !== null) {
+          editor.pointer.applyWorkspaceTarget(target);
+        } else {
+          applyWorkspaceTarget(app, target);
+        }
       }
     }
-  }, [app, inspectTool]);
+  }, [app, editor, inspectTool]);
 
   useEffect(() => {
     const was = prevCollisionModeRef.current;

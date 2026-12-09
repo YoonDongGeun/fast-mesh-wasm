@@ -36,17 +36,18 @@ import {
 import { orbitStep, rollStep, snapFrame, type ViewFrame } from "../../features/view/ux/view-steps";
 import { worldCenter } from "../../shared/ux/mesh-center";
 import { watchFingers } from "./touch";
-import { view } from "./view";
+import { useViewportRuntime } from "./viewport-runtime";
 
 /**
- * The trackball camera in `cameraProjection`, published as `view.camera`,
- * `view.canvas` and `view.orbit`. `orbit` is null until the trackball is up;
+ * The trackball camera in `cameraProjection`, published as `runtime.camera`,
+ * `runtime.canvas` and `runtime.orbit`. `orbit` is null until the trackball is up;
  * `orbitTargetRef` keeps its target across a camera switch, for the requests.
  */
 export function useOrbitCamera(cameraProjection: CameraProjection): {
   orbit: TrackballControls | null;
   orbitTargetRef: RefObject<THREE.Vector3>;
 } {
+  const runtime = useViewportRuntime();
   const camera = useThree((s) => s.camera);
   const setThree = useThree((s) => s.set);
   const gl = useThree((s) => s.gl);
@@ -114,30 +115,30 @@ export function useOrbitCamera(cameraProjection: CameraProjection): {
   }, [cameraProjection, camera, orbit, setThree, size.width, size.height]);
 
   useEffect(() => {
-    view.camera = camera;
-    view.canvas = gl.domElement;
+    runtime.camera = camera;
+    runtime.canvas = gl.domElement;
     const unwatch = watchFingers(gl.domElement); // before the trackball: see touch.ts
     const o = new TrackballControls(camera, gl.domElement);
     o.target.copy(orbitTargetRef.current);
     // No inertia: the camera stops where the pointer lifts (deterministic).
     o.staticMoving = true;
     o.update();
-    view.orbit = o;
+    runtime.orbit = o;
     setOrbit(o);
     return () => {
       orbitTargetRef.current.copy(o.target);
       o.dispose();
       unwatch();
       setOrbit((c) => (c === o ? null : c));
-      if (view.camera === camera) {
-        view.camera = null;
-        view.canvas = null;
+      if (runtime.camera === camera) {
+        runtime.camera = null;
+        runtime.canvas = null;
       }
-      if (view.orbit === o) {
-        view.orbit = null;
+      if (runtime.orbit === o) {
+        runtime.orbit = null;
       }
     };
-  }, [camera, gl]);
+  }, [camera, gl, runtime]);
 
   // The trackball caches the canvas's box; a rotated phone or a resized panel changes it.
   useEffect(() => {
