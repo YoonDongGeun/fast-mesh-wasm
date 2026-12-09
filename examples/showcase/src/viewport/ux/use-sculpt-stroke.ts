@@ -11,6 +11,12 @@ import type {
   StretchReport,
   VertexProtection,
 } from "fast-mesh-wasm";
+import {
+  type InteractionHandler,
+  type PointerDispatchContext,
+  type PointerRay,
+  PointerRouter,
+} from "fast-mesh-wasm/editor";
 import { useScene, useSelection } from "fast-mesh-wasm/react";
 import { meshState } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
@@ -18,6 +24,8 @@ import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { inspect } from "../../app/state/readouts";
 import { type AppState, useApp } from "../../app/state/app-state";
+import type { InteractionKind } from "../../editor-core/pointer-router";
+import { useOptionalEditor } from "../../editor-core/react";
 import {
   buildDyntopoOptions,
   dabOperation,
@@ -53,8 +61,8 @@ import {
   protectMaskedDab,
 } from "../../features/sculpt/ux/mask-protect";
 import { applyAltPinClick, scaleBrushRadiusForTarget, shouldAllowStrokeHit } from "./brush-target";
-import { castVisibleSurface, HOVER_PERIOD_MS, STROKE_PERIOD_MS } from "./surface-raycast";
-import { isExtraFinger } from "./touch";
+import { CanvasInputAdapter } from "./canvas-input-adapter";
+import { HOVER_PERIOD_MS, raycastVisibleSurface, STROKE_PERIOD_MS } from "./surface-raycast";
 import { useViewportRuntime } from "./viewport-runtime";
 
 /** Hold-still buildup: a forced dab this often while the button stays down without moving. */
@@ -86,6 +94,7 @@ export function useSculptStroke(params: {
 }): void {
   const { app, scene, sculpt, remesh, liveRemesh, maskTracker, ball } = params;
   const runtime = useViewportRuntime();
+  const editor = useOptionalEditor();
   const store = useScene();
   const [selection, select] = useSelection();
   const camera = useThree((s) => s.camera);
@@ -129,12 +138,11 @@ export function useSculptStroke(params: {
 
   useEffect(() => {
     const canvas = gl.domElement;
-    const caster = new THREE.Raycaster();
     let alive = true;
     let running = false;
     let last = -Infinity;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    let pending: { x: number; y: number; period: number } | null = null;
+    let pending: { x: number; y: number; ray: PointerRay | null; period: number } | null = null;
     let hoverLocal: [number, number, number] | null = null;
     let stroke: SculptStroke | null = null;
     /** Locked target mesh captured at pointerdown for the duration of the active stroke (#229). */
@@ -152,8 +160,7 @@ export function useSculptStroke(params: {
     let buildup: ReturnType<typeof setInterval> | undefined;
     /** The stroking pointer, or -1 when no stroke paints. */
     let active = -1;
-    /** The pointer whose press is waiting on its raycast: a release meanwhile calls the stroke off. */
-    let pressing = -1;
+    let activeCtx: PointerDispatchContext | null = null;
     /** The screen point the grab drag is measured from (the press). */
     let grabFrom: { x: number; y: number } | null = null;
     /** The press point in local coordinates, or null outside a grab stroke. */
@@ -386,7 +393,7 @@ export function useSculptStroke(params: {
       app.setSculpt(updated);
     };
 
-    const cast = (x: number, y: number) => castVisibleSurface(scene, caster, canvas, camera, x, y, isVisibleMesh);
+    const castRay = (ray: PointerRay) => raycastVisibleSurface(scene, ray.origin, ray.direction, isVisibleMesh);
 
     /** The hit over the mesh's local views: its point, and the surface's way there for the cursor. */
     const localHit = (mesh: MeshHandle, hit: { triangle: number; barycentric: readonly [number, number, number] }) => {
@@ -464,6 +471,8 @@ export function useSculptStroke(params: {
       clearInterval(buildup);
       buildup = undefined;
       active = -1;
+      const ctx = activeCtx;
+      activeCtx = null;
       grabFrom = null;
       const lastBounds = stroke === null ? null : strokeBounds(stroke, grabPeakReach, grabPress);
       grabPress = null;
@@ -479,8 +488,12 @@ export function useSculptStroke(params: {
           if (runtime.strokeLanding === landing) {
             runtime.strokeLanding = null;
           }
+          if (editor !== null && editor.pointer.strokeLanding === landing) {
+            editor.pointer.setStroking(false, null);
+          }
         });
         runtime.strokeLanding = landing;
+        editor?.pointer.setStroking(false, landing);
         // The last dabs since the live pass get their splits before the step
         // closes: one undo step for the stroke and its splits (on the sync
         // scene). `pass` keeps them in order, and the stroke open until they land.
@@ -532,10 +545,10 @@ export function useSculptStroke(params: {
           }
         }
         s.end();
+      } else {
+        editor?.pointer.setStroking(false);
       }
-      if (runtime.orbit !== null) {
-        runtime.orbit.enabled = true;
-      }
+      ctx?.releaseCapture();
     };
 
     /** Counts a stroke's work as landed; a failure means the mesh went away, and ends the stroke. */
@@ -651,10 +664,14 @@ export function useSculptStroke(params: {
         last = performance.now();
         return;
       }
+      if (at.ray === null) {
+        return;
+      }
       running = true;
       last = performance.now();
+      const targetRay = at.ray;
       Promise.resolve()
-        .then(() => cast(at.x, at.y))
+        .then(() => castRay(targetRay))
         .then(
           (hit) => {
             running = false;
@@ -697,82 +714,127 @@ export function useSculptStroke(params: {
         );
     };
 
-    const onMove = (e: PointerEvent) => {
-      if (stroke !== null && e.pointerId !== active) {
-        return;
-      }
-      pending = { x: e.clientX, y: e.clientY, period: stroke !== null ? STROKE_PERIOD_MS : HOVER_PERIOD_MS };
-      run();
-    };
-    const onDown = (e: PointerEvent) => {
-      if (e.button !== 0 || isExtraFinger(e) || active !== -1 || runtime.dragging) {
-        return;
-      }
-      const altPressed = e.altKey;
-      pressing = e.pointerId;
-      // Immediate: the stroke starts where the button lands, not a throttle later.
-      Promise.resolve()
-        .then(() => cast(e.clientX, e.clientY))
-        .then(
-          (hit) => {
-            // The gizmo's own pointerdown runs first (its listeners attached
-            // first): a grab there owns the gesture, not a stroke. A second
-            // finger landed meanwhile: the camera's pinch owns it.
-            if (!alive || active !== -1 || runtime.dragging || runtime.multiTouch) {
-              return;
-            }
-            if (hit === null) {
-              return; // empty space: the orbit keeps the gesture.
-            }
-            if (altPressed) {
-              if (!isEligibleMesh(hit.mesh)) {
-                return;
-              }
-              runtime.pressTaken = true;
-              const nowPinned = applyAltPinClick({
-                app,
-                select: selectRef.current,
-                selection: selectionRef.current,
-                hitMesh: hit.mesh,
-                pinToActive: pinRef.current,
-              });
-              if (nowPinned) {
-                retargetHoverBrush(hit.mesh);
-              }
-              return;
-            }
-            if (!canTargetHit(hit.mesh)) {
-              return;
-            }
-            if (hit.mesh !== brushRef.current.mesh) {
-              retargetHoverBrush(hit.mesh);
-            }
-            strokeTargetMesh = hit.mesh;
-            const brush = brushRef.current;
-            let point: [number, number, number];
-            try {
-              point = localHit(hit.mesh, hit);
-            } catch {
-              strokeTargetMesh = null;
-              return;
-            }
-            hoverLocal = point;
-            inspect.sculpt.hovering = true;
-            showBall(point, hit.mesh);
-            // Every brush stroke (Sync or WorkerScene, Vertex/Split/Dyntopo) coalesces into 1 atomic undo step.
-            const steps: StrokeSteps = {
-              beginStep: () => store.beginStep(),
-              endStep: () => store.endStep(),
-              cancelStep: () => store.cancelStep(),
-            };
-            const mesh = strokeTargetMesh;
-            ensureRest(mesh);
-            landed = 0;
-            liveDabs = 0;
-            grabFrom = { x: e.clientX, y: e.clientY };
-            grabPress = brush.op === "grab" ? point : null;
-            grabPeakReach = 0;
-            dirRef.current = [0, 0, 0];
+    const handler: InteractionHandler<InteractionKind> = {
+      id: "sculpt-stroke",
+      layer: "modal",
+      owner: "sculpt",
+      onWheel(wheel) {
+        if (!wheel.ctrlKey) {
+          return false;
+        }
+        const cur = brushRef.current;
+        const maxR = Math.max(meshRadiusOf(cur.mesh) * 1.5, 0.05);
+        const nextRadius = Math.min(maxR, Math.max(0.005, cur.radius * (wheel.deltaY < 0 ? 1.1 : 0.9)));
+        if (nextRadius !== cur.radius) {
+          const updated = { ...cur, radius: nextRadius };
+          brushRef.current = updated;
+          app.setSculpt(updated);
+          if (hoverLocal !== null) {
+            showBall(hoverLocal, cur.mesh);
+          }
+        }
+        return true;
+      },
+      onPointer(sample, ctx) {
+        const pointerId = sample.pointerId ?? 0;
+
+        if (sample.phase === "move") {
+          if (stroke !== null && !ctx.isCaptured) {
+            return "pass";
+          }
+          pending = {
+            x: sample.clientX,
+            y: sample.clientY,
+            ray: sample.ray?.() ?? null,
+            period: stroke !== null ? STROKE_PERIOD_MS : HOVER_PERIOD_MS,
+          };
+          run();
+          return ctx.isCaptured ? "consume" : "pass";
+        }
+
+        if (sample.phase === "down") {
+          if (sample.button !== 0 || sample.isExtraFinger || active !== -1 || runtime.dragging) {
+            return "pass";
+          }
+          const ray = sample.ray?.();
+          if (ray === null || ray === undefined) {
+            return "pass";
+          }
+          const altPressed = sample.altKey === true;
+          const downX = sample.clientX;
+          const downY = sample.clientY;
+          // Immediate: the stroke starts where the button lands, not a throttle later.
+          Promise.resolve()
+            .then(() => castRay(ray))
+            .then(
+              (hit) => {
+                // The gizmo's own pointerdown runs first: a grab there owns the gesture, not a stroke.
+                // A second finger landed meanwhile: the camera's pinch owns it.
+                if (!alive || active !== -1 || runtime.dragging || runtime.multiTouch) {
+                  return;
+                }
+                if (hit === null) {
+                  return; // empty space: camera navigation keeps the gesture.
+                }
+                if (altPressed) {
+                  if (!isEligibleMesh(hit.mesh)) {
+                    return;
+                  }
+                  ctx.suppressTap();
+                  const nowPinned = applyAltPinClick({
+                    app,
+                    select: selectRef.current,
+                    selection: selectionRef.current,
+                    hitMesh: hit.mesh,
+                    pinToActive: pinRef.current,
+                  });
+                  if (nowPinned) {
+                    retargetHoverBrush(hit.mesh);
+                  }
+                  return;
+                }
+                if (!canTargetHit(hit.mesh)) {
+                  return;
+                }
+                const stillDown = ctx.isPointerActive();
+                if (stillDown && !ctx.claimCapture()) {
+                  return;
+                }
+                if (!stillDown) {
+                  ctx.suppressTap();
+                }
+                if (hit.mesh !== brushRef.current.mesh) {
+                  retargetHoverBrush(hit.mesh);
+                }
+                strokeTargetMesh = hit.mesh;
+                const brush = brushRef.current;
+                let point: [number, number, number];
+                try {
+                  point = localHit(hit.mesh, hit);
+                } catch {
+                  strokeTargetMesh = null;
+                  if (stillDown) {
+                    ctx.releaseCapture();
+                  }
+                  return;
+                }
+                hoverLocal = point;
+                inspect.sculpt.hovering = true;
+                showBall(point, hit.mesh);
+                // Every brush stroke (Sync or WorkerScene, Vertex/Split/Dyntopo) coalesces into 1 atomic undo step.
+                const steps: StrokeSteps = {
+                  beginStep: () => store.beginStep(),
+                  endStep: () => store.endStep(),
+                  cancelStep: () => store.cancelStep(),
+                };
+                const mesh = strokeTargetMesh;
+                ensureRest(mesh);
+                landed = 0;
+                liveDabs = 0;
+                grabFrom = { x: downX, y: downY };
+                grabPress = brush.op === "grab" ? point : null;
+                grabPeakReach = 0;
+                dirRef.current = [0, 0, 0];
             // Sync `Scene` sends one dab per edit under nested steps; `WorkerScene`
             // (which exposes `.status`) always batches multiple dabs in a single RPC.
             const s = new SculptStroke(
@@ -841,15 +903,12 @@ export function useSculptStroke(params: {
                 return false;
               },
             );
-            active = e.pointerId;
+            active = pointerId;
+            activeCtx = stillDown ? ctx : null;
             stroke = s;
             runtime.stroking = true;
-            // Its release is not a click on whatever is behind the mesh.
-            runtime.pressTaken = true;
+            editor?.pointer.setStroking(true, null);
             counted = 0;
-            if (runtime.orbit !== null) {
-              runtime.orbit.enabled = false;
-            }
             const needsStrokeState =
               brush.op === "grab" || (brush.op === "inflate" && brush.methods?.inflate === "strokeNormal");
             if (needsStrokeState) {
@@ -866,7 +925,7 @@ export function useSculptStroke(params: {
             syncDabs();
             // Released meanwhile (a long frame runs the down and the up together): the
             // press keeps its dab, but its release has gone by, so nothing else ends the stroke.
-            if (pressing !== e.pointerId) {
+            if (!stillDown) {
               endStroke();
               return;
             }
@@ -893,57 +952,58 @@ export function useSculptStroke(params: {
             // Removed meanwhile: the next press asks again.
           },
         );
-    };
-    const onUp = (e: PointerEvent) => {
-      pressing = -1;
-      if (e.pointerId === active) {
-        endStroke();
-      }
-    };
-    const onLeave = (e: PointerEvent) => {
-      pressing = -1;
-      if (stroke !== null) {
-        if (e.pointerId === active) {
+          return "pass";
+        }
+
+        if ((sample.phase === "up" || sample.phase === "cancel") && ctx.isCaptured) {
           endStroke();
+          return "consume";
         }
-        return;
-      }
-      pending = null;
-      hideBall();
-    };
-    const onWheel = (e: WheelEvent) => {
-      if (!e.ctrlKey) return;
-      const cur = brushRef.current;
-      e.preventDefault();
-      e.stopPropagation();
-      const maxR = Math.max(meshRadiusOf(cur.mesh) * 1.5, 0.05);
-      const nextRadius = Math.min(maxR, Math.max(0.005, cur.radius * (e.deltaY < 0 ? 1.1 : 0.9)));
-      if (nextRadius !== cur.radius) {
-        const updated = { ...cur, radius: nextRadius };
-        brushRef.current = updated;
-        app.setSculpt(updated);
-        if (hoverLocal !== null) {
-          showBall(hoverLocal, cur.mesh);
+
+        if (sample.phase === "leave") {
+          if (stroke !== null) {
+            if (pointerId === active) {
+              endStroke();
+            }
+            return "pass";
+          }
+          pending = null;
+          hideBall();
         }
-      }
+        return "pass";
+      },
+      onCaptureLost() {
+        endStroke();
+      },
     };
-    canvas.addEventListener("wheel", onWheel, { capture: true, passive: false });
-    canvas.addEventListener("pointermove", onMove);
-    canvas.addEventListener("pointerdown", onDown);
-    canvas.addEventListener("pointerup", onUp);
-    canvas.addEventListener("pointercancel", onUp);
-    canvas.addEventListener("pointerleave", onLeave);
+
+    if (editor !== null) {
+      const unregister = editor.pointer.register(handler);
+      return () => {
+        alive = false;
+        clearTimeout(timer);
+        unregister();
+        endStroke();
+        hideBall();
+      };
+    }
+
+    // Standalone fallback outside `<EditorProvider>`.
+    const localRouter = new PointerRouter<InteractionKind>(() => "sculpt");
+    const adapter = new CanvasInputAdapter({
+      canvas,
+      getCamera: () => camera,
+      router: localRouter,
+    });
+    const unregister = localRouter.register(handler);
     return () => {
       alive = false;
       clearTimeout(timer);
-      canvas.removeEventListener("wheel", onWheel, { capture: true });
-      canvas.removeEventListener("pointermove", onMove);
-      canvas.removeEventListener("pointerdown", onDown);
-      canvas.removeEventListener("pointerup", onUp);
-      canvas.removeEventListener("pointercancel", onUp);
-      canvas.removeEventListener("pointerleave", onLeave);
+      unregister();
+      adapter.dispose();
+      localRouter.dispose();
       endStroke();
       hideBall();
     };
-  }, [scene, camera, gl, store, ball, app, maskTracker, runtime]);
+  }, [scene, camera, gl, store, ball, app, maskTracker, runtime, editor]);
 }

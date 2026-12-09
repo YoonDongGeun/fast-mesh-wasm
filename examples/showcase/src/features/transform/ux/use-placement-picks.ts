@@ -2,17 +2,14 @@
 // on the canvas (not a drag, not a pinch) raycasts the engine's BVH for the
 // armed mesh only, looking past the others, and lands the hit: its world
 // point and its face's outward world normal. The last click of a pick sets
-// the new placement (one undo step) and disarms it. The canvas listeners
-// attach only while a pick is armed.
-import { useThree } from "@react-three/fiber";
+// the new placement (one undo step) and disarms it.
 import type { MeshHandle, RayHit, Scene, Vec3 } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
-import { useEffect } from "react";
+import { useRef } from "react";
 import { type AppState, useApp } from "../../../app/state/app-state";
-import { rayThroughPointer, raycastVisibleSurface } from "../../../viewport/ux/surface-raycast";
-import { tapSlop } from "../../../viewport/ux/touch";
-import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
+import { raycastVisibleSurface } from "../../../viewport/ux/surface-raycast";
+import { useViewportInteraction } from "../../../viewport/ux/use-viewport-interaction";
 import { placeMesh, worldTriangleNormal } from "./placement-helpers";
 import { addPlacementHit, placementForPick, pickReport } from "./placement-picks";
 
@@ -49,63 +46,50 @@ export function landPlacementHit(
   }
 }
 
-/** Takes the canvas's taps while a placement pick is armed (inside the Canvas). */
+/** Takes the canvas's taps while a placement pick is armed (via PointerRouter). */
 export function usePlacementPickPointer(app: AppState, store: SceneStore): void {
-  const runtime = useViewportRuntime();
   const armed = useApp(app, (s) => s.placementTool.pick !== null);
-  const { camera, gl, raycaster } = useThree();
+  const busyRef = useRef(false);
 
-  useEffect(() => {
-    if (!armed) {
-      return;
-    }
-    const dom = gl.domElement;
-    let down: { x: number; y: number; id: number } | null = null;
-    let busy = false;
-
-    const onDown = (e: PointerEvent) => {
-      down = e.button === 0 && !runtime.multiTouch ? { x: e.clientX, y: e.clientY, id: e.pointerId } : null;
-    };
-    const onUp = (e: PointerEvent) => {
-      const at = down;
-      down = null;
-      if (at === null || at.id !== e.pointerId || e.button !== 0 || runtime.dragging || runtime.multiTouch || busy) {
-        return;
-      }
-      if (Math.hypot(e.clientX - at.x, e.clientY - at.y) > tapSlop(e.pointerType, 4)) {
-        return;
-      }
-      const pick = app.getSnapshot().placementTool.pick;
-      if (pick === null) {
-        return;
-      }
-      const target: MeshHandle = pick.mesh;
-      const { origin, direction } = rayThroughPointer(raycaster, dom, camera, e.clientX, e.clientY);
-      busy = true;
-      void raycastVisibleSurface(
-        store.scene as Scene | WorkerScene,
-        [origin.x, origin.y, origin.z],
-        [direction.x, direction.y, direction.z],
-        (mesh) => mesh === target && (store.getSnapshot().meshes.get(mesh)?.desired.visible ?? true),
-      )
-        .then((hit) => {
-          if (hit !== null) {
-            landPlacementHit(app, store, hit);
-          }
-        })
-        .catch(() => {
-          // Removed meanwhile: the click is dropped.
-        })
-        .finally(() => {
-          busy = false;
-        });
-    };
-
-    dom.addEventListener("pointerdown", onDown);
-    dom.addEventListener("pointerup", onUp);
-    return () => {
-      dom.removeEventListener("pointerdown", onDown);
-      dom.removeEventListener("pointerup", onUp);
-    };
-  }, [app, store, armed, camera, gl, raycaster, runtime]);
+  useViewportInteraction(
+    {
+      id: "placement-pick",
+      layer: "modal",
+      owner: "placementPick",
+      onTap(sample) {
+        if (busyRef.current) {
+          return true;
+        }
+        const pick = app.getSnapshot().placementTool.pick;
+        if (pick === null) {
+          return false;
+        }
+        const ray = sample.ray?.();
+        if (ray === null || ray === undefined) {
+          return false;
+        }
+        const target: MeshHandle = pick.mesh;
+        busyRef.current = true;
+        void raycastVisibleSurface(
+          store.scene as Scene | WorkerScene,
+          ray.origin,
+          ray.direction,
+          (mesh) => mesh === target && (store.getSnapshot().meshes.get(mesh)?.desired.visible ?? true),
+        )
+          .then((hit) => {
+            if (hit !== null) {
+              landPlacementHit(app, store, hit);
+            }
+          })
+          .catch(() => {
+            // Removed meanwhile: the click is dropped.
+          })
+          .finally(() => {
+            busyRef.current = false;
+          });
+        return true;
+      },
+    },
+    { active: armed, tapSlopPx: 4 },
+  );
 }

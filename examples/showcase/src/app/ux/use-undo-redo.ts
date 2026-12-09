@@ -12,14 +12,14 @@ export function useUndoRedo() {
   const runtime = useViewportRuntime();
   const undo = useCallback(() => {
     if (editor !== null) {
-      editor.pointer.afterStroke(() => runtime.afterStroke(undoNow));
+      editor.pointer.afterStroke(undoNow);
     } else {
       runtime.afterStroke(undoNow);
     }
   }, [editor, runtime, undoNow]);
   const redo = useCallback(() => {
     if (editor !== null) {
-      editor.pointer.afterStroke(() => runtime.afterStroke(redoNow));
+      editor.pointer.afterStroke(redoNow);
     } else {
       runtime.afterStroke(redoNow);
     }

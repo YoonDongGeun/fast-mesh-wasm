@@ -1,11 +1,13 @@
 // Interactive 3D cutting plane preview & drag handle for Plane Cut:
 // renders a translucent preview quad + perimeter frame + center sphere handle
 // over the active mesh and lets the user drag directly along the normal axis.
-import { type ThreeEvent, useThree } from "@react-three/fiber";
+// Routed through `PointerRouter` (`layer: "handle"`): capture automatically
+// locks camera navigation via `NavigationLock`.
+import { useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { type AppState, type Item, useApp } from "../../../app/state/app-state";
-import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
+import { useViewportInteraction } from "../../../viewport/ux/use-viewport-interaction";
 
 function resolveNormal(axis: "x" | "y" | "z" | "custom", custom: readonly [number, number, number]): THREE.Vector3 {
   if (axis === "x") return new THREE.Vector3(1, 0, 0);
@@ -15,11 +17,34 @@ function resolveNormal(axis: "x" | "y" | "z" | "custom", custom: readonly [numbe
   return v.lengthSq() > 1e-8 ? v.normalize() : new THREE.Vector3(0, 1, 0);
 }
 
+function closestAxisParam(
+  axisOrigin: THREE.Vector3,
+  axisDir: THREE.Vector3,
+  rayOrigin: readonly [number, number, number],
+  rayDir: readonly [number, number, number],
+): number | null {
+  const ro = new THREE.Vector3(rayOrigin[0], rayOrigin[1], rayOrigin[2]);
+  const rd = new THREE.Vector3(rayDir[0], rayDir[1], rayDir[2]);
+  const w0 = new THREE.Vector3().subVectors(axisOrigin, ro);
+  const a = axisDir.dot(axisDir);
+  const b = axisDir.dot(rd);
+  const c = rd.dot(rd);
+  const d = axisDir.dot(w0);
+  const f = rd.dot(w0);
+  const denom = a * c - b * b;
+  if (Math.abs(denom) < 1e-6) {
+    return null;
+  }
+  return (b * f - c * d) / denom;
+}
+
 export function PlaneCutPreviewLayer(props: { app: AppState; items: readonly Item[] }) {
   const { app, items } = props;
-  const runtime = useViewportRuntime();
   const preview = useApp(app, (s) => s.planeCutPreview);
-  const { camera, gl } = useThree();
+  const { gl } = useThree();
+  const planeMeshRef = useRef<THREE.Mesh | null>(null);
+  const handleMeshRef = useRef<THREE.Mesh | null>(null);
+  const casterRef = useRef(new THREE.Raycaster());
   const dragRef = useRef<{
     normal: THREE.Vector3;
     origin: THREE.Vector3;
@@ -56,87 +81,113 @@ export function PlaneCutPreviewLayer(props: { app: AppState; items: readonly Ite
     return c.addScaledVector(normal, preview.offset - distToOrigin);
   }, [preview, item, normal]);
 
+  const endDrag = () => {
+    if (dragRef.current !== null) {
+      dragRef.current = null;
+      gl.domElement.style.cursor = "";
+    }
+  };
+
   useEffect(() => {
-    const onMove = (e: PointerEvent) => {
-      const drag = dragRef.current;
-      const cur = app.getSnapshot().planeCutPreview;
-      if (!drag || !cur) return;
-      const rect = gl.domElement.getBoundingClientRect();
-      const ndc = new THREE.Vector2(
-        ((e.clientX - rect.left) / rect.width) * 2 - 1,
-        -((e.clientY - rect.top) / rect.height) * 2 + 1,
-      );
-      const raycaster = new THREE.Raycaster();
-      raycaster.setFromCamera(ndc, camera);
-      // Closest point on axis line (drag.origin + t * drag.normal) to cursor ray
-      const w0 = new THREE.Vector3().subVectors(drag.origin, raycaster.ray.origin);
-      const a = drag.normal.dot(drag.normal);
-      const b = drag.normal.dot(raycaster.ray.direction);
-      const c = raycaster.ray.direction.dot(raycaster.ray.direction);
-      const d = drag.normal.dot(w0);
-      const f = raycaster.ray.direction.dot(w0);
-      const denom = a * c - b * b;
-      if (Math.abs(denom) < 1e-6) return;
-      const t = (b * f - c * d) / denom;
-      const nextOffset = Math.round((drag.startOffset + (t - drag.startT)) * 100) / 100;
-      app.setPlaneCutPreview({ ...cur, offset: nextOffset });
-    };
-
-    const onUp = () => {
-      if (dragRef.current) {
-        dragRef.current = null;
-        if (runtime.orbit) {
-          runtime.orbit.enabled = true;
-        }
-        gl.domElement.style.cursor = "";
-      }
-    };
-
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
-    window.addEventListener("pointercancel", onUp);
+    if (preview === null || item === null) {
+      endDrag();
+    }
     return () => {
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-      window.removeEventListener("pointercancel", onUp);
-      onUp();
+      endDrag();
     };
-  }, [app, camera, gl, runtime]);
+  }, [preview === null || item === null]);
+
+  useViewportInteraction(
+    {
+      id: "plane-cut-handle",
+      layer: "handle",
+      priority: 15,
+      onPointer(sample, ctx) {
+        const cur = app.getSnapshot().planeCutPreview;
+        if (cur === null || item === null) {
+          return "pass";
+        }
+        const targets = [handleMeshRef.current, planeMeshRef.current].filter((m): m is THREE.Mesh => m !== null);
+
+        if (sample.phase === "down") {
+          if (sample.button !== 0 || sample.isExtraFinger || targets.length === 0) {
+            return "pass";
+          }
+          const ray = sample.ray?.();
+          if (ray === null || ray === undefined) {
+            return "pass";
+          }
+          const caster = casterRef.current;
+          caster.ray.origin.set(ray.origin[0], ray.origin[1], ray.origin[2]);
+          caster.ray.direction.set(ray.direction[0], ray.direction[1], ray.direction[2]);
+          if (caster.intersectObjects(targets, false).length === 0) {
+            return "pass";
+          }
+          const n = normal.clone();
+          const origin = position.clone();
+          const startT = closestAxisParam(origin, n, ray.origin, ray.direction) ?? 0;
+          dragRef.current = {
+            normal: n,
+            origin,
+            startT,
+            startOffset: cur.offset,
+          };
+          gl.domElement.style.cursor = "grabbing";
+          return "capture";
+        }
+
+        if (sample.phase === "move") {
+          const drag = dragRef.current;
+          if (ctx.isCaptured && drag !== null) {
+            const ray = sample.ray?.();
+            if (ray === null || ray === undefined) {
+              return "consume";
+            }
+            const t = closestAxisParam(drag.origin, drag.normal, ray.origin, ray.direction);
+            if (t !== null) {
+              const nextOffset = Math.round((drag.startOffset + (t - drag.startT)) * 100) / 100;
+              app.setPlaneCutPreview({ ...cur, offset: nextOffset });
+            }
+            return "consume";
+          }
+          if ((sample.buttons ?? 0) === 0 && targets.length > 0) {
+            const ray = sample.ray?.();
+            if (ray !== null && ray !== undefined) {
+              const caster = casterRef.current;
+              caster.ray.origin.set(ray.origin[0], ray.origin[1], ray.origin[2]);
+              caster.ray.direction.set(ray.direction[0], ray.direction[1], ray.direction[2]);
+              gl.domElement.style.cursor = caster.intersectObjects(targets, false).length === 0 ? "" : "grab";
+            }
+          }
+          return "pass";
+        }
+
+        if ((sample.phase === "up" || sample.phase === "cancel") && ctx.isCaptured) {
+          endDrag();
+          return "consume";
+        }
+
+        if (sample.phase === "leave" && dragRef.current === null) {
+          gl.domElement.style.cursor = "";
+        }
+        return "pass";
+      },
+      onCaptureLost() {
+        endDrag();
+      },
+    },
+    { active: preview !== null && item !== null },
+  );
 
   if (preview === null || item === null) {
     return null;
   }
 
-  const startDrag = (e: ThreeEvent<PointerEvent>) => {
-    e.stopPropagation();
-    const n = normal.clone();
-    const origin = position.clone();
-    const w0 = new THREE.Vector3().subVectors(origin, e.ray.origin);
-    const a = n.dot(n);
-    const b = n.dot(e.ray.direction);
-    const c = e.ray.direction.dot(e.ray.direction);
-    const d = n.dot(w0);
-    const f = e.ray.direction.dot(w0);
-    const denom = a * c - b * b;
-    const t = Math.abs(denom) > 1e-6 ? (b * f - c * d) / denom : 0;
-
-    dragRef.current = {
-      normal: n,
-      origin,
-      startT: t,
-      startOffset: preview.offset,
-    };
-    if (runtime.orbit) {
-      runtime.orbit.enabled = false;
-    }
-    gl.domElement.style.cursor = "grabbing";
-  };
-
   const handleRadius = Math.max(0.25, size * 0.035);
 
   return (
     <group position={position} quaternion={quaternion}>
-      <mesh onPointerDown={startDrag} renderOrder={8}>
+      <mesh ref={planeMeshRef} renderOrder={8}>
         <planeGeometry args={[size, size]} />
         <meshBasicMaterial
           color="#4f8ff7"
@@ -149,7 +200,7 @@ export function PlaneCutPreviewLayer(props: { app: AppState; items: readonly Ite
       <lineSegments geometry={edgesGeo} renderOrder={9}>
         <lineBasicMaterial color="#6ea8fe" />
       </lineSegments>
-      <mesh onPointerDown={startDrag} renderOrder={10}>
+      <mesh ref={handleMeshRef} renderOrder={10}>
         <sphereGeometry args={[handleRadius, 18, 18]} />
         <meshBasicMaterial color="#4f8ff7" />
       </mesh>

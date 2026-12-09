@@ -6,6 +6,7 @@
 import type { Vec3 } from "../api.js";
 import type { MeshHandle } from "../handles.js";
 import { CleanupRegistry } from "./cleanup-registry.js";
+import { NavigationLock, type ReleaseLock } from "./navigation-lock.js";
 
 /** World-space bounding sphere used to frame a non-mesh region. */
 export interface CameraFocusBox {
@@ -21,6 +22,8 @@ export interface CameraPort<TPreset = string, TStep = unknown> {
   requestPreset?(preset: TPreset): void;
   requestDirection?(dir: Readonly<Vec3>, up: Readonly<Vec3>): void;
   requestStep?(step: TStep): void;
+  /** Optional hook synchronized with `CameraBridge.navigationLock`. */
+  setNavigationEnabled?(enabled: boolean): void;
 }
 
 interface AttachedCameraPort<TPreset, TStep> {
@@ -30,7 +33,22 @@ interface AttachedCameraPort<TPreset, TStep> {
 
 /** Headless camera controller that safely no-ops when no 3D viewport is attached. */
 export class CameraBridge<TPreset = string, TStep = unknown> {
+  readonly navigationLock = new NavigationLock();
   readonly #ports: AttachedCameraPort<TPreset, TStep>[] = [];
+
+  constructor() {
+    this.navigationLock.onChange((locked) => {
+      this.active?.setNavigationEnabled?.(!locked);
+    });
+  }
+
+  get navigationLocked(): boolean {
+    return this.navigationLock.locked;
+  }
+
+  lockNavigation(reason: string, signal?: AbortSignal): ReleaseLock {
+    return this.navigationLock.acquire(reason, signal);
+  }
 
   get attached(): boolean {
     return this.#ports.length > 0;
@@ -50,12 +68,14 @@ export class CameraBridge<TPreset = string, TStep = unknown> {
         this.#ports.splice(idx, 1);
       }
       entry.cleanupSignal?.();
+      this.active?.setNavigationEnabled?.(!this.navigationLock.locked);
     };
     const entry: AttachedCameraPort<TPreset, TStep> = {
       port,
       cleanupSignal: signal ? () => signal.removeEventListener("abort", detach) : undefined,
     };
     this.#ports.push(entry);
+    port.setNavigationEnabled?.(!this.navigationLock.locked);
     signal?.addEventListener("abort", detach, { once: true });
     return detach;
   }
@@ -85,6 +105,7 @@ export class CameraBridge<TPreset = string, TStep = unknown> {
   }
 
   dispose(): void {
+    this.navigationLock.dispose();
     for (const entry of this.#ports) {
       entry.cleanupSignal?.();
     }

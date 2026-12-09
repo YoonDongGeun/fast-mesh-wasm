@@ -44,8 +44,9 @@ export class Editor implements EditorCore<AppState, ActiveToolId, InteractionKin
   constructor(options: EditorOptions) {
     this.store = options.store;
     this.state = options.state;
-    this.pointer = new ShowcasePointerRouter(this.state);
     this.scene = new EditorScene<CameraPreset, CameraStep>();
+    this.pointer = new ShowcasePointerRouter(this.state);
+    this.pointer.attachNavigationLock(this.scene.camera.navigationLock);
     this.tools = new ToolManager<ActiveToolId, Editor>();
 
     // Headless default camera port backed directly by AppState camera requests.
@@ -73,6 +74,7 @@ export class Editor implements EditorCore<AppState, ActiveToolId, InteractionKin
 
     let prevItems = this.state.getSnapshot().items;
     let prevTool = this.state.getSnapshot().activeTool;
+    let prevOwner = this.pointer.activeOwner;
     if (prevTool !== null) {
       this.tools.syncActive(this, prevTool);
     }
@@ -86,6 +88,11 @@ export class Editor implements EditorCore<AppState, ActiveToolId, InteractionKin
         if (snap.activeTool !== prevTool) {
           prevTool = snap.activeTool;
           this.tools.syncActive(this, snap.activeTool);
+        }
+        const nextOwner = this.pointer.activeOwner;
+        if (nextOwner !== prevOwner) {
+          prevOwner = nextOwner;
+          this.pointer.cancelActiveCapture("owner-changed");
         }
       }),
     );

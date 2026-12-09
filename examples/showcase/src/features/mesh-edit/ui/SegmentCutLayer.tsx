@@ -11,6 +11,7 @@ import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { type AppState, type Item, useApp } from "../../../app/state/app-state";
+import { useViewportInteraction } from "../../../viewport/ux/use-viewport-interaction";
 import {
   computeScreenLineCutPlane,
   nearestVertexOfTriangle,
@@ -27,8 +28,7 @@ export function SegmentCutLayer(props: {
   const { app, items, scene } = props;
   const store = useScene();
   const seg = useApp(app, (s) => s.segmentCut);
-  const { camera, gl } = useThree();
-  const downRef = useRef<{ x: number; y: number } | null>(null);
+  const { camera } = useThree();
   const nextSeedIdRef = useRef(1);
 
   const activeItem = useMemo(() => {
@@ -39,129 +39,107 @@ export function SegmentCutLayer(props: {
     return (sel !== null ? items.find((i) => i.mesh === sel) : undefined) ?? items[0] ?? null;
   }, [items, seg.mesh, store]);
 
-  // Capture clean viewport clicks when armed.
-  useEffect(() => {
-    if (!seg.armed || activeItem === null) {
-      return;
-    }
-    const dom = gl.domElement;
+  // Capture clean viewport taps when armed (routed through PointerRouter).
+  useViewportInteraction(
+    {
+      id: "segment-cut-pick",
+      layer: "modal",
+      owner: "segmentCut",
+      onTap(sample) {
+        if (activeItem === null) {
+          return false;
+        }
+        const cur = app.getSnapshot().segmentCut;
+        if (!cur.armed) {
+          return false;
+        }
+        const ray = sample.ray?.();
+        if (ray === null || ray === undefined) {
+          return false;
+        }
+        const viewDirVec = new THREE.Vector3();
+        camera.getWorldDirection(viewDirVec);
+        const viewDir: Vec3 = [viewDirVec.x, viewDirVec.y, viewDirVec.z];
+        const threeRay = new THREE.Ray(
+          new THREE.Vector3(ray.origin[0], ray.origin[1], ray.origin[2]),
+          new THREE.Vector3(ray.direction[0], ray.direction[1], ray.direction[2]),
+        );
 
-    const onDown = (e: PointerEvent) => {
-      if (e.button !== 0) return;
-      downRef.current = { x: e.clientX, y: e.clientY };
-    };
+        void Promise.resolve()
+          .then(() => scene.inspect.raycast(ray.origin, ray.direction, { cull: "none" }))
+          .then((hit) => {
+            const latest = app.getSnapshot().segmentCut;
+            if (!latest.armed) return;
 
-    const onUp = (e: PointerEvent) => {
-      if (e.button !== 0 || downRef.current === null) return;
-      const dx = e.clientX - downRef.current.x;
-      const dy = e.clientY - downRef.current.y;
-      downRef.current = null;
-      if (Math.hypot(dx, dy) > CLICK_SLOP_PX) {
-        return;
-      }
-
-      const rect = dom.getBoundingClientRect();
-      if (rect.width <= 0 || rect.height <= 0) return;
-      const ndc = new THREE.Vector2(
-        ((e.clientX - rect.left) / rect.width) * 2 - 1,
-        -((e.clientY - rect.top) / rect.height) * 2 + 1,
-      );
-      const raycaster = new THREE.Raycaster();
-      raycaster.setFromCamera(ndc, camera);
-      const { origin, direction } = raycaster.ray;
-      const viewDirVec = new THREE.Vector3();
-      camera.getWorldDirection(viewDirVec);
-      const viewDir: Vec3 = [viewDirVec.x, viewDirVec.y, viewDirVec.z];
-
-      const cur = app.getSnapshot().segmentCut;
-      if (!cur.armed) return;
-
-      void Promise.resolve()
-        .then(() =>
-          scene.inspect.raycast(
-            [origin.x, origin.y, origin.z],
-            [direction.x, direction.y, direction.z],
-            { cull: "none" },
-          ),
-        )
-        .then((hit) => {
-          const latest = app.getSnapshot().segmentCut;
-          if (!latest.armed) return;
-
-          if (latest.mode === "line") {
-            let pt: Vec3 | null = null;
-            if (hit !== null) {
-              pt = [hit.point[0], hit.point[1], hit.point[2]];
-            } else {
-              // Allow placing line cut points outside the silhouette on the camera-facing plane through mesh center.
-              const m4 = new THREE.Matrix4().fromArray(store.scene.matrix4(activeItem.mesh));
-              const centerW = new THREE.Vector3(
-                activeItem.center[0],
-                activeItem.center[1],
-                activeItem.center[2],
-              ).applyMatrix4(m4);
-              const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(viewDirVec, centerW);
-              const out = new THREE.Vector3();
-              if (raycaster.ray.intersectPlane(plane, out)) {
-                pt = [out.x, out.y, out.z];
+            if (latest.mode === "line") {
+              let pt: Vec3 | null = null;
+              if (hit !== null) {
+                pt = [hit.point[0], hit.point[1], hit.point[2]];
+              } else {
+                // Allow placing line cut points outside the silhouette on the camera-facing plane through mesh center.
+                const m4 = new THREE.Matrix4().fromArray(store.scene.matrix4(activeItem.mesh));
+                const centerW = new THREE.Vector3(
+                  activeItem.center[0],
+                  activeItem.center[1],
+                  activeItem.center[2],
+                ).applyMatrix4(m4);
+                const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(viewDirVec, centerW);
+                const out = new THREE.Vector3();
+                if (threeRay.intersectPlane(plane, out)) {
+                  pt = [out.x, out.y, out.z];
+                }
               }
+              if (pt === null) return;
+              const nextPts: Vec3[] = latest.linePoints.length >= 2 ? [pt] : [...latest.linePoints, pt];
+              app.patchSegmentCut({
+                mesh: activeItem.mesh,
+                linePoints: nextPts,
+                lineViewDir: nextPts.length === 2 ? viewDir : null,
+              });
+              return;
             }
-            if (pt === null) return;
-            const nextPts: Vec3[] =
-              latest.linePoints.length >= 2 ? [pt] : [...latest.linePoints, pt];
+
+            // Smart seed segmentation mode: requires a hit on the target mesh surface.
+            if (hit === null) {
+              return;
+            }
+            const targetMesh = activeItem.mesh;
+            if (hit.mesh !== targetMesh) {
+              return;
+            }
+            const views = store.scene.views(targetMesh);
+            const pos = views.positions();
+            const idx = views.indices();
+            const m4 = new THREE.Matrix4().fromArray(store.scene.matrix4(targetMesh));
+            const inv = m4.clone().invert();
+            const localVec = new THREE.Vector3(hit.point[0], hit.point[1], hit.point[2]).applyMatrix4(inv);
+            const vertexIndex = nearestVertexOfTriangle(pos, idx, hit.triangle, [
+              localVec.x,
+              localVec.y,
+              localVec.z,
+            ]);
+            const nextIdx = latest.seeds.length;
+            const color = segmentColorFor(nextIdx);
+            const seed = {
+              id: nextSeedIdRef.current++,
+              triIndex: hit.triangle,
+              vertexIndex,
+              point: [hit.point[0], hit.point[1], hit.point[2]] as Vec3,
+              colorHex: color.hex,
+              colorCss: color.css,
+              label: `Segment ${nextIdx + 1}`,
+            };
             app.patchSegmentCut({
-              mesh: activeItem.mesh,
-              linePoints: nextPts,
-              lineViewDir: nextPts.length === 2 ? viewDir : null,
+              mesh: targetMesh,
+              seeds: [...latest.seeds, seed],
             });
-            return;
-          }
-
-          // Smart seed segmentation mode: requires a hit on the target mesh surface.
-          if (hit === null) {
-            return;
-          }
-          const targetMesh = activeItem.mesh;
-          if (hit.mesh !== targetMesh) {
-            return;
-          }
-          const views = store.scene.views(targetMesh);
-          const pos = views.positions();
-          const idx = views.indices();
-          const m4 = new THREE.Matrix4().fromArray(store.scene.matrix4(targetMesh));
-          const inv = m4.clone().invert();
-          const localVec = new THREE.Vector3(hit.point[0], hit.point[1], hit.point[2]).applyMatrix4(inv);
-          const vertexIndex = nearestVertexOfTriangle(pos, idx, hit.triangle, [
-            localVec.x,
-            localVec.y,
-            localVec.z,
-          ]);
-          const nextIdx = latest.seeds.length;
-          const color = segmentColorFor(nextIdx);
-          const seed = {
-            id: nextSeedIdRef.current++,
-            triIndex: hit.triangle,
-            vertexIndex,
-            point: [hit.point[0], hit.point[1], hit.point[2]] as Vec3,
-            colorHex: color.hex,
-            colorCss: color.css,
-            label: `Segment ${nextIdx + 1}`,
-          };
-          app.patchSegmentCut({
-            mesh: targetMesh,
-            seeds: [...latest.seeds, seed],
-          });
-        })
-        .catch(() => {});
-    };
-
-    dom.addEventListener("pointerdown", onDown);
-    dom.addEventListener("pointerup", onUp);
-    return () => {
-      dom.removeEventListener("pointerdown", onDown);
-      dom.removeEventListener("pointerup", onUp);
-    };
-  }, [app, activeItem, camera, gl, scene, seg.armed, store]);
+          })
+          .catch(() => {});
+        return true;
+      },
+    },
+    { active: seg.armed && activeItem !== null, tapSlopPx: CLICK_SLOP_PX },
+  );
 
   // 2-Point Line Cut preview geometry.
   const linePlane = useMemo(() => {

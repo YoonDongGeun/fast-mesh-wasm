@@ -13,6 +13,8 @@ import {
   CleanupRegistry,
   type EditorCore,
   EditorScene,
+  NavigationLock,
+  type PointerCaptureInfo,
   PointerRouter,
   type PointerSample,
   type ToolDefinition,
@@ -296,6 +298,197 @@ describe("PointerRouter", () => {
 
     router.dispose();
     expect(router.dispatch(SAMPLE)).toBe(false);
+  });
+
+  it("supports layered priority dispatch, sync/async capture with NavigationLock, and tap/wheel/contextmenu", () => {
+    type Owner = "sculpt" | "pick";
+    let currentOwner: Owner | null = null;
+    const lock = new NavigationLock();
+    const router = new PointerRouter<Owner>(() => currentOwner, lock);
+
+    const log: string[] = [];
+    const captures: (PointerCaptureInfo | null)[] = [];
+    router.onCaptureChange((c) => captures.push(c));
+
+    // Default layer (mesh selection)
+    router.register({
+      id: "default-select",
+      layer: "default",
+      onTap: () => {
+        log.push("default:tap");
+        return true;
+      },
+      onContextMenu: () => {
+        log.push("default:contextmenu");
+        return true;
+      },
+    });
+
+    // Handle layer (3D gizmo / section handle: only captures on hit x < 50)
+    router.register({
+      id: "section-handle",
+      layer: "handle",
+      onPointer: (s, ctx) => {
+        if (s.phase === "down" && s.clientX < 50) {
+          log.push("handle:down-capture");
+          return "capture";
+        }
+        if (ctx.isCaptured && (s.phase === "move" || s.phase === "up")) {
+          log.push(`handle:${s.phase}`);
+          return "consume";
+        }
+        return "pass";
+      },
+      onCaptureLost: (reason) => {
+        log.push(`handle:lost:${reason}`);
+      },
+    });
+
+    // Modal layer (only active when owner === "pick")
+    router.register({
+      id: "pick-tool",
+      layer: "modal",
+      owner: "pick",
+      onTap: () => {
+        log.push("modal:pick-tap");
+        return true;
+      },
+    });
+
+    // 1. Synchronous handle capture locks navigation, routes move/up exclusively, suppresses tap.
+    expect(router.dispatchPointer({ ...SAMPLE, phase: "down", pointerId: 1, clientX: 20 })).toBe("capture");
+    expect(lock.locked).toBe(true);
+    expect(lock.reasons).toEqual(["pointer:section-handle"]);
+    expect(router.activeCapture).toEqual({ pointerId: 1, handlerId: "section-handle", deferred: false });
+    expect(router.isTapSuppressed(1)).toBe(true);
+
+    expect(router.dispatchPointer({ ...SAMPLE, phase: "move", pointerId: 1, clientX: 80 })).toBe("consume");
+    expect(router.dispatchPointer({ ...SAMPLE, phase: "up", pointerId: 1, clientX: 80 })).toBe("consume");
+    expect(lock.locked).toBe(false);
+    expect(router.activeCapture).toBeNull();
+    // Suppressed tap does not fire default tap.
+    expect(router.dispatchTap({ clientX: 80, clientY: 34, downX: 20, downY: 34, button: 0, shiftKey: false, pointerType: "mouse", pointerId: 1 })).toBe(false);
+
+    // 2. Miss on handle (clientX >= 50) passes down and fires default tap when idle, modal tap when owner === "pick".
+    expect(router.dispatchPointer({ ...SAMPLE, phase: "down", pointerId: 2, clientX: 100 })).toBe("pass");
+    expect(router.dispatchPointer({ ...SAMPLE, phase: "up", pointerId: 2, clientX: 100 })).toBe("pass");
+    expect(router.dispatchTap({ clientX: 100, clientY: 34, downX: 100, downY: 34, button: 0, shiftKey: false, pointerType: "mouse", pointerId: 2 })).toBe(true);
+
+    currentOwner = "pick";
+    expect(router.dispatchTap({ clientX: 100, clientY: 34, downX: 100, downY: 34, button: 0, shiftKey: false, pointerType: "mouse", pointerId: 3 })).toBe(true);
+    expect(router.dispatchContextMenu({ clientX: 100, clientY: 34, shiftKey: false })).toBe(true);
+
+    expect(log).toEqual([
+      "handle:down-capture",
+      "handle:move",
+      "handle:up",
+      "default:tap",
+      "modal:pick-tap",
+      "default:contextmenu",
+    ]);
+
+    // 3. Deferred async claimCapture (simulating Worker BVH raycast for Sculpt).
+    currentOwner = "sculpt";
+    let savedClaim: (() => boolean) | null = null;
+    let savedActive: (() => boolean) | null = null;
+    const sculptLog: string[] = [];
+    const ac = new AbortController();
+    router.register(
+      {
+        id: "sculpt",
+        layer: "modal",
+        owner: "sculpt",
+        onWheel: (w) => {
+          if (!w.ctrlKey) return false;
+          sculptLog.push(`wheel:${w.deltaY}`);
+          return true;
+        },
+        onPointer: (s, ctx) => {
+          if (s.phase === "down") {
+            savedClaim = ctx.claimCapture;
+            savedActive = ctx.isPointerActive;
+            return "pass";
+          }
+          if (ctx.isCaptured) {
+            sculptLog.push(`sculpt:${s.phase}`);
+            return "consume";
+          }
+          return "pass";
+        },
+        onCaptureLost: (reason) => {
+          sculptLog.push(`sculpt:lost:${reason}`);
+        },
+      },
+      ac.signal,
+    );
+
+    expect(router.dispatchWheel({ clientX: 0, clientY: 0, deltaX: 0, deltaY: -10, ctrlKey: true, shiftKey: false, altKey: false, metaKey: false })).toBe(true);
+    expect(router.dispatchWheel({ clientX: 0, clientY: 0, deltaX: 0, deltaY: -10, ctrlKey: false, shiftKey: false, altKey: false, metaKey: false })).toBe(false);
+
+    expect(router.dispatchPointer({ ...SAMPLE, phase: "down", pointerId: 7, clientX: 120 })).toBe("pass");
+    expect(lock.locked).toBe(false);
+    expect(savedActive!()).toBe(true);
+    expect(savedClaim!()).toBe(true);
+    expect(lock.locked).toBe(true);
+    expect(router.activeCapture).toEqual({ pointerId: 7, handlerId: "sculpt", deferred: true });
+
+    // Multi-touch cancels active capture and unlocks navigation.
+    router.cancelActiveCapture("multitouch");
+    expect(lock.locked).toBe(false);
+    expect(router.activeCapture).toBeNull();
+
+    // Claiming after pointerup fails safely.
+    expect(router.dispatchPointer({ ...SAMPLE, phase: "up", pointerId: 7, clientX: 120 })).toBe("pass");
+    expect(savedActive!()).toBe(false);
+    expect(savedClaim!()).toBe(false);
+
+    expect(sculptLog).toEqual(["wheel:-10", "sculpt:lost:multitouch"]);
+    expect(captures.some((c) => c?.handlerId === "sculpt" && c.deferred)).toBe(true);
+
+    ac.abort();
+    router.dispose();
+    lock.dispose();
+  });
+});
+
+describe("NavigationLock", () => {
+  it("ref-counts concurrent locks, auto-releases on AbortSignal, and syncs CameraBridge", () => {
+    const cam = new CameraBridge();
+    const states: boolean[] = [];
+    const port: CameraPort = {
+      focusOn: vi.fn(),
+      resetView: vi.fn(),
+      setNavigationEnabled: (enabled) => states.push(enabled),
+    };
+
+    cam.attach(port);
+    expect(states).toEqual([true]);
+
+    const releaseGizmo = cam.lockNavigation("gizmo");
+    const ac = new AbortController();
+    cam.lockNavigation("sculpt", ac.signal);
+
+    expect(cam.navigationLocked).toBe(true);
+    expect(cam.navigationLock.lockCount).toBe(2);
+    expect(cam.navigationLock.reasons).toEqual(["gizmo", "sculpt"]);
+    expect(states).toEqual([true, false]);
+
+    // Releasing first token keeps navigation locked while second remains.
+    releaseGizmo();
+    releaseGizmo(); // idempotent
+    expect(cam.navigationLocked).toBe(true);
+    expect(states).toEqual([true, false]);
+
+    // Aborting second token unlocks navigation.
+    ac.abort();
+    expect(cam.navigationLocked).toBe(false);
+    expect(states).toEqual([true, false, true]);
+
+    // Dispose unlocks cleanly.
+    cam.lockNavigation("drag");
+    expect(cam.navigationLocked).toBe(true);
+    cam.dispose();
+    expect(cam.navigationLocked).toBe(false);
   });
 });
 

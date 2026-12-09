@@ -35,6 +35,7 @@ import {
 } from "../../features/view/ux/camera-tween";
 import { orbitStep, rollStep, snapFrame, type ViewFrame } from "../../features/view/ux/view-steps";
 import { worldCenter } from "../../shared/ux/mesh-center";
+import type { ThreeViewportAdapter } from "./three-viewport-adapter";
 import { watchFingers } from "./touch";
 import { useViewportRuntime } from "./viewport-runtime";
 
@@ -43,7 +44,10 @@ import { useViewportRuntime } from "./viewport-runtime";
  * `runtime.canvas` and `runtime.orbit`. `orbit` is null until the trackball is up;
  * `orbitTargetRef` keeps its target across a camera switch, for the requests.
  */
-export function useOrbitCamera(cameraProjection: CameraProjection): {
+export function useOrbitCamera(
+  cameraProjection: CameraProjection,
+  adapter?: ThreeViewportAdapter | null,
+): {
   orbit: TrackballControls | null;
   orbitTargetRef: RefObject<THREE.Vector3>;
 } {
@@ -124,8 +128,14 @@ export function useOrbitCamera(cameraProjection: CameraProjection): {
     o.staticMoving = true;
     o.update();
     runtime.orbit = o;
+    const unbindViewport = adapter?.bindViewport({
+      canvas: gl.domElement,
+      getCamera: () => runtime.camera,
+      orbit: o,
+    });
     setOrbit(o);
     return () => {
+      unbindViewport?.();
       orbitTargetRef.current.copy(o.target);
       o.dispose();
       unwatch();
@@ -138,7 +148,7 @@ export function useOrbitCamera(cameraProjection: CameraProjection): {
         runtime.orbit = null;
       }
     };
-  }, [camera, gl, runtime]);
+  }, [camera, gl, runtime, adapter]);
 
   // The trackball caches the canvas's box; a rotated phone or a resized panel changes it.
   useEffect(() => {

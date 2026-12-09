@@ -1,21 +1,33 @@
 // The mask paint: its pointer loop (press-and-hold paints the protected
 // region into the sculpt mask). When it disarms, and the live-mask cache it
 // shares with the sculpt stroke, are in use-mask-tracker.ts.
+// Routed through `PointerRouter` (`layer: "modal"`, `owner: "maskPaint"`):
+// uses deferred `ctx.claimCapture()` after async BVH raycast so presses on
+// empty space keep camera navigation working while hits lock navigation via
+// `NavigationLock`.
 import { useThree } from "@react-three/fiber";
 import type { MeshHandle, Scene } from "fast-mesh-wasm";
+import {
+  type InteractionHandler,
+  type PointerDispatchContext,
+  type PointerRay,
+  PointerRouter,
+} from "fast-mesh-wasm/editor";
 import { useScene, useSelection } from "fast-mesh-wasm/react";
 import { meshState } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useEffect, useRef } from "react";
-import * as THREE from "three";
+import type * as THREE from "three";
 import { inspect } from "../../app/state/readouts";
 import { type AppState, useApp } from "../../app/state/app-state";
+import type { InteractionKind } from "../../editor-core/pointer-router";
+import { useOptionalEditor } from "../../editor-core/react";
 import { faceNormal, interpolateHit, reflectCenters, toSymmetry } from "../../features/sculpt/ux/sculpt";
 import { easeNormal, placeBrushCursor } from "../../features/sculpt/ui/brush-cursor";
 import { applyMaskPaintStep, type MaskLiveTracker } from "../../features/sculpt/ux/mask-protect";
 import { applyAltPinClick, shouldAllowStrokeHit } from "./brush-target";
-import { castVisibleSurface, HOVER_PERIOD_MS, STROKE_PERIOD_MS } from "./surface-raycast";
-import { isExtraFinger } from "./touch";
+import { CanvasInputAdapter } from "./canvas-input-adapter";
+import { HOVER_PERIOD_MS, raycastVisibleSurface, STROKE_PERIOD_MS } from "./surface-raycast";
 import { useViewportRuntime } from "./viewport-runtime";
 
 /**
@@ -34,6 +46,7 @@ export function useMaskPaint(params: {
 }): void {
   const { app, scene, maskTracker, ball } = params;
   const runtime = useViewportRuntime();
+  const editor = useOptionalEditor();
   const store = useScene();
   const [selection, select] = useSelection();
   const camera = useThree((s) => s.camera);
@@ -54,18 +67,15 @@ export function useMaskPaint(params: {
   radiusRef.current = radius;
 
   useEffect(() => {
-    const canvas = gl.domElement;
     let cursorNormal: [number, number, number] | null = null;
-    /** The pointer whose press is waiting on its raycast. */
-    let pressing = -1;
-    const caster = new THREE.Raycaster();
     let alive = true;
     let running = false;
     let last = -Infinity;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    let pending: { x: number; y: number; period: number } | null = null;
+    let pending: { ray: PointerRay; period: number } | null = null;
     /** The painting pointer, or -1 when no paint accumulates. */
     let active = -1;
+    let activeCtx: PointerDispatchContext | null = null;
     /** The mesh the paint accumulates on (the selection at press). */
     let paintMesh: MeshHandle | null = null;
     /** Serializes async `verticesInSphere` picks so rapid moves never race `sculptMask`. */
@@ -94,7 +104,7 @@ export function useMaskPaint(params: {
         storeSnapshot: store.getSnapshot(),
       });
 
-    const cast = (x: number, y: number) => castVisibleSurface(scene, caster, canvas, camera, x, y, isVisibleMesh);
+    const castRay = (ray: PointerRay) => raycastVisibleSurface(scene, ray.origin, ray.direction, isVisibleMesh);
 
     /** The hit over the mesh's local views: its point, and the surface's way there for the cursor. */
     const localHit = (mesh: MeshHandle, hit: { triangle: number; barycentric: readonly [number, number, number] }) => {
@@ -128,14 +138,14 @@ export function useMaskPaint(params: {
 
     /** Accumulates one BVH-localized sphere pick (plus active symmetry mirrors) into the mask. */
     const paintAt = async (mesh: MeshHandle, point: readonly [number, number, number]): Promise<void> => {
-      const radius = radiusRef.current;
+      const r = radiusRef.current;
       const sym = toSymmetry(app.getSnapshot().sculptSymmetry);
       const centers = reflectCenters(point, sym);
       await applyMaskPaintStep({
         mesh,
         centers,
-        radius,
-        verticesInSphere: (m, c, r) => store.verticesInSphere(m, c, r),
+        radius: r,
+        verticesInSphere: (m, c, rad) => store.verticesInSphere(m, c, rad),
         views: (m) => scene.views(m),
         tracker: maskTracker,
         isAlive: () => alive,
@@ -162,13 +172,13 @@ export function useMaskPaint(params: {
       return paintTail;
     };
 
-    /** Ends the paint: the orbit goes back to the gesture. */
+    /** Ends the paint: releases active capture (which unlocks camera navigation). */
     const endPaint = () => {
+      const ctx = activeCtx;
+      activeCtx = null;
       active = -1;
       paintMesh = null;
-      if (runtime.orbit !== null) {
-        runtime.orbit.enabled = true;
-      }
+      ctx?.releaseCapture();
     };
 
     const run = () => {
@@ -188,7 +198,7 @@ export function useMaskPaint(params: {
       running = true;
       last = performance.now();
       Promise.resolve()
-        .then(() => cast(at.x, at.y))
+        .then(() => castRay(at.ray))
         .then(async (hit) => {
           if (!alive) {
             return;
@@ -224,108 +234,142 @@ export function useMaskPaint(params: {
         });
     };
 
-    const onMove = (e: PointerEvent) => {
-      if (active !== -1 && e.pointerId !== active) {
-        return;
-      }
-      pending = { x: e.clientX, y: e.clientY, period: active !== -1 ? STROKE_PERIOD_MS : HOVER_PERIOD_MS };
-      run();
-    };
-    const onDown = (e: PointerEvent) => {
-      if (e.button !== 0 || isExtraFinger(e) || active !== -1 || runtime.dragging) {
-        return;
-      }
-      const altPressed = e.altKey;
-      pressing = e.pointerId;
-      // Immediate: the paint starts where the button lands, not a throttle later.
-      Promise.resolve()
-        .then(() => cast(e.clientX, e.clientY))
-        .then(
-          (hit) => {
-            if (!alive || active !== -1 || runtime.dragging || runtime.multiTouch) {
-              return;
-            }
-            if (hit === null) {
-              return;
-            }
-            if (altPressed) {
-              if (!isEligibleMesh(hit.mesh)) {
-                return;
-              }
-              runtime.pressTaken = true;
-              applyAltPinClick({
-                app,
-                select: selectRef.current,
-                selection: selRef.current,
-                hitMesh: hit.mesh,
-                pinToActive: pinRef.current,
-              });
-              return;
-            }
-            if (!canMaskTarget(hit.mesh)) {
-              return;
-            }
-            const mesh = hit.mesh;
-            let point: [number, number, number];
-            try {
-              point = localHit(mesh, hit);
-            } catch {
-              return;
-            }
-            inspect.sculpt.hovering = true;
-            showBall(mesh, point);
-            // Released meanwhile (a long frame runs the down and the up together): the
-            // press still paints where it landed, but nothing would end a paint left open.
-            if (pressing !== e.pointerId) {
-              void enqueuePaint(mesh, point);
-              return;
-            }
-            active = e.pointerId;
-            // Its release is not a click on whatever is behind the mesh.
-            runtime.pressTaken = true;
-            paintMesh = mesh;
-            if (runtime.orbit !== null) {
-              runtime.orbit.enabled = false;
-            }
-            void enqueuePaint(mesh, point);
-          },
-          () => {
-            // Removed meanwhile: the next press asks again.
-          },
-        );
-    };
-    const onUp = (e: PointerEvent) => {
-      pressing = -1;
-      if (e.pointerId === active) {
-        endPaint();
-      }
-    };
-    const onLeave = (e: PointerEvent) => {
-      pressing = -1;
-      if (active !== -1) {
-        if (e.pointerId === active) {
-          endPaint();
+    const handler: InteractionHandler<InteractionKind> = {
+      id: "mask-paint",
+      layer: "modal",
+      owner: "maskPaint",
+      onPointer(sample, ctx) {
+        const pointerId = sample.pointerId ?? 0;
+
+        if (sample.phase === "move") {
+          if (active !== -1 && !ctx.isCaptured) {
+            return "pass";
+          }
+          const ray = sample.ray?.();
+          if (ray !== null && ray !== undefined) {
+            pending = { ray, period: active !== -1 ? STROKE_PERIOD_MS : HOVER_PERIOD_MS };
+            run();
+          }
+          return ctx.isCaptured ? "consume" : "pass";
         }
-        return;
-      }
-      pending = null;
-      hideBall();
+
+        if (sample.phase === "down") {
+          if (sample.button !== 0 || sample.isExtraFinger || active !== -1 || runtime.dragging) {
+            return "pass";
+          }
+          const ray = sample.ray?.();
+          if (ray === null || ray === undefined) {
+            return "pass";
+          }
+          const altPressed = sample.altKey === true;
+          // Immediate: the paint starts where the button lands, not a throttle later.
+          Promise.resolve()
+            .then(() => castRay(ray))
+            .then(
+              (hit) => {
+                if (!alive || active !== -1 || runtime.dragging || runtime.multiTouch) {
+                  return;
+                }
+                if (hit === null) {
+                  return; // empty space: camera navigation keeps the gesture.
+                }
+                if (altPressed) {
+                  if (!isEligibleMesh(hit.mesh)) {
+                    return;
+                  }
+                  ctx.suppressTap();
+                  applyAltPinClick({
+                    app,
+                    select: selectRef.current,
+                    selection: selRef.current,
+                    hitMesh: hit.mesh,
+                    pinToActive: pinRef.current,
+                  });
+                  return;
+                }
+                if (!canMaskTarget(hit.mesh)) {
+                  return;
+                }
+                const mesh = hit.mesh;
+                let point: [number, number, number];
+                try {
+                  point = localHit(mesh, hit);
+                } catch {
+                  return;
+                }
+                inspect.sculpt.hovering = true;
+                showBall(mesh, point);
+                // Released meanwhile (a long frame runs the down and the up together):
+                // still paint where it landed without leaving capture open.
+                if (!ctx.isPointerActive()) {
+                  ctx.suppressTap();
+                  void enqueuePaint(mesh, point);
+                  return;
+                }
+                if (!ctx.claimCapture()) {
+                  return;
+                }
+                active = pointerId;
+                activeCtx = ctx;
+                paintMesh = mesh;
+                void enqueuePaint(mesh, point);
+              },
+              () => {
+                // Removed meanwhile: the next press asks again.
+              },
+            );
+          return "pass";
+        }
+
+        if ((sample.phase === "up" || sample.phase === "cancel") && ctx.isCaptured) {
+          endPaint();
+          return "consume";
+        }
+
+        if (sample.phase === "leave") {
+          if (active !== -1) {
+            if (pointerId === active) {
+              endPaint();
+            }
+            return "pass";
+          }
+          pending = null;
+          hideBall();
+        }
+        return "pass";
+      },
+      onCaptureLost() {
+        endPaint();
+      },
     };
-    canvas.addEventListener("pointermove", onMove);
-    canvas.addEventListener("pointerdown", onDown);
-    canvas.addEventListener("pointerup", onUp);
-    canvas.addEventListener("pointercancel", onUp);
-    canvas.addEventListener("pointerleave", onLeave);
+
+    if (editor !== null) {
+      const unregister = editor.pointer.register(handler);
+      return () => {
+        alive = false;
+        clearTimeout(timer);
+        unregister();
+        endPaint();
+        hideBall();
+      };
+    }
+
+    // Standalone fallback outside `<EditorProvider>`.
+    const localRouter = new PointerRouter<InteractionKind>(() => "maskPaint");
+    const adapter = new CanvasInputAdapter({
+      canvas: gl.domElement,
+      getCamera: () => camera,
+      router: localRouter,
+    });
+    const unregister = localRouter.register(handler);
     return () => {
       alive = false;
       clearTimeout(timer);
-      canvas.removeEventListener("pointermove", onMove);
-      canvas.removeEventListener("pointerdown", onDown);
-      canvas.removeEventListener("pointerup", onUp);
-      canvas.removeEventListener("pointercancel", onUp);
-      canvas.removeEventListener("pointerleave", onLeave);
+      unregister();
+      adapter.dispose();
+      localRouter.dispose();
       endPaint();
       hideBall();
     };
-  }, [scene, store, camera, gl, ball, app, maskTracker, runtime]);
+  }, [scene, store, camera, gl, ball, app, maskTracker, runtime, editor]);
 }

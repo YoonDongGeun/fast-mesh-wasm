@@ -59,7 +59,7 @@ import {
   countRepairOverlays,
 } from "../../features/mesh-repair/ux/repair-overlay-data";
 import { buildHealerOverlayGroup, disposeHealerOverlayGroup } from "../../features/mesh-repair/ui/healer-overlays";
-import { useOptionalEditor } from "../../editor-core/react";
+import { EditorProvider, useOptionalEditor } from "../../editor-core/react";
 import { getMeshMaterialCache } from "../ux/mesh-material-cache";
 import { ThreeViewportAdapter } from "../ux/three-viewport-adapter";
 import { useViewportRuntime, ViewportRuntimeProvider } from "../ux/viewport-runtime";
@@ -67,7 +67,7 @@ import { useCameraRequests, useOrbitCamera } from "../ux/use-camera-controller";
 import { useGizmoDrag, useMeshBindings } from "../ux/use-gizmo";
 import { useHoverRay } from "../ux/use-hover-ray";
 import { useMaskPaintDisarm, useMaskTracker } from "../ux/use-mask-tracker";
-import { useMeshClick, usePressTracker, useSelectionClicks } from "../ux/use-selection-clicks";
+import { useMeshClick, usePressTracker, useSelectionClicks, useViewportSelectionTap } from "../ux/use-selection-clicks";
 
 export type { GizmoMode };
 
@@ -139,6 +139,16 @@ export function Viewport(props: {
     volumeFound !== null && volumeFound.mpr.inScene && volumeFound.item.mesh !== sculptMesh
       ? volumeFound.item.mesh
       : null;
+  const useRouterClicks = editor !== null;
+  useViewportSelectionTap({
+    app,
+    store,
+    scene,
+    select,
+    volumeMesh,
+    ownsPointer: interaction.ownsPointer,
+    preservesSelectionOnClick: interaction.preservesSelectionOnClick,
+  });
   const { bindings, onBind } = useMeshBindings();
   const selected = selection === null ? null : (bindings.get(selection) ?? null);
   const selectedItem = selection === null ? null : (items.find((i) => i.mesh === selection) ?? null);
@@ -147,10 +157,8 @@ export function Viewport(props: {
   const maskTracker = useMaskTracker(scene, store);
   const isLight = theme === "light";
 
-  return (
+  const canvasContent = (
     <ViewportRuntimeProvider runtime={adapter.runtime}>
-      <Canvas camera={{ position: [-0.6, 3.4, 8.2], fov: 45, near: 0.01, far: 5000 }} onPointerMissed={onMissed}>
-        <ViewportRuntimeProvider runtime={adapter.runtime}>
       <FrameDriver />
       <color attach="background" args={[isLight ? "#e8edf3" : "#191c22"]} />
       <hemisphereLight args={[isLight ? "#ffffff" : "#e8eef8", isLight ? "#b8c2d0" : "#30343c", isLight ? 1.25 : 1.1]} />
@@ -176,7 +184,7 @@ export function Viewport(props: {
           onPickPoint={onPickPoint}
           scene={scene}
           sculpted={sculpt?.mesh === item.mesh}
-          suppressClick={interaction.suppressesMeshClick}
+          suppressClick={useRouterClicks || interaction.suppressesMeshClick}
           wireframe={wireframe}
           bound={bindings.get(item.mesh) ?? null}
         />
@@ -184,6 +192,7 @@ export function Viewport(props: {
       {/* Pointer-owning tools (or a locked item) stand the gizmo down cleanly (#229, #235, #307). */}
       <Controls
         app={app}
+        adapter={adapter}
         items={items}
         bound={interaction.suppressesGizmo || selectedItem?.locked ? null : selected}
         mode={mode}
@@ -205,7 +214,7 @@ export function Viewport(props: {
       {/* Mask paint owns the pointer while armed (like sculpt, it disarms the gizmo's claim); sculpt wins when both arm. */}
       {maskPaint && sculpt === null ? <MaskLayer app={app} scene={scene} maskTracker={maskTracker} /> : null}
       <PickCursor picking={interaction.showsPickCursor} />
-      <MissTracker track={downAt} />
+      {useRouterClicks ? null : <MissTracker track={downAt} />}
       <SceneSlices app={app} loader={loader} scene={scene} />
       <SceneVolume app={app} loader={loader} scene={scene} />
       <InspectLayers app={app} scene={scene} items={items} />
@@ -223,8 +232,17 @@ export function Viewport(props: {
       <BuildPlateLayer app={app} />
       <ReliefPreviewLayer app={app} />
       <PlaneCutPreviewLayer app={app} items={items} />
-        <SegmentCutLayer app={app} items={items} scene={scene} />
-        </ViewportRuntimeProvider>
+      <SegmentCutLayer app={app} items={items} scene={scene} />
+    </ViewportRuntimeProvider>
+  );
+
+  return (
+    <ViewportRuntimeProvider runtime={adapter.runtime}>
+      <Canvas
+        camera={{ position: [-0.6, 3.4, 8.2], fov: 45, near: 0.01, far: 5000 }}
+        onPointerMissed={useRouterClicks ? undefined : onMissed}
+      >
+        {editor !== null ? <EditorProvider editor={editor}>{canvasContent}</EditorProvider> : canvasContent}
       </Canvas>
     </ViewportRuntimeProvider>
   );
@@ -531,6 +549,7 @@ function HoverRay(props: { scene: Scene | WorkerScene }) {
  */
 function Controls(props: {
   app: AppState;
+  adapter: ThreeViewportAdapter;
   items: readonly Item[];
   bound: MeshBinding | null;
   mode: GizmoMode;
@@ -538,9 +557,9 @@ function Controls(props: {
   resetView: number;
   radiusOf: (mesh: MeshHandle) => number;
 }) {
-  const { app, items, bound, mode, focus, resetView, radiusOf } = props;
+  const { app, adapter, items, bound, mode, focus, resetView, radiusOf } = props;
   const cameraProjection = useApp(app, (s) => s.cameraProjection);
-  const { orbit, orbitTargetRef } = useOrbitCamera(cameraProjection);
+  const { orbit, orbitTargetRef } = useOrbitCamera(cameraProjection, adapter);
   useGizmoDrag({ orbit, bound, mode });
   useCameraRequests({ app, items, orbit, orbitTargetRef, cameraProjection, focus, resetView, radiusOf });
   return null;

@@ -2,23 +2,17 @@
 // armed, hovering raycasts the visible, unlocked meshes (never the scene
 // stamp itself) and stands the preview on the surface, and a tap (not a
 // drag, not a pinch) punches the hole or places the stamp there, one op at
-// a time. The canvas listeners attach only while a tool is armed; the
-// pointer state lives in refs, so hovering never re-renders.
+// a time. Routed through `PointerRouter` (`layer: "modal"`, `owner: "wave6PrintPrep"`).
 import type { MeshHandle, Scene, Vec3 } from "fast-mesh-wasm";
+import type { PointerRay } from "fast-mesh-wasm/editor";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
-import { useThree } from "@react-three/fiber";
 import { useEffect, useRef } from "react";
-import * as THREE from "three";
 import { type AppState, useApp } from "../../../app/state/app-state";
 import type { Wave6PrintPrepState } from "../../../app/state/wave6-state";
-import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
+import { useViewportInteraction } from "../../../viewport/ux/use-viewport-interaction";
 import { executeDrainHoleAtHit, executePlaceStampAtHit, getPlaceAlignToNormal } from "./print-prep-ops";
 import { computeHitPointAndWorldNormal, orientationFromSurfaceNormal } from "./surface-orientation";
-
-function tapSlop(pointerType: string, fallback = 4): number {
-  return pointerType === "touch" ? 10 : fallback;
-}
 
 /** The viewport's surface raycast: the first hit on a mesh `accept` takes, past the others. */
 export type SurfaceRaycast = (
@@ -105,12 +99,8 @@ export function usePrintPrepPointerTool(args: {
   raycast: SurfaceRaycast;
 }): void {
   const { app, store, printPrep, active, preview, raycast } = args;
-  const runtime = useViewportRuntime();
   const items = useApp(app, (s) => s.items);
-  const { camera, gl, raycaster } = useThree();
-
   const busyRef = useRef(false);
-  const downRef = useRef<{ x: number; y: number; pointerId: number } | null>(null);
   const printPrepRef = useRef(printPrep);
   printPrepRef.current = printPrep;
   const itemsRef = useRef(items);
@@ -119,155 +109,124 @@ export function usePrintPrepPointerTool(args: {
   useEffect(() => {
     if (!active) {
       preview.hide();
-      return;
     }
-
-    const dom = gl.domElement;
-
-    const raycastAtPointer = async (clientX: number, clientY: number) => {
-      const rect = dom.getBoundingClientRect();
-      if (rect.width <= 0 || rect.height <= 0) {
-        return null;
-      }
-      const ndc = new THREE.Vector2(
-        ((clientX - rect.left) / rect.width) * 2 - 1,
-        -(((clientY - rect.top) / rect.height) * 2 - 1),
-      );
-      raycaster.setFromCamera(ndc, camera);
-      const o = raycaster.ray.origin;
-      const d = raycaster.ray.direction;
-
-      const curItems = itemsRef.current;
-      const prep = printPrepRef.current;
-      const itemsByMesh = new Map<MeshHandle, (typeof curItems)[number]>();
-      for (const item of curItems) {
-        itemsByMesh.set(item.mesh, item);
-      }
-      const excludeStampId =
-        prep.activeTool === "placeStamp" &&
-        prep.placeParams.stampSource === "sceneMesh"
-          ? prep.placeParams.stampMeshId
-          : null;
-
-      const meshStates = store.getSnapshot().meshes;
-      const hit = await raycast(
-        store.scene as Scene | WorkerScene,
-        [o.x, o.y, o.z],
-        [d.x, d.y, d.z],
-        (mesh) => {
-          const item = itemsByMesh.get(mesh);
-          if (!item || item.locked || (meshStates.get(mesh)?.desired.visible ?? true) === false) {
-            return false;
-          }
-          if (excludeStampId !== null && item.id === excludeStampId) {
-            return false;
-          }
-          return true;
-        },
-      );
-      if (hit === null) {
-        return null;
-      }
-      const resolved = computeHitPointAndWorldNormal(store.scene, hit);
-      if (resolved === null) {
-        return null;
-      }
-      const item = itemsByMesh.get(hit.mesh) ?? null;
-      return { mesh: hit.mesh, item, point: resolved.point, normal: resolved.normal };
-    };
-
-    const onPointerDown = (e: PointerEvent) => {
-      if (e.button !== 0 || runtime.multiTouch) {
-        downRef.current = null;
-        return;
-      }
-      downRef.current = { x: e.clientX, y: e.clientY, pointerId: e.pointerId };
-    };
-
-    const onPointerMove = (e: PointerEvent) => {
-      if (runtime.dragging || runtime.multiTouch || !e.isPrimary) {
-        preview.hide();
-        return;
-      }
-      void raycastAtPointer(e.clientX, e.clientY).then((res) => {
-        if (res === null) {
-          preview.hide();
-          return;
-        }
-        preview.show(printPrepPreviewPose(printPrepRef.current, res.point, res.normal, getPlaceAlignToNormal(app)));
-      });
-    };
-
-    const onPointerUp = (e: PointerEvent) => {
-      const down = downRef.current;
-      downRef.current = null;
-      if (
-        down === null ||
-        down.pointerId !== e.pointerId ||
-        e.button !== 0 ||
-        runtime.dragging ||
-        runtime.multiTouch ||
-        busyRef.current
-      ) {
-        return;
-      }
-      const maxMove = tapSlop(e.pointerType, 4);
-      if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > maxMove) {
-        return;
-      }
-      busyRef.current = true;
-      void (async () => {
-        try {
-          const res = await raycastAtPointer(e.clientX, e.clientY);
-          if (res === null) {
-            return;
-          }
-          const prep = printPrepRef.current;
-          if (prep.activeTool === "drainHole") {
-            await executeDrainHoleAtHit({
-              store,
-              app,
-              target: res.mesh,
-              targetName: res.item?.name,
-              hitPoint: res.point,
-              hitNormal: res.normal,
-              drainParams: prep.drainParams,
-              through: prep.drainParams.depth <= 0,
-            });
-          } else if (prep.activeTool === "placeStamp") {
-            await executePlaceStampAtHit({
-              store,
-              app,
-              target: res.mesh,
-              targetName: res.item?.name,
-              hitPoint: res.point,
-              hitNormal: res.normal,
-              placeParams: prep.placeParams,
-              alignToNormal: getPlaceAlignToNormal(app),
-            });
-          }
-        } catch (err) {
-          console.error("Print prep viewport tool action failed:", err);
-        } finally {
-          busyRef.current = false;
-        }
-      })();
-    };
-
-    const onPointerLeave = () => {
-      preview.hide();
-    };
-
-    dom.addEventListener("pointerdown", onPointerDown);
-    dom.addEventListener("pointermove", onPointerMove);
-    dom.addEventListener("pointerup", onPointerUp);
-    dom.addEventListener("pointerleave", onPointerLeave);
     return () => {
-      dom.removeEventListener("pointerdown", onPointerDown);
-      dom.removeEventListener("pointermove", onPointerMove);
-      dom.removeEventListener("pointerup", onPointerUp);
-      dom.removeEventListener("pointerleave", onPointerLeave);
       preview.hide();
     };
-  }, [app, camera, gl, active, preview, raycaster, store, raycast, runtime]);
+  }, [active, preview]);
+
+  const raycastAlong = async (ray: PointerRay) => {
+    const curItems = itemsRef.current;
+    const prep = printPrepRef.current;
+    const itemsByMesh = new Map<MeshHandle, (typeof curItems)[number]>();
+    for (const item of curItems) {
+      itemsByMesh.set(item.mesh, item);
+    }
+    const excludeStampId =
+      prep.activeTool === "placeStamp" && prep.placeParams.stampSource === "sceneMesh"
+        ? prep.placeParams.stampMeshId
+        : null;
+
+    const meshStates = store.getSnapshot().meshes;
+    const hit = await raycast(store.scene as Scene | WorkerScene, ray.origin, ray.direction, (mesh) => {
+      const item = itemsByMesh.get(mesh);
+      if (!item || item.locked || (meshStates.get(mesh)?.desired.visible ?? true) === false) {
+        return false;
+      }
+      if (excludeStampId !== null && item.id === excludeStampId) {
+        return false;
+      }
+      return true;
+    });
+    if (hit === null) {
+      return null;
+    }
+    const resolved = computeHitPointAndWorldNormal(store.scene, hit);
+    if (resolved === null) {
+      return null;
+    }
+    const item = itemsByMesh.get(hit.mesh) ?? null;
+    return { mesh: hit.mesh, item, point: resolved.point, normal: resolved.normal };
+  };
+
+  useViewportInteraction(
+    {
+      id: "print-prep-tool",
+      layer: "modal",
+      owner: "wave6PrintPrep",
+      onPointer(sample) {
+        if (sample.phase === "leave") {
+          preview.hide();
+          return "pass";
+        }
+        if (sample.phase === "move") {
+          if (sample.isExtraFinger || (sample.buttons ?? 0) !== 0) {
+            preview.hide();
+            return "pass";
+          }
+          const ray = sample.ray?.();
+          if (ray === null || ray === undefined) {
+            preview.hide();
+            return "pass";
+          }
+          void raycastAlong(ray).then((res) => {
+            if (res === null) {
+              preview.hide();
+              return;
+            }
+            preview.show(printPrepPreviewPose(printPrepRef.current, res.point, res.normal, getPlaceAlignToNormal(app)));
+          });
+        }
+        return "pass";
+      },
+      onTap(sample) {
+        if (busyRef.current) {
+          return true;
+        }
+        const ray = sample.ray?.();
+        if (ray === null || ray === undefined) {
+          return false;
+        }
+        busyRef.current = true;
+        void (async () => {
+          try {
+            const res = await raycastAlong(ray);
+            if (res === null) {
+              return;
+            }
+            const prep = printPrepRef.current;
+            if (prep.activeTool === "drainHole") {
+              await executeDrainHoleAtHit({
+                store,
+                app,
+                target: res.mesh,
+                targetName: res.item?.name,
+                hitPoint: res.point,
+                hitNormal: res.normal,
+                drainParams: prep.drainParams,
+                through: prep.drainParams.depth <= 0,
+              });
+            } else if (prep.activeTool === "placeStamp") {
+              await executePlaceStampAtHit({
+                store,
+                app,
+                target: res.mesh,
+                targetName: res.item?.name,
+                hitPoint: res.point,
+                hitNormal: res.normal,
+                placeParams: prep.placeParams,
+                alignToNormal: getPlaceAlignToNormal(app),
+              });
+            }
+          } catch (err) {
+            console.error("Print prep viewport tool action failed:", err);
+          } finally {
+            busyRef.current = false;
+          }
+        })();
+        return true;
+      },
+    },
+    { active, tapSlopPx: 4 },
+  );
 }

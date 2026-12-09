@@ -1,15 +1,17 @@
 // The viewport deform tools' pointer handling (#193): dragging an FFD cage
 // control point on a camera-facing plane, and the ARAP Pin / Handle, XPBD Pin
 // and Kelvinlet Drag tools on the active mesh's surface. A drag solves once,
-// on release. Presses that miss leave OrbitControls alone.
+// on release. Presses that miss pass through so camera navigation keeps working.
+// Routed through `PointerRouter` (`layer: "modal"`, `owner: "wave6Deform"`):
+// capture automatically locks camera navigation via `NavigationLock`.
 import type { RootState } from "@react-three/fiber";
 import type { FfdLatticeData, MeshHandle } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
-import { type RefObject, useEffect, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import type { AppState } from "../../../app/state/app-state";
 import type { Wave6DeformState } from "../../../app/state/wave6-state";
-import { isExtraFinger } from "../../../viewport/ux/touch";
+import { useViewportInteraction } from "../../../viewport/ux/use-viewport-interaction";
 import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 import { dragProtection } from "./deform-protection";
 import {
@@ -46,13 +48,6 @@ export interface DeformDragInput {
   three: DeformDragThree;
 }
 
-function setNdcFromPointer(ev: PointerEvent, element: HTMLElement, target: THREE.Vector2): void {
-  const rect = element.getBoundingClientRect();
-  const w = rect.width || 1;
-  const h = rect.height || 1;
-  target.set(((ev.clientX - rect.left) / w) * 2 - 1, -((ev.clientY - rect.top) / h) * 2 + 1);
-}
-
 function nearestTriangleVertex(
   hit: THREE.Intersection,
   positions: ArrayLike<number>,
@@ -79,8 +74,8 @@ function nearestTriangleVertex(
 }
 
 /**
- * FFD Cage sphere pointer drag on camera-facing plane; preserves OrbitControls when inactive or clicking empty space.
- * Returns the hovered and the dragged control point, for highlighting.
+ * FFD Cage sphere pointer drag on camera-facing plane; preserves camera navigation
+ * when inactive or clicking empty space. Returns hovered & active control point indices.
  */
 export function useFfdCageDrag(
   input: DeformDragInput & {
@@ -90,175 +85,198 @@ export function useFfdCageDrag(
   },
 ): { hoveredCp: number | null; activeCp: number | null } {
   const { app, store, activeTool, activeMesh, hasLattice, cpMeshRefs, deformRef, maskRef } = input;
-  const { camera, gl, raycaster, invalidate } = input.three;
+  const { camera, raycaster, invalidate } = input.three;
   const runtime = useViewportRuntime();
   const [hoveredCp, setHoveredCp] = useState<number | null>(null);
   const [activeCp, setActiveCp] = useState<number | null>(null);
+  const active = activeTool === "ffdCage" && activeMesh !== null && hasLattice;
 
-  useEffect(() => {
-    if (activeTool !== "ffdCage" || activeMesh === null || !hasLattice) {
-      setHoveredCp(null);
-      setActiveCp(null);
-      return;
-    }
-    const dom = gl.domElement;
-    const ndc = new THREE.Vector2();
-    const camDir = new THREE.Vector3();
-    const hitWorld = new THREE.Vector3();
-    const plane = new THREE.Plane();
-    const invMatrix = new THREE.Matrix4();
+  const draggingRef = useRef<{
+    cpIndex: number;
+    startLattice: FfdLatticeData;
+    startLocal: THREE.Vector3;
+    invMat: THREE.Matrix4;
+    dragPlane: THREE.Plane;
+    lastDelta: Vec3Tuple;
+  } | null>(null);
+  const disposedRef = useRef(false);
 
-    let draggingState: {
-      cpIndex: number;
-      startLattice: FfdLatticeData;
-      startLocal: THREE.Vector3;
-      invMat: THREE.Matrix4;
-      dragPlane: THREE.Plane;
-      lastDelta: Vec3Tuple;
-      pointerId: number;
-    } | null = null;
-    let disposed = false;
-
-    const releaseDrag = () => {
-      if (runtime.orbit) {
-        runtime.orbit.enabled = true;
-      }
+  const releaseDrag = () => {
+    if (draggingRef.current !== null) {
+      draggingRef.current = null;
       runtime.setDragging(false);
       setActiveCp(null);
-    };
+    }
+  };
 
-    const onPointerDown = (e: PointerEvent) => {
-      if (e.button !== 0 || isExtraFinger(e) || runtime.multiTouch) return;
-      const targets = cpMeshRefs.current.filter((m): m is THREE.Mesh => m !== null);
-      if (targets.length === 0) return;
-
-      setNdcFromPointer(e, dom, ndc);
-      raycaster.setFromCamera(ndc, camera);
-      const hits = raycaster.intersectObjects(targets, false);
-      if (hits.length === 0) return;
-
-      const cpIndex = Number(hits[0].object.userData.cpIndex);
-      if (!Number.isInteger(cpIndex)) return;
-      const curLattice = deformRef.current.ffdLattice;
-      if (!curLattice) return;
-
-      e.stopPropagation();
-      runtime.pressTaken = true;
-      runtime.setDragging(true);
-      setActiveCp(cpIndex);
-      if (runtime.orbit) {
-        runtime.orbit.enabled = false;
-      }
-
-      const startWorld = new THREE.Vector3();
-      hits[0].object.getWorldPosition(startWorld);
-      camera.getWorldDirection(camDir);
-      plane.setFromNormalAndCoplanarPoint(camDir, startWorld);
-      try {
-        invMatrix.fromArray(store.scene.matrix4(activeMesh)).invert();
-      } catch {
-        invMatrix.identity();
-      }
-      const startLocal = startWorld.clone().applyMatrix4(invMatrix);
-
-      draggingState = {
-        cpIndex,
-        startLattice: curLattice,
-        startLocal,
-        invMat: invMatrix.clone(),
-        dragPlane: plane.clone(),
-        lastDelta: [0, 0, 0],
-        pointerId: e.pointerId,
-      };
-      dom.setPointerCapture?.(e.pointerId);
-      invalidate();
-    };
-
-    const onPointerMove = (e: PointerEvent) => {
-      if (!draggingState) {
-        const targets = cpMeshRefs.current.filter((m): m is THREE.Mesh => m !== null);
-        if (targets.length === 0) return;
-        setNdcFromPointer(e, dom, ndc);
-        raycaster.setFromCamera(ndc, camera);
-        const hits = raycaster.intersectObjects(targets, false);
-        const nextHover = hits.length > 0 ? Number(hits[0].object.userData.cpIndex) : null;
-        setHoveredCp((prev) => (prev === nextHover ? prev : nextHover));
-        return;
-      }
-      if (e.pointerId !== draggingState.pointerId) return;
-      setNdcFromPointer(e, dom, ndc);
-      raycaster.setFromCamera(ndc, camera);
-      if (!raycaster.ray.intersectPlane(draggingState.dragPlane, hitWorld)) return;
-
-      const hitLocal = hitWorld.clone().applyMatrix4(draggingState.invMat);
-      const dx = hitLocal.x - draggingState.startLocal.x;
-      const dy = hitLocal.y - draggingState.startLocal.y;
-      const dz = hitLocal.z - draggingState.startLocal.z;
-      draggingState.lastDelta = [dx, dy, dz];
-
-      const baseIdx = draggingState.cpIndex * 3;
-      const startOff: Vec3Tuple = [
-        draggingState.startLattice.offsets[baseIdx] + dx,
-        draggingState.startLattice.offsets[baseIdx + 1] + dy,
-        draggingState.startLattice.offsets[baseIdx + 2] + dz,
-      ];
-      const nextLattice = applyDisplacementToLattice(draggingState.startLattice, draggingState.cpIndex, startOff, "set");
-      patchDeform(app, { ffdLattice: nextLattice });
-      invalidate();
-    };
-
-    const onPointerUp = (e: PointerEvent) => {
-      if (!draggingState || e.pointerId !== draggingState.pointerId) return;
-      const state = draggingState;
-      draggingState = null;
-      dom.releasePointerCapture?.(e.pointerId);
+  useEffect(() => {
+    disposedRef.current = false;
+    if (!active) {
       releaseDrag();
-
-      const [dx, dy, dz] = state.lastDelta;
-      if (Math.hypot(dx, dy, dz) <= 1e-6) return;
-
-      void (async () => {
-        try {
-          const domain = requireDeformDomain(store);
-          const stepLattice = applyDisplacementToLattice(
-            resetLatticeOffsets(state.startLattice),
-            state.cpIndex,
-            [dx, dy, dz],
-            "set",
-          );
-          const protect = dragProtection(deformRef.current.xpbdProtectMask, maskRef.current, activeMesh);
-          const report = await domain.applyFfd(activeMesh, {
-            lattice: stepLattice,
-            outsideMode: "clamp",
-            protect,
-          });
-          store.commitFrame();
-          if (!disposed) {
-            patchDeform(app, { lastReport: formatFreeformReport("FFD Drag", report) });
-          }
-        } catch (err) {
-          if (!disposed) {
-            patchDeform(app, { lastReport: `FFD Drag failed: ${formatError(err)}` });
-          }
-        }
-      })();
-    };
-
-    dom.addEventListener("pointerdown", onPointerDown, true);
-    window.addEventListener("pointermove", onPointerMove);
-    window.addEventListener("pointerup", onPointerUp);
-    window.addEventListener("pointercancel", onPointerUp);
+      setHoveredCp(null);
+      setActiveCp(null);
+    }
     return () => {
-      disposed = true;
-      dom.removeEventListener("pointerdown", onPointerDown, true);
-      window.removeEventListener("pointermove", onPointerMove);
-      window.removeEventListener("pointerup", onPointerUp);
-      window.removeEventListener("pointercancel", onPointerUp);
-      if (draggingState) {
-        releaseDrag();
-      }
+      disposedRef.current = true;
+      releaseDrag();
     };
-  }, [activeTool, activeMesh, hasLattice, app, store, gl, camera, raycaster, invalidate, runtime]);
+  }, [active, activeMesh]);
+
+  useViewportInteraction(
+    {
+      id: "deform-ffd-cage",
+      layer: "modal",
+      owner: "wave6Deform",
+      priority: 10,
+      onPointer(sample, ctx) {
+        if (activeMesh === null) {
+          return "pass";
+        }
+        const ray = sample.ray?.();
+        if (sample.phase === "down") {
+          if (sample.button !== 0 || sample.isExtraFinger || ray === null || ray === undefined) {
+            return "pass";
+          }
+          const targets = cpMeshRefs.current.filter((m): m is THREE.Mesh => m !== null);
+          if (targets.length === 0) {
+            return "pass";
+          }
+          raycaster.ray.origin.set(ray.origin[0], ray.origin[1], ray.origin[2]);
+          raycaster.ray.direction.set(ray.direction[0], ray.direction[1], ray.direction[2]);
+          const hits = raycaster.intersectObjects(targets, false);
+          if (hits.length === 0) {
+            return "pass";
+          }
+          const cpIndex = Number(hits[0].object.userData.cpIndex);
+          if (!Number.isInteger(cpIndex)) {
+            return "pass";
+          }
+          const curLattice = deformRef.current.ffdLattice;
+          if (!curLattice) {
+            return "pass";
+          }
+
+          const startWorld = new THREE.Vector3();
+          hits[0].object.getWorldPosition(startWorld);
+          const camDir = new THREE.Vector3();
+          camera.getWorldDirection(camDir);
+          const dragPlane = new THREE.Plane().setFromNormalAndCoplanarPoint(camDir, startWorld);
+          const invMat = new THREE.Matrix4();
+          try {
+            invMat.fromArray(store.scene.matrix4(activeMesh)).invert();
+          } catch {
+            invMat.identity();
+          }
+          const startLocal = startWorld.clone().applyMatrix4(invMat);
+
+          draggingRef.current = {
+            cpIndex,
+            startLattice: curLattice,
+            startLocal,
+            invMat,
+            dragPlane,
+            lastDelta: [0, 0, 0],
+          };
+          runtime.setDragging(true);
+          setActiveCp(cpIndex);
+          invalidate();
+          return "capture";
+        }
+
+        if (sample.phase === "move") {
+          const state = draggingRef.current;
+          if (ctx.isCaptured && state !== null) {
+            if (ray === null || ray === undefined) {
+              return "consume";
+            }
+            raycaster.ray.origin.set(ray.origin[0], ray.origin[1], ray.origin[2]);
+            raycaster.ray.direction.set(ray.direction[0], ray.direction[1], ray.direction[2]);
+            const hitWorld = new THREE.Vector3();
+            if (!raycaster.ray.intersectPlane(state.dragPlane, hitWorld)) {
+              return "consume";
+            }
+            const hitLocal = hitWorld.applyMatrix4(state.invMat);
+            const dx = hitLocal.x - state.startLocal.x;
+            const dy = hitLocal.y - state.startLocal.y;
+            const dz = hitLocal.z - state.startLocal.z;
+            state.lastDelta = [dx, dy, dz];
+
+            const baseIdx = state.cpIndex * 3;
+            const startOff: Vec3Tuple = [
+              state.startLattice.offsets[baseIdx] + dx,
+              state.startLattice.offsets[baseIdx + 1] + dy,
+              state.startLattice.offsets[baseIdx + 2] + dz,
+            ];
+            const nextLattice = applyDisplacementToLattice(state.startLattice, state.cpIndex, startOff, "set");
+            patchDeform(app, { ffdLattice: nextLattice });
+            invalidate();
+            return "consume";
+          }
+          if ((sample.buttons ?? 0) === 0 && ray !== null && ray !== undefined) {
+            const targets = cpMeshRefs.current.filter((m): m is THREE.Mesh => m !== null);
+            if (targets.length > 0) {
+              raycaster.ray.origin.set(ray.origin[0], ray.origin[1], ray.origin[2]);
+              raycaster.ray.direction.set(ray.direction[0], ray.direction[1], ray.direction[2]);
+              const hits = raycaster.intersectObjects(targets, false);
+              const nextHover = hits.length > 0 ? Number(hits[0].object.userData.cpIndex) : null;
+              setHoveredCp((prev) => (prev === nextHover ? prev : nextHover));
+            }
+          }
+          return "pass";
+        }
+
+        if (sample.phase === "up" && ctx.isCaptured) {
+          const state = draggingRef.current;
+          releaseDrag();
+          if (state === null) {
+            return "consume";
+          }
+          const [dx, dy, dz] = state.lastDelta;
+          if (Math.hypot(dx, dy, dz) <= 1e-6) {
+            return "consume";
+          }
+          const targetMesh = activeMesh;
+          void (async () => {
+            try {
+              const domain = requireDeformDomain(store);
+              const stepLattice = applyDisplacementToLattice(
+                resetLatticeOffsets(state.startLattice),
+                state.cpIndex,
+                [dx, dy, dz],
+                "set",
+              );
+              const protect = dragProtection(deformRef.current.xpbdProtectMask, maskRef.current, targetMesh);
+              const report = await domain.applyFfd(targetMesh, {
+                lattice: stepLattice,
+                outsideMode: "clamp",
+                protect,
+              });
+              store.commitFrame();
+              if (!disposedRef.current) {
+                patchDeform(app, { lastReport: formatFreeformReport("FFD Drag", report) });
+              }
+            } catch (err) {
+              if (!disposedRef.current) {
+                patchDeform(app, { lastReport: `FFD Drag failed: ${formatError(err)}` });
+              }
+            }
+          })();
+          return "consume";
+        }
+
+        if (sample.phase === "cancel" && ctx.isCaptured) {
+          releaseDrag();
+          return "consume";
+        }
+
+        return "pass";
+      },
+      onCaptureLost() {
+        releaseDrag();
+      },
+    },
+    { active },
+  );
 
   return { hoveredCp, activeCp };
 }
@@ -269,250 +287,265 @@ export function useFfdCageDrag(
  */
 export function useSurfaceDeformDrag(input: DeformDragInput): KelvinletPreview | null {
   const { app, store, activeTool, activeMesh, deformRef, maskRef } = input;
-  const { camera, gl, raycaster, invalidate } = input.three;
+  const { camera, raycaster, invalidate } = input.three;
   const runtime = useViewportRuntime();
   const [kelvinletPreview, setKelvinletPreview] = useState<KelvinletPreview | null>(null);
+  const active =
+    activeMesh !== null &&
+    (activeTool === "arapPin" ||
+      activeTool === "arapHandle" ||
+      activeTool === "xpbdPin" ||
+      activeTool === "kelvinletDrag");
+
+  const activeDragRef = useRef<
+    | {
+        kind: "arapHandle";
+        vertex: number;
+        startLocal: Vec3Tuple;
+        lastTarget: Vec3Tuple;
+        invMat: THREE.Matrix4;
+        plane: THREE.Plane;
+      }
+    | {
+        kind: "kelvinletDrag";
+        startLocal: Vec3Tuple;
+        lastLocal: Vec3Tuple;
+        invMat: THREE.Matrix4;
+        plane: THREE.Plane;
+      }
+    | null
+  >(null);
+  const disposedRef = useRef(false);
+
+  const releaseDrag = () => {
+    if (activeDragRef.current !== null) {
+      activeDragRef.current = null;
+      runtime.setDragging(false);
+    }
+    setKelvinletPreview(null);
+  };
 
   useEffect(() => {
-    const tool = activeTool;
-    if (
-      activeMesh === null ||
-      (tool !== "arapPin" && tool !== "arapHandle" && tool !== "xpbdPin" && tool !== "kelvinletDrag")
-    ) {
-      setKelvinletPreview(null);
-      return;
-    }
-
-    const dom = gl.domElement;
-    const ndc = new THREE.Vector2();
-    const camDir = new THREE.Vector3();
-    const hitWorld = new THREE.Vector3();
-    let disposed = false;
-
-    let activeDrag:
-      | {
-          kind: "arapHandle";
-          vertex: number;
-          startLocal: Vec3Tuple;
-          lastTarget: Vec3Tuple;
-          invMat: THREE.Matrix4;
-          plane: THREE.Plane;
-          pointerId: number;
-        }
-      | {
-          kind: "kelvinletDrag";
-          startLocal: Vec3Tuple;
-          lastLocal: Vec3Tuple;
-          invMat: THREE.Matrix4;
-          plane: THREE.Plane;
-          pointerId: number;
-        }
-      | null = null;
-
-    const releaseDrag = () => {
-      if (runtime.orbit) {
-        runtime.orbit.enabled = true;
-      }
-      runtime.setDragging(false);
-    };
-
-    const onPointerDown = (e: PointerEvent) => {
-      if (e.button !== 0 || isExtraFinger(e) || runtime.multiTouch) return;
-      const binding = runtime.bindings.get(activeMesh);
-      if (!binding) return;
-
-      setNdcFromPointer(e, dom, ndc);
-      raycaster.setFromCamera(ndc, camera);
-      const hits = raycaster.intersectObject(binding.object, false);
-      if (hits.length === 0) return;
-
-      const invMat = new THREE.Matrix4();
-      try {
-        invMat.fromArray(store.scene.matrix4(activeMesh)).invert();
-      } catch {
-        invMat.identity();
-      }
-
-      const firstHit = hits[0];
-      const localHitVec = firstHit.point.clone().applyMatrix4(invMat);
-      const startLocal: Vec3Tuple = [localHitVec.x, localHitVec.y, localHitVec.z];
-
-      if (tool === "arapPin" || tool === "xpbdPin") {
-        let positions: Float32Array;
-        try {
-          positions = store.scene.views(activeMesh).positions();
-        } catch {
-          return;
-        }
-        const slot = nearestTriangleVertex(firstHit, positions, invMat);
-        if (slot === null) return;
-        e.stopPropagation();
-        runtime.pressTaken = true;
-        updateDeform(app, (prev) => {
-          const exists = prev.arapAnchors.includes(slot);
-          const nextAnchors = exists ? prev.arapAnchors.filter((v) => v !== slot) : [...prev.arapAnchors, slot];
-          return { arapAnchors: nextAnchors };
-        });
-        return;
-      }
-
-      if (tool === "arapHandle") {
-        let positions: Float32Array;
-        try {
-          positions = store.scene.views(activeMesh).positions();
-        } catch {
-          return;
-        }
-        const slot = nearestTriangleVertex(firstHit, positions, invMat);
-        if (slot === null) return;
-        const b = slot * 3;
-        const vPos: Vec3Tuple = [positions[b], positions[b + 1], positions[b + 2]];
-
-        e.stopPropagation();
-        runtime.pressTaken = true;
-        runtime.setDragging(true);
-        if (runtime.orbit) {
-          runtime.orbit.enabled = false;
-        }
-        camera.getWorldDirection(camDir);
-        const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(camDir, firstHit.point);
-
-        updateDeform(app, (prev) => {
-          const rest = prev.arapHandles.filter((h) => h.vertex !== slot);
-          return { arapHandles: [...rest, { vertex: slot, target: vPos }] };
-        });
-
-        activeDrag = {
-          kind: "arapHandle",
-          vertex: slot,
-          startLocal: vPos,
-          lastTarget: vPos,
-          invMat,
-          plane,
-          pointerId: e.pointerId,
-        };
-        dom.setPointerCapture?.(e.pointerId);
-        return;
-      }
-
-      // tool === "kelvinletDrag"
-      e.stopPropagation();
-      runtime.pressTaken = true;
-      runtime.setDragging(true);
-      if (runtime.orbit) {
-        runtime.orbit.enabled = false;
-      }
-      camera.getWorldDirection(camDir);
-      const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(camDir, firstHit.point);
-      activeDrag = {
-        kind: "kelvinletDrag",
-        startLocal,
-        lastLocal: startLocal,
-        invMat,
-        plane,
-        pointerId: e.pointerId,
-      };
-      setKelvinletPreview({ start: startLocal, end: startLocal });
-      dom.setPointerCapture?.(e.pointerId);
-    };
-
-    const onPointerMove = (e: PointerEvent) => {
-      if (!activeDrag || e.pointerId !== activeDrag.pointerId) return;
-      setNdcFromPointer(e, dom, ndc);
-      raycaster.setFromCamera(ndc, camera);
-      if (!raycaster.ray.intersectPlane(activeDrag.plane, hitWorld)) return;
-
-      const hitLocal = hitWorld.clone().applyMatrix4(activeDrag.invMat);
-      const target: Vec3Tuple = [hitLocal.x, hitLocal.y, hitLocal.z];
-
-      if (activeDrag.kind === "arapHandle") {
-        activeDrag.lastTarget = target;
-        const vertex = activeDrag.vertex;
-        updateDeform(app, (prev) => ({
-          arapHandles: prev.arapHandles.map((h) => (h.vertex === vertex ? { vertex, target } : h)),
-        }));
-      } else {
-        activeDrag.lastLocal = target;
-        setKelvinletPreview({ start: activeDrag.startLocal, end: target });
-      }
-      invalidate();
-    };
-
-    const onPointerUp = (e: PointerEvent) => {
-      if (!activeDrag || e.pointerId !== activeDrag.pointerId) return;
-      const drag = activeDrag;
-      activeDrag = null;
-      dom.releasePointerCapture?.(e.pointerId);
+    disposedRef.current = false;
+    if (!active) {
       releaseDrag();
-
-      if (drag.kind === "arapHandle") {
-        const dx = drag.lastTarget[0] - drag.startLocal[0];
-        const dy = drag.lastTarget[1] - drag.startLocal[1];
-        const dz = drag.lastTarget[2] - drag.startLocal[2];
-        if (Math.hypot(dx, dy, dz) <= 1e-5) return;
-
-        void (async () => {
-          try {
-            const domain = requireDeformDomain(store);
-            const cur = deformRef.current;
-            const protect = dragProtection(cur.xpbdProtectMask, maskRef.current, activeMesh);
-            const report = await domain.applyArap(activeMesh, arapOptions(cur, 15, protect));
-            store.commitFrame();
-            if (!disposed) {
-              patchDeform(app, { lastReport: formatFreeformReport("ARAP Drag", report) });
-            }
-          } catch (err) {
-            if (!disposed) {
-              patchDeform(app, { lastReport: `ARAP Drag failed: ${formatError(err)}` });
-            }
-          }
-        })();
-        return;
-      }
-
-      // Finish kelvinlet drag
-      setKelvinletPreview(null);
-      const delta: Vec3Tuple = [
-        drag.lastLocal[0] - drag.startLocal[0],
-        drag.lastLocal[1] - drag.startLocal[1],
-        drag.lastLocal[2] - drag.startLocal[2],
-      ];
-      if (Math.hypot(delta[0], delta[1], delta[2]) <= 1e-5) return;
-
-      void (async () => {
-        try {
-          const domain = requireDeformDomain(store);
-          const cur = deformRef.current;
-          const protect = dragProtection(cur.xpbdProtectMask, maskRef.current, activeMesh);
-          const load = buildKelvinletLoadFromDrag(cur.kelvinletKind, delta);
-          const report = await domain.applyKelvinlet(activeMesh, kelvinletOptions(cur, drag.startLocal, load, protect));
-          store.commitFrame();
-          if (!disposed) {
-            patchDeform(app, { lastReport: formatFreeformReport("Kelvinlet Drag", report) });
-          }
-        } catch (err) {
-          if (!disposed) {
-            patchDeform(app, { lastReport: `Kelvinlet Drag failed: ${formatError(err)}` });
-          }
-        }
-      })();
-    };
-
-    dom.addEventListener("pointerdown", onPointerDown, true);
-    window.addEventListener("pointermove", onPointerMove);
-    window.addEventListener("pointerup", onPointerUp);
-    window.addEventListener("pointercancel", onPointerUp);
+    }
     return () => {
-      disposed = true;
-      dom.removeEventListener("pointerdown", onPointerDown, true);
-      window.removeEventListener("pointermove", onPointerMove);
-      window.removeEventListener("pointerup", onPointerUp);
-      window.removeEventListener("pointercancel", onPointerUp);
-      if (activeDrag) {
-        releaseDrag();
-      }
+      disposedRef.current = true;
+      releaseDrag();
     };
-  }, [activeTool, activeMesh, app, store, gl, camera, raycaster, invalidate, runtime]);
+  }, [active, activeTool, activeMesh]);
+
+  useViewportInteraction(
+    {
+      id: "deform-surface-drag",
+      layer: "modal",
+      owner: "wave6Deform",
+      priority: 10,
+      onPointer(sample, ctx) {
+        const tool = activeTool;
+        if (activeMesh === null || !active) {
+          return "pass";
+        }
+        const ray = sample.ray?.();
+
+        if (sample.phase === "down") {
+          if (sample.button !== 0 || sample.isExtraFinger || ray === null || ray === undefined) {
+            return "pass";
+          }
+          const binding = runtime.bindings.get(activeMesh);
+          if (!binding) {
+            return "pass";
+          }
+          raycaster.ray.origin.set(ray.origin[0], ray.origin[1], ray.origin[2]);
+          raycaster.ray.direction.set(ray.direction[0], ray.direction[1], ray.direction[2]);
+          const hits = raycaster.intersectObject(binding.object, false);
+          if (hits.length === 0) {
+            return "pass";
+          }
+
+          const invMat = new THREE.Matrix4();
+          try {
+            invMat.fromArray(store.scene.matrix4(activeMesh)).invert();
+          } catch {
+            invMat.identity();
+          }
+
+          const firstHit = hits[0];
+          const localHitVec = firstHit.point.clone().applyMatrix4(invMat);
+          const startLocal: Vec3Tuple = [localHitVec.x, localHitVec.y, localHitVec.z];
+
+          if (tool === "arapPin" || tool === "xpbdPin") {
+            let positions: Float32Array;
+            try {
+              positions = store.scene.views(activeMesh).positions();
+            } catch {
+              return "pass";
+            }
+            const slot = nearestTriangleVertex(firstHit, positions, invMat);
+            if (slot === null) {
+              return "pass";
+            }
+            updateDeform(app, (prev) => {
+              const exists = prev.arapAnchors.includes(slot);
+              const nextAnchors = exists ? prev.arapAnchors.filter((v) => v !== slot) : [...prev.arapAnchors, slot];
+              return { arapAnchors: nextAnchors };
+            });
+            return "consume";
+          }
+
+          const camDir = new THREE.Vector3();
+          camera.getWorldDirection(camDir);
+          const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(camDir, firstHit.point);
+
+          if (tool === "arapHandle") {
+            let positions: Float32Array;
+            try {
+              positions = store.scene.views(activeMesh).positions();
+            } catch {
+              return "pass";
+            }
+            const slot = nearestTriangleVertex(firstHit, positions, invMat);
+            if (slot === null) {
+              return "pass";
+            }
+            const b = slot * 3;
+            const vPos: Vec3Tuple = [positions[b], positions[b + 1], positions[b + 2]];
+            updateDeform(app, (prev) => {
+              const rest = prev.arapHandles.filter((h) => h.vertex !== slot);
+              return { arapHandles: [...rest, { vertex: slot, target: vPos }] };
+            });
+            activeDragRef.current = {
+              kind: "arapHandle",
+              vertex: slot,
+              startLocal: vPos,
+              lastTarget: vPos,
+              invMat,
+              plane,
+            };
+            runtime.setDragging(true);
+            return "capture";
+          }
+
+          // tool === "kelvinletDrag"
+          activeDragRef.current = {
+            kind: "kelvinletDrag",
+            startLocal,
+            lastLocal: startLocal,
+            invMat,
+            plane,
+          };
+          runtime.setDragging(true);
+          setKelvinletPreview({ start: startLocal, end: startLocal });
+          return "capture";
+        }
+
+        if (sample.phase === "move" && ctx.isCaptured) {
+          const drag = activeDragRef.current;
+          if (drag === null || ray === null || ray === undefined) {
+            return "consume";
+          }
+          raycaster.ray.origin.set(ray.origin[0], ray.origin[1], ray.origin[2]);
+          raycaster.ray.direction.set(ray.direction[0], ray.direction[1], ray.direction[2]);
+          const hitWorld = new THREE.Vector3();
+          if (!raycaster.ray.intersectPlane(drag.plane, hitWorld)) {
+            return "consume";
+          }
+          const hitLocal = hitWorld.applyMatrix4(drag.invMat);
+          const target: Vec3Tuple = [hitLocal.x, hitLocal.y, hitLocal.z];
+
+          if (drag.kind === "arapHandle") {
+            drag.lastTarget = target;
+            const vertex = drag.vertex;
+            updateDeform(app, (prev) => ({
+              arapHandles: prev.arapHandles.map((h) => (h.vertex === vertex ? { vertex, target } : h)),
+            }));
+          } else {
+            drag.lastLocal = target;
+            setKelvinletPreview({ start: drag.startLocal, end: target });
+          }
+          invalidate();
+          return "consume";
+        }
+
+        if (sample.phase === "up" && ctx.isCaptured) {
+          const drag = activeDragRef.current;
+          releaseDrag();
+          if (drag === null) {
+            return "consume";
+          }
+          const targetMesh = activeMesh;
+
+          if (drag.kind === "arapHandle") {
+            const dx = drag.lastTarget[0] - drag.startLocal[0];
+            const dy = drag.lastTarget[1] - drag.startLocal[1];
+            const dz = drag.lastTarget[2] - drag.startLocal[2];
+            if (Math.hypot(dx, dy, dz) <= 1e-5) {
+              return "consume";
+            }
+            void (async () => {
+              try {
+                const domain = requireDeformDomain(store);
+                const cur = deformRef.current;
+                const protect = dragProtection(cur.xpbdProtectMask, maskRef.current, targetMesh);
+                const report = await domain.applyArap(targetMesh, arapOptions(cur, 15, protect));
+                store.commitFrame();
+                if (!disposedRef.current) {
+                  patchDeform(app, { lastReport: formatFreeformReport("ARAP Drag", report) });
+                }
+              } catch (err) {
+                if (!disposedRef.current) {
+                  patchDeform(app, { lastReport: `ARAP Drag failed: ${formatError(err)}` });
+                }
+              }
+            })();
+            return "consume";
+          }
+
+          const delta: Vec3Tuple = [
+            drag.lastLocal[0] - drag.startLocal[0],
+            drag.lastLocal[1] - drag.startLocal[1],
+            drag.lastLocal[2] - drag.startLocal[2],
+          ];
+          if (Math.hypot(delta[0], delta[1], delta[2]) <= 1e-5) {
+            return "consume";
+          }
+          void (async () => {
+            try {
+              const domain = requireDeformDomain(store);
+              const cur = deformRef.current;
+              const protect = dragProtection(cur.xpbdProtectMask, maskRef.current, targetMesh);
+              const load = buildKelvinletLoadFromDrag(cur.kelvinletKind, delta);
+              const report = await domain.applyKelvinlet(
+                targetMesh,
+                kelvinletOptions(cur, drag.startLocal, load, protect),
+              );
+              store.commitFrame();
+              if (!disposedRef.current) {
+                patchDeform(app, { lastReport: formatFreeformReport("Kelvinlet Drag", report) });
+              }
+            } catch (err) {
+              if (!disposedRef.current) {
+                patchDeform(app, { lastReport: `Kelvinlet Drag failed: ${formatError(err)}` });
+              }
+            }
+          })();
+          return "consume";
+        }
+
+        if (sample.phase === "cancel" && ctx.isCaptured) {
+          releaseDrag();
+          return "consume";
+        }
+
+        return "pass";
+      },
+      onCaptureLost() {
+        releaseDrag();
+      },
+    },
+    { active },
+  );
 
   return kelvinletPreview;
 }
