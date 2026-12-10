@@ -18,6 +18,13 @@ export interface UseViewportInteractionOptions {
   readonly active?: boolean;
   /** Mouse tap slop override for standalone fallback adapters. */
   readonly tapSlopPx?: number;
+  /**
+   * When `true`, do not suppress dispatch while `runtime.dragging` is `true`
+   * (used by passive observers like `useHoverRay` that guard `move` themselves
+   * and must still receive `pointerup`/`pointercancel` even when a bubble-phase
+   * gizmo briefly sets `runtime.dragging` during a stationary touch tap).
+   */
+  readonly ignoreDragGuard?: boolean;
 }
 
 /**
@@ -29,7 +36,7 @@ export function useViewportInteraction(
   handler: InteractionHandler<InteractionKind>,
   options: UseViewportInteractionOptions = {},
 ): void {
-  const { active = true, tapSlopPx } = options;
+  const { active = true, tapSlopPx, ignoreDragGuard = false } = options;
   const editor = useOptionalEditor();
   const runtime = useViewportRuntime();
   const { camera, gl } = useThree();
@@ -51,7 +58,7 @@ export function useViewportInteraction(
       owner: handler.owner,
       locksNavigation: handler.locksNavigation,
       enabled: () => {
-        if (runtime.dragging || runtime.multiTouch) {
+        if ((!ignoreDragGuard && runtime.dragging) || runtime.multiTouch) {
           return false;
         }
         return handlerRef.current.enabled?.() ?? true;
@@ -86,5 +93,5 @@ export function useViewportInteraction(
       adapter.dispose();
       localRouter.dispose();
     };
-  }, [active, editor, gl, handler.id, handler.layer, handler.locksNavigation, handler.owner, handler.priority, runtime, tapSlopPx]);
+  }, [active, editor, gl, handler.id, handler.layer, handler.locksNavigation, handler.owner, handler.priority, ignoreDragGuard, runtime, tapSlopPx]);
 }

@@ -92,11 +92,12 @@ export function useHoverRay(scene: Scene | WorkerScene): void {
       });
   };
 
-  useViewportInteraction({
-    id: "hover-ray",
-    layer: "default",
-    priority: -10,
-    onPointer(sample) {
+  useViewportInteraction(
+    {
+      id: "hover-ray",
+      layer: "default",
+      priority: -10,
+      onPointer(sample) {
       const st = stateRef.current;
       if (sample.phase === "move") {
         if ((sample.buttons ?? 0) !== 0 || runtime.dragging) {
@@ -145,5 +146,5 @@ export function useHoverRay(scene: Scene | WorkerScene): void {
       }
       return "pass";
     },
-  });
+  }, { ignoreDragGuard: true });
 }

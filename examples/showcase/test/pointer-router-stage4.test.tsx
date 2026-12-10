@@ -20,6 +20,7 @@ import { EditorProvider } from "../src/editor-core/react";
 import { MaskLiveTracker } from "../src/features/sculpt/ux/mask-protect";
 import { sculptBrush } from "../src/features/sculpt/ux/sculpt";
 import { ThreeViewportAdapter } from "../src/viewport/ux/three-viewport-adapter";
+import { useHoverRay } from "../src/viewport/ux/use-hover-ray";
 import { useMaskPaint } from "../src/viewport/ux/use-mask-paint";
 import { useSculptStroke } from "../src/viewport/ux/use-sculpt-stroke";
 import { ViewportRuntimeProvider } from "../src/viewport/ux/viewport-runtime";
@@ -266,5 +267,62 @@ describe("Stage 4 PointerRouter integration (useMaskPaint & useSculptStroke)", (
     await flush();
     expect(undoAfterRelease).toHaveBeenCalledTimes(1);
     expect(editor.pointer.strokeLanding).toBeNull();
+  });
+
+  it("useHoverRay still resolves a stationary touch tap when a bubble-phase gizmo briefly sets runtime.dragging", async () => {
+    let hit: RayHit | null = null;
+    const rig = makeRig({ getHit: () => hit });
+    const { scene, store, editor, adapter, canvas, mesh } = rig;
+    hit = { mesh, triangle: 0, distance: 5, point: [0.2, 0.2, 0], barycentric: [0.7, 0.2, 0.1] };
+
+    function HoverHarness() {
+      useHoverRay(scene);
+      return null;
+    }
+
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    await act(async () => {
+      root.render(
+        <SceneProvider store={store}>
+          <EditorProvider editor={editor}>
+            <ViewportRuntimeProvider runtime={adapter.runtime}>
+              <HoverHarness />
+            </ViewportRuntimeProvider>
+          </EditorProvider>
+        </SceneProvider>,
+      );
+    });
+    cleanups.push(async () => {
+      await act(async () => {
+        root.unmount();
+      });
+      host.remove();
+    });
+
+    // Simulate TransformControls setting dragging=true on canvas bubble pointerdown
+    // and clearing it on canvas bubble pointerup (after capture-phase PointerRouter).
+    const onGizmoDown = () => adapter.runtime.setDragging(true);
+    const onGizmoUp = () => adapter.runtime.setDragging(false);
+    canvas.addEventListener("pointerdown", onGizmoDown);
+    canvas.addEventListener("pointerup", onGizmoUp);
+    cleanups.push(() => {
+      canvas.removeEventListener("pointerdown", onGizmoDown);
+      canvas.removeEventListener("pointerup", onGizmoUp);
+    });
+
+    // Stationary touch tap on the selected mesh center (gizmo handle)
+    canvas.dispatchEvent(
+      pointerEvent("pointerdown", { clientX: 200, clientY: 150, pointerId: 9, pointerType: "touch", isPrimary: true }),
+    );
+    expect(adapter.runtime.dragging).toBe(true);
+    canvas.dispatchEvent(
+      pointerEvent("pointerup", { clientX: 200, clientY: 150, pointerId: 9, pointerType: "touch", isPrimary: true }),
+    );
+    expect(adapter.runtime.dragging).toBe(false);
+    await flush();
+
+    expect(adapter.runtime.hover).toEqual({ mesh, slot: 0, x: 200, y: 150 });
   });
 });
