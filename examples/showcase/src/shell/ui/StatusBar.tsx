@@ -4,24 +4,24 @@
 // and Restart (a new Worker that replays the scene).
 import { useSceneStatus } from "fast-mesh-wasm/react";
 import type { Engine } from "../../app/App";
-import { type AppState, useApp } from "../../app/state/app-state";
+import { type AppState, useSceneState, useViewState, useWorkspaceState } from "../../app/state/app-state";
 import { useHistoryNotice } from "../ux/use-history-notice";
 import { useSceneRestart } from "../ux/use-scene-restart";
 
 export function StatusBar(props: { engine: Engine; app: AppState }) {
   const { engine, app } = props;
   const { status, error } = useSceneStatus();
-  const items = useApp(app, (s) => s.items);
-  const loading = useApp(app, (s) => s.jobs.filter((j) => j.phase !== "done" && j.phase !== "error").length);
+  const items = useSceneState(app.scene, (s) => s.items);
+  const loading = useWorkspaceState(app.workspace, (s) => s.jobs.filter((j) => j.phase !== "done" && j.phase !== "error").length);
   const { restarting, restart } = useSceneRestart();
   const { notice, dismiss } = useHistoryNotice(app);
   // The persisted display settings, and the reset that restores them.
-  const theme = useApp(app, (s) => s.theme);
-  const leftVisible = useApp(app, (s) => s.leftVisible);
-  const rightVisible = useApp(app, (s) => s.rightVisible);
-  const units = useApp(app, (s) => s.units);
-  const historyOpen = useApp(app, (s) => s.historyOpen);
-  const historyStack = useApp(app, (s) => s.historyStack);
+  const theme = useViewState(app.view, (s) => s.theme);
+  const leftVisible = useViewState(app.view, (s) => s.leftVisible);
+  const rightVisible = useViewState(app.view, (s) => s.rightVisible);
+  const units = useViewState(app.view, (s) => s.units);
+  const historyOpen = useWorkspaceState(app.workspace, (s) => s.historyOpen);
+  const historyStack = useWorkspaceState(app.workspace, (s) => s.historyStack);
   const activeStep = historyStack.cursor > 0 ? historyStack.steps[historyStack.cursor - 1] : null;
 
   const label = restarting ? "Restarting…" : status === "error" ? "Error" : status === "computing" ? "Computing…" : "Ready";

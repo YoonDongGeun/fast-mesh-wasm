@@ -8,7 +8,7 @@ import type { PrimitiveMesh, PrimitiveShapeKind } from "fast-mesh-wasm";
 import { useScene, useSelection } from "fast-mesh-wasm/react";
 import { useEffect, useMemo, useState } from "react";
 import type { Vec3 } from "../../../io/mesh-data";
-import { type AppState, useApp } from "../../../app/state/app-state";
+import { type AppState, useSceneState, useViewState } from "../../../app/state/app-state";
 import { selectMesh } from "../../select/ux/selection";
 import { createDialogOf } from "./create-dialog-state";
 import {
@@ -40,8 +40,8 @@ export function useCreatePrimitive(app: AppState, initialKind: PrimitiveShapeKin
   const store = useScene();
   const [, select] = useSelection();
   const dialog = createDialogOf(app);
-  const units = useApp(app, (s) => s.units);
-  const items = useApp(app, (s) => s.items);
+  const units = useViewState(app.view, (s) => s.units);
+  const items = useSceneState(app.scene, (s) => s.items);
   // Sized once per opening, from the meshes listed then.
   const [baseSize] = useState(() => defaultBaseSize(items));
   const [kind, setKindState] = useState(initialKind);

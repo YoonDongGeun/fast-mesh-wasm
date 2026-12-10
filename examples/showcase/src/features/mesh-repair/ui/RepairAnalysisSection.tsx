@@ -1,10 +1,10 @@
 // Analysis details list, 3D repair overlay toggles, and health issue
 // summary collection for the Repair panel.
 import {
-  REPAIR_OVERLAY_KINDS,
   type AppState,
+  REPAIR_OVERLAY_KINDS,
   type RepairOverlayKind,
-  useApp,
+  useToolState,
 } from "../../../app/state/app-state";
 import { formatLength, type LengthUnit } from "../../../shared/ux/units";
 import { type AnalysisSummary, overlayIssueCounts, plural } from "../ux/repair-summary";
@@ -132,7 +132,7 @@ const OVERLAY_LABELS: Record<RepairOverlayKind, string> = {
 
 export function RepairOverlayToggles(props: { app: AppState; summary: AnalysisSummary }) {
   const { app, summary: s } = props;
-  const kinds = useApp(app, (snap) => snap.repairOverlays);
+  const kinds = useToolState(app.tools, (snap) => snap.repairOverlays);
   const counts = overlayIssueCounts(s);
   return (
     <fieldset className="overlays" data-overlays>

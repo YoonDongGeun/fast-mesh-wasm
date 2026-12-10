@@ -9,7 +9,13 @@
 import type { Scene } from "fast-mesh-wasm";
 import { useScene, useSelection } from "fast-mesh-wasm/react";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
-import { type AppState, type InspectTool, useApp } from "../../../app/state/app-state";
+import {
+  type AppState,
+  type InspectTool,
+  useSceneState,
+  useToolState,
+  useViewState,
+} from "../../../app/state/app-state";
 import { type Wave6MetrologyState } from "../../../app/state/wave6-state";
 import { INSPECT_TOOLS, rulerDistance } from "../ux/inspect-tools";
 import { releaseGeodesicOverlay } from "../ux/use-geodesic-map";
@@ -80,15 +86,15 @@ export function InspectPanel(props: { app: AppState; scene: Scene | WorkerScene;
   const { app, scene, focus = "all" } = props;
   const store = useScene();
   const [selection] = useSelection();
-  const items = useApp(app, (s) => s.items);
-  const tool = useApp(app, (s) => s.inspectTool);
-  const ruler = useApp(app, (s) => s.ruler);
-  const query = useApp(app, (s) => s.inspectQuery);
-  const section = useApp(app, (s) => s.inspectSection);
-  const clip = useApp(app, (s) => s.clipBox);
-  const units = useApp(app, (s) => s.units);
-  const overlayValues = useApp(app, (s) => s.surfaceFieldValues);
-  const metrology = useApp(app, (s) => s.wave6?.metrology ?? INITIAL_METROLOGY);
+  const items = useSceneState(app.scene, (s) => s.items);
+  const tool = useToolState(app.tools, (s) => s.inspectTool);
+  const ruler = useToolState(app.tools, (s) => s.ruler);
+  const query = useToolState(app.tools, (s) => s.inspectQuery);
+  const section = useToolState(app.tools, (s) => s.inspectSection);
+  const clip = useToolState(app.tools, (s) => s.clipBox);
+  const units = useViewState(app.view, (s) => s.units);
+  const overlayValues = useToolState(app.tools, (s) => s.surfaceFieldValues);
+  const metrology = useToolState(app.tools, (s) => s.wave6?.metrology ?? INITIAL_METROLOGY);
   const item = items.find((i) => i.mesh === selection) ?? null;
 
   const distance = ruler !== null && ruler.b !== null ? rulerDistance(ruler.a, ruler.b) : null;

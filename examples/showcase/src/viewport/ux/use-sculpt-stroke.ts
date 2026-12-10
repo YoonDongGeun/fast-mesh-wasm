@@ -23,7 +23,7 @@ import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { inspect } from "../../app/state/readouts";
-import { type AppState, useApp } from "../../app/state/app-state";
+import { type AppState, useSceneState, useToolState } from "../../app/state/app-state";
 import type { InteractionKind } from "../../editor-core/pointer-router";
 import { useOptionalEditor } from "../../editor-core/react";
 import {
@@ -99,8 +99,8 @@ export function useSculptStroke(params: {
   const [selection, select] = useSelection();
   const camera = useThree((s) => s.camera);
   const gl = useThree((s) => s.gl);
-  const items = useApp(app, (s) => s.items);
-  const pinToActive = useApp(app, (s) => s.sculptPinToActive);
+  const items = useSceneState(app.scene, (s) => s.items);
+  const pinToActive = useToolState(app.tools, (s) => s.sculptPinToActive);
   // The brush inputs drive the armed brush live; the stroke survives them.
   const brushRef = useRef(sculpt);
   brushRef.current = sculpt;
@@ -108,9 +108,9 @@ export function useSculptStroke(params: {
   remeshRef.current = remesh;
   const liveRef = useRef(liveRemesh);
   liveRef.current = liveRemesh;
-  const dyntopo = useApp(app, (s) => s.sculptDyntopo);
-  const dyntopoMode = useApp(app, (s) => s.sculptDyntopoMode);
-  const dyntopoDetail = useApp(app, (s) => s.sculptDyntopoDetail);
+  const dyntopo = useToolState(app.tools, (s) => s.sculptDyntopo);
+  const dyntopoMode = useToolState(app.tools, (s) => s.sculptDyntopoMode);
+  const dyntopoDetail = useToolState(app.tools, (s) => s.sculptDyntopoDetail);
   const dyntopoRef = useRef(dyntopo);
   dyntopoRef.current = dyntopo;
   const dyntopoModeRef = useRef(dyntopoMode);
@@ -129,7 +129,7 @@ export function useSculptStroke(params: {
   selectRef.current = select;
   // The mask reads live (paint can accumulate between strokes); the layer
   // never re-renders for it.
-  const mask = useApp(app, (s) => s.sculptMask);
+  const mask = useToolState(app.tools, (s) => s.sculptMask);
   const maskRef = useRef<SculptMask | null>(mask);
   maskRef.current = mask;
   // The grab drag vector (local frame), refreshed per raycast while a grab

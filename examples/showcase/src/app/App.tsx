@@ -20,7 +20,15 @@ import { StatusBar } from "../shell/ui/StatusBar";
 import { useHelpAndTour } from "../shell/ux/use-help-tour";
 import { useReliefDrop } from "../features/mesh-edit/ux/use-relief-drop";
 import { selectMesh } from "../features/select/ux/selection";
-import { type AppState, type FocusRequest, type GizmoMode, useApp } from "./state/app-state";
+import {
+  type AppState,
+  type FocusRequest,
+  type GizmoMode,
+  useSceneState,
+  useToolState,
+  useViewState,
+  useWorkspaceState,
+} from "./state/app-state";
 import { useDisplaySettings } from "./ux/use-display-settings";
 import { useFeatureChunks } from "./ux/feature-chunks";
 import { useFileDrop } from "./ux/use-file-drop";
@@ -47,8 +55,8 @@ export interface Engine {
 export function App(props: { engine: Engine; app: AppState; loader: Loader; editor?: Editor }) {
   const { engine, app, loader, editor: propEditor } = props;
   const ctxEditor = useOptionalEditor();
-  const items = useApp(app, (s) => s.items);
-  const activeEditorId = useApp(app, (s) => s.activeEditor);
+  const items = useSceneState(app.scene, (s) => s.items);
+  const activeEditorId = useWorkspaceState(app.workspace, (s) => s.activeEditor);
   const editors = useEditors();
   const store = useScene();
   // Ensure an Editor always exists even when `<App />` is mounted standalone in tests.
@@ -82,14 +90,14 @@ export function App(props: { engine: Engine; app: AppState; loader: Loader; edit
     [app],
   );
   const requestResetView = useCallback(() => app.requestResetView(), [app]);
-  const ortho = useApp(app, (s) => s.cameraProjection === "orthographic");
-  const units = useApp(app, (s) => s.units);
+  const ortho = useViewState(app.view, (s) => s.cameraProjection === "orthographic");
+  const units = useViewState(app.view, (s) => s.units);
   const selectedItem = selection === null ? null : (items.find((i) => i.mesh === selection) ?? null);
   const selectedIsVolume = selectedItem !== null && selectedItem.volumeId !== null;
   const { shellRef, shellStyle } = useDisplaySettings(app);
 
-  const sculpt = useApp(app, (s) => s.sculpt);
-  const maskPaint = useApp(app, (s) => s.maskPaint);
+  const sculpt = useToolState(app.tools, (s) => s.sculpt);
+  const maskPaint = useToolState(app.tools, (s) => s.maskPaint);
 
   const { load, cancelLoad, loadPhantom, loadSample, loadDemo } = useSceneLoading({
     app,

@@ -8,7 +8,7 @@
 import { useScene, useSelection } from "fast-mesh-wasm/react";
 import { useEffect, useState } from "react";
 import type { Vec3 } from "../../../io/mesh-data";
-import { type AppState, useApp } from "../../../app/state/app-state";
+import { type AppState, useSceneState, useToolState, useViewState } from "../../../app/state/app-state";
 import { addPrimitive, PREVIEW_DEBOUNCE_MS, uniqueName } from "../../home/ux/create-primitive";
 import { useCreateDialog } from "../../home/ux/create-dialog-state";
 import { selectMesh } from "../../select/ux/selection";
@@ -75,9 +75,9 @@ export function useTextTool(app: AppState) {
   const store = useScene();
   const [, select] = useSelection();
   const dialog = textDialogOf(app);
-  const units = useApp(app, (s) => s.units);
-  const items = useApp(app, (s) => s.items);
-  const text = useApp(app, (s) => s.wave6.printPrep.placeParams.text);
+  const units = useViewState(app.view, (s) => s.units);
+  const items = useSceneState(app.scene, (s) => s.items);
+  const text = useToolState(app.tools, (s) => s.wave6.printPrep.placeParams.text);
   const createOpen = useCreateDialog(app, (s) => s.open);
   const [font, setFont] = useState<TypefaceFont | null>(null);
   const [nameDraft, setNameDraft] = useState<string | null>(null);

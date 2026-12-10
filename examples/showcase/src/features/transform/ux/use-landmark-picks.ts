@@ -7,7 +7,7 @@ import type { MeshHandle, RayHit, Scene } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useRef } from "react";
-import { type AppState, useApp } from "../../../app/state/app-state";
+import { type AppState, useToolState } from "../../../app/state/app-state";
 import { localHitPoint, raycastVisibleSurface } from "../../../viewport/ux/surface-raycast";
 import { useViewportInteraction } from "../../../viewport/ux/use-viewport-interaction";
 import { addLandmark, type LandmarkSet, nextLandmarkSide } from "./align-tools";
@@ -42,7 +42,7 @@ export function landLandmarkHit(
 
 /** Takes the canvas's taps while landmark pairs are being picked (via PointerRouter). */
 export function useLandmarkPickPointer(app: AppState, store: SceneStore): void {
-  const armed = useApp(app, (s) => s.alignTool.landmarks?.picking === true);
+  const armed = useToolState(app.tools, (s) => s.alignTool.landmarks?.picking === true);
   const busyRef = useRef(false);
 
   useViewportInteraction(

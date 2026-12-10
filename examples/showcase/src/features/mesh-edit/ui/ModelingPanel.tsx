@@ -5,7 +5,7 @@
 // `ux/use-modeling-ops.ts` and `ux/use-print-prep-ops.ts`.
 import { useScene, useSelection } from "fast-mesh-wasm/react";
 import { useEffect, useRef } from "react";
-import { type AppState, useApp } from "../../../app/state/app-state";
+import { type AppState, useSceneState, useToolState, useViewState } from "../../../app/state/app-state";
 import { useConvexHull } from "../ux/use-convex-hull";
 import { useModelingOps } from "../ux/use-modeling-ops";
 import { usePrintPrepOps } from "../ux/use-print-prep-ops";
@@ -40,9 +40,9 @@ export function ModelingPanel(props: { app: AppState; tool?: ModelingToolId | nu
   const { app, tool = null } = props;
   const store = useScene();
   const [selection] = useSelection();
-  const items = useApp(app, (s) => s.items);
-  const units = useApp(app, (s) => s.units);
-  const preview = useApp(app, (s) => s.planeCutPreview);
+  const items = useSceneState(app.scene, (s) => s.items);
+  const units = useViewState(app.view, (s) => s.units);
+  const preview = useToolState(app.tools, (s) => s.planeCutPreview);
   const prep = usePrintPrepOps({ app, store, findCenterHit: findCenterSurfaceHit });
 
   const selectedItem = selection === null ? null : (items.find((i) => i.mesh === selection) ?? null);

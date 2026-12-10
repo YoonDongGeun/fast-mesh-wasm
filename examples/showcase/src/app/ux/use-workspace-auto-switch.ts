@@ -6,7 +6,7 @@
 // a new collision mode opens Points & Align.
 import type { MeshHandle } from "fast-mesh-wasm";
 import { useEffect, useRef } from "react";
-import { type AppSnapshot, type AppState, useApp } from "../state/app-state";
+import { type AppSnapshot, type AppState, useToolState } from "../state/app-state";
 import { useOptionalEditor } from "../../editor-core/react";
 import { applyWorkspaceTarget, getInteractionWorkspaceTarget } from "./interaction-controller";
 
@@ -21,8 +21,8 @@ export function useWorkspaceAutoSwitch(
 ): void {
   const { selection, selectedIsVolume, sculpt, maskPaint } = trigger;
   const editor = useOptionalEditor();
-  const inspectTool = useApp(app, (s) => s.inspectTool);
-  const collisionMode = useApp(app, (s) => s.collisionMode);
+  const inspectTool = useToolState(app.tools, (s) => s.inspectTool);
+  const collisionMode = useToolState(app.tools, (s) => s.collisionMode);
   const prevSelectedVolumeRef = useRef<boolean>(false);
   const prevSculptActiveRef = useRef<boolean>(false);
   const prevInspectToolRef = useRef(inspectTool);

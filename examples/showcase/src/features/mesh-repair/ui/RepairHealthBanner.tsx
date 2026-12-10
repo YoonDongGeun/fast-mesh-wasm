@@ -1,5 +1,5 @@
 // Health summary banner with 1-click 3D overlay highlight badges (#295).
-import { type AppState, type Item, useApp } from "../../../app/state/app-state";
+import { type AppState, type Item, useToolState } from "../../../app/state/app-state";
 import type { AnalysisSummary } from "../ux/repair-summary";
 
 export function RepairHealthBanner(props: {
@@ -24,8 +24,8 @@ export function RepairHealthBanner(props: {
     onAnalyze,
     onToggleSelfIntersections,
   } = props;
-  const repairOverlays = useApp(app, (snap) => snap.repairOverlays);
-  const healerOverlays = useApp(app, (snap) => snap.healerOverlays);
+  const repairOverlays = useToolState(app.tools, (snap) => snap.repairOverlays);
+  const healerOverlays = useToolState(app.tools, (snap) => snap.healerOverlays);
 
   const hasIssues = issueCount > 0;
   const nmCount = s ? s.nonManifoldEdges + s.nonManifoldVertices + s.pinchVertices : 0;

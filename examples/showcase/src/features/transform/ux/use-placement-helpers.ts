@@ -6,7 +6,7 @@
 import type { MeshHandle } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { useEffect, useRef, useState } from "react";
-import { type AppState, type Item, useApp } from "../../../app/state/app-state";
+import { type AppState, type Item, useToolState, useViewState } from "../../../app/state/app-state";
 import { formatLength } from "../../../shared/ux/units";
 import { applyTransform, placeMesh } from "./placement-helpers";
 import { moveToOrigin, type OriginAnchor, type SignedAxis, type UpAxis } from "./placement-math";
@@ -20,18 +20,15 @@ export function usePlacementHelpers(
   /** Called once Apply transform has baked the placement. */
   onBaked?: () => void,
 ) {
-  const tool = useApp(app, (s) => s.placementTool);
-  const units = useApp(app, (s) => s.units);
-  const otherToolArmed = useApp(
-    app,
-    (s) =>
+  const tool = useToolState(app.tools, (s) => s.placementTool);
+  const units = useViewState(app.view, (s) => s.units);
+  const otherToolArmed = useToolState(app.tools, (s) =>
       s.sculpt !== null ||
       s.maskPaint ||
       s.inspectTool !== null ||
       s.wave6.select.activeTool !== null ||
       s.wave6.deform.activeTool !== null ||
-      s.wave6.printPrep.activeTool !== null,
-  );
+      s.wave6.printPrep.activeTool !== null,);
   const [up, setUp] = useState<UpAxis>("z");
   const [target, setTarget] = useState<SignedAxis>("+z");
   const [busy, setBusy] = useState(false);

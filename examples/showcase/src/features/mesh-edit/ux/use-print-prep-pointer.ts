@@ -8,7 +8,7 @@ import type { PointerRay } from "fast-mesh-wasm/editor";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useEffect, useRef } from "react";
-import { type AppState, useApp } from "../../../app/state/app-state";
+import { type AppState, useSceneState } from "../../../app/state/app-state";
 import type { Wave6PrintPrepState } from "../../../app/state/wave6-state";
 import { useViewportInteraction } from "../../../viewport/ux/use-viewport-interaction";
 import { executeDrainHoleAtHit, executePlaceStampAtHit, getPlaceAlignToNormal } from "./print-prep-ops";
@@ -99,7 +99,7 @@ export function usePrintPrepPointerTool(args: {
   raycast: SurfaceRaycast;
 }): void {
   const { app, store, printPrep, active, preview, raycast } = args;
-  const items = useApp(app, (s) => s.items);
+  const items = useSceneState(app.scene, (s) => s.items);
   const busyRef = useRef(false);
   const printPrepRef = useRef(printPrep);
   printPrepRef.current = printPrep;

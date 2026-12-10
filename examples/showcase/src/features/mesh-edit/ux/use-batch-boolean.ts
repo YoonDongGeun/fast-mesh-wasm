@@ -6,14 +6,14 @@ import type { BooleanMethod, BooleanOp } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { useSelection } from "fast-mesh-wasm/react";
 import { useState } from "react";
-import { type AppState, type Item, useApp } from "../../../app/state/app-state";
+import { type AppState, type Item, useSceneState } from "../../../app/state/app-state";
 import { runBatchBoolean } from "../../../engine/workbench-ops";
 import { batchBlocked, batchInputs, describeBatchBoolean } from "./batch-boolean";
 import type { ModelingReport } from "./use-modeling-ops";
 
 export function useBatchBoolean(args: { app: AppState; store: SceneStore; items: readonly Item[] }) {
   const { app, store, items } = args;
-  const multi = useApp(app, (s) => s.multi);
+  const multi = useSceneState(app.scene, (s) => s.multi);
   const [primary] = useSelection();
   const [op, setOp] = useState<BooleanOp>("union");
   const [method, setMethod] = useState<BooleanMethod>("manifold");

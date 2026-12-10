@@ -6,7 +6,13 @@ import { useSelection } from "fast-mesh-wasm/react";
 import { useEffect, useMemo, useState } from "react";
 import type { Loader } from "../../../io/loader";
 import type { VolumePayload } from "../../../io/protocol";
-import { type AppState, type Item, useApp, type VolumeMpr } from "../../../app/state/app-state";
+import {
+  type AppState,
+  type Item,
+  useSceneState,
+  useToolState,
+  type VolumeMpr,
+} from "../../../app/state/app-state";
 import { dataRange } from "./volume-lut";
 import { displayValues } from "./volume-data";
 import { matchVolume } from "./volume-box";
@@ -29,11 +35,11 @@ export function useSceneVolume(
   range: [number, number] | null;
 } {
   const [selection] = useSelection();
-  const items = useApp(app, (s) => s.items);
-  const mpr = useApp(app, (s) => s.volumeMpr);
+  const items = useSceneState(app.scene, (s) => s.items);
+  const mpr = useToolState(app.tools, (s) => s.volumeMpr);
   const [payload, setPayload] = useState<VolumePayload | null>(null);
   const found = matchVolume(items, selection, mpr);
-  const sculpt = useApp(app, (s) => s.sculpt);
+  const sculpt = useToolState(app.tools, (s) => s.sculpt);
   const item: Item | null = found?.item ?? null;
   const active = found !== null && found.mpr.inScene && found.item.mesh !== (sculpt?.mesh ?? null);
   const volumeId = active && found !== null ? found.volumeId : null;

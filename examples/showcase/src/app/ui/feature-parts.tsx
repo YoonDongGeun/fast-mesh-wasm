@@ -7,7 +7,7 @@ import { createDialogOf, useCreateDialog } from "../../features/home/ux/create-d
 import { reliefDialogOf, useReliefDialog } from "../../features/mesh-edit/ux/relief-dialog-state";
 import { textDialogOf, useTextDialog } from "../../features/mesh-edit/ux/text-dialog-state";
 import { lazyDialog, lazyPanel, lazyPart } from "../../shared/ui/LazyPart";
-import { type AppState, useApp } from "../state/app-state";
+import { type AppState, useSceneState } from "../state/app-state";
 import { featureChunks } from "../ux/feature-chunks";
 import "../../features/build-plate/ui/build-plate.css";
 import "../../features/home/ui/create-dialog.css";
@@ -57,7 +57,7 @@ export const VolumePanel = lazyPanel(featureChunks.ct, (m) => m.VolumePanel, {
   height: 514,
   useShown: ({ app }) => {
     const [selection] = useSelection();
-    return useApp(app, (s) => s.items.some((i) => i.mesh === selection && i.volumeId !== null));
+    return useSceneState(app.scene, (s) => s.items.some((i) => i.mesh === selection && i.volumeId !== null));
   },
 });
 

@@ -14,7 +14,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import * as THREE from "three";
-import { type AppState, type Item, useApp } from "../../../app/state/app-state";
+import { type AppState, type Item, useSceneState, useToolState } from "../../../app/state/app-state";
 import { useOptionalEditor } from "../../../editor-core/react";
 import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 import { getFaceSelectionMarquee, subscribeFaceSelectionMarquee } from "../ux/face-selection-marquee";
@@ -185,8 +185,8 @@ function SelectionHighlightMesh(props: {
 /** R3F viewport layer highlighting selected triangles and handling interactive face-selection tools. */
 export function FaceSelectionLayer({ app, store }: FaceSelectionLayerProps) {
   const { camera, gl } = useThree();
-  const selectState = useApp(app, (s) => s.wave6.select);
-  const items = useApp(app, (s) => s.items);
+  const selectState = useToolState(app.tools, (s) => s.wave6.select);
+  const items = useSceneState(app.scene, (s) => s.items);
   const storeSnap = useSyncExternalStore(store.subscribe, () => store.getSnapshot());
   const [revision] = useSceneRevision(store);
   useFaceSelectionTools(app, store, camera, gl, selectState.activeTool);

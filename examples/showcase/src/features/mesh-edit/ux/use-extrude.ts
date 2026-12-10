@@ -6,7 +6,7 @@
 // with a one-line report; the faces a result has crossing can be selected.
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { useState } from "react";
-import { type AppState, type Item, useApp } from "../../../app/state/app-state";
+import { type AppState, type Item, useToolState } from "../../../app/state/app-state";
 import { runExtrudeBase, runExtrudeFaces } from "../../../engine/workbench-ops";
 import type { LengthUnit } from "../../../shared/ux/units";
 import { writeMeshFaceSelection } from "../../select/ux/face-selection-ops";
@@ -58,7 +58,7 @@ export function useExtrude(args: {
   const [crossing, setCrossing] = useState<{ item: Item; faces: Uint32Array } | null>(null);
 
   // The live count follows the selection and every edit, undo and redo.
-  useApp(app, (s) => (activeItem === null ? undefined : s.wave6.select.selectedByMesh[activeItem.id]));
+  useToolState(app.tools, (s) => (activeItem === null ? undefined : s.wave6.select.selectedByMesh[activeItem.id]));
   useSceneRevision(store);
   const selectedCount = activeItem === null ? 0 : liveSelection(app, store, activeItem).length;
 

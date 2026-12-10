@@ -7,7 +7,7 @@ import type { MeshBinding } from "fast-mesh-wasm/three";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import type * as THREE from "three";
-import { type AppState, type Item, useApp } from "../../../app/state/app-state";
+import { type AppState, type Item, useToolState } from "../../../app/state/app-state";
 import { inspect } from "../../../app/state/readouts";
 import { useMaskPaint } from "../../../viewport/ux/use-mask-paint";
 import { useSculptStroke } from "../../../viewport/ux/use-sculpt-stroke";
@@ -24,9 +24,9 @@ import { MaskOverlay } from "./mask-overlay";
  */
 export function SculptMaskOverlay(props: { app: AppState; item: Item; bound: MeshBinding | null }) {
   const { app, item, bound } = props;
-  const masked = useApp(app, (s) => (s.sculptMask?.mesh === item.mesh ? s.sculptMask.vertices : null));
-  const armed = useApp(app, (s) => s.sculpt !== null || s.maskPaint);
-  const shown = useApp(app, (s) => s.sculptMaskShown);
+  const masked = useToolState(app.tools, (s) => (s.sculptMask?.mesh === item.mesh ? s.sculptMask.vertices : null));
+  const armed = useToolState(app.tools, (s) => s.sculpt !== null || s.maskPaint);
+  const shown = useToolState(app.tools, (s) => s.sculptMaskShown);
   const on = armed && shown && masked !== null;
   const object = bound?.object ?? null;
   const overlayRef = useRef<MaskOverlay | null>(null);

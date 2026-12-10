@@ -6,7 +6,7 @@
 import type { WrapPlan } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { useEffect, useRef, useState } from "react";
-import { type AppState, type Item, useApp } from "../../../app/state/app-state";
+import { type AppState, type Item, useSceneState } from "../../../app/state/app-state";
 import { planWrap, runWrap } from "../../../engine/workbench-ops";
 import { hullSources } from "../../mesh-edit/ux/use-convex-hull";
 import {
@@ -30,7 +30,7 @@ export interface WrapReport {
 
 export function useWrap(args: { app: AppState; store: SceneStore; items: readonly Item[]; activeItem: Item | null }) {
   const { app, store, items, activeItem } = args;
-  const multi = useApp(app, (s) => s.multi);
+  const multi = useSceneState(app.scene, (s) => s.multi);
   // The multi-selection while it starts at the active mesh, else the active mesh.
   const sources = hullSources(items, multi, activeItem);
   const key = sources.map((i) => i.id).join(",");

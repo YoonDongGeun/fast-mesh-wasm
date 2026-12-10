@@ -3,7 +3,7 @@
 // the selected polylines (or the only one) with a one-line report.
 import { useScene } from "fast-mesh-wasm/react";
 import { useMemo, useState } from "react";
-import { type AppState, useApp } from "../../../app/state/app-state";
+import { type AppState, useSceneState, useViewState } from "../../../app/state/app-state";
 import { downloadReportText, reportFileName } from "../../../io/report";
 import { formatLength } from "../../../shared/ux/units";
 import { niceSize } from "../../home/ux/create-primitive";
@@ -62,9 +62,9 @@ const count = (n: number, one: string, more = `${one}s`) => `${n.toLocaleString(
 
 export function usePolylineOps(app: AppState) {
   const store = useScene();
-  const polylines = useApp(app, (s) => s.polylines);
-  const selection = useApp(app, (s) => s.polylineSelection);
-  const unit = useApp(app, (s) => s.units);
+  const polylines = useSceneState(app.scene, (s) => s.polylines);
+  const selection = useSceneState(app.scene, (s) => s.polylineSelection);
+  const unit = useViewState(app.view, (s) => s.units);
   const active = useMemo(() => activePolylines({ polylines, polylineSelection: selection }), [polylines, selection]);
 
   /** The lengths typed; the rest follow the selection's size. */

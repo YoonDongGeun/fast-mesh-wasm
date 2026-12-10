@@ -9,7 +9,15 @@ import type { MeshHandle } from "fast-mesh-wasm";
 import { useScene, useSelection, useStoreSelector } from "fast-mesh-wasm/react";
 import { meshState } from "fast-mesh-wasm/store";
 import { useEffect, useRef, useState } from "react";
-import { type ActiveToolId, type AppState, type Item, useApp } from "../../app/state/app-state";
+import {
+  type ActiveToolId,
+  type AppState,
+  type Item,
+  useSceneState,
+  useToolState,
+  useViewState,
+  useWorkspaceState,
+} from "../../app/state/app-state";
 import { duplicateMesh, mirrorMesh } from "../../engine/workbench-ops";
 import { useNamedGroups } from "../../features/collision/ux/use-named-groups";
 import { formatCount, LOAD_PHASE, useMeshActions } from "../../features/home/ux/mesh-list";
@@ -37,13 +45,13 @@ export function SceneTreePanel(props: {
   const { app, onLoad, onCancelLoad, onLoadPhantom, onLoadSample, onLoadDemo, onFocus, onFocusBox } = props;
   const store = useScene();
   const [selection, select] = useSelection();
-  const items = useApp(app, (s) => s.items);
-  const multi = useApp(app, (s) => s.multi);
-  const jobs = useApp(app, (s) => s.jobs);
-  const simpleMode = useApp(app, (s) => s.simpleMode);
-  const ruler = useApp(app, (s) => s.ruler);
-  const inspectSection = useApp(app, (s) => s.inspectSection);
-  const clipBox = useApp(app, (s) => s.clipBox);
+  const items = useSceneState(app.scene, (s) => s.items);
+  const multi = useSceneState(app.scene, (s) => s.multi);
+  const jobs = useWorkspaceState(app.workspace, (s) => s.jobs);
+  const simpleMode = useViewState(app.view, (s) => s.simpleMode);
+  const ruler = useToolState(app.tools, (s) => s.ruler);
+  const inspectSection = useToolState(app.tools, (s) => s.inspectSection);
+  const clipBox = useToolState(app.tools, (s) => s.clipBox);
   const named = useNamedGroups(app);
   const [addOpen, setAddOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);

@@ -8,7 +8,15 @@ import { formatMeshBytes, formatTriangles } from "../../../io/big-file";
 import { MESH_EXTENSIONS } from "../../../io/mesh-extensions";
 import { PHANTOM_NAMES, type PhantomKind } from "../../../io/phantom";
 import { SAMPLE_NAMES, type SampleKind } from "../../../io/vtkjs";
-import { type AppState, type DiagnosticShadingMode, type Item, useApp } from "../../../app/state/app-state";
+import {
+  type AppState,
+  type DiagnosticShadingMode,
+  type Item,
+  useSceneState,
+  useToolState,
+  useViewState,
+  useWorkspaceState,
+} from "../../../app/state/app-state";
 import type { MirrorAxis } from "../../../engine/workbench-ops";
 import { useMeshPreview } from "./mesh-preview";
 import { IMPORT_UNITS } from "../../../shared/ux/units";
@@ -40,14 +48,14 @@ export function MeshList(props: {
   const { app, onLoad, onCancelLoad, onLoadPhantom, onLoadSample, onLoadDemo, onFocus, onFocusBox } = props;
   const store = useScene();
   const [selection] = useSelection();
-  const items = useApp(app, (s) => s.items);
-  const jobs = useApp(app, (s) => s.jobs);
-  const decimateOnLoad = useApp(app, (s) => s.decimateOnLoad);
-  const meshGroups = useApp(app, (s) => s.meshGroups);
-  const ruler = useApp(app, (s) => s.ruler);
-  const inspectSection = useApp(app, (s) => s.inspectSection);
-  const clipBox = useApp(app, (s) => s.clipBox);
-  const anglePoints = useApp(app, (s) => s.objectInfo.angle);
+  const items = useSceneState(app.scene, (s) => s.items);
+  const jobs = useWorkspaceState(app.workspace, (s) => s.jobs);
+  const decimateOnLoad = useViewState(app.view, (s) => s.decimateOnLoad);
+  const meshGroups = useSceneState(app.scene, (s) => s.meshGroups);
+  const ruler = useToolState(app.tools, (s) => s.ruler);
+  const inspectSection = useToolState(app.tools, (s) => s.inspectSection);
+  const clipBox = useToolState(app.tools, (s) => s.clipBox);
+  const anglePoints = useToolState(app.tools, (s) => s.objectInfo.angle);
   const [collapsedGroups, setCollapsedGroups] = useState<Record<number, boolean>>({});
   const selectedItem = selection === null ? null : (items.find((i) => i.mesh === selection) ?? null);
   const { mirrorAxis, setMirrorAxis, mirrorBusy, duplicate, mirror } = useMeshActions(store, app, selectedItem);
@@ -406,9 +414,9 @@ function MeshRow(props: {
   const [state, setDisplay] = useMeshDisplay(item.mesh);
   const triangles = useTriangleCount(store, item);
   const selected = selection === item.mesh;
-  const checks = useApp(app, (s) => s.checks);
+  const checks = useSceneState(app.scene, (s) => s.checks);
   const checked = checks.includes(item.mesh);
-  const multi = useApp(app, (s) => s.multi);
+  const multi = useSceneState(app.scene, (s) => s.multi);
   const secondary = !selected && multi.includes(item.mesh);
   const swatch = `#${item.color.toString(16).padStart(6, "0")}`;
   const preview = useMeshPreview(store, item);

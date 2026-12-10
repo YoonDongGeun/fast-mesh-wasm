@@ -19,7 +19,7 @@ import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useEffect, useRef } from "react";
 import type * as THREE from "three";
 import { inspect } from "../../app/state/readouts";
-import { type AppState, useApp } from "../../app/state/app-state";
+import { type AppState, useSceneState, useToolState } from "../../app/state/app-state";
 import type { InteractionKind } from "../../editor-core/pointer-router";
 import { useOptionalEditor } from "../../editor-core/react";
 import { faceNormal, interpolateHit, reflectCenters, toSymmetry } from "../../features/sculpt/ux/sculpt";
@@ -51,8 +51,8 @@ export function useMaskPaint(params: {
   const [selection, select] = useSelection();
   const camera = useThree((s) => s.camera);
   const gl = useThree((s) => s.gl);
-  const items = useApp(app, (s) => s.items);
-  const pinToActive = useApp(app, (s) => s.sculptPinToActive);
+  const items = useSceneState(app.scene, (s) => s.items);
+  const pinToActive = useToolState(app.tools, (s) => s.sculptPinToActive);
   // The selection, items, pin toggle and radius drive the paint live, outside React.
   const selRef = useRef(selection);
   selRef.current = selection;
@@ -62,7 +62,7 @@ export function useMaskPaint(params: {
   itemsRef.current = items;
   const pinRef = useRef(pinToActive);
   pinRef.current = pinToActive;
-  const radius = useApp(app, (s) => s.maskRadius);
+  const radius = useToolState(app.tools, (s) => s.maskRadius);
   const radiusRef = useRef(radius);
   radiusRef.current = radius;
 

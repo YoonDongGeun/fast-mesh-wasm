@@ -8,7 +8,7 @@
 import type { Scene } from "fast-mesh-wasm";
 import { useScene, useSelection } from "fast-mesh-wasm/react";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
-import { type AppState, useApp } from "../../../app/state/app-state";
+import { type AppState, useSceneState, useToolState, useViewState } from "../../../app/state/app-state";
 import { repairActions } from "../ux/repair-actions";
 import { useRepairAnalysis } from "../ux/use-repair-analysis";
 import { holeTargetsOf, useRepairLoopPicks } from "../ux/use-repair-loop-picks";
@@ -32,11 +32,11 @@ export function RepairPanel(props: { app: AppState; scene: Scene | WorkerScene; 
   const { app, scene, inDrawer = false } = props;
   const store = useScene();
   const [selection] = useSelection();
-  const items = useApp(app, (s) => s.items);
+  const items = useSceneState(app.scene, (s) => s.items);
   const item = items.find((i) => i.mesh === selection) ?? null;
   const mesh = item?.mesh ?? null;
-  const units = useApp(app, (s) => s.units);
-  const repairAnalysis = useApp(app, (snap) => snap.repairAnalysis);
+  const units = useViewState(app.view, (s) => s.units);
+  const repairAnalysis = useToolState(app.tools, (snap) => snap.repairAnalysis);
 
   const options = useRepairOptions();
   const runner = useRepairRunner(mesh);

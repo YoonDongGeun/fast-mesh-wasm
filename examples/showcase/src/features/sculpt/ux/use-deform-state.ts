@@ -4,7 +4,7 @@
 import type { MeshHandle } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { type AppState, type Item, useApp } from "../../../app/state/app-state";
+import { type AppState, type Item, useSceneState, useToolState } from "../../../app/state/app-state";
 import type { Wave6DeformState } from "../../../app/state/wave6-state";
 
 /** Resolves the active mesh from SceneStore selection (falling back to the first loaded item). */
@@ -37,9 +37,9 @@ export function updateDeform(
 
 /** The `wave6.deform` slice, the items, the sculpt mask, and the active mesh: the selection, else the first item. */
 export function useDeformState(app: AppState, store: SceneStore) {
-  const deform = useApp(app, (s) => s.wave6.deform);
-  const items = useApp(app, (s) => s.items);
-  const sculptMask = useApp(app, (s) => s.sculptMask);
+  const deform = useToolState(app.tools, (s) => s.wave6.deform);
+  const items = useSceneState(app.scene, (s) => s.items);
+  const sculptMask = useToolState(app.tools, (s) => s.sculptMask);
 
   const selection = useSyncExternalStore(
     store.subscribe,

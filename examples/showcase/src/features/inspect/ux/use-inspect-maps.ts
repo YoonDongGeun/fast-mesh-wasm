@@ -9,7 +9,12 @@
 import type { MeshHandle } from "fast-mesh-wasm";
 import { useScene } from "fast-mesh-wasm/react";
 import { useEffect, useRef, useState } from "react";
-import { type AppState, type Item, type SurfaceFieldOverlayData, useApp } from "../../../app/state/app-state";
+import {
+  type AppState,
+  type Item,
+  type SurfaceFieldOverlayData,
+  useToolState,
+} from "../../../app/state/app-state";
 import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 import {
   buildInspectMapRequest,
@@ -62,7 +67,7 @@ export function useInspectMaps(
 ) {
   const store = useScene();
   const runtime = useViewportRuntime();
-  const overlay = useApp(app, (s) => s.surfaceFieldValues);
+  const overlay = useToolState(app.tools, (s) => s.surfaceFieldValues);
   const [settings, setSettings] = useState<InspectMapSettings>(DEFAULT_INSPECT_MAP_SETTINGS);
   const [report, setReport] = useState<InspectMapReport | null>(null);
   const [busy, setBusy] = useState(false);

@@ -11,7 +11,13 @@ import { type RefObject, useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { TrackballControls } from "three/addons/controls/TrackballControls.js";
 import type { FocusRequest } from "../../app/App";
-import { type AppState, type CameraProjection, type Item, useApp } from "../../app/state/app-state";
+import {
+  type AppState,
+  type CameraProjection,
+  type Item,
+  useToolState,
+  useViewState,
+} from "../../app/state/app-state";
 import {
   applyCameraPose,
   type CameraPresetPose,
@@ -202,10 +208,10 @@ export function useCameraRequests(params: {
   const store = useScene();
   const camera = useThree((s) => s.camera);
   const size = useThree((s) => s.size);
-  const cameraPresetRequest = useApp(app, (s) => s.cameraPresetRequest);
-  const cameraDirectionRequest = useApp(app, (s) => s.cameraDirectionRequest);
-  const cameraStepRequest = useApp(app, (s) => s.cameraStepRequest);
-  const healerFocusRequest = useApp(app, (s) => s.healerFocusRequest);
+  const cameraPresetRequest = useViewState(app.view, (s) => s.cameraPresetRequest);
+  const cameraDirectionRequest = useViewState(app.view, (s) => s.cameraDirectionRequest);
+  const cameraStepRequest = useViewState(app.view, (s) => s.cameraStepRequest);
+  const healerFocusRequest = useToolState(app.tools, (s) => s.healerFocusRequest);
   // Read when a focus/preset request arrives: a new list of items is not a new request.
   const radiusRef = useRef(radiusOf);
   radiusRef.current = radiusOf;

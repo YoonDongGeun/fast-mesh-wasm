@@ -8,7 +8,14 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { MeshHandle } from "fast-mesh-wasm";
 import { useScene, useSelection, useStoreSelector } from "fast-mesh-wasm/react";
 import { meshState } from "fast-mesh-wasm/store";
-import { type ActiveToolId, type Item, useApp } from "../../app/state/app-state";
+import {
+  type ActiveToolId,
+  type Item,
+  useSceneState,
+  useToolState,
+  useViewState,
+  useWorkspaceState,
+} from "../../app/state/app-state";
 import { duplicateMesh, mirrorMesh } from "../../engine/workbench-ops";
 import { VOLUME_PRESETS } from "../../features/ct/ux/volume-presets";
 import { CollisionControllerProvider } from "../../features/collision/ux/collision-controller";
@@ -48,9 +55,9 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
   // and sibling DOM overlays (HoverTip, ViewCube, CollisionController, ContextMenu).
   const viewportRuntime = useMemo(() => new ViewportRuntime(), []);
   useEffect(() => () => viewportRuntime.dispose(), [viewportRuntime]);
-  const items = useApp(app, (s) => s.items);
-  const mode = useApp(app, (s) => s.gizmoMode);
-  const wireframe = useApp(app, (s) => s.wireframe);
+  const items = useSceneState(app.scene, (s) => s.items);
+  const mode = useViewState(app.view, (s) => s.gizmoMode);
+  const wireframe = useViewState(app.view, (s) => s.wireframe);
   const onSetMode = useCallback((next: typeof mode) => app.setGizmoMode(next), [app]);
   const onResetView = useCallback(() => app.requestResetView(), [app]);
   const onFocus = useCallback(
@@ -61,15 +68,15 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
     ) => app.requestFocus(mesh, dir, box),
     [app],
   );
-  const multi = useApp(app, (s) => s.multi);
-  const meshGroups = useApp(app, (s) => s.meshGroups);
-  const activeTool = useApp(app, (s) => s.activeTool);
-  const rightVisible = useApp(app, (s) => s.rightVisible);
-  const toast = useApp(app, (s) => s.toast);
-  const shadingMode = useApp(app, (s) => s.shadingMode);
-  const ortho = useApp(app, (s) => s.cameraProjection === "orthographic");
-  const grouped = useApp(app, (s) => s.collisionMode === "group");
-  const members = useApp(app, (s) => s.group.members);
+  const multi = useSceneState(app.scene, (s) => s.multi);
+  const meshGroups = useSceneState(app.scene, (s) => s.meshGroups);
+  const activeTool = useWorkspaceState(app.workspace, (s) => s.activeTool);
+  const rightVisible = useViewState(app.view, (s) => s.rightVisible);
+  const toast = useWorkspaceState(app.workspace, (s) => s.toast);
+  const shadingMode = useViewState(app.view, (s) => s.shadingMode);
+  const ortho = useViewState(app.view, (s) => s.cameraProjection === "orthographic");
+  const grouped = useToolState(app.tools, (s) => s.collisionMode === "group");
+  const members = useToolState(app.tools, (s) => s.group.members);
 
   const [vpMenu, setVpMenu] = useState<{ x: number; y: number; targets: Item[] } | null>(null);
 
@@ -154,19 +161,19 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
   }, [meshGroups, items]);
   const hoverEnabled = grouped || coloredAnalyzeMembers.length >= 2;
   const hoverMembers = grouped ? members : coloredAnalyzeMembers;
-  const leftVisible = useApp(app, (s) => s.leftVisible);
-  const leftWidth = useApp(app, (s) => s.leftWidth);
-  const brushPick = useApp(app, (s) => s.brushPick);
+  const leftVisible = useViewState(app.view, (s) => s.leftVisible);
+  const leftWidth = useViewState(app.view, (s) => s.leftWidth);
+  const brushPick = useToolState(app.tools, (s) => s.brushPick);
   const picking = brushPick !== null && brushPick.point === null ? brushPick.mesh : null;
-  const sculpt = useApp(app, (s) => s.sculpt);
-  const maskPaint = useApp(app, (s) => s.maskPaint);
-  const wave6SelectTool = useApp(app, (s) => s.wave6.select.activeTool);
-  const wave6DeformTool = useApp(app, (s) => s.wave6.deform.activeTool);
-  const wave6PrintTool = useApp(app, (s) => s.wave6.printPrep.activeTool);
-  const placementPick = useApp(app, (s) => s.placementTool.pick);
-  const landmarkPick = useApp(app, (s) => s.alignTool.landmarks?.picking === true);
-  const surfacePick = useApp(app, (s) => s.surfacePath.armed);
-  const segmentCut = useApp(app, (s) => s.segmentCut);
+  const sculpt = useToolState(app.tools, (s) => s.sculpt);
+  const maskPaint = useToolState(app.tools, (s) => s.maskPaint);
+  const wave6SelectTool = useToolState(app.tools, (s) => s.wave6.select.activeTool);
+  const wave6DeformTool = useToolState(app.tools, (s) => s.wave6.deform.activeTool);
+  const wave6PrintTool = useToolState(app.tools, (s) => s.wave6.printPrep.activeTool);
+  const placementPick = useToolState(app.tools, (s) => s.placementTool.pick);
+  const landmarkPick = useToolState(app.tools, (s) => s.alignTool.landmarks?.picking === true);
+  const surfacePick = useToolState(app.tools, (s) => s.surfacePath.armed);
+  const segmentCut = useToolState(app.tools, (s) => s.segmentCut);
 
   const openToolForTargets = useCallback(
     (tool: ActiveToolId, targets: readonly Item[]) => {

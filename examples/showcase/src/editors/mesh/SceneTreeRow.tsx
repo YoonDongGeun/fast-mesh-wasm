@@ -3,7 +3,12 @@
 import { useMeshDisplay, useScene, useSelection } from "fast-mesh-wasm/react";
 import { type MouseEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { type AppState, type DiagnosticShadingMode, type Item, useApp } from "../../app/state/app-state";
+import {
+  type AppState,
+  type DiagnosticShadingMode,
+  type Item,
+  useSceneState,
+} from "../../app/state/app-state";
 import { useMeshPreview } from "../../features/home/ui/mesh-preview";
 import { clickRow, formatCount, useMeshActions, useTriangleCount } from "../../features/home/ux/mesh-list";
 import { Icon } from "../../shared/ui/Icons";
@@ -24,7 +29,7 @@ export function SceneTreeRow(props: SceneTreeRowProps) {
   const [selection, select] = useSelection();
   const [state, setDisplay] = useMeshDisplay(item.mesh);
   const triangles = useTriangleCount(store, item);
-  const multi = useApp(app, (s) => s.multi);
+  const multi = useSceneState(app.scene, (s) => s.multi);
   const selected = selection === item.mesh;
   const secondary = !selected && multi.includes(item.mesh);
   const loading = state.status === "computing";

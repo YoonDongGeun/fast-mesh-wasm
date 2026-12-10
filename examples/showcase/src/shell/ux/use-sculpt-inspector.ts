@@ -4,7 +4,7 @@
 // disarming the brush and mask paint.
 import type { DyntopoMode, MeshHandle } from "fast-mesh-wasm";
 import { useScene } from "fast-mesh-wasm/react";
-import { type AppState, useApp } from "../../app/state/app-state";
+import { type AppState, useSceneState, useToolState, useViewState } from "../../app/state/app-state";
 import { applyDyntopoRoi } from "../../features/sculpt/ux/sculpt";
 import { formatLength, type LengthUnit } from "../../shared/ux/units";
 
@@ -22,20 +22,20 @@ export function dyntopoDetailLabel(mode: DyntopoMode, detail: number, meshRadius
 
 export function useSculptInspector(app: AppState, selection: MeshHandle | null) {
   const store = useScene();
-  const sculpt = useApp(app, (s) => s.sculpt);
-  const maskPaint = useApp(app, (s) => s.maskPaint);
-  const mask = useApp(app, (s) => s.sculptMask);
-  const brushPick = useApp(app, (s) => s.brushPick);
-  const pinToActive = useApp(app, (s) => s.sculptPinToActive);
-  const liveRemesh = useApp(app, (s) => s.sculptLiveRemesh);
-  const remesh = useApp(app, (s) => s.sculptRemesh);
-  const dyntopo = useApp(app, (s) => s.sculptDyntopo);
-  const dyntopoMode = useApp(app, (s) => s.sculptDyntopoMode);
-  const dyntopoDetail = useApp(app, (s) => s.sculptDyntopoDetail);
-  const symmetry = useApp(app, (s) => s.sculptSymmetry);
-  const shadingMode = useApp(app, (s) => s.shadingMode);
-  const units = useApp(app, (s) => s.units);
-  const items = useApp(app, (s) => s.items);
+  const sculpt = useToolState(app.tools, (s) => s.sculpt);
+  const maskPaint = useToolState(app.tools, (s) => s.maskPaint);
+  const mask = useToolState(app.tools, (s) => s.sculptMask);
+  const brushPick = useToolState(app.tools, (s) => s.brushPick);
+  const pinToActive = useToolState(app.tools, (s) => s.sculptPinToActive);
+  const liveRemesh = useToolState(app.tools, (s) => s.sculptLiveRemesh);
+  const remesh = useToolState(app.tools, (s) => s.sculptRemesh);
+  const dyntopo = useToolState(app.tools, (s) => s.sculptDyntopo);
+  const dyntopoMode = useToolState(app.tools, (s) => s.sculptDyntopoMode);
+  const dyntopoDetail = useToolState(app.tools, (s) => s.sculptDyntopoDetail);
+  const symmetry = useToolState(app.tools, (s) => s.sculptSymmetry);
+  const shadingMode = useViewState(app.view, (s) => s.shadingMode);
+  const units = useViewState(app.view, (s) => s.units);
+  const items = useSceneState(app.scene, (s) => s.items);
   const targetMesh = sculpt?.mesh ?? mask?.mesh ?? selection;
   const targetItem = targetMesh === null ? null : (items.find((i) => i.mesh === targetMesh) ?? null);
   const targetRadius = targetItem?.radius ?? 1;

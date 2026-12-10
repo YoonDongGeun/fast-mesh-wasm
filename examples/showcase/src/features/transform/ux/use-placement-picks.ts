@@ -7,7 +7,7 @@ import type { MeshHandle, RayHit, Scene, Vec3 } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useRef } from "react";
-import { type AppState, useApp } from "../../../app/state/app-state";
+import { type AppState, useToolState } from "../../../app/state/app-state";
 import { raycastVisibleSurface } from "../../../viewport/ux/surface-raycast";
 import { useViewportInteraction } from "../../../viewport/ux/use-viewport-interaction";
 import { placeMesh, worldTriangleNormal } from "./placement-helpers";
@@ -48,7 +48,7 @@ export function landPlacementHit(
 
 /** Takes the canvas's taps while a placement pick is armed (via PointerRouter). */
 export function usePlacementPickPointer(app: AppState, store: SceneStore): void {
-  const armed = useApp(app, (s) => s.placementTool.pick !== null);
+  const armed = useToolState(app.tools, (s) => s.placementTool.pick !== null);
   const busyRef = useRef(false);
 
   useViewportInteraction(

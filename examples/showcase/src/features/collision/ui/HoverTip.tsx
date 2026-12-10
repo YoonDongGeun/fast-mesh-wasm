@@ -3,7 +3,7 @@
 // `useHoverPartner`; the tip may lag a move).
 import type { MeshHandle, Scene } from "fast-mesh-wasm";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
-import { type AppState, type Item, useApp } from "../../../app/state/app-state";
+import { type AppState, type Item, useViewState } from "../../../app/state/app-state";
 import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 import { formatLength } from "../../../shared/ux/units";
 import { useHoverPartner } from "../ux/use-hover-partner";
@@ -11,7 +11,7 @@ import { useHoverPartner } from "../ux/use-hover-partner";
 export function HoverTip(props: { app: AppState; scene: Scene | WorkerScene; items: readonly Item[]; members: readonly MeshHandle[] }) {
   const { app, scene, items, members } = props;
   const runtime = useViewportRuntime();
-  const units = useApp(app, (s) => s.units);
+  const units = useViewState(app.view, (s) => s.units);
   const { hover, member, data, hit } = useHoverPartner(scene, members);
   if (hover === null || member === null) {
     return null;

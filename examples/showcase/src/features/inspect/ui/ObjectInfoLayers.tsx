@@ -13,7 +13,7 @@ import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import * as THREE from "three";
-import { type AppState, type Item, useApp } from "../../../app/state/app-state";
+import { type AppState, type Item, useToolState, useViewState } from "../../../app/state/app-state";
 import { formatLength, type LengthUnit } from "../../../shared/ux/units";
 import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 import { angleArc, angleDegrees, angleLabelAnchor, arcRadius, formatAngle } from "../ux/angle-measure";
@@ -32,11 +32,11 @@ export function ObjectInfoLayers(props: { app: AppState; scene: Scene | WorkerSc
   const { app, scene, items } = props;
   const [selection] = useSelection();
   const item = items.find((i) => i.mesh === selection) ?? null;
-  const showBox = useApp(app, (s) => s.objectInfo.showBox);
-  const space = useApp(app, (s) => s.objectInfo.space);
-  const normals = useApp(app, (s) => s.objectInfo.normals);
-  const normalsScale = useApp(app, (s) => s.objectInfo.normalsScale);
-  const units = useApp(app, (s) => s.units);
+  const showBox = useToolState(app.tools, (s) => s.objectInfo.showBox);
+  const space = useToolState(app.tools, (s) => s.objectInfo.space);
+  const normals = useToolState(app.tools, (s) => s.objectInfo.normals);
+  const normalsScale = useToolState(app.tools, (s) => s.objectInfo.normalsScale);
+  const units = useViewState(app.view, (s) => s.units);
   return (
     <>
       <AngleLayer app={app} items={items} />
@@ -125,7 +125,7 @@ function disposeObject(o: THREE.Mesh | THREE.Line | THREE.LineSegments): void {
 /** The angle measure: the arms through the vertex, the arc, the picked points, and the angle on a label. */
 function AngleLayer(props: { app: AppState; items: readonly Item[] }) {
   const { app, items } = props;
-  const points = useApp(app, (s) => s.objectInfo.angle);
+  const points = useToolState(app.tools, (s) => s.objectInfo.angle);
   const parts = useMemo(() => {
     const group = new THREE.Group();
     group.name = "object-info-angle";

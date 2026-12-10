@@ -108,8 +108,8 @@ export function getMeshMaterialCache(app: AppState): MeshMaterialCache {
   }
   const cache = new MeshMaterialCache();
   cacheByApp.set(app, cache);
-  app.subscribe(() => {
-    cache.syncItems(app.getSnapshot().items);
+  app.scene.subscribe(() => {
+    cache.syncItems(app.scene.getSnapshot().items);
   });
   return cache;
 }

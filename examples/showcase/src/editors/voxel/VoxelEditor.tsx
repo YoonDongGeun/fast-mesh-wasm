@@ -5,7 +5,13 @@
 import type { MeshHandle } from "fast-mesh-wasm";
 import { useScene, useSelection } from "fast-mesh-wasm/react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { type AppState, type Item, useApp } from "../../app/state/app-state";
+import {
+  type AppState,
+  type Item,
+  useSceneState,
+  useToolState,
+  useViewState,
+} from "../../app/state/app-state";
 import { inspect } from "../../app/state/readouts";
 import { VolumeView3D } from "../../features/ct/ui/volume-three";
 import { patchVolumeMpr, useVolumeMpr } from "../../features/ct/ux/volume-mpr";
@@ -43,8 +49,8 @@ const ANATOMICAL_HU_PRESETS = [
 
 export function VoxelTopTools({ app }: EditorContextProps) {
   const [selection] = useSelection();
-  const items = useApp(app, (s) => s.items);
-  const mpr = useApp(app, (s) => s.volumeMpr);
+  const items = useSceneState(app.scene, (s) => s.items);
+  const mpr = useToolState(app.tools, (s) => s.volumeMpr);
   const volumeItem =
     items.find((i) => i.mesh === selection && i.volumeId !== null) ??
     items.find((i) => i.volumeId !== null) ??
@@ -109,8 +115,8 @@ export function VoxelEditorWorkspace(props: EditorContextProps) {
   ) => app.requestFocus(mesh, dir, box);
   const store = useScene();
   const [selection, select] = useSelection();
-  const items = useApp(app, (s) => s.items);
-  const leftVisible = useApp(app, (s) => s.leftVisible);
+  const items = useSceneState(app.scene, (s) => s.items);
+  const leftVisible = useViewState(app.view, (s) => s.leftVisible);
   const volumes = useMemo(() => items.filter((i) => i.volumeId !== null), [items]);
   const meshItems = useMemo(() => items.filter((i) => i.volumeId === null), [items]);
 

@@ -6,7 +6,7 @@
 import { useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
-import { type AppState, type Item, useApp } from "../../../app/state/app-state";
+import { type AppState, type Item, useToolState } from "../../../app/state/app-state";
 import { useViewportInteraction } from "../../../viewport/ux/use-viewport-interaction";
 
 function resolveNormal(axis: "x" | "y" | "z" | "custom", custom: readonly [number, number, number]): THREE.Vector3 {
@@ -40,7 +40,7 @@ function closestAxisParam(
 
 export function PlaneCutPreviewLayer(props: { app: AppState; items: readonly Item[] }) {
   const { app, items } = props;
-  const preview = useApp(app, (s) => s.planeCutPreview);
+  const preview = useToolState(app.tools, (s) => s.planeCutPreview);
   const { gl } = useThree();
   const planeMeshRef = useRef<THREE.Mesh | null>(null);
   const handleMeshRef = useRef<THREE.Mesh | null>(null);

@@ -15,11 +15,19 @@ import type { MeshHandle, Scene } from "fast-mesh-wasm";
 import { FastMesh, useFrameDriver } from "fast-mesh-wasm/r3f";
 import { useScene, useSelection, useStoreSelector } from "fast-mesh-wasm/react";
 import { meshState } from "fast-mesh-wasm/store";
-import type { MeshBinding } from "fast-mesh-wasm/three";
+import type { BoundMesh, MeshBinding } from "fast-mesh-wasm/three";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
-import { type AppState, type FocusRequest, type GizmoMode, type Item, useApp } from "../../app/state/app-state";
+import {
+  type AppState,
+  type FocusRequest,
+  type GizmoMode,
+  type Item,
+  useSceneState,
+  useToolState,
+  useViewState,
+} from "../../app/state/app-state";
 import type { Loader } from "../../io/loader";
 import { inspect } from "../../app/state/readouts";
 import { getInteractionCapabilitiesFromMask, getInteractionMask } from "../../editor-core/pointer-router";
@@ -46,7 +54,6 @@ import {
 import { evaluateOverlayColor } from "../../engine/workbench-ops";
 import { SceneSlices } from "../../features/ct/ui/SceneSlices";
 import { SceneVolume } from "../../features/ct/ui/SceneVolume";
-import { matchVolume } from "../../features/ct/ux/volume-box";
 import { PlaneCutPreviewLayer } from "../../features/mesh-edit/ui/PlaneCutPreviewLayer";
 import { SegmentCutLayer } from "../../features/mesh-edit/ui/SegmentCutLayer";
 import type { SculptBrush } from "../../features/sculpt/ux/sculpt";
@@ -60,6 +67,12 @@ import {
 } from "../../features/mesh-repair/ux/repair-overlay-data";
 import { buildHealerOverlayGroup, disposeHealerOverlayGroup } from "../../features/mesh-repair/ui/healer-overlays";
 import { EditorProvider, useOptionalEditor } from "../../editor-core/react";
+import {
+  getMeshDisplayRegistry,
+  resolveMeshDisplay,
+  resolveVolumeDisplayMesh,
+  useMeshDisplayClaims,
+} from "../ux/mesh-display";
 import { getMeshMaterialCache } from "../ux/mesh-material-cache";
 import { ThreeViewportAdapter } from "../ux/three-viewport-adapter";
 import { useViewportRuntime, ViewportRuntimeProvider } from "../ux/viewport-runtime";
@@ -81,23 +94,23 @@ export function Viewport(props: {
   hoverable: boolean;
 }) {
   const { app, scene, loader, hoverable } = props;
-  const items = useApp(app, (s) => s.items);
-  const mode = useApp(app, (s) => s.gizmoMode);
-  const focus = useApp(app, (s) => s.focusRequest);
-  const resetView = useApp(app, (s) => s.resetViewTick);
-  const edgeSoftness = useApp(app, (s) => s.edgeSoftness);
-  const brushPick = useApp(app, (s) => s.brushPick);
+  const items = useSceneState(app.scene, (s) => s.items);
+  const mode = useViewState(app.view, (s) => s.gizmoMode);
+  const focus = useViewState(app.view, (s) => s.focusRequest);
+  const resetView = useViewState(app.view, (s) => s.resetViewTick);
+  const edgeSoftness = useViewState(app.view, (s) => s.edgeSoftness);
+  const brushPick = useToolState(app.tools, (s) => s.brushPick);
   const picking = brushPick !== null && brushPick.point === null ? brushPick.mesh : null;
   const onPickPoint = useCallback(
     (mesh: MeshHandle, point: readonly [number, number, number]) =>
       app.setBrushPick({ mesh, point: [point[0], point[1], point[2]] }),
     [app],
   );
-  const sculpt = useApp(app, (s) => s.sculpt);
-  const sculptRemesh = useApp(app, (s) => s.sculptRemesh);
-  const sculptLiveRemesh = useApp(app, (s) => s.sculptLiveRemesh);
-  const maskPaint = useApp(app, (s) => s.maskPaint);
-  const wireframe = useApp(app, (s) => s.wireframe);
+  const sculpt = useToolState(app.tools, (s) => s.sculpt);
+  const sculptRemesh = useToolState(app.tools, (s) => s.sculptRemesh);
+  const sculptLiveRemesh = useToolState(app.tools, (s) => s.sculptLiveRemesh);
+  const maskPaint = useToolState(app.tools, (s) => s.maskPaint);
+  const wireframe = useViewState(app.view, (s) => s.wireframe);
   const store = useScene();
   const editor = useOptionalEditor();
   const runtime = useViewportRuntime();
@@ -112,14 +125,14 @@ export function Viewport(props: {
     return editor.scene.attach(adapter);
   }, [adapter, editor]);
   const [selection, select] = useSelection();
-  const multi = useApp(app, (s) => s.multi);
+  const multi = useSceneState(app.scene, (s) => s.multi);
   const visMask = useStoreSelector((s) =>
     items.map((i) => (!i.locked && meshState(s, i.mesh).desired.visible ? "1" : "0")).join(""),
   );
   const hasEligibleMesh = visMask.includes("1");
   // Unified viewport interaction ownership (#307): primitive bitmask keeps
   // `useSyncExternalStore` stable while aggregating capabilities across armed tools.
-  const interactionMask = useApp(app, getInteractionMask);
+  const interactionMask = useToolState(app.tools, getInteractionMask);
   const interaction = useMemo(() => getInteractionCapabilitiesFromMask(interactionMask), [interactionMask]);
   const { downAt, onMissed, onPick } = useSelectionClicks({
     app,
@@ -129,16 +142,11 @@ export function Viewport(props: {
     preservesSelectionOnClick: interaction.preservesSelectionOnClick,
   });
   useMaskPaintDisarm({ app, maskPaint, selection, items, hasEligibleMesh });
-  const theme = useApp(app, (s) => s.theme);
-  const mpr = useApp(app, (s) => s.volumeMpr);
+  const theme = useViewState(app.view, (s) => s.theme);
+  const mpr = useToolState(app.tools, (s) => s.volumeMpr);
   // The mesh shown as the scene volume instead of its surface, if any.
   // Sculpting shows the surface: the armed mesh drops out of volume mode.
-  const volumeFound = matchVolume(items, selection, mpr);
-  const sculptMesh = sculpt?.mesh ?? null;
-  const volumeMesh =
-    volumeFound !== null && volumeFound.mpr.inScene && volumeFound.item.mesh !== sculptMesh
-      ? volumeFound.item.mesh
-      : null;
+  const volumeMesh = resolveVolumeDisplayMesh(items, selection, mpr, sculpt?.mesh ?? null);
   const useRouterClicks = editor !== null;
   useViewportSelectionTap({
     app,
@@ -318,22 +326,50 @@ function MeshView(props: {
     bound,
   } = props;
   // The armed inspect tool, if any: ruler and query clicks land here instead of selecting.
-  const tool = useApp(app, (s) => s.inspectTool);
-  const globalShading = useApp(app, (s) => s.shadingMode);
-  const creaseAngleDeg = useApp(app, (s) => s.creaseAngleDeg);
-  const effectiveShading = item.shadingOverride ?? globalShading;
+  const tool = useToolState(app.tools, (s) => s.inspectTool);
+  const globalShading = useViewState(app.view, (s) => s.shadingMode);
+  const creaseAngleDeg = useViewState(app.view, (s) => s.creaseAngleDeg);
+  const storeVisible = useStoreSelector((s) => meshState(s, item.mesh).desired.visible);
+  const storeOpacity = useStoreSelector((s) => meshState(s, item.mesh).desired.opacity);
+  const displayClaims = useMeshDisplayClaims(app, item.mesh);
+  const displayRegistry = getMeshDisplayRegistry(app);
+  useEffect(() => displayRegistry.attachHost(item.mesh), [displayRegistry, item.mesh]);
+  const display = resolveMeshDisplay({
+    storeVisible,
+    storeOpacity,
+    selected,
+    secondary,
+    volumeShown,
+    globalShading,
+    itemShadingOverride: item.shadingOverride,
+    globalWireframe: wireframe,
+    claims: displayClaims,
+  });
   const material = getMeshMaterialCache(app).ensure(item);
   const shadingStateRef = useRef<AppliedShadingState | null>(null);
+  const hadOpacityOverrideRef = useRef(false);
   useLayoutEffect(() => {
-    material.emissive.set(selected ? 0x3a2a08 : secondary ? 0x1c1a10 : 0x000000);
-  }, [material, selected, secondary]);
+    material.emissive.set(display.emissiveHex);
+  }, [material, display.emissiveHex]);
+  useLayoutEffect(() => {
+    if (bound === null) {
+      return;
+    }
+    if (display.opacityOverride !== null) {
+      hadOpacityOverrideRef.current = true;
+      (bound as BoundMesh).setOpacity(display.effectiveOpacity);
+    } else if (hadOpacityOverrideRef.current) {
+      hadOpacityOverrideRef.current = false;
+      (bound as BoundMesh).setOpacity(display.effectiveOpacity);
+    }
+  }, [bound, display.opacityOverride, display.effectiveOpacity]);
   useLayoutEffect(() => {
     if (bound !== null) {
       shadingStateRef.current = syncMeshDiagnosticShading({
         bound,
         material,
-        mode: effectiveShading,
-        globalWireframe: wireframe,
+        mode: display.shadingMode,
+        globalWireframe: display.wireframe,
         creaseAngleDeg,
         prev: shadingStateRef.current,
       });
@@ -344,17 +380,17 @@ function MeshView(props: {
         shadingStateRef.current = null;
       }
     };
-  }, [bound, material, effectiveShading, wireframe, creaseAngleDeg]);
+  }, [bound, material, display.shadingMode, display.wireframe, creaseAngleDeg]);
   useFrame(() => {
-    if (bound !== null && effectiveShading === "autoCrease") {
+    if (bound !== null && display.shadingMode === "autoCrease") {
       const idxCount = bound.object.geometry.getIndex()?.count ?? 0;
       const triCount = Math.floor(idxCount / 3);
       if (shadingStateRef.current?.triCount !== triCount) {
         shadingStateRef.current = syncMeshDiagnosticShading({
           bound,
           material,
-          mode: effectiveShading,
-          globalWireframe: wireframe,
+          mode: display.shadingMode,
+          globalWireframe: display.wireframe,
           creaseAngleDeg,
           prev: shadingStateRef.current,
         });
@@ -379,7 +415,7 @@ function MeshView(props: {
         material={material}
         shading="fragment"
         edgeSoftness={edgeSoftness}
-        visible={!volumeShown}
+        visible={display.surfaceVisible}
         // While sculpting this mesh or mask-painting the selected mesh a click means nothing
         // here, and listening for one costs a per-triangle three raycast on every press and release.
         onClick={sculpted || suppressClick ? undefined : onClick}
@@ -400,7 +436,7 @@ function MeshView(props: {
  */
 function SurfaceFieldOverlay(props: { app: AppState; item: Item; bound: MeshBinding | null }) {
   const { app, item, bound } = props;
-  const field = useApp(app, (s) => (s.surfaceFieldValues?.mesh === item.mesh ? s.surfaceFieldValues : null));
+  const field = useToolState(app.tools, (s) => (s.surfaceFieldValues?.mesh === item.mesh ? s.surfaceFieldValues : null));
   const overlayMesh = useMemo(() => {
     const g = new THREE.BufferGeometry();
     const m = new THREE.MeshBasicMaterial({
@@ -477,9 +513,9 @@ function RepairOverlays(props: {
 }) {
   const { app, scene, item, bound } = props;
   const editor = useOptionalEditor();
-  const analysis = useApp(app, (s) => s.repairAnalysis);
-  const kinds = useApp(app, (s) => s.repairOverlays);
-  const healerKinds = useApp(app, (s) => s.healerOverlays);
+  const analysis = useToolState(app.tools, (s) => s.repairAnalysis);
+  const kinds = useToolState(app.tools, (s) => s.repairOverlays);
+  const healerKinds = useToolState(app.tools, (s) => s.healerOverlays);
   useLayoutEffect(() => {
     const object = bound?.object ?? null;
     if (object === null) {
@@ -558,7 +594,7 @@ function Controls(props: {
   radiusOf: (mesh: MeshHandle) => number;
 }) {
   const { app, adapter, items, bound, mode, focus, resetView, radiusOf } = props;
-  const cameraProjection = useApp(app, (s) => s.cameraProjection);
+  const cameraProjection = useViewState(app.view, (s) => s.cameraProjection);
   const { orbit, orbitTargetRef } = useOrbitCamera(cameraProjection, adapter);
   useGizmoDrag({ orbit, bound, mode });
   useCameraRequests({ app, items, orbit, orbitTargetRef, cameraProjection, focus, resetView, radiusOf });

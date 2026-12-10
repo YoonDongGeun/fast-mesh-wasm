@@ -8,7 +8,7 @@
 import type { GeodesicMethod, MeshHandle } from "fast-mesh-wasm";
 import { useScene } from "fast-mesh-wasm/react";
 import { useEffect, useRef, useState } from "react";
-import { type AppState, type Item, useApp } from "../../../app/state/app-state";
+import { type AppState, type Item, useToolState } from "../../../app/state/app-state";
 import { describeKept, keepPath } from "../../polylines/ux/polyline-actions";
 import {
   cancelSurfaceLeg,
@@ -28,10 +28,8 @@ import {
 
 export function useSurfacePaths(app: AppState, items: readonly Item[], selection: MeshHandle | null) {
   const store = useScene();
-  const tool = useApp(app, (s) => s.surfacePath);
-  const otherToolArmed = useApp(
-    app,
-    (s) =>
+  const tool = useToolState(app.tools, (s) => s.surfacePath);
+  const otherToolArmed = useToolState(app.tools, (s) =>
       s.sculpt !== null ||
       s.maskPaint ||
       s.inspectTool !== null ||
@@ -39,8 +37,7 @@ export function useSurfacePaths(app: AppState, items: readonly Item[], selection
       s.wave6.deform.activeTool !== null ||
       s.wave6.printPrep.activeTool !== null ||
       s.placementTool.pick !== null ||
-      (s.brushPick !== null && s.brushPick.point === null),
-  );
+      (s.brushPick !== null && s.brushPick.point === null),);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   /** A cut is running: its changes are its own (a failed one takes them back), so they clear no picks. */

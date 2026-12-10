@@ -4,7 +4,7 @@
 // meshes (one undo step). A colouring needs two live members.
 import type { CollisionMode } from "fast-mesh-wasm";
 import { useState } from "react";
-import { type AppState, useApp } from "../../../app/state/app-state";
+import { type AppState, useSceneState } from "../../../app/state/app-state";
 import { liveMembers } from "../ux/groups";
 import { useNamedGroups } from "../ux/use-named-groups";
 
@@ -12,7 +12,7 @@ export function GroupsBar(props: { app: AppState }) {
   const { app } = props;
   const { items, groups, collision, groupRules, setGroupCollisionMode, setVisible, ungroup, removeGroupMeshes } =
     useNamedGroups(app);
-  const checks = useApp(app, (s) => s.checks);
+  const checks = useSceneState(app.scene, (s) => s.checks);
   const [name, setName] = useState("");
 
   return (

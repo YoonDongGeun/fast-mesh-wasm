@@ -1,6 +1,6 @@
 // Floating glassmorphic Viewport HUD (bottom-center) + empty-canvas quick actions.
 import type { MeshHandle } from "fast-mesh-wasm";
-import { type AppState, type DiagnosticShadingMode, useApp } from "../../app/state/app-state";
+import { type AppState, type DiagnosticShadingMode, useViewState } from "../../app/state/app-state";
 import { DIAGNOSTIC_SHADING_OPTIONS } from "../../features/view/ui/shading";
 import { openFilePicker } from "../../shell/ux/panel-triggers";
 import { Icon } from "../../shared/ui/Icons";
@@ -18,8 +18,8 @@ export function ViewportHud(props: {
   onLoadDemo: () => void;
 }) {
   const { app, mode, wireframe, selection, hasItems, onSetMode, onResetView, onFocusSelection, onLoadDemo } = props;
-  const shadingMode = useApp(app, (s) => s.shadingMode);
-  const ortho = useApp(app, (s) => s.cameraProjection === "orthographic");
+  const shadingMode = useViewState(app.view, (s) => s.shadingMode);
+  const ortho = useViewState(app.view, (s) => s.cameraProjection === "orthographic");
 
   const pickGizmo = (next: GizmoMode) => {
     app.setSculpt(null);

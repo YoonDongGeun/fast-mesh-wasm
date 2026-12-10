@@ -5,7 +5,7 @@
 import type { HollowBackend, MeshHandle, SceneLike, Vec3 } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { useState } from "react";
-import { type AppState, type Item, useApp } from "../../../app/state/app-state";
+import { type AppState, type Item, useToolState } from "../../../app/state/app-state";
 import {
   describeDrainResult,
   describeHollowResult,
@@ -24,7 +24,7 @@ export function usePrintPrepOps(args: {
   findCenterHit: (scene: SceneLike, mesh: MeshHandle) => Promise<{ point: Vec3; normal: Vec3 } | null>;
 }) {
   const { app, store, findCenterHit } = args;
-  const printPrep = useApp(app, (s) => s.wave6.printPrep);
+  const printPrep = useToolState(app.tools, (s) => s.wave6.printPrep);
   const [hollowWallMm, setHollowWallMm] = useState(1.5);
   const [hollowBackend, setHollowBackend] = useState<HollowBackend>("bvhSdf");
   const [hollowVoxelSizeText, setHollowVoxelSizeText] = useState("");

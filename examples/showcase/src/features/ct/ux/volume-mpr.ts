@@ -4,7 +4,7 @@
 // stays linked too. A patch for a volume no longer linked is dropped.
 import { type Dispatch, type SetStateAction, useEffect, useMemo } from "react";
 import type { VolumePayload } from "../../../io/protocol";
-import { type AppState, type VolumeMpr, useApp } from "../../../app/state/app-state";
+import { type AppState, useToolState, type VolumeMpr } from "../../../app/state/app-state";
 import { displayValues } from "./volume-data";
 import { dataRange } from "./volume-lut";
 import { presetWindowLevel, WINDOW_PRESETS } from "./volume-presets";
@@ -45,7 +45,7 @@ export function useVolumeMpr(
   setInScene: (on: boolean) => void;
   setSlices: Dispatch<SetStateAction<Record<SliceAxis, number>>>;
 } {
-  const mpr = useApp(app, (s) => s.volumeMpr);
+  const mpr = useToolState(app.tools, (s) => s.volumeMpr);
   const tab = mpr !== null && mpr.volumeId === volumeId ? mpr.tab : "volume";
   useEffect(() => {
     const existing = app.getSnapshot().volumeMpr;

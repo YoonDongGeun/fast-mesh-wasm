@@ -4,7 +4,7 @@
 // `smoothSelectionBoundary`, `selectSmallFaceIslands`, expand to components,
 // mask conversion), and selection-driven mesh operations (`extract`, `split`, `delete`).
 import type { SceneStore } from "fast-mesh-wasm/store";
-import { type AppState, useApp } from "../../../app/state/app-state";
+import { type AppState, useViewState } from "../../../app/state/app-state";
 import { Icon, type IconName } from "../../../shared/ui/Icons";
 import {
   ADJACENCY_OPTIONS,
@@ -59,7 +59,7 @@ export function SelectPanel({ app, store, inDrawer = false }: SelectPanelProps) 
     onFillMeshHoles,
   } = useFaceSelectionActions(app, store);
   const criteria = useSelectCriteria(app, store, { activeItem, runAction });
-  const units = useApp(app, (s) => s.units);
+  const units = useViewState(app.view, (s) => s.units);
 
   return (
     <section className="panel select-panel select-panel-modern" aria-label="Face Selection" data-panel="select">

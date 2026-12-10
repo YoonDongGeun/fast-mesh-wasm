@@ -6,14 +6,14 @@
 import type { Scene } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
-import { type AppState, useApp } from "../../../app/state/app-state";
+import { type AppState, useToolState } from "../../../app/state/app-state";
 import { raycastVisibleSurface } from "../../../viewport/ux/surface-raycast";
 import { useViewportInteraction } from "../../../viewport/ux/use-viewport-interaction";
 import { queueSurfaceTap } from "./surface-path-actions";
 
 /** Takes the canvas's taps while a geodesic or path pick is armed (via PointerRouter). */
 export function useSurfacePickPointer(app: AppState, store: SceneStore): void {
-  const armed = useApp(app, (s) => s.surfacePath.armed !== null);
+  const armed = useToolState(app.tools, (s) => s.surfacePath.armed !== null);
 
   useViewportInteraction(
     {
