@@ -4,7 +4,7 @@
 // readouts. Landmark pairs, coarse + ICP and the symmetry plane (#253): each
 // alignment, and the mirror across the plane, is one undo step.
 import { useScene, useSelection } from "fast-mesh-wasm/react";
-import { type AppState, useApp } from "../../../app/state/app-state";
+import { type AppState, useSceneState, useViewState } from "../../../app/state/app-state";
 import { Icon } from "../../../shared/ui/Icons";
 import { LengthInput } from "../../../shared/ui/LengthInput";
 import { formatLength, type LengthUnit } from "../../../shared/ux/units";
@@ -18,8 +18,8 @@ export function AlignPanel(props: { app: AppState }) {
   const { app } = props;
   const store = useScene();
   const [selection] = useSelection();
-  const items = useApp(app, (s) => s.items);
-  const units = useApp(app, (s) => s.units);
+  const items = useSceneState(app.scene, (s) => s.items);
+  const units = useViewState(app.view, (s) => s.units);
 
   const align = useIcpAlign(store, items, selection);
   const { resolvedMoving, resolvedFixed, canRun, maxIterations, overlap, maxDistance, busy, error, result } = align;

@@ -7,21 +7,16 @@
 import type { MeshHandle, Scene } from "fast-mesh-wasm";
 import { useScene } from "fast-mesh-wasm/react";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
-import { useEffect, useReducer, useRef, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useReducer, useRef, useSyncExternalStore } from "react";
 import { inspect } from "../../../app/state/readouts";
-import { view } from "../../../viewport/ux/view";
+import { type Hover, useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 import { type MemberValues, nearestPartner } from "./group-math";
 import { readMember } from "./use-group-contact";
 
 const REFRESH_MS = 250;
 
-const subscribe = (l: () => void) => {
-  view.hoverListeners.add(l);
-  return () => view.hoverListeners.delete(l);
-};
-
 /**
- * The hover (`view.hover`), the hovered member of `members` (`null` over
+ * The hover (`runtime.hover`), the hovered member of `members` (`null` over
  * anything else), its values as last read (`null` until read) and the
  * partner nearest to the hovered vertex (`null` without one). Mirrored to
  * the test hook's `inspect.hover`.
@@ -30,13 +25,22 @@ export function useHoverPartner(
   scene: Scene | WorkerScene,
   members: readonly MeshHandle[],
 ): {
-  hover: typeof view.hover;
+  hover: Hover | null;
   member: MeshHandle | null;
   data: MemberValues<MeshHandle> | null;
   hit: { partner: MeshHandle; distance: number } | null;
 } {
   const store = useScene();
-  const hover = useSyncExternalStore(subscribe, () => view.hover);
+  const runtime = useViewportRuntime();
+  const subscribe = useCallback(
+    (l: () => void) => {
+      runtime.hoverListeners.add(l);
+      return () => runtime.hoverListeners.delete(l);
+    },
+    [runtime],
+  );
+  const getSnapshot = useCallback(() => runtime.hover, [runtime]);
+  const hover = useSyncExternalStore(subscribe, getSnapshot);
   const [, rerender] = useReducer((n: number) => n + 1, 0);
   // Per member: the values last read, and whether it changed since.
   const cache = useRef(new Map<MeshHandle, { data: MemberValues<MeshHandle> | null; stale: boolean }>());
@@ -68,7 +72,7 @@ export function useHoverPartner(
     const c = cache.current;
     const tick = () => {
       const e = c.get(member);
-      if (!alive || running || view.dragging || (e !== undefined && !e.stale)) {
+      if (!alive || running || runtime.dragging || (e !== undefined && !e.stale)) {
         timer = setTimeout(tick, REFRESH_MS);
         return;
       }
@@ -104,7 +108,7 @@ export function useHoverPartner(
       alive = false;
       clearTimeout(timer);
     };
-  }, [store, scene, member]);
+  }, [store, scene, member, runtime]);
 
   const data = member === null ? null : (cache.current.get(member)?.data ?? null);
   const hit =

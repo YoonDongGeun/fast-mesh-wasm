@@ -5,32 +5,32 @@
 // - Roomy object rows with double-click Focus, inline Rename, Eye toggle, hover Focus/More
 // - Rich right-click SceneContextMenu (Quick Tools, inline Shading/Opacity, Isolate, Rename, Clone, Mirror, Export)
 // - Drag-to-resize right border handle + informative selection footer
-import type { CollisionMode, MeshHandle } from "fast-mesh-wasm";
-import { useMeshDisplay, useScene, useSelection, useStoreSelector } from "fast-mesh-wasm/react";
+import type { MeshHandle } from "fast-mesh-wasm";
+import { useScene, useSelection, useStoreSelector } from "fast-mesh-wasm/react";
 import { meshState } from "fast-mesh-wasm/store";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useRef, useState } from "react";
 import {
   type ActiveToolId,
   type AppState,
-  type DiagnosticShadingMode,
   type Item,
-  useApp,
+  useSceneState,
+  useToolState,
+  useViewState,
+  useWorkspaceState,
 } from "../../app/state/app-state";
 import { duplicateMesh, mirrorMesh } from "../../engine/workbench-ops";
-import { liveMembers } from "../../features/collision/ux/groups";
 import { useNamedGroups } from "../../features/collision/ux/use-named-groups";
-import { useMeshPreview } from "../../features/home/ui/mesh-preview";
-import { clickRow, formatCount, LOAD_PHASE, useMeshActions, useTriangleCount } from "../../features/home/ux/mesh-list";
+import { formatCount, LOAD_PHASE, useMeshActions } from "../../features/home/ux/mesh-list";
 import { PolylineList } from "../../features/polylines/ui/PolylineList";
 import { selectMesh } from "../../features/select/ux/selection";
 import { MESH_EXTENSIONS } from "../../io/mesh-extensions";
 import type { PhantomKind } from "../../io/phantom";
 import type { SampleKind } from "../../io/vtkjs";
 import { Icon } from "../../shared/ui/Icons";
-import { ScrubInput } from "../../shared/ui/ScrubInput";
 import { AddMenuPopover } from "./AddMenuPopover";
 import { SceneContextMenu } from "./SceneContextMenu";
+import { SceneTreeGroupsSection } from "./SceneTreeGroupsSection";
+import { SceneTreeRow } from "./SceneTreeRow";
 
 export function SceneTreePanel(props: {
   app: AppState;
@@ -45,13 +45,13 @@ export function SceneTreePanel(props: {
   const { app, onLoad, onCancelLoad, onLoadPhantom, onLoadSample, onLoadDemo, onFocus, onFocusBox } = props;
   const store = useScene();
   const [selection, select] = useSelection();
-  const items = useApp(app, (s) => s.items);
-  const multi = useApp(app, (s) => s.multi);
-  const jobs = useApp(app, (s) => s.jobs);
-  const simpleMode = useApp(app, (s) => s.simpleMode);
-  const ruler = useApp(app, (s) => s.ruler);
-  const inspectSection = useApp(app, (s) => s.inspectSection);
-  const clipBox = useApp(app, (s) => s.clipBox);
+  const items = useSceneState(app.scene, (s) => s.items);
+  const multi = useSceneState(app.scene, (s) => s.multi);
+  const jobs = useWorkspaceState(app.workspace, (s) => s.jobs);
+  const simpleMode = useViewState(app.view, (s) => s.simpleMode);
+  const ruler = useToolState(app.tools, (s) => s.ruler);
+  const inspectSection = useToolState(app.tools, (s) => s.inspectSection);
+  const clipBox = useToolState(app.tools, (s) => s.clipBox);
   const named = useNamedGroups(app);
   const [addOpen, setAddOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -396,139 +396,14 @@ export function SceneTreePanel(props: {
           </ul>
         )}
 
-        {named.groups.length > 0 ? (
-          <div className="scene-analyze-groups" data-panel="analyze-groups" aria-label="Analyze Groups">
-            <div className="scene-analyze-head">
-              <span className="add-popover-label">Analyze Groups</span>
-              <span className="scene-tree-count">{named.groups.length}</span>
-            </div>
-            <ul className="analyze-group-list">
-              {named.groups.map((g) => {
-                const live = liveMembers(g.members, items);
-                const overrideMode = named.groupRules[g.id];
-                const effectiveMode = overrideMode ?? named.collision.mode;
-                const isSolo = soloGroupId === g.id;
-                return (
-                  <li key={g.id} className="analyze-group-card" data-group={g.name}>
-                    <div className="analyze-group-top">
-                      <span className="analyze-group-name" title={`${g.name} (${live.length} meshes)`}>
-                        {g.name}
-                      </span>
-                      <span className="scene-tree-count">{live.length}</span>
-                      <label className="analyze-heat-toggle" title={live.length < 2 ? "Needs 2+ live meshes" : "Show occlusion/clearance distance heatmap"}>
-                        <input
-                          type="checkbox"
-                          data-group-color={g.name}
-                          checked={g.colored}
-                          disabled={live.length < 2}
-                          onChange={(e) => app.setGroupColored(g.id, e.currentTarget.checked)}
-                        />
-                        Heat
-                      </label>
-                    </div>
-                    {live.length >= 2 ? (() => {
-                      const m = named.groupMetrics[g.id];
-                      const units = app.getSnapshot().units;
-                      return (
-                        <>
-                          {m ? (
-                            <div className="analyze-group-metrics" data-group-metrics={g.name}>
-                              <span className="analyze-metric-pill" data-group-min-gap={g.name}>
-                                Min Gap:{" "}
-                                <strong>
-                                  {m.minGap !== null ? `${m.minGap.toFixed(2)} ${units}` : "—"}
-                                </strong>
-                              </span>
-                              <span
-                                className={`analyze-metric-pill${m.intersecting ? " is-overlap" : ""}`}
-                                data-group-max-overlap={g.name}
-                              >
-                                Max Overlap:{" "}
-                                <strong>
-                                  {m.maxOverlap > 0
-                                    ? `${m.maxOverlap.toFixed(2)} ${units}`
-                                    : m.intersecting
-                                      ? "Contact"
-                                      : `0.00 ${units}`}
-                                </strong>
-                              </span>
-                            </div>
-                          ) : null}
-                          {g.colored ? (
-                            <div className="analyze-heat-legend" title="Red = intersection · Yellow = contact · Blue = clearance gap">
-                              <span className="legend-overlap">Overlap</span>
-                              <span className="legend-bar" aria-hidden="true" />
-                              <span className="legend-gap">Clearance</span>
-                            </div>
-                          ) : null}
-                        </>
-                      );
-                    })() : null}
-                    <div className="analyze-group-actions">
-                      <select
-                        className="analyze-rule-select"
-                        aria-label={`${g.name} collision rule`}
-                        data-group-collision={g.name}
-                        title={`Active rule: ${effectiveMode}`}
-                        value={overrideMode ?? "default"}
-                        disabled={live.length < 2}
-                        onChange={(e) =>
-                          named.setGroupCollisionMode(g.id, live, e.currentTarget.value as CollisionMode | "default")
-                        }
-                      >
-                        <option value="default">Rule: {named.collision.mode}</option>
-                        <option value="passThrough">Pass Through</option>
-                        <option value="rigid">Rigid</option>
-                        <option value="cut">Cut</option>
-                        <option value="softDeform">Soft Deform</option>
-                      </select>
-                      <button
-                        type="button"
-                        className="small"
-                        aria-pressed={isSolo}
-                        data-action={`group-solo-${g.id}`}
-                        disabled={live.length === 0}
-                        title={isSolo ? "Show all scene meshes" : "Isolate this analyze group"}
-                        onClick={() => toggleSoloGroup(g.id, live)}
-                      >
-                        Solo
-                      </button>
-                      <button
-                        type="button"
-                        className="small"
-                        data-action={`group-tune-${g.id}`}
-                        disabled={live.length < 2}
-                        title="Open Collision / Clearance Inspector"
-                        onClick={() => {
-                          app.setCollisionMode("group");
-                          app.setGroup({ members: live, pairs: "all" });
-                          app.setActiveTab("align");
-                          app.setActiveTool("collision");
-                        }}
-                      >
-                        Tune
-                      </button>
-                      <button
-                        type="button"
-                        className="small"
-                        data-action={`group-ungroup-${g.id}`}
-                        title="Dissolve group (meshes stay in scene)"
-                        onClick={() => {
-                          if (isSolo) {
-                            showAllMeshes();
-                          }
-                          named.ungroup(g.id, live);
-                        }}
-                      >
-                        Ungroup
-                      </button>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        ) : null}
+        <SceneTreeGroupsSection
+          app={app}
+          items={items}
+          named={named}
+          soloGroupId={soloGroupId}
+          onToggleSoloGroup={toggleSoloGroup}
+          onShowAllMeshes={showAllMeshes}
+        />
 
         <PolylineList app={app} onFocusBox={onFocusBox} />
 
@@ -693,309 +568,4 @@ export function SceneTreePanel(props: {
       ) : null}
     </aside>
   );
-}
-
-function SceneTreeRow(props: {
-  app: AppState;
-  item: Item;
-  renaming: boolean;
-  onFinishRename: () => void;
-  onFocus: (mesh: Item["mesh"]) => void;
-  onContextMenu: (e: React.MouseEvent<HTMLLIElement>, visible: boolean, opacity: number) => void;
-}) {
-  const { app, item, renaming, onFinishRename, onFocus, onContextMenu } = props;
-  const store = useScene();
-  const [selection, select] = useSelection();
-  const [state, setDisplay] = useMeshDisplay(item.mesh);
-  const triangles = useTriangleCount(store, item);
-  const multi = useApp(app, (s) => s.multi);
-  const selected = selection === item.mesh;
-  const secondary = !selected && multi.includes(item.mesh);
-  const loading = state.status === "computing";
-  const hidden = !state.desired.visible;
-  const [draftName, setDraftName] = useState(item.name);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const moreBtnRef = useRef<HTMLButtonElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
-  const [menuPos, setMenuPos] = useState<{ top: number; left: number }>({ top: 100, left: 100 });
-  const swatch = `#${item.color.toString(16).padStart(6, "0")}`;
-  const preview = useMeshPreview(store, item);
-  const actions = useMeshActions(store, app, item);
-
-  useEffect(() => {
-    if (renaming) {
-      setDraftName(item.name);
-    }
-  }, [renaming, item.name]);
-
-  useLayoutEffect(() => {
-    if (!menuOpen) return;
-    const rect = moreBtnRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    const vw = typeof window !== "undefined" ? window.innerWidth : 1280;
-    const vh = typeof window !== "undefined" ? window.innerHeight : 720;
-    const menuW = 286;
-    const menuH = 218;
-    setMenuPos({
-      top: Math.min(vh - menuH - 8, Math.max(8, rect.bottom + 4)),
-      left: Math.min(vw - menuW - 8, Math.max(8, rect.left)),
-    });
-  }, [menuOpen]);
-
-  useEffect(() => {
-    if (!menuOpen) return;
-    const onDown = (e: PointerEvent) => {
-      const target = e.target as Node;
-      if (moreBtnRef.current?.contains(target)) return;
-      if (menuRef.current && !menuRef.current.contains(target)) {
-        setMenuOpen(false);
-      }
-    };
-    window.addEventListener("pointerdown", onDown);
-    return () => window.removeEventListener("pointerdown", onDown);
-  }, [menuOpen]);
-
-  const commitRename = () => {
-    const trimmed = draftName.trim();
-    if (trimmed.length > 0 && trimmed !== item.name) {
-      app.renameMesh(item.mesh, trimmed);
-    }
-    onFinishRename();
-  };
-
-  const rowMenu = menuOpen ? (
-    <div
-      ref={menuRef}
-      className="scene-row-menu scene-row-inspector"
-      role="menu"
-      style={{ top: menuPos.top, left: menuPos.left }}
-    >
-      <div className="scene-inspector-cols">
-        <div className="scene-inspector-col">
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={state.desired.visible}
-              onChange={(e) => setDisplay({ visible: e.currentTarget.checked })}
-            />
-            Visibility
-          </label>
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={item.locked}
-              onChange={(e) => app.setMeshLocked(item.mesh, e.currentTarget.checked)}
-            />
-            Lock Transform
-          </label>
-          <label className="field">
-            Shading
-            <select
-              value={item.shadingOverride ?? ""}
-              onChange={(e) => {
-                const v = e.currentTarget.value;
-                app.setMeshShadingOverride(item.mesh, v === "" ? null : (v as DiagnosticShadingMode));
-              }}
-            >
-              <option value="">Auto</option>
-              <option value="smooth">Smooth</option>
-              <option value="flat">Flat</option>
-              <option value="autoCrease">Auto-Crease</option>
-              <option value="wireframeShaded">Wire + Shaded</option>
-              <option value="matcap">MatCap</option>
-              <option value="backfaceWarning">Backface</option>
-            </select>
-          </label>
-        </div>
-
-        <div className="scene-inspector-col">
-          <ScrubInput
-            label="Opacity"
-            value={Math.round(state.desired.opacity * 100)}
-            min={10}
-            max={100}
-            step={5}
-            unit="%"
-            precision={0}
-            onChange={(v) => setDisplay({ opacity: v / 100 })}
-          />
-          <button
-            type="button"
-            className="primary scene-inspector-action"
-            onClick={() => {
-              actions.duplicate();
-              setMenuOpen(false);
-            }}
-          >
-            <Icon name="copy" size={12} /> Clone
-          </button>
-          <button
-            type="button"
-            className="scene-inspector-action"
-            onClick={() => {
-              void actions.mirror();
-              setMenuOpen(false);
-            }}
-          >
-            <Icon name="layers" size={12} /> Mirror X
-          </button>
-          <button
-            type="button"
-            className="scene-inspector-action danger"
-            onClick={() => {
-              setMenuOpen(false);
-              app.removeMesh(store, item);
-            }}
-          >
-            <Icon name="trash" size={12} /> Remove
-          </button>
-        </div>
-      </div>
-    </div>
-  ) : null;
-
-  return (
-    <li
-      className={`scene-row${selected ? " is-selected" : secondary ? " is-secondary" : ""}${loading ? " is-loading" : ""}${hidden ? " is-hidden" : ""}`}
-      data-mesh={item.name}
-      onContextMenu={(e) => onContextMenu(e, state.desired.visible, state.desired.opacity)}
-    >
-      <span className="scene-row-thumb" aria-hidden={preview.url === null && !preview.empty}>
-        {preview.url !== null ? (
-          <img className="mesh-preview" src={preview.url} alt={`Preview of ${item.name}`} width={26} height={26} />
-        ) : preview.empty ? (
-          <span
-            className="mesh-preview empty"
-            role="img"
-            aria-label={`${item.name} has nothing to draw`}
-            data-preview-empty
-          >
-            ∅
-          </span>
-        ) : (
-          <span className="mesh-preview" aria-hidden="true" />
-        )}
-        <span className="scene-row-dot swatch" style={{ background: swatch }} aria-hidden="true" />
-      </span>
-      {renaming ? (
-        <input
-          type="text"
-          className="scene-row-rename-input"
-          data-scene-rename-input
-          value={draftName}
-          autoFocus
-          onFocus={(e) => e.currentTarget.select()}
-          onChange={(e) => setDraftName(e.currentTarget.value)}
-          onBlur={commitRename}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              commitRename();
-            } else if (e.key === "Escape") {
-              e.preventDefault();
-              e.stopPropagation();
-              onFinishRename();
-            }
-          }}
-        />
-      ) : (
-        <button
-          type="button"
-          className="scene-row-select mesh-name"
-          aria-pressed={selected}
-          title={`${item.name} (${triangles.toLocaleString()} tris) · Double-click to focus · Shift+Click to multi-select · Right-click for menu`}
-          onClick={(e) => clickRow(app, select, selection, item.mesh, multi, e.shiftKey)}
-          onDoubleClick={() => onFocus(item.mesh)}
-        >
-          <span className="scene-row-name">{item.name}</span>
-          {item.volumeId !== null ? (
-            <span
-              className="scene-row-ct"
-              title="Open in Voxel / DICOM Editor"
-              onClick={(e) => {
-                e.stopPropagation();
-                selectMeshThenVoxel(app, select, selection, item.mesh);
-              }}
-            >
-              CT
-            </span>
-          ) : null}
-          {item.importScale.factor === 1 ? null : (
-            <span
-              className="scene-row-scale"
-              data-import-scale={item.importScale.factor}
-              title={`Loaded as ${item.importScale.units ?? "a custom unit"}: ×${item.importScale.factor} mm`}
-            >
-              ×{item.importScale.factor}
-            </span>
-          )}
-          <span className="scene-row-tris count" title="triangles">
-            {loading ? "loading…" : formatCount(triangles)}
-          </span>
-        </button>
-      )}
-
-      <div className="scene-row-actions">
-        <button
-          type="button"
-          className="scene-row-icon"
-          aria-pressed={!state.desired.visible}
-          title={state.desired.visible ? "Hide (H)" : "Show (H)"}
-          onClick={() => setDisplay({ visible: !state.desired.visible })}
-        >
-          <Icon name={state.desired.visible ? "eye" : "eyeOff"} size={13} />
-        </button>
-        <button
-          type="button"
-          className={`scene-row-icon${item.locked ? "" : " is-hover-only"}`}
-          data-lock={item.name}
-          aria-pressed={item.locked}
-          title={item.locked ? "Unlock" : "Lock"}
-          onClick={() => app.setMeshLocked(item.mesh, !item.locked)}
-        >
-          <Icon name={item.locked ? "lock" : "unlock"} size={13} />
-        </button>
-        <button
-          type="button"
-          className="scene-row-icon is-hover-only"
-          title="Point the camera at this mesh"
-          onClick={() => onFocus(item.mesh)}
-        >
-          <Icon name="target" size={13} />
-        </button>
-        <button
-          type="button"
-          className="scene-row-icon danger is-hover-only"
-          title="Remove the mesh"
-          onClick={() => app.removeMesh(store, item)}
-        >
-          <Icon name="trash" size={13} />
-        </button>
-        <button
-          ref={moreBtnRef}
-          type="button"
-          className="scene-row-icon is-hover-only"
-          aria-expanded={menuOpen}
-          title="More actions"
-          onClick={() => setMenuOpen((v) => !v)}
-        >
-          <Icon name="more" size={13} />
-        </button>
-      </div>
-
-      {rowMenu && typeof document !== "undefined" ? createPortal(rowMenu, document.body) : rowMenu}
-    </li>
-  );
-}
-
-function selectMeshThenVoxel(
-  app: AppState,
-  select: (m: Item["mesh"] | null) => void,
-  current: Item["mesh"] | null,
-  mesh: Item["mesh"],
-) {
-  if (current !== mesh) {
-    select(mesh);
-  }
-  app.setActiveEditor("voxel");
 }

@@ -10,6 +10,7 @@ import { selectMesh } from "../../features/select/ux/selection";
 import { cameraPresetForKey } from "../../features/view/ux/navigation-hud";
 import type { GizmoMode } from "../../viewport/ui/Viewport";
 import type { AppState } from "../state/app-state";
+import { useOptionalEditor } from "../../editor-core/react";
 import { disarmForGizmoMode, dismissActiveInteraction } from "./interaction-controller";
 
 export function useKeyboardShortcuts(opts: {
@@ -40,6 +41,7 @@ export function useKeyboardShortcuts(opts: {
     tourStep,
     endTour,
   } = opts;
+  const editor = useOptionalEditor();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const key = e.key.toLowerCase();
@@ -80,21 +82,37 @@ export function useKeyboardShortcuts(opts: {
           setHelpOpen(false);
         } else if (tourStep !== null) {
           endTour();
-        } else if (dismissActiveInteraction(app)) {
+        } else if (editor !== null ? editor.pointer.dismiss() : dismissActiveInteraction(app)) {
           // Highest-priority armed viewport interaction disarmed (#307).
         } else if (snap.activeTool !== null) {
-          app.setActiveTool(null);
+          if (editor !== null) {
+            editor.closeTool();
+          } else {
+            app.setActiveTool(null);
+          }
         } else {
           selectMesh(app, select, selection, null, false);
         }
       } else if (key === "t") {
-        disarmForGizmoMode(app);
+        if (editor !== null) {
+          editor.pointer.disarmForGizmoMode();
+        } else {
+          disarmForGizmoMode(app);
+        }
         setMode("translate");
       } else if (key === "r") {
-        disarmForGizmoMode(app);
+        if (editor !== null) {
+          editor.pointer.disarmForGizmoMode();
+        } else {
+          disarmForGizmoMode(app);
+        }
         setMode("rotate");
       } else if (key === "s") {
-        disarmForGizmoMode(app);
+        if (editor !== null) {
+          editor.pointer.disarmForGizmoMode();
+        } else {
+          disarmForGizmoMode(app);
+        }
         setMode("scale");
       } else if (key === "f" && selection !== null) {
         focusOn(selection);
@@ -113,6 +131,7 @@ export function useKeyboardShortcuts(opts: {
     selection,
     focusOn,
     app,
+    editor,
     helpOpen,
     tourStep,
     endTour,

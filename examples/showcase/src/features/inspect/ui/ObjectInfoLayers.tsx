@@ -13,9 +13,9 @@ import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import * as THREE from "three";
-import { type AppState, type Item, useApp } from "../../../app/state/app-state";
+import { type AppState, type Item, useToolState, useViewState } from "../../../app/state/app-state";
 import { formatLength, type LengthUnit } from "../../../shared/ux/units";
-import { view } from "../../../viewport/ux/view";
+import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 import { angleArc, angleDegrees, angleLabelAnchor, arcRadius, formatAngle } from "../ux/angle-measure";
 import { type Box, boxSize, linearBox, offsetBox, type InfoSpace, WorldBoxTracker } from "../ux/object-info";
 import type { NormalsMode } from "../ux/object-info-state";
@@ -32,11 +32,11 @@ export function ObjectInfoLayers(props: { app: AppState; scene: Scene | WorkerSc
   const { app, scene, items } = props;
   const [selection] = useSelection();
   const item = items.find((i) => i.mesh === selection) ?? null;
-  const showBox = useApp(app, (s) => s.objectInfo.showBox);
-  const space = useApp(app, (s) => s.objectInfo.space);
-  const normals = useApp(app, (s) => s.objectInfo.normals);
-  const normalsScale = useApp(app, (s) => s.objectInfo.normalsScale);
-  const units = useApp(app, (s) => s.units);
+  const showBox = useToolState(app.tools, (s) => s.objectInfo.showBox);
+  const space = useToolState(app.tools, (s) => s.objectInfo.space);
+  const normals = useToolState(app.tools, (s) => s.objectInfo.normals);
+  const normalsScale = useToolState(app.tools, (s) => s.objectInfo.normalsScale);
+  const units = useViewState(app.view, (s) => s.units);
   return (
     <>
       <AngleLayer app={app} items={items} />
@@ -51,26 +51,33 @@ export function ObjectInfoLayers(props: { app: AppState; scene: Scene | WorkerSc
 /** Bumps once per settled geometry change of `mesh` (edits, undo, redo): what the overlays rebuild on. */
 function useGeometryVersion(mesh: MeshHandle): number {
   const store = useScene();
+  const runtime = useViewportRuntime();
   const [version, setVersion] = useState(0);
   // In a layout effect: no change slips between the render that read the buffers and the watch.
   useLayoutEffect(
     () =>
-      watchMesh(store.scene, mesh, {
-        onSettled: (kind) => {
-          if (kind !== "placement") {
-            setVersion((v) => v + 1);
-          }
+      watchMesh(
+        store.scene,
+        mesh,
+        {
+          onSettled: (kind) => {
+            if (kind !== "placement") {
+              setVersion((v) => v + 1);
+            }
+          },
         },
-      }),
-    [store, mesh],
+        runtime,
+      ),
+    [store, mesh, runtime],
   );
   return version;
 }
 
 /** Keeps `child` under the mesh's bound object (so it follows the gizmo and hides with the mesh), checked each frame. */
 function useAttachToMesh(child: THREE.Object3D, mesh: MeshHandle): void {
+  const runtime = useViewportRuntime();
   useFrame(() => {
-    const parent = view.bindings.get(mesh)?.object ?? null;
+    const parent = runtime.bindings.get(mesh)?.object ?? null;
     if (child.parent !== parent) {
       child.removeFromParent();
       parent?.add(child);
@@ -118,7 +125,7 @@ function disposeObject(o: THREE.Mesh | THREE.Line | THREE.LineSegments): void {
 /** The angle measure: the arms through the vertex, the arc, the picked points, and the angle on a label. */
 function AngleLayer(props: { app: AppState; items: readonly Item[] }) {
   const { app, items } = props;
-  const points = useApp(app, (s) => s.objectInfo.angle);
+  const points = useToolState(app.tools, (s) => s.objectInfo.angle);
   const parts = useMemo(() => {
     const group = new THREE.Group();
     group.name = "object-info-angle";
@@ -257,6 +264,7 @@ function LocalBox(props: { scene: Scene | WorkerScene; item: Item; unit: LengthU
  */
 function WorldBox(props: { scene: Scene | WorkerScene; item: Item; unit: LengthUnit }) {
   const { scene, item, unit } = props;
+  const runtime = useViewportRuntime();
   const source = useBoxSource(scene, item.mesh);
   const parts = useMemo(() => makeBoxParts(), []);
   useEffect(() => () => parts.dispose(), [parts]);
@@ -272,7 +280,7 @@ function WorldBox(props: { scene: Scene | WorkerScene; item: Item; unit: LengthU
     [last],
   );
   useFrame(() => {
-    const object = view.bindings.get(item.mesh)?.object ?? null;
+    const object = runtime.bindings.get(item.mesh)?.object ?? null;
     if (object === null || last.tracker === null) {
       parts.group.visible = false;
       return;

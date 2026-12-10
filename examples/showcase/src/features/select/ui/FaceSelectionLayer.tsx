@@ -14,8 +14,9 @@ import {
   useSyncExternalStore,
 } from "react";
 import * as THREE from "three";
-import { type AppState, type Item, useApp } from "../../../app/state/app-state";
-import { view } from "../../../viewport/ux/view";
+import { type AppState, type Item, useSceneState, useToolState } from "../../../app/state/app-state";
+import { useOptionalEditor } from "../../../editor-core/react";
+import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 import { getFaceSelectionMarquee, subscribeFaceSelectionMarquee } from "../ux/face-selection-marquee";
 import { isLiveTriangleSlot } from "../ux/face-sets";
 import { useFaceSelectionTools } from "../ux/use-face-selection-tools";
@@ -110,7 +111,21 @@ function SelectionHighlightMesh(props: {
     return buildSelectedFacesGeometry(positions, indices, selected);
   }, [item.mesh, selected, store, revision]);
 
-  useEffect(() => () => geometry.dispose(), [geometry]);
+  const editor = useOptionalEditor();
+  const runtime = useViewportRuntime();
+  useEffect(() => {
+    let disposed = false;
+    const disposeGeom = () => {
+      if (!disposed) {
+        disposed = true;
+        geometry.dispose();
+      }
+    };
+    if (editor !== null) {
+      return editor.scene.cleanup.trackOverlay(disposeGeom, { meshes: [item.mesh] });
+    }
+    return disposeGeom;
+  }, [editor, geometry, item.mesh]);
 
   const syncTransform = () => {
     const overlay = meshRef.current;
@@ -118,7 +133,7 @@ function SelectionHighlightMesh(props: {
       return;
     }
     overlay.raycast = NOOP_RAYCAST;
-    const bound = view.bindings.get(item.mesh)?.object;
+    const bound = runtime.bindings.get(item.mesh)?.object;
     if (bound) {
       overlay.matrix.copy(bound.matrixWorld);
       overlay.matrixWorld.copy(bound.matrixWorld);
@@ -170,8 +185,8 @@ function SelectionHighlightMesh(props: {
 /** R3F viewport layer highlighting selected triangles and handling interactive face-selection tools. */
 export function FaceSelectionLayer({ app, store }: FaceSelectionLayerProps) {
   const { camera, gl } = useThree();
-  const selectState = useApp(app, (s) => s.wave6.select);
-  const items = useApp(app, (s) => s.items);
+  const selectState = useToolState(app.tools, (s) => s.wave6.select);
+  const items = useSceneState(app.scene, (s) => s.items);
   const storeSnap = useSyncExternalStore(store.subscribe, () => store.getSnapshot());
   const [revision] = useSceneRevision(store);
   useFaceSelectionTools(app, store, camera, gl, selectState.activeTool);

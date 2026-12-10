@@ -3,7 +3,14 @@
 // Simple Mode (single calm bar with the 7 essential everyday mesh tools).
 import { useScene, useSelection } from "fast-mesh-wasm/react";
 import { useState } from "react";
-import { type ActiveToolId, type AppState, useApp, type WorkbenchTab } from "../../app/state/app-state";
+import {
+  type ActiveToolId,
+  type AppState,
+  useSceneState,
+  useViewState,
+  useWorkspaceState,
+  type WorkbenchTab,
+} from "../../app/state/app-state";
 import { preloadTab } from "../../app/ux/feature-chunks";
 import { createDialogOf } from "../../features/home/ux/create-dialog-state";
 import { reliefDialogOf } from "../../features/mesh-edit/ux/relief-dialog-state";
@@ -120,9 +127,9 @@ function resolveCategory(activeTab: WorkbenchTab, activeTool: ActiveToolId | nul
 }
 
 export function MeshTopTools({ app }: EditorContextProps) {
-  const activeTab = useApp(app, (s) => s.activeTab);
-  const activeTool = useApp(app, (s) => s.activeTool);
-  const simpleMode = useApp(app, (s) => s.simpleMode);
+  const activeTab = useWorkspaceState(app.workspace, (s) => s.activeTab);
+  const activeTool = useWorkspaceState(app.workspace, (s) => s.activeTool);
+  const simpleMode = useViewState(app.view, (s) => s.simpleMode);
   const current = resolveCategory(activeTab, activeTool);
 
   if (simpleMode) {
@@ -175,10 +182,10 @@ export function MeshTopTools({ app }: EditorContextProps) {
 export function MeshToolStrip({ app }: { app: AppState }) {
   const store = useScene();
   const [selection] = useSelection();
-  const items = useApp(app, (s) => s.items);
-  const activeTab = useApp(app, (s) => s.activeTab);
-  const activeTool = useApp(app, (s) => s.activeTool);
-  const simpleMode = useApp(app, (s) => s.simpleMode);
+  const items = useSceneState(app.scene, (s) => s.items);
+  const activeTab = useWorkspaceState(app.workspace, (s) => s.activeTab);
+  const activeTool = useWorkspaceState(app.workspace, (s) => s.activeTool);
+  const simpleMode = useViewState(app.view, (s) => s.simpleMode);
   const [repairBusy, setRepairBusy] = useState<string | null>(null);
   const category = resolveCategory(activeTab, activeTool);
   const tools = simpleMode ? SIMPLE_TOOLS : CATEGORY_TOOLS[category];

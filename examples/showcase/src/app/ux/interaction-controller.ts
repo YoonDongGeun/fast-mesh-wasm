@@ -3,7 +3,7 @@
 // switches the cursor, preserves selection, dismisses on Escape, or routes
 // the workspace ribbon is declared once in `INTERACTION_DESCRIPTORS` in
 // priority order.
-import type { ActiveToolId, AppSnapshot, AppState, WorkbenchTab } from "../state/app-state";
+import type { ActiveToolId, AppState, ToolStateSnapshot, WorkbenchTab } from "../state/app-state";
 
 export type InteractionKind =
   | "sculpt"
@@ -26,7 +26,7 @@ export interface WorkspaceTarget {
 
 export interface InteractionDescriptor {
   readonly kind: InteractionKind;
-  readonly isActive: (snap: AppSnapshot) => boolean;
+  readonly isActive: (snap: ToolStateSnapshot) => boolean;
   /** Claims pointer clicks so missed taps on empty space do not clear selection. */
   readonly ownsPointer: boolean;
   /** Stands the TransformControls gizmo down while armed. */
@@ -40,7 +40,7 @@ export interface InteractionDescriptor {
   /** Escape-key disarm action, or omitted when Escape does not disarm this interaction. */
   readonly dismiss?: (app: AppState) => void;
   /** Contextual editor / tab / tool target when this interaction activates. */
-  readonly workspaceTarget?: (snap: AppSnapshot) => WorkspaceTarget | null;
+  readonly workspaceTarget?: (snap: ToolStateSnapshot) => WorkspaceTarget | null;
 }
 
 export interface ActiveInteraction {
@@ -200,7 +200,7 @@ const DESCRIPTOR_BY_KIND: Readonly<Record<InteractionKind, InteractionDescriptor
 ) as Record<InteractionKind, InteractionDescriptor>;
 
 /** Returns the highest-priority currently active interaction, or `null`. */
-export function getActiveInteraction(snap: AppSnapshot): InteractionKind | null {
+export function getActiveInteraction(snap: ToolStateSnapshot): InteractionKind | null {
   for (const desc of INTERACTION_DESCRIPTORS) {
     if (desc.isActive(snap)) {
       return desc.kind;
@@ -210,7 +210,7 @@ export function getActiveInteraction(snap: AppSnapshot): InteractionKind | null 
 }
 
 /** Returns all currently active interactions in priority order. */
-export function getActiveInteractions(snap: AppSnapshot): readonly InteractionKind[] {
+export function getActiveInteractions(snap: ToolStateSnapshot): readonly InteractionKind[] {
   const active: InteractionKind[] = [];
   for (const desc of INTERACTION_DESCRIPTORS) {
     if (desc.isActive(snap)) {
@@ -222,10 +222,10 @@ export function getActiveInteractions(snap: AppSnapshot): readonly InteractionKi
 
 /**
  * Primitive bitmask encoding which entries of `INTERACTION_DESCRIPTORS` are
- * active in `snap`. Safe to pass directly as a `useApp` / `useSyncExternalStore`
+ * active in `snap`. Safe to pass directly as a `useToolState` / `useApp`
  * selector because it returns a primitive number.
  */
-export function getInteractionMask(snap: AppSnapshot): number {
+export function getInteractionMask(snap: ToolStateSnapshot): number {
   let mask = 0;
   for (let i = 0; i < INTERACTION_DESCRIPTORS.length; i++) {
     if (INTERACTION_DESCRIPTORS[i].isActive(snap)) {
@@ -274,8 +274,21 @@ export function getInteractionCapabilitiesFromMask(mask: number): InteractionCap
  * interactions (boolean flags are OR'd so overlapping armed states never lose
  * a capability).
  */
-export function getInteractionCapabilities(snap: AppSnapshot): InteractionCapabilities {
+export function getInteractionCapabilities(snap: ToolStateSnapshot): InteractionCapabilities {
   return getInteractionCapabilitiesFromMask(getInteractionMask(snap));
+}
+
+/**
+ * Disarms a specific interaction kind if it is currently active and dismissible.
+ * Returns `true` if disarmed, `false` otherwise.
+ */
+export function dismissInteractionKind(app: AppState, kind: InteractionKind): boolean {
+  const desc = DESCRIPTOR_BY_KIND[kind];
+  if (desc.dismiss === undefined || !desc.isActive(app.getSnapshot())) {
+    return false;
+  }
+  desc.dismiss(app);
+  return true;
 }
 
 /**
@@ -304,7 +317,7 @@ export function disarmForGizmoMode(app: AppState): void {
  * `kind` is omitted.
  */
 export function getInteractionWorkspaceTarget(
-  snap: AppSnapshot,
+  snap: ToolStateSnapshot,
   kind?: InteractionKind,
 ): WorkspaceTarget | null {
   if (kind !== undefined) {
@@ -330,37 +343,4 @@ export function applyWorkspaceTarget(app: AppState, target: WorkspaceTarget): vo
   app.setActiveEditor(target.editor);
   app.setActiveTab(target.tab);
   app.setActiveTool(target.tool);
-}
-
-export type ToolTeardownHandler = (snap: AppSnapshot) => Partial<AppSnapshot> | null;
-
-/**
- * Declarative tool-lifecycle cleanup registry for `AppState.setActiveTool`.
- * When switching away from a registered tool (`nextTool !== toolId`), its
- * handler returns any snapshot fields that should be cleared or disarmed.
- */
-export const TOOL_TEARDOWN_REGISTRY: Partial<Record<ActiveToolId, ToolTeardownHandler>> = {
-  planeCut: (snap) => (snap.planeCutPreview !== null ? { planeCutPreview: null } : null),
-  segmentCut: (snap) => (snap.segmentCut.armed ? { segmentCut: { ...snap.segmentCut, armed: false } } : null),
-};
-
-/**
- * Computes the combined teardown snapshot patch when transitioning
- * `activeTool` to `nextTool`.
- */
-export function getToolClosePatch(snap: AppSnapshot, nextTool: ActiveToolId | null): Partial<AppSnapshot> {
-  let patch: Partial<AppSnapshot> = {};
-  for (const [toolId, teardown] of Object.entries(TOOL_TEARDOWN_REGISTRY) as [
-    ActiveToolId,
-    ToolTeardownHandler | undefined,
-  ][]) {
-    if (toolId === nextTool || teardown === undefined) {
-      continue;
-    }
-    const contribution = teardown(snap);
-    if (contribution !== null) {
-      patch = { ...patch, ...contribution };
-    }
-  }
-  return patch;
 }

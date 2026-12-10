@@ -1,7 +1,7 @@
 // The Build Plate panel's Multi-Clone section (#266): copies of the selected
 // mesh in a grid on the floor or in a line along an axis.
 import { useScene, useSelection } from "fast-mesh-wasm/react";
-import { type AppState, useApp } from "../../../app/state/app-state";
+import { type AppState, useSceneState } from "../../../app/state/app-state";
 import { LengthInput } from "../../../shared/ui/LengthInput";
 import type { SignedAxis } from "../../transform/ux/placement-math";
 import { type CloneLayout, cloneColumns, MAX_COPIES } from "../ux/multi-clone";
@@ -13,7 +13,7 @@ export function MultiCloneSection(props: { app: AppState }) {
   const { app } = props;
   const store = useScene();
   const [selection] = useSelection();
-  const items = useApp(app, (s) => s.items);
+  const items = useSceneState(app.scene, (s) => s.items);
   const selectedItem = selection === null ? null : (items.find((i) => i.mesh === selection) ?? null);
   const c = useMultiClone(app, store, selectedItem);
   const { layout } = c;

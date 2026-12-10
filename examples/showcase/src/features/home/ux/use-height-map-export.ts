@@ -4,9 +4,9 @@ import type { Scene } from "fast-mesh-wasm";
 import { useScene } from "fast-mesh-wasm/react";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useEffect, useRef, useState } from "react";
-import { type AppState, type Item, useApp } from "../../../app/state/app-state";
+import { type AppState, type Item, useSceneState, useViewState } from "../../../app/state/app-state";
 import { downloadBytes, downloadReportText } from "../../../io/report";
-import { view as viewport } from "../../../viewport/ux/view";
+import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 import {
   CancelledError,
   DEFAULT_HEIGHT_MAP,
@@ -28,8 +28,9 @@ function message(e: unknown): string {
 
 export function useHeightMapExport(app: AppState, scene: Scene | WorkerScene, picked: Item | null) {
   const store = useScene();
-  const units = useApp(app, (s) => s.units);
-  const items = useApp(app, (s) => s.items);
+  const runtime = useViewportRuntime();
+  const units = useViewState(app.view, (s) => s.units);
+  const items = useSceneState(app.scene, (s) => s.items);
   const [params, setParams] = useState<HeightMapParams>(DEFAULT_HEIGHT_MAP);
   const [source, setSource] = useState<HeightMapSource>("mesh");
   const [progress, setProgress] = useState<number | null>(null);
@@ -48,7 +49,7 @@ export function useHeightMapExport(app: AppState, scene: Scene | WorkerScene, pi
   };
 
   const axes = () => {
-    const a = viewAxes(params.view, viewport.camera);
+    const a = viewAxes(params.view, runtime.camera);
     if (a === null) {
       throw new Error("There is no camera to look from yet.");
     }

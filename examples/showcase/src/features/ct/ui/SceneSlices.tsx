@@ -23,8 +23,8 @@ import {
   type SlicePlanes,
 } from "../ux/volume-slice";
 import { setSliceClip } from "../../../viewport/ux/clip-planes";
-import { getSceneMaterials } from "../../../viewport/ux/scene-materials";
-import { view } from "../../../viewport/ux/view";
+import { getMeshMaterialCache } from "../../../viewport/ux/mesh-material-cache";
+import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 import { useSceneVolume } from "../ux/use-scene-volume";
 import { useSliceDrag } from "../ux/use-slice-drag";
 
@@ -245,6 +245,7 @@ function disposeEntry(entry: QuadEntry): void {
 
 export function SceneSlices(props: { app: AppState; loader: Loader; scene: Scene | WorkerScene }) {
   const { app, loader, scene } = props;
+  const runtime = useViewportRuntime();
   const gl = useThree((s) => s.gl);
   const quads = useMemo(() => new SceneSliceQuads(), []);
 
@@ -256,7 +257,7 @@ export function SceneSlices(props: { app: AppState; loader: Loader; scene: Scene
   const mesh: MeshHandle | null = item?.mesh ?? null;
 
   useEffect(() => {
-    const materials = getSceneMaterials(app);
+    const materials = getMeshMaterialCache(app);
     if (!active || payload === null || display === null || range === null || mpr === null || item === null) {
       quads.setSlices(null, {
         origin: [0, 0, 0],
@@ -324,13 +325,13 @@ export function SceneSlices(props: { app: AppState; loader: Loader; scene: Scene
   });
 
   useEffect(() => {
-    view.sliceQuads = quads;
+    runtime.sliceQuads = quads;
     return () => {
-      if (view.sliceQuads === quads) {
-        view.sliceQuads = null;
+      if (runtime.sliceQuads === quads) {
+        runtime.sliceQuads = null;
       }
     };
-  }, [quads]);
+  }, [quads, runtime]);
 
   return (
     <>

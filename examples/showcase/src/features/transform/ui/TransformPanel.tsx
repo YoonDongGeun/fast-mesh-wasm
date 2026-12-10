@@ -5,7 +5,7 @@
 import { useScene, useSelection } from "fast-mesh-wasm/react";
 import { useState } from "react";
 import type { GizmoMode } from "../../../viewport/ui/Viewport";
-import { type AppState, useApp } from "../../../app/state/app-state";
+import { type AppState, useSceneState, useViewState } from "../../../app/state/app-state";
 import { mirrorMesh } from "../../../engine/workbench-ops";
 import { Icon } from "../../../shared/ui/Icons";
 import { usePlacementHelpers } from "../ux/use-placement-helpers";
@@ -28,8 +28,8 @@ export function TransformPanel(props: {
   const { app, mode, onMode } = props;
   const store = useScene();
   const [selection] = useSelection();
-  const items = useApp(app, (s) => s.items);
-  const units = useApp(app, (s) => s.units);
+  const items = useSceneState(app.scene, (s) => s.items);
+  const units = useViewState(app.view, (s) => s.units);
   const [mirrorBusy, setMirrorBusy] = useState(false);
 
   const selectedItem = selection === null ? null : (items.find((i) => i.mesh === selection) ?? null);

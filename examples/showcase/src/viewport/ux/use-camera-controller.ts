@@ -11,7 +11,13 @@ import { type RefObject, useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { TrackballControls } from "three/addons/controls/TrackballControls.js";
 import type { FocusRequest } from "../../app/App";
-import { type AppState, type CameraProjection, type Item, useApp } from "../../app/state/app-state";
+import {
+  type AppState,
+  type CameraProjection,
+  type Item,
+  useToolState,
+  useViewState,
+} from "../../app/state/app-state";
 import {
   applyCameraPose,
   type CameraPresetPose,
@@ -35,18 +41,23 @@ import {
 } from "../../features/view/ux/camera-tween";
 import { orbitStep, rollStep, snapFrame, type ViewFrame } from "../../features/view/ux/view-steps";
 import { worldCenter } from "../../shared/ux/mesh-center";
+import type { ThreeViewportAdapter } from "./three-viewport-adapter";
 import { watchFingers } from "./touch";
-import { view } from "./view";
+import { useViewportRuntime } from "./viewport-runtime";
 
 /**
- * The trackball camera in `cameraProjection`, published as `view.camera`,
- * `view.canvas` and `view.orbit`. `orbit` is null until the trackball is up;
+ * The trackball camera in `cameraProjection`, published as `runtime.camera`,
+ * `runtime.canvas` and `runtime.orbit`. `orbit` is null until the trackball is up;
  * `orbitTargetRef` keeps its target across a camera switch, for the requests.
  */
-export function useOrbitCamera(cameraProjection: CameraProjection): {
+export function useOrbitCamera(
+  cameraProjection: CameraProjection,
+  adapter?: ThreeViewportAdapter | null,
+): {
   orbit: TrackballControls | null;
   orbitTargetRef: RefObject<THREE.Vector3>;
 } {
+  const runtime = useViewportRuntime();
   const camera = useThree((s) => s.camera);
   const setThree = useThree((s) => s.set);
   const gl = useThree((s) => s.gl);
@@ -114,30 +125,36 @@ export function useOrbitCamera(cameraProjection: CameraProjection): {
   }, [cameraProjection, camera, orbit, setThree, size.width, size.height]);
 
   useEffect(() => {
-    view.camera = camera;
-    view.canvas = gl.domElement;
+    runtime.camera = camera;
+    runtime.canvas = gl.domElement;
     const unwatch = watchFingers(gl.domElement); // before the trackball: see touch.ts
     const o = new TrackballControls(camera, gl.domElement);
     o.target.copy(orbitTargetRef.current);
     // No inertia: the camera stops where the pointer lifts (deterministic).
     o.staticMoving = true;
     o.update();
-    view.orbit = o;
+    runtime.orbit = o;
+    const unbindViewport = adapter?.bindViewport({
+      canvas: gl.domElement,
+      getCamera: () => runtime.camera,
+      orbit: o,
+    });
     setOrbit(o);
     return () => {
+      unbindViewport?.();
       orbitTargetRef.current.copy(o.target);
       o.dispose();
       unwatch();
       setOrbit((c) => (c === o ? null : c));
-      if (view.camera === camera) {
-        view.camera = null;
-        view.canvas = null;
+      if (runtime.camera === camera) {
+        runtime.camera = null;
+        runtime.canvas = null;
       }
-      if (view.orbit === o) {
-        view.orbit = null;
+      if (runtime.orbit === o) {
+        runtime.orbit = null;
       }
     };
-  }, [camera, gl]);
+  }, [camera, gl, runtime, adapter]);
 
   // The trackball caches the canvas's box; a rotated phone or a resized panel changes it.
   useEffect(() => {
@@ -191,10 +208,10 @@ export function useCameraRequests(params: {
   const store = useScene();
   const camera = useThree((s) => s.camera);
   const size = useThree((s) => s.size);
-  const cameraPresetRequest = useApp(app, (s) => s.cameraPresetRequest);
-  const cameraDirectionRequest = useApp(app, (s) => s.cameraDirectionRequest);
-  const cameraStepRequest = useApp(app, (s) => s.cameraStepRequest);
-  const healerFocusRequest = useApp(app, (s) => s.healerFocusRequest);
+  const cameraPresetRequest = useViewState(app.view, (s) => s.cameraPresetRequest);
+  const cameraDirectionRequest = useViewState(app.view, (s) => s.cameraDirectionRequest);
+  const cameraStepRequest = useViewState(app.view, (s) => s.cameraStepRequest);
+  const healerFocusRequest = useToolState(app.tools, (s) => s.healerFocusRequest);
   // Read when a focus/preset request arrives: a new list of items is not a new request.
   const radiusRef = useRef(radiusOf);
   radiusRef.current = radiusOf;

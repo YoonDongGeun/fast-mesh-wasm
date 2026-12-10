@@ -7,7 +7,7 @@ import { useSelection } from "fast-mesh-wasm/react";
 import { type PointerEvent, type RefObject, useEffect, useState } from "react";
 import type { Loader } from "../../../io/loader";
 import type { VolumePayload } from "../../../io/protocol";
-import { type AppState, type Item, useApp } from "../../../app/state/app-state";
+import { type AppState, type Item, useSceneState } from "../../../app/state/app-state";
 import { inspect } from "../../../app/state/readouts";
 import { selectMesh } from "../../select/ux/selection";
 import { VOLUME_PRESETS, WINDOW_PRESETS } from "./volume-presets";
@@ -82,7 +82,7 @@ export function useRevealTabs(tabsRef: RefObject<HTMLElement | null>, volumeId: 
 /** The loaded meshes with a volume, and choosing one (selects its mesh, alone). */
 export function useVolumeSources(app: AppState): { sources: Item[]; chooseSource: (volumeId: string) => void } {
   const [selection, select] = useSelection();
-  const sources = useApp(app, (s) => s.items).filter((i) => i.volumeId !== null);
+  const sources = useSceneState(app.scene, (s) => s.items).filter((i) => i.volumeId !== null);
   const chooseSource = (volumeId: string): void => {
     const item = sources.find((i) => i.volumeId === volumeId);
     if (item !== undefined) {

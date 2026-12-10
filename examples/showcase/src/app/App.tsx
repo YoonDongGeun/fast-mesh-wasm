@@ -6,8 +6,10 @@ import type { MeshHandle, Scene } from "fast-mesh-wasm";
 import { useScene, useSelection } from "fast-mesh-wasm/react";
 import { meshState } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { Loader } from "../io/loader";
+import { Editor } from "../editor-core";
+import { EditorProvider, useOptionalEditor } from "../editor-core/react";
 import { registerBuiltinEditors } from "../editors/register-builtin";
 import { getEditor, useEditors, type EditorContextProps } from "../shell/editors/registry";
 import { CommandPalette } from "../shell/ui/CommandPalette";
@@ -18,8 +20,15 @@ import { StatusBar } from "../shell/ui/StatusBar";
 import { useHelpAndTour } from "../shell/ux/use-help-tour";
 import { useReliefDrop } from "../features/mesh-edit/ux/use-relief-drop";
 import { selectMesh } from "../features/select/ux/selection";
-import { type AppState, useApp } from "./state/app-state";
-import { useCameraRequests } from "./ux/use-camera-requests";
+import {
+  type AppState,
+  type FocusRequest,
+  type GizmoMode,
+  useSceneState,
+  useToolState,
+  useViewState,
+  useWorkspaceState,
+} from "./state/app-state";
 import { useDisplaySettings } from "./ux/use-display-settings";
 import { useFeatureChunks } from "./ux/feature-chunks";
 import { useFileDrop } from "./ux/use-file-drop";
@@ -27,7 +36,8 @@ import { useKeyboardShortcuts } from "./ux/use-keyboard-shortcuts";
 import { useSceneLoading } from "./ux/use-scene-loading";
 import { useUndoRedo } from "./ux/use-undo-redo";
 import { useWorkspaceAutoSwitch } from "./ux/use-workspace-auto-switch";
-import type { GizmoMode } from "../viewport/ui/Viewport";
+
+export type { FocusRequest };
 
 registerBuiltinEditors();
 
@@ -42,36 +52,52 @@ export interface Engine {
   isolated: boolean;
 }
 
-/** A request to point the camera at a mesh; `n` makes a repeated request new. */
-export interface FocusRequest {
-  /** `null` with a `box` that is no mesh's. */
-  mesh: MeshHandle | null;
-  n: number;
-  /** Look from this direction (default: the camera's current one). */
-  dir?: readonly [number, number, number];
-  /** Frame this world box instead of the mesh (the boot landing frames the volume). */
-  box?: { center: readonly [number, number, number]; radius: number };
-}
-
-export function App(props: { engine: Engine; app: AppState; loader: Loader }) {
-  const { engine, app, loader } = props;
-  const items = useApp(app, (s) => s.items);
-  const wireframe = useApp(app, (s) => s.wireframe);
-  const activeEditorId = useApp(app, (s) => s.activeEditor);
+export function App(props: { engine: Engine; app: AppState; loader: Loader; editor?: Editor }) {
+  const { engine, app, loader, editor: propEditor } = props;
+  const ctxEditor = useOptionalEditor();
+  const items = useSceneState(app.scene, (s) => s.items);
+  const activeEditorId = useWorkspaceState(app.workspace, (s) => s.activeEditor);
   const editors = useEditors();
   const store = useScene();
+  // Ensure an Editor always exists even when `<App />` is mounted standalone in tests.
+  const ownedEditorRef = useRef<Editor | null>(null);
+  const externalEditor = propEditor ?? ctxEditor;
+  if (externalEditor === null && ownedEditorRef.current === null) {
+    ownedEditorRef.current = new Editor({ store, state: app });
+  }
+  const editorCore = externalEditor ?? ownedEditorRef.current!;
+  useEffect(() => {
+    return () => {
+      ownedEditorRef.current?.dispose();
+      ownedEditorRef.current = null;
+    };
+  }, []);
   const [selection, select] = useSelection();
   const { canUndo, canRedo, undo, redo } = useUndoRedo();
-  const [mode, setMode] = useState<GizmoMode>("translate");
-  const { focus, focusOn, resetView, requestResetView } = useCameraRequests();
-  const ortho = useApp(app, (s) => s.cameraProjection === "orthographic");
-  const units = useApp(app, (s) => s.units);
+  const setMode = useCallback(
+    (next: GizmoMode | ((prev: GizmoMode) => GizmoMode)) => {
+      const resolved = typeof next === "function" ? next(app.getSnapshot().gizmoMode) : next;
+      app.setGizmoMode(resolved);
+    },
+    [app],
+  );
+  const focusOn = useCallback(
+    (
+      mesh: MeshHandle | null,
+      dir?: readonly [number, number, number],
+      box?: { center: readonly [number, number, number]; radius: number },
+    ) => app.requestFocus(mesh, dir, box),
+    [app],
+  );
+  const requestResetView = useCallback(() => app.requestResetView(), [app]);
+  const ortho = useViewState(app.view, (s) => s.cameraProjection === "orthographic");
+  const units = useViewState(app.view, (s) => s.units);
   const selectedItem = selection === null ? null : (items.find((i) => i.mesh === selection) ?? null);
   const selectedIsVolume = selectedItem !== null && selectedItem.volumeId !== null;
   const { shellRef, shellStyle } = useDisplaySettings(app);
 
-  const sculpt = useApp(app, (s) => s.sculpt);
-  const maskPaint = useApp(app, (s) => s.maskPaint);
+  const sculpt = useToolState(app.tools, (s) => s.sculpt);
+  const maskPaint = useToolState(app.tools, (s) => s.maskPaint);
 
   const { load, cancelLoad, loadPhantom, loadSample, loadDemo } = useSceneLoading({
     app,
@@ -107,35 +133,29 @@ export function App(props: { engine: Engine; app: AppState; loader: Loader }) {
   });
   const dropping = useFileDrop(useReliefDrop(app, load));
 
+  const files = useMemo(
+    () => ({
+      loadFiles: load,
+      cancelLoad,
+      loadPhantom,
+      loadSample,
+      loadDemo,
+    }),
+    [load, cancelLoad, loadPhantom, loadSample, loadDemo],
+  );
+
   const ctx: EditorContextProps = {
     app,
     engine,
     loader,
-    mode,
-    selection,
-    canUndo,
-    canRedo,
-    wireframe,
-    focus,
-    resetView,
-    onSetMode: setMode,
-    onResetView: requestResetView,
-    onFocus: (mesh, dir, box) => focusOn(mesh, dir, box),
-    onClearSelection: () => selectMesh(app, select, selection, null, false),
-    onUndo: undo,
-    onRedo: redo,
+    files,
     onOpenHelp: openHelp,
-    onLoadFiles: load,
-    onCancelLoad: cancelLoad,
-    onLoadPhantom: loadPhantom,
-    onLoadSample: loadSample,
-    onLoadDemo: loadDemo,
   };
 
   const editor = getEditor(activeEditorId) ?? editors[0];
   const Workspace = editor?.Workspace;
 
-  return (
+  const content = (
     <div ref={shellRef} className="app" style={shellStyle}>
       <EditorTopBar {...ctx} />
       <div className="editor-host">
@@ -168,4 +188,6 @@ export function App(props: { engine: Engine; app: AppState; loader: Loader }) {
       {dropping ? <div className="drop-overlay">Drop STL, OBJ, PLY or DICOM files to load them</div> : null}
     </div>
   );
+
+  return ctxEditor === editorCore ? content : <EditorProvider editor={editorCore}>{content}</EditorProvider>;
 }

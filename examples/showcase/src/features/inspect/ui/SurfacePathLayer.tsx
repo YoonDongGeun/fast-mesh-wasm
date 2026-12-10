@@ -11,7 +11,7 @@ import * as THREE from "three";
 import { LineMaterial } from "three/addons/lines/LineMaterial.js";
 import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
-import { type AppState, useApp } from "../../../app/state/app-state";
+import { type AppState, useSceneState, useToolState, useViewState } from "../../../app/state/app-state";
 import { drawOrigin } from "../../../shared/ux/draw-origin";
 import { formatLength } from "../../../shared/ux/units";
 import { pathLength, pathSegments, SURFACE_LINE_OFFSET } from "../ux/surface-paths";
@@ -30,9 +30,9 @@ const EDGE_PX = 5;
 export function SurfacePathLayer(props: { app: AppState; store: SceneStore }) {
   const { app, store } = props;
   useSurfacePickPointer(app, store);
-  const tool = useApp(app, (s) => s.surfacePath);
-  const items = useApp(app, (s) => s.items);
-  const units = useApp(app, (s) => s.units);
+  const tool = useToolState(app.tools, (s) => s.surfacePath);
+  const items = useSceneState(app.scene, (s) => s.items);
+  const units = useViewState(app.view, (s) => s.units);
   const parts = useMemo(() => buildParts(), []);
   useEffect(() => () => parts.dispose(), [parts]);
 

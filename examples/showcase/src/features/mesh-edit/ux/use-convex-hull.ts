@@ -4,7 +4,7 @@
 // `engine/workbench-ops.ts`'s `runConvexHull`.
 import type { MeshHandle } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
-import { type AppState, type Item, useApp } from "../../../app/state/app-state";
+import { type AppState, type Item, useSceneState } from "../../../app/state/app-state";
 import { runConvexHull } from "../../../engine/workbench-ops";
 
 /**
@@ -50,7 +50,7 @@ export function useConvexHull(args: {
   runAction: (label: string, fn: () => Promise<string>) => Promise<void> | void;
 }) {
   const { app, store, items, activeItem, runAction } = args;
-  const multi = useApp(app, (s) => s.multi);
+  const multi = useSceneState(app.scene, (s) => s.multi);
   const sources = hullSources(items, multi, activeItem);
 
   const runHull = () => {

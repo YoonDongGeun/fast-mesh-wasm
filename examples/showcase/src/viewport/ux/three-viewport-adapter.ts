@@ -1,0 +1,168 @@
+// Concrete Three.js / R3F adapter implementing the headless `ViewportRenderer` port.
+// Each adapter owns an isolated `ViewportRuntime` (for multi-viewport isolation),
+// connects `MeshMaterialCache`, mounts the single `CanvasInputAdapter` on the
+// viewport canvas, and synchronizes `CameraBridge.navigationLock` with `orbit.enabled`.
+import type * as THREE from "three";
+import type { TrackballControls } from "three/addons/controls/TrackballControls.js";
+import type { AppState, CameraPreset, CameraStep } from "../../app/state/app-state";
+import type { CameraPort, Editor, EditorScene, ViewportRenderer } from "../../editor-core";
+import { CanvasInputAdapter } from "./canvas-input-adapter";
+import { getMeshMaterialCache, type MeshMaterialCache } from "./mesh-material-cache";
+import { defaultViewportRuntime, ViewportRuntime } from "./viewport-runtime";
+
+export interface ThreeViewportAdapterOptions {
+  readonly app: AppState;
+  readonly editor?: Editor | null;
+  readonly camera?: CameraPort<CameraPreset, CameraStep>;
+  /** Optional shared `ViewportRuntime` (defaults to a fresh isolated instance per adapter). */
+  readonly runtime?: ViewportRuntime;
+  /** Whether `dispose()` should dispose all cached materials (default: `false`). */
+  readonly ownMaterials?: boolean;
+}
+
+export interface ViewportCanvasBinding {
+  readonly canvas: HTMLCanvasElement;
+  readonly getCamera: () => THREE.Camera | null;
+  readonly orbit?: TrackballControls | null;
+}
+
+export class ThreeViewportAdapter implements ViewportRenderer<CameraPreset, CameraStep> {
+  readonly id = "three-r3f";
+  readonly materials: MeshMaterialCache;
+  readonly runtime: ViewportRuntime;
+  readonly camera?: CameraPort<CameraPreset, CameraStep>;
+  readonly #editor: Editor | null;
+  readonly #ownMaterials: boolean;
+  readonly #ownRuntime: boolean;
+  #attachedScene: EditorScene<CameraPreset, CameraStep> | null = null;
+  #viewport: ViewportCanvasBinding | null = null;
+  #inputAdapter: CanvasInputAdapter | null = null;
+  #disposed = false;
+
+  constructor(options: ThreeViewportAdapterOptions) {
+    this.materials = getMeshMaterialCache(options.app);
+    this.runtime = options.runtime ?? new ViewportRuntime();
+    this.#ownRuntime = options.runtime === undefined;
+    this.camera = options.camera;
+    this.#editor = options.editor ?? null;
+    this.#ownMaterials = options.ownMaterials ?? false;
+  }
+
+  /** Active `CanvasInputAdapter`, mounted while both the scene and canvas are attached. */
+  get inputAdapter(): CanvasInputAdapter | null {
+    return this.#inputAdapter;
+  }
+
+  /**
+   * Binds the live canvas, camera getter, and TrackballControls to this adapter.
+   * Safe to call before or after `editor.scene.attach(adapter)`.
+   */
+  bindViewport(binding: ViewportCanvasBinding): () => void {
+    if (this.#disposed) {
+      return () => {};
+    }
+    this.#viewport = binding;
+    this.#syncInputAdapter();
+    this.#syncOrbitEnabled();
+    return () => {
+      if (this.#viewport === binding) {
+        this.#viewport = null;
+        this.#teardownInputAdapter();
+      }
+    };
+  }
+
+  attach(scene: EditorScene<CameraPreset, CameraStep>): () => void {
+    this.#attachedScene = scene;
+    const offLock = scene.camera.navigationLock.onChange(() => {
+      this.#syncOrbitEnabled();
+    });
+    const editor = this.#editor;
+    let offDrag: (() => void) | null = null;
+    if (editor !== null) {
+      const onDrag = (dragging: boolean) => editor.pointer.setDragging(dragging);
+      this.runtime.dragListeners.add(onDrag);
+      editor.pointer.setDragging(this.runtime.dragging);
+      offDrag = () => {
+        this.runtime.dragListeners.delete(onDrag);
+        editor.pointer.setDragging(false);
+      };
+    }
+    this.#syncInputAdapter();
+    this.#syncOrbitEnabled();
+    return () => {
+      offLock();
+      offDrag?.();
+      this.#teardownInputAdapter();
+      if (this.#attachedScene === scene) {
+        this.#attachedScene = null;
+      }
+      this.#syncOrbitEnabled();
+    };
+  }
+
+  dispose(): void {
+    if (this.#disposed) {
+      return;
+    }
+    this.#disposed = true;
+    this.#teardownInputAdapter();
+    this.#viewport = null;
+    this.#attachedScene = null;
+    if (this.#ownRuntime) {
+      this.runtime.dispose();
+    }
+    if (this.#ownMaterials) {
+      this.materials.disposeAll();
+    }
+  }
+
+  #syncInputAdapter(): void {
+    this.#teardownInputAdapter();
+    if (this.#disposed || this.#editor === null || this.#attachedScene === null || this.#viewport === null) {
+      return;
+    }
+    const { canvas, getCamera } = this.#viewport;
+    this.#inputAdapter = new CanvasInputAdapter({
+      canvas,
+      getCamera,
+      router: this.#editor.pointer,
+      onDeferredCapture: () => {
+        this.#syncOrbitEnabled();
+      },
+    });
+  }
+
+  #teardownInputAdapter(): void {
+    if (this.#inputAdapter !== null) {
+      this.#inputAdapter.dispose();
+      this.#inputAdapter = null;
+    }
+  }
+
+  #syncOrbitEnabled(): void {
+    const orbit = this.#viewport?.orbit ?? this.runtime.orbit;
+    if (orbit === null || orbit === undefined) {
+      return;
+    }
+    const locked = this.#attachedScene?.camera.navigationLocked ?? false;
+    orbit.enabled = !locked;
+  }
+}
+
+/**
+ * Returns the `ThreeViewportAdapter` attached to `editor.scene.renderer`, if any.
+ */
+export function getEditorViewportAdapter(editor: Editor | null | undefined): ThreeViewportAdapter | null {
+  const renderer = editor?.scene.renderer;
+  return renderer instanceof ThreeViewportAdapter ? renderer : null;
+}
+
+/**
+ * Returns the `ViewportRuntime` attached to `editor.scene.renderer` when it is
+ * a `ThreeViewportAdapter`, or falls back to `defaultViewportRuntime`.
+ */
+export function getEditorViewportRuntime(editor: Editor | null | undefined): ViewportRuntime {
+  const adapter = getEditorViewportAdapter(editor);
+  return adapter !== null ? adapter.runtime : defaultViewportRuntime;
+}

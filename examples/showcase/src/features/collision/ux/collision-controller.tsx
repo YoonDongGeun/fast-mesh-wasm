@@ -12,7 +12,9 @@ import {
   type CollisionPair,
   type GroupSetup,
   type Item,
-  useApp,
+  useSceneState,
+  useToolState,
+  useViewState,
 } from "../../../app/state/app-state";
 import type { LengthUnit } from "../../../shared/ux/units";
 import { useFieldInteraction } from "./interaction";
@@ -44,11 +46,11 @@ export function useCollisionControllerState(
   app: AppState,
   scene: Scene | WorkerScene,
 ): CollisionControllerState {
-  const items = useApp(app, (s) => s.items);
-  const pair = useApp(app, (s) => s.collision);
-  const mode = useApp(app, (s) => s.collisionMode);
-  const group = useApp(app, (s) => s.group);
-  const units = useApp(app, (s) => s.units);
+  const items = useSceneState(app.scene, (s) => s.items);
+  const pair = useToolState(app.tools, (s) => s.collision);
+  const mode = useToolState(app.tools, (s) => s.collisionMode);
+  const group = useToolState(app.tools, (s) => s.group);
+  const units = useViewState(app.view, (s) => s.units);
   const shown = mode === "pair" ? [pair.a, pair.b] : group.members;
 
   useFieldInteraction(app, scene);

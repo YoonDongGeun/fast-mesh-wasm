@@ -9,7 +9,12 @@
 import type { MeshHandle } from "fast-mesh-wasm";
 import { useScene } from "fast-mesh-wasm/react";
 import { useEffect, useRef, useState } from "react";
-import { type AppState, type Item, type SurfaceFieldOverlayData, useApp } from "../../../app/state/app-state";
+import {
+  type AppState,
+  type Item,
+  type SurfaceFieldOverlayData,
+  useToolState,
+} from "../../../app/state/app-state";
 import { drawOrigin } from "../../../shared/ux/draw-origin";
 import {
   autoIsoSpacing,
@@ -70,8 +75,8 @@ export function useGeodesicMap(
   onTakeOverlay: () => void,
 ) {
   const store = useScene();
-  const tool = useApp(app, (s) => s.surfacePath);
-  const overlay = useApp(app, (s) => s.surfaceFieldValues);
+  const tool = useToolState(app.tools, (s) => s.surfacePath);
+  const overlay = useToolState(app.tools, (s) => s.surfaceFieldValues);
   const [iso, setIso] = useState<IsoSettings>({ on: false, spacing: null });
   const [report, setReport] = useState<GeodesicMapReport | null>(null);
   const [busy, setBusy] = useState(false);

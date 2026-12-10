@@ -2,16 +2,14 @@
 // landmark pairs, a tap on the canvas (not a drag, not a pinch) raycasts the
 // engine's BVH for the mesh the next point belongs on (the moving mesh, then
 // the fixed one), looking past the others, and adds the hit in that mesh's
-// local frame. The canvas listeners attach only while picking.
-import { useThree } from "@react-three/fiber";
+// local frame.
 import type { MeshHandle, RayHit, Scene } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
-import { useEffect } from "react";
-import { type AppState, useApp } from "../../../app/state/app-state";
-import { localHitPoint, rayThroughPointer, raycastVisibleSurface } from "../../../viewport/ux/surface-raycast";
-import { tapSlop } from "../../../viewport/ux/touch";
-import { view } from "../../../viewport/ux/view";
+import { useRef } from "react";
+import { type AppState, useToolState } from "../../../app/state/app-state";
+import { localHitPoint, raycastVisibleSurface } from "../../../viewport/ux/surface-raycast";
+import { useViewportInteraction } from "../../../viewport/ux/use-viewport-interaction";
 import { addLandmark, type LandmarkSet, nextLandmarkSide } from "./align-tools";
 
 /** The mesh the next landmark click lands on. */
@@ -42,62 +40,50 @@ export function landLandmarkHit(
   app.setAlignTool({ landmarks: addLandmark(set, local) });
 }
 
-/** Takes the canvas's taps while landmark pairs are being picked (inside the Canvas). */
+/** Takes the canvas's taps while landmark pairs are being picked (via PointerRouter). */
 export function useLandmarkPickPointer(app: AppState, store: SceneStore): void {
-  const armed = useApp(app, (s) => s.alignTool.landmarks?.picking === true);
-  const { camera, gl, raycaster } = useThree();
+  const armed = useToolState(app.tools, (s) => s.alignTool.landmarks?.picking === true);
+  const busyRef = useRef(false);
 
-  useEffect(() => {
-    if (!armed) {
-      return;
-    }
-    const dom = gl.domElement;
-    let down: { x: number; y: number; id: number } | null = null;
-    let busy = false;
-
-    const onDown = (e: PointerEvent) => {
-      down = e.button === 0 && !view.multiTouch ? { x: e.clientX, y: e.clientY, id: e.pointerId } : null;
-    };
-    const onUp = (e: PointerEvent) => {
-      const at = down;
-      down = null;
-      if (at === null || at.id !== e.pointerId || e.button !== 0 || view.dragging || view.multiTouch || busy) {
-        return;
-      }
-      if (Math.hypot(e.clientX - at.x, e.clientY - at.y) > tapSlop(e.pointerType, 4)) {
-        return;
-      }
-      const set = app.getSnapshot().alignTool.landmarks;
-      if (set === null || !set.picking) {
-        return;
-      }
-      const target = landmarkTarget(set);
-      const { origin, direction } = rayThroughPointer(raycaster, dom, camera, e.clientX, e.clientY);
-      busy = true;
-      void raycastVisibleSurface(
-        store.scene as Scene | WorkerScene,
-        [origin.x, origin.y, origin.z],
-        [direction.x, direction.y, direction.z],
-        (mesh) => mesh === target && (store.getSnapshot().meshes.get(mesh)?.desired.visible ?? true),
-      )
-        .then((hit) => {
-          if (hit !== null) {
-            landLandmarkHit(app, store, hit);
-          }
-        })
-        .catch(() => {
-          // Removed meanwhile: the click is dropped.
-        })
-        .finally(() => {
-          busy = false;
-        });
-    };
-
-    dom.addEventListener("pointerdown", onDown);
-    dom.addEventListener("pointerup", onUp);
-    return () => {
-      dom.removeEventListener("pointerdown", onDown);
-      dom.removeEventListener("pointerup", onUp);
-    };
-  }, [app, store, armed, camera, gl, raycaster]);
+  useViewportInteraction(
+    {
+      id: "align-landmark-pick",
+      layer: "modal",
+      owner: "alignLandmarkPick",
+      onTap(sample) {
+        if (busyRef.current) {
+          return true;
+        }
+        const set = app.getSnapshot().alignTool.landmarks;
+        if (set === null || !set.picking) {
+          return false;
+        }
+        const ray = sample.ray?.();
+        if (ray === null || ray === undefined) {
+          return false;
+        }
+        const target = landmarkTarget(set);
+        busyRef.current = true;
+        void raycastVisibleSurface(
+          store.scene as Scene | WorkerScene,
+          ray.origin,
+          ray.direction,
+          (mesh) => mesh === target && (store.getSnapshot().meshes.get(mesh)?.desired.visible ?? true),
+        )
+          .then((hit) => {
+            if (hit !== null) {
+              landLandmarkHit(app, store, hit);
+            }
+          })
+          .catch(() => {
+            // Removed meanwhile: the click is dropped.
+          })
+          .finally(() => {
+            busyRef.current = false;
+          });
+        return true;
+      },
+    },
+    { active: armed, tapSlopPx: 4 },
+  );
 }

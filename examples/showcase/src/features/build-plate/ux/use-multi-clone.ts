@@ -3,12 +3,12 @@
 // mesh, and the run, one undo step, with its report.
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { useState } from "react";
-import { type AppState, type Item, useApp } from "../../../app/state/app-state";
+import { type AppState, type Item, useViewState } from "../../../app/state/app-state";
 import { type CloneLayout, cloneMesh, cloneProblem, DEFAULT_CLONE_LAYOUT } from "./multi-clone";
 
 export function useMultiClone(app: AppState, store: SceneStore, selectedItem: Item | null) {
-  const units = useApp(app, (s) => s.units);
-  const up = useApp(app, (s) => s.buildPlate.up);
+  const units = useViewState(app.view, (s) => s.units);
+  const up = useViewState(app.view, (s) => s.buildPlate.up);
   const [layout, setLayout] = useState<CloneLayout>(DEFAULT_CLONE_LAYOUT);
   const [busy, setBusy] = useState(false);
   const [report, setReport] = useState<{ text: string; error: boolean } | null>(null);

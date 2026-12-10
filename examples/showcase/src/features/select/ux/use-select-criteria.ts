@@ -6,7 +6,7 @@
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { useState } from "react";
 import type { AppState, Item } from "../../../app/state/app-state";
-import { view } from "../../../viewport/ux/view";
+import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 import { commitFaceSelection, isItemVisible } from "./face-selection-ops";
 import { EMPTY_U32, sanitizeSelectedTriangles } from "./face-sets";
 import { cameraPoseOf } from "./screen-select";
@@ -26,6 +26,7 @@ export function useSelectCriteria(
   store: SceneStore,
   actions: { activeItem: Item | null; runAction: RunAction },
 ) {
+  const runtime = useViewportRuntime();
   const [criterion, setCriterion] = useState<FaceCriterion>("area");
   const [params, setParams] = useState<CriteriaParams>(DEFAULT_CRITERIA_PARAMS);
   const { activeItem, runAction } = actions;
@@ -41,7 +42,7 @@ export function useSelectCriteria(
       .getSnapshot()
       .items.filter((it) => it.id !== activeItem.id && isItemVisible(store, it.mesh))
       .map((it) => it.mesh);
-    const camera = view.camera === null ? null : cameraPoseOf(view.camera);
+    const camera = runtime.camera === null ? null : cameraPoseOf(runtime.camera);
     void runAction(label, async () => {
       const incoming = await findFacesByCriterion(criterion, params, {
         scene: store.scene,

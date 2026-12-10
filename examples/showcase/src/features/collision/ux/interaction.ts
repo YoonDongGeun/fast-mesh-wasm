@@ -6,7 +6,8 @@ import type { Scene } from "fast-mesh-wasm";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useEffect } from "react";
 import { type AppState } from "../../../app/state/app-state";
-import { view } from "../../../viewport/ux/view";
+import { useOptionalEditor } from "../../../editor-core/react";
+import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 
 /**
  * Near vertices per field per colour update during an interaction: about a
@@ -86,6 +87,8 @@ export class InteractionTimer {
 
 /** Runs the scene's field interaction during gizmo drags and sculpt strokes. */
 export function useFieldInteraction(app: AppState, scene: Scene | WorkerScene): void {
+  const editor = useOptionalEditor();
+  const runtime = useViewportRuntime();
   useEffect(() => {
     const timer = new InteractionTimer((active) => {
       if (typeof scene.setFieldInteraction === "function") {
@@ -99,13 +102,14 @@ export function useFieldInteraction(app: AppState, scene: Scene | WorkerScene): 
     const onDrag = (dragging: boolean) => (dragging ? timer.press() : timer.release());
     // The capture phase: before a first dab or drag move leaves.
     const onDown = (e: PointerEvent) => {
-      if (e.button === 0 && e.target === view.canvas && app.getSnapshot().sculpt !== null) {
+      if (e.button === 0 && e.target === runtime.canvas && app.getSnapshot().sculpt !== null) {
         timer.press();
       }
     };
     const onMove = () => timer.touch();
     const onUp = () => {
-      if (!view.dragging) {
+      const stillDragging = editor !== null ? editor.pointer.dragging || runtime.dragging : runtime.dragging;
+      if (!stillDragging) {
         timer.release();
       }
     };
@@ -114,19 +118,26 @@ export function useFieldInteraction(app: AppState, scene: Scene | WorkerScene): 
         timer.touch();
       }
     });
-    view.dragListeners.add(onDrag);
+    const offDrag = editor !== null ? editor.pointer.onDragChange(onDrag) : null;
+    if (offDrag === null) {
+      runtime.dragListeners.add(onDrag);
+    }
     window.addEventListener("pointerdown", onDown, true);
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
     window.addEventListener("pointercancel", onUp);
     return () => {
       off();
-      view.dragListeners.delete(onDrag);
+      if (offDrag !== null) {
+        offDrag();
+      } else {
+        runtime.dragListeners.delete(onDrag);
+      }
       window.removeEventListener("pointerdown", onDown, true);
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onUp);
       timer.release();
     };
-  }, [app, scene]);
+  }, [app, editor, runtime, scene]);
 }

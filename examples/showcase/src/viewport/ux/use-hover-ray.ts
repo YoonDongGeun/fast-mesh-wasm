@@ -1,15 +1,17 @@
-// The vertex under the pointer, for the Group mode's hover tip (`view.hover`).
-import { useThree } from "@react-three/fiber";
+// The vertex under the pointer, for the Group mode's hover tip (`runtime.hover`).
+// Routed through `PointerRouter` (`layer: "default"`, passive `"pass"` observer)
+// with zero direct canvas listeners.
 import type { Scene } from "fast-mesh-wasm";
+import type { PointerRay } from "fast-mesh-wasm/editor";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
-import { useEffect } from "react";
-import * as THREE from "three";
-import { HOVER_PERIOD_MS, nearestCorner, rayThroughPointer } from "./surface-raycast";
-import { isExtraFinger, tapSlop } from "./touch";
-import { setHover, view } from "./view";
+import { useEffect, useRef } from "react";
+import { HOVER_PERIOD_MS, nearestCorner } from "./surface-raycast";
+import { tapSlop } from "./touch";
+import { useViewportInteraction } from "./use-viewport-interaction";
+import { useViewportRuntime } from "./viewport-runtime";
 
 /**
- * The vertex under the pointer, into `view.hover`: the engine's raycast
+ * The vertex under the pointer, into `runtime.hover`: the engine's raycast
  * (its BVH) from the camera through the pointer, the hit triangle's corner
  * with the largest barycentric weight. One raycast at a time, at most every
  * HOVER_PERIOD_MS, for the latest pointer position; none while a button is
@@ -17,110 +19,132 @@ import { setHover, view } from "./view";
  * the canvas and on unmount.
  */
 export function useHoverRay(scene: Scene | WorkerScene): void {
-  const camera = useThree((s) => s.camera);
-  const gl = useThree((s) => s.gl);
+  const runtime = useViewportRuntime();
+  const stateRef = useRef<{
+    alive: boolean;
+    pending: { x: number; y: number; ray: PointerRay } | null;
+    running: boolean;
+    last: number;
+    timer: ReturnType<typeof setTimeout> | undefined;
+    fingerAt: { x: number; y: number; ray: PointerRay } | null;
+    fingerDown: boolean;
+  }>({
+    alive: true,
+    pending: null,
+    running: false,
+    last: -Infinity,
+    timer: undefined,
+    fingerAt: null,
+    fingerDown: false,
+  });
 
   useEffect(() => {
-    const canvas = gl.domElement;
-    const caster = new THREE.Raycaster();
-    let alive = true;
-    let pending: { x: number; y: number } | null = null;
-    let running = false;
-    let last = -Infinity;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    // Touch has no hover: a tap asks for the point under it instead, and the
-    // tip stays until the next touch (which clears it).
-    let fingerAt: { x: number; y: number } | null = null;
-    let fingerDown = false;
-    const run = () => {
-      if (!alive || running || pending === null) {
-        return;
-      }
-      const wait = last + HOVER_PERIOD_MS - performance.now();
-      if (wait > 0) {
-        timer ??= setTimeout(() => {
-          timer = undefined;
-          run();
-        }, wait);
-        return;
-      }
-      const at = pending;
-      pending = null;
-      running = true;
-      last = performance.now();
-      const { origin, direction } = rayThroughPointer(caster, canvas, camera, at.x, at.y);
-      Promise.resolve()
-        .then(() => scene.raycast([origin.x, origin.y, origin.z], [direction.x, direction.y, direction.z]))
-        .then(
-          (hit) => {
-            if (!alive || fingerDown) {
-              return;
-            }
-            if (hit === null) {
-              setHover(null);
-              return;
-            }
-            setHover({ mesh: hit.mesh, slot: nearestCorner(scene, hit), x: at.x, y: at.y });
-          },
-          () => {
-            // A mesh removed (or the scene restarted) meanwhile: the next move asks again.
-          },
-        )
-        .finally(() => {
-          running = false;
-          run();
-        });
-    };
-    const onMove = (e: PointerEvent) => {
-      if (e.buttons !== 0 || view.dragging) {
-        return;
-      }
-      pending = { x: e.clientX, y: e.clientY };
-      run();
-    };
-    const onLeave = (e: PointerEvent) => {
-      // A lifted finger leaves the canvas: that is when a tap's tip appears.
-      if (e.pointerType === "touch") {
-        return;
-      }
-      pending = null;
-      setHover(null);
-    };
-    const onDown = (e: PointerEvent) => {
-      if (e.pointerType !== "touch") {
-        return;
-      }
-      fingerDown = true;
-      fingerAt = isExtraFinger(e) ? null : { x: e.clientX, y: e.clientY };
-      pending = null;
-      setHover(null);
-    };
-    const onUp = (e: PointerEvent) => {
-      if (e.pointerType !== "touch") {
-        return;
-      }
-      fingerDown = false;
-      const at = fingerAt;
-      fingerAt = null;
-      if (e.type === "pointerup" && at !== null && Math.hypot(e.clientX - at.x, e.clientY - at.y) <= tapSlop("touch", 0)) {
-        pending = at;
-        run();
-      }
-    };
-    canvas.addEventListener("pointermove", onMove);
-    canvas.addEventListener("pointerleave", onLeave);
-    canvas.addEventListener("pointerdown", onDown);
-    canvas.addEventListener("pointerup", onUp);
-    canvas.addEventListener("pointercancel", onUp);
+    const st = stateRef.current;
+    st.alive = true;
     return () => {
-      alive = false;
-      clearTimeout(timer);
-      canvas.removeEventListener("pointermove", onMove);
-      canvas.removeEventListener("pointerleave", onLeave);
-      canvas.removeEventListener("pointerdown", onDown);
-      canvas.removeEventListener("pointerup", onUp);
-      canvas.removeEventListener("pointercancel", onUp);
-      setHover(null);
+      st.alive = false;
+      clearTimeout(st.timer);
+      st.timer = undefined;
+      st.pending = null;
+      st.fingerAt = null;
+      st.fingerDown = false;
+      runtime.setHover(null);
     };
-  }, [scene, camera, gl]);
+  }, [runtime, scene]);
+
+  const scheduleRun = () => {
+    const st = stateRef.current;
+    if (!st.alive || st.running || st.pending === null) {
+      return;
+    }
+    const wait = st.last + HOVER_PERIOD_MS - performance.now();
+    if (wait > 0) {
+      st.timer ??= setTimeout(() => {
+        st.timer = undefined;
+        scheduleRun();
+      }, wait);
+      return;
+    }
+    const at = st.pending;
+    st.pending = null;
+    st.running = true;
+    st.last = performance.now();
+    Promise.resolve()
+      .then(() => scene.raycast(at.ray.origin, at.ray.direction))
+      .then(
+        (hit) => {
+          if (!st.alive || st.fingerDown) {
+            return;
+          }
+          if (hit === null) {
+            runtime.setHover(null);
+            return;
+          }
+          runtime.setHover({ mesh: hit.mesh, slot: nearestCorner(scene, hit), x: at.x, y: at.y });
+        },
+        () => {
+          // A mesh removed (or the scene restarted) meanwhile: the next move asks again.
+        },
+      )
+      .finally(() => {
+        st.running = false;
+        scheduleRun();
+      });
+  };
+
+  useViewportInteraction(
+    {
+      id: "hover-ray",
+      layer: "default",
+      priority: -10,
+      onPointer(sample) {
+      const st = stateRef.current;
+      if (sample.phase === "move") {
+        if ((sample.buttons ?? 0) !== 0 || runtime.dragging) {
+          return "pass";
+        }
+        const ray = sample.ray?.();
+        if (ray === null || ray === undefined) {
+          return "pass";
+        }
+        st.pending = { x: sample.clientX, y: sample.clientY, ray };
+        scheduleRun();
+        return "pass";
+      }
+
+      if (sample.phase === "leave") {
+        // A lifted finger leaves the canvas: that is when a tap's tip appears.
+        if (sample.pointerType === "touch") {
+          return "pass";
+        }
+        st.pending = null;
+        runtime.setHover(null);
+        return "pass";
+      }
+
+      if (sample.phase === "down" && sample.pointerType === "touch") {
+        st.fingerDown = true;
+        const ray = sample.isExtraFinger ? null : (sample.ray?.() ?? null);
+        st.fingerAt = ray === null ? null : { x: sample.clientX, y: sample.clientY, ray };
+        st.pending = null;
+        runtime.setHover(null);
+        return "pass";
+      }
+
+      if ((sample.phase === "up" || sample.phase === "cancel") && sample.pointerType === "touch") {
+        st.fingerDown = false;
+        const at = st.fingerAt;
+        st.fingerAt = null;
+        if (
+          sample.phase === "up" &&
+          at !== null &&
+          Math.hypot(sample.clientX - at.x, sample.clientY - at.y) <= tapSlop("touch", 0)
+        ) {
+          st.pending = at;
+          scheduleRun();
+        }
+      }
+      return "pass";
+    },
+  }, { ignoreDragGuard: true });
 }

@@ -4,7 +4,7 @@
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { useEffect, useLayoutEffect, useMemo } from "react";
 import * as THREE from "three";
-import { type AppState, useApp } from "../../../app/state/app-state";
+import { type AppState, useSceneState, useToolState } from "../../../app/state/app-state";
 import { pickMarkerGroup } from "../ux/placement-picks";
 import { usePlacementPickPointer } from "../ux/use-placement-picks";
 
@@ -13,8 +13,8 @@ const MARKER_COLORS = [0x38bdf8, 0xf59e0b, 0xe879f9] as const;
 export function PlacementPicksLayer(props: { app: AppState; store: SceneStore }) {
   const { app, store } = props;
   usePlacementPickPointer(app, store);
-  const pick = useApp(app, (s) => s.placementTool.pick);
-  const items = useApp(app, (s) => s.items);
+  const pick = useToolState(app.tools, (s) => s.placementTool.pick);
+  const items = useSceneState(app.scene, (s) => s.items);
   const group = useMemo(() => new THREE.Group(), []);
   const ball = useMemo(() => new THREE.SphereGeometry(1, 16, 12), []);
   const materials = useMemo(

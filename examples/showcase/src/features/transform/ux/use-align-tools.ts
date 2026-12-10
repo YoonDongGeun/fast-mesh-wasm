@@ -5,7 +5,7 @@
 import type { MeshHandle, Vec3 } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { useEffect, useState } from "react";
-import { type AppState, type Item, useApp } from "../../../app/state/app-state";
+import { type AppState, type Item, useToolState } from "../../../app/state/app-state";
 import {
   mirrorMesh,
   runDetectSymmetryPlane,
@@ -54,18 +54,15 @@ export interface LandmarkResult {
 
 /** Landmark pairs between `moving` and `fixed`: picking, editing and the alignment. */
 export function useLandmarkAlign(app: AppState, store: SceneStore, moving: MeshHandle | null, fixed: MeshHandle | null) {
-  const set = useApp(app, (s) => s.alignTool.landmarks);
-  const otherToolArmed = useApp(
-    app,
-    (s) =>
+  const set = useToolState(app.tools, (s) => s.alignTool.landmarks);
+  const otherToolArmed = useToolState(app.tools, (s) =>
       s.sculpt !== null ||
       s.maskPaint ||
       s.inspectTool !== null ||
       s.placementTool.pick !== null ||
       s.wave6.select.activeTool !== null ||
       s.wave6.deform.activeTool !== null ||
-      s.wave6.printPrep.activeTool !== null,
-  );
+      s.wave6.printPrep.activeTool !== null,);
   const [allowScaling, setAllowScaling] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -199,7 +196,7 @@ export function useSymmetryPlane(app: AppState, store: SceneStore, items: readon
   const [error, setError] = useState<string | null>(null);
   const [mirrored, setMirrored] = useState(false);
   const busy = running !== null;
-  const shown = useApp(app, (s) => s.alignTool.symmetry);
+  const shown = useToolState(app.tools, (s) => s.alignTool.symmetry);
   const mesh = resolveMesh(items, meshPick, selection);
 
   // The plane goes with its mesh.

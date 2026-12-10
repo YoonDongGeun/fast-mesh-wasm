@@ -4,12 +4,18 @@
 // - Full-bleed 3D Viewport + floating ViewportHud + compact ViewCube
 // - 3D Viewport right-click ViewportContextMenu (mesh-aware & empty-canvas menus)
 // - On-demand content-fitted floating right ToolDrawer (zero overlap with HUD/ViewCube)
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { MeshHandle } from "fast-mesh-wasm";
 import { useScene, useSelection, useStoreSelector } from "fast-mesh-wasm/react";
 import { meshState } from "fast-mesh-wasm/store";
-import * as THREE from "three";
-import { type ActiveToolId, type Item, useApp } from "../../app/state/app-state";
+import {
+  type ActiveToolId,
+  type Item,
+  useSceneState,
+  useToolState,
+  useViewState,
+  useWorkspaceState,
+} from "../../app/state/app-state";
 import { duplicateMesh, mirrorMesh } from "../../engine/workbench-ops";
 import { VOLUME_PRESETS } from "../../features/ct/ux/volume-presets";
 import { CollisionControllerProvider } from "../../features/collision/ux/collision-controller";
@@ -28,7 +34,8 @@ import { VolumeOverlay } from "../../features/ct/ui/VolumeOverlay";
 import type { EditorContextProps } from "../../shell/editors/registry";
 import { Icon } from "../../shared/ui/Icons";
 import { Viewport } from "../../viewport/ui/Viewport";
-import { view } from "../../viewport/ux/view";
+import { useContextMenuRaycast } from "../../viewport/ux/use-context-menu-raycast";
+import { ViewportRuntime, ViewportRuntimeProvider } from "../../viewport/ux/viewport-runtime";
 import { MeshToolStrip } from "./MeshToolStrip";
 import { SceneTreePanel } from "./SceneTreePanel";
 import { ToolDrawer } from "./ToolDrawer";
@@ -39,44 +46,39 @@ import { ViewportQuickBar } from "./ViewportQuickBar";
 import { ViewportSelectionBar } from "./ViewportSelectionBar";
 import "./mesh-editor.css";
 
-const RIGHT_CLICK_SLOP_PX = 5;
-
 export function MeshEditorWorkspace(props: EditorContextProps) {
-  const {
-    app,
-    engine,
-    loader,
-    mode,
-    selection,
-    wireframe,
-    focus,
-    resetView,
-    onSetMode,
-    onResetView,
-    onFocus,
-    onLoadFiles,
-    onCancelLoad,
-    onLoadPhantom,
-    onLoadSample,
-    onLoadDemo,
-  } = props;
+  const { app, engine, loader, files } = props;
 
   const store = useScene();
-  const [, select] = useSelection();
-  const items = useApp(app, (s) => s.items);
-  const multi = useApp(app, (s) => s.multi);
-  const meshGroups = useApp(app, (s) => s.meshGroups);
-  const edgeSoftness = useApp(app, (s) => s.edgeSoftness);
-  const activeTool = useApp(app, (s) => s.activeTool);
-  const rightVisible = useApp(app, (s) => s.rightVisible);
-  const toast = useApp(app, (s) => s.toast);
-  const shadingMode = useApp(app, (s) => s.shadingMode);
-  const ortho = useApp(app, (s) => s.cameraProjection === "orthographic");
-  const grouped = useApp(app, (s) => s.collisionMode === "group");
-  const members = useApp(app, (s) => s.group.members);
+  const [selection, select] = useSelection();
+  // Isolated per-workspace ViewportRuntime shared by `<Viewport />`, its `<Canvas>` layers,
+  // and sibling DOM overlays (HoverTip, ViewCube, CollisionController, ContextMenu).
+  const viewportRuntime = useMemo(() => new ViewportRuntime(), []);
+  useEffect(() => () => viewportRuntime.dispose(), [viewportRuntime]);
+  const items = useSceneState(app.scene, (s) => s.items);
+  const mode = useViewState(app.view, (s) => s.gizmoMode);
+  const wireframe = useViewState(app.view, (s) => s.wireframe);
+  const onSetMode = useCallback((next: typeof mode) => app.setGizmoMode(next), [app]);
+  const onResetView = useCallback(() => app.requestResetView(), [app]);
+  const onFocus = useCallback(
+    (
+      mesh: MeshHandle | null,
+      dir?: readonly [number, number, number],
+      box?: { center: readonly [number, number, number]; radius: number },
+    ) => app.requestFocus(mesh, dir, box),
+    [app],
+  );
+  const multi = useSceneState(app.scene, (s) => s.multi);
+  const meshGroups = useSceneState(app.scene, (s) => s.meshGroups);
+  const activeTool = useWorkspaceState(app.workspace, (s) => s.activeTool);
+  const rightVisible = useViewState(app.view, (s) => s.rightVisible);
+  const toast = useWorkspaceState(app.workspace, (s) => s.toast);
+  const shadingMode = useViewState(app.view, (s) => s.shadingMode);
+  const ortho = useViewState(app.view, (s) => s.cameraProjection === "orthographic");
+  const grouped = useToolState(app.tools, (s) => s.collisionMode === "group");
+  const members = useToolState(app.tools, (s) => s.group.members);
 
   const [vpMenu, setVpMenu] = useState<{ x: number; y: number; targets: Item[] } | null>(null);
-  const rightDownRef = useRef<{ x: number; y: number } | null>(null);
 
   // Auto-dismiss transient action toast after 4.5 s.
   useEffect(() => {
@@ -159,27 +161,19 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
   }, [meshGroups, items]);
   const hoverEnabled = grouped || coloredAnalyzeMembers.length >= 2;
   const hoverMembers = grouped ? members : coloredAnalyzeMembers;
-  const leftVisible = useApp(app, (s) => s.leftVisible);
-  const leftWidth = useApp(app, (s) => s.leftWidth);
-  const brushPick = useApp(app, (s) => s.brushPick);
+  const leftVisible = useViewState(app.view, (s) => s.leftVisible);
+  const leftWidth = useViewState(app.view, (s) => s.leftWidth);
+  const brushPick = useToolState(app.tools, (s) => s.brushPick);
   const picking = brushPick !== null && brushPick.point === null ? brushPick.mesh : null;
-  const sculpt = useApp(app, (s) => s.sculpt);
-  const sculptRemesh = useApp(app, (s) => s.sculptRemesh);
-  const sculptLiveRemesh = useApp(app, (s) => s.sculptLiveRemesh);
-  const maskPaint = useApp(app, (s) => s.maskPaint);
-  const wave6SelectTool = useApp(app, (s) => s.wave6.select.activeTool);
-  const wave6DeformTool = useApp(app, (s) => s.wave6.deform.activeTool);
-  const wave6PrintTool = useApp(app, (s) => s.wave6.printPrep.activeTool);
-  const placementPick = useApp(app, (s) => s.placementTool.pick);
-  const landmarkPick = useApp(app, (s) => s.alignTool.landmarks?.picking === true);
-  const surfacePick = useApp(app, (s) => s.surfacePath.armed);
-  const segmentCut = useApp(app, (s) => s.segmentCut);
-
-  const onPickPoint = useCallback(
-    (mesh: MeshHandle, point: readonly [number, number, number]) =>
-      app.setBrushPick({ mesh, point: [point[0], point[1], point[2]] }),
-    [app],
-  );
+  const sculpt = useToolState(app.tools, (s) => s.sculpt);
+  const maskPaint = useToolState(app.tools, (s) => s.maskPaint);
+  const wave6SelectTool = useToolState(app.tools, (s) => s.wave6.select.activeTool);
+  const wave6DeformTool = useToolState(app.tools, (s) => s.wave6.deform.activeTool);
+  const wave6PrintTool = useToolState(app.tools, (s) => s.wave6.printPrep.activeTool);
+  const placementPick = useToolState(app.tools, (s) => s.placementTool.pick);
+  const landmarkPick = useToolState(app.tools, (s) => s.alignTool.landmarks?.picking === true);
+  const surfacePick = useToolState(app.tools, (s) => s.surfacePath.armed);
+  const segmentCut = useToolState(app.tools, (s) => s.segmentCut);
 
   const openToolForTargets = useCallback(
     (tool: ActiveToolId, targets: readonly Item[]) => {
@@ -202,80 +196,17 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
     [app, select, selection],
   );
 
-  // Distinguish clean 3D viewport right-clicks from right-drag camera pans.
-  const handleStagePointerDown = useCallback((e: React.PointerEvent<HTMLElement>) => {
-    if (e.button === 2 && e.target instanceof HTMLCanvasElement) {
-      rightDownRef.current = { x: e.clientX, y: e.clientY };
-    } else {
-      rightDownRef.current = null;
-    }
-  }, []);
-
-  const handleStageContextMenu = useCallback(
-    (e: React.MouseEvent<HTMLElement>) => {
-      if (!(e.target instanceof HTMLCanvasElement)) {
-        return;
-      }
-      e.preventDefault();
-      const down = rightDownRef.current;
-      rightDownRef.current = null;
-      if (down !== null && Math.hypot(e.clientX - down.x, e.clientY - down.y) > RIGHT_CLICK_SLOP_PX) {
-        // User right-dragged to pan the camera — don't pop up the context menu.
-        return;
-      }
-
-      const clientX = e.clientX;
-      const clientY = e.clientY;
-      const canvas = view.canvas ?? e.target;
-      const camera = view.camera;
-
-      if (camera === null || items.length === 0) {
-        setVpMenu({ x: clientX, y: clientY, targets: [] });
-        return;
-      }
-
-      const rect = canvas.getBoundingClientRect();
-      if (rect.width <= 0 || rect.height <= 0) {
-        setVpMenu({ x: clientX, y: clientY, targets: [] });
-        return;
-      }
-      const ndc = new THREE.Vector2(
-        ((clientX - rect.left) / rect.width) * 2 - 1,
-        -((clientY - rect.top) / rect.height) * 2 + 1,
-      );
-      const raycaster = new THREE.Raycaster();
-      raycaster.setFromCamera(ndc, camera);
-      const { origin, direction } = raycaster.ray;
-
-      void Promise.resolve()
-        .then(() =>
-          engine.scene.raycast(
-            [origin.x, origin.y, origin.z],
-            [direction.x, direction.y, direction.z],
-          ),
-        )
-        .then((hit) => {
-          const snap = app.getSnapshot();
-          const hitItem = hit !== null ? (snap.items.find((i) => i.mesh === hit.mesh) ?? null) : null;
-          if (hitItem !== null) {
-            const inMulti = snap.multi.length >= 2 && snap.multi.includes(hitItem.mesh);
-            const targets = inMulti
-              ? snap.items.filter((i) => snap.multi.includes(i.mesh))
-              : [hitItem];
-            if (!inMulti) {
-              selectMesh(app, select, selection, hitItem.mesh, false);
-            }
-            setVpMenu({ x: clientX, y: clientY, targets });
-          } else {
-            setVpMenu({ x: clientX, y: clientY, targets: [] });
-          }
-        })
-        .catch(() => {
-          setVpMenu({ x: clientX, y: clientY, targets: [] });
-        });
-    },
-    [app, engine.scene, items.length, select, selection],
-  );
+  // Delegate 3D right-click raycasting to the viewport adapter hook (zero Three.js in UI shell).
+  const { onStagePointerDown: handleStagePointerDown, onStageContextMenu: handleStageContextMenu } =
+    useContextMenuRaycast({
+      app,
+      scene: engine.scene,
+      itemCount: items.length,
+      selection,
+      select,
+      onOpen: setVpMenu,
+      runtime: viewportRuntime,
+    });
 
   const hasDrawer = activeTool !== null && rightVisible;
   const isMenuIsolated =
@@ -285,6 +216,7 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
     hiddenCount >= items.length - vpMenu.targets.length;
 
   return (
+    <ViewportRuntimeProvider runtime={viewportRuntime}>
     <CollisionControllerProvider app={app} scene={engine.scene}>
       <div className="mesh-editor" data-editor-workspace="mesh">
       <MeshToolStrip app={app} />
@@ -296,11 +228,11 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
         {leftVisible ? (
           <SceneTreePanel
             app={app}
-            onLoad={onLoadFiles}
-            onCancelLoad={onCancelLoad}
-            onLoadPhantom={onLoadPhantom}
-            onLoadSample={onLoadSample}
-            onLoadDemo={onLoadDemo}
+            onLoad={files.loadFiles}
+            onCancelLoad={files.cancelLoad}
+            onLoadPhantom={files.loadPhantom}
+            onLoadSample={files.loadSample}
+            onLoadDemo={files.loadDemo}
             onFocus={(m) => onFocus(m)}
             onFocusBox={(box) => onFocus(null, undefined, box)}
           />
@@ -328,21 +260,9 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
 
           <Viewport
             app={app}
-            items={items}
-            mode={mode}
-            focus={focus}
-            resetView={resetView}
-            edgeSoftness={edgeSoftness}
-            hoverable={hoverEnabled}
             scene={engine.scene}
-            picking={picking}
-            onPickPoint={onPickPoint}
-            sculpt={sculpt}
-            sculptRemesh={sculptRemesh}
-            sculptLiveRemesh={sculptLiveRemesh}
-            maskPaint={maskPaint}
-            wireframe={wireframe}
             loader={loader}
+            hoverable={hoverEnabled}
           />
 
           <FaceSelectionMarquee />
@@ -369,7 +289,7 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
             onFocusSelection={() => {
               if (selection !== null) onFocus(selection);
             }}
-            onLoadDemo={onLoadDemo}
+            onLoadDemo={files.loadDemo}
           />
           <ToolDrawer {...props} />
           <CreatePrimitiveDialog app={app} />
@@ -526,5 +446,6 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
       </div>
     </div>
     </CollisionControllerProvider>
+    </ViewportRuntimeProvider>
   );
 }

@@ -9,7 +9,7 @@
 import type { Analysis, MeshHandle } from "fast-mesh-wasm";
 import { useMemo, useState } from "react";
 import type { AppState, HealerOverlayKind, RepairOverlayKind } from "../../../app/state/app-state";
-import { useApp } from "../../../app/state/app-state";
+import { useToolState } from "../../../app/state/app-state";
 import { HEALER_OVERLAY_KINDS } from "../ux/healer-defects";
 import {
   DEFAULT_SELECTIVE_HEAL,
@@ -48,7 +48,7 @@ export function MeshHealerSection(props: {
   onRunSelective: (enabled: Record<SelectiveHealCategory, boolean>) => Promise<void>;
 }) {
   const { app, scene, mesh, rawAnalysis, disabled, deltaLine, onRunSelective } = props;
-  const healerKinds = useApp(app, (s) => s.healerOverlays);
+  const healerKinds = useToolState(app.tools, (s) => s.healerOverlays);
 
   const [selectedCats, setSelectedCats] = useState<Record<SelectiveHealCategory, boolean>>(DEFAULT_SELECTIVE_HEAL);
 

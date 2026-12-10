@@ -8,8 +8,8 @@ import type { MeshHandle, Vec3 } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { useEffect, useLayoutEffect, useMemo } from "react";
 import * as THREE from "three";
-import { type AppState, type Item, useApp } from "../../../app/state/app-state";
-import { view } from "../../../viewport/ux/view";
+import { type AppState, type Item, useSceneState, useToolState } from "../../../app/state/app-state";
+import { useViewportRuntime, type ViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 import { computeLocalExtents } from "../ux/transform-math";
 import { type LandmarkSet, planeQuad, quadCorners, type SymmetryPlaneShown } from "../ux/align-tools";
 import { useLandmarkPickPointer } from "../ux/use-landmark-picks";
@@ -20,11 +20,11 @@ const PLANE_COLOR = 0x22d3ee;
 const NOOP_RAYCAST = () => {};
 
 /** Copies the mesh's current world matrix (the drawn one while it is bound) into `out`; false when it is hidden or gone. */
-function meshMatrix(store: SceneStore, mesh: MeshHandle, out: THREE.Matrix4): boolean {
+function meshMatrix(store: SceneStore, runtime: ViewportRuntime, mesh: MeshHandle, out: THREE.Matrix4): boolean {
   if (store.getSnapshot().meshes.get(mesh)?.desired.visible === false) {
     return false;
   }
-  const bound = view.bindings.get(mesh)?.object;
+  const bound = runtime.bindings.get(mesh)?.object;
   if (bound !== undefined) {
     out.copy(bound.matrixWorld);
     return true;
@@ -63,9 +63,9 @@ function labelTexture(n: number, color: number): THREE.CanvasTexture | null {
 export function AlignToolsLayer(props: { app: AppState; store: SceneStore }) {
   const { app, store } = props;
   useLandmarkPickPointer(app, store);
-  const landmarks = useApp(app, (s) => s.alignTool.landmarks);
-  const symmetry = useApp(app, (s) => s.alignTool.symmetry);
-  const items = useApp(app, (s) => s.items);
+  const landmarks = useToolState(app.tools, (s) => s.alignTool.landmarks);
+  const symmetry = useToolState(app.tools, (s) => s.alignTool.symmetry);
+  const items = useSceneState(app.scene, (s) => s.items);
   return (
     <>
       {landmarks !== null ? <LandmarkMarkers set={landmarks} items={items} store={store} /> : null}
@@ -83,6 +83,7 @@ interface SideMarkers {
 
 function LandmarkMarkers(props: { set: LandmarkSet; items: readonly Item[]; store: SceneStore }) {
   const { set, items, store } = props;
+  const runtime = useViewportRuntime();
   const group = useMemo(() => new THREE.Group(), []);
   const ball = useMemo(() => new THREE.SphereGeometry(1, 16, 12), []);
   const balls = useMemo(
@@ -147,7 +148,7 @@ function LandmarkMarkers(props: { set: LandmarkSet; items: readonly Item[]; stor
   const matrix = useMemo(() => new THREE.Matrix4(), []);
   const sync = () => {
     for (const side of sides) {
-      const placed = meshMatrix(store, side.mesh, matrix);
+      const placed = meshMatrix(store, runtime, side.mesh, matrix);
       side.objects.forEach((object, i) => {
         const p = side.points[i];
         object.visible = placed;
@@ -170,6 +171,7 @@ function LandmarkMarkers(props: { set: LandmarkSet; items: readonly Item[]; stor
 
 function SymmetryPlaneQuad(props: { plane: SymmetryPlaneShown; store: SceneStore }) {
   const { plane, store } = props;
+  const runtime = useViewportRuntime();
   const group = useMemo(() => {
     const g = new THREE.Group();
     g.matrixAutoUpdate = false;
@@ -236,7 +238,7 @@ function SymmetryPlaneQuad(props: { plane: SymmetryPlaneShown; store: SceneStore
   }, [group, fill, edge, fillMaterial, edgeMaterial]);
 
   const sync = () => {
-    group.visible = meshMatrix(store, plane.mesh, group.matrix);
+    group.visible = meshMatrix(store, runtime, plane.mesh, group.matrix);
     group.matrixWorldNeedsUpdate = true;
   };
   useLayoutEffect(sync);

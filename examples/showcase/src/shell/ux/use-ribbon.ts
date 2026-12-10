@@ -10,7 +10,9 @@ import {
   type DiagnosticShadingMode,
   type HealerOverlayKind,
   type InspectTool,
-  useApp,
+  useToolState,
+  useViewState,
+  useWorkspaceState,
 } from "../../app/state/app-state";
 import type { GizmoMode } from "../../viewport/ui/Viewport";
 import { focusElement } from "./panel-triggers";
@@ -46,19 +48,19 @@ export const INSPECT_TOOLS: readonly [InspectTool, string][] = [
 
 /** The ribbon's slice of the app state, and its button handlers. */
 export function useRibbon(app: AppState, onSetMode: (mode: GizmoMode) => void) {
-  const activeTab = useApp(app, (s) => s.activeTab);
-  const units = useApp(app, (s) => s.units);
-  const shadingMode = useApp(app, (s) => s.shadingMode);
-  const ortho = useApp(app, (s) => s.cameraProjection === "orthographic");
-  const inspectTool = useApp(app, (s) => s.inspectTool);
-  const collisionMode = useApp(app, (s) => s.collisionMode);
-  const sculpt = useApp(app, (s) => s.sculpt);
-  const maskPaint = useApp(app, (s) => s.maskPaint);
-  const healerOverlays = useApp(app, (s) => s.healerOverlays);
-  const faceSelectTool = useApp(app, (s) => s.wave6.select.activeTool);
-  const deformAlgo = useApp(app, (s) => s.wave6.deform.algorithm);
-  const deformTool = useApp(app, (s) => s.wave6.deform.activeTool);
-  const plateShown = useApp(app, (s) => s.buildPlate.visible);
+  const activeTab = useWorkspaceState(app.workspace, (s) => s.activeTab);
+  const units = useViewState(app.view, (s) => s.units);
+  const shadingMode = useViewState(app.view, (s) => s.shadingMode);
+  const ortho = useViewState(app.view, (s) => s.cameraProjection === "orthographic");
+  const inspectTool = useToolState(app.tools, (s) => s.inspectTool);
+  const collisionMode = useToolState(app.tools, (s) => s.collisionMode);
+  const sculpt = useToolState(app.tools, (s) => s.sculpt);
+  const maskPaint = useToolState(app.tools, (s) => s.maskPaint);
+  const healerOverlays = useToolState(app.tools, (s) => s.healerOverlays);
+  const faceSelectTool = useToolState(app.tools, (s) => s.wave6.select.activeTool);
+  const deformAlgo = useToolState(app.tools, (s) => s.wave6.deform.algorithm);
+  const deformTool = useToolState(app.tools, (s) => s.wave6.deform.activeTool);
+  const plateShown = useViewState(app.view, (s) => s.buildPlate.visible);
 
   const pickMode = (next: GizmoMode) => {
     if (sculpt !== null) app.setSculpt(null);

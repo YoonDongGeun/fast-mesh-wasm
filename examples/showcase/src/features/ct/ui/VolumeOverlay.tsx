@@ -3,15 +3,15 @@
 // steering the same linked state as the Volume panel.
 import { useSelection } from "fast-mesh-wasm/react";
 import { VOLUME_PRESETS } from "../ux/volume-presets";
-import { type AppState, useApp } from "../../../app/state/app-state";
+import { type AppState, useSceneState, useToolState } from "../../../app/state/app-state";
 import { matchVolume } from "../ux/volume-box";
 import { patchVolumeMpr } from "../ux/volume-mpr";
 
 export function VolumeOverlay(props: { app: AppState }) {
   const { app } = props;
   const [selection] = useSelection();
-  const items = useApp(app, (s) => s.items);
-  const mpr = useApp(app, (s) => s.volumeMpr);
+  const items = useSceneState(app.scene, (s) => s.items);
+  const mpr = useToolState(app.tools, (s) => s.volumeMpr);
   const found = matchVolume(items, selection, mpr);
   if (found === null) {
     return null;

@@ -1,0 +1,125 @@
+// Architecture boundary regression tests (import graph & layer isolation).
+// Prevents accidental leakage of Three.js/R3F into headless or shell layers,
+// legacy `view.ts` singleton re-introduction, and direct canvas pointer / orbit
+// mutations bypassing PointerRouter & NavigationLock.
+import { readdirSync, readFileSync } from "node:fs";
+import { join, relative } from "node:path";
+import { describe, expect, it } from "vitest";
+
+const SHOWCASE_SRC = new URL("../src/", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+
+function walkTsFiles(dir: string): string[] {
+  const out: string[] = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (entry.name.startsWith(".")) {
+        continue;
+      }
+      out.push(...walkTsFiles(full));
+    } else if (/\.(ts|tsx)$/.test(entry.name) && !/\.test\.(ts|tsx)$/.test(entry.name)) {
+      out.push(full);
+    }
+  }
+  return out;
+}
+
+function relPath(file: string): string {
+  return relative(SHOWCASE_SRC, file).replace(/\\/g, "/");
+}
+
+function collectImports(source: string): string[] {
+  const specs: string[] = [];
+  const re = /(?:import|export)\s+(?:type\s+)?(?:[\s\S]*?\s+from\s+)?["']([^"']+)["']|import\(\s*["']([^"']+)["']\s*\)/g;
+  for (const m of source.matchAll(re)) {
+    const spec = m[1] ?? m[2];
+    if (spec !== undefined) {
+      specs.push(spec);
+    }
+  }
+  return specs;
+}
+
+describe("showcase architecture boundaries", () => {
+  const allFiles = walkTsFiles(SHOWCASE_SRC);
+
+  it("keeps editor-core (excluding react.tsx) free of React, Three.js, R3F, and DOM globals", () => {
+    const violations: string[] = [];
+    for (const file of allFiles) {
+      const rel = relPath(file);
+      if (!rel.startsWith("editor-core/") || rel === "editor-core/react.tsx") {
+        continue;
+      }
+      const src = readFileSync(file, "utf8");
+      for (const spec of collectImports(src)) {
+        if (/^(react|react-dom|three|@react-three\/)/.test(spec)) {
+          violations.push(`${rel}: forbidden import "${spec}"`);
+        }
+      }
+      if (/\b(window|document)\./.test(src)) {
+        violations.push(`${rel}: forbidden DOM global reference`);
+      }
+    }
+    expect(violations).toEqual([]);
+  });
+
+  it("keeps shell/, editors/, and app/ (excluding app/testing/) free of Three.js and R3F", () => {
+    const violations: string[] = [];
+    for (const file of allFiles) {
+      const rel = relPath(file);
+      const isChecked =
+        rel.startsWith("shell/") ||
+        rel.startsWith("editors/") ||
+        (rel.startsWith("app/") && !rel.startsWith("app/testing/"));
+      if (!isChecked) {
+        continue;
+      }
+      const src = readFileSync(file, "utf8");
+      for (const spec of collectImports(src)) {
+        if (/^(three|@react-three\/)/.test(spec)) {
+          violations.push(`${rel}: forbidden 3D renderer import "${spec}"`);
+        }
+      }
+    }
+    expect(violations).toEqual([]);
+  });
+
+  it("forbids importing the legacy global viewport/ux/view singleton anywhere in src/", () => {
+    const violations: string[] = [];
+    for (const file of allFiles) {
+      const rel = relPath(file);
+      if (rel === "viewport/ux/view.ts") {
+        continue;
+      }
+      const src = readFileSync(file, "utf8");
+      for (const spec of collectImports(src)) {
+        if (/(?:^|\/)view(?:\.js|\.ts)?$/.test(spec) && spec.includes("viewport")) {
+          violations.push(`${rel}: legacy view singleton import "${spec}"`);
+        }
+        if (rel.startsWith("viewport/") && (spec === "./view" || spec === "../ux/view")) {
+          violations.push(`${rel}: legacy view singleton import "${spec}"`);
+        }
+      }
+    }
+    expect(violations).toEqual([]);
+  });
+
+  it("forbids direct canvas pointer listeners in features/ and scattered orbit.enabled mutations", () => {
+    const allowedOrbitMutators = new Set([
+      "viewport/ux/three-viewport-adapter.ts",
+      "viewport/ux/use-gizmo.ts",
+    ]);
+    const violations: string[] = [];
+    for (const file of allFiles) {
+      const rel = relPath(file);
+      const src = readFileSync(file, "utf8");
+      if (rel.startsWith("features/") && /\bdomElement\.addEventListener\s*\(/.test(src)) {
+        violations.push(`${rel}: direct domElement.addEventListener bypasses PointerRouter`);
+      }
+      if (!allowedOrbitMutators.has(rel) && /\borbit(?:\.current)?\.enabled\s*=/.test(src)) {
+        violations.push(`${rel}: direct orbit.enabled mutation bypasses NavigationLock`);
+      }
+    }
+    expect(violations).toEqual([]);
+  });
+});

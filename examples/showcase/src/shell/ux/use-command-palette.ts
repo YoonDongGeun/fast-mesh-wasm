@@ -5,13 +5,13 @@
 // app/ux/use-keyboard-shortcuts.ts); a second window listener here toggled it
 // again on the same keypress, so Ctrl+K opened and closed it at once.
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
-import { useApp } from "../../app/state/app-state";
+import { useWorkspaceState } from "../../app/state/app-state";
 import { buildCommandPaletteItems, type CommandPaletteContext, type CommandPaletteItem } from "./command-registry";
 import { filterCommands } from "./command-search";
 
 export function useCommandPalette(ctx: CommandPaletteContext) {
   const { app } = ctx;
-  const open = useApp(app, (s) => s.commandPaletteOpen);
+  const open = useWorkspaceState(app.workspace, (s) => s.commandPaletteOpen);
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);

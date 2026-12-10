@@ -7,7 +7,7 @@ import type { Scene } from "fast-mesh-wasm";
 import { useSelection } from "fast-mesh-wasm/react";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { Fragment, useEffect, useState } from "react";
-import { type AppState, useApp } from "../../../app/state/app-state";
+import { type AppState, useSceneState, useToolState, useViewState } from "../../../app/state/app-state";
 import {
   formatArea,
   formatLength,
@@ -30,11 +30,11 @@ const NORMALS_MODES: readonly { mode: NormalsMode; label: string; title: string 
 export function ObjectInfoBox(props: { app: AppState; scene: Scene | WorkerScene }) {
   const { app, scene } = props;
   const [selection] = useSelection();
-  const items = useApp(app, (s) => s.items);
-  const settings = useApp(app, (s) => s.objectInfo);
-  const unit = useApp(app, (s) => s.units);
+  const items = useSceneState(app.scene, (s) => s.items);
+  const settings = useToolState(app.tools, (s) => s.objectInfo);
+  const unit = useViewState(app.view, (s) => s.units);
   const item = items.find((i) => i.mesh === selection) ?? null;
-  const brush = useApp(app, (s) => s.sculpt !== null || s.maskPaint);
+  const brush = useToolState(app.tools, (s) => s.sculpt !== null || s.maskPaint);
   const { info, measuring } = useObjectInfo(app, scene, item?.mesh ?? null, settings.open);
   const [message, setMessage] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);

@@ -12,7 +12,14 @@ import { useScene, useSelection } from "fast-mesh-wasm/react";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useState } from "react";
-import { type AppState, type InspectSection, type Item, useApp } from "../../../app/state/app-state";
+import {
+  type AppState,
+  type InspectSection,
+  type Item,
+  useSceneState,
+  useToolState,
+  useViewState,
+} from "../../../app/state/app-state";
 import { downloadMesh, type MeshExportFormat } from "../../../io/export";
 import {
   type CollisionCsvRow,
@@ -113,10 +120,10 @@ export function useExportActions(
   exportReport: () => void;
 } {
   const store = useScene();
-  const items = useApp(app, (s) => s.items);
-  const section = useApp(app, (s) => s.inspectSection);
-  const pair = useApp(app, (s) => s.collision);
-  const units = useApp(app, (s) => s.units);
+  const items = useSceneState(app.scene, (s) => s.items);
+  const section = useToolState(app.tools, (s) => s.inspectSection);
+  const pair = useToolState(app.tools, (s) => s.collision);
+  const units = useViewState(app.view, (s) => s.units);
   const [selection] = useSelection();
   const [format, setFormat] = useState<MeshExportFormat>("stl");
   const [meshId, setMeshId] = useState<string | null>(null);

@@ -1,15 +1,15 @@
 // The angle measure's readout in the inspect panel (#257): the hint while
 // the tool is armed, the points picked so far, the angle and the arm
 // lengths (in the unit setting), and Clear.
-import { type AppState, type InspectTool, useApp } from "../../../app/state/app-state";
+import { type AppState, type InspectTool, useToolState, useViewState } from "../../../app/state/app-state";
 import { formatLength } from "../../../shared/ux/units";
 import { angleDegrees, formatAngle } from "../ux/angle-measure";
 import { rulerDistance } from "../ux/inspect-tools";
 
 export function AngleReadout(props: { app: AppState; tool: InspectTool | null }) {
   const { app, tool } = props;
-  const points = useApp(app, (s) => s.objectInfo.angle);
-  const unit = useApp(app, (s) => s.units);
+  const points = useToolState(app.tools, (s) => s.objectInfo.angle);
+  const unit = useViewState(app.view, (s) => s.units);
   if (tool !== "angle" && points.length === 0) {
     return null;
   }

@@ -2,7 +2,7 @@
 // Text: the text, its letter height, depth and letter spacing in the
 // display unit (the same text the Text dialog edits), and a line saying
 // what the stamp will do to the surface with the section's settings.
-import { type AppState, useApp } from "../../../app/state/app-state";
+import { type AppState, useToolState, useViewState } from "../../../app/state/app-state";
 import { LengthInput } from "../../../shared/ui/LengthInput";
 import { textParamsProblem } from "../ux/text-mesh";
 import { textStampEffect } from "../ux/text-stamp";
@@ -11,8 +11,8 @@ import { updateText } from "../ux/use-text-tool";
 
 export function TextStampFields(props: { app: AppState }) {
   const { app } = props;
-  const place = useApp(app, (s) => s.wave6.printPrep.placeParams);
-  const units = useApp(app, (s) => s.units);
+  const place = useToolState(app.tools, (s) => s.wave6.printPrep.placeParams);
+  const units = useViewState(app.view, (s) => s.units);
   const t = place.text;
   const problem = textParamsProblem(t);
   const effect = problem === null ? textStampEffect(place, units) : null;

@@ -1,5 +1,5 @@
 // Unit tests for #308: headless AppState (zero THREE.Material on Item),
-// SceneMaterials lifecycle/colour sync, and SceneMeta / ViewPrefs / ToolState slices.
+// MeshMaterialCache lifecycle/colour sync, and SceneMeta / ViewPrefs / ToolState slices.
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { MeshHandle } from "fast-mesh-wasm";
@@ -11,7 +11,7 @@ import { AppState } from "../src/app/state/app-state";
 import { applySettings, settingsSnapshot } from "../src/app/state/view-prefs-slice";
 import { defaultSettings } from "../src/shared/ux/settings";
 import { setSectionClip } from "../src/viewport/ux/clip-planes";
-import { getSceneMaterials, SceneMaterials } from "../src/viewport/ux/scene-materials";
+import { getMeshMaterialCache, MeshMaterialCache } from "../src/viewport/ux/mesh-material-cache";
 
 beforeAll(() =>
   init(readFileSync(resolve(__dirname, "../../../packages/fast-mesh-wasm/dist/wasm/fast_mesh_wasm_bg.wasm"))),
@@ -40,7 +40,7 @@ function addTetra(store: SceneStore, app: AppState, name: string, x = 0) {
   );
 }
 
-describe("AppState headless Item & SceneMaterials (#308)", () => {
+describe("AppState headless Item & MeshMaterialCache (#308)", () => {
   it("stores no THREE.Material on Item and runs headlessly", () => {
     const app = new AppState();
     const mesh = 101 as unknown as MeshHandle;
@@ -70,9 +70,9 @@ describe("AppState headless Item & SceneMaterials (#308)", () => {
       scene.free();
     });
 
-    const materials = getSceneMaterials(app);
-    expect(getSceneMaterials(app)).toBe(materials);
-    expect(getSceneMaterials(new AppState())).not.toBe(materials);
+    const materials = getMeshMaterialCache(app);
+    expect(getMeshMaterialCache(app)).toBe(materials);
+    expect(getMeshMaterialCache(new AppState())).not.toBe(materials);
 
     const a = addTetra(store, app, "A", 0);
     store.commitFrame();
@@ -125,8 +125,8 @@ describe("AppState headless Item & SceneMaterials (#308)", () => {
     expect(freshMatB.color.getHex()).toBe(restoredB.color);
   });
 
-  it("supports direct syncColor, disposeMesh, and disposeAll on SceneMaterials", () => {
-    const mats = new SceneMaterials();
+  it("supports direct syncColor, disposeMesh, and disposeAll on MeshMaterialCache", () => {
+    const mats = new MeshMaterialCache();
     const m1 = 1 as unknown as MeshHandle;
     const m2 = 2 as unknown as MeshHandle;
     const mat1 = mats.ensure({ mesh: m1, color: 0x111111 });

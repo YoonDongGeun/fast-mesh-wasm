@@ -5,7 +5,7 @@
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { useStoreSelector } from "fast-mesh-wasm/react";
 import { useState } from "react";
-import { type AppState, useApp } from "../../../app/state/app-state";
+import { type AppState, useSceneState, useViewState } from "../../../app/state/app-state";
 import { arrangeMeshes, arrangeTargets, describeArrange, meshVisible } from "./arrange";
 import { type BuildPlate, plateProblem } from "./plate";
 
@@ -17,10 +17,10 @@ export interface PlateReport {
 }
 
 export function useBuildPlate(app: AppState, store: SceneStore) {
-  const plate = useApp(app, (s) => s.buildPlate);
-  const units = useApp(app, (s) => s.units);
-  const items = useApp(app, (s) => s.items);
-  const multi = useApp(app, (s) => s.multi);
+  const plate = useViewState(app.view, (s) => s.buildPlate);
+  const units = useViewState(app.view, (s) => s.units);
+  const items = useSceneState(app.scene, (s) => s.items);
+  const multi = useSceneState(app.scene, (s) => s.multi);
   const selection = useStoreSelector((s) => s.selection);
   // Which meshes show, as a string so that only a change of it renders again.
   useStoreSelector((s) => items.map((i) => (s.meshes.get(i.mesh)?.desired.visible ? "1" : "0")).join(""));
