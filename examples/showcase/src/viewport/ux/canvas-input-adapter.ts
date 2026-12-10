@@ -70,6 +70,7 @@ export class CanvasInputAdapter {
   readonly #raycaster = new THREE.Raycaster();
   readonly #downMap = new Map<number, TrackedPress>();
   #rightDown: { x: number; y: number } | null = null;
+  #pendingTap: { pointerId: number; tap: TapSample } | null = null;
   #capturedPointerId: number | null = null;
   #capturedDeferred = false;
   #offCapture: (() => void) | null = null;
@@ -160,6 +161,7 @@ export class CanvasInputAdapter {
 
     this.#downMap.clear();
     this.#rightDown = null;
+    this.#pendingTap = null;
     this.#fingers.reset();
   }
 
@@ -234,7 +236,12 @@ export class CanvasInputAdapter {
     const isExtra = this.isExtraFinger(pointerType, e.pointerId);
 
     if (isExtra) {
-      // A second finger hands control to pinch/camera navigation.
+      // A second finger hands control to pinch/camera navigation; none of the
+      // active fingers may trigger a single-finger tap on release.
+      for (const press of this.#downMap.values()) {
+        press.moved = true;
+      }
+      this.#pendingTap = null;
       this.#router.cancelActiveCapture("multitouch");
       this.#router.dispatchPointer(this.#buildPointerSample("down", e, true));
       return;
@@ -245,6 +252,7 @@ export class CanvasInputAdapter {
     } else {
       this.#rightDown = null;
     }
+    this.#pendingTap = null;
 
     this.#downMap.set(e.pointerId, {
       x: e.clientX,
@@ -285,14 +293,14 @@ export class CanvasInputAdapter {
   };
 
   readonly #onPointerUp = (e: PointerEvent): void => {
-    this.#handlePointerEnd("up", e);
+    this.#handlePointerEnd("up", e, false);
   };
 
   readonly #onPointerCancel = (e: PointerEvent): void => {
-    this.#handlePointerEnd("cancel", e);
+    this.#handlePointerEnd("cancel", e, false);
   };
 
-  #handlePointerEnd(phase: "up" | "cancel", e: PointerEvent): void {
+  #handlePointerEnd(phase: "up" | "cancel", e: PointerEvent, fromWindow: boolean): void {
     if (this.#disposed) {
       return;
     }
@@ -303,6 +311,9 @@ export class CanvasInputAdapter {
     const wasDeferredCapture = wasCaptured && (activeCapture.deferred || this.#capturedDeferred);
     const down = this.#downMap.get(e.pointerId) ?? null;
     this.#downMap.delete(e.pointerId);
+    if (this.#pendingTap?.pointerId === e.pointerId) {
+      this.#pendingTap = null;
+    }
 
     const sample = this.#buildPointerSample(phase, e, isExtra);
     const decision = this.#router.dispatchPointer(sample);
@@ -318,7 +329,9 @@ export class CanvasInputAdapter {
     }
 
     if (decision !== "pass") {
-      e.stopImmediatePropagation();
+      // Do not stop propagation of uncaptured pointerup/cancel: downstream bubble
+      // listeners (TransformControls on canvas, TrackballControls on document) saw
+      // pointerdown and must receive pointerup to clear their drag/rotate state.
       return;
     }
 
@@ -328,7 +341,6 @@ export class CanvasInputAdapter {
       down.button === 0 &&
       !down.moved &&
       !isExtra &&
-      !this.#router.dragging &&
       !this.#router.isTapSuppressed(e.pointerId)
     ) {
       const limit = tapSlop(down.pointerType, this.#tapSlopPx);
@@ -350,21 +362,38 @@ export class CanvasInputAdapter {
           viewportRect: sample.viewportRect,
           ray: sample.ray,
         };
-        if (this.#router.dispatchTap(tap)) {
-          e.stopImmediatePropagation();
+        // Dispatch taps at the window bubble phase (after canvas/document bubble
+        // listeners like TransformControls and TrackballControls finish pointerup
+        // and clear `dragging` / pointer lists), without swallowing `pointerup`.
+        const canDeferToWindow =
+          !fromWindow && e.bubbles && this.#canvas.isConnected && this.#canvas.ownerDocument.defaultView !== null;
+        if (canDeferToWindow) {
+          this.#pendingTap = { pointerId: e.pointerId, tap };
+        } else if (!this.#router.dragging) {
+          this.#router.dispatchTap(tap);
         }
       }
     }
   }
 
   readonly #onWindowPointerEnd = (e: PointerEvent): void => {
-    if (this.#disposed || e.target === this.#canvas) {
+    if (this.#disposed) {
+      return;
+    }
+    if (e.target === this.#canvas) {
+      const pending = this.#pendingTap;
+      if (pending !== null && pending.pointerId === e.pointerId) {
+        this.#pendingTap = null;
+        if (e.type === "pointerup" && !this.#router.dragging && !this.#router.isTapSuppressed(e.pointerId)) {
+          this.#router.dispatchTap(pending.tap);
+        }
+      }
       return;
     }
     if (!this.#downMap.has(e.pointerId) && this.#router.activeCapture?.pointerId !== e.pointerId) {
       return;
     }
-    this.#handlePointerEnd(e.type === "pointercancel" ? "cancel" : "up", e);
+    this.#handlePointerEnd(e.type === "pointercancel" ? "cancel" : "up", e, true);
   };
 
   readonly #onPointerLeave = (e: PointerEvent): void => {

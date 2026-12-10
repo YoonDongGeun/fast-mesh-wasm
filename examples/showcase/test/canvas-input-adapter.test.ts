@@ -286,4 +286,95 @@ describe("CanvasInputAdapter & ThreeViewportAdapter", () => {
     editor.dispose();
     canvas.remove();
   });
+
+  it("lets tap pointerup reach document/canvas controls and dispatches tap after gizmo dragging clears", () => {
+    const { editor, canvas, camera, fakeOrbit, adapter } = makeSetup();
+    const detach = editor.scene.attach(adapter);
+    const unbind = adapter.bindViewport({ canvas, getCamera: () => camera, orbit: fakeOrbit });
+
+    // Simulate TransformControls (canvas bubble) setting dragging on pointerdown
+    // and clearing dragging on pointerup, plus TrackballControls (document bubble)
+    // cleaning up its active pointer list on pointerup.
+    const events: string[] = [];
+    const onCanvasDown = () => {
+      events.push("gizmo:down");
+      adapter.runtime.setDragging(true);
+    };
+    const onCanvasUp = () => {
+      events.push("gizmo:up");
+      adapter.runtime.setDragging(false);
+    };
+    const onDocUp = () => {
+      events.push("trackball:doc-up");
+    };
+    canvas.addEventListener("pointerdown", onCanvasDown);
+    canvas.addEventListener("pointerup", onCanvasUp);
+    document.addEventListener("pointerup", onDocUp);
+
+    let draggingAtTap: boolean | null = null;
+    editor.pointer.register({
+      id: "inspect-tap",
+      layer: "modal",
+      onTap: () => {
+        events.push("router:tap");
+        draggingAtTap = editor.pointer.dragging || adapter.runtime.dragging;
+        return true;
+      },
+    });
+
+    canvas.dispatchEvent(pointerEvent("pointerdown", { clientX: 200, clientY: 150, pointerId: 1 }));
+    expect(editor.pointer.dragging).toBe(true);
+    canvas.dispatchEvent(pointerEvent("pointerup", { clientX: 200, clientY: 150, pointerId: 1 }));
+
+    expect(draggingAtTap).toBe(false);
+    expect(events).toEqual(["gizmo:down", "gizmo:up", "trackball:doc-up", "router:tap"]);
+
+    canvas.removeEventListener("pointerdown", onCanvasDown);
+    canvas.removeEventListener("pointerup", onCanvasUp);
+    document.removeEventListener("pointerup", onDocUp);
+    unbind();
+    detach();
+    editor.dispose();
+    canvas.remove();
+  });
+
+  it("suppresses single-finger tap on the first finger after a second finger starts a pinch", () => {
+    const { editor, canvas, camera, fakeOrbit, adapter } = makeSetup();
+    const detach = editor.scene.attach(adapter);
+    const unbind = adapter.bindViewport({ canvas, getCamera: () => camera, orbit: fakeOrbit });
+
+    const taps: number[] = [];
+    editor.pointer.register({
+      id: "tap-listener",
+      layer: "default",
+      onTap: (tap) => {
+        taps.push(tap.pointerId ?? -1);
+        return true;
+      },
+    });
+
+    // Finger 1 stays stationary while finger 2 pinches; neither finger may fire onTap on release.
+    canvas.dispatchEvent(
+      pointerEvent("pointerdown", { clientX: 50, clientY: 50, pointerId: 1, pointerType: "touch", isPrimary: true }),
+    );
+    canvas.dispatchEvent(
+      pointerEvent("pointerdown", { clientX: 150, clientY: 150, pointerId: 2, pointerType: "touch", isPrimary: false }),
+    );
+    canvas.dispatchEvent(
+      pointerEvent("pointermove", { clientX: 200, clientY: 200, pointerId: 2, pointerType: "touch", isPrimary: false }),
+    );
+    canvas.dispatchEvent(
+      pointerEvent("pointerup", { clientX: 50, clientY: 50, pointerId: 1, pointerType: "touch", isPrimary: true }),
+    );
+    canvas.dispatchEvent(
+      pointerEvent("pointerup", { clientX: 200, clientY: 200, pointerId: 2, pointerType: "touch", isPrimary: false }),
+    );
+
+    expect(taps).toEqual([]);
+
+    unbind();
+    detach();
+    editor.dispose();
+    canvas.remove();
+  });
 });
