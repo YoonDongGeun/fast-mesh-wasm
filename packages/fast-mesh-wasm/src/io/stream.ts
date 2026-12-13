@@ -9,7 +9,7 @@ import {
   type GltfImportOptions,
   type ImportedMesh,
   importGLTFAsync,
-} from "./index.js";
+} from "./gltf.js";
 import { importOBJ } from "./obj.js";
 import { importPLY } from "./ply.js";
 import { importSTL } from "./stl.js";

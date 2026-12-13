@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { Worker } from "node:worker_threads";
 import { afterEach, describe, expect, it } from "vitest";
 import { type MeshHandle, Scene, type SceneLike } from "../src/node.js";
@@ -13,6 +14,7 @@ import {
   exportSTL,
   import3MF,
   importGLTF,
+  importGLTFAsync,
   importOBJ,
   importPLY,
   importSTL,
@@ -739,5 +741,17 @@ describe("stream.ts", () => {
         cancelCtrl.signal,
       ),
     ).rejects.toThrow(/aborted upload/);
+  });
+
+  it("has zero runtime imports from ./index.js in stream.ts and keeps all glTF/stream exports", () => {
+    const streamSource = readFileSync(new URL("../src/io/stream.ts", import.meta.url), "utf8");
+    const runtimeIndexImports = streamSource.match(
+      /\bimport\s+(?!type\b)[^;]*?\bfrom\s*["']\.\/index\.js["']/g,
+    );
+    expect(runtimeIndexImports ?? []).toEqual([]);
+    expect(typeof importGLTFAsync).toBe("function");
+    expect(typeof importGLTF).toBe("function");
+    expect(typeof parseMeshStream).toBe("function");
+    expect(typeof loadMeshStream).toBe("function");
   });
 });
