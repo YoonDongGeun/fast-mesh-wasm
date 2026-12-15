@@ -31,6 +31,10 @@ import { latticePreviewOf } from "../../features/mesh-edit/ux/lattice-preview-st
 import { textDialogOf } from "../../features/mesh-edit/ux/text-dialog-state";
 import { reliefDialogOf } from "../../features/mesh-edit/ux/relief-dialog-state";
 import { DEFAULT_HEIGHT_MAP, exportHeightMap, frameOptions, type HeightMapView, viewAxes } from "../../features/home/ux/height-map-export";
+import { objectInfoOf } from "../../features/inspect/ux/object-info-state";
+import { surfacePathOf } from "../../features/inspect/ux/surface-paths";
+import { alignToolOf } from "../../features/transform/ux/align-state";
+import { placementToolOf } from "../../features/transform/ux/placement-picks";
 
 export function installTestHook(
   store: SceneStore,
@@ -186,12 +190,12 @@ export function installTestHook(
     /** The mesh's whole placement (rotation row-major), and the armed placement pick's kind and point count (#256). */
     placement: (name: string) => store.scene.placement(find(name).mesh),
     placementPick: () => {
-      const pick = app.getSnapshot().placementTool.pick;
+      const pick = placementToolOf(app).getSnapshot().pick;
       return pick === null ? null : { kind: pick.kind, points: pick.points.length };
     },
     /** The align panel's landmark points per mesh and whether it is picking, and the symmetry plane's mesh (#253). */
     alignTool: () => {
-      const { landmarks, symmetry } = app.getSnapshot().alignTool;
+      const { landmarks, symmetry } = alignToolOf(app).getSnapshot();
       return {
         landmarks:
           landmarks === null
@@ -362,7 +366,7 @@ export function installTestHook(
      * segments drawn, and the map shown with how many map queries landed.
      */
     surfacePath: () => {
-      const s = app.getSnapshot().surfacePath;
+      const s = surfacePathOf(app).getSnapshot();
       const m = geodesicMapProbe.shown;
       return {
         mesh: nameOf(s.mesh),

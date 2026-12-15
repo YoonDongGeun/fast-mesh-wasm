@@ -25,7 +25,7 @@ import { createRoot } from "react-dom/client";
 import * as THREE from "three";
 import { AppState, type Item } from "../src/app/state/app-state";
 import { SurfacePathLayer } from "../src/features/inspect/ui/SurfacePathLayer";
-import { pathSegments, pickFromHit, startPath, traceLeg, extendPath } from "../src/features/inspect/ux/surface-paths";
+import { pathSegments, pickFromHit, startPath, surfacePathOf, traceLeg, extendPath } from "../src/features/inspect/ux/surface-paths";
 import { exportContourSlicesDxf, sliceCurves } from "../src/features/inspect/ux/use-contour-slices";
 import { executePlaceStampAtHit } from "../src/features/mesh-edit/ux/print-prep-ops";
 import {
@@ -234,9 +234,9 @@ describe("what is drawn far away", () => {
     const group = added.mock.contexts[added.mock.calls.findIndex((c) => c.length === 6)] as THREE.Group;
     added.mockRestore();
     const at = () => group.children.slice(1, 4).map((l) => l.position.toArray());
-    await act(async () => app.setSurfacePath({ mesh: far.item.mesh, path: far.path }));
+    await act(async () => surfacePathOf(app).set({ mesh: far.item.mesh, path: far.path }));
     expect(at()).toEqual([around, around, around]);
-    await act(async () => app.setSurfacePath({ mesh: near.item.mesh, path: near.path }));
+    await act(async () => surfacePathOf(app).set({ mesh: near.item.mesh, path: near.path }));
     expect(at()).toEqual([ZERO, ZERO, ZERO]);
   });
 });

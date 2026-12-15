@@ -411,4 +411,20 @@ describe("showcase architecture boundaries", () => {
     }
     expect(violations).toEqual([]);
   });
+
+  it("keeps app/state/ free of features/ imports (runtime or type)", () => {
+    const violations: string[] = [];
+    for (const file of allFiles) {
+      const rel = relPath(file);
+      if (!rel.startsWith("app/state/")) continue;
+      const src = readFileSync(file, "utf8");
+      for (const spec of collectImports(src)) {
+        const resolved = resolveShowcaseImport(file, spec);
+        if (resolved !== null && topLayerOf(resolved) === "features") {
+          violations.push(`${rel}: forbidden app/state -> features import "${spec}" (-> ${resolved})`);
+        }
+      }
+    }
+    expect(violations).toEqual([]);
+  });
 });

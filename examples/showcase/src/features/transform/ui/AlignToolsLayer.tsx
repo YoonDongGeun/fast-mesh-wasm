@@ -8,8 +8,9 @@ import type { MeshHandle, Vec3 } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { useEffect, useLayoutEffect, useMemo } from "react";
 import * as THREE from "three";
-import { type AppState, type Item, useSceneState, useToolState } from "../../../app/state/app-state";
+import { type AppState, type Item, useSceneState } from "../../../app/state/app-state";
 import { useViewportRuntime, type ViewportRuntime } from "../../../viewport/ux/viewport-runtime";
+import { useAlignTool } from "../ux/align-state";
 import { computeLocalExtents } from "../ux/transform-math";
 import { type LandmarkSet, planeQuad, quadCorners, type SymmetryPlaneShown } from "../ux/align-tools";
 import { useLandmarkPickPointer } from "../ux/use-landmark-picks";
@@ -63,8 +64,8 @@ function labelTexture(n: number, color: number): THREE.CanvasTexture | null {
 export function AlignToolsLayer(props: { app: AppState; store: SceneStore }) {
   const { app, store } = props;
   useLandmarkPickPointer(app, store);
-  const landmarks = useToolState(app.tools, (s) => s.alignTool.landmarks);
-  const symmetry = useToolState(app.tools, (s) => s.alignTool.symmetry);
+  const landmarks = useAlignTool(app, (s) => s.landmarks);
+  const symmetry = useAlignTool(app, (s) => s.symmetry);
   const items = useSceneState(app.scene, (s) => s.items);
   return (
     <>

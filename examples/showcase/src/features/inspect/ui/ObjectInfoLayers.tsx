@@ -13,12 +13,12 @@ import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import * as THREE from "three";
-import { type AppState, type Item, useToolState, useViewState } from "../../../app/state/app-state";
+import { type AppState, type Item, useViewState } from "../../../app/state/app-state";
 import { formatLength, type LengthUnit } from "../../../shared/ux/units";
 import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 import { angleArc, angleDegrees, angleLabelAnchor, arcRadius, formatAngle } from "../ux/angle-measure";
 import { type Box, boxSize, linearBox, offsetBox, type InfoSpace, WorldBoxTracker } from "../ux/object-info";
-import type { NormalsMode } from "../ux/object-info-state";
+import { type NormalsMode, useObjectInfoState } from "../ux/object-info-state";
 import { boxEdges, boxLabelAnchors, faceNormalLines, usedVertices, vertexNormalLines } from "../ux/overlay-geometry";
 import { objectInfoProbe, watchMesh } from "../ux/use-object-info";
 import { makeLabelSprite } from "./label-sprite";
@@ -32,10 +32,10 @@ export function ObjectInfoLayers(props: { app: AppState; scene: Scene | WorkerSc
   const { app, scene, items } = props;
   const [selection] = useSelection();
   const item = items.find((i) => i.mesh === selection) ?? null;
-  const showBox = useToolState(app.tools, (s) => s.objectInfo.showBox);
-  const space = useToolState(app.tools, (s) => s.objectInfo.space);
-  const normals = useToolState(app.tools, (s) => s.objectInfo.normals);
-  const normalsScale = useToolState(app.tools, (s) => s.objectInfo.normalsScale);
+  const showBox = useObjectInfoState(app, (s) => s.showBox);
+  const space = useObjectInfoState(app, (s) => s.space);
+  const normals = useObjectInfoState(app, (s) => s.normals);
+  const normalsScale = useObjectInfoState(app, (s) => s.normalsScale);
   const units = useViewState(app.view, (s) => s.units);
   return (
     <>
@@ -125,7 +125,7 @@ function disposeObject(o: THREE.Mesh | THREE.Line | THREE.LineSegments): void {
 /** The angle measure: the arms through the vertex, the arc, the picked points, and the angle on a label. */
 function AngleLayer(props: { app: AppState; items: readonly Item[] }) {
   const { app, items } = props;
-  const points = useToolState(app.tools, (s) => s.objectInfo.angle);
+  const points = useObjectInfoState(app, (s) => s.angle);
   const parts = useMemo(() => {
     const group = new THREE.Group();
     group.name = "object-info-angle";

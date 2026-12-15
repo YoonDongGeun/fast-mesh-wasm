@@ -22,6 +22,7 @@ import { SURFACE_CLEANUP_COMMANDS } from "../../features/mesh-repair/ux/surface-
 import { sculptBrush, type SculptTool } from "../../features/sculpt/ux/sculpt";
 import { PLACEMENT_COMMANDS } from "../../features/transform/ux/placement-picks";
 import { ALIGN_COMMANDS } from "../../features/transform/ux/align-state";
+import { objectInfoOf } from "../../features/inspect/ux/object-info-state";
 import { focusElement } from "./panel-triggers";
 
 export type { CommandPaletteItem };
@@ -576,8 +577,8 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       category: "Action",
       keywords: "object info bounding box overlay dimensions size aabb",
       run: () => {
-        const oi = app.getSnapshot().objectInfo;
-        app.setObjectInfo({ open: true, showBox: !oi.showBox });
+        const oi = objectInfoOf(app);
+        oi.set({ open: true, showBox: !oi.getSnapshot().showBox });
       },
     },
     {
@@ -586,8 +587,8 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       category: "Action",
       keywords: "object info normals overlay face vertex lines direction",
       run: () => {
-        const oi = app.getSnapshot().objectInfo;
-        app.setObjectInfo({ open: true, normals: oi.normals === "off" ? "face" : "off" });
+        const oi = objectInfoOf(app);
+        oi.set({ open: true, normals: oi.getSnapshot().normals === "off" ? "face" : "off" });
       },
     },
     {

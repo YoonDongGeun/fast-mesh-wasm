@@ -24,6 +24,7 @@ import { Activity } from "react";
 import * as THREE from "three";
 import { AppState } from "../src/app/state/app-state";
 import { ObjectInfoLayers } from "../src/features/inspect/ui/ObjectInfoLayers";
+import { objectInfoOf, type ObjectInfoState } from "../src/features/inspect/ux/object-info-state";
 import { MAX_NORMAL_LINES } from "../src/features/inspect/ux/overlay-geometry";
 import { OBJECT_INFO_REFRESH_MS, objectInfoProbe } from "../src/features/inspect/ux/use-object-info";
 import { formatLength } from "../src/shared/ux/units";
@@ -95,7 +96,7 @@ function boxMesh(): { positions: Float64Array; indices: Uint32Array } {
 }
 
 /** The app's overlays in a root whose renderer only updates the matrices, as a frame does. */
-async function setup(patch: Parameters<AppState["setObjectInfo"]>[0]) {
+async function setup(patch: Partial<ObjectInfoState>) {
   const scene = new Scene();
   const store = createSceneStore(scene);
   const app = new AppState();
@@ -113,7 +114,7 @@ async function setup(patch: Parameters<AppState["setObjectInfo"]>[0]) {
   store.commitFrame();
   const bound = bindMesh(scene, item.mesh);
   view.bindings = new Map([[item.mesh, bound]]);
-  app.setObjectInfo(patch);
+  objectInfoOf(app).set(patch);
 
   const canvas = document.createElement("canvas");
   const gl = {
@@ -321,10 +322,10 @@ describe("object overlays in the viewport (#257)", () => {
     expect(drawnBox(lines()).max[0]).toBeCloseTo(SIZE[0] + length, 4);
 
     // Vertex mode draws one per vertex; off removes them.
-    await act(async () => app.setObjectInfo({ normals: "vertex" }));
+    await act(async () => objectInfoOf(app).set({ normals: "vertex" }));
     await frame();
     expect(objectInfoProbe.normalLines).toBe(8);
-    await act(async () => app.setObjectInfo({ normals: "off" }));
+    await act(async () => objectInfoOf(app).set({ normals: "off" }));
     await frame();
     expect(find("object-info-normals")).toBeNull();
     expect(objectInfoProbe.normalLines).toBe(0);
@@ -345,7 +346,7 @@ describe("object overlays in the viewport (#257)", () => {
     await edit(8);
     expect(drawnBox(find("object-info-box")).max[0]).toBeCloseTo(8, 4);
 
-    await act(async () => app.setObjectInfo({ space: "world" }));
+    await act(async () => objectInfoOf(app).set({ space: "world" }));
     await frame();
     expect(objectInfoProbe.box?.space).toBe("world");
     expect(drawnBox(find("object-info-box")).max[0]).toBeCloseTo(8, 4);
@@ -361,10 +362,10 @@ describe("object overlays in the viewport (#257)", () => {
     expect(drawnBox(find("object-info-box")).max[0]).toBeCloseTo(8, 4);
 
     // Back to the local frame: its probe stands, the world box's reset does not wipe it.
-    await act(async () => app.setObjectInfo({ space: "local" }));
+    await act(async () => objectInfoOf(app).set({ space: "local" }));
     await frame();
     expect(objectInfoProbe.box?.space).toBe("local");
-    await act(async () => app.setObjectInfo({ showBox: false }));
+    await act(async () => objectInfoOf(app).set({ showBox: false }));
     await frame();
     expect(find("object-info-box")).toBeNull();
     expect(objectInfoProbe.box).toBeNull();
@@ -437,7 +438,7 @@ describe("object overlays in the viewport (#257)", () => {
       await render("visible");
       await frame();
       whole();
-      expect(app.getSnapshot().objectInfo.showBox).toBe(true);
+      expect(objectInfoOf(app).getSnapshot().showBox).toBe(true);
     });
   }
 
@@ -456,18 +457,18 @@ describe("object overlays in the viewport (#257)", () => {
     await frame();
     expect(find("object-info-box")).toBeNull();
     expect(find("object-info-normals")).toBeNull();
-    expect(app.getSnapshot().objectInfo.showBox).toBe(true);
+    expect(objectInfoOf(app).getSnapshot().showBox).toBe(true);
   });
 
   it("draws the angle in the world, where it was picked, through moves and undo", async () => {
     const { scene, store, app, bound, frame, find } = await setup({});
     const group = () => find("object-info-angle")!;
     expect(group().visible).toBe(false);
-    await act(async () => app.setObjectInfo({ angle: [[4, 0, 0], [0, 0, 0]] }));
+    await act(async () => objectInfoOf(app).set({ angle: [[4, 0, 0], [0, 0, 0]] }));
     await frame();
     expect(group().visible).toBe(true);
     expect(drawn).toEqual([]);
-    await act(async () => app.setObjectInfo({ angle: [[4, 0, 0], [0, 0, 0], [0, 2, 0]] }));
+    await act(async () => objectInfoOf(app).set({ angle: [[4, 0, 0], [0, 0, 0], [0, 2, 0]] }));
     await frame();
     expect(drawn).toEqual(["90.0°"]);
     expect(objectInfoProbe.angle).toEqual({ points: [[4, 0, 0], [0, 0, 0], [0, 2, 0]], degrees: 90 });
@@ -482,11 +483,11 @@ describe("object overlays in the viewport (#257)", () => {
     await frame();
     expect(label.getWorldPosition(new THREE.Vector3()).toArray()).toEqual(at);
     // A degenerate arm has no angle, and no label.
-    await act(async () => app.setObjectInfo({ angle: [[1, 1, 1], [1, 1, 1], [0, 2, 0]] }));
+    await act(async () => objectInfoOf(app).set({ angle: [[1, 1, 1], [1, 1, 1], [0, 2, 0]] }));
     await frame();
     expect(label.visible).toBe(false);
     expect(objectInfoProbe.angle.degrees).toBeNull();
-    await act(async () => app.setObjectInfo({ angle: [] }));
+    await act(async () => objectInfoOf(app).set({ angle: [] }));
     await frame();
     expect(group().visible).toBe(false);
   });

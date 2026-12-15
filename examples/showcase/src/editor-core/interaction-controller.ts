@@ -4,19 +4,9 @@
 // the workspace ribbon is declared once in `INTERACTION_DESCRIPTORS` in
 // priority order.
 import type { ActiveToolId, AppState, ToolStateSnapshot, WorkbenchTab } from "../app/state/app-state";
+import type { InteractionKind } from "../shared/domain/interaction-kind";
 
-export type InteractionKind =
-  | "sculpt"
-  | "maskPaint"
-  | "wave6Select"
-  | "wave6Deform"
-  | "wave6PrintPrep"
-  | "brushPick"
-  | "placementPick"
-  | "alignLandmarkPick"
-  | "surfacePathPick"
-  | "segmentCut"
-  | "inspect";
+export type { InteractionKind };
 
 export interface WorkspaceTarget {
   readonly editor: string;
@@ -132,39 +122,33 @@ export const INTERACTION_DESCRIPTORS: readonly InteractionDescriptor[] = [
   },
   {
     kind: "placementPick",
-    isActive: (snap) => snap.placementTool.pick !== null,
+    isActive: (snap) => snap.interactionClaims.placementPick !== undefined,
     ownsPointer: true,
     suppressesGizmo: true,
     suppressesMeshClick: true,
     showsPickCursor: true,
     preservesSelectionOnClick: false,
-    dismiss: (app) => app.setPlacementTool({ pick: null }),
+    dismiss: (app) => app.tools.getSnapshot().interactionClaims.placementPick?.(),
   },
   {
     kind: "alignLandmarkPick",
-    isActive: (snap) => snap.alignTool.landmarks?.picking === true,
+    isActive: (snap) => snap.interactionClaims.alignLandmarkPick !== undefined,
     ownsPointer: true,
     suppressesGizmo: true,
     suppressesMeshClick: true,
     showsPickCursor: true,
     preservesSelectionOnClick: false,
-    dismiss: (app) => {
-      // Stops picking landmark pairs; the points stay (#253).
-      const landmarks = app.getSnapshot().alignTool.landmarks;
-      if (landmarks !== null && landmarks.picking) {
-        app.setAlignTool({ landmarks: { ...landmarks, picking: false } });
-      }
-    },
+    dismiss: (app) => app.tools.getSnapshot().interactionClaims.alignLandmarkPick?.(),
   },
   {
     kind: "surfacePathPick",
-    isActive: (snap) => snap.surfacePath.armed !== null,
+    isActive: (snap) => snap.interactionClaims.surfacePathPick !== undefined,
     ownsPointer: true,
     suppressesGizmo: true,
     suppressesMeshClick: true,
     showsPickCursor: true,
     preservesSelectionOnClick: false,
-    dismiss: (app) => app.setSurfacePath({ armed: null }),
+    dismiss: (app) => app.tools.getSnapshot().interactionClaims.surfacePathPick?.(),
   },
   {
     kind: "segmentCut",

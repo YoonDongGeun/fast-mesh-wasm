@@ -10,10 +10,6 @@
 import type { DyntopoMode, MeshHandle } from "fast-mesh-wasm";
 import type { PermanentStep, SceneStore } from "fast-mesh-wasm/store";
 import { useSyncExternalStore } from "react";
-import type { ObjectInfoState } from "../../features/inspect/ux/object-info-state";
-import type { SurfacePathToolState } from "../../features/inspect/ux/surface-paths";
-import type { AlignToolState } from "../../features/transform/ux/align-state";
-import type { PlacementToolState } from "../../features/transform/ux/placement-picks";
 import type { LoadedMesh } from "../../io/protocol";
 import type { BuildPlate } from "../../shared/domain/build-plate";
 import type { Polyline, PolylineDisplay } from "../../shared/domain/polyline";
@@ -104,6 +100,7 @@ export class AppState {
   /** The group defaults to the first three meshes added (the demo set), until it is ticked by hand. */
   #autoGroup = true;
   readonly #listeners = new Set<() => void>();
+  readonly #itemRemovedListeners = new Set<(item: Item) => void>();
   /** Meshes out of the list that undo or redo can bring back (see {@link AppState.follow}). */
   readonly #parked = new Map<MeshHandle, ParkedItem>();
   #nextItem = 0;
@@ -165,6 +162,12 @@ export class AppState {
     this.#listeners.add(listener);
     return () => this.#listeners.delete(listener);
   };
+
+  /** Subscribes sidecar stores to clean up per-mesh state when an item leaves the scene. */
+  onItemRemoved(listener: (item: Item) => void): () => void {
+    this.#itemRemovedListeners.add(listener);
+    return () => this.#itemRemovedListeners.delete(listener);
+  }
 
   // ── SceneStore synchronization & item lifecycle ──
 
@@ -328,6 +331,9 @@ export class AppState {
       });
       this.tools.dropItem(item);
     });
+    for (const listener of this.#itemRemovedListeners) {
+      listener(item);
+    }
   }
 
   #relist(parked: ParkedItem): void {
@@ -664,18 +670,6 @@ export class AppState {
   }
   focusDefect(mesh: MeshHandle, center: Vec3, radius: number): void {
     this.tools.focusDefect(mesh, center, radius);
-  }
-  setPlacementTool(patch: Partial<PlacementToolState>): void {
-    this.tools.setPlacementTool(patch);
-  }
-  setAlignTool(patch: Partial<AlignToolState>): void {
-    this.tools.setAlignTool(patch);
-  }
-  setObjectInfo(patch: Partial<ObjectInfoState>): void {
-    this.tools.setObjectInfo(patch);
-  }
-  setSurfacePath(patch: Partial<SurfacePathToolState>): void {
-    this.tools.setSurfacePath(patch);
   }
   setRepairOverlay(kind: RepairOverlayKind, on: boolean): void {
     this.tools.setRepairOverlay(kind, on);

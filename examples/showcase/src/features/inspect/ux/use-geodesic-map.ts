@@ -26,7 +26,12 @@ import {
   runGeodesicMap,
   sameGeodesicRequest,
 } from "./geodesic-map";
-import { SURFACE_LINE_OFFSET, type SurfacePathToolState } from "./surface-paths";
+import {
+  SURFACE_LINE_OFFSET,
+  surfacePathOf,
+  type SurfacePathToolState,
+  useSurfacePath,
+} from "./surface-paths";
 
 /** The overlay data the geodesic map set: another colouring releases it with {@link releaseGeodesicOverlay}. */
 const geodesicOverlays = new WeakSet<SurfaceFieldOverlayData>();
@@ -75,7 +80,7 @@ export function useGeodesicMap(
   onTakeOverlay: () => void,
 ) {
   const store = useScene();
-  const tool = useToolState(app.tools, (s) => s.surfacePath);
+  const tool = useSurfacePath(app, (s) => s);
   const overlay = useToolState(app.tools, (s) => s.surfaceFieldValues);
   const [iso, setIso] = useState<IsoSettings>({ on: false, spacing: null });
   const [report, setReport] = useState<GeodesicMapReport | null>(null);
@@ -188,7 +193,7 @@ export function useGeodesicMap(
   const wantFnRef = useRef(want);
   wantFnRef.current = want;
   useEffect(() => {
-    const request = geodesicRequestOf(app.getSnapshot().surfacePath);
+    const request = geodesicRequestOf(surfacePathOf(app).getSnapshot());
     if (request === null) {
       if (reportRef.current !== null || wantRef.current !== null) {
         hideRef.current();
@@ -222,7 +227,7 @@ export function useGeodesicMap(
 
   /** Shows the map of the current sources again (after another colouring took the overlay). */
   const show = () => {
-    const request = geodesicRequestOf(app.getSnapshot().surfacePath);
+    const request = geodesicRequestOf(surfacePathOf(app).getSnapshot());
     if (request === null) {
       setError("Pick a source on the selected mesh first.");
       return;
@@ -237,9 +242,10 @@ export function useGeodesicMap(
   const radius = items.find((i) => i.mesh === mappedMesh)?.radius ?? 1;
   const spacing = report === null ? null : isoLevelSpacing(iso.spacing ?? autoIsoSpacing(report.max), report.max);
   useEffect(() => {
+    const sp = surfacePathOf(app);
     const clear = () => {
-      if (app.getSnapshot().surfacePath.isoLines !== null) {
-        app.setSurfacePath({ isoLines: null });
+      if (sp.getSnapshot().isoLines !== null) {
+        sp.set({ isoLines: null });
       }
     };
     if (!active || report === null || !iso.on || spacing === null) {
@@ -260,7 +266,7 @@ export function useGeodesicMap(
         radius * SURFACE_LINE_OFFSET,
         isoAround,
       );
-      app.setSurfacePath({ isoLines, isoAround });
+      sp.set({ isoLines, isoAround });
     } catch {
       clear(); // removed meanwhile
     }

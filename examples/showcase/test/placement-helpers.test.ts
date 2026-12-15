@@ -33,6 +33,7 @@ import {
   pickMarkerGroup,
   pickPrompt,
   placementForPick,
+  placementToolOf,
 } from "../src/features/transform/ux/placement-picks";
 import { landPlacementHit } from "../src/features/transform/ux/use-placement-picks";
 
@@ -456,33 +457,34 @@ describe("placement helpers through the engine (#256)", () => {
   it("lands surface picks from engine hits: lay flat on a clicked face, 3-2-1 from six clicks", () => {
     const { scene, store, mesh } = engineBox();
     const app = new AppState();
+    const pt = placementToolOf(app);
     // The box's -Y face is triangles 4 and 5; it faces world +X.
     expect(worldTriangleNormal(scene, mesh, 4)).toEqual([1, 0, 0]);
-    app.setPlacementTool({ pick: { kind: "layFlat", mesh, points: [], normal: null, up: "z", target: "+z" } });
+    pt.set({ pick: { kind: "layFlat", mesh, points: [], normal: null, up: "z", target: "+z" } });
     landPlacementHit(app, store, { mesh, triangle: 4, point: [-13, 3, 32] });
-    expect(app.getSnapshot().placementTool.pick).toBeNull();
-    expect(app.getSnapshot().placementTool.report).toEqual({ text: "Laid flat on Z = 0", error: false });
+    expect(pt.getSnapshot().pick).toBeNull();
+    expect(pt.getSnapshot().report).toEqual({ text: "Laid flat on Z = 0", error: false });
     expect(engineBounds(scene, mesh)).toEqual({ min: [-18, 2, 0], max: [-12, 4, 4] });
     store.undo();
     expect(scene.canUndo()).toBe(false);
 
-    app.setPlacementTool({ pick: { kind: "datum321", mesh, points: [], normal: null, up: "z", target: "+z" } });
+    pt.set({ pick: { kind: "datum321", mesh, points: [], normal: null, up: "z", target: "+z" } });
     const clicks: Vec3[] = [[-13, 2, 29], [-13, 4, 29], [-13, 2, 35], [-15, 2, 30], [-15, 2, 34], [-14, 3, 29]];
     clicks.forEach((point, i) => {
       landPlacementHit(app, store, { mesh, triangle: 0, point });
-      expect(app.getSnapshot().placementTool.pick?.points.length ?? 6).toBe(i + 1);
+      expect(pt.getSnapshot().pick?.points.length ?? 6).toBe(i + 1);
     });
-    expect(app.getSnapshot().placementTool.report?.text).toBe("3-2-1 alignment applied");
+    expect(pt.getSnapshot().report?.text).toBe("3-2-1 alignment applied");
     expect(engineBounds(scene, mesh)).toEqual({ min: [0, 0, 0], max: [6, 2, 4] });
     store.undo();
     expect(scene.canUndo()).toBe(false);
 
     // A degenerate pick (two equal points) reports an error and changes nothing.
-    app.setPlacementTool({ pick: { kind: "alignPoints", mesh, points: [], normal: null, up: "z", target: "+x" } });
+    pt.set({ pick: { kind: "alignPoints", mesh, points: [], normal: null, up: "z", target: "+x" } });
     landPlacementHit(app, store, { mesh, triangle: 0, point: [1, 1, 1] });
     landPlacementHit(app, store, { mesh, triangle: 0, point: [1, 1, 1] });
-    expect(app.getSnapshot().placementTool.report?.error).toBe(true);
-    expect(app.getSnapshot().placementTool.pick).toBeNull();
+    expect(pt.getSnapshot().report?.error).toBe(true);
+    expect(pt.getSnapshot().pick).toBeNull();
     expect(scene.canUndo()).toBe(false);
 
     // A hit on another mesh, or with nothing armed, does nothing.

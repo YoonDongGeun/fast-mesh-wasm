@@ -42,7 +42,7 @@ import {
   queueSurfaceTap,
   surfacePathIdle,
 } from "../src/features/inspect/ux/surface-path-actions";
-import { pathLength, pathSegments } from "../src/features/inspect/ux/surface-paths";
+import { pathLength, pathSegments, surfacePathOf } from "../src/features/inspect/ux/surface-paths";
 import { geodesicMapProbe } from "../src/features/inspect/ux/use-geodesic-map";
 import { useSurfacePickPointer } from "../src/features/inspect/ux/use-surface-pick";
 import { blobbySphere } from "../src/io/demo";
@@ -256,22 +256,22 @@ describe("geodesic distance section (#252)", () => {
       app.setMaskPaint(true);
     });
     await click(pick);
-    expect(app.getSnapshot().surfacePath).toMatchObject({ armed: "sources", mesh: item.mesh });
+    expect(surfacePathOf(app).getSnapshot()).toMatchObject({ armed: "sources", mesh: item.mesh });
     expect(app.getSnapshot().inspectTool).toBeNull();
     expect(app.getSnapshot().maskPaint).toBe(false);
     expect(pick.getAttribute("aria-pressed")).toBe("true");
     // One pick at a time.
     await click(action(host, "path-pick"));
-    expect(app.getSnapshot().surfacePath.armed).toBe("path");
+    expect(surfacePathOf(app).getSnapshot().armed).toBe("path");
     expect(pick.getAttribute("aria-pressed")).toBe("false");
     // Pressing the armed one disarms it; another tool arming stands it down and keeps the picks.
     await click(action(host, "path-pick"));
-    expect(app.getSnapshot().surfacePath.armed).toBeNull();
+    expect(surfacePathOf(app).getSnapshot().armed).toBeNull();
     await click(pick);
     await tap(app, scene, [[0, 1, 0]]);
     await act(async () => app.setInspectTool("query"));
-    expect(app.getSnapshot().surfacePath.armed).toBeNull();
-    expect(app.getSnapshot().surfacePath.sources).toHaveLength(1);
+    expect(surfacePathOf(app).getSnapshot().armed).toBeNull();
+    expect(surfacePathOf(app).getSnapshot().sources).toHaveLength(1);
 
     // Nothing selected: nothing to arm.
     await act(async () => {
@@ -375,7 +375,7 @@ describe("geodesic distance section (#252)", () => {
     const landed = geodesicMapProbe.runs;
     await tap(app, scene, [[0, 1, 0]]);
     await act(async () => {
-      app.setSurfacePath({ sources: [] });
+      surfacePathOf(app).set({ sources: [] });
       asks[3].answer();
       await new Promise((r) => setTimeout(r, 0));
     });
@@ -421,21 +421,21 @@ describe("geodesic distance section (#252)", () => {
     await click(action(host, "geodesic-pick"));
     await tap(app, scene, [[0, 1, 0]]);
     await frame(store);
-    expect(app.getSnapshot().surfacePath.isoLines).toBeNull();
+    expect(surfacePathOf(app).getSnapshot().isoLines).toBeNull();
     const spacingInput = () => q<HTMLInputElement>(host, "[data-geodesic-iso-spacing]");
     expect(spacingInput().disabled).toBe(true);
     await click(q(host, "[data-geodesic-iso]"));
     const auto = autoIsoSpacing(Math.max(...scene.inspect.geodesicDistances(item.mesh, [0])));
     expect(Number(spacingInput().value)).toBeCloseTo(auto, 6);
-    const isoAuto = app.getSnapshot().surfacePath.isoLines!.length;
+    const isoAuto = surfacePathOf(app).getSnapshot().isoLines!.length;
     expect(isoAuto).toBeGreaterThan(0);
     expect(geodesicMapProbe.shown?.isoSpacing).toBeCloseTo(auto, 9);
 
     // Half the spacing draws more; an empty field goes back to the automatic spacing.
     await type(spacingInput(), String(auto / 2));
-    expect(app.getSnapshot().surfacePath.isoLines!.length).toBeGreaterThan(isoAuto * 1.5);
+    expect(surfacePathOf(app).getSnapshot().isoLines!.length).toBeGreaterThan(isoAuto * 1.5);
     await type(spacingInput(), "0");
-    expect(app.getSnapshot().surfacePath.isoLines!.length).toBe(isoAuto);
+    expect(surfacePathOf(app).getSnapshot().isoLines!.length).toBe(isoAuto);
     // In inches the same spacing shows as its inch value, and typing takes inches.
     await act(async () => app.setUnits("in"));
     expect(Number(spacingInput().value)).toBeCloseTo(auto / 25.4, 5);
@@ -443,7 +443,7 @@ describe("geodesic distance section (#252)", () => {
     expect(geodesicMapProbe.shown?.isoSpacing).toBeCloseTo(auto / 2, 5);
 
     await click(q(host, "[data-geodesic-iso]"));
-    expect(app.getSnapshot().surfacePath.isoLines).toBeNull();
+    expect(surfacePathOf(app).getSnapshot().isoLines).toBeNull();
   });
 
   it("shares the overlay: the surface field and the inspect maps take it, and it takes it back", async () => {
@@ -464,7 +464,7 @@ describe("geodesic distance section (#252)", () => {
     expect(geodesicMapProbe.shown).toBeNull();
     expect(readoutOf(host)).toBeNull();
     // The sources stay: Show map brings the map back over it.
-    expect(app.getSnapshot().surfacePath.sources).toHaveLength(1);
+    expect(surfacePathOf(app).getSnapshot().sources).toHaveLength(1);
     await click(action(host, "geodesic-show"));
     await frame(store);
     expect(geodesicMapProbe.shown).not.toBeNull();
@@ -491,7 +491,7 @@ describe("surface path section (#252)", () => {
     await tap(app, scene, [CAP[0]]);
     expect(pathOf(host)).toBe("1 point · click the next point");
     await tap(app, scene, CAP.slice(1, 3));
-    const path = () => app.getSnapshot().surfacePath.path!;
+    const path = () => surfacePathOf(app).getSnapshot().path!;
     expect(pathOf(host)).toBe(`3 points · ${formatLength(pathLength(path()), "mm")}`);
     expect(action(host, "path-close").disabled).toBe(false);
     for (const cut of ["path-trim-inside", "path-trim-outside", "path-split"]) {
@@ -521,7 +521,7 @@ describe("surface path section (#252)", () => {
     expect(path()).toMatchObject({ closed: false });
     expect(action(host, "path-split").disabled).toBe(true);
     await click(action(host, "path-clear"));
-    expect(app.getSnapshot().surfacePath.path).toBeNull();
+    expect(surfacePathOf(app).getSnapshot().path).toBeNull();
     expect(pathOf(host)).toBeNull();
   });
 
@@ -537,13 +537,13 @@ describe("surface path section (#252)", () => {
       await tap(app, scene, [...CAP, CAP[0]]);
       await click(action(host, button));
       // At once, before the frame that would deliver the change: the loop cannot be cut along twice.
-      expect(app.getSnapshot().surfacePath.path).toBeNull();
+      expect(surfacePathOf(app).getSnapshot().path).toBeNull();
       expect(action(host, "path-split").disabled).toBe(true);
       await frame(store);
       expect(tri(scene, item.mesh)).not.toBe(whole);
       expect(host.querySelector("[data-path-status]")?.textContent).toContain(`kept the ${side} (${tri(scene, item.mesh)} triangles)`);
       // The picks belonged to the shape that was cut.
-      expect(app.getSnapshot().surfacePath).toMatchObject({ path: null, armed: null });
+      expect(surfacePathOf(app).getSnapshot()).toMatchObject({ path: null, armed: null });
       await act(async () => {
         store.undo();
         store.commitFrame();
@@ -616,7 +616,7 @@ describe("surface path section (#252)", () => {
     });
     await frame(store);
     const before = surface(scene, ring.mesh);
-    const path = app.getSnapshot().surfacePath.path;
+    const path = surfacePathOf(app).getSnapshot().path;
     expect(path?.closed).toBe(true);
     const shown = geodesicMapProbe.shown;
     for (const cut of ["path-trim-inside", "path-trim-outside", "path-split"]) {
@@ -626,8 +626,8 @@ describe("surface path section (#252)", () => {
       expect(host.querySelector("[data-path-error]")?.textContent).toBe(NO_CUT_MESSAGE);
       // Nothing changed, and nothing is lost: the same path, the sources and the map.
       expect(surface(scene, ring.mesh)).toEqual(before);
-      expect(app.getSnapshot().surfacePath.path).toBe(path);
-      expect(app.getSnapshot().surfacePath.sources).toHaveLength(1);
+      expect(surfacePathOf(app).getSnapshot().path).toBe(path);
+      expect(surfacePathOf(app).getSnapshot().sources).toHaveLength(1);
       expect(geodesicMapProbe.shown).toEqual(shown);
       expect(app.getSnapshot().items.map((i) => i.name)).toEqual(["Ring"]);
       expect(scene.canUndo()).toBe(false);
@@ -637,7 +637,7 @@ describe("surface path section (#252)", () => {
       scene.edit(ring.mesh, [{ op: "setPositions", vertices: [0], positions: Float64Array.from([2, 2, 2]) }]);
       store.commitFrame();
     });
-    expect(app.getSnapshot().surfacePath.path).toBeNull();
+    expect(surfacePathOf(app).getSnapshot().path).toBeNull();
   });
 
   it("a failed cut on a Worker scene, whose taken-back changes arrive later, keeps the picks too", async () => {
@@ -699,7 +699,7 @@ describe("surface path section (#252)", () => {
       }
       await surfacePathIdle(app);
     });
-    const path = app.getSnapshot().surfacePath.path;
+    const path = surfacePathOf(app).getSnapshot().path;
     expect(path?.closed).toBe(true);
     const before = surface(scene, ring.mesh);
     for (const cut of ["path-trim-inside", "path-split"]) {
@@ -713,7 +713,7 @@ describe("surface path section (#252)", () => {
       for (let k = 0; k < 5; k++) {
         await frame(store, 5);
       }
-      expect(app.getSnapshot().surfacePath.path).toBe(path);
+      expect(surfacePathOf(app).getSnapshot().path).toBe(path);
       expect(surface(scene, ring.mesh)).toEqual(before);
       expect(store.getSnapshot().history.canUndo).toBe(false);
       expect(app.getSnapshot().items.map((i) => i.name)).toEqual(["Ring"]);
@@ -760,17 +760,17 @@ describe("the picks belong to their mesh", () => {
     await frame(ctx.store);
     await click(action(host, "path-pick"));
     await tap(ctx.app, ctx.scene, CAP.slice(0, 3));
-    expect(ctx.app.getSnapshot().surfacePath.path?.points).toHaveLength(3);
-    expect(ctx.app.getSnapshot().surfacePath.sources).toHaveLength(1);
+    expect(surfacePathOf(ctx.app).getSnapshot().path?.points).toHaveLength(3);
+    expect(surfacePathOf(ctx.app).getSnapshot().sources).toHaveLength(1);
     return { ...ctx, host };
   }
   const kept = (app: AppState) => {
-    const s = app.getSnapshot().surfacePath;
+    const s = surfacePathOf(app).getSnapshot();
     expect(s.path?.points).toHaveLength(3);
     expect(s.sources).toHaveLength(1);
   };
   const gone = (app: AppState) => {
-    const s = app.getSnapshot().surfacePath;
+    const s = surfacePathOf(app).getSnapshot();
     expect(s.path).toBeNull();
     expect(s.sources).toHaveLength(0);
     expect(s.isoLines).toBeNull();
@@ -813,7 +813,7 @@ describe("the picks belong to their mesh", () => {
       store.commitFrame();
     });
     gone(app);
-    expect(app.getSnapshot().surfacePath).toMatchObject({ mesh: null, armed: null });
+    expect(surfacePathOf(app).getSnapshot()).toMatchObject({ mesh: null, armed: null });
   });
 
   it("camera drags, colours and frames without a change keep them", async () => {
@@ -834,7 +834,7 @@ describe("the picks belong to their mesh", () => {
     });
     await frame(store);
     kept(app);
-    expect(app.getSnapshot().surfacePath.armed).toBe("path");
+    expect(surfacePathOf(app).getSnapshot().armed).toBe("path");
   });
 
   it("another mesh's changes keep them", async () => {
@@ -902,16 +902,16 @@ describe("canvas taps (#252)", () => {
     fire(el, "pointerdown", 100, 100);
     fire(el, "pointerup", 100, 100);
     await settleTaps(app);
-    expect(app.getSnapshot().surfacePath.sources).toHaveLength(0);
+    expect(surfacePathOf(app).getSnapshot().sources).toHaveLength(0);
 
-    await act(async () => app.setSurfacePath({ mesh: item.mesh, armed: "sources" }));
+    await act(async () => surfacePathOf(app).set({ mesh: item.mesh, armed: "sources" }));
     const tapAt = async (x: number, y: number, up: [number, number] = [x, y], extra: Record<string, unknown> = {}) => {
       fire(el, "pointerdown", x, y, extra);
       fire(el, "pointerup", up[0], up[1], extra);
       await settleTaps(app);
     };
     await tapAt(100, 100);
-    expect(app.getSnapshot().surfacePath.sources).toHaveLength(1);
+    expect(surfacePathOf(app).getSnapshot().sources).toHaveLength(1);
     // The camera orbit's drag, the other buttons, a two-finger gesture and empty space.
     await tapAt(100, 100, [140, 100]);
     await tapAt(110, 110, [110, 110], { button: 2 });
@@ -919,9 +919,9 @@ describe("canvas taps (#252)", () => {
     await tapAt(120, 100);
     view.multiTouch = false;
     await tapAt(2, 2);
-    expect(app.getSnapshot().surfacePath.sources).toHaveLength(1);
+    expect(surfacePathOf(app).getSnapshot().sources).toHaveLength(1);
     await tapAt(120, 100);
-    expect(app.getSnapshot().surfacePath.sources).toHaveLength(2);
+    expect(surfacePathOf(app).getSnapshot().sources).toHaveLength(2);
   });
 
   it("looks past a mesh in front of the picked one, and stays put while the camera moves", async () => {
@@ -934,12 +934,12 @@ describe("canvas taps (#252)", () => {
     const cam = camera();
     const el = canvas(cam);
     await pointer(app, store);
-    await act(async () => app.setSurfacePath({ mesh: item.mesh, armed: "path" }));
+    await act(async () => surfacePathOf(app).set({ mesh: item.mesh, armed: "path" }));
     expect(scene.raycast([0, 0, 4], [0, 0, -1])?.mesh).toBe(other.mesh);
     fire(el, "pointerdown", 100, 100);
     fire(el, "pointerup", 100, 100);
     await settleTaps(app);
-    let path = app.getSnapshot().surfacePath.path;
+    let path = surfacePathOf(app).getSnapshot().path;
     expect(path?.points).toHaveLength(1);
     const first = path!.points[0].point;
     expect(first[2]).toBeCloseTo(1, 1);
@@ -953,7 +953,7 @@ describe("canvas taps (#252)", () => {
     fire(el, "pointerdown", 100, 100);
     fire(el, "pointerup", 100, 100);
     await settleTaps(app);
-    path = app.getSnapshot().surfacePath.path;
+    path = surfacePathOf(app).getSnapshot().path;
     expect(path?.points).toHaveLength(2);
     expect(path!.points[0].point).toEqual(first);
     expect(path!.points[1].point[0]).toBeCloseTo(1, 1);
@@ -993,9 +993,9 @@ describe("what the viewport draws (#252)", () => {
     expect(drawn()).toEqual([0, 0, 0, 0, 0]);
     expect(label.visible).toBe(false);
 
-    await act(async () => app.setSurfacePath({ mesh: item.mesh, armed: "path" }));
+    await act(async () => surfacePathOf(app).set({ mesh: item.mesh, armed: "path" }));
     await tap(app, scene, CAP.slice(0, 3));
-    const path = app.getSnapshot().surfacePath.path!;
+    const path = surfacePathOf(app).getSnapshot().path!;
     const segments = path.legs.reduce((n, l) => n + l.positions.length / 3 - 1, 0);
     // Drawn just off the surface on both sides, with a wider dark edge under it, and once, faintly, through the mesh.
     expect(segmentsOf(line)).toBe(2 * segments);
@@ -1014,11 +1014,11 @@ describe("what the viewport draws (#252)", () => {
 
     // Iso-lines and sources draw too, and clearing empties it all.
     await act(async () =>
-      app.setSurfacePath({ isoLines: Float32Array.from([0, 0, 0, 1, 0, 0]), sources: [{ slot: 0, point: [0, 1, 0] }] }),
+      surfacePathOf(app).set({ isoLines: Float32Array.from([0, 0, 0, 1, 0, 0]), sources: [{ slot: 0, point: [0, 1, 0] }] }),
     );
     expect(isoPoints()).toBe(2);
     expect(markers.children).toHaveLength(2 * 4);
-    await act(async () => app.setSurfacePath({ sources: [], path: null, isoLines: null }));
+    await act(async () => surfacePathOf(app).set({ sources: [], path: null, isoLines: null }));
     expect(drawn()).toEqual([0, 0, 0, 0, 0]);
     expect(label.visible).toBe(false);
 
@@ -1026,7 +1026,7 @@ describe("what the viewport draws (#252)", () => {
     const freed = vi.fn();
     iso.geometry.addEventListener("dispose", freed);
     line.geometry.addEventListener("dispose", freed);
-    await act(async () => app.setSurfacePath({ isoLines: Float32Array.from([0, 0, 0, 1, 0, 0]) }));
+    await act(async () => surfacePathOf(app).set({ isoLines: Float32Array.from([0, 0, 0, 1, 0, 0]) }));
     await tap(app, scene, CAP.slice(0, 2));
     expect(freed.mock.calls.length).toBeGreaterThanOrEqual(3);
   });
@@ -1056,10 +1056,10 @@ describe("the Esc key and the hint (#252)", () => {
     const root = createRoot(host);
     await act(async () => root.render(<Keys />));
     cleanups.push(() => act(() => root.unmount()));
-    await act(async () => app.setSurfacePath({ mesh: item.mesh, armed: "path" }));
+    await act(async () => surfacePathOf(app).set({ mesh: item.mesh, armed: "path" }));
     const esc = () => act(async () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
     await esc();
-    expect(app.getSnapshot().surfacePath.armed).toBeNull();
+    expect(surfacePathOf(app).getSnapshot().armed).toBeNull();
     expect(store.getSnapshot().selection).toBe(item.mesh);
     await esc();
     expect(store.getSnapshot().selection).toBeNull();

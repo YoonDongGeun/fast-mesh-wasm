@@ -22,7 +22,9 @@ import { useKeyboardShortcuts } from "../src/app/ux/use-keyboard-shortcuts";
 import { viewportHint } from "../src/app/ux/viewport-hint";
 import { mirrorMesh } from "../src/engine/workbench-ops";
 import { AlignPanel } from "../src/features/transform/ui/AlignPanel";
+import { alignToolOf } from "../src/features/transform/ux/align-state";
 import { planeToWorld } from "../src/features/transform/ux/align-tools";
+import { placementToolOf } from "../src/features/transform/ux/placement-picks";
 import { readPlacedMesh } from "../src/features/transform/ux/placement-helpers";
 import { forEachWorldVertex, worldPoint } from "../src/features/transform/ux/placement-math";
 import { landLandmarkHit } from "../src/features/transform/ux/use-landmark-picks";
@@ -190,7 +192,7 @@ describe("landmark alignment (#253)", () => {
     const before: Placement = scene.placement(moving.mesh);
 
     await click(host.querySelector("[data-align-pick]"));
-    expect(app.getSnapshot().alignTool.landmarks?.picking).toBe(true);
+    expect(alignToolOf(app).getSnapshot().landmarks?.picking).toBe(true);
     expect(host.querySelector("[data-align-landmark-prompt]")?.textContent).toContain("moving mesh (Moving)");
     expect(
       viewportHint({
@@ -209,7 +211,7 @@ describe("landmark alignment (#253)", () => {
     // A hit on the fixed mesh first is not the point asked for.
     const third = [1 / 3, 1 / 3, 1 / 3] as [number, number, number];
     act(() => landLandmarkHit(app, store, { mesh: fixed.mesh, triangle: 0, barycentric: third }));
-    expect(app.getSnapshot().alignTool.landmarks?.fixedPoints).toHaveLength(0);
+    expect(alignToolOf(app).getSnapshot().landmarks?.fixedPoints).toHaveLength(0);
 
     // The same spots on both: triangle centroids of the bottom, top, right and back faces.
     for (const triangle of [0, 2, 6, 8]) {
@@ -223,7 +225,7 @@ describe("landmark alignment (#253)", () => {
 
     await click(host.querySelector('[data-align-action="landmarks-run"]'));
     expect(host.querySelector("[data-align-landmark-error]")).toBeNull();
-    expect(app.getSnapshot().alignTool.landmarks?.picking).toBe(false);
+    expect(alignToolOf(app).getSnapshot().landmarks?.picking).toBe(false);
     expectClose(worldVertices(scene, moving), worldVertices(scene, fixed), 1e-6);
     expect(host.querySelector("[data-align-landmark-rmse]")?.textContent).toMatch(/ mm$/);
     const residuals = [...host.querySelectorAll("[data-align-landmark-residuals] li")];
@@ -240,24 +242,24 @@ describe("landmark alignment (#253)", () => {
 
   it("stops picking when another tool arms, keeps the points, and clears them with other meshes", async () => {
     const { store, app, fixed, moving, host } = setup(MOVED);
-    app.setPlacementTool({ pick: { kind: "layFlat", mesh: moving.mesh, points: [], normal: null, up: "z", target: "+z" } });
+    placementToolOf(app).set({ pick: { kind: "layFlat", mesh: moving.mesh, points: [], normal: null, up: "z", target: "+z" } });
     await click(host.querySelector("[data-align-pick]"));
-    expect(app.getSnapshot().placementTool.pick).toBeNull();
+    expect(placementToolOf(app).getSnapshot().pick).toBeNull();
     act(() => landLandmarkHit(app, store, { mesh: moving.mesh, triangle: 0, barycentric: [1, 0, 0] }));
 
     await act(async () => app.setInspectTool("ruler"));
-    const set = app.getSnapshot().alignTool.landmarks;
+    const set = alignToolOf(app).getSnapshot().landmarks;
     expect(set?.picking).toBe(false);
     expect(set?.movingPoints).toHaveLength(1);
     // Not picking: taps do nothing.
     act(() => landLandmarkHit(app, store, { mesh: fixed.mesh, triangle: 0, barycentric: [1, 0, 0] }));
-    expect(app.getSnapshot().alignTool.landmarks?.fixedPoints).toHaveLength(0);
+    expect(alignToolOf(app).getSnapshot().landmarks?.fixedPoints).toHaveLength(0);
 
     // Resuming keeps the points; the selection moving away does not drop them.
     await click(host.querySelector("[data-align-pick]"));
-    expect(app.getSnapshot().alignTool.landmarks?.movingPoints).toHaveLength(1);
+    expect(alignToolOf(app).getSnapshot().landmarks?.movingPoints).toHaveLength(1);
     await act(async () => store.select(fixed.mesh));
-    expect(app.getSnapshot().alignTool.landmarks?.movingPoints).toHaveLength(1);
+    expect(alignToolOf(app).getSnapshot().landmarks?.movingPoints).toHaveLength(1);
 
     // Swapping the moving mesh drops them.
     const movingSelect = host.querySelector<HTMLSelectElement>("[data-align-moving]")!;
@@ -265,7 +267,7 @@ describe("landmark alignment (#253)", () => {
       Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")?.set?.call(movingSelect, "0");
       movingSelect.dispatchEvent(new Event("change", { bubbles: true }));
     });
-    expect(app.getSnapshot().alignTool.landmarks).toBeNull();
+    expect(alignToolOf(app).getSnapshot().landmarks).toBeNull();
   });
 });
 
@@ -322,8 +324,8 @@ describe("Esc while picking pairs (#253)", () => {
     await click(host.querySelector("[data-align-pick]"));
     act(() => landLandmarkHit(app, store, { mesh: moving.mesh, triangle: 0, barycentric: [1, 0, 0] }));
     await esc();
-    expect(app.getSnapshot().alignTool.landmarks?.picking).toBe(false);
-    expect(app.getSnapshot().alignTool.landmarks?.movingPoints).toHaveLength(1);
+    expect(alignToolOf(app).getSnapshot().landmarks?.picking).toBe(false);
+    expect(alignToolOf(app).getSnapshot().landmarks?.movingPoints).toHaveLength(1);
     expect(selected).toEqual([]);
     await esc();
     expect(selected).toEqual([null]);
@@ -388,7 +390,7 @@ describe("symmetry plane (#253)", () => {
 
     await click(host.querySelector('[data-align-action="symmetry-detect"]'));
     expect(host.querySelector("[data-align-symmetry-error]")).toBeNull();
-    const shown = app.getSnapshot().alignTool.symmetry!;
+    const shown = alignToolOf(app).getSnapshot().symmetry!;
     expect(shown.mesh).toBe(box.mesh);
     expect(shown.score).toBeGreaterThan(0.99);
     // In the box's own frame the plane is one of its three mid planes.
@@ -407,7 +409,7 @@ describe("symmetry plane (#253)", () => {
     expect(scene.canUndo()).toBe(false);
 
     await click(host.querySelector('[data-align-action="symmetry-clear"]'));
-    expect(app.getSnapshot().alignTool.symmetry).toBeNull();
+    expect(alignToolOf(app).getSnapshot().symmetry).toBeNull();
   });
 
   it("mirrors a mesh across a world plane, keeping it closed and outward", async () => {
@@ -467,7 +469,7 @@ describe("align commands (#253)", () => {
     expect(cmds.map((c) => c.id)).toEqual(["align:landmarks-pick", "align:multistage-run", "align:symmetry-detect"]);
     await act(async () => cmds[0].run());
     expect(app.getSnapshot().activeTab).toBe("align");
-    expect(app.getSnapshot().alignTool.landmarks?.picking).toBe(true);
+    expect(alignToolOf(app).getSnapshot().landmarks?.picking).toBe(true);
     const one = buildCommandPaletteItems({ ...ctx, items: ctx.items.slice(0, 1) });
     expect(one.find((c) => c.id === "align:landmarks-pick")?.disabled).toBe(true);
     expect(one.find((c) => c.id === "align:symmetry-detect")?.disabled).toBe(false);

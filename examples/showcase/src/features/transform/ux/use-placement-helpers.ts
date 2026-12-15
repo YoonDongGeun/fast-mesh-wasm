@@ -10,7 +10,7 @@ import { type AppState, type Item, useToolState, useViewState } from "../../../a
 import { formatLength } from "../../../shared/ux/units";
 import { applyTransform, placeMesh } from "./placement-helpers";
 import { moveToOrigin, type OriginAnchor, type SignedAxis, type UpAxis } from "./placement-math";
-import type { PlacementPickKind } from "./placement-picks";
+import { type PlacementPickKind, placementToolOf, usePlacementTool } from "./placement-picks";
 
 /** The panel's state and actions for `selectedItem` (nothing runs without one, or while it is locked). */
 export function usePlacementHelpers(
@@ -20,7 +20,8 @@ export function usePlacementHelpers(
   /** Called once Apply transform has baked the placement. */
   onBaked?: () => void,
 ) {
-  const tool = useToolState(app.tools, (s) => s.placementTool);
+  const pt = placementToolOf(app);
+  const tool = usePlacementTool(app, (s) => s);
   const units = useViewState(app.view, (s) => s.units);
   const otherToolArmed = useToolState(app.tools, (s) =>
       s.sculpt !== null ||
@@ -38,27 +39,27 @@ export function usePlacementHelpers(
 
   useEffect(() => {
     if (pick !== null && (pick.mesh !== mesh || otherToolArmed)) {
-      app.setPlacementTool({ pick: null });
+      pt.set({ pick: null });
     }
-  }, [app, pick, mesh, otherToolArmed]);
+  }, [pt, pick, mesh, otherToolArmed]);
 
   // A report is about the mesh it ran on.
   const reportedOn = useRef(mesh);
   useEffect(() => {
     if (reportedOn.current !== mesh) {
       reportedOn.current = mesh;
-      if (app.getSnapshot().placementTool.report !== null) {
-        app.setPlacementTool({ report: null });
+      if (pt.getSnapshot().report !== null) {
+        pt.set({ report: null });
       }
     }
-  }, [app, mesh]);
+  }, [pt, mesh]);
 
-  const report = (text: string, error = false) => app.setPlacementTool({ report: { text, error } });
+  const report = (text: string, error = false) => pt.set({ report: { text, error } });
 
   /** Moves the mesh's box centre or bottom centre to the origin (one undo step). */
   const toOrigin = (anchor: OriginAnchor) => {
     if (mesh === null) return;
-    app.setPlacementTool({ pick: null });
+    pt.set({ pick: null });
     try {
       const before = store.scene.placement(mesh).translation;
       const next = placeMesh(store, mesh, (placed) => moveToOrigin(placed, anchor, up));
@@ -82,15 +83,15 @@ export function usePlacementHelpers(
     if (s.maskPaint) app.setMaskPaint(false);
     if (s.inspectTool !== null) app.setInspectTool(null);
     app.disarmWave6Tools();
-    app.setPlacementTool({ pick: { kind, mesh, points: [], normal: null, up, target }, report: null });
+    pt.set({ pick: { kind, mesh, points: [], normal: null, up, target }, report: null });
   };
 
-  const cancel = () => app.setPlacementTool({ pick: null });
+  const cancel = () => pt.set({ pick: null });
 
   /** Bakes the placement into the vertices (one undo step). */
   const bake = async () => {
     if (mesh === null || busy) return;
-    app.setPlacementTool({ pick: null });
+    pt.set({ pick: null });
     setBusy(true);
     try {
       const done = await applyTransform(store, mesh);

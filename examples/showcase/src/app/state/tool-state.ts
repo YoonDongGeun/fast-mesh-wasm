@@ -1,14 +1,11 @@
 // Independent external store for active tool session states:
 // collision setup, sculpt & mask sessions, volume MPR, repair/healer overlays,
-// inspect tools & surface fields, plane/segment cut, colorbar, wave6, placement,
-// align, object info, and surface path.
+// inspect tools & surface fields, plane/segment cut, colorbar, wave6, and
+// sidecar interaction claims.
 import type { DyntopoMode, MeshHandle } from "fast-mesh-wasm";
-import { DEFAULT_OBJECT_INFO, type ObjectInfoState } from "../../features/inspect/ux/object-info-state";
-import { DEFAULT_SURFACE_PATH_TOOL, type SurfacePathToolState } from "../../features/inspect/ux/surface-paths";
+import type { InteractionKind } from "../../shared/domain/interaction-kind";
 import type { SculptBrush, SculptMask } from "../../shared/domain/sculpt-types";
 import type { Vec3 } from "../../shared/domain/vec3";
-import { DEFAULT_ALIGN_TOOL, type AlignToolState } from "../../features/transform/ux/align-state";
-import { DEFAULT_PLACEMENT_TOOL, type PlacementToolState } from "../../features/transform/ux/placement-picks";
 import {
   defaultSettings,
   type SculptFilterSettings,
@@ -85,10 +82,7 @@ export interface ToolStateSnapshot {
   readonly segmentCut: SegmentCutState;
   readonly activeColorbar: ActiveColorbarLegend | null;
   readonly wave6: Wave6State;
-  readonly placementTool: PlacementToolState;
-  readonly alignTool: AlignToolState;
-  readonly objectInfo: ObjectInfoState;
-  readonly surfacePath: SurfacePathToolState;
+  readonly interactionClaims: Readonly<Partial<Record<InteractionKind, () => void>>>;
 }
 
 export function createInitialToolState(initial: ShowcaseSettings = defaultSettings()): ToolStateSnapshot {
@@ -137,10 +131,7 @@ export function createInitialToolState(initial: ShowcaseSettings = defaultSettin
     segmentCut: DEFAULT_SEGMENT_CUT,
     activeColorbar: null,
     wave6: createDefaultWave6State(),
-    placementTool: DEFAULT_PLACEMENT_TOOL,
-    alignTool: DEFAULT_ALIGN_TOOL,
-    objectInfo: DEFAULT_OBJECT_INFO,
-    surfacePath: DEFAULT_SURFACE_PATH_TOOL,
+    interactionClaims: {},
   };
 }
 
@@ -315,24 +306,22 @@ export class ToolState extends ExternalStore<ToolStateSnapshot> {
     });
   }
 
-  /** Arms or clears (`pick: null`) a placement helper's surface pick, or sets its report (#256). */
-  setPlacementTool(patch: Partial<PlacementToolState>): void {
-    this.patch({ placementTool: { ...this.getSnapshot().placementTool, ...patch } });
-  }
-
-  /** Sets the align panel's landmark pairs or symmetry plane (#253). */
-  setAlignTool(patch: Partial<AlignToolState>): void {
-    this.patch({ alignTool: { ...this.getSnapshot().alignTool, ...patch } });
-  }
-
-  /** Updates the object info box, its overlays or the angle measure's points (#257). */
-  setObjectInfo(patch: Partial<ObjectInfoState>): void {
-    this.patch({ objectInfo: { ...this.getSnapshot().objectInfo, ...patch } });
-  }
-
-  /** Changes the geodesic map and surface path state (#252). */
-  setSurfacePath(patch: Partial<SurfacePathToolState>): void {
-    this.patch({ surfacePath: { ...this.getSnapshot().surfacePath, ...patch } });
+  /** Registers or clears a sidecar tool's viewport interaction claim and Escape callback. */
+  setInteractionClaim(kind: InteractionKind, dismiss: (() => void) | null): void {
+    const prev = this.getSnapshot().interactionClaims;
+    if (dismiss === null) {
+      if (!(kind in prev)) {
+        return;
+      }
+      const next = { ...prev };
+      delete next[kind];
+      this.patch({ interactionClaims: next });
+      return;
+    }
+    if (prev[kind] === dismiss) {
+      return;
+    }
+    this.patch({ interactionClaims: { ...prev, [kind]: dismiss } });
   }
 
   /** Draws (`on`) or hides a repair-issue kind in 3D. */

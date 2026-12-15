@@ -12,6 +12,7 @@ import {
   runLandmarkAlign,
   runMultistageAlign,
 } from "../../../engine/workbench-ops";
+import { alignToolOf, useAlignTool } from "./align-state";
 import {
   type AlignStage,
   completePairs,
@@ -41,7 +42,7 @@ function disarmOtherTools(app: AppState): void {
   if (s.sculpt !== null) app.setSculpt(null);
   if (s.maskPaint) app.setMaskPaint(false);
   if (s.inspectTool !== null) app.setInspectTool(null);
-  if (s.placementTool.pick !== null) app.setPlacementTool({ pick: null });
+  s.interactionClaims.placementPick?.();
   app.disarmWave6Tools();
 }
 
@@ -54,12 +55,13 @@ export interface LandmarkResult {
 
 /** Landmark pairs between `moving` and `fixed`: picking, editing and the alignment. */
 export function useLandmarkAlign(app: AppState, store: SceneStore, moving: MeshHandle | null, fixed: MeshHandle | null) {
-  const set = useToolState(app.tools, (s) => s.alignTool.landmarks);
+  const align = alignToolOf(app);
+  const set = useAlignTool(app, (s) => s.landmarks);
   const otherToolArmed = useToolState(app.tools, (s) =>
       s.sculpt !== null ||
       s.maskPaint ||
       s.inspectTool !== null ||
-      s.placementTool.pick !== null ||
+      s.interactionClaims.placementPick !== undefined ||
       s.wave6.select.activeTool !== null ||
       s.wave6.deform.activeTool !== null ||
       s.wave6.printPrep.activeTool !== null,);
@@ -71,16 +73,16 @@ export function useLandmarkAlign(app: AppState, store: SceneStore, moving: MeshH
   // The pairs are on the panel's meshes: other meshes, or a removed one, clear them.
   useEffect(() => {
     if (set !== null && (set.moving !== moving || set.fixed !== fixed)) {
-      app.setAlignTool({ landmarks: null });
+      align.set({ landmarks: null });
       setResult(null);
     }
-  }, [app, set, moving, fixed]);
+  }, [align, set, moving, fixed]);
 
   useEffect(() => {
     if (set !== null && set.picking && otherToolArmed) {
-      app.setAlignTool({ landmarks: { ...set, picking: false } });
+      align.set({ landmarks: { ...set, picking: false } });
     }
-  }, [app, set, otherToolArmed]);
+  }, [align, set, otherToolArmed]);
 
   const pairs = set === null ? 0 : completePairs(set);
   const problem = set === null ? null : landmarksProblem(set);
@@ -90,38 +92,38 @@ export function useLandmarkAlign(app: AppState, store: SceneStore, moving: MeshH
   const pick = () => {
     if (moving === null || fixed === null || moving === fixed) return;
     disarmOtherTools(app);
-    const current = app.getSnapshot().alignTool.landmarks;
+    const current = align.getSnapshot().landmarks;
     const same = current !== null && current.moving === moving && current.fixed === fixed;
-    app.setAlignTool({ landmarks: same ? { ...current, picking: true } : startLandmarks(moving, fixed) });
+    align.set({ landmarks: same ? { ...current, picking: true } : startLandmarks(moving, fixed) });
     setError(null);
   };
 
   /** Stops picking and keeps the points. */
   const stop = () => {
-    const current = app.getSnapshot().alignTool.landmarks;
+    const current = align.getSnapshot().landmarks;
     if (current !== null && current.picking) {
-      app.setAlignTool({ landmarks: { ...current, picking: false } });
+      align.set({ landmarks: { ...current, picking: false } });
     }
   };
 
   /** Drops the latest point. */
   const undoPoint = () => {
-    const current = app.getSnapshot().alignTool.landmarks;
+    const current = align.getSnapshot().landmarks;
     if (current !== null) {
-      app.setAlignTool({ landmarks: removeLastLandmark(current) });
+      align.set({ landmarks: removeLastLandmark(current) });
     }
   };
 
   /** Drops every point and the report. */
   const clear = () => {
-    app.setAlignTool({ landmarks: null });
+    align.set({ landmarks: null });
     setResult(null);
     setError(null);
   };
 
   /** Moves the moving mesh onto the fixed one by the complete pairs (one undo step). */
-  const align = async () => {
-    const current = app.getSnapshot().alignTool.landmarks;
+  const alignMeshes = async () => {
+    const current = align.getSnapshot().landmarks;
     if (!canAlign || current === null) return;
     stop();
     setBusy(true);
@@ -144,7 +146,7 @@ export function useLandmarkAlign(app: AppState, store: SceneStore, moving: MeshH
     }
   };
 
-  return { set, pairs, problem, canAlign, allowScaling, setAllowScaling, busy, error, result, pick, stop, undoPoint, clear, align };
+  return { set, pairs, problem, canAlign, allowScaling, setAllowScaling, busy, error, result, pick, stop, undoPoint, clear, align: alignMeshes };
 }
 
 /** Coarse + ICP between `moving` and `fixed`, with the ICP options of the panel. */
@@ -191,20 +193,21 @@ export function useMultistageAlign(
 
 /** The symmetry plane: which mesh to detect it on, the detection, and the mirror across it. */
 export function useSymmetryPlane(app: AppState, store: SceneStore, items: readonly Item[], selection: MeshHandle | null) {
+  const align = alignToolOf(app);
   const [meshPick, setMeshPick] = useState<MeshHandle | null>(null);
   const [running, setRunning] = useState<"detect" | "mirror" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [mirrored, setMirrored] = useState(false);
   const busy = running !== null;
-  const shown = useToolState(app.tools, (s) => s.alignTool.symmetry);
+  const shown = useAlignTool(app, (s) => s.symmetry);
   const mesh = resolveMesh(items, meshPick, selection);
 
   // The plane goes with its mesh.
   useEffect(() => {
     if (shown !== null && !items.some((i) => i.mesh === shown.mesh)) {
-      app.setAlignTool({ symmetry: null });
+      align.set({ symmetry: null });
     }
-  }, [app, items, shown]);
+  }, [align, items, shown]);
 
   /** Detects the plane on the chosen mesh and shows it. */
   const detect = async () => {
@@ -215,7 +218,7 @@ export function useSymmetryPlane(app: AppState, store: SceneStore, items: readon
     try {
       const r = await runDetectSymmetryPlane(store, mesh);
       const local = planeToLocal(store.scene.matrix4(mesh), r.planePoint, r.planeNormal);
-      app.setAlignTool({
+      align.set({
         symmetry: { mesh, point: local.point, normal: local.normal, errorRms: r.symmetryErrorRms, score: r.symmetryScore },
       });
     } catch (e) {
@@ -227,7 +230,7 @@ export function useSymmetryPlane(app: AppState, store: SceneStore, items: readon
 
   /** Mirrors the plane's mesh across the plane where it is now (one undo step). */
   const mirror = async () => {
-    const plane = app.getSnapshot().alignTool.symmetry;
+    const plane = align.getSnapshot().symmetry;
     if (plane === null || busy) return;
     setRunning("mirror");
     setError(null);
@@ -243,7 +246,7 @@ export function useSymmetryPlane(app: AppState, store: SceneStore, items: readon
 
   /** Hides the plane. */
   const clear = () => {
-    app.setAlignTool({ symmetry: null });
+    align.set({ symmetry: null });
     setMirrored(false);
     setError(null);
   };

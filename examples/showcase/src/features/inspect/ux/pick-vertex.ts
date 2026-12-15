@@ -6,6 +6,7 @@ import type { WorkerScene } from "fast-mesh-wasm/worker";
 import type { AppState } from "../../../app/state/app-state";
 import { nextAnglePoints } from "./angle-measure";
 import { localVertex, snapSlot, worldFromMatrix } from "./inspect-tools";
+import { objectInfoOf } from "./object-info-state";
 
 /** The engine hit's snapped vertex in world coordinates. */
 export interface VertexPick {
@@ -64,7 +65,8 @@ export function landInspectVertexPick(
           app.setRuler({ a: ruler.a, b: picked.point });
         }
       } else if (tool === "angle") {
-        app.setObjectInfo({ angle: nextAnglePoints(app.getSnapshot().objectInfo.angle, picked.point) });
+        const oi = objectInfoOf(app);
+        oi.set({ angle: nextAnglePoints(oi.getSnapshot().angle, picked.point) });
       } else {
         app.setInspectQuery({ mesh: picked.mesh, slot: picked.slot, point: picked.point });
       }

@@ -23,7 +23,7 @@ import { AppState } from "../src/app/state/app-state";
 import { InspectPanel } from "../src/features/inspect/ui/InspectPanel";
 import { runGeodesicMap } from "../src/features/inspect/ux/geodesic-map";
 import { cancelSurfaceLeg, queueSurfaceTap, surfacePathIdle } from "../src/features/inspect/ux/surface-path-actions";
-import { traceLeg } from "../src/features/inspect/ux/surface-paths";
+import { surfacePathOf, traceLeg } from "../src/features/inspect/ux/surface-paths";
 import { geodesicMapProbe } from "../src/features/inspect/ux/use-geodesic-map";
 import { blobbySphere } from "../src/io/demo";
 
@@ -169,7 +169,7 @@ describe("cancelling the geodesic map (#274)", () => {
     expect(host.textContent).not.toContain("Computing surface distances");
     expect(find(host, "geodesic-cancel")).toBeNull();
     expect(errors(host)).toEqual([]);
-    expect(app.getSnapshot().surfacePath.sources).toHaveLength(1);
+    expect(surfacePathOf(app).getSnapshot().sources).toHaveLength(1);
     expect(app.getSnapshot().surfaceFieldValues).toBeNull();
     expect(geodesicMapProbe.runs).toBe(runs);
 
@@ -235,7 +235,7 @@ describe("cancelling a path leg (#274)", () => {
     const { scene, store, app } = setup();
     const { host } = mount(app, store, scene);
     const asks = waiting(scene, "shortestSurfacePath");
-    const path = () => app.getSnapshot().surfacePath.path;
+    const path = () => surfacePathOf(app).getSnapshot().path;
     await click(host, "path-pick");
     await tap(app, scene, [0, 1, 0]);
     expect(find(host, "path-cancel")).toBeNull();
@@ -272,8 +272,8 @@ describe("cancelling a path leg (#274)", () => {
       await click(host, button);
       await act(() => surfacePathIdle(app));
       expect(asks[asks.length - 1].signal.aborted).toBe(true);
-      expect(app.getSnapshot().surfacePath.path).toBe(left);
-      expect(app.getSnapshot().surfacePath.tracing).toBe(0);
+      expect(surfacePathOf(app).getSnapshot().path).toBe(left);
+      expect(surfacePathOf(app).getSnapshot().tracing).toBe(0);
       expect(errors(host)).toEqual([]);
     }
   });

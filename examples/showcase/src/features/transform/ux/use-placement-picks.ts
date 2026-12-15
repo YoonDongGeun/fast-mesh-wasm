@@ -7,11 +7,11 @@ import type { MeshHandle, RayHit, Scene, Vec3 } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useRef } from "react";
-import { type AppState, useToolState } from "../../../app/state/app-state";
+import type { AppState } from "../../../app/state/app-state";
 import { raycastVisibleSurface } from "../../../viewport/ux/surface-raycast";
 import { useViewportInteraction } from "../../../viewport/ux/use-viewport-interaction";
 import { placeMesh, worldTriangleNormal } from "./placement-helpers";
-import { addPlacementHit, placementForPick, pickReport } from "./placement-picks";
+import { addPlacementHit, placementForPick, pickReport, placementToolOf, usePlacementTool } from "./placement-picks";
 
 /**
  * Lands an engine hit on the armed pick: adds it while more clicks are
@@ -23,7 +23,8 @@ export function landPlacementHit(
   store: SceneStore,
   hit: Pick<RayHit, "mesh" | "triangle" | "point">,
 ): void {
-  const pick = app.getSnapshot().placementTool.pick;
+  const pt = placementToolOf(app);
+  const pick = pt.getSnapshot().pick;
   if (pick === null || hit.mesh !== pick.mesh) {
     return;
   }
@@ -35,20 +36,20 @@ export function landPlacementHit(
   }
   const { pick: next, complete } = addPlacementHit(pick, { point: [hit.point[0], hit.point[1], hit.point[2]], normal });
   if (!complete) {
-    app.setPlacementTool({ pick: next });
+    pt.set({ pick: next });
     return;
   }
   try {
     const placed = placeMesh(store, pick.mesh, (mesh) => placementForPick(mesh, next));
-    app.setPlacementTool({ pick: null, report: { text: placed === null ? "Already in place" : pickReport(next), error: false } });
+    pt.set({ pick: null, report: { text: placed === null ? "Already in place" : pickReport(next), error: false } });
   } catch (e) {
-    app.setPlacementTool({ pick: null, report: { text: e instanceof Error ? e.message : String(e), error: true } });
+    pt.set({ pick: null, report: { text: e instanceof Error ? e.message : String(e), error: true } });
   }
 }
 
 /** Takes the canvas's taps while a placement pick is armed (via PointerRouter). */
 export function usePlacementPickPointer(app: AppState, store: SceneStore): void {
-  const armed = useToolState(app.tools, (s) => s.placementTool.pick !== null);
+  const armed = usePlacementTool(app, (s) => s.pick !== null);
   const busyRef = useRef(false);
 
   useViewportInteraction(
@@ -60,7 +61,7 @@ export function usePlacementPickPointer(app: AppState, store: SceneStore): void 
         if (busyRef.current) {
           return true;
         }
-        const pick = app.getSnapshot().placementTool.pick;
+        const pick = placementToolOf(app).getSnapshot().pick;
         if (pick === null) {
           return false;
         }

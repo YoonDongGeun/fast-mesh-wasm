@@ -19,6 +19,7 @@ import { MeshTopTools, MeshToolStrip } from "../src/editors/mesh/MeshToolStrip";
 import { MeshList } from "../src/features/home/ui/MeshList";
 import { InspectPanel } from "../src/features/inspect/ui/InspectPanel";
 import { queueSurfaceTap, surfacePathIdle } from "../src/features/inspect/ux/surface-path-actions";
+import { surfacePathOf } from "../src/features/inspect/ux/surface-paths";
 import { PolylineLines } from "../src/features/polylines/ui/PolylineLayer";
 import { PolylineList } from "../src/features/polylines/ui/PolylineList";
 import { PolylinePanel } from "../src/features/polylines/ui/PolylinePanel";
@@ -195,7 +196,7 @@ describe("keeping from the Inspect panel", () => {
     await click(keep());
     expect(app.getSnapshot().polylines.find((p) => p.name === "Ball path 2")!.closed).toBe(true);
     // The path itself is still there, and each Keep is an undo step.
-    expect(app.getSnapshot().surfacePath.path).not.toBeNull();
+    expect(surfacePathOf(app).getSnapshot().path).not.toBeNull();
     await undo(store);
     await undo(store);
     expect(app.getSnapshot().polylines.map((p) => p.name)).toEqual(["Ball contour 1", "Ball contour 2", "Section"]);

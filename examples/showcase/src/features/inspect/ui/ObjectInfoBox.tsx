@@ -17,7 +17,7 @@ import {
   type LengthUnit,
 } from "../../../shared/ux/units";
 import { boxSize, type MeshInfo } from "../ux/object-info";
-import { NORMALS_SCALE_RANGE, type NormalsMode } from "../ux/object-info-state";
+import { NORMALS_SCALE_RANGE, type NormalsMode, objectInfoOf, useObjectInfoState } from "../ux/object-info-state";
 import { MAX_NORMAL_LINES } from "../ux/overlay-geometry";
 import { exportQualityReport, LARGE_MESH_TRIANGLES, objectInfoProbe, useObjectInfo } from "../ux/use-object-info";
 
@@ -31,7 +31,7 @@ export function ObjectInfoBox(props: { app: AppState; scene: Scene | WorkerScene
   const { app, scene } = props;
   const [selection] = useSelection();
   const items = useSceneState(app.scene, (s) => s.items);
-  const settings = useToolState(app.tools, (s) => s.objectInfo);
+  const settings = useObjectInfoState(app, (s) => s);
   const unit = useViewState(app.view, (s) => s.units);
   const item = items.find((i) => i.mesh === selection) ?? null;
   const brush = useToolState(app.tools, (s) => s.sculpt !== null || s.maskPaint);
@@ -65,7 +65,7 @@ export function ObjectInfoBox(props: { app: AppState; scene: Scene | WorkerScene
           data-action="object-info-toggle"
           aria-expanded={settings.open}
           title={settings.open ? "Collapse the object info" : "Show the selected mesh's numbers"}
-          onClick={() => app.setObjectInfo({ open: !settings.open })}
+          onClick={() => objectInfoOf(app).set({ open: !settings.open })}
         >
           {settings.open ? "Hide" : "Show"}
         </button>
@@ -82,7 +82,7 @@ export function ObjectInfoBox(props: { app: AppState; scene: Scene | WorkerScene
                 data-info-space={space}
                 aria-pressed={settings.space === space}
                 title={space === "world" ? "Bounding box along the world axes" : "Bounding box along the mesh's own axes"}
-                onClick={() => app.setObjectInfo({ space })}
+                onClick={() => objectInfoOf(app).set({ space })}
               >
                 {space === "world" ? "World" : "Local"}
               </button>
@@ -102,7 +102,7 @@ export function ObjectInfoBox(props: { app: AppState; scene: Scene | WorkerScene
                 type="checkbox"
                 data-object-info-box
                 checked={settings.showBox}
-                onChange={(e) => app.setObjectInfo({ showBox: e.currentTarget.checked })}
+                onChange={(e) => objectInfoOf(app).set({ showBox: e.currentTarget.checked })}
               />
               Bounding box
             </label>
@@ -114,7 +114,7 @@ export function ObjectInfoBox(props: { app: AppState; scene: Scene | WorkerScene
                   data-normals-mode={m.mode}
                   aria-pressed={settings.normals === m.mode}
                   title={m.title}
-                  onClick={() => app.setObjectInfo({ normals: m.mode })}
+                  onClick={() => objectInfoOf(app).set({ normals: m.mode })}
                 >
                   {m.mode === "off" ? "Normals off" : m.label}
                 </button>
@@ -133,7 +133,7 @@ export function ObjectInfoBox(props: { app: AppState; scene: Scene | WorkerScene
                   max={NORMALS_SCALE_RANGE.max}
                   step={NORMALS_SCALE_RANGE.step}
                   value={settings.normalsScale}
-                  onChange={(e) => app.setObjectInfo({ normalsScale: Number(e.currentTarget.value) })}
+                  onChange={(e) => objectInfoOf(app).set({ normalsScale: Number(e.currentTarget.value) })}
                 />
               </label>
             ) : null}

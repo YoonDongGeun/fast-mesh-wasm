@@ -21,6 +21,7 @@ import { viewportHint } from "../src/app/ux/viewport-hint";
 import { EditorProvider } from "../src/editor-core/react";
 import { TransformPanel } from "../src/features/transform/ui/TransformPanel";
 import { readPlacedMesh } from "../src/features/transform/ux/placement-helpers";
+import { placementToolOf } from "../src/features/transform/ux/placement-picks";
 import { worldBounds } from "../src/features/transform/ux/placement-math";
 import { landPlacementHit } from "../src/features/transform/ux/use-placement-picks";
 import { buildCommandPaletteItems } from "../src/shell/ux/command-registry";
@@ -146,7 +147,7 @@ describe("placement helpers panel (#256)", () => {
     });
     await click(host.querySelector('[data-placement-action="origin-bottom"]'));
     expect(bounds(scene, item)).toEqual({ min: [-1, 0, -3], max: [1, 4, 3] });
-    expect(app.getSnapshot().placementTool.report?.error).toBe(false);
+    expect(placementToolOf(app).getSnapshot().report?.error).toBe(false);
   });
 
   it("arms lay flat (disarming an inspect tool), prompts, cancels, and lands a face click", async () => {
@@ -155,7 +156,7 @@ describe("placement helpers panel (#256)", () => {
     const lay = host.querySelector('[data-placement-action="lay-flat"]');
     await click(lay);
     expect(app.getSnapshot().inspectTool).toBeNull();
-    expect(app.getSnapshot().placementTool.pick?.kind).toBe("layFlat");
+    expect(placementToolOf(app).getSnapshot().pick?.kind).toBe("layFlat");
     expect(lay?.getAttribute("aria-pressed")).toBe("true");
     expect(host.querySelector("[data-placement-prompt]")?.textContent).toContain("Click the face");
     expect(
@@ -173,13 +174,13 @@ describe("placement helpers panel (#256)", () => {
     ).toContain("Esc cancels");
 
     await click(host.querySelector("[data-placement-cancel]"));
-    expect(app.getSnapshot().placementTool.pick).toBeNull();
+    expect(placementToolOf(app).getSnapshot().pick).toBeNull();
 
     await click(lay);
     await act(async () => {
       landPlacementHit(app, store, { mesh: item.mesh, triangle: 10, point: [11, 20, 30] });
     });
-    expect(app.getSnapshot().placementTool.pick).toBeNull();
+    expect(placementToolOf(app).getSnapshot().pick).toBeNull();
     // The +X face now faces down on Z = 0; the box turned about its centre.
     expect(bounds(scene, item)).toEqual({ min: [7, 18, 0], max: [13, 22, 2] });
     expect(host.querySelector("[data-placement-report]")?.textContent).toBe("Laid flat on Z = 0");
@@ -190,14 +191,14 @@ describe("placement helpers panel (#256)", () => {
   it("stands a pick down when another tool arms or the selection moves", async () => {
     const { store, app, host } = setup();
     await click(host.querySelector('[data-placement-action="datum-321"]'));
-    expect(app.getSnapshot().placementTool.pick?.kind).toBe("datum321");
+    expect(placementToolOf(app).getSnapshot().pick?.kind).toBe("datum321");
     await act(async () => app.setInspectTool("query"));
-    expect(app.getSnapshot().placementTool.pick).toBeNull();
+    expect(placementToolOf(app).getSnapshot().pick).toBeNull();
 
     await click(host.querySelector('[data-placement-action="align-points"]'));
-    expect(app.getSnapshot().placementTool.pick?.kind).toBe("alignPoints");
+    expect(placementToolOf(app).getSnapshot().pick?.kind).toBe("alignPoints");
     await act(async () => store.select(null));
-    expect(app.getSnapshot().placementTool.pick).toBeNull();
+    expect(placementToolOf(app).getSnapshot().pick).toBeNull();
   });
 
   it("applies the transform as one undo step and reads 1x scale after", async () => {

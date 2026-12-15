@@ -22,6 +22,7 @@ import { useMeshPreview } from "./mesh-preview";
 import { IMPORT_UNITS } from "../../../shared/ux/units";
 import { angleDegrees } from "../../../shared/domain/section-math";
 import { formatAngle } from "../../../shared/ux/format";
+import { objectInfoOf, useObjectInfoState } from "../../inspect/ux/object-info-state";
 import {
   bigFileParams,
   clickRow,
@@ -57,7 +58,7 @@ export function MeshList(props: {
   const ruler = useToolState(app.tools, (s) => s.ruler);
   const inspectSection = useToolState(app.tools, (s) => s.inspectSection);
   const clipBox = useToolState(app.tools, (s) => s.clipBox);
-  const anglePoints = useToolState(app.tools, (s) => s.objectInfo.angle);
+  const anglePoints = useObjectInfoState(app, (s) => s.angle);
   const [collapsedGroups, setCollapsedGroups] = useState<Record<number, boolean>>({});
   const selectedItem = selection === null ? null : (items.find((i) => i.mesh === selection) ?? null);
   const { mirrorAxis, setMirrorAxis, mirrorBusy, duplicate, mirror } = useMeshActions(store, app, selectedItem);
@@ -319,7 +320,7 @@ export function MeshList(props: {
                     ? formatAngle(angleDegrees(anglePoints[0], anglePoints[1], anglePoints[2]) ?? 0)
                     : `${anglePoints.length} of 3 points placed`}
                 </span>
-                <button type="button" onClick={() => app.setObjectInfo({ angle: [] })}>
+                <button type="button" onClick={() => objectInfoOf(app).set({ angle: [] })}>
                   Clear
                 </button>
               </li>

@@ -19,6 +19,9 @@ import {
 import { duplicateMesh, mirrorMesh } from "../../engine/workbench-ops";
 import { VOLUME_PRESETS } from "../../features/ct/ux/volume-presets";
 import { CollisionControllerProvider } from "../../features/collision/ux/collision-controller";
+import { useSurfacePath } from "../../features/inspect/ux/surface-paths";
+import { useAlignTool } from "../../features/transform/ux/align-state";
+import { usePlacementTool } from "../../features/transform/ux/placement-picks";
 import { liveMembers } from "../../features/collision/ux/groups";
 import {
   CreatePrimitiveDialog,
@@ -178,9 +181,9 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
   const wave6SelectTool = useToolState(app.tools, (s) => s.wave6.select.activeTool);
   const wave6DeformTool = useToolState(app.tools, (s) => s.wave6.deform.activeTool);
   const wave6PrintTool = useToolState(app.tools, (s) => s.wave6.printPrep.activeTool);
-  const placementPick = useToolState(app.tools, (s) => s.placementTool.pick);
-  const landmarkPick = useToolState(app.tools, (s) => s.alignTool.landmarks?.picking === true);
-  const surfacePick = useToolState(app.tools, (s) => s.surfacePath.armed);
+  const placementPick = usePlacementTool(app, (s) => s.pick);
+  const landmarkPick = useAlignTool(app, (s) => s.landmarks?.picking === true);
+  const surfacePick = useSurfacePath(app, (s) => s.armed);
   const segmentCut = useToolState(app.tools, (s) => s.segmentCut);
 
   const openToolForTargets = useCallback(

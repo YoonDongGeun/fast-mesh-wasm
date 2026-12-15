@@ -7,9 +7,10 @@ import type { MeshHandle, RayHit, Scene } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useRef } from "react";
-import { type AppState, useToolState } from "../../../app/state/app-state";
+import type { AppState } from "../../../app/state/app-state";
 import { localHitPoint, raycastVisibleSurface } from "../../../viewport/ux/surface-raycast";
 import { useViewportInteraction } from "../../../viewport/ux/use-viewport-interaction";
+import { alignToolOf, useAlignTool } from "./align-state";
 import { addLandmark, type LandmarkSet, nextLandmarkSide } from "./align-tools";
 
 /** The mesh the next landmark click lands on. */
@@ -27,7 +28,8 @@ export function landLandmarkHit(
   store: SceneStore,
   hit: Pick<RayHit, "mesh" | "triangle" | "barycentric">,
 ): void {
-  const set = app.getSnapshot().alignTool.landmarks;
+  const align = alignToolOf(app);
+  const set = align.getSnapshot().landmarks;
   if (set === null || !set.picking || hit.mesh !== landmarkTarget(set)) {
     return;
   }
@@ -37,12 +39,12 @@ export function landLandmarkHit(
   } catch {
     return; // removed meanwhile
   }
-  app.setAlignTool({ landmarks: addLandmark(set, local) });
+  align.set({ landmarks: addLandmark(set, local) });
 }
 
 /** Takes the canvas's taps while landmark pairs are being picked (via PointerRouter). */
 export function useLandmarkPickPointer(app: AppState, store: SceneStore): void {
-  const armed = useToolState(app.tools, (s) => s.alignTool.landmarks?.picking === true);
+  const armed = useAlignTool(app, (s) => s.landmarks?.picking === true);
   const busyRef = useRef(false);
 
   useViewportInteraction(
@@ -54,7 +56,7 @@ export function useLandmarkPickPointer(app: AppState, store: SceneStore): void {
         if (busyRef.current) {
           return true;
         }
-        const set = app.getSnapshot().alignTool.landmarks;
+        const set = alignToolOf(app).getSnapshot().landmarks;
         if (set === null || !set.picking) {
           return false;
         }

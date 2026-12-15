@@ -21,6 +21,9 @@ import {
 } from "../src/editor-core/interaction-controller";
 import { createTestEditor } from "./helpers/editor-harness";
 import type { SculptBrush } from "../src/features/sculpt/ux/sculpt";
+import { surfacePathOf } from "../src/features/inspect/ux/surface-paths";
+import { alignToolOf } from "../src/features/transform/ux/align-state";
+import { placementToolOf } from "../src/features/transform/ux/placement-picks";
 
 const MESH_A = 1 as unknown as MeshHandle;
 const MESH_B = 2 as unknown as MeshHandle;
@@ -57,12 +60,12 @@ function armKind(app: AppState, kind: InteractionKind): void {
       app.setBrushPick({ mesh: MESH_A, point: null });
       break;
     case "placementPick":
-      app.setPlacementTool({
+      placementToolOf(app).set({
         pick: { kind: "layFlat", mesh: MESH_A, points: [], normal: null, up: "y", target: "+z" },
       });
       break;
     case "alignLandmarkPick":
-      app.setAlignTool({
+      alignToolOf(app).set({
         landmarks: {
           moving: MESH_A,
           fixed: MESH_B,
@@ -73,7 +76,7 @@ function armKind(app: AppState, kind: InteractionKind): void {
       });
       break;
     case "surfacePathPick":
-      app.setSurfacePath({ armed: "path" });
+      surfacePathOf(app).set({ armed: "path" });
       break;
     case "segmentCut":
       app.patchSegmentCut({ armed: true, mode: "line", linePoints: [[0, 0, 0]] });
@@ -297,19 +300,19 @@ describe("InteractionController (#307)", () => {
 
     // 5. placementPick
     expect(dismissActiveInteraction(app)).toBe(true);
-    expect(app.getSnapshot().placementTool.pick).toBeNull();
+    expect(placementToolOf(app).getSnapshot().pick).toBeNull();
     expect(getActiveInteraction(app.getSnapshot())).toBe("alignLandmarkPick");
 
     // 6. alignLandmarkPick (stops picking while preserving picked points)
     expect(dismissActiveInteraction(app)).toBe(true);
-    expect(app.getSnapshot().alignTool.landmarks?.picking).toBe(false);
-    expect(app.getSnapshot().alignTool.landmarks?.movingPoints).toEqual([[1, 2, 3]]);
-    expect(app.getSnapshot().alignTool.landmarks?.fixedPoints).toEqual([[4, 5, 6]]);
+    expect(alignToolOf(app).getSnapshot().landmarks?.picking).toBe(false);
+    expect(alignToolOf(app).getSnapshot().landmarks?.movingPoints).toEqual([[1, 2, 3]]);
+    expect(alignToolOf(app).getSnapshot().landmarks?.fixedPoints).toEqual([[4, 5, 6]]);
     expect(getActiveInteraction(app.getSnapshot())).toBe("surfacePathPick");
 
     // 7. surfacePathPick
     expect(dismissActiveInteraction(app)).toBe(true);
-    expect(app.getSnapshot().surfacePath.armed).toBeNull();
+    expect(surfacePathOf(app).getSnapshot().armed).toBeNull();
     expect(getActiveInteraction(app.getSnapshot())).toBe("segmentCut");
 
     // 8. segmentCut

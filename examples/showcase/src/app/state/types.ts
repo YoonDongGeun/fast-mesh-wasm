@@ -2,13 +2,9 @@
 // Zero Three.js or DOM imports: renderer resources (like THREE.Material) live
 // in `viewport/ux/mesh-material-cache.ts` keyed by `MeshHandle`.
 import type { Analysis, DyntopoMode, MeshHandle, SectionHandle, SectionPlane } from "fast-mesh-wasm";
-import type { ObjectInfoState } from "../../features/inspect/ux/object-info-state";
-import type { SurfacePathToolState } from "../../features/inspect/ux/surface-paths";
-import type { AlignToolState } from "../../features/transform/ux/align-state";
-import type { PlacementToolState } from "../../features/transform/ux/placement-picks";
-import type { SliceAxis } from "../../features/ct/ux/volume-slice";
 import type { BuildPlate } from "../../shared/domain/build-plate";
 import type { NamedGroup } from "../../shared/domain/groups";
+import type { InteractionKind } from "../../shared/domain/interaction-kind";
 import type { Polyline } from "../../shared/domain/polyline";
 import type { SculptBrush, SculptMask } from "../../shared/domain/sculpt-types";
 import type { Vec3 } from "../../shared/domain/vec3";
@@ -22,6 +18,7 @@ import {
   REPAIR_OVERLAY_KINDS,
   type RepairOverlayKind,
   type RollDirection,
+  type SliceAxis,
   type SurfaceColormap,
   type SurfaceFieldMode,
   type SurfaceFieldOverlayData,
@@ -498,14 +495,8 @@ export interface ToolStateSlice {
   commandPaletteOpen: boolean;
   /** Wave 6 feature states (#233, #193, #194, #234, #236). */
   wave6: Wave6State;
-  /** The placement helpers' armed surface pick and latest report (#256). */
-  placementTool: PlacementToolState;
-  /** The align panel's landmark pairs and the symmetry plane on show (#253). */
-  alignTool: AlignToolState;
-  /** The object info box, its overlays and the angle measure (#257). */
-  objectInfo: ObjectInfoState;
-  /** The geodesic map's sources, the surface path and their armed pick (#252). */
-  surfacePath: SurfacePathToolState;
+  /** Active viewport interaction claims registered by sidecar tool stores (e.g. placement, align, surfacePath). */
+  readonly interactionClaims: Readonly<Partial<Record<InteractionKind, () => void>>>;
   /** The build plate and how Arrange fills it (#266; persisted, not undoable). */
   buildPlate: BuildPlate;
 }

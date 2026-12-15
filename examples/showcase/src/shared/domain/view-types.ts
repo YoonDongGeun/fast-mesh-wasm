@@ -41,6 +41,9 @@ export type DiagnosticShadingMode =
 /** The axis that points up: the floor is the plane where that coordinate is 0. */
 export type UpAxis = "z" | "y";
 
+/** Slice axis for CT multiplanar reconstruction (MPR). */
+export type SliceAxis = "axial" | "coronal" | "sagittal";
+
 export type SurfaceFieldMode = "none" | "distance" | "thickness" | "meanCurvature" | "gaussianCurvature";
 
 export type SurfaceColormap = "turbo" | "viridis" | "coolwarm" | "grayscale";

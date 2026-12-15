@@ -54,6 +54,7 @@ import {
   polylineLength,
   slowMethodNote,
   startPath,
+  surfacePathOf,
   type SurfacePath,
   type SurfacePick,
   surfacePicksChanged,
@@ -190,7 +191,7 @@ function asyncScene(scene: Scene): SceneLike {
 
 /** Arms `mode` on `item` directly (the panel's arm does the same, plus disarming other tools). */
 function arm(app: AppState, item: Item, mode: "sources" | "path") {
-  app.setSurfacePath({ ...app.getSnapshot().surfacePath, mesh: item.mesh, armed: mode });
+  surfacePathOf(app).set({ ...surfacePathOf(app).getSnapshot(), mesh: item.mesh, armed: mode });
 }
 
 /** Lands taps toward `dirs` in order (through the queue, as the canvas does) and waits for them. */
@@ -206,7 +207,7 @@ async function closedLoop(app: AppState, scene: Scene, item: Item): Promise<Surf
   arm(app, item, "path");
   const dirs = capDirections();
   await tap(app, scene, scene, [...dirs, dirs[0]]);
-  const path = app.getSnapshot().surfacePath.path;
+  const path = surfacePathOf(app).getSnapshot().path;
   expect(path?.closed).toBe(true);
   return path!;
 }
@@ -383,13 +384,13 @@ describe("taps", () => {
     const other = app.addMesh(store, { name: "Other", positions: data.positions, indices: data.indices, center: [4, 0, 0], radius: 1, volumeId: null, preset: null });
     // Nothing armed: nothing lands.
     await landSurfacePick(app, scene, hitToward(scene, [0, 1, 0]));
-    expect(app.getSnapshot().surfacePath.sources).toHaveLength(0);
+    expect(surfacePathOf(app).getSnapshot().sources).toHaveLength(0);
     arm(app, item, "sources");
     await tap(app, scene, scene, [[0, 1, 0], [0, 1, 0], [1, 0, 0]]);
-    expect(app.getSnapshot().surfacePath.sources.map((s) => s.slot)).toEqual([0, pickFromHit(scene, hitToward(scene, [1, 0, 0])).slot]);
+    expect(surfacePathOf(app).getSnapshot().sources.map((s) => s.slot)).toEqual([0, pickFromHit(scene, hitToward(scene, [1, 0, 0])).slot]);
     // A hit on the other mesh does nothing.
     await landSurfacePick(app, scene, hitToward(scene, [0, 1, 0], [4, 0, 0]));
-    expect(app.getSnapshot().surfacePath.sources).toHaveLength(2);
+    expect(surfacePathOf(app).getSnapshot().sources).toHaveLength(2);
     void other;
   });
 
@@ -399,13 +400,13 @@ describe("taps", () => {
     const worker = asyncScene(scene);
     const dirs = capDirections();
     await tap(app, worker, scene, dirs);
-    let path = app.getSnapshot().surfacePath.path!;
+    let path = surfacePathOf(app).getSnapshot().path!;
     expect(path.points.map((q) => q.slot)).toEqual(dirs.map((d) => pickFromHit(scene, hitToward(scene, d)).slot));
     expect(path.legs).toHaveLength(3);
     expect(path.closed).toBe(false);
-    expect(app.getSnapshot().surfacePath.tracing).toBe(0);
+    expect(surfacePathOf(app).getSnapshot().tracing).toBe(0);
     await tap(app, worker, scene, [dirs[0]]);
-    path = app.getSnapshot().surfacePath.path!;
+    path = surfacePathOf(app).getSnapshot().path!;
     expect(path.closed).toBe(true);
     expect(path.legs).toHaveLength(4);
     // Every leg ends where the next begins.
@@ -416,7 +417,7 @@ describe("taps", () => {
     }
     // Taps on a closed loop say what to do.
     await tap(app, worker, scene, [[0, 1, 0]]);
-    expect(app.getSnapshot().surfacePath.error).toMatch(/closed/);
+    expect(surfacePathOf(app).getSnapshot().error).toMatch(/closed/);
   });
 
   it("close_loop_traces_back_to_the_first_point", async () => {
@@ -424,7 +425,7 @@ describe("taps", () => {
     arm(app, item, "path");
     await tap(app, scene, scene, capDirections().slice(0, 3));
     await closeSurfaceLoop(app, scene);
-    const path = app.getSnapshot().surfacePath.path!;
+    const path = surfacePathOf(app).getSnapshot().path!;
     expect(path.closed).toBe(true);
     expect(path.legs).toHaveLength(3);
     const last = path.legs[2].positions;
@@ -441,10 +442,10 @@ describe("taps", () => {
     // The leg is tracing now: Clear wins.
     await Promise.resolve();
     await Promise.resolve();
-    app.setSurfacePath({ path: null });
+    surfacePathOf(app).set({ path: null });
     await surfacePathIdle(app);
-    expect(app.getSnapshot().surfacePath.path).toBeNull();
-    expect(app.getSnapshot().surfacePath.tracing).toBe(0);
+    expect(surfacePathOf(app).getSnapshot().path).toBeNull();
+    expect(surfacePathOf(app).getSnapshot().tracing).toBe(0);
   });
 
   it("points_on_separate_parts_say_so_and_leave_the_path", async () => {
@@ -464,19 +465,19 @@ describe("taps", () => {
     store.commitFrame();
     arm(app, item, "path");
     for (const method of ["dijkstra", "heatMethod"] as const) {
-      app.setSurfacePath({ method, path: null, error: null });
+      surfacePathOf(app).set({ method, path: null, error: null });
       await tap(app, scene, scene, [[0, 1, 0]]);
       void queueSurfaceTap(app, scene, Promise.resolve(hitToward(scene, [0, 1, 0], [3, 0, 0])));
       await surfacePathIdle(app);
-      const s = app.getSnapshot().surfacePath;
+      const s = surfacePathOf(app).getSnapshot();
       expect(s.path?.points).toHaveLength(1);
       expect(s.tracing).toBe(0);
       expect(s.error).toBe("These points are on separate parts of the mesh: no surface path joins them.");
     }
     // A good tap (on the first part, away from the second) clears the error.
     await tap(app, scene, scene, [[-1, 0, 0]]);
-    expect(app.getSnapshot().surfacePath.error).toBeNull();
-    expect(app.getSnapshot().surfacePath.path?.points).toHaveLength(2);
+    expect(surfacePathOf(app).getSnapshot().error).toBeNull();
+    expect(surfacePathOf(app).getSnapshot().path?.points).toHaveLength(2);
   });
 
   it("a_failed_raycast_drops_only_its_tap", async () => {
@@ -484,7 +485,7 @@ describe("taps", () => {
     arm(app, item, "sources");
     void queueSurfaceTap(app, scene, Promise.reject(new Error("gone")));
     await tap(app, scene, scene, [[0, 1, 0]]);
-    expect(app.getSnapshot().surfacePath.sources.map((s) => s.slot)).toEqual([0]);
+    expect(surfacePathOf(app).getSnapshot().sources.map((s) => s.slot)).toEqual([0]);
   });
 });
 
@@ -568,13 +569,13 @@ describe("trim and split", () => {
     store.commitFrame();
     scene.clearHistory();
     // The picks follow the placement: taps toward the moved sphere.
-    app.setSurfacePath({ ...app.getSnapshot().surfacePath, mesh: item.mesh, armed: "path" });
+    surfacePathOf(app).set({ ...surfacePathOf(app).getSnapshot(), mesh: item.mesh, armed: "path" });
     const dirs = capDirections();
     for (const d of [...dirs, dirs[0]]) {
       void queueSurfaceTap(app, scene, Promise.resolve(hitToward(scene, d, [0.5, -0.25, 0])));
     }
     await surfacePathIdle(app);
-    const path = app.getSnapshot().surfacePath.path!;
+    const path = surfacePathOf(app).getSnapshot().path!;
     expect(path.closed).toBe(true);
     const whole = area(scene, item.mesh);
     const before = liveTriangleCount(scene.views(item.mesh).indices());
