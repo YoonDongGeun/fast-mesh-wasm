@@ -2,7 +2,7 @@
 import type { MeshHandle } from "fast-mesh-wasm";
 import type { MaskPaintState } from "./mask-live-hooks";
 import type { MaskLiveTracker } from "./mask-live-tracker";
-import { unionMaskIds } from "./sculpt";
+import { unionMaskIds } from "./sculpt-mask";
 
 export async function applyMaskPaintStep(params: {
   mesh: MeshHandle;

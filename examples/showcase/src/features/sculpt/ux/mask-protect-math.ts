@@ -2,7 +2,8 @@
 // uniform spatial grid indexing, split inheritance, remesh conflict check,
 // and dab protect list decoration.
 import type { RepairOp } from "fast-mesh-wasm";
-import { reflectCenters, widestGrabReach } from "./sculpt";
+import { reflectCenters } from "./sculpt-brush";
+import { widestGrabReach } from "./sculpt-math";
 
 /** The soft band's width, as a fraction of the brush radius. */
 export const MASK_SOFT_BAND = 0.25;

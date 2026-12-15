@@ -1,5 +1,5 @@
 // Stateful grab-stroke region with fold-safe adaptive reach and mid-stroke rebase.
-import type { MaskField } from "./mask-protect";
+import type { MaskField } from "./mask-protect-math";
 import { FALLOFF_SLOPE, falloffWeight, GRAB_MAX_STRETCH, liveSlots } from "./sculpt-math";
 
 /**

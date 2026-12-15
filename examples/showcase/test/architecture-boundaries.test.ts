@@ -58,6 +58,102 @@ function topLayerOf(relTarget: string): string {
   return slash === -1 ? relTarget : relTarget.slice(0, slash);
 }
 
+function resolveShowcaseFile(fromFile: string, spec: string, knownFiles: ReadonlySet<string>): string | null {
+  const base = resolveShowcaseImport(fromFile, spec);
+  if (base === null) {
+    return null;
+  }
+  const stripped = base.replace(/\.(jsx?|tsx?)$/, "");
+  for (const candidate of [
+    base,
+    `${stripped}.ts`,
+    `${stripped}.tsx`,
+    `${stripped}/index.ts`,
+    `${stripped}/index.tsx`,
+  ]) {
+    if (knownFiles.has(candidate)) {
+      return candidate;
+    }
+  }
+  return base;
+}
+
+function isNamedListAllTypeOnly(clause: string): boolean {
+  const m = clause.match(/^\s*\{([\s\S]*)\}\s*$/);
+  if (m === null) {
+    return false;
+  }
+  const items = m[1]
+    .split(",")
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0);
+  return items.length > 0 && items.every((s) => /^type\s+/.test(s));
+}
+
+function collectImportEdges(_filePath: string, source: string): { spec: string; runtime: boolean }[] {
+  const clean = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/[^\n]*/g, "");
+  const edges: { spec: string; runtime: boolean }[] = [];
+  const fromRe = /(?:^|[;\n])\s*(?:import|export)\s+([\s\S]*?)\s+from\s+["']([^"']+)["']/g;
+  for (const m of clean.matchAll(fromRe)) {
+    const rawClause = m[1].trim();
+    if (/["']/.test(rawClause)) continue;
+    const spec = m[2];
+    const runtime = !/^type\b/.test(rawClause) && !isNamedListAllTypeOnly(rawClause);
+    edges.push({ spec, runtime });
+  }
+  const sideEffectRe = /(?:^|[;\n])\s*import\s+["']([^"']+)["']/g;
+  for (const m of clean.matchAll(sideEffectRe)) {
+    edges.push({ spec: m[1], runtime: true });
+  }
+  const dynRe = /\bimport\(\s*["']([^"']+)["']\s*\)/g;
+  for (const m of clean.matchAll(dynRe)) {
+    edges.push({ spec: m[1], runtime: true });
+  }
+  return edges;
+}
+
+function findTarjanSccs(adj: ReadonlyMap<string, ReadonlySet<string>>, minSize = 2): string[][] {
+  let index = 0;
+  const indices = new Map<string, number>();
+  const lowlink = new Map<string, number>();
+  const onStack = new Set<string>();
+  const stack: string[] = [];
+  const sccs: string[][] = [];
+  const strongConnect = (v: string) => {
+    indices.set(v, index);
+    lowlink.set(v, index);
+    index++;
+    stack.push(v);
+    onStack.add(v);
+    for (const w of adj.get(v) ?? []) {
+      if (!indices.has(w)) {
+        strongConnect(w);
+        lowlink.set(v, Math.min(lowlink.get(v)!, lowlink.get(w)!));
+      } else if (onStack.has(w)) {
+        lowlink.set(v, Math.min(lowlink.get(v)!, indices.get(w)!));
+      }
+    }
+    if (lowlink.get(v) === indices.get(v)) {
+      const scc: string[] = [];
+      let w: string;
+      do {
+        w = stack.pop()!;
+        onStack.delete(w);
+        scc.push(w);
+      } while (w !== v);
+      if (scc.length >= minSize) {
+        sccs.push(scc.sort());
+      }
+    }
+  };
+  for (const v of adj.keys()) {
+    if (!indices.has(v)) {
+      strongConnect(v);
+    }
+  }
+  return sccs;
+}
+
 describe("showcase architecture boundaries", () => {
   const allFiles = walkTsFiles(SHOWCASE_SRC);
 
@@ -326,40 +422,11 @@ describe("showcase architecture boundaries", () => {
     }
 
     // Tarjan's strongly connected components over features/*
-    let index = 0;
-    const indices = new Map<string, number>();
-    const lowlink = new Map<string, number>();
-    const onStack = new Set<string>();
-    const stack: string[] = [];
-    const sccs: string[][] = [];
-    const strongConnect = (v: string) => {
-      indices.set(v, index);
-      lowlink.set(v, index);
-      index++;
-      stack.push(v);
-      onStack.add(v);
-      for (const w of adj.get(v)?.keys() ?? []) {
-        if (!indices.has(w)) {
-          strongConnect(w);
-          lowlink.set(v, Math.min(lowlink.get(v)!, lowlink.get(w)!));
-        } else if (onStack.has(w)) {
-          lowlink.set(v, Math.min(lowlink.get(v)!, indices.get(w)!));
-        }
-      }
-      if (lowlink.get(v) === indices.get(v)) {
-        const scc: string[] = [];
-        let w: string;
-        do {
-          w = stack.pop()!;
-          onStack.delete(w);
-          scc.push(w);
-        } while (w !== v);
-        if (scc.length > 1) sccs.push(scc.sort());
-      }
-    };
-    for (const v of adj.keys()) {
-      if (!indices.has(v)) strongConnect(v);
+    const featureNodes = new Map<string, Set<string>>();
+    for (const [k, map] of adj) {
+      featureNodes.set(k, new Set(map.keys()));
     }
+    const sccs = findTarjanSccs(featureNodes, 2);
 
     const details = sccs.map((scc) => {
       const set = new Set(scc);
@@ -426,5 +493,34 @@ describe("showcase architecture boundaries", () => {
       }
     }
     expect(violations).toEqual([]);
+  });
+
+  it("has zero runtime import circular dependencies and zero type-only SCCs > 4 across all of src/", () => {
+    const knownFiles = new Set(allFiles.map((f) => relPath(f)));
+    const runtimeAdj = new Map<string, Set<string>>();
+    const allAdj = new Map<string, Set<string>>();
+    for (const file of allFiles) {
+      const rel = relPath(file);
+      const rtSet = new Set<string>();
+      const allSet = new Set<string>();
+      runtimeAdj.set(rel, rtSet);
+      allAdj.set(rel, allSet);
+      const src = readFileSync(file, "utf8");
+      for (const edge of collectImportEdges(file, src)) {
+        const target = resolveShowcaseFile(file, edge.spec, knownFiles);
+        if (target === null || target === rel) {
+          continue;
+        }
+        allSet.add(target);
+        if (edge.runtime) {
+          rtSet.add(target);
+        }
+      }
+    }
+
+    const runtimeCycles = findTarjanSccs(runtimeAdj, 2);
+    const largeTypeSccs = findTarjanSccs(allAdj, 5);
+    expect(runtimeCycles).toEqual([]);
+    expect(largeTypeSccs).toEqual([]);
   });
 });
