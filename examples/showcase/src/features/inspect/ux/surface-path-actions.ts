@@ -23,7 +23,7 @@ import type { EditOp, MeshHandle, RayHit, SceneLike, TrimReport, Vec3 } from "fa
 import type { SceneStore } from "fast-mesh-wasm/store";
 import type { AppState, Item } from "../../../app/state/app-state";
 import { extractLiveMeshData } from "../../../engine/workbench-ops";
-import { liveTriangleIds } from "../../mesh-edit/ux/batch-boolean";
+import { liveTriangleIds } from "../../../engine/ops/batch-boolean-plan";
 import { countLiveTriangles } from "../../select/ux/face-sets";
 import {
   addSource,

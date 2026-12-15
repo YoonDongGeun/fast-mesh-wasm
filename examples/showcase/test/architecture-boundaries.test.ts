@@ -300,4 +300,77 @@ describe("showcase architecture boundaries", () => {
     }
     expect(violations).toEqual([]);
   });
+
+  it("keeps the feature-level dependency graph acyclic (zero SCCs of size > 1)", () => {
+    const featureOf = (rel: string): string | null => {
+      const m = /^features\/([^/]+)\//.exec(rel);
+      return m ? m[1] : null;
+    };
+    const adj = new Map<string, Map<string, string[]>>();
+    for (const file of allFiles) {
+      const rel = relPath(file);
+      const from = featureOf(rel);
+      if (from === null) continue;
+      if (!adj.has(from)) adj.set(from, new Map());
+      const src = readFileSync(file, "utf8");
+      for (const spec of collectImports(src)) {
+        const resolved = resolveShowcaseImport(file, spec);
+        if (resolved === null) continue;
+        const to = featureOf(resolved);
+        if (to !== null && to !== from) {
+          const edges = adj.get(from)!;
+          if (!edges.has(to)) edges.set(to, []);
+          edges.get(to)!.push(`${rel} -> ${resolved}`);
+        }
+      }
+    }
+
+    // Tarjan's strongly connected components over features/*
+    let index = 0;
+    const indices = new Map<string, number>();
+    const lowlink = new Map<string, number>();
+    const onStack = new Set<string>();
+    const stack: string[] = [];
+    const sccs: string[][] = [];
+    const strongConnect = (v: string) => {
+      indices.set(v, index);
+      lowlink.set(v, index);
+      index++;
+      stack.push(v);
+      onStack.add(v);
+      for (const w of adj.get(v)?.keys() ?? []) {
+        if (!indices.has(w)) {
+          strongConnect(w);
+          lowlink.set(v, Math.min(lowlink.get(v)!, lowlink.get(w)!));
+        } else if (onStack.has(w)) {
+          lowlink.set(v, Math.min(lowlink.get(v)!, indices.get(w)!));
+        }
+      }
+      if (lowlink.get(v) === indices.get(v)) {
+        const scc: string[] = [];
+        let w: string;
+        do {
+          w = stack.pop()!;
+          onStack.delete(w);
+          scc.push(w);
+        } while (w !== v);
+        if (scc.length > 1) sccs.push(scc.sort());
+      }
+    };
+    for (const v of adj.keys()) {
+      if (!indices.has(v)) strongConnect(v);
+    }
+
+    const details = sccs.map((scc) => {
+      const set = new Set(scc);
+      const edges: string[] = [];
+      for (const f of scc) {
+        for (const [t, list] of adj.get(f)?.entries() ?? []) {
+          if (set.has(t)) edges.push(...list);
+        }
+      }
+      return { scc, edges };
+    });
+    expect(details).toEqual([]);
+  });
 });

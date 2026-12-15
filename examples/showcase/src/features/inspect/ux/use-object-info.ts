@@ -14,8 +14,7 @@ import { useEffect, useState } from "react";
 import type { AppState } from "../../../app/state/app-state";
 import type { Vec3 } from "../../../io/mesh-data";
 import { downloadReportText, reportFileName } from "../../../io/report";
-import { summarize } from "../../mesh-repair/ux/repair-summary";
-import { MAX_LISTED } from "../../mesh-repair/ux/use-repair-analysis";
+import { MAX_LISTED, summarize } from "../../../shared/domain/repair-metrics";
 import type { LengthUnit } from "../../../shared/ux/units";
 import { useViewportRuntime, type ViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 import {

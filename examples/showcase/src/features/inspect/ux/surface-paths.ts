@@ -13,34 +13,12 @@ import type { Vec3 } from "../../../io/mesh-data";
 import { formatLength, type LengthUnit } from "../../../shared/ux/units";
 import { localVertex, snapSlot, worldFromMatrix } from "./inspect-tools";
 
+import { type PathLeg, type SurfacePath, type SurfacePick, pathCurve } from "../../../shared/domain/section-math";
+
+export { type PathLeg, type SurfacePath, type SurfacePick, pathCurve };
+
 /** What a click on the mesh adds: a geodesic map source, or a path point. */
 export type SurfacePickMode = "sources" | "path";
-
-/** A clicked surface point, snapped to the mesh's nearest vertex. */
-export interface SurfacePick {
-  /** The vertex slot. */
-  slot: number;
-  /** The vertex in world coordinates. */
-  point: Vec3;
-}
-
-/** The surface path between two consecutive path points. */
-export interface PathLeg {
-  /** World points from the leg's start to its end, `x, y, z` each. */
-  positions: Float64Array;
-  /** The outward world normal of the face under each point (unit, `x, y, z` each), to draw just off the surface. */
-  normals: Float32Array;
-  /** The leg's world length. */
-  length: number;
-}
-
-/** A path on one mesh: its clicked points and the legs between them. */
-export interface SurfacePath {
-  points: readonly SurfacePick[];
-  /** `legs[i]` joins `points[i]` to `points[i + 1]`; a closed path's last leg joins the last point to the first. */
-  legs: readonly PathLeg[];
-  closed: boolean;
-}
 
 /** The geodesic map and path tool's app state (`surfacePath`). */
 export interface SurfacePathToolState {
@@ -293,28 +271,6 @@ export function legErrorMessage(e: unknown): string {
   return /reachable|component|non-finite|finite and non-negative/i.test(text)
     ? "These points are on separate parts of the mesh: no surface path joins them."
     : text;
-}
-
-/**
- * The closed path as the trim curve: every leg's points in order, the
- * point shared by two legs once, and without the repeated first point.
- */
-export function pathCurve(path: SurfacePath): Vec3[] {
-  const out: Vec3[] = [];
-  const same = (a: Vec3, b: Vec3) => a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
-  for (const leg of path.legs) {
-    const p = leg.positions;
-    for (let i = 0; i + 2 < p.length; i += 3) {
-      const v: Vec3 = [p[i], p[i + 1], p[i + 2]];
-      if (out.length === 0 || !same(out[out.length - 1], v)) {
-        out.push(v);
-      }
-    }
-  }
-  if (path.closed && out.length > 1 && same(out[0], out[out.length - 1])) {
-    out.pop();
-  }
-  return out;
 }
 
 /**

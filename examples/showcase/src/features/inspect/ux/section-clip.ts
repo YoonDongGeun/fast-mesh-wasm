@@ -8,13 +8,10 @@ import type { WorkerScene } from "fast-mesh-wasm/worker";
 import type { AppState, Item } from "../../../app/state/app-state";
 import { worldCenter } from "../../../shared/ux/mesh-center";
 
-export type Axis = "x" | "y" | "z";
+import { type Axis, AXIS_NORMAL } from "../../../shared/domain/section-math";
+
+export { type Axis, AXIS_NORMAL };
 export const AXES: Axis[] = ["x", "y", "z"];
-export const AXIS_NORMAL: Record<Axis, [number, number, number]> = {
-  x: [1, 0, 0],
-  y: [0, 1, 0],
-  z: [0, 0, 1],
-};
 
 /** The section as the panel sees it: the store's handle and its world plane. */
 export type PanelSection = {

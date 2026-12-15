@@ -10,10 +10,9 @@ import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AppState } from "../../../app/state/app-state";
 import { inspect } from "../../../app/state/readouts";
-import { type AnalysisSummary, summarize } from "./repair-summary";
+import { type AnalysisSummary, MAX_LISTED, summarize } from "../../../shared/domain/repair-metrics";
 
-/** The most entries the analysis lists (counts stay exact). */
-export const MAX_LISTED = 64;
+export { MAX_LISTED };
 
 export function useRepairAnalysis(args: {
   app: AppState;

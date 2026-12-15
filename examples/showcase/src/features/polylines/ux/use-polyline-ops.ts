@@ -6,7 +6,7 @@ import { useMemo, useState } from "react";
 import { type AppState, useSceneState, useViewState } from "../../../app/state/app-state";
 import { downloadReportText, reportFileName } from "../../../io/report";
 import { formatLength } from "../../../shared/ux/units";
-import { niceSize } from "../../home/ux/create-primitive";
+import { niceSize } from "../../../engine/ops/create-mesh";
 import type { ExtrudeSide } from "./extrude-curves";
 import type { OffsetCorners } from "./offset";
 import { planarFit } from "./planar";

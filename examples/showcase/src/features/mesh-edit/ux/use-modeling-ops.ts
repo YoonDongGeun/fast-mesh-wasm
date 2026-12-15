@@ -27,7 +27,7 @@ import {
   runSimplify,
   runSubdivide,
 } from "../../../engine/workbench-ops";
-import { describeReport } from "../../mesh-repair/ux/repair-summary";
+import { describeReport } from "../../../shared/domain/repair-metrics";
 import { fromDisplayLength, type LengthUnit } from "../../../shared/ux/units";
 import { computeLocalExtents } from "../../transform/ux/transform-math";
 import { localToWorld } from "./batch-boolean";

@@ -9,7 +9,7 @@ import type { SceneStore } from "fast-mesh-wasm/store";
 import type { AppState, Item } from "../../../app/state/app-state";
 import { extractLiveMeshData } from "../../../engine/workbench-ops";
 import { formatTriangles } from "../../../io/big-file";
-import { landed } from "../../home/ux/create-primitive";
+import { landed } from "../../../engine/ops/create-mesh";
 import type { Pause } from "../../select/ux/face-criteria";
 import { axisVector, type SignedAxis, type UpAxis, type WorldBounds } from "../../transform/ux/placement-math";
 import { readWorldBoxes } from "./footprint";

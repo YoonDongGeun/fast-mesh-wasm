@@ -8,8 +8,8 @@
 import type { MeshHandle, PlacementInput, Vec3 } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import type { AppState, Item } from "../../../app/state/app-state";
-import { landed } from "../../home/ux/create-primitive";
-import { hullSources } from "../../mesh-edit/ux/use-convex-hull";
+import { landed } from "../../../engine/ops/create-mesh";
+import { hullSources } from "../../../shared/domain/repair-metrics";
 import type { Pause } from "../../select/ux/face-criteria";
 import {
   IDENTITY_MAT3,

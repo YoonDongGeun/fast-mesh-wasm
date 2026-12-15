@@ -9,7 +9,7 @@ import { useScene, useSelection } from "fast-mesh-wasm/react";
 import { useEffect, useState } from "react";
 import type { Vec3 } from "../../../io/mesh-data";
 import { type AppState, useSceneState, useToolState, useViewState } from "../../../app/state/app-state";
-import { addPrimitive, PREVIEW_DEBOUNCE_MS, uniqueName } from "../../home/ux/create-primitive";
+import { addPrimitive, PREVIEW_DEBOUNCE_MS, uniqueName } from "../../../engine/ops/create-mesh";
 import { useCreateDialog } from "../../home/ux/create-dialog-state";
 import { selectMesh } from "../../select/ux/selection";
 import { formatLength } from "../../../shared/ux/units";

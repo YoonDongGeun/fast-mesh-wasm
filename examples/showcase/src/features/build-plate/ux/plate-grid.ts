@@ -1,7 +1,7 @@
 // The build plate's lines (#266), in world millimetres: its outline, and a
 // grid from its corner in steps of 1, 2 or 5 times a power of ten (about
 // twenty along the longer side). Pure, for the viewport layer and the tests.
-import { niceSize } from "../../home/ux/create-primitive";
+import { niceSize } from "../../../engine/ops/create-mesh";
 import { type BuildPlate, plateAxes } from "./plate";
 
 export interface PlateGrid {

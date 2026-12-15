@@ -24,14 +24,15 @@ import { downloadMesh, type MeshExportFormat } from "../../../io/export";
 import {
   type CollisionCsvRow,
   collisionRowsToCsv,
-  type ContourLike,
   contoursToDxf,
   contoursToSvg,
   downloadReportText,
   reportFileName,
-  toContourLikes,
 } from "../../../io/report";
+import { readSectionContours } from "../../../engine/ops/create-mesh";
 import { type GroupReadouts, inspect, type Readouts } from "../../../app/state/readouts";
+
+export { readSectionContours };
 
 export const MESH_FORMATS: { format: MeshExportFormat; label: string }[] = [
   { format: "stl", label: "STL" },
@@ -72,31 +73,6 @@ export function buildCollisionRows(
     }
   }
   return rows;
-}
-
-/**
- * The inspect section's contours in one plane: every cut mesh's contours
- * concatenated, with the plane they were cut with. `null` without a section
- * (or when it cuts nothing). Exported for the test hook's headless section
- * export. Meshes the section rejects (removed meanwhile) are skipped.
- */
-export function readSectionContours(
-  store: SceneStore,
-  scene: Scene | WorkerScene,
-  handle: unknown,
-  plane: SectionPlane,
-): { origin: SectionPlane["origin"]; normal: SectionPlane["normal"]; contours: ContourLike[] } | null {
-  const section = handle as import("fast-mesh-wasm").SectionHandle;
-  const meshes = store.getSnapshot().sections.get(section)?.desired.meshes ?? [];
-  const contours: ContourLike[] = [];
-  for (const mesh of meshes) {
-    try {
-      contours.push(...toContourLikes(scene.section(section, mesh)));
-    } catch {
-      // Removed meanwhile (or never cut): that mesh contributes nothing.
-    }
-  }
-  return { origin: plane.origin, normal: plane.normal, contours };
 }
 
 /**

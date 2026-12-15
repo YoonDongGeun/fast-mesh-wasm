@@ -20,6 +20,7 @@ import { MeshList } from "../src/features/home/ui/MeshList";
 import { InspectPanel } from "../src/features/inspect/ui/InspectPanel";
 import { queueSurfaceTap, surfacePathIdle } from "../src/features/inspect/ux/surface-path-actions";
 import { PolylineLines } from "../src/features/polylines/ui/PolylineLayer";
+import { PolylineList } from "../src/features/polylines/ui/PolylineList";
 import { PolylinePanel } from "../src/features/polylines/ui/PolylinePanel";
 import { keepCurves } from "../src/features/polylines/ux/polyline-actions";
 import { curveLength } from "../src/features/polylines/ux/polyline";
@@ -91,6 +92,7 @@ async function mount() {
           onLoadDemo: nothing,
           onFocus: nothing,
           onFocusBox: (box) => void focused.push(box),
+          polylineList: createElement(PolylineList, { app, onFocusBox: (box) => void focused.push(box) }),
         }),
         createElement(InspectPanel, { app, scene: scene as never }),
         createElement(PolylinePanel, { app }),

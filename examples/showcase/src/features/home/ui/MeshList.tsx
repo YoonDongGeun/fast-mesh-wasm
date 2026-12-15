@@ -3,7 +3,7 @@
 // selection, focus and removal. Heavy loads warn past `?warn-tris=` and can
 // be decimated on load (the #118 simplify op) past `?decimate-tris=`.
 import { useMeshDisplay, useScene, useSelection } from "fast-mesh-wasm/react";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { formatMeshBytes, formatTriangles } from "../../../io/big-file";
 import { MESH_EXTENSIONS } from "../../../io/mesh-extensions";
 import { PHANTOM_NAMES, type PhantomKind } from "../../../io/phantom";
@@ -20,8 +20,8 @@ import {
 import type { MirrorAxis } from "../../../engine/workbench-ops";
 import { useMeshPreview } from "./mesh-preview";
 import { IMPORT_UNITS } from "../../../shared/ux/units";
-import { angleDegrees, formatAngle } from "../../inspect/ux/angle-measure";
-import { PolylineList } from "../../polylines/ui/PolylineList";
+import { angleDegrees } from "../../../shared/domain/section-math";
+import { formatAngle } from "../../../shared/ux/format";
 import {
   bigFileParams,
   clickRow,
@@ -42,10 +42,12 @@ export function MeshList(props: {
   onLoadSample: (sample: SampleKind) => void;
   onLoadDemo: () => void;
   onFocus: (mesh: Item["mesh"]) => void;
-  /** Frames a world sphere (a polyline's). */
+  /** Frames a world sphere (a polyline's). Kept for caller compatibility. */
   onFocusBox?: (box: { center: readonly [number, number, number]; radius: number }) => void;
+  /** Optional sibling list section (e.g., polylines) injected by workspace composition. */
+  polylineList?: ReactNode;
 }) {
-  const { app, onLoad, onCancelLoad, onLoadPhantom, onLoadSample, onLoadDemo, onFocus, onFocusBox } = props;
+  const { app, onLoad, onCancelLoad, onLoadPhantom, onLoadSample, onLoadDemo, onFocus, polylineList } = props;
   const store = useScene();
   const [selection] = useSelection();
   const items = useSceneState(app.scene, (s) => s.items);
@@ -265,7 +267,7 @@ export function MeshList(props: {
         })}
       </ul>
       {items.length === 0 && jobs.length === 0 ? <p className="muted">No meshes. Open or drop a file.</p> : null}
-      <PolylineList app={app} onFocusBox={onFocusBox} />
+      {polylineList ?? null}
       {volumes.length > 0 || ruler !== null || anglePoints.length > 0 || inspectSection !== null || clipBox !== null ? (
         <div className="scene-tree-extras" data-scene-tree-extras aria-label="Volumes and annotations">
           <p className="muted small">Volumes &amp; annotations</p>

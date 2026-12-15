@@ -12,7 +12,7 @@ import { useEffect, useRef, useState } from "react";
 import { type AppState, type Item, useWorkspaceState } from "../../../app/state/app-state";
 import { fillLattice, planLattice, previewLattice } from "../../../engine/workbench-ops";
 import type { LengthUnit } from "../../../shared/ux/units";
-import { worldExtent } from "../../mesh-repair/ux/wrap";
+import { worldExtent } from "../../../shared/domain/repair-metrics";
 import {
   DEFAULT_LATTICE_SETTINGS,
   describeLattice,

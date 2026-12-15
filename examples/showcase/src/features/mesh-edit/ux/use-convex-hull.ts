@@ -6,24 +6,9 @@ import type { MeshHandle } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { type AppState, type Item, useSceneState } from "../../../app/state/app-state";
 import { runConvexHull } from "../../../engine/workbench-ops";
+import { hullSources } from "../../../shared/domain/repair-metrics";
 
-/**
- * The meshes a hull is built from: the multi-selection while it starts at the
- * primary (the live ones, in click order), else the active mesh alone.
- */
-export function hullSources(
-  items: readonly Item[],
-  multi: readonly MeshHandle[],
-  active: Item | null,
-): Item[] {
-  if (active !== null && multi.length > 1 && multi[0] === active.mesh) {
-    const picked = multi.flatMap((m) => items.filter((i) => i.mesh === m));
-    if (picked.length > 0) {
-      return picked;
-    }
-  }
-  return active === null ? [] : [active];
-}
+export { hullSources };
 
 /** The new mesh's name: after its one source, or the number of sources. */
 export function hullMeshName(sources: readonly Item[]): string {

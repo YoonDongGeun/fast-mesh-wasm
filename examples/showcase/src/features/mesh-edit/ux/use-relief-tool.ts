@@ -11,7 +11,7 @@ import { type HeightImageInfo, parseHeightMapFile } from "../../../io/height-ima
 import { closeHeightImage, heightImageGrid, openHeightImage } from "../../../io/height-image-client";
 import type { Vec3 } from "../../../io/mesh-data";
 import { useCreateDialog } from "../../home/ux/create-dialog-state";
-import { defaultBaseSize, PREVIEW_DEBOUNCE_MS, uniqueName } from "../../home/ux/create-primitive";
+import { defaultBaseSize, PREVIEW_DEBOUNCE_MS, uniqueName } from "../../../engine/ops/create-mesh";
 import { selectMesh } from "../../select/ux/selection";
 import { eulerDegToMat3 } from "../../transform/ux/transform-math";
 import {

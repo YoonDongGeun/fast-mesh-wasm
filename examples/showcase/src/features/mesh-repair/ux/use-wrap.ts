@@ -8,13 +8,12 @@ import type { SceneStore } from "fast-mesh-wasm/store";
 import { useEffect, useRef, useState } from "react";
 import { type AppState, type Item, useSceneState } from "../../../app/state/app-state";
 import { planWrap, runWrap } from "../../../engine/workbench-ops";
-import { hullSources } from "../../mesh-edit/ux/use-convex-hull";
+import { hullSources, worldExtent } from "../../../shared/domain/repair-metrics";
 import {
   DEFAULT_WRAP_SETTINGS,
   defaultWrapGap,
   describeWrap,
   detailVoxelSize,
-  worldExtent,
   wrapMeshName,
   wrapOptions,
   type WrapSettings,
