@@ -11,15 +11,15 @@ import type { DyntopoMode, MeshHandle } from "fast-mesh-wasm";
 import type { PermanentStep, SceneStore } from "fast-mesh-wasm/store";
 import { useSyncExternalStore } from "react";
 import { getToolClosePatch } from "../../editor-core/tool-manager";
-import type { BuildPlate } from "../../features/build-plate/ux/plate";
 import type { ObjectInfoState } from "../../features/inspect/ux/object-info-state";
 import type { SurfacePathToolState } from "../../features/inspect/ux/surface-paths";
-import type { Polyline, PolylineDisplay } from "../../features/polylines/ux/polyline";
-import type { SculptBrush, SculptMask } from "../../features/sculpt/ux/sculpt";
 import type { AlignToolState } from "../../features/transform/ux/align-state";
 import type { PlacementToolState } from "../../features/transform/ux/placement-picks";
 import type { LoadedMesh } from "../../io/protocol";
-import type { Vec3 } from "../../io/mesh-data";
+import type { BuildPlate } from "../../shared/domain/build-plate";
+import type { Polyline, PolylineDisplay } from "../../shared/domain/polyline";
+import type { SculptBrush, SculptMask } from "../../shared/domain/sculpt-types";
+import type { Vec3 } from "../../shared/domain/vec3";
 import { meshOrigin } from "../../shared/ux/mesh-center";
 import {
   defaultSettings,

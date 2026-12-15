@@ -2,11 +2,11 @@
 import type { EditOp, MeshHandle, Placement, Scene, SceneLike } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
-import type { AppState, Item } from "../../app/state/app-state";
-import { selectMesh } from "../../features/select/ux/selection";
-import { liveVertexIds } from "../../features/transform/ux/transform-math";
 import { bounds, type Vec3 } from "../../io/mesh-data";
 import type { LoadedMesh } from "../../io/protocol";
+import { liveVertexIds } from "../../shared/domain/mesh-verts";
+import { selectMesh } from "../../shared/domain/selection";
+import type { MeshItemPort, MeshRegistrationPort } from "../ports";
 
 export type MirrorAxis = "x" | "y" | "z";
 
@@ -195,7 +195,11 @@ export function addSnapshot(scratch: Scene, snap: LiveMeshSnapshot): MeshHandle 
  * when it throws (the meshes it added or removed leave or rejoin the list;
  * `app` is null for work that adds and removes none).
  */
-export async function inOneStep<T>(store: SceneStore, app: AppState | null, work: () => Promise<T>): Promise<T> {
+export async function inOneStep<T>(
+  store: SceneStore,
+  app: Pick<MeshRegistrationPort, "syncMeshes"> | null,
+  work: () => Promise<T>,
+): Promise<T> {
   store.beginStep();
   try {
     const value = await work();
@@ -261,7 +265,7 @@ export async function replaceMeshGeometryLocal(
  * Clones an existing mesh's live geometry, attributes, and placement as
  * `"<name> copy"`, in one undo step (undo removes the copy).
  */
-export function duplicateMesh(store: SceneStore, app: AppState, item: Item): Item {
+export function duplicateMesh(store: SceneStore, app: MeshRegistrationPort, item: MeshItemPort): MeshItemPort {
   const snap = extractLiveMeshData(store.scene, item.mesh);
   const loaded: LoadedMesh = {
     name: `${item.name} copy`,
@@ -272,7 +276,7 @@ export function duplicateMesh(store: SceneStore, app: AppState, item: Item): Ite
     preset: item.preset,
   };
   store.beginStep();
-  let copy: Item;
+  let copy: MeshItemPort;
   try {
     copy = app.addMesh(store, loaded, { undoable: true });
     applyPlacementToStore(store, copy.mesh, snap.placement);

@@ -1,7 +1,8 @@
 // Surface Field Analysis (Contact Distance, Thickness, Mean/Gaussian Curvature) and colormaps.
 import type { FieldHandle, MeshHandle } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
-import type { AppState, OverlayBand, SurfaceColormap, SurfaceFieldState } from "../../app/state/app-state";
+import type { OverlayBand, SurfaceColormap, SurfaceFieldState } from "../../shared/domain/view-types";
+import type { SurfaceFieldPort } from "../ports";
 import { addSnapshot, asSyncScene, extractLiveMeshData, isWorkerScene } from "./mesh-snapshot";
 
 /**
@@ -200,7 +201,7 @@ export interface AppliedSurfaceField {
 /** Releases a previously created native field or store distance coloring + overlay values. */
 export function clearAppliedSurfaceField(
   store: SceneStore,
-  app: AppState,
+  app: SurfaceFieldPort,
   prev: { mesh: MeshHandle | null; field: FieldHandle | null },
 ): void {
   if (prev.field !== null) {
@@ -229,7 +230,7 @@ export function clearAppliedSurfaceField(
  */
 export async function applySurfaceField(params: {
   store: SceneStore;
-  app: AppState;
+  app: SurfaceFieldPort;
   state: SurfaceFieldState;
   autoRange?: boolean;
 }): Promise<AppliedSurfaceField> {

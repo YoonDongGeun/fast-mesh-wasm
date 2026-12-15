@@ -7,10 +7,10 @@
 // meshes), and heavy loads are decimated on load through the #118 simplify
 // op, with a post-load summary on the done job.
 import type { SceneStore } from "fast-mesh-wasm/store";
-import type { AppState, Item } from "../app/state/app-state";
 import { BIG_FILE_DEFAULTS, parseBigFileParams, summarizeLoad } from "./big-file";
 import { isDicom } from "./dicom";
 import { PHANTOM_NAMES, type PhantomKind } from "./phantom";
+import type { IoItemPort, LoaderAppPort } from "./ports";
 import type { LoadedMesh, LoaderReply, LoaderRequest, VolumePayload } from "./protocol";
 import { SAMPLE_NAMES, type SampleKind } from "./vtkjs";
 
@@ -64,10 +64,10 @@ export class Loader {
   /** The loader Worker; `null` after it failed, until the next load starts a new one. */
   #worker: Worker | null = null;
   readonly #store: SceneStore;
-  readonly #app: AppState;
-  readonly #waiting = new Map<number, { name: string; resolve: (items: Item[]) => void }>();
+  readonly #app: LoaderAppPort;
+  readonly #waiting = new Map<number, { name: string; resolve: (items: IoItemPort[]) => void }>();
   /** Jobs landing (added, decimating, or awaiting the scene): cancellable. */
-  readonly #landing = new Map<number, { name: string; resolve: (items: Item[]) => void; cancel: () => void }>();
+  readonly #landing = new Map<number, { name: string; resolve: (items: IoItemPort[]) => void; cancel: () => void }>();
   /** Jobs the user cancelled: their late worker replies are dropped. */
   readonly #cancelled = new Set<number>();
   /** Load start times, for the post-load summary. */
@@ -77,7 +77,7 @@ export class Loader {
   readonly #volumes = new Map<string, VolumePayload>();
   readonly #pendingVolumes = new Map<number, { resolve: (v: VolumePayload) => void; reject: (e: Error) => void }>();
 
-  constructor(store: SceneStore, app: AppState) {
+  constructor(store: SceneStore, app: LoaderAppPort) {
     this.#store = store;
     this.#app = app;
     // Evict volumes whose mesh left (removed, and beyond undo): both the page
@@ -126,7 +126,7 @@ export class Loader {
    * stacks their series and meshes each isosurface. `.bin` files dropped
    * with a `.gltf`/`.glb` ride on its job as sibling buffers.
    */
-  async loadFiles(files: Iterable<File>): Promise<Item[]> {
+  async loadFiles(files: Iterable<File>): Promise<IoItemPort[]> {
     const list = [...files];
     const siblings = siblingBinFiles(list);
     const mesh: File[] = [];
@@ -152,22 +152,22 @@ export class Loader {
   }
 
   /** Generates and adds the demo meshes A, B and C. */
-  loadDemo(big: boolean | number): Promise<Item[]> {
+  loadDemo(big: boolean | number): Promise<IoItemPort[]> {
     return this.#start(big ? "demo meshes (big)" : "demo meshes", { kind: "demo", id: 0, big });
   }
 
   /** Meshes a procedural DICOM phantom through the extraction pipeline. */
-  loadDicomDemo(phantom: PhantomKind): Promise<Item[]> {
+  loadDicomDemo(phantom: PhantomKind): Promise<IoItemPort[]> {
     return this.#start(`${PHANTOM_NAMES[phantom]} (DICOM demo)`, { kind: "phantom", id: 0, phantom });
   }
 
   /** Meshes a bundled sample CT through the extraction pipeline. */
-  loadSample(sample: SampleKind): Promise<Item[]> {
+  loadSample(sample: SampleKind): Promise<IoItemPort[]> {
     return this.#start(`${SAMPLE_NAMES[sample]} (sample CT)`, { kind: "sample", id: 0, sample });
   }
 
   /** Extracts an editable surface mesh from a retained volume at `threshold` HU. */
-  extractVolumeMesh(volumeId: string, threshold: number, name?: string): Promise<Item[]> {
+  extractVolumeMesh(volumeId: string, threshold: number, name?: string): Promise<IoItemPort[]> {
     const label = name ?? `ISO ${Math.round(threshold)} HU`;
     return this.#start(label, { kind: "extractIsosurface", id: 0, volumeId, threshold, name: label });
   }
@@ -210,7 +210,7 @@ export class Loader {
   #start(
     name: string,
     request: Extract<LoaderRequest, { kind: "file" | "dicom" | "phantom" | "sample" | "demo" | "extractIsosurface" }>,
-  ): Promise<Item[]> {
+  ): Promise<IoItemPort[]> {
     const id = this.#nextJob++;
     this.#startedAt.set(id, Date.now());
     this.#app.setJob({ id, name, phase: "reading", progress: 0 });
@@ -318,11 +318,11 @@ export class Loader {
    * the scene. Registers in `#landing` before any await so `cancelJob` drops
    * pending adds cleanly with no orphan meshes.
    */
-  async #land(id: number, name: string, meshes: LoadedMesh[], resolve: (items: Item[]) => void): Promise<void> {
+  async #land(id: number, name: string, meshes: LoadedMesh[], resolve: (items: IoItemPort[]) => void): Promise<void> {
     const t0 = this.#startedAt.get(id) ?? Date.now();
     const decimated = summarizeDecimated(meshes);
     this.#app.setJob({ id, name, phase: "adding", progress: decimated !== null ? 0.94 : 0.8 });
-    let items: Item[] = [];
+    let items: IoItemPort[] = [];
     try {
       items = meshes.map((m) => this.#app.addMesh(this.#store, m));
     } catch (error) {
@@ -332,7 +332,7 @@ export class Loader {
       return;
     }
     let settled = false;
-    const finish = (landed: Item[]): void => {
+    const finish = (landed: IoItemPort[]): void => {
       if (!settled) {
         settled = true;
         resolve(landed);
@@ -373,7 +373,7 @@ export class Loader {
    * Restart replays), the job fails instead of waiting. An error the scene
    * already had is someone else's.
    */
-  #awaitAdded(id: number, name: string, items: Item[], t0: number, decimated: { from: number; to: number } | null, resolve: (items: Item[]) => void): void {
+  #awaitAdded(id: number, name: string, items: IoItemPort[], t0: number, decimated: { from: number; to: number } | null, resolve: (items: IoItemPort[]) => void): void {
     const pending = new Set(items.map((i) => i.mesh));
     const erredBefore = this.#store.getSnapshot().status === "error";
     let settled = false;

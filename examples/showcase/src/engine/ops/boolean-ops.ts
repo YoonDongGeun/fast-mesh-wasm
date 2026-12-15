@@ -1,7 +1,9 @@
 // Pairwise and N-way Boolean CSG operations across synchronous `Scene` and `WorkerScene`.
 import type { BooleanMethod, BooleanOp, BooleanOptions, CsgNode, MeshHandle } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
-import type { AppState, Item } from "../../app/state/app-state";
+import { bounds } from "../../io/mesh-data";
+import { selectMesh } from "../../shared/domain/selection";
+import type { MeshItemPort, MeshRegistrationPort } from "../ports";
 import {
   batchBooleanTree,
   batchResultName,
@@ -9,9 +11,7 @@ import {
   emptyResultMessage,
   localToWorld,
   remapCorners,
-} from "../../features/mesh-edit/ux/batch-boolean";
-import { selectMesh } from "../../features/select/ux/selection";
-import { bounds } from "../../io/mesh-data";
+} from "./batch-boolean-plan";
 import {
   addSnapshot,
   applyPlacementToStore,
@@ -49,9 +49,9 @@ export interface BooleanRunResult {
  */
 export async function runBooleanCsg(params: {
   store: SceneStore;
-  app: AppState;
-  target: Item;
-  source: Item;
+  app: MeshRegistrationPort;
+  target: MeshItemPort;
+  source: MeshItemPort;
   op: BooleanOperation;
   keepOriginals: boolean;
 }): Promise<BooleanRunResult> {
@@ -184,8 +184,8 @@ async function writeWorldGeometry(
  */
 export async function runBatchBoolean(params: {
   store: SceneStore;
-  app: AppState;
-  inputs: readonly Item[];
+  app: MeshRegistrationPort;
+  inputs: readonly MeshItemPort[];
   op: BooleanOperation;
   keepInputs: boolean;
   method?: BooleanMethod;

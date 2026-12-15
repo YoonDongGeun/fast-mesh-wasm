@@ -4,36 +4,10 @@
 import type { MeshBinding } from "fast-mesh-wasm/three";
 import * as THREE from "three";
 import type { DiagnosticShadingMode } from "../../../app/state/app-state";
+import { DIAGNOSTIC_SHADING_OPTIONS } from "../../../shared/domain/shading";
 import { setWireOverlay } from "./wire";
 
-export const DIAGNOSTIC_SHADING_OPTIONS: readonly {
-  mode: DiagnosticShadingMode;
-  label: string;
-  shortLabel: string;
-  title: string;
-}[] = [
-  { mode: "smooth", label: "Smooth", shortLabel: "Smooth", title: "Standard smooth PBR shading" },
-  { mode: "flat", label: "Flat", shortLabel: "Flat", title: "Per-triangle flat faceted normals" },
-  {
-    mode: "autoCrease",
-    label: "Auto-Crease",
-    shortLabel: "Crease",
-    title: "Creased normals & feature edges split above the dihedral threshold",
-  },
-  {
-    mode: "wireframeShaded",
-    label: "Wire-on-Shaded",
-    shortLabel: "Wire",
-    title: "Shaded surface overlaid with triangle wireframe",
-  },
-  { mode: "matcap", label: "MatCap", shortLabel: "MatCap", title: "Sculptor ceramic MatCap shading" },
-  {
-    mode: "backfaceWarning",
-    label: "Backface Warning",
-    shortLabel: "Backface",
-    title: "Highlight back-facing / inverted faces in warning pink",
-  },
-];
+export { DIAGNOSTIC_SHADING_OPTIONS };
 
 const AUTO_CREASE_GROUP = "fastMeshAutoCreaseOverlay";
 const MAX_CREASE_OVERLAY_TRIS = 60_000;

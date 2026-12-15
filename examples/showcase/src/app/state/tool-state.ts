@@ -5,10 +5,10 @@
 import type { DyntopoMode, MeshHandle } from "fast-mesh-wasm";
 import { DEFAULT_OBJECT_INFO, type ObjectInfoState } from "../../features/inspect/ux/object-info-state";
 import { DEFAULT_SURFACE_PATH_TOOL, type SurfacePathToolState } from "../../features/inspect/ux/surface-paths";
-import type { SculptBrush, SculptMask } from "../../features/sculpt/ux/sculpt";
+import type { SculptBrush, SculptMask } from "../../shared/domain/sculpt-types";
+import type { Vec3 } from "../../shared/domain/vec3";
 import { DEFAULT_ALIGN_TOOL, type AlignToolState } from "../../features/transform/ux/align-state";
 import { DEFAULT_PLACEMENT_TOOL, type PlacementToolState } from "../../features/transform/ux/placement-picks";
-import type { Vec3 } from "../../io/mesh-data";
 import {
   defaultSettings,
   type SculptFilterSettings,

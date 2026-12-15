@@ -36,8 +36,8 @@ import type {
 } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
-import type { AppState, Item } from "../../app/state/app-state";
-import { selectMesh } from "../../features/select/ux/selection";
+import { selectMesh } from "../../shared/domain/selection";
+import type { MeshItemPort, MeshRegistrationPort } from "../ports";
 import { ensureWave6Wasm } from "../wave6-wasm-lazy";
 import {
   addSnapshot,
@@ -260,7 +260,7 @@ export async function runDelaunayFlips(params: {
 
 /** What a convex hull action added: its list item and the hull's counts. */
 export interface ConvexHullRunResult {
-  item: Item;
+  item: MeshItemPort;
   inputPoints: number;
   vertices: number;
   triangles: number;
@@ -274,9 +274,9 @@ export interface ConvexHullRunResult {
  */
 export async function runConvexHull(params: {
   store: SceneStore;
-  app: AppState;
+  app: MeshRegistrationPort;
   name: string;
-  sources?: readonly Item[];
+  sources?: readonly Pick<MeshItemPort, "mesh">[];
   points?: ConvexHullPoints;
 }): Promise<ConvexHullRunResult> {
   const { store, app, name, sources, points } = params;
@@ -293,7 +293,7 @@ export async function runConvexHull(params: {
 /** The voxel grid a wrap of `sources` with `options` takes, without running it. */
 export async function planWrap(params: {
   store: SceneStore;
-  sources: readonly Item[];
+  sources: readonly Pick<MeshItemPort, "mesh">[];
   options: WrapOptions;
 }): Promise<WrapPlan> {
   const { scene } = params.store;
@@ -335,7 +335,7 @@ export async function fillLattice(params: {
 }
 
 /** What a wrap action added: its list item, and the wrap's counts and grid. */
-export type WrapRunResult = { item: Item } & Omit<WrapResult, "mesh">;
+export type WrapRunResult = { item: MeshItemPort } & Omit<WrapResult, "mesh">;
 
 /**
  * Adds the closed envelope of `sources` (their world shapes) as a new mesh
@@ -345,9 +345,9 @@ export type WrapRunResult = { item: Item } & Omit<WrapResult, "mesh">;
  */
 export async function runWrap(params: {
   store: SceneStore;
-  app: AppState;
+  app: MeshRegistrationPort;
   name: string;
-  sources: readonly Item[];
+  sources: readonly Pick<MeshItemPort, "mesh">[];
   options: WrapOptions;
 }): Promise<WrapRunResult> {
   const { store, app, name, options } = params;
@@ -382,11 +382,11 @@ export function generateRelief(scene: SceneLike, field: Heightfield): Promise<Pr
  */
 export async function runAddRelief(params: {
   store: SceneStore;
-  app: AppState;
+  app: MeshRegistrationPort;
   name: string;
   field: Heightfield;
   placement: PlacementInput;
-}): Promise<{ item: Item; vertices: number; triangles: number }> {
+}): Promise<{ item: MeshItemPort; vertices: number; triangles: number }> {
   const { store, app, name, field, placement } = params;
   const scene = store.scene;
   const { mesh, ...counts } = isWorkerScene(scene)

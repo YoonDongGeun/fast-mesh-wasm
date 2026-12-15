@@ -23,26 +23,9 @@
 // remap ids while keeping them live, silently re-pointing the mask —
 // reselect after structural repairs, as with #106 selections.
 import type { FastMeshErrorCode, MeshHandle } from "fast-mesh-wasm";
+import type { SculptMask } from "../../../shared/domain/sculpt-types";
 
-/**
- * A painted protected region on one mesh: the masked vertex slots,
- * ascending, and the vertex slot count when painted (a topology edit that
- * grows or compacts the slots re-verifies against this).
- */
-export interface SculptMask {
-  /** The mesh the slots belong to. */
-  mesh: MeshHandle;
-  /** The masked vertex slots, ascending. */
-  vertices: Uint32Array;
-  /** `positions().length / 3` when painted; see the contract above. */
-  slots: number;
-  /**
-   * The slots in `vertices` no one painted: splits between masked vertices,
-   * held like them. An undo takes them with the split and a redo brings them
-   * back, so one dying says nothing about the mask: it is skipped, not stale.
-   */
-  inherited?: ReadonlySet<number>;
-}
+export type { SculptMask };
 
 /**
  * Whether the mask still names live vertices of `mesh` over its current

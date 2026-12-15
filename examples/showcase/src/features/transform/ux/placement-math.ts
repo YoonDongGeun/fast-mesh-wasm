@@ -6,13 +6,13 @@
 // built so that axis-aligned inputs give exact 0 and ±1 entries, so an
 // axis-aligned mesh lands exactly.
 import type { PlacementInput, Vec3 } from "fast-mesh-wasm";
-import { liveVertexIds } from "./transform-math";
+import { liveVertexIds } from "../../../shared/domain/mesh-verts";
+import type { UpAxis } from "../../../shared/domain/view-types";
 
 /** A row-major 3x3 matrix. */
 export type Mat3 = [number, number, number, number, number, number, number, number, number];
 
-/** The axis that points up: the floor is the plane where that coordinate is 0. */
-export type UpAxis = "z" | "y";
+export type { UpAxis };
 
 /** A world axis with a sign, the target of an alignment. */
 export type SignedAxis = "+x" | "-x" | "+y" | "-y" | "+z" | "-z";

@@ -2,17 +2,30 @@
 // Zero Three.js or DOM imports: renderer resources (like THREE.Material) live
 // in `viewport/ux/mesh-material-cache.ts` keyed by `MeshHandle`.
 import type { Analysis, DyntopoMode, MeshHandle, SectionHandle, SectionPlane } from "fast-mesh-wasm";
-import type { NamedGroup } from "../../features/collision/ux/groups";
-import type { SliceAxis } from "../../features/ct/ux/volume-slice";
-import type { BuildPlate } from "../../features/build-plate/ux/plate";
 import type { ObjectInfoState } from "../../features/inspect/ux/object-info-state";
 import type { SurfacePathToolState } from "../../features/inspect/ux/surface-paths";
-import type { Polyline } from "../../features/polylines/ux/polyline";
-import type { SculptBrush, SculptMask } from "../../features/sculpt/ux/sculpt";
 import type { AlignToolState } from "../../features/transform/ux/align-state";
 import type { PlacementToolState } from "../../features/transform/ux/placement-picks";
 import type { OrbitDirection, RollDirection } from "../../features/view/ux/view-steps";
-import type { Vec3 } from "../../io/mesh-data";
+import type { SliceAxis } from "../../features/ct/ux/volume-slice";
+import type { BuildPlate } from "../../shared/domain/build-plate";
+import type { NamedGroup } from "../../shared/domain/groups";
+import type { Polyline } from "../../shared/domain/polyline";
+import type { SculptBrush, SculptMask } from "../../shared/domain/sculpt-types";
+import type { Vec3 } from "../../shared/domain/vec3";
+import {
+  type CameraProjection,
+  type CollisionMode,
+  type DiagnosticShadingMode,
+  type HeatmapParams,
+  type OverlayBand,
+  REPAIR_OVERLAY_KINDS,
+  type RepairOverlayKind,
+  type SurfaceColormap,
+  type SurfaceFieldMode,
+  type SurfaceFieldOverlayData,
+  type SurfaceFieldState,
+} from "../../shared/domain/view-types";
 import type {
   ScaleIndicator,
   SculptFilterSettings,
@@ -22,6 +35,20 @@ import type {
 } from "../../shared/ux/settings";
 import type { ImportScale, LengthUnit } from "../../shared/ux/units";
 import type { Wave6State } from "./wave6-state";
+
+export {
+  REPAIR_OVERLAY_KINDS,
+  type CameraProjection,
+  type CollisionMode,
+  type DiagnosticShadingMode,
+  type HeatmapParams,
+  type OverlayBand,
+  type RepairOverlayKind,
+  type SurfaceColormap,
+  type SurfaceFieldMode,
+  type SurfaceFieldOverlayData,
+  type SurfaceFieldState,
+};
 
 export type GizmoMode = "translate" | "rotate" | "scale";
 
@@ -85,21 +112,11 @@ export interface CollisionPair {
   b: MeshHandle | null;
 }
 
-/** The collision panel's mode: two picked meshes, or a contact group of several. */
-export type CollisionMode = "pair" | "group";
-
 /** The collision panel's contact group: the ticked meshes and which of them are measured to each other. */
 export interface GroupSetup {
   members: readonly MeshHandle[];
   /** Every pair of members, or the listed ones (either way round). */
   pairs: readonly (readonly [MeshHandle, MeshHandle])[] | "all";
-}
-
-/** The collision heatmap's slider values, in mesh units (persisted: last-used). */
-export interface HeatmapParams {
-  depth: number;
-  gap: number;
-  tolerance: number;
 }
 
 /**
@@ -245,16 +262,6 @@ export interface HistoryStackState {
   readonly cursor: number;
 }
 
-/** One repair-issue kind drawn in 3D (see `viewport/repair-overlays`). */
-export type RepairOverlayKind = "holes" | "nonManifold" | "degenerate" | "components";
-
-export const REPAIR_OVERLAY_KINDS: readonly RepairOverlayKind[] = [
-  "holes",
-  "nonManifold",
-  "degenerate",
-  "components",
-];
-
 /** The repair panel's latest analysis, shared with the 3D overlay. */
 export interface RepairAnalysis {
   mesh: MeshHandle;
@@ -276,40 +283,6 @@ export interface InspectQuery {
   slot: number;
   point: Vec3;
 }
-
-export type SurfaceFieldMode = "none" | "distance" | "thickness" | "meanCurvature" | "gaussianCurvature";
-
-export type SurfaceColormap = "turbo" | "viridis" | "coolwarm" | "grayscale";
-
-export interface SurfaceFieldState {
-  mode: SurfaceFieldMode;
-  mesh: MeshHandle | null;
-  target: MeshHandle | null;
-  map: SurfaceColormap;
-  min: number;
-  max: number;
-  maxDistance: number;
-}
-
-/** Values from `lo` to `hi` (both inclusive) that an overlay draws in one colour instead of its colormap (#251). */
-export interface OverlayBand {
-  lo: number;
-  hi: number;
-  /** RGB, each 0..1. */
-  color: readonly [number, number, number];
-}
-
-export interface SurfaceFieldOverlayData {
-  mesh: MeshHandle;
-  values: Float32Array;
-  map: SurfaceColormap;
-  min: number;
-  max: number;
-  /** A band of values drawn in one colour: a tolerance band, faces that need no support (#251). */
-  band?: OverlayBand | null;
-}
-
-export type CameraProjection = "perspective" | "orthographic";
 
 export type CameraPreset = "front" | "back" | "left" | "right" | "top" | "bottom";
 
@@ -334,15 +307,6 @@ export type CameraStepRequest = CameraStep & { n: number };
 
 /** A workspace ribbon tab (#228). */
 export type WorkbenchTab = "home" | "select" | "repair" | "edit" | "sculpt" | "align" | "volume" | "inspect";
-
-/** Diagnostic shading modes across the viewport (#232). */
-export type DiagnosticShadingMode =
-  | "smooth"
-  | "flat"
-  | "autoCrease"
-  | "wireframeShaded"
-  | "matcap"
-  | "backfaceWarning";
 
 /** Extended Mesh Healer defect overlay toggles (#235). */
 export type HealerOverlayKind = "selfIntersections" | "inverted" | "slivers";

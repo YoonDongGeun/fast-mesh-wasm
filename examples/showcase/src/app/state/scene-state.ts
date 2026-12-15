@@ -7,9 +7,9 @@ import {
   type NamedGroup,
   removeGroup,
   renameGroup,
-} from "../../features/collision/ux/groups";
-import type { Polyline, PolylineDisplay } from "../../features/polylines/ux/polyline";
-import { PolylineHistory } from "../../features/polylines/ux/polyline-history";
+} from "../../shared/domain/groups";
+import type { Polyline, PolylineDisplay } from "../../shared/domain/polyline";
+import { PolylineHistory } from "../../shared/domain/polyline-history";
 import { ExternalStore, useStoreSlice } from "./external-store";
 import {
   createAnalyzeGroupInMeta,

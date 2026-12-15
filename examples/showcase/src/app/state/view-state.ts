@@ -3,7 +3,7 @@
 // scale indicator, axis basis, heatmap display sliders, units, decimate-on-load,
 // simple mode, and build plate.
 import type { MeshHandle } from "fast-mesh-wasm";
-import { type BuildPlate, DEFAULT_BUILD_PLATE } from "../../features/build-plate/ux/plate";
+import { type BuildPlate, DEFAULT_BUILD_PLATE } from "../../shared/domain/build-plate";
 import {
   defaultSettings,
   type ScaleIndicator,

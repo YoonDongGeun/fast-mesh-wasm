@@ -2,7 +2,8 @@
 // clip box, plus the panel's tool table. Pure (no three, no DOM), so vitest
 // covers it; the viewport layers and the inspect panel wire it up.
 import type { InspectTool } from "../../../app/state/app-state";
-import type { Vec3 } from "../../../io/mesh-data";
+import type { Vec3 } from "../../../shared/domain/vec3";
+export { formatCoord } from "../../../shared/ux/format";
 
 /** The inspect panel's tool buttons: the tool each arms, its label and its tooltip. */
 export const INSPECT_TOOLS: { tool: InspectTool; label: string; title: string }[] = [
@@ -104,9 +105,4 @@ export async function readMeasure<M>(
   } catch {
     return null; // removed meanwhile
   }
-}
-
-/** A world coordinate with three decimals, for the ruler and query readouts. */
-export function formatCoord(v: number): string {
-  return Number(v.toPrecision(4)).toString();
 }

@@ -10,45 +10,18 @@ import type {
   TwistMethod,
 } from "fast-mesh-wasm";
 import type {
+  SculptBrush,
+  SculptOpName,
+  SculptTool,
+} from "../../../shared/domain/sculpt-types";
+import type {
   SculptFilterKind,
   SculptFilterSettings,
   SculptMethods,
   SculptSymmetrySettings,
 } from "../../../shared/ux/settings";
 
-export type SculptOpName = "inflate" | "smooth" | "relax" | "grab" | "flatten" | "crease" | "clay" | "twist";
-
-/** The toolbox's brush picker (the viewport paints its strokes). */
-export type SculptTool =
-  | "inflate"
-  | "deflate"
-  | "smooth"
-  | "grab"
-  | "flatten"
-  | "scrape"
-  | "fill"
-  | "crease"
-  | "pinch"
-  | "clay"
-  | "clayStrips"
-  | "twist";
-
-/** A sculpt brush armed on a mesh (app-state `sculpt`). */
-export interface SculptBrush {
-  mesh: MeshHandle;
-  tool?: SculptTool;
-  op: SculptOpName;
-  radius: number;
-  strength: number;
-  falloff: "linear" | "smooth";
-  cycles: number;
-  /** The grab drag vector in local coordinates (the grab tool only). */
-  direction: [number, number, number];
-  methods?: SculptMethods;
-  grabPoisson?: number;
-  filter?: SculptFilterSettings;
-  symmetry?: SculptSymmetrySettings;
-}
+export type { SculptBrush, SculptOpName, SculptTool };
 
 const DEFAULT_SCULPT_METHODS: SculptMethods = {
   inflate: "averageNormal",

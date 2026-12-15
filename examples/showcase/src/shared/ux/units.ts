@@ -8,8 +8,7 @@
 // - The import scale changes the geometry: a file's numbers are multiplied
 //   once, when it loads, and the mesh is in millimetres from then on. It
 //   rides along as provenance (the project file too), never to be re-applied.
-import { formatCoord } from "../../features/inspect/ux/inspect-tools";
-import { formatDistance } from "../../features/collision/ux/collision-math";
+import { formatCoord, formatDistance } from "./format";
 
 /** A display unit: what readouts are shown in. */
 export type LengthUnit = "mm" | "in";

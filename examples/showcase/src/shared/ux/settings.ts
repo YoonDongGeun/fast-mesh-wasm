@@ -12,8 +12,8 @@
 // inside load/save/reset, each guarded the way tour.ts guards its flag,
 // so private mode just means "no persistence".
 import type { DyntopoMode, GrabMethod, InflateMethod, SmoothMethod, TwistMethod } from "fast-mesh-wasm";
-import type { CameraProjection, CollisionMode, HeatmapParams, RepairOverlayKind } from "../../app/state/app-state";
-import { type BuildPlate, DEFAULT_BUILD_PLATE, parseBuildPlate } from "../../features/build-plate/ux/plate";
+import { type BuildPlate, DEFAULT_BUILD_PLATE, parseBuildPlate } from "../domain/build-plate";
+import type { CameraProjection, CollisionMode, HeatmapParams, RepairOverlayKind } from "../domain/view-types";
 import type { LengthUnit } from "./units";
 
 export const DYNTOPO_MODES: readonly DyntopoMode[] = [

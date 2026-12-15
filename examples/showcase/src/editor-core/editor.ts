@@ -15,7 +15,7 @@ import type {
 import type { CameraPreset, CameraStep } from "../app/state/types";
 import { installHistoryTracker } from "../app/ux/history-stack";
 import type { InteractionKind } from "../app/ux/interaction-controller";
-import { selectMesh } from "../features/select/ux/selection";
+import { selectMesh } from "../shared/domain/selection";
 import { ShowcasePointerRouter } from "./pointer-router";
 import { registerBuiltinTools } from "./tool-manager";
 

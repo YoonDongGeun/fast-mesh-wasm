@@ -3,7 +3,7 @@
 // legacy `view.ts` singleton re-introduction, and direct canvas pointer / orbit
 // mutations bypassing PointerRouter & NavigationLock.
 import { readdirSync, readFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const SHOWCASE_SRC = new URL("../src/", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
@@ -38,6 +38,23 @@ function collectImports(source: string): string[] {
     }
   }
   return specs;
+}
+
+function resolveShowcaseImport(fromFile: string, spec: string): string | null {
+  if (!spec.startsWith(".")) {
+    return null;
+  }
+  const target = resolve(dirname(fromFile), spec).replace(/\\/g, "/");
+  const srcRoot = SHOWCASE_SRC.replace(/\/$/, "");
+  if (!target.startsWith(`${srcRoot}/`)) {
+    return null;
+  }
+  return target.slice(srcRoot.length + 1);
+}
+
+function topLayerOf(relTarget: string): string {
+  const slash = relTarget.indexOf("/");
+  return slash === -1 ? relTarget : relTarget.slice(0, slash);
 }
 
 describe("showcase architecture boundaries", () => {
@@ -118,6 +135,95 @@ describe("showcase architecture boundaries", () => {
       }
       if (!allowedOrbitMutators.has(rel) && /\borbit(?:\.current)?\.enabled\s*=/.test(src)) {
         violations.push(`${rel}: direct orbit.enabled mutation bypasses NavigationLock`);
+      }
+    }
+    expect(violations).toEqual([]);
+  });
+
+  it("keeps shared/ free of Three.js, R3F, and any upward layer imports", () => {
+    const forbiddenLayers = new Set([
+      "app",
+      "shell",
+      "editors",
+      "features",
+      "viewport",
+      "editor-core",
+      "engine",
+      "io",
+    ]);
+    const violations: string[] = [];
+    for (const file of allFiles) {
+      const rel = relPath(file);
+      if (!rel.startsWith("shared/")) {
+        continue;
+      }
+      const src = readFileSync(file, "utf8");
+      for (const spec of collectImports(src)) {
+        if (/^(three|@react-three\/)/.test(spec)) {
+          violations.push(`${rel}: forbidden 3D renderer import "${spec}"`);
+          continue;
+        }
+        const resolved = resolveShowcaseImport(file, spec);
+        if (resolved !== null && forbiddenLayers.has(topLayerOf(resolved))) {
+          violations.push(`${rel}: forbidden upward import "${spec}" (-> ${resolved})`);
+        }
+      }
+    }
+    expect(violations).toEqual([]);
+  });
+
+  it("keeps engine/ free of features/, editors/, shell/, viewport/, and app/ imports", () => {
+    const forbiddenLayers = new Set(["features", "editors", "shell", "viewport", "app"]);
+    const violations: string[] = [];
+    for (const file of allFiles) {
+      const rel = relPath(file);
+      if (!rel.startsWith("engine/")) {
+        continue;
+      }
+      const src = readFileSync(file, "utf8");
+      for (const spec of collectImports(src)) {
+        const resolved = resolveShowcaseImport(file, spec);
+        if (resolved !== null && forbiddenLayers.has(topLayerOf(resolved))) {
+          violations.push(`${rel}: forbidden upward import "${spec}" (-> ${resolved})`);
+        }
+      }
+    }
+    expect(violations).toEqual([]);
+  });
+
+  it("keeps io/ free of features/, editors/, shell/, viewport/, and app/ imports", () => {
+    const forbiddenLayers = new Set(["features", "editors", "shell", "viewport", "app"]);
+    const violations: string[] = [];
+    for (const file of allFiles) {
+      const rel = relPath(file);
+      if (!rel.startsWith("io/")) {
+        continue;
+      }
+      const src = readFileSync(file, "utf8");
+      for (const spec of collectImports(src)) {
+        const resolved = resolveShowcaseImport(file, spec);
+        if (resolved !== null && forbiddenLayers.has(topLayerOf(resolved))) {
+          violations.push(`${rel}: forbidden upward import "${spec}" (-> ${resolved})`);
+        }
+      }
+    }
+    expect(violations).toEqual([]);
+  });
+
+  it("keeps editor-core/ free of features/, editors/, shell/, and viewport/ imports", () => {
+    const forbiddenLayers = new Set(["features", "editors", "shell", "viewport"]);
+    const violations: string[] = [];
+    for (const file of allFiles) {
+      const rel = relPath(file);
+      if (!rel.startsWith("editor-core/")) {
+        continue;
+      }
+      const src = readFileSync(file, "utf8");
+      for (const spec of collectImports(src)) {
+        const resolved = resolveShowcaseImport(file, spec);
+        if (resolved !== null && forbiddenLayers.has(topLayerOf(resolved))) {
+          violations.push(`${rel}: forbidden upward import "${spec}" (-> ${resolved})`);
+        }
       }
     }
     expect(violations).toEqual([]);
