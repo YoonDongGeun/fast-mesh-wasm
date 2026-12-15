@@ -18,17 +18,17 @@ import { meshState } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useEffect, useRef } from "react";
 import type * as THREE from "three";
-import { inspect } from "../../app/state/readouts";
-import { type AppState, useSceneState, useToolState } from "../../app/state/app-state";
-import type { InteractionKind } from "../../editor-core/pointer-router";
-import { useOptionalEditor } from "../../editor-core/react";
-import { faceNormal, interpolateHit, reflectCenters, toSymmetry } from "../../features/sculpt/ux/sculpt";
-import { easeNormal, placeBrushCursor } from "../../features/sculpt/ui/brush-cursor";
-import { applyMaskPaintStep, type MaskLiveTracker } from "../../features/sculpt/ux/mask-protect";
+import { inspect } from "../../../app/state/readouts";
+import { type AppState, useSceneState, useToolState } from "../../../app/state/app-state";
+import type { InteractionKind } from "../../../editor-core/pointer-router";
+import { useOptionalEditor } from "../../../editor-core/react";
+import { faceNormal, interpolateHit, reflectCenters, toSymmetry } from "./sculpt";
+import { easeNormal, placeBrushCursor } from "../ui/brush-cursor";
+import { applyMaskPaintStep, type MaskLiveTracker } from "./mask-protect";
 import { applyAltPinClick, shouldAllowStrokeHit } from "./brush-target";
-import { CanvasInputAdapter } from "./canvas-input-adapter";
-import { HOVER_PERIOD_MS, raycastVisibleSurface, STROKE_PERIOD_MS } from "./surface-raycast";
-import { useViewportRuntime } from "./viewport-runtime";
+import { CanvasInputAdapter } from "../../../viewport/ux/canvas-input-adapter";
+import { HOVER_PERIOD_MS, raycastVisibleSurface, STROKE_PERIOD_MS } from "../../../viewport/ux/surface-raycast";
+import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 
 /**
  * The mask paint on the selected mesh: hover shows the paint ball (blue,

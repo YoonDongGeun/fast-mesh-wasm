@@ -21,8 +21,8 @@ import { MaskLiveTracker } from "../src/features/sculpt/ux/mask-protect";
 import { sculptBrush } from "../src/features/sculpt/ux/sculpt";
 import { ThreeViewportAdapter } from "../src/viewport/ux/three-viewport-adapter";
 import { useHoverRay } from "../src/viewport/ux/use-hover-ray";
-import { useMaskPaint } from "../src/viewport/ux/use-mask-paint";
-import { useSculptStroke } from "../src/viewport/ux/use-sculpt-stroke";
+import { useMaskPaint } from "../src/features/sculpt/ux/use-mask-paint";
+import { useSculptStroke } from "../src/features/sculpt/ux/use-sculpt-stroke";
 import { ViewportRuntimeProvider } from "../src/viewport/ux/viewport-runtime";
 
 const mockThreeState = {

@@ -22,10 +22,10 @@ import { meshState } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
-import { inspect } from "../../app/state/readouts";
-import { type AppState, useSceneState, useToolState } from "../../app/state/app-state";
-import type { InteractionKind } from "../../editor-core/pointer-router";
-import { useOptionalEditor } from "../../editor-core/react";
+import { inspect } from "../../../app/state/readouts";
+import { type AppState, useSceneState, useToolState } from "../../../app/state/app-state";
+import type { InteractionKind } from "../../../editor-core/pointer-router";
+import { useOptionalEditor } from "../../../editor-core/react";
 import {
   buildDyntopoOptions,
   dabOperation,
@@ -46,24 +46,24 @@ import {
   unionMaskIds,
   widestGrabReach,
   worldPerPixel,
-} from "../../features/sculpt/ux/sculpt";
+} from "./sculpt";
 import {
   easeNormal,
   NORMAL_MARKER,
   placeBrushCursor,
   setBrushDirection,
   setBrushDyntopoIndicator,
-} from "../../features/sculpt/ui/brush-cursor";
+} from "../ui/brush-cursor";
 import {
   inheritedSplits,
   type MaskLiveTracker,
   maskMeetsRemesh,
   protectMaskedDab,
-} from "../../features/sculpt/ux/mask-protect";
+} from "./mask-protect";
 import { applyAltPinClick, scaleBrushRadiusForTarget, shouldAllowStrokeHit } from "./brush-target";
-import { CanvasInputAdapter } from "./canvas-input-adapter";
-import { HOVER_PERIOD_MS, raycastVisibleSurface, STROKE_PERIOD_MS } from "./surface-raycast";
-import { useViewportRuntime } from "./viewport-runtime";
+import { CanvasInputAdapter } from "../../../viewport/ux/canvas-input-adapter";
+import { HOVER_PERIOD_MS, raycastVisibleSurface, STROKE_PERIOD_MS } from "../../../viewport/ux/surface-raycast";
+import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 
 /** Hold-still buildup: a forced dab this often while the button stays down without moving. */
 const BUILDUP_MS = 24;

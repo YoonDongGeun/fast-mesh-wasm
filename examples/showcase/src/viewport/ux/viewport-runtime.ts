@@ -7,7 +7,6 @@ import { createContext, createElement, type ReactNode, useContext } from "react"
 import type * as THREE from "three";
 import type { TrackballControls } from "three/addons/controls/TrackballControls.js";
 import type { TransformControls } from "three/addons/controls/TransformControls.js";
-import type { SceneSliceQuads } from "../../features/ct/ui/SceneSlices";
 
 /** The mesh under the pointer: the vertex slot nearest to the hit, and CSS page coordinates. */
 export interface Hover {
@@ -29,11 +28,25 @@ export class ViewportRuntime {
   readonly dragListeners = new Set<(dragging: boolean) => void>();
   hover: Hover | null = null;
   readonly hoverListeners = new Set<() => void>();
-  sliceQuads: SceneSliceQuads | null = null;
   sectionHandle: THREE.Object3D | null = null;
   pointerType = "mouse";
   multiTouch = false;
   pressTaken = false;
+  private readonly extensions = new Map<symbol, unknown>();
+
+  /** Attaches or detaches a typed feature extension slot isolated to this viewport runtime. */
+  setExtension<T>(key: symbol, value: T | null): void {
+    if (value === null) {
+      this.extensions.delete(key);
+    } else {
+      this.extensions.set(key, value);
+    }
+  }
+
+  /** Reads a typed feature extension slot from this viewport runtime, or `null` if unset. */
+  getExtension<T>(key: symbol): T | null {
+    return (this.extensions.get(key) as T | undefined) ?? null;
+  }
 
   setDragging(dragging: boolean): void {
     if (this.dragging !== dragging) {
@@ -81,7 +94,7 @@ export class ViewportRuntime {
     this.dragListeners.clear();
     this.hover = null;
     this.hoverListeners.clear();
-    this.sliceQuads = null;
+    this.extensions.clear();
     this.sectionHandle = null;
     this.multiTouch = false;
     this.pressTaken = false;

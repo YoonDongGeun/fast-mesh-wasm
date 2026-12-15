@@ -279,4 +279,22 @@ describe("showcase architecture boundaries", () => {
     }
     expect(violations).toEqual([]);
   });
+
+  it("keeps viewport/ux/ free of features/sculpt/ and features/ct/ui/SceneSlices imports", () => {
+    const violations: string[] = [];
+    for (const file of allFiles) {
+      const rel = relPath(file);
+      if (!rel.startsWith("viewport/ux/")) {
+        continue;
+      }
+      const src = readFileSync(file, "utf8");
+      for (const spec of collectImports(src)) {
+        const resolved = resolveShowcaseImport(file, spec);
+        if (resolved !== null && (resolved.startsWith("features/sculpt/") || resolved === "features/ct/ui/SceneSlices")) {
+          violations.push(`${rel}: forbidden viewport/ux -> ${resolved} import "${spec}"`);
+        }
+      }
+    }
+    expect(violations).toEqual([]);
+  });
 });

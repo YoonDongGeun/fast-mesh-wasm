@@ -6,6 +6,7 @@ import { createSceneStore } from "fast-mesh-wasm/store";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { AppState } from "../src/app/state/app-state";
 import { Editor } from "../src/editor-core";
+import { getSliceQuads, setSliceQuads, SLICE_QUADS_SLOT } from "../src/features/ct/ux/slice-quads-slot";
 import { ThreeViewportAdapter } from "../src/viewport/ux/three-viewport-adapter";
 
 const TRI_POS = new Float64Array([0, 0, 0, 1, 0, 0, 0, 1, 0]);
@@ -70,5 +71,33 @@ describe("Multi-viewport isolation", () => {
 
     b.editor.dispose();
     expect(cleanupB).toHaveBeenCalledTimes(1);
+  });
+
+  it("isolates extension slots and SLICE_QUADS_SLOT across independent ViewportRuntimes and clears on dispose", () => {
+    const a = createInstance();
+    const b = createInstance();
+
+    const CUSTOM_SLOT = Symbol("custom");
+    a.adapter.runtime.setExtension(CUSTOM_SLOT, { tag: "A" });
+    b.adapter.runtime.setExtension(CUSTOM_SLOT, { tag: "B" });
+    expect(a.adapter.runtime.getExtension<{ tag: string }>(CUSTOM_SLOT)).toEqual({ tag: "A" });
+    expect(b.adapter.runtime.getExtension<{ tag: string }>(CUSTOM_SLOT)).toEqual({ tag: "B" });
+
+    a.adapter.runtime.setExtension(CUSTOM_SLOT, null);
+    expect(a.adapter.runtime.getExtension(CUSTOM_SLOT)).toBeNull();
+    expect(b.adapter.runtime.getExtension<{ tag: string }>(CUSTOM_SLOT)).toEqual({ tag: "B" });
+
+    const fakeQuads = { id: "quads-a" } as never;
+    setSliceQuads(a.adapter.runtime, fakeQuads);
+    expect(getSliceQuads(a.adapter.runtime)).toBe(fakeQuads);
+    expect(a.adapter.runtime.getExtension(SLICE_QUADS_SLOT)).toBe(fakeQuads);
+    expect(getSliceQuads(b.adapter.runtime)).toBeNull();
+
+    a.editor.dispose();
+    expect(getSliceQuads(a.adapter.runtime)).toBeNull();
+    expect(b.adapter.runtime.getExtension<{ tag: string }>(CUSTOM_SLOT)).toEqual({ tag: "B" });
+
+    b.editor.dispose();
+    expect(b.adapter.runtime.getExtension(CUSTOM_SLOT)).toBeNull();
   });
 });

@@ -13,6 +13,7 @@ import type { VolumePayload } from "../../../io/protocol";
 import type { AppState } from "../../../app/state/app-state";
 import { inspect } from "../../../app/state/readouts";
 import { presetWindowLevel, WINDOW_PRESETS } from "../ux/volume-presets";
+import { getSliceQuads, setSliceQuads } from "../ux/slice-quads-slot";
 import {
   AXIS_COLOR,
   planeSpec,
@@ -325,10 +326,10 @@ export function SceneSlices(props: { app: AppState; loader: Loader; scene: Scene
   });
 
   useEffect(() => {
-    runtime.sliceQuads = quads;
+    setSliceQuads(runtime, quads);
     return () => {
-      if (runtime.sliceQuads === quads) {
-        runtime.sliceQuads = null;
+      if (getSliceQuads(runtime) === quads) {
+        setSliceQuads(runtime, null);
       }
     };
   }, [quads, runtime]);

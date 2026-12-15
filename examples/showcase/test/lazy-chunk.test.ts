@@ -227,7 +227,7 @@ describe("the page's static imports", () => {
       "features/transform/ux/align-tools.ts",
       "io/height-image.ts",
       "io/parse.ts",
-      "viewport/ux/use-sculpt-stroke.ts",
+      "features/sculpt/ux/use-sculpt-stroke.ts",
     ]) {
       expect(existsSync(join(src, file)), `${file} is there`).toBe(true);
       expect(page.has(file), `${file} is not in the page's chunk`).toBe(false);

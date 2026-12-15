@@ -5,8 +5,8 @@ import type { MeshHandle, Scene } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useEffect, useMemo, useRef } from "react";
-import type { AppState, Item } from "../../app/state/app-state";
-import { MaskLiveTracker } from "../../features/sculpt/ux/mask-protect";
+import type { AppState, Item } from "../../../app/state/app-state";
+import { MaskLiveTracker } from "./mask-protect";
 
 /**
  * The live-mask cache shared between the mask paint and the sculpt stroke, so

@@ -17,6 +17,7 @@ import type { AppState } from "../state/app-state";
 import type { Editor } from "../../editor-core";
 import { getMeshMaterialCache } from "../../viewport/ux/mesh-material-cache";
 import { getEditorViewportRuntime } from "../../viewport/ux/three-viewport-adapter";
+import { getSliceQuads } from "../../features/ct/ux/slice-quads-slot";
 import { hasRepairOverlays } from "../../features/mesh-repair/ui/repair-overlays";
 import { hasWireOverlay } from "../../features/view/ui/wire";
 import { inspectMapProbe } from "../../features/inspect/ux/use-inspect-maps";
@@ -421,10 +422,10 @@ export function installTestHook(
      */
     sliceHandles: (corner = 0) => {
       const rt = runtime();
-      if (rt.camera === null || rt.canvas === null || rt.sliceQuads === null) {
+      const quads = getSliceQuads(rt);
+      if (rt.camera === null || rt.canvas === null || quads === null) {
         return null;
       }
-      const quads = rt.sliceQuads;
       if (!quads.group.visible) {
         return null;
       }

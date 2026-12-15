@@ -5,8 +5,8 @@
 // radius over in proportion.
 import type { MeshHandle } from "fast-mesh-wasm";
 import { meshState, type SceneSnapshot } from "fast-mesh-wasm/store";
-import type { AppState, Item } from "../../app/state/app-state";
-import { selectMesh } from "../../features/select/ux/selection";
+import type { AppState, Item } from "../../../app/state/app-state";
+import { selectMesh } from "../../select/ux/selection";
 
 /** Scales a brush radius proportionally when hover-retargeting from `fromItem` to `toItem` (#229). */
 export function scaleBrushRadiusForTarget(

@@ -79,7 +79,7 @@ import { useViewportRuntime, ViewportRuntimeProvider } from "../ux/viewport-runt
 import { useCameraRequests, useOrbitCamera } from "../ux/use-camera-controller";
 import { useGizmoDrag, useMeshBindings } from "../ux/use-gizmo";
 import { useHoverRay } from "../ux/use-hover-ray";
-import { useMaskPaintDisarm, useMaskTracker } from "../ux/use-mask-tracker";
+import { useMaskPaintDisarm, useMaskTracker } from "../../features/sculpt/ux/use-mask-tracker";
 import { useMeshClick, usePressTracker, useSelectionClicks, useViewportSelectionTap } from "../ux/use-selection-clicks";
 
 export type { GizmoMode };
