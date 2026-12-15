@@ -13,11 +13,14 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { init, Scene } from "../../../packages/fast-mesh-wasm/dist/web.js";
+import type { Engine } from "../src/app/App";
 import { AppState, type Item } from "../src/app/state/app-state";
+import { MeshTopTools, MeshToolStrip } from "../src/editors/mesh/MeshToolStrip";
 import { ModelingPanel } from "../src/features/mesh-edit/ui/ModelingPanel";
 import { STATS_DELAY_MS } from "../src/features/mesh-edit/ux/use-isotropic-remesh";
 import { selectMesh } from "../src/features/select/ux/selection";
-import { WorkbenchRibbon } from "../src/shell/ui/Ribbon";
+import type { Loader } from "../src/io/loader";
+import type { EditorFileActions } from "../src/shell/editors/registry";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -158,55 +161,46 @@ describe("Modeling panel: multi-mesh boolean", () => {
   });
 });
 
-describe("Mesh Edit ribbon", () => {
-  it("brings each #254 section into view", async () => {
-    const { store, app } = setup();
+describe("Mesh Edit tool strip", () => {
+  it("opens each #254 tool section cleanly", async () => {
+    const { scene, store, app } = setup();
     const a = addBox(store, app, "A", [0, 0, 0]);
     store.select(a.mesh);
-    const ribbon = document.createElement("div");
-    document.body.appendChild(ribbon);
-    const root = createRoot(ribbon);
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    const engine: Engine = { mode: "local", scene, threads: () => 1, isolated: false };
+    const loader = {} as Loader;
+    const files: EditorFileActions = {
+      loadFiles: () => {},
+      cancelLoad: () => {},
+      loadPhantom: () => {},
+      loadSample: () => {},
+      loadDemo: () => {},
+    };
     cleanups.push(() => {
       act(() => root.unmount());
-      ribbon.remove();
+      host.remove();
     });
     act(() => {
       root.render(
         createElement(
           SceneProvider,
           { store },
-          createElement(WorkbenchRibbon, {
-            app,
-            mode: "translate",
-            canUndo: false,
-            canRedo: false,
-            wireframe: false,
-            selection: a.mesh,
-            hasItems: true,
-            hasVolume: false,
-            onSetMode: () => {},
-            onResetView: () => {},
-            onFocusSelection: () => {},
-            onClearSelection: () => {},
-            onUndo: () => {},
-            onRedo: () => {},
-            onOpenHelp: () => {},
-          }),
+          createElement(MeshTopTools, { app, engine, loader, files, onOpenHelp: () => {} }),
+          createElement(MeshToolStrip, { app }),
           createElement(ModelingPanel, { app }),
         ),
       );
     });
-    await click(ribbon.querySelector('[data-ribbon-tab="edit"]'));
-    for (const [focus, section] of [
-      ["batch-boolean", "[data-batch-boolean-section]"],
-      ["isotropic-remesh", "[data-isotropic-section]"],
+    await click(host.querySelector('[data-ribbon-tab="edit"]'));
+    for (const [tool, section] of [
+      ["batchBoolean", "[data-batch-boolean-section]"],
+      ["remesh", "[data-isotropic-section]"],
     ] as const) {
-      const target = ribbon.querySelector<HTMLElement>(section);
-      expect(target).not.toBeNull();
-      const seen = vi.fn();
-      target!.scrollIntoView = seen;
-      await click(ribbon.querySelector(`[data-ribbon-focus="${focus}"]`));
-      expect(seen).toHaveBeenCalled();
+      await click(host.querySelector(`[data-tool-btn="${tool}"]`));
+      expect(app.getSnapshot().activeTool).toBe(tool);
+      expect(host.querySelector<HTMLElement>(section)).not.toBeNull();
     }
   });
 });

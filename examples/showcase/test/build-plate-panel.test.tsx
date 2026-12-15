@@ -26,7 +26,6 @@ import { readPlacedMesh } from "../src/features/transform/ux/placement-helpers";
 import { worldBounds } from "../src/features/transform/ux/placement-math";
 import { selectMesh } from "../src/features/select/ux/selection";
 import { defaultSettings, parseSettings, settingsFromSnapshot } from "../src/shared/ux/settings";
-import { WorkbenchRibbon } from "../src/shell/ui/Ribbon";
 import { buildCommandPaletteItems } from "../src/shell/ux/command-registry";
 import { tabMatchesSlot } from "../src/shell/ux/workbench-tabs";
 
@@ -75,23 +74,6 @@ function setup() {
   act(() => {
     root.render(
       <SceneProvider store={store}>
-        <WorkbenchRibbon
-          app={app}
-          mode="translate"
-          canUndo={false}
-          canRedo={false}
-          wireframe={false}
-          selection={null}
-          hasItems
-          hasVolume={false}
-          onSetMode={() => {}}
-          onResetView={() => {}}
-          onFocusSelection={() => {}}
-          onClearSelection={() => {}}
-          onUndo={() => {}}
-          onRedo={() => {}}
-          onOpenHelp={() => {}}
-        />
         <BuildPlatePanel app={app} />
       </SceneProvider>,
     );
@@ -152,12 +134,9 @@ describe("Build Plate panel (#266)", () => {
     expect(plate.origin[0]).toBeCloseTo(-25.4, 9);
     expect(plate.origin[1]).toBeCloseTo(50.8, 9);
 
-    // The Home shelf's button and the panel's checkbox are one state.
-    const shelf = q<HTMLButtonElement>(host, '[data-action="build-plate"]');
-    expect(shelf.getAttribute("aria-pressed")).toBe("false");
-    await click(shelf);
+    // Programmatic toggle and the panel's checkbox share the same state.
+    await act(async () => app.setBuildPlate({ visible: true }));
     expect(field("visible").checked).toBe(true);
-    expect(shelf.getAttribute("aria-pressed")).toBe("true");
 
     const stored = parseSettings(JSON.parse(JSON.stringify(settingsFromSnapshot(app.getSnapshot()))));
     expect(stored.buildPlate).toEqual(app.getSnapshot().buildPlate);

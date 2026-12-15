@@ -8,7 +8,6 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RepairPanel } from "../src/features/mesh-repair/ui/RepairPanel";
-import { SculptInspectorCard } from "../src/shell/ui/Ribbon";
 import { AppState } from "../src/app/state/app-state";
 import { selectMesh } from "../src/features/select/ux/selection";
 import { SculptToolbox } from "../src/features/sculpt/ui/Toolbox";
@@ -189,7 +188,7 @@ function mount(element: React.ReactNode): { host: HTMLDivElement; root: Root } {
 }
 
 describe("Showcase Wave 5 UI controls (#210 & #212)", () => {
-  it("renders Dyntopo controls in SculptToolbox & SculptInspectorCard and wires ROI application", async () => {
+  it("renders Dyntopo controls in SculptToolbox and wires ROI application", async () => {
     const { scene, spies } = createMockScene();
     const store = createSceneStore(scene);
     cleanups.push(() => store.dispose());
@@ -213,7 +212,6 @@ describe("Showcase Wave 5 UI controls (#210 & #212)", () => {
           "div",
           null,
           createElement(SculptToolbox, { app, selection: item.mesh }),
-          createElement(SculptInspectorCard, { app, selection: item.mesh }),
         ),
       ),
     );
@@ -241,9 +239,6 @@ describe("Showcase Wave 5 UI controls (#210 & #212)", () => {
     });
     expect(app.getSnapshot().sculptDyntopoMode).toBe("constant-detail");
 
-    const inspectorMode = host.querySelector<HTMLSelectElement>('[data-action="sculpt-inspector-dyntopo-mode"]')!;
-    expect(inspectorMode.value).toBe("constant-detail");
-
     const applyBtn = host.querySelector<HTMLButtonElement>('[data-action="sculpt-dyntopo-apply"]')!;
     await act(async () => {
       applyBtn.click();
@@ -252,13 +247,6 @@ describe("Showcase Wave 5 UI controls (#210 & #212)", () => {
     expect(spies.applyDyntopo).toHaveBeenCalledTimes(1);
     expect(spies.beginStep).toHaveBeenCalledTimes(1);
     expect(spies.endStep).toHaveBeenCalledTimes(1);
-
-    const inspectorApplyBtn = host.querySelector<HTMLButtonElement>('[data-action="sculpt-inspector-dyntopo-apply"]')!;
-    await act(async () => {
-      inspectorApplyBtn.click();
-      await Promise.resolve();
-    });
-    expect(spies.applyDyntopo).toHaveBeenCalledTimes(2);
   });
 
   it("renders G0/G1/G2 continuity fill and partial arc bridge controls in RepairPanel with undo coalescing", async () => {

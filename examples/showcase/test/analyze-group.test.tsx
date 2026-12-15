@@ -9,7 +9,6 @@ import { AppState, useApp } from "../src/app/state/app-state";
 import { SceneTreePanel } from "../src/editors/mesh/SceneTreePanel";
 import { GroupMode } from "../src/features/collision/ui/GroupMode";
 import { contactHeatmap } from "fast-mesh-wasm/store";
-import { SculptInspectorCard } from "../src/shell/ui/Ribbon";
 import { SculptToolbox } from "../src/features/sculpt/ui/Toolbox";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -171,13 +170,14 @@ describe("Shift-Select Right-Click Analyze Groups & Sculpt Topology Modes", () =
     const mock = createAnalyzeMockScene();
     const store = createSceneStore(mock.scene);
     const app = new AppState();
+    const item = addSampleMesh(app, store, "SculptTarget.stl");
     const container = document.createElement("div");
     document.body.appendChild(container);
     let root: Root;
 
     await act(async () => {
       root = createRoot(container);
-      root.render(createElement(SceneProvider, { store }, createElement(SculptInspectorCard, { app, selection: null })));
+      root.render(createElement(SceneProvider, { store }, createElement(SculptToolbox, { app, selection: item.mesh })));
     });
     cleanups.push(async () => {
       await act(async () => root.unmount());
@@ -185,9 +185,9 @@ describe("Shift-Select Right-Click Analyze Groups & Sculpt Topology Modes", () =
       store.dispose();
     });
 
-    const vertexBtn = container.querySelector('[data-action="sculpt-inspector-topology-vertex"]') as HTMLButtonElement;
-    const splitBtn = container.querySelector('[data-action="sculpt-inspector-topology-split"]') as HTMLButtonElement;
-    const dyntopoBtn = container.querySelector('[data-action="sculpt-inspector-topology-dyntopo"]') as HTMLButtonElement;
+    const vertexBtn = container.querySelector('[data-action="sculpt-topology-vertex"]') as HTMLButtonElement;
+    const splitBtn = container.querySelector('[data-action="sculpt-topology-split"]') as HTMLButtonElement;
+    const dyntopoBtn = container.querySelector('[data-action="sculpt-topology-dyntopo"]') as HTMLButtonElement;
 
     await act(async () => {
       dyntopoBtn.click();

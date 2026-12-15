@@ -2,13 +2,14 @@
 // Prevents accidental leakage of Three.js/R3F into headless or shell layers,
 // legacy `view.ts` singleton re-introduction, and direct canvas pointer / orbit
 // mutations bypassing PointerRouter & NavigationLock.
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const SHOWCASE_SRC = new URL("../src/", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+const SHOWCASE_TEST = new URL("./", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
 
-function walkTsFiles(dir: string): string[] {
+function walkTsFiles(dir: string, includeTests = false): string[] {
   const out: string[] = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const full = join(dir, entry.name);
@@ -16,8 +17,8 @@ function walkTsFiles(dir: string): string[] {
       if (entry.name.startsWith(".")) {
         continue;
       }
-      out.push(...walkTsFiles(full));
-    } else if (/\.(ts|tsx)$/.test(entry.name) && !/\.test\.(ts|tsx)$/.test(entry.name)) {
+      out.push(...walkTsFiles(full, includeTests));
+    } else if (/\.(ts|tsx)$/.test(entry.name) && (includeTests || !/\.test\.(ts|tsx)$/.test(entry.name))) {
       out.push(full);
     }
   }
@@ -223,6 +224,32 @@ describe("showcase architecture boundaries", () => {
         const resolved = resolveShowcaseImport(file, spec);
         if (resolved !== null && forbiddenLayers.has(topLayerOf(resolved))) {
           violations.push(`${rel}: forbidden upward import "${spec}" (-> ${resolved})`);
+        }
+      }
+    }
+    expect(violations).toEqual([]);
+  });
+
+  it("forbids legacy shell/ui/Ribbon and shell/ux/use-ribbon files and imports", () => {
+    expect(existsSync(join(SHOWCASE_SRC, "shell/ui/Ribbon.tsx"))).toBe(false);
+    expect(existsSync(join(SHOWCASE_SRC, "shell/ui/ribbon"))).toBe(false);
+    expect(existsSync(join(SHOWCASE_SRC, "shell/ux/use-ribbon.ts"))).toBe(false);
+
+    const violations: string[] = [];
+    for (const file of [...allFiles, ...walkTsFiles(SHOWCASE_TEST, true)]) {
+      const normalized = file.replace(/\\/g, "/");
+      if (normalized.endsWith("/architecture-boundaries.test.ts")) {
+        continue;
+      }
+      const src = readFileSync(file, "utf8");
+      for (const spec of collectImports(src)) {
+        if (
+          /(?:^|\/)shell\/ui\/Ribbon(?:\.tsx)?$/.test(spec) ||
+          /(?:^|\/)shell\/ui\/ribbon(?:\/|$)/.test(spec) ||
+          /(?:^|\/)shell\/ux\/use-ribbon(?:\.ts)?$/.test(spec) ||
+          /(?:^|\/)ui\/Ribbon(?:\.tsx)?$/.test(spec)
+        ) {
+          violations.push(`${relative(SHOWCASE_SRC, file).replace(/\\/g, "/")}: forbidden legacy ribbon import "${spec}"`);
         }
       }
     }

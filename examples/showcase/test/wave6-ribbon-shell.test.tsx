@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Wave 6 Showcase shell wiring verification:
 // - 8 WORKBENCH_TABS preserved + extended InspectorSlot routing (`select`, `deform`, `points`)
-// - Tier 2 Ribbon Wave 6 quick tools & pickMode disarming
+// - MeshTopTools / MeshToolStrip / ViewportQuickBar Wave 6 quick tools & disarming
 // - CommandPalette Wave 6 tool commands
 // - Clean jsdom rendering of all Wave 6 panels & FaceSelectionMarquee without eager Wasm loading
 import type { MeshHandle, Scene } from "fast-mesh-wasm";
@@ -10,18 +10,24 @@ import { createSceneStore } from "fast-mesh-wasm/store";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Engine } from "../src/app/App";
+import { AppState } from "../src/app/state/app-state";
+
+vi.mock("../src/app/ux/feature-chunks", () => ({ preloadTab: () => {} }));
+import { MeshTopTools, MeshToolStrip } from "../src/editors/mesh/MeshToolStrip";
+import { ViewportQuickBar } from "../src/editors/mesh/ViewportQuickBar";
 import { CollisionPanel } from "../src/features/collision/ui/CollisionPanel";
-import { buildCommandPaletteItems } from "../src/shell/ux/command-registry";
-import { DeformPanel } from "../src/features/sculpt/ui/DeformPanel";
 import { InspectPanel } from "../src/features/inspect/ui/InspectPanel";
 import { ModelingPanel } from "../src/features/mesh-edit/ui/ModelingPanel";
 import { PointsPanel } from "../src/features/points/ui/PointsPanel";
-import { WorkbenchRibbon } from "../src/shell/ui/Ribbon";
-import { tabMatchesSlot, WORKBENCH_TABS } from "../src/shell/ux/workbench-tabs";
-import { SelectPanel } from "../src/features/select/ui/SelectPanel";
-import { AppState } from "../src/app/state/app-state";
+import { DeformPanel } from "../src/features/sculpt/ui/DeformPanel";
 import { FaceSelectionMarquee } from "../src/features/select/ui/FaceSelectionLayer";
+import { SelectPanel } from "../src/features/select/ui/SelectPanel";
 import { setFaceSelectionMarquee } from "../src/features/select/ux/face-selection-marquee";
+import type { Loader } from "../src/io/loader";
+import type { EditorFileActions } from "../src/shell/editors/registry";
+import { buildCommandPaletteItems } from "../src/shell/ux/command-registry";
+import { tabMatchesSlot, WORKBENCH_TABS } from "../src/shell/ux/workbench-tabs";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -52,7 +58,7 @@ function createMockScene(): Scene {
   } as unknown as Scene;
 }
 
-describe("Wave 6 Ribbon, Shell Slot Routing, CommandPalette & Lazy Wasm Safety", () => {
+describe("Wave 6 Shell Slot Routing, CommandPalette & Lazy Wasm Safety", () => {
   it("preserves the 8 WORKBENCH_TABS IDs and routes select/deform/points slots cleanly", () => {
     expect(WORKBENCH_TABS.map((t) => t.id)).toEqual([
       "home",
@@ -79,7 +85,7 @@ describe("Wave 6 Ribbon, Shell Slot Routing, CommandPalette & Lazy Wasm Safety",
     expect(tabMatchesSlot("align", "inspect")).toBe(false);
   });
 
-  it("mounts all Wave 6 panels and FaceSelectionMarquee in jsdom without Wasm init and handles Ribbon + CommandPalette tools", async () => {
+  it("mounts all Wave 6 panels and FaceSelectionMarquee in jsdom without Wasm init and handles ToolStrip + CommandPalette tools", async () => {
     const mockScene = createMockScene();
     const store = createSceneStore(mockScene);
     const app = new AppState();
@@ -98,6 +104,15 @@ describe("Wave 6 Ribbon, Shell Slot Routing, CommandPalette & Lazy Wasm Safety",
     document.body.appendChild(container);
     const onSetMode = vi.fn();
     let root: Root;
+    const engine: Engine = { mode: "local", scene: mockScene, threads: () => 1, isolated: false };
+    const loader = {} as Loader;
+    const files: EditorFileActions = {
+      loadFiles: () => {},
+      cancelLoad: () => {},
+      loadPhantom: () => {},
+      loadSample: () => {},
+      loadDemo: () => {},
+    };
 
     await act(async () => {
       root = createRoot(container);
@@ -108,22 +123,14 @@ describe("Wave 6 Ribbon, Shell Slot Routing, CommandPalette & Lazy Wasm Safety",
           createElement(
             "div",
             null,
-            createElement(WorkbenchRibbon, {
+            createElement(MeshTopTools, { app, engine, loader, files, onOpenHelp: () => {} }),
+            createElement(MeshToolStrip, { app }),
+            createElement(ViewportQuickBar, {
               app,
               mode: "translate",
-              canUndo: false,
-              canRedo: false,
               wireframe: false,
-              selection: item.mesh,
-              hasItems: true,
-              hasVolume: false,
               onSetMode,
               onResetView: () => {},
-              onFocusSelection: () => {},
-              onClearSelection: () => {},
-              onUndo: () => {},
-              onRedo: () => {},
-              onOpenHelp: () => {},
             }),
             createElement(FaceSelectionMarquee),
             createElement(SelectPanel, { app, store }),
@@ -144,14 +151,15 @@ describe("Wave 6 Ribbon, Shell Slot Routing, CommandPalette & Lazy Wasm Safety",
       store.dispose();
     });
 
-    // Switch to Select tab -> Tier 2 face selection quick tools
+    // Switch to Select category -> Face Select tool button + SelectPanel lasso
     const selectTab = container.querySelector<HTMLButtonElement>('[data-ribbon-tab="select"]')!;
     await act(async () => {
       selectTab.click();
     });
     expect(app.getSnapshot().activeTab).toBe("select");
+    expect(container.querySelector('[data-tool-btn="faceSelect"]')).not.toBeNull();
 
-    const lassoBtn = container.querySelector<HTMLButtonElement>('[data-ribbon-select-tool="lasso"]')!;
+    const lassoBtn = container.querySelector<HTMLButtonElement>('[data-select-tool="lasso"]')!;
     expect(lassoBtn).not.toBeNull();
     await act(async () => {
       lassoBtn.click();
@@ -172,48 +180,50 @@ describe("Wave 6 Ribbon, Shell Slot Routing, CommandPalette & Lazy Wasm Safety",
     });
     expect(container.querySelector('[data-select-marquee-overlay="true"]')).not.toBeNull();
 
-    // Gizmo Scale button disarms active Wave 6 tools cleanly
-    const scaleBtn = container.querySelector<HTMLButtonElement>('[data-action="mode-scale"]')!;
+    // Gizmo Scale button in ViewportQuickBar disarms active Wave 6 tools cleanly
+    const scaleBtn = container.querySelector<HTMLButtonElement>('[data-vqb-action="scale"]')!;
     await act(async () => {
       scaleBtn.click();
     });
     expect(onSetMode).toHaveBeenCalledWith("scale");
     expect(app.getSnapshot().wave6.select.activeTool).toBeNull();
 
-    // Switch to Sculpt & Deform -> Deform algorithm quick buttons appear alongside SculptToolbox
+    // Switch to Sculpt -> Deform tool button & DeformPanel ARAP algorithm
     const sculptTab = container.querySelector<HTMLButtonElement>('[data-ribbon-tab="sculpt"]')!;
     await act(async () => {
       sculptTab.click();
     });
-    const arapBtn = container.querySelector<HTMLButtonElement>('[data-ribbon-deform-algo="arap"]')!;
+    expect(container.querySelector('[data-tool-btn="deform"]')).not.toBeNull();
+    const arapBtn = container.querySelector<HTMLButtonElement>('[data-deform-algo="arap"]')!;
     expect(arapBtn).not.toBeNull();
     await act(async () => {
       arapBtn.click();
     });
     expect(app.getSnapshot().wave6.deform.algorithm).toBe("arap");
 
-    // Edit, Align, and Inspect Tier-2 Wave 6 quick focus buttons exist
+    // Print, Align, and Inspect category Wave 6 tool buttons exist
     await act(async () => {
-      container.querySelector<HTMLButtonElement>('[data-ribbon-tab="edit"]')!.click();
+      app.setActiveTool("faceSelect");
     });
-    expect(container.querySelector('[data-ribbon-focus="hollow"]')).not.toBeNull();
-    expect(container.querySelector('[data-ribbon-focus="drain"]')).not.toBeNull();
-    expect(container.querySelector('[data-ribbon-focus="place"]')).not.toBeNull();
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('[data-ribbon-tab="print"]')!.click();
+    });
+    expect(container.querySelector('[data-tool-btn="hollow"]')).not.toBeNull();
+    expect(container.querySelector('[data-tool-btn="drain"]')).not.toBeNull();
+    expect(container.querySelector('[data-tool-btn="stamp"]')).not.toBeNull();
 
     await act(async () => {
       container.querySelector<HTMLButtonElement>('[data-ribbon-tab="align"]')!.click();
     });
-    expect(container.querySelector('[data-ribbon-focus="points"]')).not.toBeNull();
-    expect(container.querySelector('[data-ribbon-focus="collision-rules"]')).not.toBeNull();
-    expect(container.querySelector('[data-ribbon-focus="coarse-icp"]')).not.toBeNull();
-    expect(container.querySelector('[data-ribbon-focus="symmetry-plane"]')).not.toBeNull();
+    expect(container.querySelector('[data-tool-btn="points"]')).not.toBeNull();
+    expect(container.querySelector('[data-tool-btn="collision"]')).not.toBeNull();
+    expect(container.querySelector('[data-tool-btn="align"]')).not.toBeNull();
 
     await act(async () => {
       container.querySelector<HTMLButtonElement>('[data-ribbon-tab="inspect"]')!.click();
     });
-    expect(container.querySelector('[data-ribbon-focus="fit"]')).not.toBeNull();
-    expect(container.querySelector('[data-ribbon-focus="contours"]')).not.toBeNull();
-    expect(container.querySelector('[data-ribbon-focus="maps"]')).not.toBeNull();
+    expect(container.querySelector('[data-tool-btn="inspectMaps"]')).not.toBeNull();
+    expect(container.querySelector('[data-tool-btn="inspectMetrology"]')).not.toBeNull();
     expect(container.querySelector("[data-inspect-maps]")).not.toBeNull();
 
     // CommandPalette Wave 6 items
