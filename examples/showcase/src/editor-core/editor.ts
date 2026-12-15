@@ -13,8 +13,8 @@ import type {
   WorkspaceState,
 } from "../app/state/app-state";
 import type { CameraPreset, CameraStep } from "../app/state/types";
-import { installHistoryTracker } from "../app/ux/history-stack";
-import type { InteractionKind } from "../app/ux/interaction-controller";
+import { installHistoryTracker } from "./history-stack";
+import type { InteractionKind } from "./interaction-controller";
 import { selectMesh } from "../shared/domain/selection";
 import { ShowcasePointerRouter } from "./pointer-router";
 import { registerBuiltinTools } from "./tool-manager";

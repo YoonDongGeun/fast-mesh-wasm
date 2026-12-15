@@ -35,6 +35,29 @@ export {
   type WheelSample,
 } from "fast-mesh-wasm/editor";
 export { Editor, type EditorOptions } from "./editor";
+export {
+  describeRepairOp,
+  describeSculptOp,
+  installHistoryTracker,
+} from "./history-stack";
+export {
+  type ActiveInteraction,
+  applyWorkspaceTarget,
+  disarmForGizmoMode,
+  dismissActiveInteraction,
+  dismissInteractionKind,
+  getActiveInteraction,
+  getActiveInteractions,
+  getInteractionCapabilities,
+  getInteractionCapabilitiesFromMask,
+  getInteractionMask,
+  getInteractionWorkspaceTarget,
+  INTERACTION_DESCRIPTORS,
+  type InteractionCapabilities,
+  type InteractionDescriptor,
+  type InteractionKind,
+  type WorkspaceTarget,
+} from "./interaction-controller";
 export { ShowcasePointerRouter } from "./pointer-router";
 export {
   registerBuiltinTools,

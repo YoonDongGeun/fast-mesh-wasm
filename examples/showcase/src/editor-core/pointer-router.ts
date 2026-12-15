@@ -17,7 +17,7 @@ import {
   type InteractionCapabilities,
   type InteractionKind,
   type WorkspaceTarget,
-} from "../app/ux/interaction-controller";
+} from "./interaction-controller";
 
 export { getInteractionCapabilitiesFromMask, getInteractionMask };
 export type { InteractionCapabilities, InteractionKind, WorkspaceTarget };

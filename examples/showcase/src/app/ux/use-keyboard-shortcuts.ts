@@ -8,10 +8,9 @@ import type { MeshHandle } from "fast-mesh-wasm";
 import { type Dispatch, type SetStateAction, useEffect } from "react";
 import { selectMesh } from "../../features/select/ux/selection";
 import { cameraPresetForKey } from "../../features/view/ux/navigation-hud";
-import type { GizmoMode } from "../../viewport/ui/Viewport";
-import type { AppState } from "../state/app-state";
+import type { AppState, GizmoMode } from "../state/app-state";
 import { useOptionalEditor } from "../../editor-core/react";
-import { disarmForGizmoMode, dismissActiveInteraction } from "./interaction-controller";
+import { disarmForGizmoMode, dismissActiveInteraction } from "../../editor-core/interaction-controller";
 
 export function useKeyboardShortcuts(opts: {
   app: AppState;
@@ -90,6 +89,8 @@ export function useKeyboardShortcuts(opts: {
           } else {
             app.setActiveTool(null);
           }
+        } else if (editor !== null) {
+          editor.clearSelection();
         } else {
           selectMesh(app, select, selection, null, false);
         }

@@ -10,7 +10,6 @@
 import type { DyntopoMode, MeshHandle } from "fast-mesh-wasm";
 import type { PermanentStep, SceneStore } from "fast-mesh-wasm/store";
 import { useSyncExternalStore } from "react";
-import { getToolClosePatch } from "../../editor-core/tool-manager";
 import type { ObjectInfoState } from "../../features/inspect/ux/object-info-state";
 import type { SurfacePathToolState } from "../../features/inspect/ux/surface-paths";
 import type { AlignToolState } from "../../features/transform/ux/align-state";
@@ -425,14 +424,10 @@ export class AppState {
   setActiveTool(activeTool: ActiveToolId | null): void {
     const needReveal = activeTool !== null && !this.view.getSnapshot().rightVisible;
     if (this.workspace.getSnapshot().activeTool !== activeTool || needReveal) {
-      const closePatch = getToolClosePatch(this.#compose(), activeTool);
       this.#batch(() => {
         this.workspace.setActiveTool(activeTool);
         if (needReveal) {
           this.view.setRightVisible(true);
-        }
-        if (Object.keys(closePatch).length > 0) {
-          this.tools.applyPatch(closePatch as Partial<ToolStateSnapshot>);
         }
       });
     }

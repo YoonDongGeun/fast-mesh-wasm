@@ -21,6 +21,7 @@ import { STATS_DELAY_MS } from "../src/features/mesh-edit/ux/use-isotropic-remes
 import { selectMesh } from "../src/features/select/ux/selection";
 import type { Loader } from "../src/io/loader";
 import type { EditorFileActions } from "../src/shell/editors/registry";
+import { createTestEditor } from "./helpers/editor-harness";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -178,16 +179,18 @@ describe("Mesh Edit tool strip", () => {
       loadSample: () => {},
       loadDemo: () => {},
     };
+    const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
     cleanups.push(() => {
       act(() => root.unmount());
       host.remove();
+      editor.dispose();
     });
     act(() => {
       root.render(
         createElement(
           SceneProvider,
           { store },
-          createElement(MeshTopTools, { app, engine, loader, files, onOpenHelp: () => {} }),
+          createElement(MeshTopTools, { app, editor, engine, loader, files, onOpenHelp: () => {} }),
           createElement(MeshToolStrip, { app }),
           createElement(ModelingPanel, { app }),
         ),

@@ -30,6 +30,7 @@ import { formatLength } from "../src/shared/ux/units";
 import type { EditorFileActions } from "../src/shell/editors/registry";
 import { buildCommandPaletteItems } from "../src/shell/ux/command-registry";
 import { tabMatchesSlot } from "../src/shell/ux/workbench-tabs";
+import { createTestEditor } from "./helpers/editor-harness";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -75,13 +76,14 @@ async function mount() {
     loadSample: nothing,
     loadDemo: nothing,
   };
+  const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
   await act(async () => {
     root = createRoot(container);
     root.render(
       createElement(
         SceneProvider,
         { store },
-        createElement(MeshTopTools, { app, engine, loader, files, onOpenHelp: nothing }),
+        createElement(MeshTopTools, { app, editor, engine, loader, files, onOpenHelp: nothing }),
         createElement(MeshToolStrip, { app }),
         createElement(MeshList, {
           app,

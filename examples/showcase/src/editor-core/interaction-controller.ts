@@ -3,7 +3,7 @@
 // switches the cursor, preserves selection, dismisses on Escape, or routes
 // the workspace ribbon is declared once in `INTERACTION_DESCRIPTORS` in
 // priority order.
-import type { ActiveToolId, AppState, ToolStateSnapshot, WorkbenchTab } from "../state/app-state";
+import type { ActiveToolId, AppState, ToolStateSnapshot, WorkbenchTab } from "../app/state/app-state";
 
 export type InteractionKind =
   | "sculpt"

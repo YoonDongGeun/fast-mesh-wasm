@@ -18,7 +18,6 @@ import { HistoryBar } from "../shell/ui/HistoryBar";
 import { StatusBar } from "../shell/ui/StatusBar";
 import { useHelpAndTour } from "../shell/ux/use-help-tour";
 import { useReliefDrop } from "../features/mesh-edit/ux/use-relief-drop";
-import { selectMesh } from "../features/select/ux/selection";
 import {
   type AppState,
   type FocusRequest,
@@ -41,9 +40,6 @@ export type { Engine, FocusRequest };
 export function App(props: { engine: Engine; app: AppState; loader: Loader; editor?: Editor }) {
   const { engine, app, loader, editor: propEditor } = props;
   const ctxEditor = useOptionalEditor();
-  const items = useSceneState(app.scene, (s) => s.items);
-  const activeEditorId = useWorkspaceState(app.workspace, (s) => s.activeEditor);
-  const editors = useEditors();
   const store = useScene();
   // Ensure an Editor always exists even when `<App />` is mounted standalone in tests.
   const ownedEditorRef = useRef<Editor | null>(null);
@@ -58,6 +54,17 @@ export function App(props: { engine: Engine; app: AppState; loader: Loader; edit
       ownedEditorRef.current = null;
     };
   }, []);
+
+  const inner = <AppShellContent engine={engine} app={app} loader={loader} editorCore={editorCore} />;
+  return ctxEditor === editorCore ? inner : <EditorProvider editor={editorCore}>{inner}</EditorProvider>;
+}
+
+function AppShellContent(props: { engine: Engine; app: AppState; loader: Loader; editorCore: Editor }) {
+  const { engine, app, loader, editorCore } = props;
+  const items = useSceneState(app.scene, (s) => s.items);
+  const activeEditorId = useWorkspaceState(app.workspace, (s) => s.activeEditor);
+  const editors = useEditors();
+  const store = useScene();
   const [selection, select] = useSelection();
   const { canUndo, canRedo, undo, redo } = useUndoRedo();
   const setMode = useCallback(
@@ -72,10 +79,18 @@ export function App(props: { engine: Engine; app: AppState; loader: Loader; edit
       mesh: MeshHandle | null,
       dir?: readonly [number, number, number],
       box?: { center: readonly [number, number, number]; radius: number },
-    ) => app.requestFocus(mesh, dir, box),
-    [app],
+    ) => {
+      if (box !== undefined) {
+        editorCore.scene.camera.focusBox(box, dir);
+      } else if (mesh !== null) {
+        editorCore.scene.camera.focusOn(mesh, dir);
+      } else {
+        app.requestFocus(null, dir);
+      }
+    },
+    [app, editorCore],
   );
-  const requestResetView = useCallback(() => app.requestResetView(), [app]);
+  const requestResetView = useCallback(() => editorCore.scene.camera.resetView(), [editorCore]);
   const ortho = useViewState(app.view, (s) => s.cameraProjection === "orthographic");
   const units = useViewState(app.view, (s) => s.units);
   const selectedItem = selection === null ? null : (items.find((i) => i.mesh === selection) ?? null);
@@ -132,6 +147,7 @@ export function App(props: { engine: Engine; app: AppState; loader: Loader; edit
 
   const ctx: EditorContextProps = {
     app,
+    editor: editorCore,
     engine,
     loader,
     files,
@@ -141,7 +157,7 @@ export function App(props: { engine: Engine; app: AppState; loader: Loader; edit
   const editor = getEditor(activeEditorId) ?? editors[0];
   const Workspace = editor?.Workspace;
 
-  const content = (
+  return (
     <div ref={shellRef} className="app" style={shellStyle}>
       <EditorTopBar {...ctx} />
       <div className="editor-host">
@@ -153,6 +169,7 @@ export function App(props: { engine: Engine; app: AppState; loader: Loader; edit
       </div>
       <CommandPalette
         app={app}
+        editor={editorCore}
         items={items}
         selection={selection}
         canUndo={canUndo}
@@ -160,7 +177,7 @@ export function App(props: { engine: Engine; app: AppState; loader: Loader; edit
         ortho={ortho}
         units={units}
         onSelectItem={(mesh) => {
-          selectMesh(app, select, selection, mesh, false);
+          editorCore.select(mesh, false);
           focusOn(mesh);
         }}
         onSetMode={setMode}
@@ -174,6 +191,4 @@ export function App(props: { engine: Engine; app: AppState; loader: Loader; edit
       {dropping ? <div className="drop-overlay">Drop STL, OBJ, PLY or DICOM files to load them</div> : null}
     </div>
   );
-
-  return ctxEditor === editorCore ? content : <EditorProvider editor={editorCore}>{content}</EditorProvider>;
 }

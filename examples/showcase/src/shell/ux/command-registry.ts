@@ -4,6 +4,7 @@
 // tools, the shell actions, and a select and a lock command per loaded
 // object.
 import type { MeshHandle } from "fast-mesh-wasm";
+import type { Editor } from "../../editor-core";
 import type {
   AppState,
   CameraPreset,
@@ -35,6 +36,7 @@ export interface CommandPaletteItem {
 
 export interface CommandPaletteContext {
   app: AppState;
+  editor?: Editor;
   items: readonly Item[];
   eligibleItems?: readonly Item[];
   selection: MeshHandle | null;
@@ -140,7 +142,7 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
         if (sculptTarget === null) return;
         app.setActiveEditor("mesh");
         app.setActiveTab("sculpt");
-        app.setActiveTool("sculpt");
+        openTool("sculpt");
         const snap = app.getSnapshot();
         const cur = snap.sculpt;
         const radius = cur?.mesh === sculptTarget.mesh ? cur.radius : sculptTarget.radius * 0.15;
@@ -157,11 +159,19 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
     });
   }
 
+  const openTool = (tool: Parameters<AppState["setActiveTool"]>[0]) => {
+    if (ctx.editor !== undefined) {
+      ctx.editor.openTool(tool);
+    } else {
+      app.setActiveTool(tool);
+    }
+  };
+
   // Direct quick-jump tool commands (#301): jump straight into the tool drawer or editor.
   const openMeshTool = (tab: WorkbenchTab, tool: Parameters<AppState["setActiveTool"]>[0]) => {
     app.setActiveEditor("mesh");
     app.setActiveTab(tab);
-    app.setActiveTool(tool);
+    openTool(tool);
   };
 
   cmds.push(

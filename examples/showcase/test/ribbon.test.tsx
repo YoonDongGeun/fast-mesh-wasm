@@ -7,11 +7,13 @@ import { createSceneStore } from "fast-mesh-wasm/store";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { Engine } from "../src/app/App";
+import type { Engine } from "../src/engine/types";
 import { AppState } from "../src/app/state/app-state";
 import { MeshToolStrip } from "../src/editors/mesh/MeshToolStrip";
 import { ViewportQuickBar } from "../src/editors/mesh/ViewportQuickBar";
 import { registerBuiltinEditors } from "../src/editors/register-builtin";
+import { EditorProvider } from "../src/editor-core/react";
+import { createTestEditor } from "./helpers/editor-harness";
 import { SculptToolbox } from "../src/features/sculpt/ui/Toolbox";
 import type { Loader } from "../src/io/loader";
 import type { EditorFileActions } from "../src/shell/editors/registry";
@@ -71,8 +73,11 @@ describe("Workbench Tabs & Shell Slot Routing (#228)", () => {
   it("renders EditorTopBar, MeshToolStrip, ViewportQuickBar, and SculptToolbox cleanly", async () => {
     registerBuiltinEditors();
     const scene = createMockScene();
-    const store = createSceneStore(scene);
-    const app = new AppState();
+    const { store, app, editor } = createTestEditor({
+      store: createSceneStore(scene),
+      followStore: false,
+      trackHistory: false,
+    });
     const item = app.addMesh(store, {
       name: "SculptSphere",
       positions: Float64Array.from([0, 0, 0, 1, 0, 0, 0, 1, 0]),
@@ -104,24 +109,29 @@ describe("Workbench Tabs & Shell Slot Routing (#228)", () => {
           SceneProvider,
           { store },
           createElement(
-            "div",
-            null,
-            createElement(EditorTopBar, {
-              app,
-              engine,
-              loader,
-              files,
-              onOpenHelp: () => {},
-            }),
-            createElement(MeshToolStrip, { app }),
-            createElement(ViewportQuickBar, {
+            EditorProvider,
+            { editor },
+            createElement(
+              "div",
+              null,
+              createElement(EditorTopBar, {
+                app,
+                editor,
+                engine,
+                loader,
+                files,
+                onOpenHelp: () => {},
+              }),
+              createElement(MeshToolStrip, { app }),
+              createElement(ViewportQuickBar, {
               app,
               mode: "translate",
               wireframe: false,
               onSetMode,
               onResetView: () => {},
             }),
-            createElement(SculptToolbox, { app, selection: item.mesh }),
+              createElement(SculptToolbox, { app, selection: item.mesh }),
+            ),
           ),
         ),
       );
@@ -131,6 +141,7 @@ describe("Workbench Tabs & Shell Slot Routing (#228)", () => {
       await act(async () => root.unmount());
       container.remove();
       app.removeMesh(store, item);
+      editor.dispose();
       store.dispose();
     });
 

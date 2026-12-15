@@ -2,7 +2,7 @@
 // sees a readable step-by-step history timeline synchronized with WASM undo/redo.
 import type { AutoRepairRequest, MeshHandle, RepairOp, SculptOp } from "fast-mesh-wasm";
 import type { HistoryOperation, SceneStore } from "fast-mesh-wasm/store";
-import type { AppState } from "../state/app-state";
+import type { AppState } from "../app/state/app-state";
 
 const trackedStores = new WeakSet<SceneStore>();
 

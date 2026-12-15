@@ -373,4 +373,26 @@ describe("showcase architecture boundaries", () => {
     });
     expect(details).toEqual([]);
   });
+
+  it("keeps app/state/ free of editor-core/, editor-core/ free of app/ux/, and app/ux/ free of viewport/", () => {
+    const violations: string[] = [];
+    for (const file of allFiles) {
+      const rel = relPath(file);
+      const src = readFileSync(file, "utf8");
+      for (const spec of collectImports(src)) {
+        const resolved = resolveShowcaseImport(file, spec);
+        if (resolved === null) continue;
+        if (rel.startsWith("app/state/") && topLayerOf(resolved) === "editor-core") {
+          violations.push(`${rel}: forbidden app/state -> editor-core import "${spec}" (-> ${resolved})`);
+        }
+        if (rel.startsWith("editor-core/") && resolved.startsWith("app/ux/")) {
+          violations.push(`${rel}: forbidden editor-core -> app/ux import "${spec}" (-> ${resolved})`);
+        }
+        if (rel.startsWith("app/ux/") && topLayerOf(resolved) === "viewport") {
+          violations.push(`${rel}: forbidden app/ux -> viewport import "${spec}" (-> ${resolved})`);
+        }
+      }
+    }
+    expect(violations).toEqual([]);
+  });
 });

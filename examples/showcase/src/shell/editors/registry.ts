@@ -2,6 +2,7 @@
 // "voxel", or custom plugins) to register into the top switcher while sharing
 // one SceneStore + AppState.
 import { type ComponentType, useSyncExternalStore } from "react";
+import type { Editor } from "../../editor-core";
 import type { Engine } from "../../engine/types";
 import type { AppState } from "../../app/state/app-state";
 import type { Loader } from "../../io/loader";
@@ -27,6 +28,7 @@ export interface EditorFileActions {
  */
 export interface EditorContextProps {
   readonly app: AppState;
+  readonly editor: Editor;
   readonly engine: Engine;
   readonly loader: Loader;
   readonly files: EditorFileActions;

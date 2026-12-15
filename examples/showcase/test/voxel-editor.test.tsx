@@ -48,10 +48,15 @@ function makePayload(volumeId: string): VolumePayload {
   };
 }
 
-function makeContext(app: AppState, loader: Loader) {
+import { createTestEditor } from "./helpers/editor-harness";
+
+function makeContext(app: AppState, store: ReturnType<typeof createSceneStore>, loader: Loader) {
+  const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
+  cleanups.push(() => editor.dispose());
   return {
     app,
-    engine: { mode: "local", scene: createMockScene(), threads: () => 1, isolated: false } as unknown as Engine,
+    editor,
+    engine: { mode: "local", scene: store.scene, threads: () => 1, isolated: false } as unknown as Engine,
     loader,
     files: {
       loadFiles: vi.fn(),
@@ -69,7 +74,7 @@ describe("VoxelEditorWorkspace", () => {
     const store = createSceneStore(createMockScene());
     const app = new AppState();
     const loader = { fetchVolume: vi.fn(), extractVolumeMesh: vi.fn() } as unknown as Loader;
-    const ctx = makeContext(app, loader);
+    const ctx = makeContext(app, store, loader);
 
     const container = document.createElement("div");
     document.body.appendChild(container);
@@ -124,7 +129,7 @@ describe("VoxelEditorWorkspace", () => {
       extractVolumeMesh: vi.fn().mockResolvedValue([extractedItem]),
     } as unknown as Loader;
 
-    const ctx = makeContext(app, loader);
+    const ctx = makeContext(app, store, loader);
     const container = document.createElement("div");
     document.body.appendChild(container);
     let root: Root;

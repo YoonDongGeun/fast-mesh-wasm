@@ -10,7 +10,7 @@ import { createSceneStore } from "fast-mesh-wasm/store";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { type ActiveToolId, AppState } from "../src/app/state/app-state";
 import type { CameraPreset, CameraStep } from "../src/app/state/types";
-import type { InteractionKind } from "../src/app/ux/interaction-controller";
+import type { InteractionKind } from "../src/editor-core/interaction-controller";
 import {
   CameraBridge,
   type CameraPort,
@@ -263,5 +263,44 @@ describe("Editor lifecycle, ToolManager, PointerRouter, and EditorScene", () => 
     detach();
     expect(editor.scene.attached).toBe(false);
     editor.dispose();
+  });
+
+  it("clears planeCutPreview and segmentCut.armed cleanly via Editor.tools on switch, close, cancel, and dispose", () => {
+    const { store, state, editor } = makeEditor();
+    const mesh = store.addMesh(TRI_POS, TRI_IDX);
+
+    // 1. Switching away from planeCut clears planeCutPreview.
+    editor.openTool("planeCut");
+    state.setPlaneCutPreview({ mesh, axis: "z", offset: 0.25, customNormal: [0, 0, 1] });
+    expect(state.getSnapshot().planeCutPreview).not.toBeNull();
+    editor.openTool("sculpt");
+    expect(state.getSnapshot().planeCutPreview).toBeNull();
+
+    // 2. Closing segmentCut via closeTool() disarms segmentCut.armed while preserving mode.
+    editor.openTool("segmentCut");
+    state.patchSegmentCut({ armed: true, mode: "seeds" });
+    editor.closeTool();
+    expect(state.getSnapshot().segmentCut.armed).toBe(false);
+    expect(state.getSnapshot().segmentCut.mode).toBe("seeds");
+
+    // 3. cancelTool() on segmentCut disarms segmentCut.armed.
+    editor.openTool("segmentCut");
+    state.patchSegmentCut({ armed: true, mode: "seeds" });
+    editor.cancelTool();
+    expect(state.getSnapshot().segmentCut.armed).toBe(false);
+    expect(state.getSnapshot().activeTool).toBeNull();
+
+    // 4. Plain AppState.setActiveTool without Editor stays a pure setter (does not clear tool state).
+    const orphanApp = new AppState();
+    orphanApp.setActiveTool("planeCut");
+    orphanApp.setPlaneCutPreview({ mesh, axis: "x", offset: 0, customNormal: [1, 0, 0] });
+    orphanApp.setActiveTool(null);
+    expect(orphanApp.getSnapshot().planeCutPreview).not.toBeNull();
+
+    // 5. editor.dispose() disposes active tool session cleanly.
+    editor.openTool("planeCut");
+    state.setPlaneCutPreview({ mesh, axis: "y", offset: 0, customNormal: [0, 1, 0] });
+    editor.dispose();
+    expect(state.getSnapshot().planeCutPreview).toBeNull();
   });
 });

@@ -59,7 +59,7 @@ const TOOL_META: Record<ActiveToolId, { title: string; icon: IconName }> = {
 };
 
 export function ToolDrawer(props: EditorContextProps) {
-  const { app, engine } = props;
+  const { app, editor, engine } = props;
   const store = useScene();
   const [selection] = useSelection();
   const mode = useViewState(app.view, (s) => s.gizmoMode);
@@ -87,7 +87,7 @@ export function ToolDrawer(props: EditorContextProps) {
           data-action="close-tool-drawer"
           aria-label={`Close ${meta.title}`}
           title="Close tool (Esc)"
-          onClick={() => app.setActiveTool(null)}
+          onClick={() => editor.closeTool()}
         >
           <Icon name="close" size={14} />
         </button>

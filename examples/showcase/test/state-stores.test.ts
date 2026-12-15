@@ -60,23 +60,22 @@ describe("AppState 4-store separation (SceneState / ViewState / WorkspaceState /
 
   it("batches multi-store operations into a single AppState facade notification", () => {
     const app = new AppState();
-    app.setActiveTool("planeCut");
-    app.setPlaneCutPreview({ mesh: MESH_A, axis: "x", offset: 1, customNormal: [1, 0, 0] });
+    app.setRightVisible(false);
 
     const onWorkspace = vi.fn();
-    const onTools = vi.fn();
+    const onView = vi.fn();
     const onFacade = vi.fn();
     app.workspace.subscribe(onWorkspace);
-    app.tools.subscribe(onTools);
+    app.view.subscribe(onView);
     app.subscribe(onFacade);
 
-    // Closing planeCut updates both WorkspaceState (activeTool) and ToolState (planeCutPreview),
-    // but AppState facade listeners fire once.
-    app.setActiveTool(null);
+    // Opening a tool while right sidebar is hidden updates both WorkspaceState (activeTool)
+    // and ViewState (rightVisible: true), but AppState facade listeners fire once.
+    app.setActiveTool("planeCut");
     expect(onWorkspace).toHaveBeenCalledTimes(1);
-    expect(onTools).toHaveBeenCalledTimes(1);
+    expect(onView).toHaveBeenCalledTimes(1);
     expect(onFacade).toHaveBeenCalledTimes(1);
-    expect(app.workspace.getSnapshot().activeTool).toBeNull();
-    expect(app.tools.getSnapshot().planeCutPreview).toBeNull();
+    expect(app.workspace.getSnapshot().activeTool).toBe("planeCut");
+    expect(app.view.getSnapshot().rightVisible).toBe(true);
   });
 });

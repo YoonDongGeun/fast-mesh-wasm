@@ -2,7 +2,7 @@
 // verifies priority detection, per-kind and multi-flag capabilities,
 // Escape dismissal cascade, gizmo-mode disarming, workspace auto-switch
 // routing, and declarative tool-lifecycle teardown via `setActiveTool`.
-import type { MeshHandle } from "fast-mesh-wasm";
+import { init, type MeshHandle, Scene } from "fast-mesh-wasm";
 import { describe, expect, it } from "vitest";
 import { AppState } from "../src/app/state/app-state";
 import {
@@ -18,8 +18,8 @@ import {
   INTERACTION_DESCRIPTORS,
   type InteractionCapabilities,
   type InteractionKind,
-} from "../src/app/ux/interaction-controller";
-import { getToolClosePatch, TOOL_TEARDOWN_REGISTRY } from "../src/editor-core/tool-manager";
+} from "../src/editor-core/interaction-controller";
+import { createTestEditor } from "./helpers/editor-harness";
 import type { SculptBrush } from "../src/features/sculpt/ux/sculpt";
 
 const MESH_A = 1 as unknown as MeshHandle;
@@ -379,43 +379,30 @@ describe("InteractionController (#307)", () => {
     expect(getInteractionWorkspaceTarget(app.getSnapshot(), "brushPick")).toBeNull();
   });
 
-  it("computes declarative tool teardown patches and applies them in AppState.setActiveTool", () => {
-    expect(Object.keys(TOOL_TEARDOWN_REGISTRY).sort()).toEqual(["planeCut", "segmentCut"]);
+  it("disposes planeCutPreview and segmentCut.armed via Editor.tools / ToolManager when switching or closing tools", async () => {
+    await init();
+    const { app, editor, store } = createTestEditor();
+    const rawMesh = store.addMesh(new Float64Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), new Uint32Array([0, 1, 2]));
 
-    const app = new AppState();
-    app.setActiveTool("planeCut");
-    app.setPlaneCutPreview({ mesh: MESH_A, axis: "z", offset: 0.5, customNormal: [0, 0, 1] });
+    editor.openTool("planeCut");
+    app.setPlaneCutPreview({ mesh: rawMesh, axis: "z", offset: 0.5, customNormal: [0, 0, 1] });
     app.patchSegmentCut({ armed: true, mode: "seeds" });
 
-    // Staying on planeCut keeps planeCutPreview, but disarms segmentCut.
-    expect(getToolClosePatch(app.getSnapshot(), "planeCut")).toEqual({
-      segmentCut: { ...app.getSnapshot().segmentCut, armed: false },
-    });
-
-    // Switching to segmentCut clears planeCutPreview, but keeps segmentCut armed.
-    expect(getToolClosePatch(app.getSnapshot(), "segmentCut")).toEqual({
-      planeCutPreview: null,
-    });
-
-    // Closing the drawer clears both.
-    const closePatch = getToolClosePatch(app.getSnapshot(), null);
-    expect(closePatch.planeCutPreview).toBeNull();
-    expect(closePatch.segmentCut?.armed).toBe(false);
-    expect(closePatch.segmentCut?.mode).toBe("seeds");
-
-    // AppState.setActiveTool applies the teardown patches cleanly.
-    app.setActiveTool("segmentCut");
+    // Switching to segmentCut clears planeCutPreview, while keeping segmentCut armed.
+    editor.openTool("segmentCut");
     expect(app.getSnapshot().planeCutPreview).toBeNull();
     expect(app.getSnapshot().segmentCut.armed).toBe(true);
 
-    app.setActiveTool("boolean");
+    // Switching to boolean disarms segmentCut while preserving its mode.
+    editor.openTool("boolean");
     expect(app.getSnapshot().segmentCut.armed).toBe(false);
     expect(app.getSnapshot().segmentCut.mode).toBe("seeds");
 
-    // Re-arm planeCutPreview and close with null.
-    app.setActiveTool("planeCut");
-    app.setPlaneCutPreview({ mesh: MESH_A, axis: "x", offset: 0, customNormal: [1, 0, 0] });
-    app.setActiveTool(null);
+    // Re-arm planeCutPreview and close cleanly via closeTool().
+    editor.openTool("planeCut");
+    app.setPlaneCutPreview({ mesh: rawMesh, axis: "x", offset: 0, customNormal: [1, 0, 0] });
+    editor.closeTool();
     expect(app.getSnapshot().planeCutPreview).toBeNull();
+    editor.dispose();
   });
 });

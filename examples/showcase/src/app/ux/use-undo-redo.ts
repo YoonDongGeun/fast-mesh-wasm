@@ -1,28 +1,17 @@
 // Undo and redo through the store's history, minding a sculpt stroke in
-// flight via `editor.pointer.afterStroke` (falling back to `runtime.afterStroke`
-// when rendered standalone outside `<EditorProvider>`).
+// flight via `editor.pointer.afterStroke`.
 import { useHistory } from "fast-mesh-wasm/react";
 import { useCallback } from "react";
-import { useOptionalEditor } from "../../editor-core/react";
-import { useViewportRuntime } from "../../viewport/ux/viewport-runtime";
+import { useEditor } from "../../editor-core/react";
 
 export function useUndoRedo() {
   const { canUndo, canRedo, undo: undoNow, redo: redoNow } = useHistory();
-  const editor = useOptionalEditor();
-  const runtime = useViewportRuntime();
+  const editor = useEditor();
   const undo = useCallback(() => {
-    if (editor !== null) {
-      editor.pointer.afterStroke(undoNow);
-    } else {
-      runtime.afterStroke(undoNow);
-    }
-  }, [editor, runtime, undoNow]);
+    editor.pointer.afterStroke(undoNow);
+  }, [editor, undoNow]);
   const redo = useCallback(() => {
-    if (editor !== null) {
-      editor.pointer.afterStroke(redoNow);
-    } else {
-      runtime.afterStroke(redoNow);
-    }
-  }, [editor, runtime, redoNow]);
+    editor.pointer.afterStroke(redoNow);
+  }, [editor, redoNow]);
   return { canUndo, canRedo, undo, redo };
 }

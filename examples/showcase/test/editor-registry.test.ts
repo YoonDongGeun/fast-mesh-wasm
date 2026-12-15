@@ -18,6 +18,7 @@ import {
   registerEditor,
   unregisterEditor,
 } from "../src/shell/editors/registry";
+import { createTestEditor } from "./helpers/editor-harness";
 
 vi.mock("../src/viewport/ui/Viewport", () => ({
   Viewport: () => createElement("div", { "data-mock-viewport": "true" }),
@@ -89,15 +90,15 @@ describe("EditorRegistry & AppState editor switching", () => {
     expect(getEditor("pointcloud")).toBeUndefined();
   });
 
-  it("tracks activeEditor, activeTool toggle, and clears planeCutPreview when leaving planeCut", () => {
-    const app = new AppState();
+  it("tracks activeEditor, activeTool toggle, and clears planeCutPreview when leaving planeCut via Editor", () => {
+    const { app, editor } = createTestEditor();
     expect(app.getSnapshot().activeEditor).toBe("mesh");
     expect(app.getSnapshot().activeTool).toBeNull();
 
     app.setActiveEditor("voxel");
     expect(app.getSnapshot().activeEditor).toBe("voxel");
 
-    app.toggleActiveTool("planeCut");
+    editor.toggleTool("planeCut");
     expect(app.getSnapshot().activeTool).toBe("planeCut");
 
     app.setPlaneCutPreview({
@@ -108,10 +109,11 @@ describe("EditorRegistry & AppState editor switching", () => {
     });
     expect(app.getSnapshot().planeCutPreview?.offset).toBe(4);
 
-    // Toggling the same tool closes it and clears planeCutPreview
-    app.toggleActiveTool("planeCut");
+    // Toggling the same tool closes it and clears planeCutPreview via ToolManager
+    editor.toggleTool("planeCut");
     expect(app.getSnapshot().activeTool).toBeNull();
     expect(app.getSnapshot().planeCutPreview).toBeNull();
+    editor.dispose();
   });
 
   it("registerBuiltinEditors is idempotent and <App /> renders both Mesh and Voxel workspaces", async () => {

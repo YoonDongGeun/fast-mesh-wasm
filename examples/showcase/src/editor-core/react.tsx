@@ -4,7 +4,7 @@ import type { Editor } from "./editor";
 
 const EditorContext = createContext<Editor | null>(null);
 
-export function EditorProvider(props: { editor: Editor; children: ReactNode }) {
+export function EditorProvider(props: { editor: Editor; children?: ReactNode }) {
   return <EditorContext.Provider value={props.editor}>{props.children}</EditorContext.Provider>;
 }
 

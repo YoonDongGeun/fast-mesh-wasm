@@ -8,7 +8,7 @@ import type { MeshHandle } from "fast-mesh-wasm";
 import { useEffect, useRef } from "react";
 import { type AppSnapshot, type AppState, useToolState } from "../state/app-state";
 import { useOptionalEditor } from "../../editor-core/react";
-import { applyWorkspaceTarget, getInteractionWorkspaceTarget } from "./interaction-controller";
+import { applyWorkspaceTarget, getInteractionWorkspaceTarget } from "../../editor-core/interaction-controller";
 
 export function useWorkspaceAutoSwitch(
   app: AppState,
@@ -82,7 +82,11 @@ export function useWorkspaceAutoSwitch(
     if (was !== collisionMode) {
       app.setActiveEditor("mesh");
       app.setActiveTab("align");
-      app.setActiveTool("collision");
+      if (editor !== null) {
+        editor.openTool("collision");
+      } else {
+        app.setActiveTool("collision");
+      }
     }
-  }, [app, collisionMode]);
+  }, [app, editor, collisionMode]);
 }

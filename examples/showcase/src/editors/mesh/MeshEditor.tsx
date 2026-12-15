@@ -20,7 +20,6 @@ import { duplicateMesh, mirrorMesh } from "../../engine/workbench-ops";
 import { VOLUME_PRESETS } from "../../features/ct/ux/volume-presets";
 import { CollisionControllerProvider } from "../../features/collision/ux/collision-controller";
 import { liveMembers } from "../../features/collision/ux/groups";
-import { selectMesh } from "../../features/select/ux/selection";
 import {
   CreatePrimitiveDialog,
   FaceSelectionMarquee,
@@ -48,7 +47,7 @@ import { ViewportSelectionBar } from "./ViewportSelectionBar";
 import "./mesh-editor.css";
 
 export function MeshEditorWorkspace(props: EditorContextProps) {
-  const { app, engine, loader, files } = props;
+  const { app, editor, engine, loader, files } = props;
 
   const store = useScene();
   const [selection, select] = useSelection();
@@ -60,14 +59,22 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
   const mode = useViewState(app.view, (s) => s.gizmoMode);
   const wireframe = useViewState(app.view, (s) => s.wireframe);
   const onSetMode = useCallback((next: typeof mode) => app.setGizmoMode(next), [app]);
-  const onResetView = useCallback(() => app.requestResetView(), [app]);
+  const onResetView = useCallback(() => editor.scene.camera.resetView(), [editor]);
   const onFocus = useCallback(
     (
       mesh: MeshHandle | null,
       dir?: readonly [number, number, number],
       box?: { center: readonly [number, number, number]; radius: number },
-    ) => app.requestFocus(mesh, dir, box),
-    [app],
+    ) => {
+      if (box !== undefined) {
+        editor.scene.camera.focusBox(box, dir);
+      } else if (mesh !== null) {
+        editor.scene.camera.focusOn(mesh, dir);
+      } else {
+        app.requestFocus(null, dir);
+      }
+    },
+    [app, editor],
   );
   const multi = useSceneState(app.scene, (s) => s.multi);
   const meshGroups = useSceneState(app.scene, (s) => s.meshGroups);
@@ -179,7 +186,7 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
   const openToolForTargets = useCallback(
     (tool: ActiveToolId, targets: readonly Item[]) => {
       if (targets[0] && selection !== targets[0].mesh) {
-        selectMesh(app, select, selection, targets[0].mesh, false);
+        editor.select(targets[0].mesh, false);
       }
       if (tool === "sculpt") {
         app.setActiveTab("sculpt");
@@ -192,9 +199,9 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
       } else if (tool === "export") {
         app.setActiveTab("home");
       }
-      app.setActiveTool(tool);
+      editor.openTool(tool);
     },
-    [app, select, selection],
+    [app, editor, selection],
   );
 
   // Delegate 3D right-click raycasting to the viewport adapter hook (zero Three.js in UI shell).
@@ -330,10 +337,10 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
               onOpenBoolean={() => {
                 if (vpMenu.targets.length === 2) {
                   const pair = vpMenu.targets.map((t) => t.mesh);
-                  select(pair[0]);
+                  editor.select(pair[0], false);
                   app.setMulti(pair);
                   app.setActiveTab("edit");
-                  app.setActiveTool("boolean");
+                  editor.openTool("boolean");
                 }
               }}
               onFocus={(targets) => {

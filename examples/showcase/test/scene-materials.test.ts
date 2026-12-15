@@ -12,6 +12,7 @@ import { applySettings, settingsSnapshot } from "../src/app/state/view-prefs-sli
 import { defaultSettings } from "../src/shared/ux/settings";
 import { setSectionClip } from "../src/viewport/ux/clip-planes";
 import { getMeshMaterialCache, MeshMaterialCache } from "../src/viewport/ux/mesh-material-cache";
+import { createTestEditor } from "./helpers/editor-harness";
 
 beforeAll(() =>
   init(readFileSync(resolve(__dirname, "../../../packages/fast-mesh-wasm/dist/wasm/fast_mesh_wasm_bg.wasm"))),
@@ -243,25 +244,32 @@ describe("AppState domain slices (#308)", () => {
   it("ToolState slice manages active tool transitions, sculpt bounds, overlays, and mesh cleanup", () => {
     const scene = new Scene();
     const store = createSceneStore(scene);
-    const app = new AppState();
-    cleanups.push(app.follow(store), () => {
-      store.dispose();
-      scene.free();
-    });
+    const { app, editor } = createTestEditor({ store, trackHistory: false });
+    cleanups.push(
+      () => editor.dispose(),
+      () => {
+        store.dispose();
+        scene.free();
+      },
+    );
 
     const item = addTetra(store, app, "Target");
     store.commitFrame();
 
     app.setRightVisible(false);
+    editor.openTool("planeCut");
     app.setPlaneCutPreview({ mesh: item.mesh, axis: "x", offset: 0, customNormal: [1, 0, 0] });
+    editor.openTool("segmentCut");
+    expect(app.getSnapshot().planeCutPreview).toBeNull();
     app.patchSegmentCut({ armed: true, mesh: item.mesh });
-    app.setActiveTool("repair");
+    app.setRightVisible(false);
+    editor.openTool("repair");
     expect(app.getSnapshot().activeTool).toBe("repair");
     expect(app.getSnapshot().rightVisible).toBe(true);
     expect(app.getSnapshot().planeCutPreview).toBeNull();
     expect(app.getSnapshot().segmentCut.armed).toBe(false);
 
-    app.toggleActiveTool("repair");
+    editor.toggleTool("repair");
     expect(app.getSnapshot().activeTool).toBeNull();
 
     app.setSculptDyntopoDetail(5);

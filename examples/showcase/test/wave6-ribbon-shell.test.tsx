@@ -28,6 +28,7 @@ import type { Loader } from "../src/io/loader";
 import type { EditorFileActions } from "../src/shell/editors/registry";
 import { buildCommandPaletteItems } from "../src/shell/ux/command-registry";
 import { tabMatchesSlot, WORKBENCH_TABS } from "../src/shell/ux/workbench-tabs";
+import { createTestEditor } from "./helpers/editor-harness";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -104,6 +105,7 @@ describe("Wave 6 Shell Slot Routing, CommandPalette & Lazy Wasm Safety", () => {
     document.body.appendChild(container);
     const onSetMode = vi.fn();
     let root: Root;
+    const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
     const engine: Engine = { mode: "local", scene: mockScene, threads: () => 1, isolated: false };
     const loader = {} as Loader;
     const files: EditorFileActions = {
@@ -123,7 +125,7 @@ describe("Wave 6 Shell Slot Routing, CommandPalette & Lazy Wasm Safety", () => {
           createElement(
             "div",
             null,
-            createElement(MeshTopTools, { app, engine, loader, files, onOpenHelp: () => {} }),
+            createElement(MeshTopTools, { app, editor, engine, loader, files, onOpenHelp: () => {} }),
             createElement(MeshToolStrip, { app }),
             createElement(ViewportQuickBar, {
               app,

@@ -23,6 +23,7 @@ import { ViewportQuickBar } from "../src/editors/mesh/ViewportQuickBar";
 import { ViewportSelectionBar } from "../src/editors/mesh/ViewportSelectionBar";
 import { VoxelEditorWorkspace } from "../src/editors/voxel/VoxelEditor";
 import { CollisionPanel } from "../src/features/collision/ui/CollisionPanel";
+import { createTestEditor } from "./helpers/editor-harness";
 import { ModelingPanel } from "../src/features/mesh-edit/ui/ModelingPanel";
 import { SegmentCutPanel } from "../src/features/mesh-edit/ui/SegmentCutPanel";
 import {
@@ -534,8 +535,10 @@ describe("#300 & #301 — Voxel HU Presets / Crosshair Readouts & Quick Tool Sea
       extractVolumeMesh: vi.fn(),
     } as unknown as Loader;
 
+    const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
     const ctx = {
       app,
+      editor,
       engine: { mode: "local", scene, threads: () => 1, isolated: false } as unknown as Engine,
       loader,
       files: {
