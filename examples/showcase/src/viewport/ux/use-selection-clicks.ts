@@ -15,45 +15,10 @@ import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { type RefObject, useCallback, useEffect, useRef } from "react";
 import type { AppState, InspectTool } from "../../app/state/app-state";
 import { useOptionalEditor } from "../../editor-core/react";
-import { nextAnglePoints } from "../../features/inspect/ux/angle-measure";
-import { pickVertex } from "../../features/inspect/ux/pick-vertex";
-import { selectMesh } from "../../features/select/ux/selection";
+import { selectMesh } from "../../shared/domain/selection";
 import { localHitPoint, raycastVisibleSurface } from "./surface-raycast";
 import { isExtraFinger, tapSlop } from "./touch";
 import { useViewportRuntime } from "./viewport-runtime";
-
-/** Lands a ruler, angle, or vertex-query pick along an engine ray. */
-export function landInspectVertexPick(
-  app: AppState,
-  scene: Scene | WorkerScene,
-  tool: "ruler" | "query" | "angle",
-  origin: Readonly<Vec3>,
-  direction: Readonly<Vec3>,
-): void {
-  const at = app.getSnapshot();
-  void Promise.resolve()
-    .then(() => pickVertex(scene, origin, direction))
-    .then((picked) => {
-      if (picked === null) {
-        return;
-      }
-      if (tool === "ruler") {
-        const ruler = at.ruler;
-        if (ruler === null || ruler.b !== null) {
-          app.setRuler({ a: picked.point, b: null });
-        } else {
-          app.setRuler({ a: ruler.a, b: picked.point });
-        }
-      } else if (tool === "angle") {
-        app.setObjectInfo({ angle: nextAnglePoints(app.getSnapshot().objectInfo.angle, picked.point) });
-      } else {
-        app.setInspectQuery({ mesh: picked.mesh, slot: picked.slot, point: picked.point });
-      }
-    })
-    .catch(() => {
-      // Removed meanwhile: the click is dropped.
-    });
-}
 
 /**
  * Registers BVH-backed viewport tap handlers on `editor.pointer`:
@@ -145,31 +110,6 @@ export function useViewportSelectionTap(params: {
       },
     });
 
-    const offInspectPick = editor.pointer.register({
-      id: "inspect-surface-pick",
-      layer: "modal",
-      owner: "inspect",
-      enabled: () => {
-        const t = app.getSnapshot().inspectTool;
-        return (t === "ruler" || t === "query" || t === "angle") && !runtime.dragging && !runtime.multiTouch;
-      },
-      onTap(sample) {
-        const tool = app.getSnapshot().inspectTool;
-        if (tool !== "ruler" && tool !== "query" && tool !== "angle") {
-          return false;
-        }
-        if (runtime.pressTaken) {
-          return true;
-        }
-        const ray = sample.ray?.();
-        if (ray === null || ray === undefined) {
-          return true;
-        }
-        landInspectVertexPick(app, scene, tool, ray.origin, ray.direction);
-        return true;
-      },
-    });
-
     const offSelection = editor.pointer.register({
       id: "viewport-selection-tap",
       layer: "default",
@@ -214,7 +154,6 @@ export function useViewportSelectionTap(params: {
 
     return () => {
       offSelection();
-      offInspectPick();
       offBrushPick();
     };
   }, [app, editor, runtime, scene, store]);
@@ -316,7 +255,7 @@ export function usePressTracker(track: { current: { x: number; y: number } | nul
  * ruler and query own the click and never select.
  */
 export function useMeshClick(params: {
-  app: AppState;
+  app?: AppState;
   mesh: MeshHandle;
   scene: Scene | WorkerScene;
   tool: InspectTool | null;
@@ -325,8 +264,13 @@ export function useMeshClick(params: {
   suppressClick: boolean;
   onPick: (mesh: MeshHandle, additive: boolean) => void;
   onPickPoint: (mesh: MeshHandle, point: readonly [number, number, number]) => void;
+  onInspectPick?: (
+    tool: "ruler" | "query" | "angle",
+    origin: Readonly<Vec3>,
+    direction: Readonly<Vec3>,
+  ) => void;
 }): (e: ThreeEvent<MouseEvent>) => void {
-  const { app, mesh, scene, tool, picking, sculpted, suppressClick, onPick, onPickPoint } = params;
+  const { mesh, scene, tool, picking, sculpted, suppressClick, onPick, onPickPoint, onInspectPick } = params;
   const runtime = useViewportRuntime();
   return useCallback(
     (e: ThreeEvent<MouseEvent>) => {
@@ -343,7 +287,7 @@ export function useMeshClick(params: {
       }
       if (tool === "ruler" || tool === "query" || tool === "angle") {
         const { origin, direction } = e.ray;
-        landInspectVertexPick(app, scene, tool, [origin.x, origin.y, origin.z], [direction.x, direction.y, direction.z]);
+        onInspectPick?.(tool, [origin.x, origin.y, origin.z], [direction.x, direction.y, direction.z]);
         return;
       }
       if (!picking) {
@@ -366,6 +310,6 @@ export function useMeshClick(params: {
           // Removed meanwhile: the pick stays armed.
         });
     },
-    [mesh, onPick, picking, onPickPoint, scene, sculpted, suppressClick, tool, app, runtime],
+    [mesh, onPick, picking, onPickPoint, onInspectPick, scene, sculpted, suppressClick, tool, runtime],
   );
 }

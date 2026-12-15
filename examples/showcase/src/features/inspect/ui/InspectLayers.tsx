@@ -11,8 +11,10 @@ import { useEffect, useLayoutEffect, useMemo } from "react";
 import * as THREE from "three";
 import type { AppState, Item } from "../../../app/state/app-state";
 import { type AppSnapshot, useApp } from "../../../app/state/app-state";
+import { useOptionalEditor } from "../../../editor-core/react";
 import { formatLength } from "../../../shared/ux/units";
 import { boxFaces, rulerDistance } from "../ux/inspect-tools";
+import { landInspectVertexPick } from "../ux/pick-vertex";
 import { useSectionDrag } from "../ux/use-section-drag";
 import { setBoxClip, setSectionClip } from "../../../viewport/ux/clip-planes";
 import { getMeshMaterialCache } from "../../../viewport/ux/mesh-material-cache";
@@ -21,6 +23,37 @@ import { ObjectInfoLayers } from "./ObjectInfoLayers";
 
 export function InspectLayers(props: { app: AppState; scene: Scene | WorkerScene; items: readonly Item[] }) {
   const { app, scene, items } = props;
+  const editor = useOptionalEditor();
+  const runtime = useViewportRuntime();
+  useEffect(() => {
+    if (editor === null) {
+      return;
+    }
+    return editor.pointer.register({
+      id: "inspect-surface-pick",
+      layer: "modal",
+      owner: "inspect",
+      enabled: () => {
+        const t = app.getSnapshot().inspectTool;
+        return (t === "ruler" || t === "query" || t === "angle") && !runtime.dragging && !runtime.multiTouch;
+      },
+      onTap(sample) {
+        const tool = app.getSnapshot().inspectTool;
+        if (tool !== "ruler" && tool !== "query" && tool !== "angle") {
+          return false;
+        }
+        if (runtime.pressTaken) {
+          return true;
+        }
+        const ray = sample.ray?.();
+        if (ray === null || ray === undefined) {
+          return true;
+        }
+        landInspectVertexPick(app, scene, tool, ray.origin, ray.direction);
+        return true;
+      },
+    });
+  }, [app, editor, runtime, scene]);
   return (
     <>
       <RulerLayer app={app} items={items} />

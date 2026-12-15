@@ -7,16 +7,16 @@
 // `view.hover`, for the hover tip: through the engine's BVH raycast
 // (`scene.raycast`, async on the Worker), one at a time and at most every
 // HOVER_PERIOD_MS, never three's per-triangle `Mesh.raycast`. This file
-// composes the scene; how it behaves (clicks, the brushes' pointer loops, the
-// gizmo, the camera) is in `viewport/ux/`. The features' layers come with their
-// chunks (`app/ui/feature-parts`): each draws nothing until it is here.
+// composes the generic 3D scene; how it behaves (clicks, gizmo, camera,
+// materials, display claims) is in `viewport/ux/`. Feature layers and per-mesh
+// overlays are injected via `renderSceneLayers` / `renderMeshOverlays`.
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import type { MeshHandle, Scene } from "fast-mesh-wasm";
 import { FastMesh, useFrameDriver } from "fast-mesh-wasm/r3f";
 import { useScene, useSelection, useStoreSelector } from "fast-mesh-wasm/react";
 import { meshState } from "fast-mesh-wasm/store";
 import type { BoundMesh, MeshBinding } from "fast-mesh-wasm/three";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import {
@@ -29,43 +29,8 @@ import {
   useViewState,
 } from "../../app/state/app-state";
 import type { Loader } from "../../io/loader";
-import { inspect } from "../../app/state/readouts";
 import { getInteractionCapabilitiesFromMask, getInteractionMask } from "../../editor-core/pointer-router";
-import {
-  AlignToolsLayer,
-  BuildPlateLayer,
-  CreatePreviewLayer,
-  DeformHandlesLayer,
-  FaceSelectionLayer,
-  HollowPlaceToolsLayer,
-  InspectLayers,
-  LatticePreviewLayer,
-  LatticeSeeThrough,
-  MaskLayer,
-  MetrologyOverlaysLayer,
-  PlacementPicksLayer,
-  PolylineLayer,
-  ReliefPreviewLayer,
-  SculptLayer,
-  SculptMaskOverlay,
-  SurfacePathLayer,
-  TextPreviewLayer,
-} from "../../app/ui/feature-parts";
 import { evaluateOverlayColor } from "../../engine/workbench-ops";
-import { SceneSlices } from "../../features/ct/ui/SceneSlices";
-import { SceneVolume } from "../../features/ct/ui/SceneVolume";
-import { PlaneCutPreviewLayer } from "../../features/mesh-edit/ui/PlaneCutPreviewLayer";
-import { SegmentCutLayer } from "../../features/mesh-edit/ui/SegmentCutLayer";
-import type { SculptBrush } from "../../features/sculpt/ux/sculpt";
-import {
-  type AppliedShadingState,
-  clearMeshDiagnosticShading,
-  syncMeshDiagnosticShading,
-} from "../../features/view/ui/shading";
-import {
-  countRepairOverlays,
-} from "../../features/mesh-repair/ux/repair-overlay-data";
-import { buildHealerOverlayGroup, disposeHealerOverlayGroup } from "../../features/mesh-repair/ui/healer-overlays";
 import { EditorProvider, useOptionalEditor } from "../../editor-core/react";
 import {
   getMeshDisplayRegistry,
@@ -74,26 +39,51 @@ import {
   useMeshDisplayClaims,
 } from "../ux/mesh-display";
 import { getMeshMaterialCache } from "../ux/mesh-material-cache";
+import {
+  type AppliedShadingState,
+  clearMeshDiagnosticShading,
+  syncMeshDiagnosticShading,
+} from "../ux/shading";
 import { ThreeViewportAdapter } from "../ux/three-viewport-adapter";
 import { useViewportRuntime, ViewportRuntimeProvider } from "../ux/viewport-runtime";
 import { useCameraRequests, useOrbitCamera } from "../ux/use-camera-controller";
 import { useGizmoDrag, useMeshBindings } from "../ux/use-gizmo";
 import { useHoverRay } from "../ux/use-hover-ray";
-import { useMaskPaintDisarm, useMaskTracker } from "../../features/sculpt/ux/use-mask-tracker";
 import { useMeshClick, usePressTracker, useSelectionClicks, useViewportSelectionTap } from "../ux/use-selection-clicks";
 
 export type { GizmoMode };
+
+export interface ViewportSceneContext {
+  readonly app: AppState;
+  readonly scene: Scene | WorkerScene;
+  readonly loader: Loader;
+  readonly items: readonly Item[];
+  readonly selection: MeshHandle | null;
+  readonly bindings: ReadonlyMap<MeshHandle, MeshBinding>;
+  readonly volumeMesh: MeshHandle | null;
+  readonly radiusOf: (mesh: MeshHandle) => number;
+}
+
+export interface ViewportMeshContext {
+  readonly item: Item;
+  readonly binding: MeshBinding | null;
+  readonly selected: boolean;
+}
 
 export function Viewport(props: {
   app: AppState;
   /** The engine's scene, for raycasts and diagnostic overlays. */
   scene: Scene | WorkerScene;
-  /** The loader, for the scene slice overlay's volume fetch. */
+  /** The loader, for injected scene layers that fetch volume data. */
   loader: Loader;
   /** Track the vertex under the pointer (`runtime.hover`). */
   hoverable: boolean;
+  /** Feature scene layers injected by the host editor workspace. */
+  renderSceneLayers?: (ctx: ViewportSceneContext) => ReactNode;
+  /** Per-mesh overlays injected by the host editor workspace. */
+  renderMeshOverlays?: (ctx: ViewportMeshContext) => ReactNode;
 }) {
-  const { app, scene, loader, hoverable } = props;
+  const { app, scene, loader, hoverable, renderSceneLayers, renderMeshOverlays } = props;
   const items = useSceneState(app.scene, (s) => s.items);
   const mode = useViewState(app.view, (s) => s.gizmoMode);
   const focus = useViewState(app.view, (s) => s.focusRequest);
@@ -106,10 +96,7 @@ export function Viewport(props: {
       app.setBrushPick({ mesh, point: [point[0], point[1], point[2]] }),
     [app],
   );
-  const sculpt = useToolState(app.tools, (s) => s.sculpt);
-  const sculptRemesh = useToolState(app.tools, (s) => s.sculptRemesh);
-  const sculptLiveRemesh = useToolState(app.tools, (s) => s.sculptLiveRemesh);
-  const maskPaint = useToolState(app.tools, (s) => s.maskPaint);
+  const sculptMesh = useToolState(app.tools, (s) => s.sculpt?.mesh ?? null);
   const wireframe = useViewState(app.view, (s) => s.wireframe);
   const store = useScene();
   const editor = useOptionalEditor();
@@ -126,10 +113,6 @@ export function Viewport(props: {
   }, [adapter, editor]);
   const [selection, select] = useSelection();
   const multi = useSceneState(app.scene, (s) => s.multi);
-  const visMask = useStoreSelector((s) =>
-    items.map((i) => (!i.locked && meshState(s, i.mesh).desired.visible ? "1" : "0")).join(""),
-  );
-  const hasEligibleMesh = visMask.includes("1");
   // Unified viewport interaction ownership (#307): primitive bitmask keeps
   // `useSyncExternalStore` stable while aggregating capabilities across armed tools.
   const interactionMask = useToolState(app.tools, getInteractionMask);
@@ -141,12 +124,11 @@ export function Viewport(props: {
     ownsPointer: interaction.ownsPointer,
     preservesSelectionOnClick: interaction.preservesSelectionOnClick,
   });
-  useMaskPaintDisarm({ app, maskPaint, selection, items, hasEligibleMesh });
   const theme = useViewState(app.view, (s) => s.theme);
   const mpr = useToolState(app.tools, (s) => s.volumeMpr);
   // The mesh shown as the scene volume instead of its surface, if any.
   // Sculpting shows the surface: the armed mesh drops out of volume mode.
-  const volumeMesh = resolveVolumeDisplayMesh(items, selection, mpr, sculpt?.mesh ?? null);
+  const volumeMesh = resolveVolumeDisplayMesh(items, selection, mpr, sculptMesh);
   const useRouterClicks = editor !== null;
   useViewportSelectionTap({
     app,
@@ -161,8 +143,6 @@ export function Viewport(props: {
   const selected = selection === null ? null : (bindings.get(selection) ?? null);
   const selectedItem = selection === null ? null : (items.find((i) => i.mesh === selection) ?? null);
   const radiusOf = useCallback((mesh: MeshHandle) => items.find((i) => i.mesh === mesh)?.radius ?? 1, [items]);
-  // Shared live-mask cache between MaskLayer and SculptLayer.
-  const maskTracker = useMaskTracker(scene, store);
   const isLight = theme === "light";
 
   const canvasContent = (
@@ -191,10 +171,11 @@ export function Viewport(props: {
           picking={picking === item.mesh}
           onPickPoint={onPickPoint}
           scene={scene}
-          sculpted={sculpt?.mesh === item.mesh}
+          sculpted={sculptMesh === item.mesh}
           suppressClick={useRouterClicks || interaction.suppressesMeshClick}
           wireframe={wireframe}
           bound={bindings.get(item.mesh) ?? null}
+          renderOverlays={renderMeshOverlays}
         />
       ))}
       {/* Pointer-owning tools (or a locked item) stand the gizmo down cleanly (#229, #235, #307). */}
@@ -209,38 +190,9 @@ export function Viewport(props: {
         radiusOf={radiusOf}
       />
       {hoverable ? <HoverRay scene={scene} /> : null}
-      {sculpt !== null ? (
-        <SculptLayer
-          app={app}
-          scene={scene}
-          sculpt={sculpt}
-          remesh={sculptRemesh}
-          liveRemesh={sculptLiveRemesh}
-          maskTracker={maskTracker}
-        />
-      ) : null}
-      {/* Mask paint owns the pointer while armed (like sculpt, it disarms the gizmo's claim); sculpt wins when both arm. */}
-      {maskPaint && sculpt === null ? <MaskLayer app={app} scene={scene} maskTracker={maskTracker} /> : null}
       <PickCursor picking={interaction.showsPickCursor} />
       {useRouterClicks ? null : <MissTracker track={downAt} />}
-      <SceneSlices app={app} loader={loader} scene={scene} />
-      <SceneVolume app={app} loader={loader} scene={scene} />
-      <InspectLayers app={app} scene={scene} items={items} />
-      <FaceSelectionLayer app={app} store={store} />
-      <DeformHandlesLayer app={app} store={store} />
-      <MetrologyOverlaysLayer app={app} store={store} />
-      <HollowPlaceToolsLayer app={app} store={store} />
-      <LatticePreviewLayer app={app} store={store} />
-      <PlacementPicksLayer app={app} store={store} />
-      <AlignToolsLayer app={app} store={store} />
-      <SurfacePathLayer app={app} store={store} />
-      <PolylineLayer app={app} />
-      <CreatePreviewLayer app={app} />
-      <TextPreviewLayer app={app} />
-      <BuildPlateLayer app={app} />
-      <ReliefPreviewLayer app={app} />
-      <PlaneCutPreviewLayer app={app} items={items} />
-      <SegmentCutLayer app={app} items={items} scene={scene} />
+      {renderSceneLayers?.({ app, scene, loader, items, selection, bindings, volumeMesh, radiusOf })}
     </ViewportRuntimeProvider>
   );
 
@@ -307,6 +259,7 @@ function MeshView(props: {
   wireframe: boolean;
   /** The mesh's binding, once `<FastMesh onBind>` delivers it. */
   bound: MeshBinding | null;
+  renderOverlays?: (ctx: ViewportMeshContext) => ReactNode;
 }) {
   const {
     app,
@@ -324,6 +277,7 @@ function MeshView(props: {
     suppressClick,
     wireframe,
     bound,
+    renderOverlays,
   } = props;
   // The armed inspect tool, if any: ruler and query clicks land here instead of selecting.
   const tool = useToolState(app.tools, (s) => s.inspectTool);
@@ -421,9 +375,7 @@ function MeshView(props: {
         onClick={sculpted || suppressClick ? undefined : onClick}
         onBind={(b) => onBind(item.mesh, b)}
       />
-      <RepairOverlays app={app} scene={scene} item={item} bound={bound} />
-      <SculptMaskOverlay app={app} item={item} bound={bound} />
-      <LatticeSeeThrough app={app} mesh={item.mesh} bound={bound} />
+      {renderOverlays?.({ item, binding: bound, selected })}
       <SurfaceFieldOverlay app={app} item={item} bound={bound} />
     </>
   );
@@ -492,83 +444,6 @@ function SurfaceFieldOverlay(props: { app: AppState; item: Item; bound: MeshBind
     };
   }, [overlayMesh]);
 
-  return null;
-}
-
-/**
- * The repair-issue overlays on their analysed mesh: hole boundaries,
- * non-manifold edges, degenerate triangles and small components from the
- * repair panel's latest analysis, as children of the bound mesh's object
- * (the wire overlay's path). A new analysis object (selection, repair, undo,
- * redo) rebuilds them, like the panel's numbers; toggles come from the
- * panel. Reads the local positions/indices once per build: later scene
- * calls may move the buffers.
- */
-function RepairOverlays(props: {
-  app: AppState;
-  scene: Scene | WorkerScene;
-  item: Item;
-  /** The mesh's binding, once `<FastMesh onBind>` delivers it. */
-  bound: MeshBinding | null;
-}) {
-  const { app, scene, item, bound } = props;
-  const editor = useOptionalEditor();
-  const analysis = useToolState(app.tools, (s) => s.repairAnalysis);
-  const kinds = useToolState(app.tools, (s) => s.repairOverlays);
-  const healerKinds = useToolState(app.tools, (s) => s.healerOverlays);
-  useLayoutEffect(() => {
-    const object = bound?.object ?? null;
-    if (object === null) {
-      return;
-    }
-    inspect.repair.overlays.kinds = { ...kinds };
-    const none = { holes: 0, nonManifold: 0, degenerate: 0, components: 0 };
-    if (analysis === null || analysis.mesh !== item.mesh) {
-      inspect.repair.overlays.counts = none;
-      return;
-    }
-    let positions: Float32Array;
-    let indices: Uint32Array;
-    try {
-      const views = scene.views(analysis.mesh);
-      positions = views.positions().slice();
-      indices = views.indices().slice();
-    } catch {
-      // Removed meanwhile: nothing to draw.
-      inspect.repair.overlays.counts = none;
-      return;
-    }
-    const group = buildHealerOverlayGroup(analysis.analysis, positions, indices, kinds, healerKinds);
-    const all = countRepairOverlays(analysis.analysis);
-    inspect.repair.overlays.counts = {
-      holes: kinds.holes ? all.holes : 0,
-      nonManifold: kinds.nonManifold ? all.nonManifold : 0,
-      degenerate: kinds.degenerate ? all.degenerate : 0,
-      components: kinds.components ? all.components : 0,
-    };
-    if (group !== null) {
-      object.add(group);
-    }
-    let cleaned = false;
-    const teardown = () => {
-      if (cleaned) {
-        return;
-      }
-      cleaned = true;
-      if (group !== null) {
-        object.remove(group);
-        disposeHealerOverlayGroup(group);
-      }
-    };
-    const untrack = editor !== null ? editor.scene.cleanup.trackOverlay(teardown, { meshes: [item.mesh] }) : null;
-    return () => {
-      if (untrack !== null) {
-        untrack();
-      } else {
-        teardown();
-      }
-    };
-  }, [editor, scene, item.mesh, bound, analysis, kinds, healerKinds]);
   return null;
 }
 

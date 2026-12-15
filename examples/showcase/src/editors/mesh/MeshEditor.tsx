@@ -37,6 +37,7 @@ import { Viewport } from "../../viewport/ui/Viewport";
 import { useContextMenuRaycast } from "../../viewport/ux/use-context-menu-raycast";
 import { ViewportRuntime, ViewportRuntimeProvider } from "../../viewport/ux/viewport-runtime";
 import { MeshToolStrip } from "./MeshToolStrip";
+import { MeshViewportMeshOverlays, MeshViewportSceneLayers } from "./MeshViewportLayers";
 import { SceneTreePanel } from "./SceneTreePanel";
 import { ToolDrawer } from "./ToolDrawer";
 import { ViewportColorbar } from "./ViewportColorbar";
@@ -263,6 +264,8 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
             scene={engine.scene}
             loader={loader}
             hoverable={hoverEnabled}
+            renderSceneLayers={(ctx) => <MeshViewportSceneLayers {...ctx} />}
+            renderMeshOverlays={(ctx) => <MeshViewportMeshOverlays app={app} scene={engine.scene} {...ctx} />}
           />
 
           <FaceSelectionMarquee />

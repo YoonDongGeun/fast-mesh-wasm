@@ -6,7 +6,6 @@ import type { ObjectInfoState } from "../../features/inspect/ux/object-info-stat
 import type { SurfacePathToolState } from "../../features/inspect/ux/surface-paths";
 import type { AlignToolState } from "../../features/transform/ux/align-state";
 import type { PlacementToolState } from "../../features/transform/ux/placement-picks";
-import type { OrbitDirection, RollDirection } from "../../features/view/ux/view-steps";
 import type { SliceAxis } from "../../features/ct/ux/volume-slice";
 import type { BuildPlate } from "../../shared/domain/build-plate";
 import type { NamedGroup } from "../../shared/domain/groups";
@@ -18,9 +17,11 @@ import {
   type CollisionMode,
   type DiagnosticShadingMode,
   type HeatmapParams,
+  type OrbitDirection,
   type OverlayBand,
   REPAIR_OVERLAY_KINDS,
   type RepairOverlayKind,
+  type RollDirection,
   type SurfaceColormap,
   type SurfaceFieldMode,
   type SurfaceFieldOverlayData,

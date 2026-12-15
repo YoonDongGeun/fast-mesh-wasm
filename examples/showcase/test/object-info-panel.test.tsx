@@ -22,6 +22,7 @@ import { AppState } from "../src/app/state/app-state";
 import { InspectPanel } from "../src/features/inspect/ui/InspectPanel";
 import { ObjectInfoBox } from "../src/features/inspect/ui/ObjectInfoBox";
 import { inspectMapProbe } from "../src/features/inspect/ux/use-inspect-maps";
+import { landInspectVertexPick } from "../src/features/inspect/ux/pick-vertex";
 import {
   LARGE_MEASURE_DELAY_MS,
   LARGE_MESH_TRIANGLES,
@@ -436,6 +437,7 @@ describe("object info box (#257)", () => {
         suppressClick: false,
         onPick,
         onPickPoint: () => {},
+        onInspectPick: (tool, origin, dir) => landInspectVertexPick(app, scene, tool, origin, dir),
       });
       return null;
     }

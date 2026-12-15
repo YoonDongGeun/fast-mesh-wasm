@@ -4,7 +4,7 @@
 import type { MeshHandle } from "fast-mesh-wasm";
 import * as THREE from "three";
 import type { AppState, Item } from "../../app/state/app-state";
-import { installDiagnosticShader } from "../../features/view/ui/shading";
+import { installDiagnosticShader } from "./shading";
 import { clearClip } from "./clip-planes";
 
 export class MeshMaterialCache {

@@ -27,7 +27,7 @@ import {
   perspectiveToOrthoHalfExtents,
   presetFrame,
   presetPose,
-} from "../../features/view/ux/camera";
+} from "./camera";
 import {
   applyTweenEnd,
   type CameraTween,
@@ -38,8 +38,8 @@ import {
   viewFromCamera,
   viewTweenMs,
   widenClipRange,
-} from "../../features/view/ux/camera-tween";
-import { orbitStep, rollStep, snapFrame, type ViewFrame } from "../../features/view/ux/view-steps";
+} from "./camera-tween";
+import { orbitStep, rollStep, snapFrame, type ViewFrame } from "./view-steps";
 import { worldCenter } from "../../shared/ux/mesh-center";
 import type { ThreeViewportAdapter } from "./three-viewport-adapter";
 import { watchFingers } from "./touch";

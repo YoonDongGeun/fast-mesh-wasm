@@ -3,6 +3,12 @@ import type { MeshHandle } from "fast-mesh-wasm";
 
 export type CameraProjection = "perspective" | "orthographic";
 
+/** An orbit arrow: the way the camera moves around the target, as seen on screen. */
+export type OrbitDirection = "up" | "down" | "left" | "right";
+
+/** A roll arrow: the way the picture turns on screen. */
+export type RollDirection = "cw" | "ccw";
+
 /** The collision panel's mode: two picked meshes, or a contact group of several. */
 export type CollisionMode = "pair" | "group";
 

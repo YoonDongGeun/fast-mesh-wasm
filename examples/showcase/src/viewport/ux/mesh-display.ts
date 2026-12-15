@@ -6,7 +6,7 @@
 import type { MeshHandle } from "fast-mesh-wasm";
 import { useSyncExternalStore } from "react";
 import type { AppState, DiagnosticShadingMode, Item, VolumeMpr } from "../../app/state/app-state";
-import { matchVolume } from "../../features/ct/ux/volume-box";
+import { matchVolume } from "../../shared/domain/volume-match";
 
 export type MeshDisplayPresenter = "main" | "volume" | "lattice-see-through" | (string & {});
 

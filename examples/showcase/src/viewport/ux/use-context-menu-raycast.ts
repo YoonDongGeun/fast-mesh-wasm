@@ -8,7 +8,7 @@ import { type MouseEvent, type PointerEvent, useCallback, useEffect, useRef } fr
 import * as THREE from "three";
 import type { AppState, Item } from "../../app/state/app-state";
 import { useOptionalEditor } from "../../editor-core/react";
-import { selectMesh } from "../../features/select/ux/selection";
+import { selectMesh } from "../../shared/domain/selection";
 import { useViewportRuntime, type ViewportRuntime } from "./viewport-runtime";
 
 const RIGHT_CLICK_SLOP_PX = 5;

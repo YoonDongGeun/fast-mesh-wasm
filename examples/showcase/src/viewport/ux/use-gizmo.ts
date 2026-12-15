@@ -9,10 +9,10 @@ import { attachTransformControls, type MeshBinding } from "fast-mesh-wasm/three"
 import { useCallback, useEffect, useState } from "react";
 import type { TrackballControls } from "three/addons/controls/TrackballControls.js";
 import { TransformControls } from "three/addons/controls/TransformControls.js";
+import type { GizmoMode } from "../../app/state/app-state";
 import type { ReleaseLock } from "../../editor-core";
 import { useOptionalEditor } from "../../editor-core/react";
-import { applyMeshScale, scaleFactor } from "../../features/transform/ux/transform-math";
-import type { GizmoMode } from "../ui/Viewport";
+import { applyMeshScale, scaleFactor } from "../../shared/domain/transform-math";
 import { isExtraFinger } from "./touch";
 import { useViewportRuntime } from "./viewport-runtime";
 
