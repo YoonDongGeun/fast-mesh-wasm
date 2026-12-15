@@ -255,4 +255,28 @@ describe("showcase architecture boundaries", () => {
     }
     expect(violations).toEqual([]);
   });
+
+  it("keeps app/ free of editors/, shell/ free of viewport/, and viewport/ free of app/App imports", () => {
+    const violations: string[] = [];
+    for (const file of allFiles) {
+      const rel = relPath(file);
+      const src = readFileSync(file, "utf8");
+      for (const spec of collectImports(src)) {
+        const resolved = resolveShowcaseImport(file, spec);
+        if (resolved === null) {
+          continue;
+        }
+        if (rel.startsWith("app/") && topLayerOf(resolved) === "editors") {
+          violations.push(`${rel}: forbidden app -> editors import "${spec}" (-> ${resolved})`);
+        }
+        if (rel.startsWith("shell/") && topLayerOf(resolved) === "viewport") {
+          violations.push(`${rel}: forbidden shell -> viewport import "${spec}" (-> ${resolved})`);
+        }
+        if (rel.startsWith("viewport/") && resolved === "app/App") {
+          violations.push(`${rel}: forbidden viewport -> app/App import "${spec}" (-> ${resolved})`);
+        }
+      }
+    }
+    expect(violations).toEqual([]);
+  });
 });

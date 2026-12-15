@@ -10,10 +10,10 @@ import { useScene } from "fast-mesh-wasm/react";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { TrackballControls } from "three/addons/controls/TrackballControls.js";
-import type { FocusRequest } from "../../app/App";
 import {
   type AppState,
   type CameraProjection,
+  type FocusRequest,
   type Item,
   useToolState,
   useViewState,

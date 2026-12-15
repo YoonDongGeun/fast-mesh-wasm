@@ -4,7 +4,14 @@
 // tools, the shell actions, and a select and a lock command per loaded
 // object.
 import type { MeshHandle } from "fast-mesh-wasm";
-import type { AppState, CameraPreset, DiagnosticShadingMode, Item, WorkbenchTab } from "../../app/state/app-state";
+import type {
+  AppState,
+  CameraPreset,
+  DiagnosticShadingMode,
+  GizmoMode,
+  Item,
+  WorkbenchTab,
+} from "../../app/state/app-state";
 import { buildPlateCommands } from "../../features/build-plate/ux/build-plate-commands";
 import { createPrimitiveCommands } from "../../features/home/ux/create-commands";
 import { reliefCommands } from "../../features/mesh-edit/ux/relief-commands";
@@ -15,7 +22,6 @@ import { sculptBrush, type SculptTool } from "../../features/sculpt/ux/sculpt";
 import { PLACEMENT_COMMANDS } from "../../features/transform/ux/placement-picks";
 import { ALIGN_COMMANDS } from "../../features/transform/ux/align-state";
 import { focusElement, triggerClick } from "./panel-triggers";
-import type { GizmoMode } from "../../viewport/ui/Viewport";
 
 export interface CommandPaletteItem {
   id: string;

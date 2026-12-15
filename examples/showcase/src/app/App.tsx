@@ -2,15 +2,14 @@
 // - EditorTopBar with extensible EditorRegistry switcher (Mesh / Voxel / future editors)
 // - Active editor workspace sharing one SceneStore & AppState
 // - Slim StatusBar, CommandPalette, Help/Tour, and global file drop target
-import type { MeshHandle, Scene } from "fast-mesh-wasm";
+import type { MeshHandle } from "fast-mesh-wasm";
 import { useScene, useSelection } from "fast-mesh-wasm/react";
 import { meshState } from "fast-mesh-wasm/store";
-import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useCallback, useEffect, useMemo, useRef } from "react";
+import type { Engine } from "../engine/types";
 import type { Loader } from "../io/loader";
 import { Editor } from "../editor-core";
 import { EditorProvider, useOptionalEditor } from "../editor-core/react";
-import { registerBuiltinEditors } from "../editors/register-builtin";
 import { getEditor, useEditors, type EditorContextProps } from "../shell/editors/registry";
 import { CommandPalette } from "../shell/ui/CommandPalette";
 import { EditorTopBar } from "../shell/ui/EditorTopBar";
@@ -37,20 +36,7 @@ import { useSceneLoading } from "./ux/use-scene-loading";
 import { useUndoRedo } from "./ux/use-undo-redo";
 import { useWorkspaceAutoSwitch } from "./ux/use-workspace-auto-switch";
 
-export type { FocusRequest };
-
-registerBuiltinEditors();
-
-/** The engine behind the store, for the status bar. */
-export interface Engine {
-  mode: "worker" | "local";
-  /** The store's scene, for the queries the store does not wrap (analyze, distances, contacts). */
-  scene: Scene | WorkerScene;
-  /** The engine's threads (as of the Worker's latest start). */
-  threads(): number;
-  /** Whether the page is cross-origin isolated (needed for threads). */
-  isolated: boolean;
-}
+export type { Engine, FocusRequest };
 
 export function App(props: { engine: Engine; app: AppState; loader: Loader; editor?: Editor }) {
   const { engine, app, loader, editor: propEditor } = props;

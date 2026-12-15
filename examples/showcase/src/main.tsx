@@ -11,7 +11,9 @@ import { SceneProvider } from "fast-mesh-wasm/react";
 import { createWorkerScene, type WorkerScene } from "fast-mesh-wasm/worker";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { App, type Engine } from "./app/App";
+import { App } from "./app/App";
+import { registerBuiltinEditors } from "./editors/register-builtin";
+import type { Engine } from "./engine/types";
 import { Loader } from "./io/loader";
 import { loadSettings, saveSettings, settingsFromSnapshot } from "./shared/ux/settings";
 import { AppState } from "./app/state/app-state";
@@ -49,6 +51,7 @@ const root = createRoot(document.getElementById("root")!);
 
 async function start(): Promise<void> {
   try {
+    registerBuiltinEditors();
     const starting = createEngine();
     // The first screen's panels, and the volume panel of the mesh it boots
     // onto, arrive while the engine starts.

@@ -4,7 +4,7 @@
 import type { RepairOp } from "fast-mesh-wasm";
 import { type ContactHeatmapOptions, contactHeatmap, type SceneStore } from "fast-mesh-wasm/store";
 import * as THREE from "three";
-import type { Engine } from "../App";
+import type { Engine } from "../../engine/types";
 import { inspect } from "../state/readouts";
 import { drawModelPreview, drawRowPreview, meshPreviewStats, redrawMeshPreview } from "../../features/home/ui/mesh-preview";
 import { settingsFromSnapshot } from "../../shared/ux/settings";

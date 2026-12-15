@@ -3,7 +3,7 @@
 // and whether the page is cross-origin isolated; on an error its message
 // and Restart (a new Worker that replays the scene).
 import { useSceneStatus } from "fast-mesh-wasm/react";
-import type { Engine } from "../../app/App";
+import type { Engine } from "../../engine/types";
 import { type AppState, useSceneState, useViewState, useWorkspaceState } from "../../app/state/app-state";
 import { useHistoryNotice } from "../ux/use-history-notice";
 import { useSceneRestart } from "../ux/use-scene-restart";

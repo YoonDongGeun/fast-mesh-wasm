@@ -2,7 +2,7 @@
 // "voxel", or custom plugins) to register into the top switcher while sharing
 // one SceneStore + AppState.
 import { type ComponentType, useSyncExternalStore } from "react";
-import type { Engine } from "../../app/App";
+import type { Engine } from "../../engine/types";
 import type { AppState } from "../../app/state/app-state";
 import type { Loader } from "../../io/loader";
 import type { PhantomKind } from "../../io/phantom";
