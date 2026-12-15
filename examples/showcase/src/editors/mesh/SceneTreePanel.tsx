@@ -207,7 +207,6 @@ export function SceneTreePanel(props: {
         </div>
         <input
           ref={fileInputRef}
-          id="file-input"
           type="file"
           multiple
           accept={MESH_EXTENSIONS.join(",")}

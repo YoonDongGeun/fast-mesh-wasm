@@ -34,6 +34,11 @@ export {
   type ViewportRenderer,
   type WheelSample,
 } from "fast-mesh-wasm/editor";
+export {
+  CommandBus,
+  type CommandPaletteItem,
+  type DispatchCommandOptions,
+} from "./command-bus";
 export { Editor, type EditorOptions } from "./editor";
 export {
   describeRepairOp,

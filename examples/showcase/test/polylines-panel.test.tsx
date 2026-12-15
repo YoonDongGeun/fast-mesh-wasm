@@ -30,6 +30,7 @@ import { formatLength } from "../src/shared/ux/units";
 import type { EditorFileActions } from "../src/shell/editors/registry";
 import { buildCommandPaletteItems } from "../src/shell/ux/command-registry";
 import { tabMatchesSlot } from "../src/shell/ux/workbench-tabs";
+import { EditorProvider } from "../src/editor-core/react";
 import { createTestEditor } from "./helpers/editor-harness";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -83,31 +84,36 @@ async function mount() {
       createElement(
         SceneProvider,
         { store },
-        createElement(MeshTopTools, { app, editor, engine, loader, files, onOpenHelp: nothing }),
-        createElement(MeshToolStrip, { app }),
-        createElement(MeshList, {
-          app,
-          onLoad: nothing,
-          onCancelLoad: nothing,
-          onLoadPhantom: nothing,
-          onLoadSample: nothing,
-          onLoadDemo: nothing,
-          onFocus: nothing,
-          onFocusBox: (box) => void focused.push(box),
-          polylineList: createElement(PolylineList, { app, onFocusBox: (box) => void focused.push(box) }),
-        }),
-        createElement(InspectPanel, { app, scene: scene as never }),
-        createElement(PolylinePanel, { app }),
+        createElement(
+          EditorProvider,
+          { editor },
+          createElement(MeshTopTools, { app, editor, engine, loader, files, onOpenHelp: nothing }),
+          createElement(MeshToolStrip, { app }),
+          createElement(MeshList, {
+            app,
+            onLoad: nothing,
+            onCancelLoad: nothing,
+            onLoadPhantom: nothing,
+            onLoadSample: nothing,
+            onLoadDemo: nothing,
+            onFocus: nothing,
+            onFocusBox: (box) => void focused.push(box),
+            polylineList: createElement(PolylineList, { app, onFocusBox: (box) => void focused.push(box) }),
+          }),
+          createElement(InspectPanel, { app, scene: scene as never }),
+          createElement(PolylinePanel, { app }),
+        ),
       ),
     );
   });
   cleanups.push(async () => {
     await act(async () => root.unmount());
     container.remove();
+    editor.dispose();
     store.dispose();
     scene.free();
   });
-  return { app, store, scene, container, item, focused };
+  return { app, editor, store, scene, container, item, focused };
 }
 
 const q = <T extends Element = HTMLElement>(root: ParentNode, sel: string): T => {
@@ -330,7 +336,7 @@ describe("the polyline panel", () => {
   });
 
   it("is on the Mesh Edit and Inspect tabs, with toolstrip buttons and palette entries", async () => {
-    const { app, store, container, item } = await mount();
+    const { app, editor, store, container, item } = await mount();
     expect(tabMatchesSlot("edit", "polylines") && tabMatchesSlot("inspect", "polylines")).toBe(true);
     expect(tabMatchesSlot("sculpt", "polylines")).toBe(false);
     await act(async () => app.setActiveTab("edit"));
@@ -340,6 +346,7 @@ describe("the polyline panel", () => {
     const commands = () =>
       buildCommandPaletteItems({
         app,
+        editor,
         items: [item],
         selection: null,
         canUndo: false,

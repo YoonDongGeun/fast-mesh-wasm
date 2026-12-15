@@ -10,6 +10,7 @@ import type { Engine } from "../engine/types";
 import type { Loader } from "../io/loader";
 import { Editor } from "../editor-core";
 import { EditorProvider, useOptionalEditor } from "../editor-core/react";
+import { MESH_EXTENSIONS } from "../io/mesh-extensions";
 import { getEditor, useEditors, type EditorContextProps } from "../shell/editors/registry";
 import { CommandPalette } from "../shell/ui/CommandPalette";
 import { EditorTopBar } from "../shell/ui/EditorTopBar";
@@ -107,6 +108,12 @@ function AppShellContent(props: { engine: Engine; app: AppState; loader: Loader;
     select,
     focusOn,
   });
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    return editorCore.commands.register("file:open", () => {
+      fileInputRef.current?.click();
+    });
+  }, [editorCore]);
   const { helpOpen, setHelpOpen, openHelp, closeHelp, tourStep, nextTour, backTour, endTour, startTourFromHelp } =
     useHelpAndTour();
 
@@ -189,6 +196,21 @@ function AppShellContent(props: { engine: Engine; app: AppState; loader: Loader;
       {helpOpen ? <HelpOverlay onClose={closeHelp} onStartTour={startTourFromHelp} /> : null}
       {tourStep !== null ? <TourCard index={tourStep} onNext={nextTour} onBack={backTour} onDone={endTour} /> : null}
       {dropping ? <div className="drop-overlay">Drop STL, OBJ, PLY or DICOM files to load them</div> : null}
+      <input
+        ref={fileInputRef}
+        id="file-input"
+        type="file"
+        multiple
+        accept={MESH_EXTENSIONS.join(",")}
+        hidden
+        onChange={(e) => {
+          const picked = [...(e.currentTarget.files ?? [])];
+          e.currentTarget.value = "";
+          if (picked.length > 0) {
+            load(picked);
+          }
+        }}
+      />
     </div>
   );
 }

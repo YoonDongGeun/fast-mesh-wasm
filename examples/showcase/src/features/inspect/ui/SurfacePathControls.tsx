@@ -7,6 +7,7 @@
 // and `ux/geodesic-map.ts`.
 import type { MeshHandle } from "fast-mesh-wasm";
 import type { AppState, Item } from "../../../app/state/app-state";
+import { useRegisterCommands } from "../../../editor-core/react";
 import { LengthInput } from "../../../shared/ui/LengthInput";
 import type { LengthUnit } from "../../../shared/ux/units";
 import { geodesicLegend, geodesicReadoutLines } from "../ux/geodesic-map";
@@ -28,6 +29,14 @@ export function SurfacePathControls(props: {
   const map = useGeodesicMap(app, items, onTakeOverlay);
   const { target, armed, method, sources, path, tracing, error, busy, status, locked } = paths;
   const report = map.report;
+
+  useRegisterCommands({
+    "polyline:path-keep": () => {
+      if (path !== null && path.legs.length > 0) {
+        paths.keep();
+      }
+    },
+  });
   const legend = report === null ? null : geodesicLegend(report, unit);
   const readout = pathReadout(path, unit);
   const closed = path?.closed ?? false;

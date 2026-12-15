@@ -28,6 +28,8 @@ import { selectMesh } from "../src/features/select/ux/selection";
 import { defaultSettings, parseSettings, settingsFromSnapshot } from "../src/shared/ux/settings";
 import { buildCommandPaletteItems } from "../src/shell/ux/command-registry";
 import { tabMatchesSlot } from "../src/shell/ux/workbench-tabs";
+import { EditorProvider } from "../src/editor-core/react";
+import { createTestEditor } from "./helpers/editor-harness";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -63,9 +65,8 @@ function addBox(store: SceneStore, app: AppState, name: string, h: readonly numb
 
 function setup() {
   const scene = new Scene();
-  const store = createSceneStore(scene);
-  const app = new AppState();
-  cleanups.push(app.follow(store));
+  const { store, app, editor } = createTestEditor({ store: createSceneStore(scene), trackHistory: false });
+  cleanups.push(() => editor.dispose());
   const items = [0, 1, 2].map((i) => addBox(store, app, `Part ${i}`, [2 + i, 3, 1], [0, 0, 10 * i]));
   scene.clearHistory();
   const host = document.createElement("div");
@@ -74,7 +75,9 @@ function setup() {
   act(() => {
     root.render(
       <SceneProvider store={store}>
-        <BuildPlatePanel app={app} />
+        <EditorProvider editor={editor}>
+          <BuildPlatePanel app={app} />
+        </EditorProvider>
       </SceneProvider>,
     );
   });
@@ -88,7 +91,7 @@ function setup() {
     act(async () =>
       selectMesh(app, (m) => store.select(m), store.getSnapshot().selection, item.mesh, additive),
     );
-  return { scene, store, app, items, host, select };
+  return { scene, store, app, editor, items, host, select };
 }
 
 const q = <T extends Element>(root: ParentNode, sel: string): T => {
@@ -238,12 +241,13 @@ describe("Build Plate panel (#266)", () => {
   });
 
   it("is on the Home tab, and in the command palette", async () => {
-    const { scene, app, items, host, select } = setup();
+    const { scene, app, editor, items, host, select } = setup();
     expect(tabMatchesSlot("home", "buildPlate")).toBe(true);
     expect(tabMatchesSlot("select", "buildPlate")).toBe(false);
     await select(items[0]);
     const ctx = {
       app,
+      editor,
       items: app.getSnapshot().items,
       selection: items[0].mesh as Item["mesh"] | null,
       canUndo: false,

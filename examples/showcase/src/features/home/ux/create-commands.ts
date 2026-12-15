@@ -1,7 +1,7 @@
 // The command palette's Create entries (#259): one that opens the Create
 // dialog on its last shape, and one per shape that opens it on that shape.
 import type { AppState } from "../../../app/state/app-state";
-import type { CommandPaletteItem } from "../../../shell/ux/command-registry";
+import type { CommandPaletteItem } from "../../../editor-core";
 import { createDialogOf } from "./create-dialog-state";
 import { CREATE_SHAPES } from "./create-shapes";
 

@@ -27,6 +27,8 @@ import { readPlacedMesh } from "../src/features/transform/ux/placement-helpers";
 import { forEachWorldVertex, worldPoint } from "../src/features/transform/ux/placement-math";
 import { landLandmarkHit } from "../src/features/transform/ux/use-landmark-picks";
 import { buildCommandPaletteItems } from "../src/shell/ux/command-registry";
+import { EditorProvider } from "../src/editor-core/react";
+import { createTestEditor } from "./helpers/editor-harness";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -120,30 +122,36 @@ const rotZ = (a: number): number[] => [Math.cos(a), -Math.sin(a), 0, Math.sin(a)
 /** A fixed wedge and a moved copy of it (the selection), with no history. */
 function setup(moved: PlacementInput) {
   const scene = new Scene();
-  const store = createSceneStore(scene);
-  const app = new AppState();
+  const { store, app, editor } = createTestEditor({ store: createSceneStore(scene), followStore: false, trackHistory: false });
   const fixed = addWedge(store, app, "Fixed");
   const moving = addWedge(store, app, "Moving");
   store.setPlacement(moving.mesh, moved);
   store.select(moving.mesh);
   scene.clearHistory();
-  const host = mount(store, app);
+  const host = mount(store, app, editor);
   cleanups.push(() => {
+    editor.dispose();
     store.dispose();
     scene.free();
   });
-  return { scene, store, app, fixed, moving, host };
+  return { scene, store, app, editor, fixed, moving, host };
 }
 
-function mount(store: SceneStore, app: AppState): HTMLDivElement {
+function mount(store: SceneStore, app: AppState, editor?: ReturnType<typeof createTestEditor>["editor"]): HTMLDivElement {
   const host = document.createElement("div");
   document.body.appendChild(host);
   const root = createRoot(host);
+  const body =
+    editor !== undefined ? (
+      <EditorProvider editor={editor}>
+        <AlignPanel app={app} />
+      </EditorProvider>
+    ) : (
+      <AlignPanel app={app} />
+    );
   act(() => {
     root.render(
-      <SceneProvider store={store}>
-        <AlignPanel app={app} />
-      </SceneProvider>,
+      <SceneProvider store={store}>{body}</SceneProvider>,
     );
   });
   cleanups.push(() => {
@@ -437,10 +445,11 @@ describe("symmetry plane (#253)", () => {
 
 describe("align commands (#253)", () => {
   it("offers the tools in the command palette, pressing the panel's buttons", async () => {
-    const { app, moving, host } = setup(MOVED);
+    const { app, editor, moving, host } = setup(MOVED);
     void host;
     const ctx = {
       app,
+      editor,
       items: app.getSnapshot().items,
       selection: moving.mesh,
       canUndo: false,

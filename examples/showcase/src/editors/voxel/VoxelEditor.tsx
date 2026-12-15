@@ -24,7 +24,6 @@ import { PHANTOM_NAMES, type PhantomKind } from "../../io/phantom";
 import type { VolumePayload } from "../../io/protocol";
 import { SAMPLE_NAMES, type SampleKind } from "../../io/vtkjs";
 import type { EditorContextProps } from "../../shell/editors/registry";
-import { openFilePicker } from "../../shell/ux/panel-triggers";
 import { Icon } from "../../shared/ui/Icons";
 import { ScrubInput } from "../../shared/ui/ScrubInput";
 import { VoxelSliceCanvas } from "./VoxelSliceCanvas";
@@ -47,7 +46,7 @@ const ANATOMICAL_HU_PRESETS = [
   { id: "airway", label: "Airway", hu: -700, window: 1500, level: -600, swatch: "#38bdf8", hint: "≥ -700 HU" },
 ] as const;
 
-export function VoxelTopTools({ app }: EditorContextProps) {
+export function VoxelTopTools({ app, editor }: EditorContextProps) {
   const [selection] = useSelection();
   const items = useSceneState(app.scene, (s) => s.items);
   const mpr = useToolState(app.tools, (s) => s.volumeMpr);
@@ -97,7 +96,7 @@ export function VoxelTopTools({ app }: EditorContextProps) {
           2D Slices
         </button>
       </div>
-      <button type="button" className="top-tool-btn" onClick={openFilePicker} title="Open DICOM series (.dcm)">
+      <button type="button" className="top-tool-btn" onClick={() => editor.commands.dispatch("file:open")} title="Open DICOM series (.dcm)">
         <Icon name="upload" size={14} />
         Open DICOM
       </button>
@@ -106,7 +105,7 @@ export function VoxelTopTools({ app }: EditorContextProps) {
 }
 
 export function VoxelEditorWorkspace(props: EditorContextProps) {
-  const { app, loader, files } = props;
+  const { app, editor, loader, files } = props;
   const { loadPhantom: onLoadPhantom, loadSample: onLoadSample } = files;
   const onFocus = (
     mesh: MeshHandle | null,
@@ -160,7 +159,7 @@ export function VoxelEditorWorkspace(props: EditorContextProps) {
             type="button"
             className="small"
             data-action="voxel-open-dicom"
-            onClick={openFilePicker}
+            onClick={() => editor.commands.dispatch("file:open")}
             title="Load DICOM series"
           >
             <Icon name="plus" size={13} /> Add
@@ -251,7 +250,7 @@ export function VoxelEditorWorkspace(props: EditorContextProps) {
                   extract clean surface meshes directly into the Mesh Editor.
                 </p>
                 <div className="voxel-empty-grid">
-                  <button type="button" className="voxel-empty-btn primary" onClick={openFilePicker}>
+                  <button type="button" className="voxel-empty-btn primary" onClick={() => editor.commands.dispatch("file:open")}>
                     <Icon name="upload" size={16} />
                     Load DICOM Series (.dcm)
                   </button>

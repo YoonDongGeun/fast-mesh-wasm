@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { lazyDialog, lazyPanel, lazyPart } from "../src/shared/ui/LazyPart";
 import { LazyChunk } from "../src/shared/ux/lazy-chunk";
 import { TourCard } from "../src/shell/ui/Help";
-import { focusElement, triggerClick, whenPresent } from "../src/shell/ux/panel-triggers";
+import { focusElement, whenPresent } from "../src/shell/ux/panel-triggers";
 import { TOUR_STEPS } from "../src/shell/ux/tour";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -286,7 +286,7 @@ describe("commands that press a panel's control", () => {
     const Clickable = () => <button type="button" data-run onClick={clicked} />;
     const Lazy = lazyPanel(chunk, (m) => m.Panel, { title: "Align", height: 10 });
     mount(<Lazy label="Align" />);
-    triggerClick("[data-run]");
+    whenPresent("[data-run]", (el) => el.click());
     expect(importer).toHaveBeenCalledTimes(1);
     await act(async () => vi.advanceTimersByTime(8000)); // however long the network takes
     expect(clicked).not.toHaveBeenCalled();
@@ -312,7 +312,7 @@ describe("commands that press a panel's control", () => {
     };
     const Lazy = lazyPanel(chunk, (m) => m.Panel, { title: "Repair", height: 10 });
     mount(<Lazy label="Repair" />);
-    triggerClick("[data-run]");
+    whenPresent("[data-run]", (el) => el.click());
     await arrive({ Panel: Analysed });
     await act(async () => vi.advanceTimersByTime(900));
     expect(clicked).not.toHaveBeenCalled();
@@ -321,42 +321,41 @@ describe("commands that press a panel's control", () => {
     expect(clicked).toHaveBeenCalledTimes(1);
 
     // A control that never comes is given up.
-    triggerClick("[data-other]");
+    const cancelWait = whenPresent("[data-other]", (el) => el.click());
     await act(async () => vi.advanceTimersByTime(10_000));
+    cancelWait();
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it("give way to the next command, and give up when the panel does not load", async () => {
+  it("cancels a superseded focus/wait helper and gives up when the panel does not load", async () => {
     vi.useFakeTimers();
     const { chunk, arrive } = gated<{ Panel: (p: Props) => ReactNode }>();
-    const clicked = vi.fn();
     const Two = () => (
       <>
-        <button type="button" data-one onClick={() => clicked("one")} />
-        <button type="button" data-two onClick={() => clicked("two")} />
+        <button type="button" data-one />
+        <button type="button" data-two />
       </>
     );
     const Lazy = lazyPanel(chunk, (m) => m.Panel, { title: "Align", height: 10 });
     mount(<Lazy label="Align" />);
-    triggerClick("[data-one]");
-    triggerClick("[data-two]");
+    focusElement("[data-one]");
+    focusElement("[data-two]");
     await arrive({ Panel: Two });
     await act(async () => vi.advanceTimersByTime(500));
-    expect(clicked.mock.calls).toEqual([["two"]]);
+    expect(document.activeElement?.hasAttribute("data-two")).toBe(true);
 
     const broken = gated<{ Panel: (p: Props) => ReactNode }>();
     const Broken = lazyPanel(broken.chunk, (m) => m.Panel, { title: "Edit", height: 10 });
     mount(<Broken label="Edit" />);
-    triggerClick("[data-three]");
+    focusElement("[data-three]");
     await broken.fail();
     await act(async () => vi.advanceTimersByTime(5000));
     expect(vi.getTimerCount()).toBe(0);
     // Retried much later, the old command is gone.
-    const late = vi.fn();
     act(() => void broken.chunk.load());
-    await broken.arrive({ Panel: () => <button type="button" data-three onClick={late} /> });
+    await broken.arrive({ Panel: () => <button type="button" data-three /> });
     await act(async () => vi.advanceTimersByTime(5000));
-    expect(late).not.toHaveBeenCalled();
+    expect(document.activeElement?.hasAttribute("data-three")).toBe(false);
   });
 
   it("focus the panel once it is here", async () => {

@@ -4,6 +4,7 @@ import type { useScene } from "fast-mesh-wasm/react";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useState } from "react";
 import type { AppState, InspectSection, Item } from "../../../app/state/app-state";
+import { useRegisterCommands } from "../../../editor-core/react";
 import { formatCoordLength, formatPoint, type LengthUnit } from "../../../shared/ux/units";
 import { keepSectionText } from "../../polylines/ux/polyline-actions";
 import { formatCoord } from "../ux/inspect-tools";
@@ -29,6 +30,13 @@ export function SectionControls(props: {
 }) {
   const { app, scene, store, items, item, section, active, unit } = props;
   const [kept, setKept] = useState<{ text: string; error: boolean } | null>(null);
+  useRegisterCommands({
+    "polyline:section-keep": () => {
+      if (section !== null) {
+        setKept(keepSectionText(app, store, scene, section as InspectSection));
+      }
+    },
+  });
   if (!active && section === null) {
     return null;
   }

@@ -18,11 +18,13 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { AppState, type Item } from "../src/app/state/app-state";
 import { viewportHint } from "../src/app/ux/viewport-hint";
+import { EditorProvider } from "../src/editor-core/react";
 import { TransformPanel } from "../src/features/transform/ui/TransformPanel";
 import { readPlacedMesh } from "../src/features/transform/ux/placement-helpers";
 import { worldBounds } from "../src/features/transform/ux/placement-math";
 import { landPlacementHit } from "../src/features/transform/ux/use-placement-picks";
 import { buildCommandPaletteItems } from "../src/shell/ux/command-registry";
+import { createTestEditor } from "./helpers/editor-harness";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -82,6 +84,7 @@ function setup() {
   const scene = new Scene();
   const store = createSceneStore(scene);
   const app = new AppState();
+  const { editor } = createTestEditor({ app, store });
   const item = addBox(store, app, "Part");
   store.select(item.mesh);
   scene.clearHistory();
@@ -91,17 +94,20 @@ function setup() {
   act(() => {
     root.render(
       <SceneProvider store={store}>
-        <TransformPanel app={app} mode="translate" onMode={() => {}} />
+        <EditorProvider editor={editor}>
+          <TransformPanel app={app} mode="translate" onMode={() => {}} />
+        </EditorProvider>
       </SceneProvider>,
     );
   });
   cleanups.push(() => {
     act(() => root.unmount());
     host.remove();
+    editor.dispose();
     store.dispose();
     scene.free();
   });
-  return { scene, store, app, item, host };
+  return { scene, store, app, editor, item, host };
 }
 
 async function click(el: Element | null): Promise<void> {
@@ -222,9 +228,10 @@ describe("placement helpers panel (#256)", () => {
   });
 
   it("offers the helpers in the command palette, pressing the panel's buttons", async () => {
-    const { scene, app, item } = setup();
+    const { scene, app, editor, item } = setup();
     const ctx = {
       app,
+      editor,
       items: app.getSnapshot().items,
       selection: item.mesh,
       canUndo: false,

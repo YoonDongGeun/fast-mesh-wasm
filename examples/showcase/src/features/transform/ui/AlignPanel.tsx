@@ -5,6 +5,7 @@
 // alignment, and the mirror across the plane, is one undo step.
 import { useScene, useSelection } from "fast-mesh-wasm/react";
 import { type AppState, useSceneState, useViewState } from "../../../app/state/app-state";
+import { useRegisterCommands } from "../../../editor-core/react";
 import { Icon } from "../../../shared/ui/Icons";
 import { LengthInput } from "../../../shared/ui/LengthInput";
 import { formatLength, type LengthUnit } from "../../../shared/ux/units";
@@ -44,6 +45,24 @@ export function AlignPanel(props: { app: AppState }) {
     align.chooseFixed(indexOf(resolvedFixed));
     marks.pick();
   };
+
+  useRegisterCommands({
+    "align:landmarks-pick": () => {
+      if (!(anyBusy || resolvedMoving === null || resolvedFixed === null || (movingLocked && !picking))) {
+        pickPairs();
+      }
+    },
+    "align:multistage-run": () => {
+      if (!(!multi.canRun || anyBusy || movingLocked)) {
+        void multi.run();
+      }
+    },
+    "align:symmetry-detect": () => {
+      if (!(anyBusy || sym.mesh === null)) {
+        void sym.detect();
+      }
+    },
+  });
 
   return (
     <section className="panel align-panel" aria-label="Registration" data-panel="align">

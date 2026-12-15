@@ -16,6 +16,7 @@ import type { CameraPreset, CameraStep } from "../app/state/types";
 import { installHistoryTracker } from "./history-stack";
 import type { InteractionKind } from "./interaction-controller";
 import { selectMesh } from "../shared/domain/selection";
+import { CommandBus } from "./command-bus";
 import { ShowcasePointerRouter } from "./pointer-router";
 import { registerBuiltinTools } from "./tool-manager";
 
@@ -36,6 +37,7 @@ export class Editor implements EditorCore<AppState, ActiveToolId, InteractionKin
   readonly pointer: ShowcasePointerRouter;
   readonly scene: EditorScene<CameraPreset, CameraStep>;
   readonly tools: ToolManager<ActiveToolId, Editor>;
+  readonly commands: CommandBus;
 
   readonly #lifetime = new AbortController();
   readonly #cleanups: (() => void)[] = [];
@@ -48,6 +50,7 @@ export class Editor implements EditorCore<AppState, ActiveToolId, InteractionKin
     this.pointer = new ShowcasePointerRouter(this.state);
     this.pointer.attachNavigationLock(this.scene.camera.navigationLock);
     this.tools = new ToolManager<ActiveToolId, Editor>();
+    this.commands = new CommandBus((tool) => this.openTool(tool));
 
     // Headless default camera port backed directly by AppState camera requests.
     // A custom renderer or test can still override it via `editor.scene.camera.attach(...)`.
@@ -191,5 +194,6 @@ export class Editor implements EditorCore<AppState, ActiveToolId, InteractionKin
     }
     this.scene.dispose();
     this.pointer.dispose();
+    this.commands.dispose();
   }
 }

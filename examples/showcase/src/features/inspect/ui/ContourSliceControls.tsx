@@ -2,6 +2,7 @@
 import type { SceneStore } from "fast-mesh-wasm/store";
 import type { AppState, Item } from "../../../app/state/app-state";
 import type { Wave6MetrologyState } from "../../../app/state/wave6-state";
+import { useRegisterCommands } from "../../../editor-core/react";
 import { LengthInput } from "../../../shared/ui/LengthInput";
 import { formatArea, formatLength, type LengthUnit } from "../../../shared/ux/units";
 import { type ContourPlaneAxis, useContourSlices } from "../ux/use-contour-slices";
@@ -20,6 +21,14 @@ export function ContourSliceControls(props: {
   const contours = useContourSlices(app, store, targetItem, metrology);
   const { planeAxis, customNormal, offsetMm, stackCount, stepMm, busy, error, exportState, canSlice, slices, totals } =
     contours;
+
+  useRegisterCommands({
+    "polyline:inspect-keep-contours": () => {
+      if (totals.loops > 0) {
+        contours.onKeep();
+      }
+    },
+  });
 
   return (
     <div className="op" data-inspect-contours>

@@ -1,8 +1,8 @@
 // Floating glassmorphic Viewport HUD (bottom-center) + empty-canvas quick actions.
 import type { MeshHandle } from "fast-mesh-wasm";
 import { type AppState, type DiagnosticShadingMode, type GizmoMode, useViewState } from "../../app/state/app-state";
+import { useOptionalEditor } from "../../editor-core/react";
 import { DIAGNOSTIC_SHADING_OPTIONS } from "../../shared/domain/shading";
-import { openFilePicker } from "../../shell/ux/panel-triggers";
 import { Icon } from "../../shared/ui/Icons";
 
 export function ViewportHud(props: {
@@ -17,6 +17,7 @@ export function ViewportHud(props: {
   onLoadDemo: () => void;
 }) {
   const { app, mode, wireframe, selection, hasItems, onSetMode, onResetView, onFocusSelection, onLoadDemo } = props;
+  const editor = useOptionalEditor();
   const shadingMode = useViewState(app.view, (s) => s.shadingMode);
   const ortho = useViewState(app.view, (s) => s.cameraProjection === "orthographic");
 
@@ -35,7 +36,7 @@ export function ViewportHud(props: {
             <h3>3D Mesh Workspace</h3>
             <p>Drop STL, OBJ, PLY, glTF, or DICOM files anywhere, or start with a sample below.</p>
             <div className="viewport-empty-actions">
-              <button type="button" className="primary" onClick={openFilePicker}>
+              <button type="button" className="primary" onClick={() => editor?.commands.dispatch("file:open")}>
                 <Icon name="upload" size={14} /> Open Files
               </button>
               <button type="button" data-action="empty-demo-meshes" onClick={onLoadDemo}>

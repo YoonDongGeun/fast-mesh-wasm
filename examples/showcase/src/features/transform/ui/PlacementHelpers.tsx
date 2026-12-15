@@ -5,6 +5,7 @@
 // owns the behaviour (`usePlacementHelpers`), so a pick stands down even
 // while no mesh is selected and this section is gone.
 import type { Item } from "../../../app/state/app-state";
+import { useRegisterCommands } from "../../../editor-core/react";
 import type { SignedAxis, UpAxis } from "../ux/placement-math";
 import { type PlacementPickKind, pickPrompt } from "../ux/placement-picks";
 import type { PlacementHelpersState } from "../ux/use-placement-helpers";
@@ -14,6 +15,29 @@ const TARGETS: readonly SignedAxis[] = ["+x", "-x", "+y", "-y", "+z", "-z"];
 export function PlacementHelpers(props: { helpers: PlacementHelpersState; selectedItem: Item }) {
   const { helpers: h, selectedItem } = props;
   const off = h.mesh === null || h.busy;
+  useRegisterCommands({
+    "placement:origin-center": () => {
+      if (!off) h.toOrigin("center");
+    },
+    "placement:origin-bottom": () => {
+      if (!off) h.toOrigin("bottom");
+    },
+    "placement:lay-flat": () => {
+      if (!off) (h.pick?.kind === "layFlat" ? h.cancel() : h.arm("layFlat"));
+    },
+    "placement:align-points": () => {
+      if (!off) (h.pick?.kind === "alignPoints" ? h.cancel() : h.arm("alignPoints"));
+    },
+    "placement:align-face": () => {
+      if (!off) (h.pick?.kind === "alignFace" ? h.cancel() : h.arm("alignFace"));
+    },
+    "placement:datum-321": () => {
+      if (!off) (h.pick?.kind === "datum321" ? h.cancel() : h.arm("datum321"));
+    },
+    "placement:apply-transform": () => {
+      if (!off) void h.bake();
+    },
+  });
   const armButton = (kind: PlacementPickKind, action: string, label: string, title: string) => (
     <button
       type="button"

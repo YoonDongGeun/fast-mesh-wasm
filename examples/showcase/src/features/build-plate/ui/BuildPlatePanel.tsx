@@ -3,6 +3,7 @@
 // Arrange, its scope, and its report; then Multi-Clone.
 import { useScene } from "fast-mesh-wasm/react";
 import type { AppState } from "../../../app/state/app-state";
+import { useRegisterCommands } from "../../../editor-core/react";
 import { LengthInput } from "../../../shared/ui/LengthInput";
 import type { UpAxis } from "../../transform/ux/placement-math";
 import { depthAxisName } from "../ux/plate";
@@ -15,6 +16,13 @@ export function BuildPlatePanel(props: { app: AppState }) {
   const store = useScene();
   const p = useBuildPlate(app, store);
   const { plate, units } = p;
+  useRegisterCommands({
+    "action:build-plate-arrange": () => {
+      if (p.ready) {
+        void p.arrange();
+      }
+    },
+  });
   const depthAxis = depthAxisName(plate.up);
   const corner = `The plate's corner with the lowest X and ${depthAxis}`;
 

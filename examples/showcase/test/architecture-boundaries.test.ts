@@ -395,4 +395,20 @@ describe("showcase architecture boundaries", () => {
     }
     expect(violations).toEqual([]);
   });
+
+  it("keeps features/ free of shell/ imports", () => {
+    const violations: string[] = [];
+    for (const file of allFiles) {
+      const rel = relPath(file);
+      if (!rel.startsWith("features/")) continue;
+      const src = readFileSync(file, "utf8");
+      for (const spec of collectImports(src)) {
+        const resolved = resolveShowcaseImport(file, spec);
+        if (resolved !== null && topLayerOf(resolved) === "shell") {
+          violations.push(`${rel}: forbidden features -> shell import "${spec}" (-> ${resolved})`);
+        }
+      }
+    }
+    expect(violations).toEqual([]);
+  });
 });
