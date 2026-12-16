@@ -3,7 +3,7 @@
 // (shown, widths, and the edges that drag to resize them).
 import { type CSSProperties, type PointerEvent, type RefObject, useEffect, useRef } from "react";
 import { DEFAULT_SIDEBAR_WIDTH } from "../../shared/ux/settings";
-import { type AppState, useApp } from "../state/app-state";
+import { type AppState, useViewState } from "../state/app-state";
 
 /**
  * Applies the theme and lays the sidebars out: `shellStyle` sets their
@@ -13,11 +13,11 @@ import { type AppState, useApp } from "../state/app-state";
  * just takes no room.
  */
 export function useDisplaySettings(app: AppState) {
-  const theme = useApp(app, (s) => s.theme);
-  const leftVisible = useApp(app, (s) => s.leftVisible);
-  const rightVisible = useApp(app, (s) => s.rightVisible);
-  const leftWidth = useApp(app, (s) => s.leftWidth);
-  const rightWidth = useApp(app, (s) => s.rightWidth);
+  const theme = useViewState(app.view, (s) => s.theme);
+  const leftVisible = useViewState(app.view, (s) => s.leftVisible);
+  const rightVisible = useViewState(app.view, (s) => s.rightVisible);
+  const leftWidth = useViewState(app.view, (s) => s.leftWidth);
+  const rightWidth = useViewState(app.view, (s) => s.rightWidth);
   const shellRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     document.documentElement.dataset.theme = theme;

@@ -35,11 +35,11 @@
 import type { MeshHandle } from "fast-mesh-wasm";
 import type { DistanceColoring } from "fast-mesh-wasm/store";
 import type { SceneStore } from "fast-mesh-wasm/store";
-import type { AppState } from "../app/state/app-state";
 import { extractLiveMeshData } from "../engine/workbench-ops";
+import { makeCurve, type Polyline } from "../shared/domain/polyline";
 import { type ImportScale, isImportUnit, type LengthUnit, NO_IMPORT_SCALE } from "../shared/ux/units";
-import { makeCurve, type Polyline } from "../features/polylines/ux/polyline";
 import { bounds } from "./mesh-data";
+import type { ProjectAppPort } from "./ports";
 
 /** The project format version written by `buildProjectDoc`. */
 export const PROJECT_VERSION = 1;
@@ -526,7 +526,7 @@ export function parseProjectDoc(text: string): ProjectDoc {
 // ---- Store/app adapters ----
 
 /** Collects the live session into a project doc. */
-export function collectProject(store: SceneStore, app: AppState): ProjectDoc {
+export function collectProject(store: SceneStore, app: ProjectAppPort): ProjectDoc {
   const items = app.getSnapshot().items;
   const snap = store.getSnapshot();
   const indexOf = new Map<MeshHandle, number>(items.map((item, i) => [item.mesh, i]));
@@ -597,7 +597,7 @@ export function collectProject(store: SceneStore, app: AppState): ProjectDoc {
  * Source volumes are not stored (tens of megabytes), so reopened meshes keep
  * their isosurface geometry but lose their volume link (`volumeId`).
  */
-export function restoreProject(store: SceneStore, app: AppState, doc: ProjectDoc): void {
+export function restoreProject(store: SceneStore, app: ProjectAppPort, doc: ProjectDoc): void {
   for (const item of [...app.getSnapshot().items]) {
     app.removeMesh(store, item, { undoable: false });
   }

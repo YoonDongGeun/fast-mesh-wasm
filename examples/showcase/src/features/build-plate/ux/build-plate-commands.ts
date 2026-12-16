@@ -1,19 +1,18 @@
 // The build plate's command palette entries (#266): show or hide the plate,
 // arrange (through the panel's own button), and go to Multi-Clone.
 import type { AppState } from "../../../app/state/app-state";
-import type { CommandPaletteItem } from "../../../shell/ux/command-registry";
-import { focusElement, triggerClick } from "../../../shell/ux/panel-triggers";
-
-/** The panel's controls the ribbon and the command palette reach for. */
-export const ARRANGE_BUTTON = '[data-build-plate-action="arrange"]';
-export const ARRANGE_SCOPE = "[data-build-plate-scope]";
-export const CLONE_COPIES = '[data-multi-clone="copies"]';
+import type { CommandPaletteItem, Editor } from "../../../editor-core";
 
 export function toggleBuildPlate(app: AppState): void {
   app.setBuildPlate({ visible: !app.getSnapshot().buildPlate.visible });
 }
 
-export function buildPlateCommands(app: AppState, hasItems: boolean, hasSelection: boolean): CommandPaletteItem[] {
+export function buildPlateCommands(
+  app: AppState,
+  hasItems: boolean,
+  hasSelection: boolean,
+  editor?: Editor,
+): CommandPaletteItem[] {
   return [
     {
       id: "action:build-plate-toggle",
@@ -30,7 +29,7 @@ export function buildPlateCommands(app: AppState, hasItems: boolean, hasSelectio
       disabled: !hasItems,
       run: () => {
         app.setActiveTab("home");
-        triggerClick(ARRANGE_BUTTON);
+        editor?.commands.dispatch("action:build-plate-arrange", { openTool: "buildPlate" });
       },
     },
     {
@@ -41,7 +40,7 @@ export function buildPlateCommands(app: AppState, hasItems: boolean, hasSelectio
       disabled: !hasSelection,
       run: () => {
         app.setActiveTab("home");
-        focusElement(CLONE_COPIES);
+        editor?.commands.dispatch("tool:multi-clone", { openTool: "buildPlate" });
       },
     },
   ];

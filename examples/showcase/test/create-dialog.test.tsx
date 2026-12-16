@@ -12,10 +12,10 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { init, Scene } from "../../../packages/fast-mesh-wasm/dist/web.js";
 import { AppState } from "../src/app/state/app-state";
+import { MeshToolStrip } from "../src/editors/mesh/MeshToolStrip";
 import { CreatePrimitiveDialog } from "../src/features/home/ui/CreatePrimitiveDialog";
 import { buildCreatePreview } from "../src/features/home/ui/CreatePreviewLayer";
 import { createDialogOf } from "../src/features/home/ux/create-dialog-state";
-import { WorkbenchRibbon } from "../src/shell/ui/Ribbon";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -45,6 +45,7 @@ async function mount(): Promise<{ app: AppState; store: SceneStore; scene: Scene
   const store = createSceneStore(scene);
   const app = new AppState();
   app.follow(store);
+  app.setActiveTab("edit");
   const container = document.createElement("div");
   document.body.appendChild(container);
   let root: Root;
@@ -54,23 +55,7 @@ async function mount(): Promise<{ app: AppState; store: SceneStore; scene: Scene
       createElement(
         SceneProvider,
         { store },
-        createElement(WorkbenchRibbon, {
-          app,
-          mode: "translate",
-          canUndo: false,
-          canRedo: false,
-          wireframe: false,
-          selection: null,
-          hasItems: false,
-          hasVolume: false,
-          onSetMode: () => {},
-          onResetView: () => {},
-          onFocusSelection: () => {},
-          onClearSelection: () => {},
-          onUndo: () => {},
-          onRedo: () => {},
-          onOpenHelp: () => {},
-        }),
+        createElement(MeshToolStrip, { app }),
         createElement(CreatePrimitiveDialog, { app }),
       ),
     );

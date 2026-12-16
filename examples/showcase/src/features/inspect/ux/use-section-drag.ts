@@ -3,13 +3,15 @@
 // the section normal, and the hit's travel along the normal moves the
 // plane. Engine commits through the store are throttled; the app state
 // (and so the drawing) follows every move.
+// Routed through `PointerRouter` (`layer: "handle"`): capture automatically
+// locks camera navigation via `NavigationLock`.
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import type { AppState } from "../../../app/state/app-state";
 import { dragPlaneNormal, planeHit } from "../../ct/ux/slice-drag";
-import { isExtraFinger } from "../../../viewport/ux/touch";
-import { setDragging, view } from "../../../viewport/ux/view";
+import { useViewportInteraction } from "../../../viewport/ux/use-viewport-interaction";
+import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 import { normalTravel } from "./inspect-tools";
 
 /** The drawn gizmo the drag reads: its group (for visibility) and the handle ball it grabs. */
@@ -19,9 +21,9 @@ export interface SectionGizmoTarget {
 }
 
 /**
- * Listens on the canvas for presses on the gizmo's handle and moves the
- * section plane along its normal while the button is held. Hovering the
- * handle shows a grab cursor; the orbit is off for the drag.
+ * Handles presses on the section gizmo's handle ball and moves the section
+ * plane along its normal while held. Hovering the handle shows a grab cursor;
+ * pointer capture locks camera navigation automatically via `NavigationLock`.
  */
 export function useSectionDrag(
   app: AppState,
@@ -30,8 +32,9 @@ export function useSectionDrag(
   gl: THREE.WebGLRenderer,
   gizmo: SectionGizmoTarget,
 ): void {
-  const drag = useRef<{
-    pointerId: number;
+  const runtime = useViewportRuntime();
+  const casterRef = useRef(new THREE.Raycaster());
+  const dragRef = useRef<{
     grab: [number, number, number];
     planePoint: [number, number, number];
     planeNormal: [number, number, number];
@@ -40,163 +43,155 @@ export function useSectionDrag(
     lastCommit: number;
   } | null>(null);
 
-  // Dragging the handle ball moves the plane along its normal.
+  const commit = (origin: [number, number, number], normal: [number, number, number], force: boolean) => {
+    const cur = app.getSnapshot().inspectSection;
+    if (cur === null) {
+      return;
+    }
+    const d = dragRef.current;
+    const now = performance.now();
+    if (!force && d !== null && now - d.lastCommit < 80) {
+      return;
+    }
+    if (d !== null) {
+      d.lastCommit = now;
+    }
+    try {
+      store.setSection(cur.handle, { plane: { origin: [...origin], normal: [...normal] } });
+    } catch {
+      // Removed meanwhile: the gizmo cleans up.
+    }
+    app.setInspectSection({ handle: cur.handle, plane: { origin: [...origin], normal: [...normal] } });
+  };
+
+  const endDrag = (commitLast: boolean) => {
+    const d = dragRef.current;
+    if (d === null) {
+      return;
+    }
+    if (commitLast) {
+      const cur = app.getSnapshot().inspectSection;
+      if (cur !== null) {
+        commit(
+          [...cur.plane.origin] as [number, number, number],
+          [...cur.plane.normal] as [number, number, number],
+          true,
+        );
+      }
+    }
+    dragRef.current = null;
+    gl.domElement.style.cursor = "";
+    runtime.setDragging(false);
+  };
+
   useEffect(() => {
-    const canvas = gl.domElement;
-    const caster = new THREE.Raycaster();
-    const rayOf = (x: number, y: number): THREE.Ray => {
-      const r = canvas.getBoundingClientRect();
-      caster.setFromCamera(
-        new THREE.Vector2(((x - r.left) / r.width) * 2 - 1, 1 - ((y - r.top) / r.height) * 2),
-        camera,
-      );
-      return caster.ray;
+    return () => {
+      endDrag(false);
     };
-    const commit = (origin: [number, number, number], normal: [number, number, number], force: boolean) => {
-      const snap = app.getSnapshot();
-      const cur = snap.inspectSection;
-      if (cur === null) {
-        return;
+  }, []);
+
+  useViewportInteraction({
+    id: "section-plane-handle",
+    layer: "handle",
+    priority: 10,
+    onPointer(sample, ctx) {
+      const canvas = gl.domElement;
+      const caster = casterRef.current;
+
+      if (sample.phase === "down") {
+        const snap = app.getSnapshot();
+        const cur = snap.inspectSection;
+        if (sample.button !== 0 || sample.isExtraFinger || dragRef.current !== null || cur === null) {
+          return "pass";
+        }
+        if (snap.sculpt !== null || snap.brushPick !== null || !gizmo.group.visible) {
+          return "pass";
+        }
+        const ray = sample.ray?.();
+        if (ray === null || ray === undefined) {
+          return "pass";
+        }
+        caster.ray.origin.set(ray.origin[0], ray.origin[1], ray.origin[2]);
+        caster.ray.direction.set(ray.direction[0], ray.direction[1], ray.direction[2]);
+        if (caster.intersectObject(gizmo.handle, false).length === 0) {
+          return "pass";
+        }
+        const normal = new THREE.Vector3(cur.plane.normal[0], cur.plane.normal[1], cur.plane.normal[2]);
+        const seen = camera.getWorldDirection(new THREE.Vector3());
+        const dp = dragPlaneNormal([normal.x, normal.y, normal.z], [seen.x, seen.y, seen.z]);
+        if (dp === null) {
+          return "pass";
+        }
+        const center = gizmo.handle.getWorldPosition(new THREE.Vector3());
+        const grab = planeHit(ray.origin, ray.direction, [center.x, center.y, center.z], dp);
+        if (grab === null) {
+          return "pass";
+        }
+        dragRef.current = {
+          grab,
+          planePoint: [center.x, center.y, center.z],
+          planeNormal: dp,
+          origin0: [...cur.plane.origin],
+          normal: [cur.plane.normal[0], cur.plane.normal[1], cur.plane.normal[2]],
+          lastCommit: 0,
+        };
+        runtime.setDragging(true);
+        canvas.style.cursor = "grabbing";
+        return "capture";
       }
-      const d = drag.current;
-      const now = performance.now();
-      if (!force && d !== null && now - d.lastCommit < 80) {
-        return;
-      }
-      if (d !== null) {
-        d.lastCommit = now;
-      }
-      try {
-        store.setSection(cur.handle, { plane: { origin: [...origin], normal: [...normal] } });
-      } catch {
-        // Removed meanwhile: the gizmo cleans up.
-      }
-      app.setInspectSection({ handle: cur.handle, plane: { origin: [...origin], normal: [...normal] } });
-    };
-    const onDown = (e: PointerEvent) => {
-      const snap = app.getSnapshot();
-      const cur = snap.inspectSection;
-      if (e.button !== 0 || isExtraFinger(e) || drag.current !== null || view.dragging || cur === null) {
-        return;
-      }
-      if (snap.sculpt !== null || snap.brushPick !== null) {
-        return;
-      }
-      const ray = rayOf(e.clientX, e.clientY);
-      if (caster.intersectObject(gizmo.handle, false).length === 0) {
-        return;
-      }
-      const normal = new THREE.Vector3(cur.plane.normal[0], cur.plane.normal[1], cur.plane.normal[2]);
-      const seen = camera.getWorldDirection(new THREE.Vector3());
-      const dp = dragPlaneNormal([normal.x, normal.y, normal.z], [seen.x, seen.y, seen.z]);
-      if (dp === null) {
-        return;
-      }
-      const center = gizmo.handle.getWorldPosition(new THREE.Vector3());
-      const grab = planeHit(
-        [ray.origin.x, ray.origin.y, ray.origin.z],
-        [ray.direction.x, ray.direction.y, ray.direction.z],
-        [center.x, center.y, center.z],
-        dp,
-      );
-      if (grab === null) {
-        return;
-      }
-      drag.current = {
-        pointerId: e.pointerId,
-        grab,
-        planePoint: [center.x, center.y, center.z],
-        planeNormal: dp,
-        origin0: [...cur.plane.origin],
-        normal: [cur.plane.normal[0], cur.plane.normal[1], cur.plane.normal[2]],
-        lastCommit: 0,
-      };
-      try {
-        canvas.setPointerCapture(e.pointerId);
-      } catch {
-        // Already released: the drag still tracks until the button lifts.
-      }
-      if (view.orbit !== null) {
-        view.orbit.enabled = false;
-      }
-      setDragging(true);
-      canvas.style.cursor = "grabbing";
-    };
-    const onMove = (e: PointerEvent) => {
-      const d = drag.current;
-      if (d === null) {
-        if (e.buttons !== 0 || view.dragging) {
-          return;
+
+      if (sample.phase === "move") {
+        const d = dragRef.current;
+        if (ctx.isCaptured && d !== null) {
+          const ray = sample.ray?.();
+          if (ray === null || ray === undefined) {
+            return "consume";
+          }
+          const now = planeHit(ray.origin, ray.direction, d.planePoint, d.planeNormal);
+          if (now === null) {
+            return "consume";
+          }
+          const t = normalTravel(d.grab, now, d.normal);
+          commit(
+            [d.origin0[0] + d.normal[0] * t, d.origin0[1] + d.normal[1] * t, d.origin0[2] + d.normal[2] * t],
+            d.normal,
+            false,
+          );
+          return "consume";
+        }
+        if ((sample.buttons ?? 0) !== 0 || runtime.dragging) {
+          return "pass";
         }
         const cur = app.getSnapshot().inspectSection;
         if (cur === null || !gizmo.group.visible) {
-          return;
+          return "pass";
         }
-        rayOf(e.clientX, e.clientY);
-        canvas.style.cursor = caster.intersectObject(gizmo.handle, false).length === 0 ? "" : "grab";
-        return;
-      }
-      if (e.pointerId !== d.pointerId) {
-        return;
-      }
-      const ray = rayOf(e.clientX, e.clientY);
-      const now = planeHit(
-        [ray.origin.x, ray.origin.y, ray.origin.z],
-        [ray.direction.x, ray.direction.y, ray.direction.z],
-        d.planePoint,
-        d.planeNormal,
-      );
-      if (now === null) {
-        return;
-      }
-      const t = normalTravel(d.grab, now, d.normal);
-      commit(
-        [d.origin0[0] + d.normal[0] * t, d.origin0[1] + d.normal[1] * t, d.origin0[2] + d.normal[2] * t],
-        d.normal,
-        false,
-      );
-    };
-    const endDrag = (e: PointerEvent, commitLast: boolean) => {
-      const d = drag.current;
-      if (d === null || e.pointerId !== d.pointerId) {
-        return;
-      }
-      if (commitLast) {
-        const cur = app.getSnapshot().inspectSection;
-        if (cur !== null) {
-          commit(
-            [...cur.plane.origin] as [number, number, number],
-            [...cur.plane.normal] as [number, number, number],
-            true,
-          );
+        const ray = sample.ray?.();
+        if (ray !== null && ray !== undefined) {
+          caster.ray.origin.set(ray.origin[0], ray.origin[1], ray.origin[2]);
+          caster.ray.direction.set(ray.direction[0], ray.direction[1], ray.direction[2]);
+          canvas.style.cursor = caster.intersectObject(gizmo.handle, false).length === 0 ? "" : "grab";
         }
+        return "pass";
       }
-      drag.current = null;
-      canvas.style.cursor = "";
-      if (view.orbit !== null) {
-        view.orbit.enabled = true;
+
+      if (sample.phase === "up" && ctx.isCaptured) {
+        endDrag(true);
+        return "consume";
       }
-      setDragging(false);
-    };
-    const onUp = (e: PointerEvent) => endDrag(e, true);
-    const onCancel = (e: PointerEvent) => endDrag(e, false);
-    const onLeave = () => {
-      if (drag.current === null) {
+
+      if (sample.phase === "cancel" && ctx.isCaptured) {
+        endDrag(false);
+        return "consume";
+      }
+
+      if (sample.phase === "leave" && dragRef.current === null) {
         canvas.style.cursor = "";
       }
-    };
-    canvas.addEventListener("pointerdown", onDown);
-    canvas.addEventListener("pointermove", onMove);
-    canvas.addEventListener("pointerup", onUp);
-    canvas.addEventListener("pointercancel", onCancel);
-    canvas.addEventListener("pointerleave", onLeave);
-    return () => {
-      canvas.removeEventListener("pointerdown", onDown);
-      canvas.removeEventListener("pointermove", onMove);
-      canvas.removeEventListener("pointerup", onUp);
-      canvas.removeEventListener("pointercancel", onCancel);
-      canvas.removeEventListener("pointerleave", onLeave);
-      drag.current = null;
-    };
-  }, [app, store, camera, gl, gizmo]);
+      return "pass";
+    },
+    onCaptureLost() {
+      endDrag(false);
+    },
+  });
 }

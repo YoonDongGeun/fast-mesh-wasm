@@ -4,7 +4,15 @@
 // tools, the shell actions, and a select and a lock command per loaded
 // object.
 import type { MeshHandle } from "fast-mesh-wasm";
-import type { AppState, CameraPreset, DiagnosticShadingMode, Item, WorkbenchTab } from "../../app/state/app-state";
+import type { CommandPaletteItem, Editor } from "../../editor-core";
+import type {
+  AppState,
+  CameraPreset,
+  DiagnosticShadingMode,
+  GizmoMode,
+  Item,
+  WorkbenchTab,
+} from "../../app/state/app-state";
 import { buildPlateCommands } from "../../features/build-plate/ux/build-plate-commands";
 import { createPrimitiveCommands } from "../../features/home/ux/create-commands";
 import { reliefCommands } from "../../features/mesh-edit/ux/relief-commands";
@@ -14,21 +22,14 @@ import { SURFACE_CLEANUP_COMMANDS } from "../../features/mesh-repair/ux/surface-
 import { sculptBrush, type SculptTool } from "../../features/sculpt/ux/sculpt";
 import { PLACEMENT_COMMANDS } from "../../features/transform/ux/placement-picks";
 import { ALIGN_COMMANDS } from "../../features/transform/ux/align-state";
-import { focusElement, triggerClick } from "./panel-triggers";
-import type { GizmoMode } from "../../viewport/ui/Viewport";
+import { objectInfoOf } from "../../features/inspect/ux/object-info-state";
+import { focusElement } from "./panel-triggers";
 
-export interface CommandPaletteItem {
-  id: string;
-  title: string;
-  category: "Tab" | "Tool" | "Shading" | "Camera" | "Object" | "Action";
-  keywords: string;
-  shortcut?: string;
-  disabled?: boolean;
-  run: () => void;
-}
+export type { CommandPaletteItem };
 
 export interface CommandPaletteContext {
   app: AppState;
+  editor?: Editor;
   items: readonly Item[];
   eligibleItems?: readonly Item[];
   selection: MeshHandle | null;
@@ -134,7 +135,7 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
         if (sculptTarget === null) return;
         app.setActiveEditor("mesh");
         app.setActiveTab("sculpt");
-        app.setActiveTool("sculpt");
+        openTool("sculpt");
         const snap = app.getSnapshot();
         const cur = snap.sculpt;
         const radius = cur?.mesh === sculptTarget.mesh ? cur.radius : sculptTarget.radius * 0.15;
@@ -151,11 +152,19 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
     });
   }
 
+  const openTool = (tool: Parameters<AppState["setActiveTool"]>[0]) => {
+    if (ctx.editor !== undefined) {
+      ctx.editor.openTool(tool);
+    } else {
+      app.setActiveTool(tool);
+    }
+  };
+
   // Direct quick-jump tool commands (#301): jump straight into the tool drawer or editor.
   const openMeshTool = (tab: WorkbenchTab, tool: Parameters<AppState["setActiveTool"]>[0]) => {
     app.setActiveEditor("mesh");
     app.setActiveTab(tab);
-    app.setActiveTool(tool);
+    openTool(tool);
   };
 
   cmds.push(
@@ -247,9 +256,9 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
 
   cmds.push(...createPrimitiveCommands(app));
   cmds.push(...textCommands(app));
-  cmds.push(...buildPlateCommands(app, items.length > 0, selection !== null));
-  cmds.push(...polylineCommands(app));
-  cmds.push(...reliefCommands(app));
+  cmds.push(...buildPlateCommands(app, items.length > 0, selection !== null, ctx.editor));
+  cmds.push(...polylineCommands(app, ctx.editor));
+  cmds.push(...reliefCommands(app, ctx.editor));
 
   cmds.push(
     {
@@ -568,8 +577,8 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       category: "Action",
       keywords: "object info bounding box overlay dimensions size aabb",
       run: () => {
-        const oi = app.getSnapshot().objectInfo;
-        app.setObjectInfo({ open: true, showBox: !oi.showBox });
+        const oi = objectInfoOf(app);
+        oi.set({ open: true, showBox: !oi.getSnapshot().showBox });
       },
     },
     {
@@ -578,8 +587,8 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       category: "Action",
       keywords: "object info normals overlay face vertex lines direction",
       run: () => {
-        const oi = app.getSnapshot().objectInfo;
-        app.setObjectInfo({ open: true, normals: oi.normals === "off" ? "face" : "off" });
+        const oi = objectInfoOf(app);
+        oi.set({ open: true, normals: oi.getSnapshot().normals === "off" ? "face" : "off" });
       },
     },
     {
@@ -643,7 +652,7 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
     },
   );
 
-  // The placement helpers press the transform panel's buttons (#256).
+  // The placement helpers execute through the transform panel's command handlers (#256).
   for (const c of PLACEMENT_COMMANDS) {
     cmds.push({
       id: `placement:${c.action}`,
@@ -653,12 +662,12 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       disabled: selection === null,
       run: () => {
         app.setActiveTab("select");
-        triggerClick(`[data-placement-action="${c.action}"]`);
+        ctx.editor?.commands.dispatch(`placement:${c.action}`, { openTool: "transform" });
       },
     });
   }
 
-  // The align tools press the align panel's buttons (#253).
+  // The align tools execute through the align panel's command handlers (#253).
   for (const c of ALIGN_COMMANDS) {
     cmds.push({
       id: `align:${c.action}`,
@@ -668,12 +677,12 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       disabled: items.length < c.meshes,
       run: () => {
         app.setActiveTab("align");
-        triggerClick(`[data-align-action="${c.action}"]`);
+        ctx.editor?.commands.dispatch(`align:${c.action}`, { openTool: "align" });
       },
     });
   }
 
-  // Denoise and Delaunay flips press the repair panel's buttons (#264).
+  // Denoise and Delaunay flips execute through the repair panel's command handlers (#264).
   for (const c of SURFACE_CLEANUP_COMMANDS) {
     cmds.push({
       id: `repair:${c.op}`,
@@ -683,7 +692,7 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       disabled: selection === null,
       run: () => {
         app.setActiveTab("repair");
-        triggerClick(`[data-repair-op="${c.op}"]`);
+        ctx.editor?.commands.dispatch(`repair:${c.op}`, { openTool: "repair" });
       },
     });
   }

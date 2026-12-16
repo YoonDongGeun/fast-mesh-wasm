@@ -12,13 +12,14 @@ import {
   type CameraPreset,
   type DiagnosticShadingMode,
   type Item,
-  useApp,
+  useSceneState,
+  useToolState,
 } from "../../app/state/app-state";
+import { useOptionalEditor } from "../../editor-core/react";
 import { sculptBrush, type SculptTool } from "../../features/sculpt/ux/sculpt";
 import { createDialogOf } from "../../features/home/ux/create-dialog-state";
-import { openFilePicker } from "../../shell/ux/panel-triggers";
 import { Icon } from "../../shared/ui/Icons";
-import type { GizmoMode } from "../../viewport/ui/Viewport";
+import type { GizmoMode } from "../../app/state/app-state";
 
 export interface ViewportContextMenuProps {
   app: AppState;
@@ -70,6 +71,7 @@ const QUICK_RADIUS_PRESETS: readonly { id: string; label: string; factor: number
 ];
 
 export function ViewportContextMenu(props: ViewportContextMenuProps) {
+  const editor = useOptionalEditor();
   const {
     app,
     anchor,
@@ -96,11 +98,11 @@ export function ViewportContextMenu(props: ViewportContextMenuProps) {
     onClose,
   } = props;
 
-  const sculpt = useApp(app, (s) => s.sculpt);
-  const sculptDyntopo = useApp(app, (s) => s.sculptDyntopo);
-  const sculptLiveRemesh = useApp(app, (s) => s.sculptLiveRemesh);
-  const sculptRemesh = useApp(app, (s) => s.sculptRemesh);
-  const items = useApp(app, (s) => s.items);
+  const sculpt = useToolState(app.tools, (s) => s.sculpt);
+  const sculptDyntopo = useToolState(app.tools, (s) => s.sculptDyntopo);
+  const sculptLiveRemesh = useToolState(app.tools, (s) => s.sculptLiveRemesh);
+  const sculptRemesh = useToolState(app.tools, (s) => s.sculptRemesh);
+  const items = useSceneState(app.scene, (s) => s.items);
 
   const menuRef = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number }>({ left: anchor.x, top: anchor.y });
@@ -683,7 +685,7 @@ export function ViewportContextMenu(props: ViewportContextMenuProps) {
             data-action="vp-ctx-open-files"
             onClick={() => {
               onClose();
-              openFilePicker();
+              editor?.commands.dispatch("file:open");
             }}
           >
             <Icon name="upload" size={13} />

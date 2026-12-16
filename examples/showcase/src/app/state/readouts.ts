@@ -2,7 +2,7 @@
 // (scripts/showcase-check.mjs reads it through `window.__showcase`): the
 // latest readouts and analysis, and how often they were refreshed.
 import type { MeshHandle } from "fast-mesh-wasm";
-import type { AnalysisSummary } from "../../features/mesh-repair/ux/repair-summary";
+import type { AnalysisSummary } from "../../shared/domain/repair-metrics";
 import type { InspectTool } from "./app-state";
 
 /** The collision readouts of the pair as last queried. */

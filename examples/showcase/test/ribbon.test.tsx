@@ -1,15 +1,24 @@
 // @vitest-environment jsdom
-// Workspace 2-tier ribbon, single active right inspector slot matching,
-// and Sculpt & Deform mounted DOM preservation tests (#228).
+// Workspace tabs, single active right inspector slot matching,
+// EditorTopBar + MeshToolStrip + ViewportQuickBar + SculptToolbox DOM preservation tests (#228).
 import type { MeshHandle, Scene } from "fast-mesh-wasm";
 import { SceneProvider } from "fast-mesh-wasm/react";
 import { createSceneStore } from "fast-mesh-wasm/store";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { InspectorHeader, SculptInspectorCard, WorkbenchRibbon } from "../src/shell/ui/Ribbon";
-import { tabMatchesSlot, WORKBENCH_TABS } from "../src/shell/ux/workbench-tabs";
+import type { Engine } from "../src/engine/types";
 import { AppState } from "../src/app/state/app-state";
+import { MeshToolStrip } from "../src/editors/mesh/MeshToolStrip";
+import { ViewportQuickBar } from "../src/editors/mesh/ViewportQuickBar";
+import { registerBuiltinEditors } from "../src/editors/register-builtin";
+import { EditorProvider } from "../src/editor-core/react";
+import { createTestEditor } from "./helpers/editor-harness";
+import { SculptToolbox } from "../src/features/sculpt/ui/Toolbox";
+import type { Loader } from "../src/io/loader";
+import type { EditorFileActions } from "../src/shell/editors/registry";
+import { EditorTopBar } from "../src/shell/ui/EditorTopBar";
+import { tabMatchesSlot, WORKBENCH_TABS } from "../src/shell/ux/workbench-tabs";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -33,7 +42,7 @@ function createMockScene(): Scene {
   } as unknown as Scene;
 }
 
-describe("WorkbenchRibbon & Inspector Slot Routing (#228)", () => {
+describe("Workbench Tabs & Shell Slot Routing (#228)", () => {
   it("maps each workspace tab to a focused active inspector slot without stacking all domains", () => {
     expect(WORKBENCH_TABS.map((t) => t.id)).toEqual([
       "home",
@@ -61,9 +70,14 @@ describe("WorkbenchRibbon & Inspector Slot Routing (#228)", () => {
     expect(tabMatchesSlot("inspect", "inspect")).toBe(true);
   });
 
-  it("renders Tier 1 .toolbar and Tier 2 .ribbon-shelf cleanly while keeping SculptToolbox DOM hooks live", async () => {
-    const store = createSceneStore(createMockScene());
-    const app = new AppState();
+  it("renders EditorTopBar, MeshToolStrip, ViewportQuickBar, and SculptToolbox cleanly", async () => {
+    registerBuiltinEditors();
+    const scene = createMockScene();
+    const { store, app, editor } = createTestEditor({
+      store: createSceneStore(scene),
+      followStore: false,
+      trackHistory: false,
+    });
     const item = app.addMesh(store, {
       name: "SculptSphere",
       positions: Float64Array.from([0, 0, 0, 1, 0, 0, 0, 1, 0]),
@@ -78,6 +92,15 @@ describe("WorkbenchRibbon & Inspector Slot Routing (#228)", () => {
     document.body.appendChild(container);
     const onSetMode = vi.fn();
     let root: Root;
+    const engine: Engine = { mode: "local", scene, threads: () => 1, isolated: false };
+    const loader = {} as Loader;
+    const files: EditorFileActions = {
+      loadFiles: () => {},
+      cancelLoad: () => {},
+      loadPhantom: () => {},
+      loadSample: () => {},
+      loadDemo: () => {},
+    };
 
     await act(async () => {
       root = createRoot(container);
@@ -86,27 +109,29 @@ describe("WorkbenchRibbon & Inspector Slot Routing (#228)", () => {
           SceneProvider,
           { store },
           createElement(
-            "div",
-            null,
-            createElement(WorkbenchRibbon, {
+            EditorProvider,
+            { editor },
+            createElement(
+              "div",
+              null,
+              createElement(EditorTopBar, {
+                app,
+                editor,
+                engine,
+                loader,
+                files,
+                onOpenHelp: () => {},
+              }),
+              createElement(MeshToolStrip, { app }),
+              createElement(ViewportQuickBar, {
               app,
               mode: "translate",
-              canUndo: false,
-              canRedo: false,
               wireframe: false,
-              selection: null,
-              hasItems: true,
-              hasVolume: false,
               onSetMode,
               onResetView: () => {},
-              onFocusSelection: () => {},
-              onClearSelection: () => {},
-              onUndo: () => {},
-              onRedo: () => {},
-              onOpenHelp: () => {},
             }),
-            createElement(InspectorHeader, { app, activeTab: app.getSnapshot().activeTab }),
-            createElement(SculptInspectorCard, { app, selection: item.mesh }),
+              createElement(SculptToolbox, { app, selection: item.mesh }),
+            ),
           ),
         ),
       );
@@ -116,53 +141,48 @@ describe("WorkbenchRibbon & Inspector Slot Routing (#228)", () => {
       await act(async () => root.unmount());
       container.remove();
       app.removeMesh(store, item);
+      editor.dispose();
       store.dispose();
     });
 
-    const toolbar = container.querySelector(".toolbar");
-    const shelf = container.querySelector(".ribbon-shelf");
-    expect(toolbar).not.toBeNull();
-    expect(shelf).not.toBeNull();
-    // Shelf is a distinct Tier 2 sibling below .toolbar, never nested inside .toolbar.
-    expect(toolbar?.contains(shelf)).toBe(false);
+    const topbar = container.querySelector(".editor-topbar");
+    const toolstrip = container.querySelector(".mesh-toolstrip");
+    expect(topbar).not.toBeNull();
+    expect(toolstrip).not.toBeNull();
+    expect(topbar?.contains(toolstrip)).toBe(false);
 
-    // Essential quick-access selectors and all 8 tabs exist in .toolbar.
-    expect(toolbar?.querySelector('[data-action="undo"]')).not.toBeNull();
-    expect(toolbar?.querySelector('[data-action="redo"]')).not.toBeNull();
-    expect(toolbar?.querySelector('[data-action="view-reset"]')).not.toBeNull();
-    expect(toolbar?.querySelector('[data-action="mode-scale"]')).not.toBeNull();
-    expect(toolbar?.querySelector('[data-action="command-palette"]')).not.toBeNull();
-    expect(toolbar?.querySelectorAll('[data-ribbon-tab]').length).toBe(8);
+    expect(topbar?.querySelector('[data-action="undo"]')).not.toBeNull();
+    expect(topbar?.querySelector('[data-action="redo"]')).not.toBeNull();
+    expect(topbar?.querySelector('[data-action="command-palette"]')).not.toBeNull();
+    expect(topbar?.querySelector('[data-action="ribbon-units"]')).not.toBeNull();
+    expect(topbar?.querySelector('[data-action="help"]')).not.toBeNull();
+    expect(topbar?.querySelectorAll("[data-ribbon-tab]").length).toBe(7);
 
-    // Sculpt controls remain live in DOM even when activeTab is "home",
-    // allowing E2E selectors and hover-to-sculpt arming without selection.
     const radiusInput = container.querySelector('label.field[title="Brush radius"] input');
     const inflateBtn = container.querySelector<HTMLButtonElement>('[data-action="sculpt-tool-inflate"]');
     expect(radiusInput).not.toBeNull();
     expect(inflateBtn).not.toBeNull();
     expect(inflateBtn?.disabled).toBe(false);
-    expect(container.querySelector(".ribbon-sculpt-wrap")?.classList.contains("ribbon-hidden")).toBe(true);
 
-    // Clicking a ribbon tab activates Tier 2 contextual controls.
+    // Clicking a category tab activates its toolstrip.
     const sculptTabBtn = container.querySelector<HTMLButtonElement>('[data-ribbon-tab="sculpt"]')!;
     await act(async () => {
       sculptTabBtn.click();
     });
     expect(app.getSnapshot().activeTab).toBe("sculpt");
-    expect(container.querySelector(".ribbon-sculpt-wrap")?.classList.contains("ribbon-hidden")).toBe(false);
+    expect(toolstrip?.querySelector('[data-tool-btn="sculpt"]')).not.toBeNull();
 
-    // Clicking Move/Rotate/Scale in .toolbar disarms sculpt and activates "select".
+    // Arming sculpt then clicking Scale in ViewportQuickBar disarms sculpt cleanly.
     await act(async () => {
       inflateBtn?.click();
     });
     expect(app.getSnapshot().sculpt?.tool).toBe("inflate");
 
-    const scaleBtn = toolbar?.querySelector<HTMLButtonElement>('[data-action="mode-scale"]')!;
+    const scaleBtn = container.querySelector<HTMLButtonElement>('[data-vqb-action="scale"]')!;
     await act(async () => {
       scaleBtn.click();
     });
     expect(onSetMode).toHaveBeenCalledWith("scale");
     expect(app.getSnapshot().sculpt).toBeNull();
-    expect(app.getSnapshot().activeTab).toBe("select");
   });
 });

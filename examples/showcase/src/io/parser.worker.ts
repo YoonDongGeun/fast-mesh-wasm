@@ -8,7 +8,7 @@ import { decimateStepTargets, decimateTargetFor } from "./big-file";
 import { extractSeries, meshSlices } from "./extract";
 import { isosurface } from "./isosurface";
 import { bounds, checkMesh, type MeshData } from "./mesh-data";
-import { displayValues } from "../features/ct/ux/volume-data";
+import { displayValues } from "../shared/domain/volume-data";
 import { parseMeshFilesAsync } from "./parse";
 import { PHANTOM_FIELD, phantomSlices } from "./phantom";
 import type { DecimateOnLoadOptions, LoadedMesh, LoaderReply, LoaderRequest, VolumePayload } from "./protocol";

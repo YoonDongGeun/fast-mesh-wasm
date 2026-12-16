@@ -12,8 +12,8 @@ import {
   restoreMember,
   setColored,
   toggleCheck,
-} from "../../features/collision/ux/groups";
-import type { Polyline, PolylineDisplay } from "../../features/polylines/ux/polyline";
+} from "../../shared/domain/groups";
+import type { Polyline, PolylineDisplay } from "../../shared/domain/polyline";
 import type { ShowcaseSettings } from "../../shared/ux/settings";
 import type {
   CollisionPair,

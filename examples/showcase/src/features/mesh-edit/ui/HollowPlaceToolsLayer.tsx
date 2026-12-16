@@ -8,7 +8,7 @@ import type { SceneStore } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
-import { type AppState, useApp } from "../../../app/state/app-state";
+import { type AppState, useToolState } from "../../../app/state/app-state";
 import { raycastVisibleSurface } from "../../../viewport/ux/surface-raycast";
 import { computeHitPointAndWorldNormal } from "../ux/surface-orientation";
 import { loadTextFont } from "../ux/text-font";
@@ -231,7 +231,7 @@ function createPrintPrepPreview(): PrintPrepPreview {
 }
 
 export function HollowPlaceToolsLayer({ app, store }: HollowPlaceToolsLayerProps) {
-  const printPrep = useApp(app, (s) => s.wave6.printPrep);
+  const printPrep = useToolState(app.tools, (s) => s.wave6.printPrep);
   const activeTool = printPrep.activeTool;
   const isToolActive = activeTool === "drainHole" || activeTool === "placeStamp";
 

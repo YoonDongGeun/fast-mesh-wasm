@@ -4,7 +4,7 @@
 import type { RepairOp } from "fast-mesh-wasm";
 import { type ContactHeatmapOptions, contactHeatmap, type SceneStore } from "fast-mesh-wasm/store";
 import * as THREE from "three";
-import type { Engine } from "../App";
+import type { Engine } from "../../engine/types";
 import { inspect } from "../state/readouts";
 import { drawModelPreview, drawRowPreview, meshPreviewStats, redrawMeshPreview } from "../../features/home/ui/mesh-preview";
 import { settingsFromSnapshot } from "../../shared/ux/settings";
@@ -14,8 +14,10 @@ import { parseBigFileParams } from "../../io/big-file";
 import { buildCollisionRows, readSectionContours } from "../../features/home/ux/export-actions";
 import { shadeProbe } from "./shade-probe";
 import type { AppState } from "../state/app-state";
-import { getSceneMaterials } from "../../viewport/ux/scene-materials";
-import { view } from "../../viewport/ux/view";
+import type { Editor } from "../../editor-core";
+import { getMeshMaterialCache } from "../../viewport/ux/mesh-material-cache";
+import { getEditorViewportRuntime } from "../../viewport/ux/three-viewport-adapter";
+import { getSliceQuads } from "../../features/ct/ux/slice-quads-slot";
 import { hasRepairOverlays } from "../../features/mesh-repair/ui/repair-overlays";
 import { hasWireOverlay } from "../../features/view/ui/wire";
 import { inspectMapProbe } from "../../features/inspect/ux/use-inspect-maps";
@@ -29,13 +31,19 @@ import { latticePreviewOf } from "../../features/mesh-edit/ux/lattice-preview-st
 import { textDialogOf } from "../../features/mesh-edit/ux/text-dialog-state";
 import { reliefDialogOf } from "../../features/mesh-edit/ux/relief-dialog-state";
 import { DEFAULT_HEIGHT_MAP, exportHeightMap, frameOptions, type HeightMapView, viewAxes } from "../../features/home/ux/height-map-export";
+import { objectInfoOf } from "../../features/inspect/ux/object-info-state";
+import { surfacePathOf } from "../../features/inspect/ux/surface-paths";
+import { alignToolOf } from "../../features/transform/ux/align-state";
+import { placementToolOf } from "../../features/transform/ux/placement-picks";
 
 export function installTestHook(
   store: SceneStore,
   engine: Engine,
   app: AppState,
   loader?: { cancelJob(id: number): void },
+  editor?: Editor | null,
 ): void {
+  const runtime = () => getEditorViewportRuntime(editor);
   const nameOf = (m: unknown) => app.getSnapshot().items.find((i) => i.mesh === m)?.name ?? null;
   const find = (name: string) => {
     const item = app.getSnapshot().items.find((i) => i.name === name);
@@ -52,16 +60,18 @@ export function installTestHook(
     threads: () => engine.threads(),
     isolated: engine.isolated,
     /** The listed meshes: name, triangles as loaded, source volume, whether `<FastMesh>` has drawn geometry for it, and whether it shows. */
-    items: () =>
-      app.getSnapshot().items.map((i) => ({
+    items: () => {
+      const rt = runtime();
+      return app.getSnapshot().items.map((i) => ({
         name: i.name,
         triangles: i.triangles,
         volumeId: i.volumeId,
         importScale: i.importScale,
         radius: i.radius,
-        drawn: (view.bindings.get(i.mesh)?.object.geometry.getIndex()?.count ?? 0) > 0,
-        visible: view.bindings.get(i.mesh)?.object.visible ?? false,
-      })),
+        drawn: (rt.bindings.get(i.mesh)?.object.geometry.getIndex()?.count ?? 0) > 0,
+        visible: rt.bindings.get(i.mesh)?.object.visible ?? false,
+      }));
+    },
     /** The Create dialog: whether it is open, its shape, and the preview's triangles (0 with none). */
     createDialog: () => {
       const d = createDialogOf(app).getSnapshot();
@@ -79,7 +89,7 @@ export function installTestHook(
     },
     /** Exports a height map of the named mesh, without the downloads: the PNG's bytes, the JSON and the pixels that see a surface. */
     heightMap: async (name: string, from: HeightMapView = "top", resolution = DEFAULT_HEIGHT_MAP.resolution) => {
-      const axes = viewAxes(from, view.camera);
+      const axes = viewAxes(from, runtime().camera);
       if (axes === null) {
         throw new Error("no camera");
       }
@@ -89,7 +99,7 @@ export function installTestHook(
     },
     /** The lattice preview: its triangles (0 with none), and the opacity mesh `name` is drawn with. */
     latticePreview: (name: string) => {
-      const material = view.bindings.get(find(name).mesh)?.object.material as THREE.Material | undefined;
+      const material = runtime().bindings.get(find(name).mesh)?.object.material as THREE.Material | undefined;
       const shown = latticePreviewOf(app).getSnapshot();
       return { triangles: (shown?.walls.indices.length ?? 0) / 3, opacity: material?.opacity ?? null };
     },
@@ -141,7 +151,7 @@ export function installTestHook(
     },
     /** How the mesh's colouring is drawn (`<FastMesh shading>` as bound), and the edge softness. */
     shading: (name: string) => {
-      const b = view.bindings.get(find(name).mesh) as { shading?: string } | undefined;
+      const b = runtime().bindings.get(find(name).mesh) as { shading?: string } | undefined;
       return { shading: b?.shading ?? null, edgeSoftness: app.getSnapshot().edgeSoftness };
     },
     /** Fragment shading on the GPU, read back (see shade-probe.ts). */
@@ -165,7 +175,7 @@ export function installTestHook(
     /** Sets the mesh's base colour (`null` restores the one it had), like a project load does. */
     meshColor: (name: string, hex: number | null) => {
       const item = find(name);
-      const material = getSceneMaterials(app).ensure(item);
+      const material = getMeshMaterialCache(app).ensure(item);
       if (hex === null) {
         material.color.copy(baseColors.get(item.mesh) ?? material.color);
         return;
@@ -180,12 +190,12 @@ export function installTestHook(
     /** The mesh's whole placement (rotation row-major), and the armed placement pick's kind and point count (#256). */
     placement: (name: string) => store.scene.placement(find(name).mesh),
     placementPick: () => {
-      const pick = app.getSnapshot().placementTool.pick;
+      const pick = placementToolOf(app).getSnapshot().pick;
       return pick === null ? null : { kind: pick.kind, points: pick.points.length };
     },
     /** The align panel's landmark points per mesh and whether it is picking, and the symmetry plane's mesh (#253). */
     alignTool: () => {
-      const { landmarks, symmetry } = app.getSnapshot().alignTool;
+      const { landmarks, symmetry } = alignToolOf(app).getSnapshot();
       return {
         landmarks:
           landmarks === null
@@ -200,17 +210,18 @@ export function installTestHook(
       const { mesh } = find(name);
       return (await readWorldBoxes(store.scene, [mesh])).get(mesh) ?? null;
     },
-    dragging: () => view.dragging,
+    dragging: () => runtime().dragging,
     /**
      * The gizmo: `null` when there is none, else the mesh it is attached to
      * and the handle under the pointer (`axis`, `null` until it is hovered).
      */
     gizmo: () => {
-      const g = view.gizmo;
+      const rt = runtime();
+      const g = rt.gizmo;
       if (g === null) {
         return null;
       }
-      const item = app.getSnapshot().items.find((i) => view.bindings.get(i.mesh)?.object === g.object);
+      const item = app.getSnapshot().items.find((i) => rt.bindings.get(i.mesh)?.object === g.object);
       return { mesh: item?.name ?? null, axis: g.axis };
     },
     /**
@@ -355,7 +366,7 @@ export function installTestHook(
      * segments drawn, and the map shown with how many map queries landed.
      */
     surfacePath: () => {
-      const s = app.getSnapshot().surfacePath;
+      const s = surfacePathOf(app).getSnapshot();
       const m = geodesicMapProbe.shown;
       return {
         mesh: nameOf(s.mesh),
@@ -414,16 +425,17 @@ export function installTestHook(
      * hides. The check drags a slice by one.
      */
     sliceHandles: (corner = 0) => {
-      if (view.camera === null || view.canvas === null || view.sliceQuads === null) {
+      const rt = runtime();
+      const quads = getSliceQuads(rt);
+      if (rt.camera === null || rt.canvas === null || quads === null) {
         return null;
       }
-      const quads = view.sliceQuads;
       if (!quads.group.visible) {
         return null;
       }
-      const r = view.canvas.getBoundingClientRect();
+      const r = rt.canvas.getBoundingClientRect();
       const toPage = (p: [number, number, number]): { x: number; y: number } => {
-        const v = new THREE.Vector3(p[0], p[1], p[2]).project(view.camera as THREE.Camera);
+        const v = new THREE.Vector3(p[0], p[1], p[2]).project(rt.camera as THREE.Camera);
         return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height };
       };
       const out: Record<string, { x: number; y: number; dx: number; dy: number } | null> = {};
@@ -455,9 +467,10 @@ export function installTestHook(
     resetSettings: () => app.resetDisplaySettings(),
     /** The wireframe overlays in the scene: meshes bound, overlays shown, and whether every solid stayed shaded. */
     wireOverlays: () => {
+      const rt = runtime();
       let overlays = 0;
       let solid = true;
-      for (const b of view.bindings.values()) {
+      for (const b of rt.bindings.values()) {
         if (hasWireOverlay(b.object)) {
           overlays++;
         }
@@ -465,12 +478,12 @@ export function installTestHook(
           solid = false;
         }
       }
-      return { meshes: view.bindings.size, overlays, solid };
+      return { meshes: rt.bindings.size, overlays, solid };
     },
     /** The repair-issue overlays in the scene: meshes showing any, and the toggles with the primitives drawn. */
     repairOverlays: () => {
       let meshes = 0;
-      for (const b of view.bindings.values()) {
+      for (const b of runtime().bindings.values()) {
         if (hasRepairOverlays(b.object)) {
           meshes++;
         }
@@ -540,33 +553,36 @@ export function installTestHook(
     },
     /** The camera, its orbit target and its up, for scripts/showcase-touch-check.mjs (and the cube's steps, #255). */
     cameraPose: () => {
-      if (view.camera === null || view.orbit === null) {
+      const rt = runtime();
+      if (rt.camera === null || rt.orbit === null) {
         return null;
       }
       return {
-        position: view.camera.position.toArray(),
-        target: view.orbit.target.toArray(),
-        up: view.camera.up.toArray(),
+        position: rt.camera.position.toArray(),
+        target: rt.orbit.target.toArray(),
+        up: rt.camera.up.toArray(),
       };
     },
     /** Where the section gizmo's handle ball is on the page, in CSS pixels; `null` without a section. */
     sectionHandle: () => {
-      const handle = view.sectionHandle;
-      if (view.camera === null || view.canvas === null || handle === null || !handle.parent?.visible) {
+      const rt = runtime();
+      const handle = rt.sectionHandle;
+      if (rt.camera === null || rt.canvas === null || handle === null || !handle.parent?.visible) {
         return null;
       }
-      const p = handle.getWorldPosition(new THREE.Vector3()).project(view.camera);
-      const r = view.canvas.getBoundingClientRect();
+      const p = handle.getWorldPosition(new THREE.Vector3()).project(rt.camera);
+      const r = rt.canvas.getBoundingClientRect();
       return { x: r.left + ((p.x + 1) / 2) * r.width, y: r.top + ((1 - p.y) / 2) * r.height };
     },
     /** Where the mesh's origin (its centre when loaded, where the gizmo sits) is on the page, in CSS pixels. */
     screenPoint: (name: string) => {
-      if (view.camera === null || view.canvas === null) {
+      const rt = runtime();
+      if (rt.camera === null || rt.canvas === null) {
         return null;
       }
       const m = store.scene.matrix4(find(name).mesh);
-      const p = new THREE.Vector3(m[12], m[13], m[14]).project(view.camera);
-      const r = view.canvas.getBoundingClientRect();
+      const p = new THREE.Vector3(m[12], m[13], m[14]).project(rt.camera);
+      const r = rt.canvas.getBoundingClientRect();
       return { x: r.left + ((p.x + 1) / 2) * r.width, y: r.top + ((1 - p.y) / 2) * r.height };
     },
   };

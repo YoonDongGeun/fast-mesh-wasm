@@ -11,13 +11,16 @@ import { SceneProvider } from "fast-mesh-wasm/react";
 import { createWorkerScene, type WorkerScene } from "fast-mesh-wasm/worker";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { App, type Engine } from "./app/App";
+import { App } from "./app/App";
+import { registerBuiltinEditors } from "./editors/register-builtin";
+import type { Engine } from "./engine/types";
 import { Loader } from "./io/loader";
 import { loadSettings, saveSettings, settingsFromSnapshot } from "./shared/ux/settings";
 import { AppState } from "./app/state/app-state";
 import { preloadTab } from "./app/ux/feature-chunks";
 import { historyBudgetParam } from "./app/ux/history-notice";
-import { installHistoryTracker } from "./app/ux/history-stack";
+import { Editor } from "./editor-core";
+import { EditorProvider } from "./editor-core/react";
 import "./styles.css";
 
 const params = new URLSearchParams(location.search);
@@ -48,6 +51,7 @@ const root = createRoot(document.getElementById("root")!);
 
 async function start(): Promise<void> {
   try {
+    registerBuiltinEditors();
     const starting = createEngine();
     // The first screen's panels, and the volume panel of the mesh it boots
     // onto, arrive while the engine starts.
@@ -65,24 +69,27 @@ async function start(): Promise<void> {
     } catch {
       // The stored prefs stand.
     }
+    // Central Editor owns store following, history tracking, tool sessions, and cleanup.
+    const editor = new Editor({ store, state: app });
     // Every display change persists (prefs only: meshes stay file-based).
-    app.subscribe(() => {
-      saveSettings(settingsFromSnapshot(app.getSnapshot()));
-    });
-    // The list follows undone and redone adds and removals.
-    app.follow(store);
-    installHistoryTracker(store, app);
+    editor.onDispose(
+      app.subscribe(() => {
+        saveSettings(settingsFromSnapshot(app.getSnapshot()));
+      }),
+    );
     const loader = new Loader(store, app);
     root.render(
       <StrictMode>
         <SceneProvider store={store}>
-          <App engine={engine} app={app} loader={loader} />
+          <EditorProvider editor={editor}>
+            <App engine={engine} app={app} loader={loader} editor={editor} />
+          </EditorProvider>
         </SceneProvider>
       </StrictMode>,
     );
     // Read by the checks, not by the page: after the first render, in a chunk of its own.
     import("./app/testing/test-hook").then(
-      ({ installTestHook }) => installTestHook(store, engine, app, loader),
+      ({ installTestHook }) => installTestHook(store, engine, app, loader, editor),
       (error: unknown) => console.warn("The test hook did not load.", error),
     );
   } catch (error) {

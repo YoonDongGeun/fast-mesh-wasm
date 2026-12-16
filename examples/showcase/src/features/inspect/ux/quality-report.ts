@@ -3,7 +3,7 @@
 // built once (`qualityReportRows`) and both formats print them: the HTML
 // with the app's readout formatting, the CSV at full precision, every length
 // in the display unit (the rows hold mm). Pure: no scene, no `document`.
-import type { AnalysisSummary } from "../../mesh-repair/ux/repair-summary";
+import type { AnalysisSummary } from "../../../shared/domain/repair-metrics";
 import { type LengthUnit, toDisplayArea, toDisplayLength, toDisplayVolume, formatArea, formatLength, formatVolume } from "../../../shared/ux/units";
 import { formatDistance } from "../../collision/ux/collision-math";
 import { formatCoord } from "./inspect-tools";

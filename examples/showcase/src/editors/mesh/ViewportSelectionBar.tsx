@@ -4,7 +4,7 @@
 // and Clear Selection without switching panels.
 import { useScene } from "fast-mesh-wasm/react";
 import { useState, useSyncExternalStore } from "react";
-import { type AppState, useApp } from "../../app/state/app-state";
+import { type AppState, useToolState } from "../../app/state/app-state";
 import { runExtrudeFaces } from "../../engine/workbench-ops";
 import {
   resolveActiveSelectItem,
@@ -16,7 +16,7 @@ import { Icon } from "../../shared/ui/Icons";
 export function ViewportSelectionBar(props: { app: AppState }) {
   const { app } = props;
   const store = useScene();
-  const selectState = useApp(app, (s) => s.wave6.select);
+  const selectState = useToolState(app.tools, (s) => s.wave6.select);
   const storeSnap = useSyncExternalStore(store.subscribe, () => store.getSnapshot());
   const [busy, setBusy] = useState<string | null>(null);
   void storeSnap;

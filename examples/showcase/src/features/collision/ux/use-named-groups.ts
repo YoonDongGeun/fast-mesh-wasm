@@ -7,7 +7,7 @@ import type { CollisionMode, MeshHandle } from "fast-mesh-wasm";
 import { useScene } from "fast-mesh-wasm/react";
 import { contactHeatmap } from "fast-mesh-wasm/store";
 import { useEffect, useRef, useState } from "react";
-import { type AppState, type Item, useApp } from "../../../app/state/app-state";
+import { type AppState, type Item, useApp, useSceneState, useToolState } from "../../../app/state/app-state";
 import type { Wave6CollisionState } from "../../../app/state/wave6-state";
 import { buildCollisionRule, clampTolerance, collisionRuleSignature, meshScale } from "./collision-math";
 import { useHasCollisionController } from "./collision-controller";
@@ -52,16 +52,16 @@ export function useNamedGroups(app: AppState): {
   removeGroupMeshes: (members: readonly MeshHandle[]) => void;
 } {
   const store = useScene();
-  const items = useApp(app, (s) => s.items);
-  const groups = useApp(app, (s) => s.meshGroups);
-  const collision = useApp(app, (s) => s.wave6.collision);
+  const items = useSceneState(app.scene, (s) => s.items);
+  const groups = useSceneState(app.scene, (s) => s.meshGroups);
+  const collision = useToolState(app.tools, (s) => s.wave6.collision);
   const hasCollisionController = useHasCollisionController();
   const collisionGroupActive = useApp(app, (s) =>
     hasCollisionController
       ? s.collisionMode === "group"
       : s.activeTool === "collision" && s.collisionMode === "group",
   );
-  const panelGroupMembers = useApp(app, (s) => s.group.members);
+  const panelGroupMembers = useToolState(app.tools, (s) => s.group.members);
   const [groupRules, setGroupRules] = useState<Record<number, CollisionMode>>({});
   const [groupMetrics, setGroupMetrics] = useState<Record<number, AnalyzeGroupMetrics>>({});
   const [sceneTick, setSceneTick] = useState(0);

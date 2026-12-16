@@ -9,7 +9,7 @@ import * as THREE from "three";
 import { LineMaterial } from "three/addons/lines/LineMaterial.js";
 import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
-import { type AppState, useApp } from "../../../app/state/app-state";
+import { type AppState, useSceneState } from "../../../app/state/app-state";
 import { curveSegments, curvesSphere, type Polyline } from "../ux/polyline";
 
 const LINE_PX = 2.5;
@@ -121,8 +121,8 @@ function dispose(parts: LineParts): void {
 
 export function PolylineLayer(props: { app: AppState }) {
   const { app } = props;
-  const polylines = useApp(app, (s) => s.polylines);
-  const selection = useApp(app, (s) => s.polylineSelection);
+  const polylines = useSceneState(app.scene, (s) => s.polylines);
+  const selection = useSceneState(app.scene, (s) => s.polylineSelection);
   const lines = useMemo(() => new PolylineLines(), []);
   useEffect(() => () => lines.dispose(), [lines]);
   useLayoutEffect(() => lines.sync(polylines, selection), [lines, polylines, selection]);

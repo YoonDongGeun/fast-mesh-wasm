@@ -1,7 +1,9 @@
+import type { SliceAxis } from "../../../shared/domain/view-types";
+
 // The MPR slices: plane extraction over the x-fastest volume, with a
 // fixed orientation (up is +Y for axial, +Z otherwise), the crosshair over
 // each view, and window/level to gray.
-export type SliceAxis = "axial" | "coronal" | "sagittal";
+export type { SliceAxis };
 
 /** The three axes in their fixed order: the slice views', the quads'. */
 export const SLICE_AXES: readonly SliceAxis[] = ["axial", "coronal", "sagittal"];

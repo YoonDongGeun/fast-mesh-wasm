@@ -7,7 +7,7 @@ import { type RefObject, useCallback, useEffect, useState } from "react";
 import * as THREE from "three";
 import type { AppState } from "../../../app/state/app-state";
 import type { LengthUnit } from "../../../shared/ux/units";
-import { view } from "../../../viewport/ux/view";
+import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 import {
   buildViewCubeMatrixCss,
   computeMetricScaleBar,
@@ -38,6 +38,7 @@ export function useNavigationHud(
   units: LengthUnit,
   cubeRef: RefObject<HTMLElement | null>,
 ): { triad: TriadAxisProjection[]; scaleBar: ScaleBarReadout } {
+  const runtime = useViewportRuntime();
   const [triad, setTriad] = useState<TriadAxisProjection[]>(() =>
     projectBasisTriad(new THREE.Quaternion(), 20),
   );
@@ -55,8 +56,8 @@ export function useNavigationHud(
     const targetVec = new THREE.Vector3();
 
     const tick = () => {
-      const cam = view.camera;
-      const canvas = view.canvas;
+      const cam = runtime.camera;
+      const canvas = runtime.canvas;
       if (cam !== null) {
         if (cubeRef.current !== null) {
           cubeRef.current.style.transform = buildViewCubeMatrixCss(cam.quaternion, -26);
@@ -68,8 +69,8 @@ export function useNavigationHud(
           setTriad(nextTriad);
         }
         if (canvas !== null && canvas.clientHeight > 0) {
-          if (view.orbit !== null) {
-            targetVec.copy(view.orbit.target);
+          if (runtime.orbit !== null) {
+            targetVec.copy(runtime.orbit.target);
           } else {
             targetVec.set(0, 0, 0);
           }
@@ -91,7 +92,7 @@ export function useNavigationHud(
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [units]);
+  }, [runtime, units]);
 
   return { triad, scaleBar };
 }

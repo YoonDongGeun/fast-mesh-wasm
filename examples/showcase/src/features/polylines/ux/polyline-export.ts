@@ -4,7 +4,7 @@
 // it, and the caller is told how far it was.
 import type { Vec3 } from "../../../io/mesh-data";
 import { contoursToDxf, contoursToSvg } from "../../../io/report";
-import { AXIS_NORMAL, type Axis } from "../../inspect/ux/section-clip";
+import { AXIS_NORMAL, type Axis } from "../../../shared/domain/section-math";
 import { fitPlane, planarTolerance } from "./planar";
 import type { PolylineCurve } from "./polyline";
 

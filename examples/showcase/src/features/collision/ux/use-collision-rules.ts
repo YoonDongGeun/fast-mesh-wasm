@@ -19,7 +19,7 @@ import type {
 import { useScene } from "fast-mesh-wasm/react";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { type AppState, type CollisionPair, type Item, useApp } from "../../../app/state/app-state";
+import { type AppState, type CollisionPair, type Item, useToolState } from "../../../app/state/app-state";
 import { createDefaultWave6State, type Wave6CollisionState } from "../../../app/state/wave6-state";
 import { worldCenter } from "../../../shared/ux/mesh-center";
 import { fromDisplayLength, type LengthUnit } from "../../../shared/ux/units";
@@ -122,7 +122,7 @@ export function useCollisionRules(
   unit: LengthUnit,
 ): CollisionRulesState {
   const store = useScene();
-  const collision = useApp(app, (s) => s.wave6.collision);
+  const collision = useToolState(app.tools, (s) => s.wave6.collision);
   const [stiffness, setStiffness] = useState(DEFAULT_COLLISION_STIFFNESS);
   const [contactMargin, setContactMargin] = useState(DEFAULT_CONTACT_MARGIN);
   const [pairOverrides, setPairOverrides] = useState<Record<string, PairOverrideEntry>>({});

@@ -26,7 +26,7 @@ import { textDialogOf } from "../src/features/mesh-edit/ux/text-dialog-state";
 import { useReliefDrop } from "../src/features/mesh-edit/ux/use-relief-drop";
 import { MAX_CODE, heightMapFile } from "../src/io/height-image";
 import { decodePng, encodePng16 } from "../src/io/png";
-import { WorkbenchRibbon } from "../src/shell/ui/Ribbon";
+import { MeshToolStrip } from "../src/editors/mesh/MeshToolStrip";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -236,26 +236,9 @@ describe("image to relief dialog", () => {
     createElement(TextDialog, { app, key: "t" }),
     createElement(CreatePrimitiveDialog, { app, key: "c" }),
   ];
-  const ribbon = (app: AppState) => {
+  const toolstrip = (app: AppState) => {
     app.setActiveTab("edit");
-    return createElement(WorkbenchRibbon, {
-      key: "rib",
-      app,
-      mode: "translate",
-      canUndo: false,
-      canRedo: false,
-      wireframe: false,
-      selection: null,
-      hasItems: false,
-      hasVolume: false,
-      onSetMode: () => {},
-      onResetView: () => {},
-      onFocusSelection: () => {},
-      onClearSelection: () => {},
-      onUndo: () => {},
-      onRedo: () => {},
-      onOpenHelp: () => {},
-    });
+    return createElement(MeshToolStrip, { key: "strip", app });
   };
   const panelOf = (c: HTMLElement) => q<HTMLElement>(c, "[data-panel=image-to-relief]");
   const status = (c: HTMLElement) => q(c, "[data-relief-status]").textContent ?? "";
@@ -299,7 +282,7 @@ describe("image to relief dialog", () => {
   }
 
   it("opens from the shelf, previews live in the display unit, and creates one undoable closed mesh", async () => {
-    const { app, scene, store, container } = await mount((app) => [ribbon(app), ...dialogs(app)]);
+    const { app, scene, store, container } = await mount((app) => [toolstrip(app), ...dialogs(app)]);
     await act(async () => q<HTMLButtonElement>(container, '[data-action="image-to-relief"]').click());
     const dialog = panelOf(container);
     expect(status(dialog)).toMatch(/Choose an image/);

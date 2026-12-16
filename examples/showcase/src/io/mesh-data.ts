@@ -2,7 +2,9 @@
 // and 3 Uint32 indices per triangle, ready for `store.addMesh` (both arrays
 // transferable). Plus the bounding box and the exact-duplicate weld STL needs.
 
-export type Vec3 = [x: number, y: number, z: number];
+import type { Vec3 } from "../shared/domain/vec3";
+
+export type { Vec3 };
 
 export interface MeshData {
   positions: Float64Array;

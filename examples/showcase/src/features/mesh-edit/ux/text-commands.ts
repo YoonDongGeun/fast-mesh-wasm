@@ -2,7 +2,7 @@
 // dialog, and two that arm Place Mesh with the current text to emboss or
 // engrave it on a clicked surface.
 import type { AppState } from "../../../app/state/app-state";
-import type { CommandPaletteItem } from "../../../shell/ux/command-registry";
+import type { CommandPaletteItem } from "../../../editor-core";
 import { textDialogOf } from "./text-dialog-state";
 import { armTextStamp } from "./text-stamp-arm";
 

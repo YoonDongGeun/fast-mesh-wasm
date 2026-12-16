@@ -5,7 +5,9 @@ import { createSceneStore } from "fast-mesh-wasm/store";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { Engine } from "../src/app/App";
+import type { Engine } from "../src/engine/types";
+import { Editor } from "../src/editor-core";
+import { EditorProvider } from "../src/editor-core/react";
 import { AppState } from "../src/app/state/app-state";
 import { MeshToolStrip } from "../src/editors/mesh/MeshToolStrip";
 import { ToolDrawer } from "../src/editors/mesh/ToolDrawer";
@@ -36,30 +38,22 @@ function createMockScene(): Scene {
   } as unknown as Scene;
 }
 
-function makeCtx(app: AppState): EditorContextProps {
+function makeCtx(app: AppState, store = createSceneStore(createMockScene())): EditorContextProps {
+  const editor = new Editor({ store, state: app, followStore: false, trackHistory: false });
+  cleanups.push(() => editor.dispose());
   return {
     app,
-    engine: { mode: "local", scene: createMockScene(), threads: () => 1, isolated: false } as unknown as Engine,
+    editor,
+    engine: { mode: "local", scene: store.scene, threads: () => 1, isolated: false } as unknown as Engine,
     loader: {} as Loader,
-    mode: "translate",
-    selection: null,
-    canUndo: false,
-    canRedo: false,
-    wireframe: false,
-    focus: null,
-    resetView: 0,
-    onSetMode: vi.fn(),
-    onResetView: vi.fn(),
-    onFocus: vi.fn(),
-    onClearSelection: vi.fn(),
-    onUndo: vi.fn(),
-    onRedo: vi.fn(),
+    files: {
+      loadFiles: vi.fn(),
+      cancelLoad: vi.fn(),
+      loadPhantom: vi.fn(),
+      loadSample: vi.fn(),
+      loadDemo: vi.fn(),
+    },
     onOpenHelp: vi.fn(),
-    onLoadFiles: vi.fn(),
-    onCancelLoad: vi.fn(),
-    onLoadPhantom: vi.fn(),
-    onLoadSample: vi.fn(),
-    onLoadDemo: vi.fn(),
   };
 }
 
@@ -105,7 +99,7 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
       preset: null,
     });
 
-    const ctx = makeCtx(app);
+    const ctx = makeCtx(app, store);
     const container = document.createElement("div");
     document.body.appendChild(container);
     let root: Root;
@@ -117,11 +111,15 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
           SceneProvider,
           { store },
           createElement(
-            "div",
-            null,
-            createElement(EditorTopBar, ctx),
-            createElement(MeshToolStrip, { app }),
-            createElement(ToolDrawer, ctx),
+            EditorProvider,
+            { editor: ctx.editor },
+            createElement(
+              "div",
+              null,
+              createElement(EditorTopBar, ctx),
+              createElement(MeshToolStrip, { app }),
+              createElement(ToolDrawer, ctx),
+            ),
           ),
         ),
       );
@@ -310,7 +308,7 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
       preset: null,
     });
 
-    const ctx = makeCtx(app);
+    const ctx = makeCtx(app, store);
     const container = document.createElement("div");
     document.body.appendChild(container);
     let root: Root;
@@ -321,7 +319,11 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
         createElement(
           SceneProvider,
           { store },
-          createElement("div", null, createElement(EditorTopBar, ctx), createElement(MeshToolStrip, { app })),
+          createElement(
+            EditorProvider,
+            { editor: ctx.editor },
+            createElement("div", null, createElement(EditorTopBar, ctx), createElement(MeshToolStrip, { app })),
+          ),
         ),
       );
     });

@@ -1,9 +1,13 @@
 // The wrap section's pure parts (#263): its settings and their checks, the
 // gap a selection starts with, the engine options they make, the new mesh's
 // name, and the lines for the planned grid and the finished wrap.
-import type { SceneLike, WrapOptions, WrapPlan } from "fast-mesh-wasm";
+import type { WrapOptions, WrapPlan } from "fast-mesh-wasm";
 import type { Item } from "../../../app/state/app-state";
+import { worldExtent } from "../../../shared/domain/repair-metrics";
+import { formatBytes } from "../../../shared/ux/format";
 import { formatLength, type LengthUnit } from "../../../shared/ux/units";
+
+export { formatBytes, worldExtent };
 
 /** How the voxel size is set: by voxels along the longest side, or directly. */
 export type WrapSizing = "detail" | "voxel";
@@ -43,28 +47,6 @@ export function wrapDetailInput(text: string): number {
   return Math.min(MAX_WRAP_DETAIL, Math.max(MIN_WRAP_DETAIL, n));
 }
 
-/** The longest side of the world box around `sources` (from their boxes' corners); 0 without geometry. */
-export function worldExtent(scene: SceneLike, sources: readonly Item[]): number {
-  const lo = [Infinity, Infinity, Infinity];
-  const hi = [-Infinity, -Infinity, -Infinity];
-  for (const { mesh } of sources) {
-    const b = scene.bounds?.(mesh);
-    if (!b) {
-      continue;
-    }
-    const m = scene.matrix4(mesh);
-    for (let i = 0; i < 8; i++) {
-      const p = [i & 1 ? b.max[0] : b.min[0], i & 2 ? b.max[1] : b.min[1], i & 4 ? b.max[2] : b.min[2]];
-      for (let k = 0; k < 3; k++) {
-        const w = m[k] * p[0] + m[4 + k] * p[1] + m[8 + k] * p[2] + m[12 + k];
-        lo[k] = Math.min(lo[k], w);
-        hi[k] = Math.max(hi[k], w);
-      }
-    }
-  }
-  return lo[0] > hi[0] ? 0 : Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
-}
-
 /** The gap a selection of that size starts with: two percent of it, to two digits. */
 export function defaultWrapGap(extent: number): number {
   return extent > 0 ? Number((extent * DEFAULT_GAP_SHARE).toPrecision(2)) : 0;
@@ -97,12 +79,6 @@ function formatCount(n: number): string {
   if (n < 1e6) return `${(n / 1e3).toFixed(0)}k`;
   if (n < 1e9) return `${(n / 1e6).toFixed(1)}M`;
   return `${(n / 1e9).toFixed(1)}G`;
-}
-
-/** Bytes in MB or GB, at least 1 MB. */
-export function formatBytes(bytes: number): string {
-  const mb = bytes / 2 ** 20;
-  return mb < 1024 ? `${Math.max(1, Math.round(mb))} MB` : `${(mb / 1024).toFixed(1)} GB`;
 }
 
 /** The planned grid: its nodes, voxel size and memory, and the limit when it is over it. */

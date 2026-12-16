@@ -8,6 +8,10 @@
 // through control `(cx, cy)`, and `b x y c1x c1y c2x c2y` a cubic one.
 // Contours close back to their first point.
 
+import { cleanContour, type Contour } from "../../../shared/domain/contour-extrude";
+
+export { cleanContour, type Contour };
+
 /** One glyph: its advance width, and its outline (none for a space). */
 export interface TypefaceGlyph {
   /** The advance width, in font units. */
@@ -26,9 +30,6 @@ export interface TypefaceFont {
   /** Baseline to baseline; `ascender - descender` when missing. */
   lineHeight?: number;
 }
-
-/** A closed polyline in font units, `[x0, y0, x1, y1, ...]`, without its first point repeated. */
-export type Contour = number[];
 
 let fontLoad: Promise<TypefaceFont> | null = null;
 
@@ -130,47 +131,4 @@ export function glyphContours(glyph: TypefaceGlyph, curveSegments: number): Cont
     }
   }
   return out;
-}
-
-/** `c` without repeated points (the closing one too) or points exactly in line with their neighbours. */
-export function cleanContour(c: Contour): Contour {
-  // Repeated points, cyclically.
-  let pts: number[] = [];
-  for (let i = 0; i < c.length; i += 2) {
-    const n = pts.length;
-    if (n === 0 || pts[n - 2] !== c[i] || pts[n - 1] !== c[i + 1]) {
-      pts.push(c[i], c[i + 1]);
-    }
-  }
-  while (pts.length >= 4 && pts[0] === pts[pts.length - 2] && pts[1] === pts[pts.length - 1]) {
-    pts.length -= 2;
-  }
-  // Points in line with their neighbours, until none is left: removing one
-  // can put its neighbour in line.
-  for (let changed = true; changed && pts.length >= 6; ) {
-    changed = false;
-    const kept: number[] = [];
-    const m = pts.length / 2;
-    for (let i = 0; i < m; i++) {
-      const p = (i + m - 1) % m;
-      const q = (i + 1) % m;
-      const ax = pts[2 * p];
-      const ay = pts[2 * p + 1];
-      const bx = pts[2 * i];
-      const by = pts[2 * i + 1];
-      const cx = pts[2 * q];
-      const cy = pts[2 * q + 1];
-      if ((by - ay) * (cx - bx) - (bx - ax) * (cy - by) === 0) {
-        changed = true;
-        // Drop this one; its neighbours are judged against the points kept.
-        for (let j = i + 1; j < m; j++) {
-          kept.push(pts[2 * j], pts[2 * j + 1]);
-        }
-        break;
-      }
-      kept.push(bx, by);
-    }
-    pts = kept;
-  }
-  return pts;
 }

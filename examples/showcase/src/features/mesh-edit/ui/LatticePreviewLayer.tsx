@@ -9,6 +9,7 @@ import type { BoundMesh, MeshBinding } from "fast-mesh-wasm/three";
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import type { AppState } from "../../../app/state/app-state";
+import { DISPLAY_CLAIM_PRIORITY, getMeshDisplayRegistry } from "../../../viewport/ux/mesh-display";
 import { useLatticePreview } from "../ux/lattice-preview-state";
 
 /** The opacity of the mesh whose lattice is previewed. */
@@ -70,18 +71,29 @@ export function LatticeSeeThrough(props: { app: AppState; mesh: MeshHandle; boun
   const shown = useLatticePreview(app);
   const on = shown !== null && shown.mesh === mesh && shown.walls.indices.length > 0;
   useEffect(() => {
-    if (!on || bound === null) {
+    if (!on) {
       return;
     }
-    // The whole binding: what `<FastMesh onBind>` delivers.
-    const whole = bound as BoundMesh;
-    whole.setOpacity(SEE_THROUGH_OPACITY);
+    const registry = getMeshDisplayRegistry(app);
+    const release = registry.claim(mesh, {
+      presenter: "lattice-see-through",
+      priority: DISPLAY_CLAIM_PRIORITY.latticeSeeThrough,
+      opacity: SEE_THROUGH_OPACITY,
+    });
+    // Standalone fallback when `<LatticeSeeThrough>` is mounted outside `<MeshView>`.
+    const applyStandalone = !registry.hasHost(mesh) && bound !== null;
+    if (applyStandalone) {
+      (bound as BoundMesh).setOpacity(SEE_THROUGH_OPACITY);
+    }
     return () => {
-      const snapshot = store.getSnapshot();
-      if (snapshot.meshes.has(mesh)) {
-        whole.setOpacity(meshState(snapshot, mesh).desired.opacity);
+      release();
+      if (applyStandalone && bound !== null) {
+        const snapshot = store.getSnapshot();
+        if (snapshot.meshes.has(mesh)) {
+          (bound as BoundMesh).setOpacity(meshState(snapshot, mesh).desired.opacity);
+        }
       }
     };
-  }, [on, bound, store, mesh]);
+  }, [app, on, bound, store, mesh]);
   return null;
 }

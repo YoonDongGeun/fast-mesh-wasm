@@ -11,16 +11,49 @@ import { useEffect, useLayoutEffect, useMemo } from "react";
 import * as THREE from "three";
 import type { AppState, Item } from "../../../app/state/app-state";
 import { type AppSnapshot, useApp } from "../../../app/state/app-state";
+import { useOptionalEditor } from "../../../editor-core/react";
 import { formatLength } from "../../../shared/ux/units";
 import { boxFaces, rulerDistance } from "../ux/inspect-tools";
+import { landInspectVertexPick } from "../ux/pick-vertex";
 import { useSectionDrag } from "../ux/use-section-drag";
 import { setBoxClip, setSectionClip } from "../../../viewport/ux/clip-planes";
-import { getSceneMaterials } from "../../../viewport/ux/scene-materials";
-import { view } from "../../../viewport/ux/view";
+import { getMeshMaterialCache } from "../../../viewport/ux/mesh-material-cache";
+import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 import { ObjectInfoLayers } from "./ObjectInfoLayers";
 
 export function InspectLayers(props: { app: AppState; scene: Scene | WorkerScene; items: readonly Item[] }) {
   const { app, scene, items } = props;
+  const editor = useOptionalEditor();
+  const runtime = useViewportRuntime();
+  useEffect(() => {
+    if (editor === null) {
+      return;
+    }
+    return editor.pointer.register({
+      id: "inspect-surface-pick",
+      layer: "modal",
+      owner: "inspect",
+      enabled: () => {
+        const t = app.getSnapshot().inspectTool;
+        return (t === "ruler" || t === "query" || t === "angle") && !runtime.dragging && !runtime.multiTouch;
+      },
+      onTap(sample) {
+        const tool = app.getSnapshot().inspectTool;
+        if (tool !== "ruler" && tool !== "query" && tool !== "angle") {
+          return false;
+        }
+        if (runtime.pressTaken) {
+          return true;
+        }
+        const ray = sample.ray?.();
+        if (ray === null || ray === undefined) {
+          return true;
+        }
+        landInspectVertexPick(app, scene, tool, ray.origin, ray.direction);
+        return true;
+      },
+    });
+  }, [app, editor, runtime, scene]);
   return (
     <>
       <RulerLayer app={app} items={items} />
@@ -147,6 +180,7 @@ function QueryMarker(props: { app: AppState; items: readonly Item[] }) {
  */
 function SectionLayer(props: { app: AppState; scene: Scene | WorkerScene; items: readonly Item[] }) {
   const { app, items } = props;
+  const runtime = useViewportRuntime();
   const store = useScene();
   const [selection] = useSelection();
   const section = useAppOf(app, (s) => s.inspectSection);
@@ -165,7 +199,7 @@ function SectionLayer(props: { app: AppState; scene: Scene | WorkerScene; items:
         new THREE.Vector3(section.plane.origin[0], section.plane.origin[1], section.plane.origin[2]),
       );
     }
-    const materials = getSceneMaterials(app);
+    const materials = getMeshMaterialCache(app);
     for (const item of items) {
       setSectionClip(materials.ensure(item), section === null ? null : plane);
     }
@@ -201,11 +235,11 @@ function SectionLayer(props: { app: AppState; scene: Scene | WorkerScene; items:
   }, [gizmo, section, items, selection]);
 
   useEffect(() => {
-    view.sectionHandle = gizmo.handle;
+    runtime.sectionHandle = gizmo.handle;
     return () => {
-      view.sectionHandle = null;
+      runtime.sectionHandle = null;
     };
-  }, [gizmo]);
+  }, [gizmo, runtime]);
 
   useSectionDrag(app, store, camera, gl, gizmo);
 
@@ -307,7 +341,7 @@ function ClipBoxLayer(props: { app: AppState; items: readonly Item[] }) {
 
   useLayoutEffect(() => {
     gl.localClippingEnabled = true;
-    const materials = getSceneMaterials(app);
+    const materials = getMeshMaterialCache(app);
     for (const item of items) {
       setBoxClip(materials.ensure(item), planes);
     }

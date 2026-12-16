@@ -1,10 +1,9 @@
 // Floating glassmorphic Viewport HUD (bottom-center) + empty-canvas quick actions.
 import type { MeshHandle } from "fast-mesh-wasm";
-import { type AppState, type DiagnosticShadingMode, useApp } from "../../app/state/app-state";
-import { DIAGNOSTIC_SHADING_OPTIONS } from "../../features/view/ui/shading";
-import { openFilePicker } from "../../shell/ux/panel-triggers";
+import { type AppState, type DiagnosticShadingMode, type GizmoMode, useViewState } from "../../app/state/app-state";
+import { useOptionalEditor } from "../../editor-core/react";
+import { DIAGNOSTIC_SHADING_OPTIONS } from "../../shared/domain/shading";
 import { Icon } from "../../shared/ui/Icons";
-import type { GizmoMode } from "../../viewport/ui/Viewport";
 
 export function ViewportHud(props: {
   app: AppState;
@@ -18,8 +17,9 @@ export function ViewportHud(props: {
   onLoadDemo: () => void;
 }) {
   const { app, mode, wireframe, selection, hasItems, onSetMode, onResetView, onFocusSelection, onLoadDemo } = props;
-  const shadingMode = useApp(app, (s) => s.shadingMode);
-  const ortho = useApp(app, (s) => s.cameraProjection === "orthographic");
+  const editor = useOptionalEditor();
+  const shadingMode = useViewState(app.view, (s) => s.shadingMode);
+  const ortho = useViewState(app.view, (s) => s.cameraProjection === "orthographic");
 
   const pickGizmo = (next: GizmoMode) => {
     app.setSculpt(null);
@@ -36,7 +36,7 @@ export function ViewportHud(props: {
             <h3>3D Mesh Workspace</h3>
             <p>Drop STL, OBJ, PLY, glTF, or DICOM files anywhere, or start with a sample below.</p>
             <div className="viewport-empty-actions">
-              <button type="button" className="primary" onClick={openFilePicker}>
+              <button type="button" className="primary" onClick={() => editor?.commands.dispatch("file:open")}>
                 <Icon name="upload" size={14} /> Open Files
               </button>
               <button type="button" data-action="empty-demo-meshes" onClick={onLoadDemo}>

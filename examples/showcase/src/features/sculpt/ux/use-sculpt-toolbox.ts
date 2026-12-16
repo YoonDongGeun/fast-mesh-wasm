@@ -7,7 +7,7 @@ import type { GrabMethod, InflateMethod, MeshHandle, SmoothMethod, TwistMethod }
 import { useScene, useSelection, useStoreSelector } from "fast-mesh-wasm/react";
 import { meshState } from "fast-mesh-wasm/store";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { type AppState, useApp } from "../../../app/state/app-state";
+import { type AppState, useSceneState, useToolState, useViewState } from "../../../app/state/app-state";
 import { inspect } from "../../../app/state/readouts";
 import type { SculptFilterSettings, SculptMethods, SculptSymmetrySettings } from "../../../shared/ux/settings";
 import {
@@ -119,21 +119,21 @@ export function useSculptToolbox(app: AppState, selectionProp: MeshHandle | null
   const store = useScene();
   const [storeSelection] = useSelection();
   const selection = selectionProp !== undefined ? selectionProp : storeSelection;
-  const items = useApp(app, (s) => s.items);
-  const sculpt = useApp(app, (s) => s.sculpt);
-  const mask = useApp(app, (s) => s.sculptMask);
-  const brushPick = useApp(app, (s) => s.brushPick);
-  const pinToActive = useApp(app, (s) => s.sculptPinToActive);
-  const remesh = useApp(app, (s) => s.sculptRemesh);
-  const liveRemesh = useApp(app, (s) => s.sculptLiveRemesh);
-  const dyntopo = useApp(app, (s) => s.sculptDyntopo);
-  const dyntopoMode = useApp(app, (s) => s.sculptDyntopoMode);
-  const dyntopoDetail = useApp(app, (s) => s.sculptDyntopoDetail);
-  const methods = useApp(app, (s) => s.sculptMethods);
-  const grabPoisson = useApp(app, (s) => s.sculptGrabPoisson);
-  const filter = useApp(app, (s) => s.sculptFilter);
-  const symmetry = useApp(app, (s) => s.sculptSymmetry);
-  const units = useApp(app, (s) => s.units);
+  const items = useSceneState(app.scene, (s) => s.items);
+  const sculpt = useToolState(app.tools, (s) => s.sculpt);
+  const mask = useToolState(app.tools, (s) => s.sculptMask);
+  const brushPick = useToolState(app.tools, (s) => s.brushPick);
+  const pinToActive = useToolState(app.tools, (s) => s.sculptPinToActive);
+  const remesh = useToolState(app.tools, (s) => s.sculptRemesh);
+  const liveRemesh = useToolState(app.tools, (s) => s.sculptLiveRemesh);
+  const dyntopo = useToolState(app.tools, (s) => s.sculptDyntopo);
+  const dyntopoMode = useToolState(app.tools, (s) => s.sculptDyntopoMode);
+  const dyntopoDetail = useToolState(app.tools, (s) => s.sculptDyntopoDetail);
+  const methods = useToolState(app.tools, (s) => s.sculptMethods);
+  const grabPoisson = useToolState(app.tools, (s) => s.sculptGrabPoisson);
+  const filter = useToolState(app.tools, (s) => s.sculptFilter);
+  const symmetry = useToolState(app.tools, (s) => s.sculptSymmetry);
+  const units = useViewState(app.view, (s) => s.units);
   const visMask = useStoreSelector((s) =>
     items.map((i) => (!i.locked && meshState(s, i.mesh).desired.visible ? "1" : "0")).join(""),
   );
@@ -301,12 +301,12 @@ export function useSculptToolbox(app: AppState, selectionProp: MeshHandle | null
  */
 export function useMaskTools(app: AppState, targetMesh: MeshHandle | null, radius: number) {
   const store = useScene();
-  const mask = useApp(app, (s) => s.sculptMask);
-  const painting = useApp(app, (s) => s.maskPaint);
-  const maskRadius = useApp(app, (s) => s.maskRadius);
-  const notice = useApp(app, (s) => s.sculptMaskNotice);
-  const shown = useApp(app, (s) => s.sculptMaskShown);
-  const units = useApp(app, (s) => s.units);
+  const mask = useToolState(app.tools, (s) => s.sculptMask);
+  const painting = useToolState(app.tools, (s) => s.maskPaint);
+  const maskRadius = useToolState(app.tools, (s) => s.maskRadius);
+  const notice = useToolState(app.tools, (s) => s.sculptMaskNotice);
+  const shown = useToolState(app.tools, (s) => s.sculptMaskShown);
+  const units = useViewState(app.view, (s) => s.units);
   // The paint radius follows the mesh, like the sculpt radius.
   useEffect(() => {
     app.setMaskRadius(radius / 4);

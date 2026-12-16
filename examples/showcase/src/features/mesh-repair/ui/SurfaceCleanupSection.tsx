@@ -1,10 +1,23 @@
 // The repair panel's surface cleanup section (#264): Denoise and Delaunay
 // flips with their settings, limited to the selected faces when asked, and
 // the surface's readouts before and after the last run.
+import { useRegisterCommands } from "../../../editor-core/react";
 import type { SurfaceCleanup } from "../ux/use-surface-cleanup";
 
 export function SurfaceCleanupSection(props: { cleanup: SurfaceCleanup; disabled: boolean }) {
   const { cleanup, disabled } = props;
+  useRegisterCommands({
+    "repair:denoise": () => {
+      if (!disabled && !cleanup.blocked) {
+        void cleanup.denoise();
+      }
+    },
+    "repair:delaunayFlips": () => {
+      if (!disabled && !cleanup.blocked) {
+        void cleanup.delaunayFlips();
+      }
+    },
+  });
   return (
     <div className="ops" data-surface-cleanup>
       <div className="op">

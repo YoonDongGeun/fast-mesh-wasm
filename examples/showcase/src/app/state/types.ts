@@ -1,18 +1,29 @@
 // Headless state types and slice contracts for Showcase's AppState.
 // Zero Three.js or DOM imports: renderer resources (like THREE.Material) live
-// in `viewport/ux/scene-materials.ts` keyed by `MeshHandle`.
+// in `viewport/ux/mesh-material-cache.ts` keyed by `MeshHandle`.
 import type { Analysis, DyntopoMode, MeshHandle, SectionHandle, SectionPlane } from "fast-mesh-wasm";
-import type { NamedGroup } from "../../features/collision/ux/groups";
-import type { SliceAxis } from "../../features/ct/ux/volume-slice";
-import type { BuildPlate } from "../../features/build-plate/ux/plate";
-import type { ObjectInfoState } from "../../features/inspect/ux/object-info-state";
-import type { SurfacePathToolState } from "../../features/inspect/ux/surface-paths";
-import type { Polyline } from "../../features/polylines/ux/polyline";
-import type { SculptBrush, SculptMask } from "../../features/sculpt/ux/sculpt";
-import type { AlignToolState } from "../../features/transform/ux/align-state";
-import type { PlacementToolState } from "../../features/transform/ux/placement-picks";
-import type { OrbitDirection, RollDirection } from "../../features/view/ux/view-steps";
-import type { Vec3 } from "../../io/mesh-data";
+import type { BuildPlate } from "../../shared/domain/build-plate";
+import type { NamedGroup } from "../../shared/domain/groups";
+import type { InteractionKind } from "../../shared/domain/interaction-kind";
+import type { Polyline } from "../../shared/domain/polyline";
+import type { SculptBrush, SculptMask } from "../../shared/domain/sculpt-types";
+import type { Vec3 } from "../../shared/domain/vec3";
+import {
+  type CameraProjection,
+  type CollisionMode,
+  type DiagnosticShadingMode,
+  type HeatmapParams,
+  type OrbitDirection,
+  type OverlayBand,
+  REPAIR_OVERLAY_KINDS,
+  type RepairOverlayKind,
+  type RollDirection,
+  type SliceAxis,
+  type SurfaceColormap,
+  type SurfaceFieldMode,
+  type SurfaceFieldOverlayData,
+  type SurfaceFieldState,
+} from "../../shared/domain/view-types";
 import type {
   ScaleIndicator,
   SculptFilterSettings,
@@ -22,6 +33,33 @@ import type {
 } from "../../shared/ux/settings";
 import type { ImportScale, LengthUnit } from "../../shared/ux/units";
 import type { Wave6State } from "./wave6-state";
+
+export {
+  REPAIR_OVERLAY_KINDS,
+  type CameraProjection,
+  type CollisionMode,
+  type DiagnosticShadingMode,
+  type HeatmapParams,
+  type OverlayBand,
+  type RepairOverlayKind,
+  type SurfaceColormap,
+  type SurfaceFieldMode,
+  type SurfaceFieldOverlayData,
+  type SurfaceFieldState,
+};
+
+export type GizmoMode = "translate" | "rotate" | "scale";
+
+/** A request to point the camera at a mesh (or bounding box); `n` distinguishes repeated requests. */
+export interface FocusRequest {
+  /** `null` with a `box` that is no mesh's. */
+  mesh: MeshHandle | null;
+  n: number;
+  /** Look from this direction (default: the camera's current one). */
+  dir?: readonly [number, number, number];
+  /** Frame this world box instead of the mesh (the boot landing frames the volume). */
+  box?: { center: readonly [number, number, number]; radius: number };
+}
 
 export interface Item {
   /** A React key. */
@@ -72,21 +110,11 @@ export interface CollisionPair {
   b: MeshHandle | null;
 }
 
-/** The collision panel's mode: two picked meshes, or a contact group of several. */
-export type CollisionMode = "pair" | "group";
-
 /** The collision panel's contact group: the ticked meshes and which of them are measured to each other. */
 export interface GroupSetup {
   members: readonly MeshHandle[];
   /** Every pair of members, or the listed ones (either way round). */
   pairs: readonly (readonly [MeshHandle, MeshHandle])[] | "all";
-}
-
-/** The collision heatmap's slider values, in mesh units (persisted: last-used). */
-export interface HeatmapParams {
-  depth: number;
-  gap: number;
-  tolerance: number;
 }
 
 /**
@@ -232,16 +260,6 @@ export interface HistoryStackState {
   readonly cursor: number;
 }
 
-/** One repair-issue kind drawn in 3D (see `viewport/repair-overlays`). */
-export type RepairOverlayKind = "holes" | "nonManifold" | "degenerate" | "components";
-
-export const REPAIR_OVERLAY_KINDS: readonly RepairOverlayKind[] = [
-  "holes",
-  "nonManifold",
-  "degenerate",
-  "components",
-];
-
 /** The repair panel's latest analysis, shared with the 3D overlay. */
 export interface RepairAnalysis {
   mesh: MeshHandle;
@@ -263,40 +281,6 @@ export interface InspectQuery {
   slot: number;
   point: Vec3;
 }
-
-export type SurfaceFieldMode = "none" | "distance" | "thickness" | "meanCurvature" | "gaussianCurvature";
-
-export type SurfaceColormap = "turbo" | "viridis" | "coolwarm" | "grayscale";
-
-export interface SurfaceFieldState {
-  mode: SurfaceFieldMode;
-  mesh: MeshHandle | null;
-  target: MeshHandle | null;
-  map: SurfaceColormap;
-  min: number;
-  max: number;
-  maxDistance: number;
-}
-
-/** Values from `lo` to `hi` (both inclusive) that an overlay draws in one colour instead of its colormap (#251). */
-export interface OverlayBand {
-  lo: number;
-  hi: number;
-  /** RGB, each 0..1. */
-  color: readonly [number, number, number];
-}
-
-export interface SurfaceFieldOverlayData {
-  mesh: MeshHandle;
-  values: Float32Array;
-  map: SurfaceColormap;
-  min: number;
-  max: number;
-  /** A band of values drawn in one colour: a tolerance band, faces that need no support (#251). */
-  band?: OverlayBand | null;
-}
-
-export type CameraProjection = "perspective" | "orthographic";
 
 export type CameraPreset = "front" | "back" | "left" | "right" | "top" | "bottom";
 
@@ -321,15 +305,6 @@ export type CameraStepRequest = CameraStep & { n: number };
 
 /** A workspace ribbon tab (#228). */
 export type WorkbenchTab = "home" | "select" | "repair" | "edit" | "sculpt" | "align" | "volume" | "inspect";
-
-/** Diagnostic shading modes across the viewport (#232). */
-export type DiagnosticShadingMode =
-  | "smooth"
-  | "flat"
-  | "autoCrease"
-  | "wireframeShaded"
-  | "matcap"
-  | "backfaceWarning";
 
 /** Extended Mesh Healer defect overlay toggles (#235). */
 export type HealerOverlayKind = "selfIntersections" | "inverted" | "slivers";
@@ -387,6 +362,12 @@ export interface ViewPrefsSlice {
   shadingMode: DiagnosticShadingMode;
   /** Dihedral crease threshold in degrees for Auto-Crease shading (#232). */
   creaseAngleDeg: number;
+  /** Active TransformControls gizmo mode ("translate" | "rotate" | "scale"). */
+  gizmoMode: GizmoMode;
+  /** Latest camera focus request; `n` distinguishes repeated clicks. */
+  focusRequest: FocusRequest | null;
+  /** Monotonic tick triggering a viewport reset-view animation. */
+  resetViewTick: number;
   /** Viewport camera projection mode (#195; persisted since #255). */
   cameraProjection: CameraProjection;
   /** Latest camera preset request; `n` distinguishes repeated clicks (#195). */
@@ -514,14 +495,8 @@ export interface ToolStateSlice {
   commandPaletteOpen: boolean;
   /** Wave 6 feature states (#233, #193, #194, #234, #236). */
   wave6: Wave6State;
-  /** The placement helpers' armed surface pick and latest report (#256). */
-  placementTool: PlacementToolState;
-  /** The align panel's landmark pairs and the symmetry plane on show (#253). */
-  alignTool: AlignToolState;
-  /** The object info box, its overlays and the angle measure (#257). */
-  objectInfo: ObjectInfoState;
-  /** The geodesic map's sources, the surface path and their armed pick (#252). */
-  surfacePath: SurfacePathToolState;
+  /** Active viewport interaction claims registered by sidecar tool stores (e.g. placement, align, surfacePath). */
+  readonly interactionClaims: Readonly<Partial<Record<InteractionKind, () => void>>>;
   /** The build plate and how Arrange fills it (#266; persisted, not undoable). */
   buildPlate: BuildPlate;
 }

@@ -13,19 +13,26 @@ import * as THREE from "three";
 import type { LineSegments2 } from "three/addons/lines/LineSegments2.js";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { init, Scene } from "../../../packages/fast-mesh-wasm/dist/web.js";
+import type { Engine } from "../src/app/App";
 import { AppState } from "../src/app/state/app-state";
+import { MeshTopTools, MeshToolStrip } from "../src/editors/mesh/MeshToolStrip";
 import { MeshList } from "../src/features/home/ui/MeshList";
 import { InspectPanel } from "../src/features/inspect/ui/InspectPanel";
 import { queueSurfaceTap, surfacePathIdle } from "../src/features/inspect/ux/surface-path-actions";
+import { surfacePathOf } from "../src/features/inspect/ux/surface-paths";
 import { PolylineLines } from "../src/features/polylines/ui/PolylineLayer";
+import { PolylineList } from "../src/features/polylines/ui/PolylineList";
 import { PolylinePanel } from "../src/features/polylines/ui/PolylinePanel";
 import { keepCurves } from "../src/features/polylines/ux/polyline-actions";
 import { curveLength } from "../src/features/polylines/ux/polyline";
 import { blobbySphere } from "../src/io/demo";
+import type { Loader } from "../src/io/loader";
 import { formatLength } from "../src/shared/ux/units";
-import { WorkbenchRibbon } from "../src/shell/ui/Ribbon";
+import type { EditorFileActions } from "../src/shell/editors/registry";
 import { buildCommandPaletteItems } from "../src/shell/ux/command-registry";
 import { tabMatchesSlot } from "../src/shell/ux/workbench-tabs";
+import { EditorProvider } from "../src/editor-core/react";
+import { createTestEditor } from "./helpers/editor-harness";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -62,51 +69,52 @@ async function mount() {
   document.body.appendChild(container);
   let root: Root;
   const nothing = () => {};
+  const engine: Engine = { mode: "local", scene, threads: () => 1, isolated: false };
+  const loader = {} as Loader;
+  const files: EditorFileActions = {
+    loadFiles: nothing,
+    cancelLoad: nothing,
+    loadPhantom: nothing,
+    loadSample: nothing,
+    loadDemo: nothing,
+  };
+  const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
   await act(async () => {
     root = createRoot(container);
     root.render(
       createElement(
         SceneProvider,
         { store },
-        createElement(WorkbenchRibbon, {
-          app,
-          mode: "translate",
-          canUndo: false,
-          canRedo: false,
-          wireframe: false,
-          selection: null,
-          hasItems: true,
-          hasVolume: false,
-          onSetMode: nothing,
-          onResetView: nothing,
-          onFocusSelection: nothing,
-          onClearSelection: nothing,
-          onUndo: nothing,
-          onRedo: nothing,
-          onOpenHelp: nothing,
-        }),
-        createElement(MeshList, {
-          app,
-          onLoad: nothing,
-          onCancelLoad: nothing,
-          onLoadPhantom: nothing,
-          onLoadSample: nothing,
-          onLoadDemo: nothing,
-          onFocus: nothing,
-          onFocusBox: (box) => void focused.push(box),
-        }),
-        createElement(InspectPanel, { app, scene: scene as never }),
-        createElement(PolylinePanel, { app }),
+        createElement(
+          EditorProvider,
+          { editor },
+          createElement(MeshTopTools, { app, editor, engine, loader, files, onOpenHelp: nothing }),
+          createElement(MeshToolStrip, { app }),
+          createElement(MeshList, {
+            app,
+            onLoad: nothing,
+            onCancelLoad: nothing,
+            onLoadPhantom: nothing,
+            onLoadSample: nothing,
+            onLoadDemo: nothing,
+            onFocus: nothing,
+            onFocusBox: (box) => void focused.push(box),
+            polylineList: createElement(PolylineList, { app, onFocusBox: (box) => void focused.push(box) }),
+          }),
+          createElement(InspectPanel, { app, scene: scene as never }),
+          createElement(PolylinePanel, { app }),
+        ),
       ),
     );
   });
   cleanups.push(async () => {
     await act(async () => root.unmount());
     container.remove();
+    editor.dispose();
     store.dispose();
     scene.free();
   });
-  return { app, store, scene, container, item, focused };
+  return { app, editor, store, scene, container, item, focused };
 }
 
 const q = <T extends Element = HTMLElement>(root: ParentNode, sel: string): T => {
@@ -188,7 +196,7 @@ describe("keeping from the Inspect panel", () => {
     await click(keep());
     expect(app.getSnapshot().polylines.find((p) => p.name === "Ball path 2")!.closed).toBe(true);
     // The path itself is still there, and each Keep is an undo step.
-    expect(app.getSnapshot().surfacePath.path).not.toBeNull();
+    expect(surfacePathOf(app).getSnapshot().path).not.toBeNull();
     await undo(store);
     await undo(store);
     expect(app.getSnapshot().polylines.map((p) => p.name)).toEqual(["Ball contour 1", "Ball contour 2", "Section"]);
@@ -328,17 +336,18 @@ describe("the polyline panel", () => {
     vi.unstubAllGlobals();
   });
 
-  it("is on the Mesh Edit and Inspect tabs, with ribbon buttons and palette entries", async () => {
-    const { app, store, container, item } = await mount();
+  it("is on the Mesh Edit and Inspect tabs, with toolstrip buttons and palette entries", async () => {
+    const { app, editor, store, container, item } = await mount();
     expect(tabMatchesSlot("edit", "polylines") && tabMatchesSlot("inspect", "polylines")).toBe(true);
     expect(tabMatchesSlot("sculpt", "polylines")).toBe(false);
-    for (const tab of ["edit", "inspect"] as const) {
-      await act(async () => app.setActiveTab(tab));
-      q(container, '[data-ribbon-focus="polylines"]');
-    }
+    await act(async () => app.setActiveTab("edit"));
+    q(container, '[data-tool-btn="polylines"]');
+    await act(async () => app.setActiveTab("inspect"));
+    q(container, '[data-tool-btn="inspectMetrology"]');
     const commands = () =>
       buildCommandPaletteItems({
         app,
+        editor,
         items: [item],
         selection: null,
         canUndo: false,

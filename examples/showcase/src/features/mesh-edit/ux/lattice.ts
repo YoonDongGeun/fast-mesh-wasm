@@ -4,7 +4,7 @@
 // engine's world unit); text follows the unit setting.
 import type { LatticeKind, LatticeOptions, LatticePlan, LatticeRegion, LatticeReport } from "fast-mesh-wasm";
 import { formatLength, formatVolume, type LengthUnit } from "../../../shared/ux/units";
-import { formatBytes } from "../../mesh-repair/ux/wrap";
+import { formatBytes } from "../../../shared/ux/format";
 
 /** The lattice types, their labels and what they are. */
 export const LATTICE_KINDS: readonly (readonly [LatticeKind, string, string])[] = [

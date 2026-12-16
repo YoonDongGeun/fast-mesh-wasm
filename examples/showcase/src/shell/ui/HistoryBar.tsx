@@ -2,14 +2,14 @@
 // displays committed steps in sequence, highlights the active cursor,
 // dims undone redoable steps, and lets the user jump directly to any step.
 import { useEffect, useRef } from "react";
-import { type AppState, useApp } from "../../app/state/app-state";
+import { type AppState, useWorkspaceState } from "../../app/state/app-state";
 import { useUndoRedo } from "../../app/ux/use-undo-redo";
 import { Icon } from "../../shared/ui/Icons";
 
 export function HistoryBar(props: { app: AppState }) {
   const { app } = props;
-  const open = useApp(app, (s) => s.historyOpen);
-  const stack = useApp(app, (s) => s.historyStack);
+  const open = useWorkspaceState(app.workspace, (s) => s.historyOpen);
+  const stack = useWorkspaceState(app.workspace, (s) => s.historyStack);
   const { canUndo, canRedo, undo, redo } = useUndoRedo();
   const scrollRef = useRef<HTMLDivElement>(null);
 

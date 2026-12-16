@@ -11,15 +11,33 @@
 // Adding: the mesh is added at the chosen centre, with the rotation baked
 // into the positions, as one undo step: undo removes it (and its row) and
 // redo brings it back.
-import type { MeshHandle, PrimitiveMesh, PrimitiveShape, PrimitiveShapeKind, SceneLike } from "fast-mesh-wasm";
-import type { SceneStore } from "fast-mesh-wasm/store";
-import { bounds, type Vec3 } from "../../../io/mesh-data";
-import type { AppState, Item } from "../../../app/state/app-state";
-import { ensureWave6Wasm } from "../../../engine/wave6-wasm-lazy";
-import { isWorkerScene } from "../../../engine/workbench-ops";
-import { eulerDegToMat3 } from "../../transform/ux/transform-math";
+import type { PrimitiveShape, PrimitiveShapeKind } from "fast-mesh-wasm";
+import {
+  addPrimitive,
+  type CreatePlacement,
+  defaultBaseSize,
+  generateShape,
+  landed,
+  MAX_CREATE_TRIANGLES,
+  niceSize,
+  placePositions,
+  PREVIEW_DEBOUNCE_MS,
+  uniqueName,
+} from "../../../engine/ops/create-mesh";
 import { CREATE_SHAPES, type ShapeSpec, ZERO_OK } from "./create-shapes";
 
+export {
+  addPrimitive,
+  type CreatePlacement,
+  defaultBaseSize,
+  generateShape,
+  landed,
+  MAX_CREATE_TRIANGLES,
+  niceSize,
+  placePositions,
+  PREVIEW_DEBOUNCE_MS,
+  uniqueName,
+};
 export { CREATE_SHAPES, type ParamSpec, type ShapeSpec } from "./create-shapes";
 
 /** The spec of `kind`. */
@@ -33,37 +51,6 @@ export function shapeSpec(kind: PrimitiveShapeKind): ShapeSpec {
 
 /** One shape's parameter values, by spec key: millimetres and counts. */
 export type ShapeParams = Readonly<Record<string, number>>;
-
-/** The most triangles the dialog creates, to keep the page responsive. */
-export const MAX_CREATE_TRIANGLES = 10_000_000;
-
-/** How long parameter edits settle before the preview regenerates. */
-export const PREVIEW_DEBOUNCE_MS = 120;
-
-/** 1, 2 or 5 times a power of ten, the nearest to `x` (on a log scale). */
-export function niceSize(x: number): number {
-  if (!(x > 0) || !Number.isFinite(x)) {
-    return 1;
-  }
-  const p = 10 ** Math.floor(Math.log10(x));
-  const m = x / p;
-  const step = m < Math.sqrt(2) ? 1 : m < Math.sqrt(10) ? 2 : m < Math.sqrt(50) ? 5 : 10;
-  return step * p;
-}
-
-/**
- * The dialog's base size in millimetres: twice the median radius (half
- * bounding-box diagonal) of the listed meshes, rounded to 1, 2 or 5 times a
- * power of ten, so a new shape is about their size; 2 mm in an empty scene.
- */
-export function defaultBaseSize(items: readonly Pick<Item, "radius">[]): number {
-  const radii = items.map((i) => i.radius).filter((r) => r > 0 && Number.isFinite(r));
-  if (radii.length === 0) {
-    return 2;
-  }
-  radii.sort((a, b) => a - b);
-  return niceSize(2 * radii[Math.floor(radii.length / 2)]);
-}
 
 /** The default values of `kind` at base size `size` (millimetres). */
 export function defaultParams(kind: PrimitiveShapeKind, size: number): ShapeParams {
@@ -185,106 +172,4 @@ export function paramsProblem(kind: PrimitiveShapeKind, p: ShapeParams): string 
     return `${triangles.toLocaleString("en")} triangles: at most ${MAX_CREATE_TRIANGLES.toLocaleString("en")}.`;
   }
   return null;
-}
-
-/** `base`, or `base 2`, `base 3`, ... : the first not among `names`. */
-export function uniqueName(base: string, names: readonly string[]): string {
-  const taken = new Set(names);
-  if (!taken.has(base)) {
-    return base;
-  }
-  let n = 2;
-  while (taken.has(`${base} ${n}`)) {
-    n++;
-  }
-  return `${base} ${n}`;
-}
-
-/**
- * Generates `shape` where the engine runs: in the Worker scene's Worker, or
- * on the main thread for the synchronous `Scene` (`?local`).
- */
-export function generateShape(scene: SceneLike, shape: PrimitiveShape): Promise<PrimitiveMesh> {
-  if (isWorkerScene(scene)) {
-    return scene.generatePrimitive(shape);
-  }
-  return ensureWave6Wasm().then((m) => m.generatePrimitive(shape));
-}
-
-/** `positions` rotated by `rotationDeg` (Euler XYZ, as the transform panel) and moved to `centre`, in `f64`. */
-export function placePositions(positions: Float32Array, centre: Readonly<Vec3>, rotationDeg: Readonly<Vec3>): Float64Array {
-  const r = eulerDegToMat3([rotationDeg[0], rotationDeg[1], rotationDeg[2]]);
-  const out = new Float64Array(positions.length);
-  for (let i = 0; i < positions.length; i += 3) {
-    const x = positions[i];
-    const y = positions[i + 1];
-    const z = positions[i + 2];
-    out[i] = centre[0] + r[0] * x + r[1] * y + r[2] * z;
-    out[i + 1] = centre[1] + r[3] * x + r[4] * y + r[5] * z;
-    out[i + 2] = centre[2] + r[6] * x + r[7] * y + r[8] * z;
-  }
-  return out;
-}
-
-/** Where and as what a created mesh lands. */
-export interface CreatePlacement {
-  name: string;
-  /** World millimetres: the mesh origin, where the gizmo sits. */
-  centre: Vec3;
-  /** Euler XYZ degrees, baked into the positions. */
-  rotationDeg: Vec3;
-}
-
-/**
- * Settles once the scene has `mesh` (a Worker scene adds it later): resolves
- * also when it is gone again by then (undone), rejects when its add failed.
- */
-export function landed(store: SceneStore, mesh: MeshHandle): Promise<void> {
-  return new Promise((resolve, reject) => {
-    let off: (() => void) | undefined;
-    const check = (): boolean => {
-      const state = store.getSnapshot().meshes.get(mesh);
-      if (state?.status === "computing") {
-        return false;
-      }
-      off?.();
-      if (state?.status === "error") {
-        reject(state.error ?? new Error("The mesh could not be added."));
-      } else {
-        resolve();
-      }
-      return true;
-    };
-    if (!check()) {
-      off = store.subscribe(check);
-    }
-  });
-}
-
-/**
- * Adds `mesh` to the scene and the list as one undo step (see the file
- * comment), with its origin at the centre. The item lists at once; `done`
- * settles when the mesh has landed, and on failure it is removed again.
- *
- * @throws when the scene refuses the mesh at once (nothing is added).
- */
-export function addPrimitive(
-  store: SceneStore,
-  app: AppState,
-  mesh: PrimitiveMesh,
-  place: CreatePlacement,
-): { item: Item; done: Promise<void> } {
-  const world = placePositions(mesh.positions, place.centre, place.rotationDeg);
-  const handle: MeshHandle = store.addMesh(world, mesh.indices, { origin: place.centre, undoable: true });
-  const item = app.listMesh(handle, {
-    name: place.name,
-    triangles: mesh.indices.length / 3,
-    center: [place.centre[0], place.centre[1], place.centre[2]],
-    radius: bounds(world).radius,
-  });
-  const done = landed(store, handle).catch((e: unknown) => {
-    app.removeMesh(store, item, { undoable: false });
-    throw e;
-  });
-  return { item, done };
 }

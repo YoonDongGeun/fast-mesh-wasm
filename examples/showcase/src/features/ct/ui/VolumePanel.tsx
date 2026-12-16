@@ -9,7 +9,7 @@ import { useSelection } from "fast-mesh-wasm/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Loader } from "../../../io/loader";
 import type { VolumePayload } from "../../../io/protocol";
-import { type AppState, useApp } from "../../../app/state/app-state";
+import { type AppState, useSceneState } from "../../../app/state/app-state";
 import { inspect } from "../../../app/state/readouts";
 import { normalizeVolume, presetLut } from "../ux/volume-lut";
 import { VOLUME_PRESETS, WINDOW_PRESETS } from "../ux/volume-presets";
@@ -21,7 +21,7 @@ import { VolumeView3D } from "./volume-three";
 export function VolumePanel(props: { app: AppState; loader: Loader }) {
   const { app, loader } = props;
   const [selection] = useSelection();
-  const items = useApp(app, (s) => s.items);
+  const items = useSceneState(app.scene, (s) => s.items);
   const item = items.find((i) => i.mesh === selection) ?? null;
   if (item === null || item.volumeId === null) {
     return null;

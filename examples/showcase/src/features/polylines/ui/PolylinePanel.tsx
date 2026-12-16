@@ -1,7 +1,9 @@
 // The polyline panel (#268), on the Mesh Edit and Inspect tabs: the selected
 // polylines' name and colour, and the tools that work on them. What the
 // tools do is in `ux/use-polyline-ops.ts` and `ux/polyline-actions.ts`.
+import { useRef } from "react";
 import type { AppState } from "../../../app/state/app-state";
+import { useRegisterCommands } from "../../../editor-core/react";
 import { LengthInput } from "../../../shared/ui/LengthInput";
 import type { ExtrudeSide } from "../ux/extrude-curves";
 import type { OffsetCorners } from "../ux/offset";
@@ -15,6 +17,35 @@ export function PolylinePanel(props: { app: AppState }) {
   const ops = usePolylineOps(props.app);
   const { polylines, active, unit } = ops;
   const none = active.length === 0;
+  const panelRef = useRef<HTMLElement>(null);
+
+  useRegisterCommands({
+    "polyline:panel": () => {
+      panelRef.current?.scrollIntoView({ block: "nearest" });
+      panelRef.current?.focus();
+    },
+    "polyline:simplify": () => {
+      if (!none) ops.simplify();
+    },
+    "polyline:resample": () => {
+      if (!none) ops.resample();
+    },
+    "polyline:offset": () => {
+      if (!none) ops.offset();
+    },
+    "polyline:tube": () => {
+      if (!none) ops.tube();
+    },
+    "polyline:extrude": () => {
+      if (!none) ops.extrude();
+    },
+    "polyline:export-svg": () => {
+      if (polylines.length > 0) ops.exportAs("svg");
+    },
+    "polyline:export-dxf": () => {
+      if (polylines.length > 0) ops.exportAs("dxf");
+    },
+  });
 
   const length = (key: keyof PolylineLengths, label: string, options: { min?: number; title?: string } = {}) => (
     <label className="field" title={options.title}>
@@ -37,7 +68,7 @@ export function PolylinePanel(props: { app: AppState }) {
   );
 
   return (
-    <section className="panel polyline-panel" aria-label="Polylines" data-panel="polylines" tabIndex={-1}>
+    <section ref={panelRef} className="panel polyline-panel" aria-label="Polylines" data-panel="polylines" tabIndex={-1}>
       <header className="panel-head">
         <h2>Polylines</h2>
         <span className="muted">

@@ -6,7 +6,7 @@ import type { MeshHandle } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { useEffect, useState } from "react";
 import { BIG_FILE_DEFAULTS, estimateMeshBytes, parseBigFileParams } from "../../../io/big-file";
-import { type AppState, type Item, type Job, useApp } from "../../../app/state/app-state";
+import { type AppState, type Item, type Job, useViewState } from "../../../app/state/app-state";
 import { selectMesh } from "../../select/ux/selection";
 import { duplicateMesh, type MirrorAxis, mirrorMesh } from "../../../engine/workbench-ops";
 import { type ImportScale, importScaleFromFactor, importScaleOf, isImportUnit, parseImportScale } from "../../../shared/ux/units";
@@ -156,7 +156,7 @@ export function useImportScaleDraft(app: AppState): {
   typeFactor: (text: string) => void;
   endEdit: () => void;
 } {
-  const scale = useApp(app, (s) => s.importScale);
+  const scale = useViewState(app.view, (s) => s.importScale);
   // The factor as typed: an unusable one shows as invalid and is not applied.
   const [draft, setDraft] = useState<string | null>(null);
   return {

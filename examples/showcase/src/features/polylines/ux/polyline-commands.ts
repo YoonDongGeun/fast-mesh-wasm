@@ -2,8 +2,7 @@
 // the polyline panel (or the Inspect panel's Keep buttons), so the panel's
 // fields and reports are the one path.
 import type { AppState, WorkbenchTab } from "../../../app/state/app-state";
-import type { CommandPaletteItem } from "../../../shell/ux/command-registry";
-import { focusElement, triggerClick } from "../../../shell/ux/panel-triggers";
+import type { CommandPaletteItem, Editor } from "../../../editor-core";
 import { activePolylines } from "./polyline-list";
 
 /** A tool's palette entry: the button it presses, and what it works on. */
@@ -33,7 +32,7 @@ const KEEP_COMMANDS: readonly PolylineCommand[] = [
 
 const WORDS = "polyline curve line";
 
-export function polylineCommands(app: AppState): CommandPaletteItem[] {
+export function polylineCommands(app: AppState, editor?: Editor): CommandPaletteItem[] {
   const s = app.getSnapshot();
   const none = activePolylines(s).length === 0;
   const show = (tab: WorkbenchTab) => {
@@ -49,7 +48,7 @@ export function polylineCommands(app: AppState): CommandPaletteItem[] {
       keywords: `${WORDS} panel contour path objects`,
       run: () => {
         show("edit");
-        focusElement("[data-panel='polylines']");
+        editor?.commands.dispatch("polyline:panel", { openTool: "polylines" });
       },
     },
     ...POLYLINE_COMMANDS.map(
@@ -61,7 +60,7 @@ export function polylineCommands(app: AppState): CommandPaletteItem[] {
         disabled: c.action.startsWith("export") ? s.polylines.length === 0 : none,
         run: () => {
           show("edit");
-          triggerClick(`[data-polyline-action="${c.action}"]`);
+          editor?.commands.dispatch(`polyline:${c.action}`, { openTool: "polylines" });
         },
       }),
     ),
@@ -73,7 +72,7 @@ export function polylineCommands(app: AppState): CommandPaletteItem[] {
         keywords: `${WORDS} ${c.keywords}`,
         run: () => {
           show("inspect");
-          triggerClick(`[data-action="${c.action}"]`);
+          editor?.commands.dispatch(`polyline:${c.action}`, { openTool: "inspect" });
         },
       }),
     ),

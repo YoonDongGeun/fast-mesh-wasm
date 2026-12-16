@@ -3,6 +3,8 @@
 // stay where they were picked through placement undo). The arc and the label
 // anchor the viewport layer draws come from here too. Pure, so vitest covers it.
 import type { Vec3 } from "../../../io/mesh-data";
+export { angleDegrees } from "../../../shared/domain/section-math";
+export { formatAngle } from "../../../shared/ux/format";
 
 /** The points after a click: appended, and a click after a finished angle starts a new one. */
 export function nextAnglePoints(points: readonly Vec3[], picked: Vec3): Vec3[] {
@@ -15,27 +17,6 @@ function sub(a: readonly number[], b: readonly number[]): Vec3 {
 
 function norm(a: readonly number[]): number {
   return Math.hypot(a[0], a[1], a[2]);
-}
-
-/**
- * The angle at `vertex` between the arms to `a` and `c`, in degrees (0 to
- * 180), `null` when an arm has no length. `atan2` of the cross and dot
- * products stays exact near 0° and 180°, where `acos` loses digits.
- */
-export function angleDegrees(a: readonly number[], vertex: readonly number[], c: readonly number[]): number | null {
-  const u = sub(a, vertex);
-  const v = sub(c, vertex);
-  if (norm(u) === 0 || norm(v) === 0) {
-    return null;
-  }
-  const cross: Vec3 = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
-  const dot = u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
-  return (Math.atan2(norm(cross), dot) * 180) / Math.PI;
-}
-
-/** An angle readout: `42.5°`, one decimal. */
-export function formatAngle(deg: number): string {
-  return `${deg.toFixed(1)}°`;
 }
 
 /**

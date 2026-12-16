@@ -3,7 +3,9 @@
 // 16-bit PNG and a JSON with its scale and place) with its progress.
 import type { Scene } from "fast-mesh-wasm";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
+import { useRef } from "react";
 import type { AppState, Item } from "../../../app/state/app-state";
+import { useRegisterCommands } from "../../../editor-core/react";
 import { LengthInput } from "../../../shared/ui/LengthInput";
 import { HEIGHT_MAP_VIEWS, type HeightMapView, MAX_RESOLUTION, MIN_RESOLUTION } from "../ux/height-map-export";
 import { type HeightMapSource, useHeightMapExport } from "../ux/use-height-map-export";
@@ -15,6 +17,13 @@ export function HeightMapSection(props: { app: AppState; scene: Scene | WorkerSc
   const { params, units } = h;
   const busy = h.progress !== null;
   const status = h.problem !== null ? { text: h.problem, problem: true } : h.report;
+  const exportBtnRef = useRef<HTMLButtonElement>(null);
+  useRegisterCommands({
+    "action:export-height-map": () => {
+      exportBtnRef.current?.scrollIntoView({ block: "nearest" });
+      exportBtnRef.current?.focus();
+    },
+  });
   return (
     <div className="op height-map-section" data-height-map-section>
       <h3>Height map</h3>
@@ -100,6 +109,7 @@ export function HeightMapSection(props: { app: AppState; scene: Scene | WorkerSc
       </div>
       <div className="op-row">
         <button
+          ref={exportBtnRef}
           type="button"
           data-action="export-height-map"
           disabled={!h.ready || busy}

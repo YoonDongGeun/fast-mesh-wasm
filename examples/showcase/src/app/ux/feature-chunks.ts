@@ -8,7 +8,7 @@
 // hovered, focused or opened.
 import { useEffect } from "react";
 import { LazyChunk } from "../../shared/ux/lazy-chunk";
-import { type AppState, useApp, type WorkbenchTab } from "../state/app-state";
+import { type AppState, useWorkspaceState, type WorkbenchTab } from "../state/app-state";
 
 /** The chunks, in the order they load while the page is idle: the first screen's, then what a loaded mesh is for. */
 export const featureChunks = {
@@ -113,7 +113,7 @@ export function whenFetched(app: Pick<AppState, "getSnapshot" | "subscribe">, ru
  * is back.
  */
 export function useFeatureChunks(app: AppState): void {
-  const tab = useApp(app, (s) => s.activeTab);
+  const tab = useWorkspaceState(app.workspace, (s) => s.activeTab);
   useEffect(() => preloadTab(tab), [tab]);
   useEffect(() => {
     const load = () => void loadAll();

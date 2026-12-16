@@ -10,7 +10,7 @@ import {
   type SurfaceColormap,
   type SurfaceFieldMode,
   type SurfaceFieldState,
-  useApp,
+  useToolState,
 } from "../../../app/state/app-state";
 import {
   applySurfaceField,
@@ -49,8 +49,8 @@ export interface SurfaceFieldSummary {
  */
 export function useSurfaceField(app: AppState, items: readonly Item[], selection: MeshHandle | null) {
   const store = useScene();
-  const sf = useApp(app, (s) => s.surfaceField);
-  const overlayValues = useApp(app, (s) => s.surfaceFieldValues);
+  const sf = useToolState(app.tools, (s) => s.surfaceField);
+  const overlayValues = useToolState(app.tools, (s) => s.surfaceFieldValues);
 
   const activeFieldRef = useRef<{ mesh: MeshHandle | null; field: FieldHandle | null }>({ mesh: null, field: null });
   const [summary, setSummary] = useState<SurfaceFieldSummary | null>(null);

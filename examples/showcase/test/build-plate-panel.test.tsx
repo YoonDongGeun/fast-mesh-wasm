@@ -23,12 +23,14 @@ import { buildPlateObject } from "../src/features/build-plate/ui/BuildPlateLayer
 import { BuildPlatePanel } from "../src/features/build-plate/ui/BuildPlatePanel";
 import { DEFAULT_BUILD_PLATE } from "../src/features/build-plate/ux/plate";
 import { readPlacedMesh } from "../src/features/transform/ux/placement-helpers";
+import { placementToolOf } from "../src/features/transform/ux/placement-picks";
 import { worldBounds } from "../src/features/transform/ux/placement-math";
 import { selectMesh } from "../src/features/select/ux/selection";
 import { defaultSettings, parseSettings, settingsFromSnapshot } from "../src/shared/ux/settings";
-import { WorkbenchRibbon } from "../src/shell/ui/Ribbon";
 import { buildCommandPaletteItems } from "../src/shell/ux/command-registry";
 import { tabMatchesSlot } from "../src/shell/ux/workbench-tabs";
+import { EditorProvider } from "../src/editor-core/react";
+import { createTestEditor } from "./helpers/editor-harness";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -64,9 +66,8 @@ function addBox(store: SceneStore, app: AppState, name: string, h: readonly numb
 
 function setup() {
   const scene = new Scene();
-  const store = createSceneStore(scene);
-  const app = new AppState();
-  cleanups.push(app.follow(store));
+  const { store, app, editor } = createTestEditor({ store: createSceneStore(scene), trackHistory: false });
+  cleanups.push(() => editor.dispose());
   const items = [0, 1, 2].map((i) => addBox(store, app, `Part ${i}`, [2 + i, 3, 1], [0, 0, 10 * i]));
   scene.clearHistory();
   const host = document.createElement("div");
@@ -75,24 +76,9 @@ function setup() {
   act(() => {
     root.render(
       <SceneProvider store={store}>
-        <WorkbenchRibbon
-          app={app}
-          mode="translate"
-          canUndo={false}
-          canRedo={false}
-          wireframe={false}
-          selection={null}
-          hasItems
-          hasVolume={false}
-          onSetMode={() => {}}
-          onResetView={() => {}}
-          onFocusSelection={() => {}}
-          onClearSelection={() => {}}
-          onUndo={() => {}}
-          onRedo={() => {}}
-          onOpenHelp={() => {}}
-        />
-        <BuildPlatePanel app={app} />
+        <EditorProvider editor={editor}>
+          <BuildPlatePanel app={app} />
+        </EditorProvider>
       </SceneProvider>,
     );
   });
@@ -106,7 +92,7 @@ function setup() {
     act(async () =>
       selectMesh(app, (m) => store.select(m), store.getSnapshot().selection, item.mesh, additive),
     );
-  return { scene, store, app, items, host, select };
+  return { scene, store, app, editor, items, host, select };
 }
 
 const q = <T extends Element>(root: ParentNode, sel: string): T => {
@@ -152,12 +138,9 @@ describe("Build Plate panel (#266)", () => {
     expect(plate.origin[0]).toBeCloseTo(-25.4, 9);
     expect(plate.origin[1]).toBeCloseTo(50.8, 9);
 
-    // The Home shelf's button and the panel's checkbox are one state.
-    const shelf = q<HTMLButtonElement>(host, '[data-action="build-plate"]');
-    expect(shelf.getAttribute("aria-pressed")).toBe("false");
-    await click(shelf);
+    // Programmatic toggle and the panel's checkbox share the same state.
+    await act(async () => app.setBuildPlate({ visible: true }));
     expect(field("visible").checked).toBe(true);
-    expect(shelf.getAttribute("aria-pressed")).toBe("true");
 
     const stored = parseSettings(JSON.parse(JSON.stringify(settingsFromSnapshot(app.getSnapshot()))));
     expect(stored.buildPlate).toEqual(app.getSnapshot().buildPlate);
@@ -176,7 +159,7 @@ describe("Build Plate panel (#266)", () => {
     expect(q(host, "[data-build-plate-scope]").textContent).toContain("Selected meshes (2)");
     expect(arrange.disabled).toBe(false);
     await act(async () => app.setBuildPlate({ width: 30, depth: 30, origin: [0, 0] }));
-    app.setPlacementTool({
+    placementToolOf(app).set({
       pick: { kind: "datum321", mesh: items[0].mesh, points: [[0, 0, 0]], normal: null, up: "z", target: "+z" },
     });
     const third = scene.placement(items[1].mesh);
@@ -184,7 +167,7 @@ describe("Build Plate panel (#266)", () => {
     await vi.waitFor(() => expect(q(host, "[data-build-plate-report]").textContent).toBe("Arranged 2 meshes"));
     expect(app.getSnapshot().buildPlate.visible).toBe(true);
     // A placement pick in flight is dropped: its points are where the mesh was.
-    expect(app.getSnapshot().placementTool.pick).toBeNull();
+    expect(placementToolOf(app).getSnapshot().pick).toBeNull();
     for (const i of [items[0], items[2]]) {
       const b = bounds(scene, i);
       expect(b.min[2]).toBe(0);
@@ -259,12 +242,13 @@ describe("Build Plate panel (#266)", () => {
   });
 
   it("is on the Home tab, and in the command palette", async () => {
-    const { scene, app, items, host, select } = setup();
+    const { scene, app, editor, items, host, select } = setup();
     expect(tabMatchesSlot("home", "buildPlate")).toBe(true);
     expect(tabMatchesSlot("select", "buildPlate")).toBe(false);
     await select(items[0]);
     const ctx = {
       app,
+      editor,
       items: app.getSnapshot().items,
       selection: items[0].mesh as Item["mesh"] | null,
       canUndo: false,

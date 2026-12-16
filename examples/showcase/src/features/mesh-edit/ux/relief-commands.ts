@@ -1,17 +1,16 @@
 // The command palette's height map entries (#267): the Image to Relief dialog,
 // and the export panel's Height Map section.
 import type { AppState } from "../../../app/state/app-state";
-import type { CommandPaletteItem } from "../../../shell/ux/command-registry";
-import { focusElement } from "../../../shell/ux/panel-triggers";
+import type { CommandPaletteItem, Editor } from "../../../editor-core";
 import { reliefDialogOf } from "./relief-dialog-state";
 
 /** Shows the export panel's Height Map section. */
-export function showHeightMapExport(app: AppState): void {
+export function showHeightMapExport(app: AppState, editor?: Editor): void {
   app.setActiveTab("home");
-  focusElement('[data-action="export-height-map"]');
+  editor?.commands.dispatch("action:export-height-map", { openTool: "export" });
 }
 
-export function reliefCommands(app: AppState): CommandPaletteItem[] {
+export function reliefCommands(app: AppState, editor?: Editor): CommandPaletteItem[] {
   const words = "height map heightmap depth image png 16-bit relief";
   return [
     {
@@ -26,7 +25,7 @@ export function reliefCommands(app: AppState): CommandPaletteItem[] {
       title: "Export Height Map…",
       category: "Action",
       keywords: `${words} export save download orthographic displacement`,
-      run: () => showHeightMapExport(app),
+      run: () => showHeightMapExport(app, editor),
     },
   ];
 }

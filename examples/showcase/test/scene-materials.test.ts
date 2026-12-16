@@ -1,5 +1,5 @@
 // Unit tests for #308: headless AppState (zero THREE.Material on Item),
-// SceneMaterials lifecycle/colour sync, and SceneMeta / ViewPrefs / ToolState slices.
+// MeshMaterialCache lifecycle/colour sync, and SceneMeta / ViewPrefs / ToolState slices.
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { MeshHandle } from "fast-mesh-wasm";
@@ -11,7 +11,8 @@ import { AppState } from "../src/app/state/app-state";
 import { applySettings, settingsSnapshot } from "../src/app/state/view-prefs-slice";
 import { defaultSettings } from "../src/shared/ux/settings";
 import { setSectionClip } from "../src/viewport/ux/clip-planes";
-import { getSceneMaterials, SceneMaterials } from "../src/viewport/ux/scene-materials";
+import { getMeshMaterialCache, MeshMaterialCache } from "../src/viewport/ux/mesh-material-cache";
+import { createTestEditor } from "./helpers/editor-harness";
 
 beforeAll(() =>
   init(readFileSync(resolve(__dirname, "../../../packages/fast-mesh-wasm/dist/wasm/fast_mesh_wasm_bg.wasm"))),
@@ -40,7 +41,7 @@ function addTetra(store: SceneStore, app: AppState, name: string, x = 0) {
   );
 }
 
-describe("AppState headless Item & SceneMaterials (#308)", () => {
+describe("AppState headless Item & MeshMaterialCache (#308)", () => {
   it("stores no THREE.Material on Item and runs headlessly", () => {
     const app = new AppState();
     const mesh = 101 as unknown as MeshHandle;
@@ -70,9 +71,9 @@ describe("AppState headless Item & SceneMaterials (#308)", () => {
       scene.free();
     });
 
-    const materials = getSceneMaterials(app);
-    expect(getSceneMaterials(app)).toBe(materials);
-    expect(getSceneMaterials(new AppState())).not.toBe(materials);
+    const materials = getMeshMaterialCache(app);
+    expect(getMeshMaterialCache(app)).toBe(materials);
+    expect(getMeshMaterialCache(new AppState())).not.toBe(materials);
 
     const a = addTetra(store, app, "A", 0);
     store.commitFrame();
@@ -125,8 +126,8 @@ describe("AppState headless Item & SceneMaterials (#308)", () => {
     expect(freshMatB.color.getHex()).toBe(restoredB.color);
   });
 
-  it("supports direct syncColor, disposeMesh, and disposeAll on SceneMaterials", () => {
-    const mats = new SceneMaterials();
+  it("supports direct syncColor, disposeMesh, and disposeAll on MeshMaterialCache", () => {
+    const mats = new MeshMaterialCache();
     const m1 = 1 as unknown as MeshHandle;
     const m2 = 2 as unknown as MeshHandle;
     const mat1 = mats.ensure({ mesh: m1, color: 0x111111 });
@@ -243,25 +244,32 @@ describe("AppState domain slices (#308)", () => {
   it("ToolState slice manages active tool transitions, sculpt bounds, overlays, and mesh cleanup", () => {
     const scene = new Scene();
     const store = createSceneStore(scene);
-    const app = new AppState();
-    cleanups.push(app.follow(store), () => {
-      store.dispose();
-      scene.free();
-    });
+    const { app, editor } = createTestEditor({ store, trackHistory: false });
+    cleanups.push(
+      () => editor.dispose(),
+      () => {
+        store.dispose();
+        scene.free();
+      },
+    );
 
     const item = addTetra(store, app, "Target");
     store.commitFrame();
 
     app.setRightVisible(false);
+    editor.openTool("planeCut");
     app.setPlaneCutPreview({ mesh: item.mesh, axis: "x", offset: 0, customNormal: [1, 0, 0] });
+    editor.openTool("segmentCut");
+    expect(app.getSnapshot().planeCutPreview).toBeNull();
     app.patchSegmentCut({ armed: true, mesh: item.mesh });
-    app.setActiveTool("repair");
+    app.setRightVisible(false);
+    editor.openTool("repair");
     expect(app.getSnapshot().activeTool).toBe("repair");
     expect(app.getSnapshot().rightVisible).toBe(true);
     expect(app.getSnapshot().planeCutPreview).toBeNull();
     expect(app.getSnapshot().segmentCut.armed).toBe(false);
 
-    app.toggleActiveTool("repair");
+    editor.toggleTool("repair");
     expect(app.getSnapshot().activeTool).toBeNull();
 
     app.setSculptDyntopoDetail(5);

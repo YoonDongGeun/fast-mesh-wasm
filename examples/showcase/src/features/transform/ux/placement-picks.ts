@@ -1,10 +1,12 @@
 // The placement helpers' surface picks (#256): Lay flat takes a face, Align
 // to axis two points or a face, 3-2-1 six points (three on the primary
 // plane, two along the secondary direction, one for the origin). The armed
-// pick lives in the app state (`placementTool`); each click on the mesh adds
-// its world point (and, for a face, the face's world normal), and the last
-// one turns the picks into the new placement.
+// pick lives in a `WeakMap` sidecar beside `AppState` (`placementToolOf(app)`);
+// each click on the mesh adds its world point (and, for a face, the face's
+// world normal), and the last one turns the picks into the new placement.
 import type { MeshHandle, PlacementInput, Vec3 } from "fast-mesh-wasm";
+import type { AppState } from "../../../app/state/app-state";
+import { ExternalStore, useStoreSlice } from "../../../app/state/external-store";
 import {
   alignToAxis,
   datumAlign,
@@ -198,3 +200,52 @@ export const PLACEMENT_COMMANDS: readonly {
     shelf: true,
   },
 ];
+
+export class PlacementToolStore extends ExternalStore<PlacementToolState> {
+  readonly #app: AppState;
+  readonly #unsub: () => void;
+
+  constructor(app: AppState) {
+    super(DEFAULT_PLACEMENT_TOOL);
+    this.#app = app;
+    this.#unsub = app.onItemRemoved((item) => {
+      const pick = this.getSnapshot().pick;
+      if (pick !== null && pick.mesh === item.mesh) {
+        this.set({ pick: null });
+      }
+    });
+  }
+
+  readonly #dismiss = (): void => {
+    this.set({ pick: null });
+  };
+
+  /** Arms or clears (`pick: null`) a placement helper's surface pick, or sets its report (#256). */
+  set(patch: Partial<PlacementToolState>): void {
+    const next: PlacementToolState = { ...this.getSnapshot(), ...patch };
+    this.patch(next);
+    this.#app.tools.setInteractionClaim("placementPick", next.pick !== null ? this.#dismiss : null);
+  }
+
+  dispose(): void {
+    this.#unsub();
+    this.#app.tools.setInteractionClaim("placementPick", null);
+  }
+}
+
+const placementToolStores = new WeakMap<AppState, PlacementToolStore>();
+
+/** The placement tool sidecar store for `app`, created on first use. */
+export function placementToolOf(app: AppState): PlacementToolStore {
+  let store = placementToolStores.get(app);
+  if (store === undefined) {
+    store = new PlacementToolStore(app);
+    placementToolStores.set(app, store);
+  }
+  return store;
+}
+
+/** Subscribes a React component to a slice of `app`'s placement tool state. */
+export function usePlacementTool<T>(app: AppState, select: (snap: PlacementToolState) => T): T {
+  return useStoreSlice(placementToolOf(app), select);
+}

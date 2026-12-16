@@ -13,13 +13,13 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { init, Scene } from "../../../packages/fast-mesh-wasm/dist/web.js";
 import { AppState } from "../src/app/state/app-state";
+import { MeshToolStrip } from "../src/editors/mesh/MeshToolStrip";
 import { CreatePrimitiveDialog } from "../src/features/home/ui/CreatePrimitiveDialog";
 import { createDialogOf } from "../src/features/home/ux/create-dialog-state";
 import { ModelingPanel } from "../src/features/mesh-edit/ui/ModelingPanel";
 import { TextDialog } from "../src/features/mesh-edit/ui/TextDialog";
 import { textDialogOf } from "../src/features/mesh-edit/ux/text-dialog-state";
 import { defaultTextName } from "../src/features/mesh-edit/ux/use-text-tool";
-import { WorkbenchRibbon } from "../src/shell/ui/Ribbon";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -58,27 +58,9 @@ async function mount(
   return { app, store, scene, container };
 }
 
-const ribbon = (app: AppState, activeTab?: "edit") => {
-  if (activeTab !== undefined) {
-    app.setActiveTab(activeTab);
-  }
-  return createElement(WorkbenchRibbon, {
-    app,
-    mode: "translate",
-    canUndo: false,
-    canRedo: false,
-    wireframe: false,
-    selection: null,
-    hasItems: false,
-    hasVolume: false,
-    onSetMode: () => {},
-    onResetView: () => {},
-    onFocusSelection: () => {},
-    onClearSelection: () => {},
-    onUndo: () => {},
-    onRedo: () => {},
-    onOpenHelp: () => {},
-  });
+const toolstrip = (app: AppState, activeTab: "edit" = "edit") => {
+  app.setActiveTab(activeTab);
+  return createElement(MeshToolStrip, { key: "strip", app });
 };
 
 /** Types `value` into a controlled input or text box, as a user would. */
@@ -106,10 +88,10 @@ async function previewed(app: AppState, dialog: HTMLElement): Promise<number> {
 }
 
 describe("Text dialog", () => {
-  it("opens from the Home shelf, previews live, follows the unit and creates one undoable mesh", async () => {
-    const { app, scene, store, container } = await mount((app) => [ribbon(app), createElement(TextDialog, { app, key: "t" })]);
+  it("opens from the Edit toolstrip, previews live, follows the unit and creates one undoable mesh", async () => {
+    const { app, scene, store, container } = await mount((app) => [toolstrip(app, "edit"), createElement(TextDialog, { app, key: "t" })]);
     expect(container.querySelector("[data-panel=text-tool]")).toBeNull();
-    await act(async () => q<HTMLButtonElement>(container, '[data-action="create-text"]').click());
+    await act(async () => q<HTMLButtonElement>(container, '[data-action="text-tool"]').click());
     const dialog = q<HTMLElement>(container, "[data-panel=text-tool]");
     const first = await previewed(app, dialog);
     expect(first).toBeGreaterThan(0);
@@ -155,7 +137,7 @@ describe("Text dialog", () => {
   });
 
   it("arms Place Mesh with the text to emboss or engrave it, from the Mesh Edit shelf", async () => {
-    const { app, container } = await mount((app) => [ribbon(app, "edit"), createElement(TextDialog, { app, key: "t" })]);
+    const { app, container } = await mount((app) => [toolstrip(app, "edit"), createElement(TextDialog, { app, key: "t" })]);
     await act(async () => q<HTMLButtonElement>(container, '[data-action="text-tool"]').click());
     let dialog = q<HTMLElement>(container, "[data-panel=text-tool]");
     await previewed(app, dialog);

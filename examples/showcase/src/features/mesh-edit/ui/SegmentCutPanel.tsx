@@ -8,7 +8,7 @@ import type { Scene } from "fast-mesh-wasm";
 import { useScene, useSelection } from "fast-mesh-wasm/react";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useEffect, useMemo, useState } from "react";
-import { type AppState, useApp } from "../../../app/state/app-state";
+import { type AppState, useSceneState, useToolState } from "../../../app/state/app-state";
 import { Icon } from "../../../shared/ui/Icons";
 import { writeMeshFaceSelection } from "../../select/ux/face-selection-ops";
 import {
@@ -26,8 +26,8 @@ export function SegmentCutPanel(props: { app: AppState; scene: Scene | WorkerSce
   const { app, scene } = props;
   const store = useScene();
   const [selection] = useSelection();
-  const items = useApp(app, (s) => s.items);
-  const seg = useApp(app, (s) => s.segmentCut);
+  const items = useSceneState(app.scene, (s) => s.items);
+  const seg = useToolState(app.tools, (s) => s.segmentCut);
   const [busy, setBusy] = useState<string | null>(null);
   const [report, setReport] = useState<{ text: string; error?: boolean } | null>(null);
 

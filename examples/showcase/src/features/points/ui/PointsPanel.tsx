@@ -2,7 +2,13 @@
 // reconstruction (#234) and convex hull panel.
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { useSyncExternalStore } from "react";
-import { type AppState, type Item, useApp } from "../../../app/state/app-state";
+import {
+  type AppState,
+  type Item,
+  useSceneState,
+  useToolState,
+  useViewState,
+} from "../../../app/state/app-state";
 import { type Wave6MetrologyState } from "../../../app/state/wave6-state";
 import { LengthInput } from "../../../shared/ui/LengthInput";
 import { formatPoint } from "../../../shared/ux/units";
@@ -26,9 +32,9 @@ const INITIAL_METROLOGY: Wave6MetrologyState = {
 
 /** Point Cloud import, filtering, normal estimation & surface reconstruction panel. */
 export function PointsPanel({ app, store }: PointsPanelProps) {
-  const items = useApp(app, (s) => s.items);
-  const unit = useApp(app, (s) => s.units);
-  const metrology = useApp(app, (s) => s.wave6?.metrology ?? INITIAL_METROLOGY);
+  const items = useSceneState(app.scene, (s) => s.items);
+  const unit = useViewState(app.view, (s) => s.units);
+  const metrology = useToolState(app.tools, (s) => s.wave6?.metrology ?? INITIAL_METROLOGY);
   const selection = useSyncExternalStore(
     store.subscribe,
     () => store.getSnapshot().selection,

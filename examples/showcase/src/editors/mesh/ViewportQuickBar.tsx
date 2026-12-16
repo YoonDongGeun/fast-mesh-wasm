@@ -2,7 +2,7 @@
 // of the 3D viewport (#297): instant 1-click mode switches for Select, Move,
 // Rotate, Scale, Brush (Sculpt), Segment, Measure, Wireframe, and Reset Camera.
 import { useSelection } from "fast-mesh-wasm/react";
-import { type AppState, useApp } from "../../app/state/app-state";
+import { type AppState, useSceneState, useToolState, useWorkspaceState } from "../../app/state/app-state";
 import { sculptBrush } from "../../features/sculpt/ux/sculpt";
 import { Icon } from "../../shared/ui/Icons";
 import type { GizmoMode } from "../../viewport/ui/Viewport";
@@ -16,12 +16,12 @@ export function ViewportQuickBar(props: {
 }) {
   const { app, mode, wireframe, onSetMode, onResetView } = props;
   const [selection] = useSelection();
-  const items = useApp(app, (s) => s.items);
-  const activeTool = useApp(app, (s) => s.activeTool);
-  const sculpt = useApp(app, (s) => s.sculpt);
-  const maskPaint = useApp(app, (s) => s.maskPaint);
-  const segmentArmed = useApp(app, (s) => s.segmentCut.armed);
-  const wave6Select = useApp(app, (s) => s.wave6.select.activeTool);
+  const items = useSceneState(app.scene, (s) => s.items);
+  const activeTool = useWorkspaceState(app.workspace, (s) => s.activeTool);
+  const sculpt = useToolState(app.tools, (s) => s.sculpt);
+  const maskPaint = useToolState(app.tools, (s) => s.maskPaint);
+  const segmentArmed = useToolState(app.tools, (s) => s.segmentCut.armed);
+  const wave6Select = useToolState(app.tools, (s) => s.wave6.select.activeTool);
 
   const disarmInteractive = () => {
     app.setSculpt(null);

@@ -3,7 +3,7 @@
 // it is never clipped by the narrow Scene Tree sidebar.
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { type AppState, useApp } from "../../app/state/app-state";
+import { type AppState, useViewState } from "../../app/state/app-state";
 import { createDialogOf } from "../../features/home/ux/create-dialog-state";
 import { bigFileParams, useImportScaleDraft } from "../../features/home/ux/mesh-list";
 import { useProjectFile } from "../../features/home/ux/use-project-file";
@@ -28,7 +28,7 @@ export function AddMenuPopover(props: {
   const { app, open, anchorRef, onClose, onPickFiles, onLoadDemo, onLoadSample, onLoadPhantom } = props;
   const ref = useRef<HTMLDivElement>(null);
   const project = useProjectFile(app);
-  const decimateOnLoad = useApp(app, (s) => s.decimateOnLoad);
+  const decimateOnLoad = useViewState(app.view, (s) => s.decimateOnLoad);
   const { scale, draft, invalid, chooseUnits, typeFactor, endEdit } = useImportScaleDraft(app);
   const [showImportOpts, setShowImportOpts] = useState(false);
   const [pos, setPos] = useState<{ top: number; left: number; maxHeight: number }>({

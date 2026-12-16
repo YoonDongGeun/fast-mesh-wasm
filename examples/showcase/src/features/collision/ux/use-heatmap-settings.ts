@@ -4,7 +4,7 @@
 import type { MeshHandle } from "fast-mesh-wasm";
 import { contactHeatmap, type DistanceColoring } from "fast-mesh-wasm/store";
 import { useMemo } from "react";
-import { type AppState, type HeatmapParams, type Item, useApp } from "../../../app/state/app-state";
+import { type AppState, type HeatmapParams, type Item, useViewState } from "../../../app/state/app-state";
 import { heatmapLimits, meshScale } from "./collision-math";
 
 export type Heatmap = Omit<DistanceColoring, "distanceTo">;
@@ -36,9 +36,9 @@ export function useHeatmapSettings(
   // `null` until a slider moves: the defaults then follow the scale.
   // In the app state (persisted: last-used), not local: the status bar's
   // reset restores them with the rest of the display settings.
-  const params = useApp(app, (s) => s.heatmapParams);
-  const fast = useApp(app, (s) => s.heatmapFast);
-  const softness = useApp(app, (s) => s.edgeSoftness);
+  const params = useViewState(app.view, (s) => s.heatmapParams);
+  const fast = useViewState(app.view, (s) => s.heatmapFast);
+  const softness = useViewState(app.view, (s) => s.edgeSoftness);
   const { step, depth, gap, tolerance, toleranceMax } = heatmapLimits(params, scale);
   const set = (patch: Partial<HeatmapParams>) => app.setHeatmapParams({ depth, gap, tolerance, ...patch });
 

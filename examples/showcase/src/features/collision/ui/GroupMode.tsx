@@ -6,7 +6,7 @@
 import type { MeshHandle, Scene } from "fast-mesh-wasm";
 import { useStoreSelector } from "fast-mesh-wasm/react";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
-import { type AppState, type GroupSetup, type Item, useApp } from "../../../app/state/app-state";
+import { type AppState, type GroupSetup, type Item, useViewState } from "../../../app/state/app-state";
 import type { GroupReadouts } from "../../../app/state/readouts";
 import { useOptionalCollisionController } from "../ux/collision-controller";
 import { meshesKey } from "../ux/live";
@@ -49,7 +49,7 @@ function GroupModeView(props: {
   contact: GroupContactState;
 }) {
   const { app, items, group, contact } = props;
-  const units = useApp(app, (s) => s.units);
+  const units = useViewState(app.view, (s) => s.units);
   const { members, pairs, ready, bound, readouts, warnings, nameOf, setAllPairs, togglePair } = contact;
 
   const all = group.pairs === "all";

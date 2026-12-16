@@ -3,7 +3,7 @@
 // the polyline tools (shift-click adds). Nothing shows while there are none.
 import { useScene } from "fast-mesh-wasm/react";
 import { memo, useMemo } from "react";
-import { type AppState, useApp } from "../../../app/state/app-state";
+import { type AppState, useSceneState, useViewState } from "../../../app/state/app-state";
 import { formatLength, type LengthUnit } from "../../../shared/ux/units";
 import { curveLength, curveReadout, curvesSphere, type Polyline } from "../ux/polyline";
 import { clickPolyline, cssColor, removePolylines } from "../ux/polyline-list";
@@ -13,9 +13,9 @@ type FocusBox = (box: { center: readonly [number, number, number]; radius: numbe
 
 export function PolylineList(props: { app: AppState; onFocusBox?: FocusBox }) {
   const { app, onFocusBox } = props;
-  const polylines = useApp(app, (s) => s.polylines);
-  const selection = useApp(app, (s) => s.polylineSelection);
-  const unit = useApp(app, (s) => s.units);
+  const polylines = useSceneState(app.scene, (s) => s.polylines);
+  const selection = useSceneState(app.scene, (s) => s.polylineSelection);
+  const unit = useViewState(app.view, (s) => s.units);
   if (polylines.length === 0) {
     return null;
   }

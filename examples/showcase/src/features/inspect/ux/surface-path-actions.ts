@@ -23,7 +23,7 @@ import type { EditOp, MeshHandle, RayHit, SceneLike, TrimReport, Vec3 } from "fa
 import type { SceneStore } from "fast-mesh-wasm/store";
 import type { AppState, Item } from "../../../app/state/app-state";
 import { extractLiveMeshData } from "../../../engine/workbench-ops";
-import { liveTriangleIds } from "../../mesh-edit/ux/batch-boolean";
+import { liveTriangleIds } from "../../../engine/ops/batch-boolean-plan";
 import { countLiveTriangles } from "../../select/ux/face-sets";
 import {
   addSource,
@@ -36,6 +36,7 @@ import {
   pickFromHit,
   startPath,
   type SurfacePath,
+  surfacePathOf,
   type SurfacePick,
   traceLeg,
 } from "./surface-paths";
@@ -75,31 +76,32 @@ async function traceAndLand(
   to: SurfacePick,
   next: (path: SurfacePath, leg: Awaited<ReturnType<typeof traceLeg>>) => SurfacePath,
 ): Promise<void> {
-  const start = app.getSnapshot().surfacePath;
+  const sp = surfacePathOf(app);
+  const start = sp.getSnapshot();
   const before = start.path;
   if (before === null) {
     return;
   }
   const run = new AbortController();
   tracing.set(app, run);
-  app.setSurfacePath({ tracing: start.tracing + 1 });
+  sp.set({ tracing: start.tracing + 1 });
   try {
     const leg = await traceLeg(scene, mesh, from, to, start.method, run.signal);
-    const now = app.getSnapshot().surfacePath;
+    const now = sp.getSnapshot();
     if (!run.signal.aborted && now.mesh === mesh && now.path === before) {
-      app.setSurfacePath({ path: next(before, leg), error: null });
+      sp.set({ path: next(before, leg), error: null });
     }
   } catch (e) {
-    const now = app.getSnapshot().surfacePath;
+    const now = sp.getSnapshot();
     if (!run.signal.aborted && now.mesh === mesh && now.path === before) {
-      app.setSurfacePath({ error: legErrorMessage(e) });
+      sp.set({ error: legErrorMessage(e) });
     }
   } finally {
     if (tracing.get(app) === run) {
       tracing.delete(app);
     }
-    const now = app.getSnapshot().surfacePath;
-    app.setSurfacePath({ tracing: Math.max(0, now.tracing - 1) });
+    const now = sp.getSnapshot();
+    sp.set({ tracing: Math.max(0, now.tracing - 1) });
   }
 }
 
@@ -114,7 +116,8 @@ export async function landSurfacePick(
   scene: PathScene,
   hit: Pick<RayHit, "mesh" | "triangle" | "barycentric">,
 ): Promise<void> {
-  const s = app.getSnapshot().surfacePath;
+  const sp = surfacePathOf(app);
+  const s = sp.getSnapshot();
   if (s.armed === null || s.mesh === null || hit.mesh !== s.mesh) {
     return;
   }
@@ -128,18 +131,18 @@ export async function landSurfacePick(
   if (s.armed === "sources") {
     const sources = addSource(s.sources, pick);
     if (sources !== s.sources) {
-      app.setSurfacePath({ sources, error: null });
+      sp.set({ sources, error: null });
     }
     return;
   }
   const action = pathTapAction(s.path, pick);
   switch (action.kind) {
     case "start":
-      app.setSurfacePath({ path: startPath(pick), error: null });
+      sp.set({ path: startPath(pick), error: null });
       return;
     case "ignore":
       if (action.reason !== null) {
-        app.setSurfacePath({ error: action.reason });
+        sp.set({ error: action.reason });
       }
       return;
     case "extend":
@@ -170,7 +173,7 @@ export function queueSurfaceTap(
 /** Queues Close loop: the leg from the last point back to the first, once at least three points are down. */
 export function closeSurfaceLoop(app: AppState, scene: PathScene): Promise<void> {
   return enqueue(app, async () => {
-    const s = app.getSnapshot().surfacePath;
+    const s = surfacePathOf(app).getSnapshot();
     const path = s.path;
     if (s.mesh === null || path === null || path.closed || path.points.length < 3) {
       return;

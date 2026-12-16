@@ -5,7 +5,7 @@
 // shading picker below. Bottom left (top left on a phone): the synced XYZ basis
 // triad and the live metric/imperial scale bar, or a screen grid of the same step.
 import { useRef } from "react";
-import { type AppState, type DiagnosticShadingMode, useApp } from "../../../app/state/app-state";
+import { type AppState, type DiagnosticShadingMode, useViewState } from "../../../app/state/app-state";
 import {
   nextScaleIndicator,
   PRESET_SHORTCUTS,
@@ -115,12 +115,12 @@ function RollButton(props: { app: AppState; direction: RollDirection }) {
  */
 export function ViewportNavigationHud(props: { app: AppState }) {
   const { app } = props;
-  const projection = useApp(app, (s) => s.cameraProjection);
-  const units = useApp(app, (s) => s.units);
-  const shadingMode = useApp(app, (s) => s.shadingMode);
-  const creaseAngleDeg = useApp(app, (s) => s.creaseAngleDeg);
-  const scaleIndicator = useApp(app, (s) => s.scaleIndicator);
-  const showAxisBasis = useApp(app, (s) => s.showAxisBasis);
+  const projection = useViewState(app.view, (s) => s.cameraProjection);
+  const units = useViewState(app.view, (s) => s.units);
+  const shadingMode = useViewState(app.view, (s) => s.shadingMode);
+  const creaseAngleDeg = useViewState(app.view, (s) => s.creaseAngleDeg);
+  const scaleIndicator = useViewState(app.view, (s) => s.scaleIndicator);
+  const showAxisBasis = useViewState(app.view, (s) => s.showAxisBasis);
   const cubeRef = useRef<HTMLDivElement>(null);
   const [open, toggleOpen] = useViewCubeOpen();
 

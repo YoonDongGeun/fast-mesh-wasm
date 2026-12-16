@@ -6,8 +6,9 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppState } from "../src/app/state/app-state";
-import { installHistoryTracker } from "../src/app/ux/history-stack";
+import { installHistoryTracker } from "../src/editor-core/history-stack";
 import { HistoryBar } from "../src/shell/ui/HistoryBar";
+import { renderWithEditor } from "./helpers/editor-harness";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -171,17 +172,10 @@ describe("HistoryStackTracker & HistoryBar", () => {
     await store.repair(item.mesh, { op: "fillHoles" } as never);
     app.setHistoryOpen(true);
 
-    const container = document.createElement("div");
-    document.body.appendChild(container);
-    let root: Root;
-
-    await act(async () => {
-      root = createRoot(container);
-      root.render(createElement(SceneProvider, { store }, createElement(HistoryBar, { app })));
-    });
+    const rendered = await renderWithEditor(createElement(HistoryBar, { app }), { store, app, trackHistory: false, followStore: false });
+    const { container } = rendered;
     cleanups.push(async () => {
-      await act(async () => root.unmount());
-      container.remove();
+      await rendered.unmount();
       uninstall();
       store.dispose();
     });

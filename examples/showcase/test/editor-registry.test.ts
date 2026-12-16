@@ -1,6 +1,15 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from "vitest";
+import type { MeshHandle, Scene } from "fast-mesh-wasm";
+import { SceneProvider } from "fast-mesh-wasm/react";
+import { createSceneStore } from "fast-mesh-wasm/store";
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { App } from "../src/app/App";
 import { AppState } from "../src/app/state/app-state";
+import { registerBuiltinEditors } from "../src/editors/register-builtin";
+import type { Engine } from "../src/engine/types";
+import type { Loader } from "../src/io/loader";
 import {
   clearEditorsForTest,
   type EditorDefinition,
@@ -9,6 +18,21 @@ import {
   registerEditor,
   unregisterEditor,
 } from "../src/shell/editors/registry";
+import { createTestEditor } from "./helpers/editor-harness";
+
+vi.mock("../src/viewport/ui/Viewport", () => ({
+  Viewport: () => createElement("div", { "data-mock-viewport": "true" }),
+}));
+vi.mock("../src/app/ux/feature-chunks", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/app/ux/feature-chunks")>();
+  return {
+    ...actual,
+    preloadTab: () => {},
+    useFeatureChunks: () => {},
+  };
+});
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const StubWorkspace = () => null;
 
@@ -24,9 +48,33 @@ function makeDef(id: string, order: number): EditorDefinition {
   };
 }
 
-afterEach(() => {
+const cleanups: (() => Promise<void> | void)[] = [];
+
+afterEach(async () => {
+  for (const fn of cleanups.splice(0).reverse()) {
+    await fn();
+  }
   clearEditorsForTest();
 });
+
+function createMockScene(): Scene {
+  let nextId = 0;
+  return {
+    addMesh: () => ({ __mesh: ++nextId }) as unknown as MeshHandle,
+    removeMesh: () => {},
+    onChanges: () => () => {},
+    onPermanent: () => () => {},
+    historyBudget: () => 0,
+    canUndo: () => false,
+    canRedo: () => false,
+    views: () => ({
+      positions: () => new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]),
+      indices: () => new Uint32Array([0, 1, 2]),
+      normals: () => null,
+      colors: () => null,
+    }),
+  } as unknown as Scene;
+}
 
 describe("EditorRegistry & AppState editor switching", () => {
   it("registers, sorts by order, looks up, and unregisters editors", () => {
@@ -42,15 +90,15 @@ describe("EditorRegistry & AppState editor switching", () => {
     expect(getEditor("pointcloud")).toBeUndefined();
   });
 
-  it("tracks activeEditor, activeTool toggle, and clears planeCutPreview when leaving planeCut", () => {
-    const app = new AppState();
+  it("tracks activeEditor, activeTool toggle, and clears planeCutPreview when leaving planeCut via Editor", () => {
+    const { app, editor } = createTestEditor();
     expect(app.getSnapshot().activeEditor).toBe("mesh");
     expect(app.getSnapshot().activeTool).toBeNull();
 
     app.setActiveEditor("voxel");
     expect(app.getSnapshot().activeEditor).toBe("voxel");
 
-    app.toggleActiveTool("planeCut");
+    editor.toggleTool("planeCut");
     expect(app.getSnapshot().activeTool).toBe("planeCut");
 
     app.setPlaneCutPreview({
@@ -61,9 +109,59 @@ describe("EditorRegistry & AppState editor switching", () => {
     });
     expect(app.getSnapshot().planeCutPreview?.offset).toBe(4);
 
-    // Toggling the same tool closes it and clears planeCutPreview
-    app.toggleActiveTool("planeCut");
+    // Toggling the same tool closes it and clears planeCutPreview via ToolManager
+    editor.toggleTool("planeCut");
     expect(app.getSnapshot().activeTool).toBeNull();
     expect(app.getSnapshot().planeCutPreview).toBeNull();
+    editor.dispose();
+  });
+
+  it("registerBuiltinEditors is idempotent and <App /> renders both Mesh and Voxel workspaces", async () => {
+    Element.prototype.scrollIntoView = () => {};
+    registerBuiltinEditors();
+    registerBuiltinEditors();
+    expect(getEditors().map((e) => e.id)).toEqual(["mesh", "voxel"]);
+
+    const scene = createMockScene();
+    const store = createSceneStore(scene);
+    const app = new AppState();
+    const engine: Engine = { mode: "local", scene, threads: () => 1, isolated: false };
+    const loader = {
+      loadFiles: async () => [],
+      cancelJob: () => {},
+      loadPhantom: async () => [],
+      loadSample: async () => [],
+      loadDemo: async () => [],
+    } as unknown as Loader;
+
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    let root: Root;
+
+    await act(async () => {
+      root = createRoot(container);
+      root.render(
+        createElement(
+          SceneProvider,
+          { store },
+          createElement(App, { engine, app, loader }),
+        ),
+      );
+    });
+    cleanups.push(async () => {
+      await act(async () => root.unmount());
+      container.remove();
+      store.dispose();
+    });
+
+    // Mesh workspace renders by default
+    expect(container.querySelector("[data-mock-viewport='true']")).not.toBeNull();
+    expect(container.querySelector(".mesh-toolstrip")).not.toBeNull();
+
+    // Switching to Voxel workspace renders VoxelEditorWorkspace
+    await act(async () => {
+      app.setActiveEditor("voxel");
+    });
+    expect(container.querySelector('[data-editor-workspace="voxel"]')).not.toBeNull();
   });
 });

@@ -8,7 +8,7 @@
 import type { GeodesicMethod, MeshHandle } from "fast-mesh-wasm";
 import { useScene } from "fast-mesh-wasm/react";
 import { useEffect, useRef, useState } from "react";
-import { type AppState, type Item, useApp } from "../../../app/state/app-state";
+import { type AppState, type Item, useToolState } from "../../../app/state/app-state";
 import { describeKept, keepPath } from "../../polylines/ux/polyline-actions";
 import {
   cancelSurfaceLeg,
@@ -21,26 +21,26 @@ import {
 import {
   canClose,
   clearedPicks,
+  surfacePathOf,
   surfacePicksChanged,
   type SurfacePickMode,
   undoPathPoint,
+  useSurfacePath,
 } from "./surface-paths";
 
 export function useSurfacePaths(app: AppState, items: readonly Item[], selection: MeshHandle | null) {
   const store = useScene();
-  const tool = useApp(app, (s) => s.surfacePath);
-  const otherToolArmed = useApp(
-    app,
-    (s) =>
+  const sp = surfacePathOf(app);
+  const tool = useSurfacePath(app, (s) => s);
+  const otherToolArmed = useToolState(app.tools, (s) =>
       s.sculpt !== null ||
       s.maskPaint ||
       s.inspectTool !== null ||
       s.wave6.select.activeTool !== null ||
       s.wave6.deform.activeTool !== null ||
       s.wave6.printPrep.activeTool !== null ||
-      s.placementTool.pick !== null ||
-      (s.brushPick !== null && s.brushPick.point === null),
-  );
+      s.interactionClaims.placementPick !== undefined ||
+      (s.brushPick !== null && s.brushPick.point === null),);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   /** A cut is running: its changes are its own (a failed one takes them back), so they clear no picks. */
@@ -54,16 +54,16 @@ export function useSurfacePaths(app: AppState, items: readonly Item[], selection
   // The picks belong to their mesh: a selection elsewhere (or none) clears them.
   useEffect(() => {
     if (tool.mesh !== null && tool.mesh !== target) {
-      app.setSurfacePath(clearedPicks(app.getSnapshot().surfacePath));
+      sp.set(clearedPicks(sp.getSnapshot()));
     }
-  }, [app, tool.mesh, target]);
+  }, [sp, tool.mesh, target]);
 
   // Another pointer tool arming stands the pick down.
   useEffect(() => {
     if (tool.armed !== null && otherToolArmed) {
-      app.setSurfacePath({ armed: null });
+      sp.set({ armed: null });
     }
-  }, [app, tool.armed, otherToolArmed]);
+  }, [sp, tool.armed, otherToolArmed]);
 
   // A change of the mesh's shape or placement, or its removal, clears the picks.
   useEffect(() => {
@@ -72,18 +72,18 @@ export function useSurfacePaths(app: AppState, items: readonly Item[], selection
       return;
     }
     return store.scene.onChanges((changes) => {
-      const s = app.getSnapshot().surfacePath;
+      const s = sp.getSnapshot();
       if (cutting.current || s.mesh !== mesh || !surfacePicksChanged(changes, mesh)) {
         return;
       }
       const removed = changes.some((c) => c.mesh === mesh && c.removed);
       if (removed) {
-        app.setSurfacePath(clearedPicks(s));
+        sp.set(clearedPicks(s));
       } else if (s.sources.length > 0 || s.path !== null || s.error !== null) {
-        app.setSurfacePath({ sources: [], path: null, error: null, isoLines: null });
+        sp.set({ sources: [], path: null, error: null, isoLines: null });
       }
     });
-  }, [app, store, tool.mesh]);
+  }, [sp, store, tool.mesh]);
 
   /** Arms `mode` on the selected mesh (pressing the armed one disarms it), disarming the other pointer tools. */
   const arm = (mode: SurfacePickMode) => {
@@ -91,44 +91,45 @@ export function useSurfacePaths(app: AppState, items: readonly Item[], selection
       return;
     }
     const s = app.getSnapshot();
-    if (s.surfacePath.armed === mode && s.surfacePath.mesh === target) {
-      app.setSurfacePath({ armed: null });
+    const cur = sp.getSnapshot();
+    if (cur.armed === mode && cur.mesh === target) {
+      sp.set({ armed: null });
       return;
     }
     if (s.sculpt !== null) app.setSculpt(null);
     if (s.maskPaint) app.setMaskPaint(false);
     if (s.inspectTool !== null) app.setInspectTool(null);
-    if (s.placementTool.pick !== null) app.setPlacementTool({ pick: null });
+    s.interactionClaims.placementPick?.();
     if (s.brushPick !== null && s.brushPick.point === null) app.setBrushPick(null);
     app.disarmWave6Tools();
-    const base = s.surfacePath.mesh === target ? s.surfacePath : clearedPicks(s.surfacePath);
-    app.setSurfacePath({ ...base, mesh: target, armed: mode, error: null });
+    const base = cur.mesh === target ? cur : clearedPicks(cur);
+    sp.set({ ...base, mesh: target, armed: mode, error: null });
     setStatus(null);
   };
 
-  const setMethod = (method: GeodesicMethod) => app.setSurfacePath({ method });
+  const setMethod = (method: GeodesicMethod) => sp.set({ method });
 
   const undoSource = () => {
-    const s = app.getSnapshot().surfacePath;
+    const s = sp.getSnapshot();
     if (s.sources.length > 0) {
-      app.setSurfacePath({ sources: s.sources.slice(0, -1), error: null });
+      sp.set({ sources: s.sources.slice(0, -1), error: null });
     }
   };
 
-  const clearSources = () => app.setSurfacePath({ sources: [], error: null });
+  const clearSources = () => sp.set({ sources: [], error: null });
 
   /** Removes the latest path step: a closed loop reopens, else the last point goes. */
   const undoPoint = () => {
-    const s = app.getSnapshot().surfacePath;
+    const s = sp.getSnapshot();
     if (s.path !== null) {
       cancelSurfaceLeg(app);
-      app.setSurfacePath({ path: undoPathPoint(s.path), error: null });
+      sp.set({ path: undoPathPoint(s.path), error: null });
     }
   };
 
   const clearPath = () => {
     cancelSurfaceLeg(app);
-    app.setSurfacePath({ path: null, error: null });
+    sp.set({ path: null, error: null });
     setStatus(null);
   };
 
@@ -150,18 +151,19 @@ export function useSurfacePaths(app: AppState, items: readonly Item[], selection
     cutting.current = true;
     setBusy(true);
     setStatus(null);
-    app.setSurfacePath({ armed: null, error: null });
+    app.tools.getSnapshot().interactionClaims.placementPick?.();
+    sp.set({ armed: null, error: null });
     try {
       const done = await work();
-      const s = app.getSnapshot().surfacePath;
+      const s = sp.getSnapshot();
       if (s.mesh === mesh) {
-        app.setSurfacePath({ sources: [], path: null, error: null, isoLines: null });
+        sp.set({ sources: [], path: null, error: null, isoLines: null });
       }
       setStatus(done);
     } catch (e) {
       const text = e instanceof Error ? e.message : String(e);
       await settleChanges(store, mesh); // the changes the failed cut took back go by before the picks react again
-      app.setSurfacePath({ error: text });
+      sp.set({ error: text });
     } finally {
       cutting.current = false;
       setBusy(false);
@@ -173,7 +175,7 @@ export function useSurfacePaths(app: AppState, items: readonly Item[], selection
     if (item === null) {
       return Promise.resolve();
     }
-    const s = app.getSnapshot().surfacePath;
+    const s = sp.getSnapshot();
     const path = s.mesh === item.mesh ? s.path : null;
     return cut(async () => {
       const r = await trimAlongPath(store, item.mesh, path, keep);
@@ -186,7 +188,7 @@ export function useSurfacePaths(app: AppState, items: readonly Item[], selection
     if (item === null) {
       return Promise.resolve();
     }
-    const s = app.getSnapshot().surfacePath;
+    const s = sp.getSnapshot();
     const path = s.mesh === item.mesh ? s.path : null;
     return cut(async () => {
       const r = await splitAlongPath(store, app, item, path);
@@ -196,15 +198,15 @@ export function useSurfacePaths(app: AppState, items: readonly Item[], selection
 
   /** Keeps the path as a polyline object (#268): one undo step. The path stays. */
   const keep = () => {
-    const s = app.getSnapshot().surfacePath;
+    const s = sp.getSnapshot();
     if (item === null || s.mesh !== item.mesh) {
       return;
     }
     try {
       setStatus(describeKept(keepPath(app, store, s.path, item.name)));
-      app.setSurfacePath({ error: null });
+      sp.set({ error: null });
     } catch (e) {
-      app.setSurfacePath({ error: e instanceof Error ? e.message : String(e) });
+      sp.set({ error: e instanceof Error ? e.message : String(e) });
     }
   };
 

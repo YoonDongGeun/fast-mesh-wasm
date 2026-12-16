@@ -11,6 +11,8 @@ import type {
 } from "fast-mesh-wasm";
 import type { HeatmapParams } from "../../../app/state/app-state";
 import type { Wave6CollisionState } from "../../../app/state/wave6-state";
+import { formatDistance } from "../../../shared/ux/format";
+export { formatDistance };
 
 /** The smallest of 1, 2 or 5 times a power of ten that is at least `r` (1 for a non-positive `r`). */
 export function niceScale(r: number): number {
@@ -136,19 +138,6 @@ export function topologyOf(a: Pick<Analysis, "loops" | "components" | "orientati
     open: a.loops.length > 0 || a.components.some((c) => !c.closed),
     inconsistent: a.orientationConflicts > 0,
   };
-}
-
-/** Three significant digits; exponent form below 0.001. */
-export function formatDistance(x: number): string {
-  if (x === 0) {
-    return "0";
-  }
-  const a = Math.abs(x);
-  if (a < 1e-3) {
-    const [m, e] = x.toExponential(2).split("e");
-    return `${m}e${Number(e)}`;
-  }
-  return a >= 100 ? x.toFixed(0) : String(Number(x.toPrecision(3)));
 }
 
 /**

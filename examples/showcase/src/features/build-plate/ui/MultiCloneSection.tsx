@@ -1,7 +1,9 @@
 // The Build Plate panel's Multi-Clone section (#266): copies of the selected
 // mesh in a grid on the floor or in a line along an axis.
 import { useScene, useSelection } from "fast-mesh-wasm/react";
-import { type AppState, useApp } from "../../../app/state/app-state";
+import { useRef } from "react";
+import { type AppState, useSceneState } from "../../../app/state/app-state";
+import { useRegisterCommands } from "../../../editor-core/react";
 import { LengthInput } from "../../../shared/ui/LengthInput";
 import type { SignedAxis } from "../../transform/ux/placement-math";
 import { type CloneLayout, cloneColumns, MAX_COPIES } from "../ux/multi-clone";
@@ -13,10 +15,17 @@ export function MultiCloneSection(props: { app: AppState }) {
   const { app } = props;
   const store = useScene();
   const [selection] = useSelection();
-  const items = useApp(app, (s) => s.items);
+  const items = useSceneState(app.scene, (s) => s.items);
   const selectedItem = selection === null ? null : (items.find((i) => i.mesh === selection) ?? null);
   const c = useMultiClone(app, store, selectedItem);
   const { layout } = c;
+  const copiesRef = useRef<HTMLInputElement>(null);
+  useRegisterCommands({
+    "tool:multi-clone": () => {
+      copiesRef.current?.scrollIntoView({ block: "nearest" });
+      copiesRef.current?.focus();
+    },
+  });
 
   return (
     <div className="multi-clone" data-panel="multi-clone">
@@ -36,6 +45,7 @@ export function MultiCloneSection(props: { app: AppState }) {
         <label className="field" title="New meshes to make; the selected one keeps the first place">
           <span>Copies</span>
           <input
+            ref={copiesRef}
             type="number"
             data-multi-clone="copies"
             min={1}

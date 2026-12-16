@@ -22,6 +22,8 @@ import { AppState } from "../src/app/state/app-state";
 import { InspectPanel } from "../src/features/inspect/ui/InspectPanel";
 import { ObjectInfoBox } from "../src/features/inspect/ui/ObjectInfoBox";
 import { inspectMapProbe } from "../src/features/inspect/ux/use-inspect-maps";
+import { objectInfoOf } from "../src/features/inspect/ux/object-info-state";
+import { landInspectVertexPick } from "../src/features/inspect/ux/pick-vertex";
 import {
   LARGE_MEASURE_DELAY_MS,
   LARGE_MESH_TRIANGLES,
@@ -196,7 +198,7 @@ describe("object info box (#257)", () => {
     expect(world.max.map((x) => Math.round(x))).toEqual([10, 4, 1]);
     // The local frame keeps the mesh's own box.
     await click(q(host, '[data-info-space="local"]'));
-    expect(app.getSnapshot().objectInfo.space).toBe("local");
+    expect(objectInfoOf(app).getSnapshot().space).toBe("local");
     expect(value(host, "size")).toBe("4 × 2 × 1 mm");
     expect(value(host, "min")).toBe(formatPoint([0, 0, 0], "mm"));
     await click(q(host, '[data-info-space="world"]'));
@@ -351,21 +353,21 @@ describe("object info box (#257)", () => {
     const host = mount(app, store, scene);
     await settle(20);
     await click(q(host, "[data-object-info-box]"));
-    expect(app.getSnapshot().objectInfo.showBox).toBe(true);
+    expect(objectInfoOf(app).getSnapshot().showBox).toBe(true);
     expect(host.querySelector("[data-normals-length]")).toBeNull();
     await click(q(host, '[data-normals-mode="vertex"]'));
-    expect(app.getSnapshot().objectInfo.normals).toBe("vertex");
+    expect(objectInfoOf(app).getSnapshot().normals).toBe("vertex");
     const slider = q<HTMLInputElement>(host, "[data-normals-length]");
     await act(async () => {
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
       setter.call(slider, "0.1");
       slider.dispatchEvent(new Event("input", { bubbles: true }));
     });
-    expect(app.getSnapshot().objectInfo.normalsScale).toBeCloseTo(0.1, 12);
+    expect(objectInfoOf(app).getSnapshot().normalsScale).toBeCloseTo(0.1, 12);
     // The length reads in the unit setting.
     expect(host.textContent).toContain(formatLength(0.1 * Math.hypot(2, 1, 0.5), "mm"));
     await click(q(host, '[data-normals-mode="off"]'));
-    expect(app.getSnapshot().objectInfo.normals).toBe("off");
+    expect(objectInfoOf(app).getSnapshot().normals).toBe("off");
   });
 
   it("downloads the quality report with the repair analysis and the shown map's readouts", async () => {
@@ -436,6 +438,7 @@ describe("object info box (#257)", () => {
         suppressClick: false,
         onPick,
         onPickPoint: () => {},
+        onInspectPick: (tool, origin, dir) => landInspectVertexPick(app, scene, tool, origin, dir),
       });
       return null;
     }
@@ -459,21 +462,21 @@ describe("object info box (#257)", () => {
     await clickAt(13.9, 0.05);
     await clickAt(10.1, 0.02);
     await clickAt(10.05, 1.95);
-    expect(app.getSnapshot().objectInfo.angle).toEqual([
+    expect(objectInfoOf(app).getSnapshot().angle).toEqual([
       [14, 0, 1],
       [10, 0, 1],
       [10, 2, 1],
     ]);
     // A miss changes nothing; a fourth click starts a new angle.
     await clickAt(99, 99);
-    expect(app.getSnapshot().objectInfo.angle).toHaveLength(3);
+    expect(objectInfoOf(app).getSnapshot().angle).toHaveLength(3);
     await clickAt(13.9, 1.95);
-    expect(app.getSnapshot().objectInfo.angle).toEqual([[14, 2, 1]]);
+    expect(objectInfoOf(app).getSnapshot().angle).toEqual([[14, 2, 1]]);
     expect(onPick).not.toHaveBeenCalled();
     // Undoing the move leaves the picked point where it is.
     store.undo();
     store.commitFrame();
-    expect(app.getSnapshot().objectInfo.angle).toEqual([[14, 2, 1]]);
+    expect(objectInfoOf(app).getSnapshot().angle).toEqual([[14, 2, 1]]);
     // Disarmed, a click selects as before.
     show(null);
     await clickAt(1, 1);
@@ -486,10 +489,10 @@ describe("object info box (#257)", () => {
     await act(async () => app.setInspectTool("angle"));
     expect(q(host, '[data-action="inspect-angle"]').getAttribute("aria-pressed")).toBe("true");
     expect(q(host, '[data-readout="angle"]').textContent).toContain("Click three vertices");
-    await act(async () => app.setObjectInfo({ angle: [[4, 0, 0]] }));
+    await act(async () => objectInfoOf(app).set({ angle: [[4, 0, 0]] }));
     expect(q(host, '[data-readout="angle"]').textContent).toContain("1 of 3 points");
     await act(async () =>
-      app.setObjectInfo({
+      objectInfoOf(app).set({
         angle: [
           [4, 0, 0],
           [0, 0, 0],
@@ -500,6 +503,6 @@ describe("object info box (#257)", () => {
     expect(q(host, "[data-angle-degrees]").textContent).toBe("90.0°");
     expect(q(host, '[data-readout="angle"]').textContent).toContain(`${formatLength(4, "mm")}, ${formatLength(2, "mm")}`);
     await click(q(host, '[data-action="angle-clear"]'));
-    expect(app.getSnapshot().objectInfo.angle).toEqual([]);
+    expect(objectInfoOf(app).getSnapshot().angle).toEqual([]);
   });
 });

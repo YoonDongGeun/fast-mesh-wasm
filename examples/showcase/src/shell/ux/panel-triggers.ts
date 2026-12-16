@@ -55,20 +55,10 @@ function command(selector: string, act: (el: HTMLElement) => void): void {
   dropLatest = whenPresent(selector, act);
 }
 
-/** Clicks the first element matching `selector`, if there is one (or its panel brings one). */
-export function triggerClick(selector: string): void {
-  command(selector, (el) => el.click());
-}
-
 /** Scrolls the first element matching `selector` into view and focuses it. */
 export function focusElement(selector: string): void {
   command(selector, (el) => {
     el.scrollIntoView({ block: "nearest" });
     el.focus();
   });
-}
-
-/** Opens the file picker behind the mesh list's hidden `#file-input`. */
-export function openFilePicker(): void {
-  document.getElementById("file-input")?.click();
 }

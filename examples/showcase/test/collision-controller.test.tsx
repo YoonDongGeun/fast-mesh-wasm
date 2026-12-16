@@ -10,7 +10,8 @@ import { createSceneStore, meshState } from "fast-mesh-wasm/store";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { Engine } from "../src/app/App";
+import type { Engine } from "../src/engine/types";
+import { Editor } from "../src/editor-core";
 import { AppState } from "../src/app/state/app-state";
 import { featureChunks } from "../src/app/ux/feature-chunks";
 import { SceneTreePanel } from "../src/editors/mesh/SceneTreePanel";
@@ -85,30 +86,26 @@ function addSampleMesh(app: AppState, store: ReturnType<typeof createSceneStore>
   });
 }
 
-function makeCtx(app: AppState, scene: Scene): EditorContextProps {
+function makeCtx(
+  app: AppState,
+  scene: Scene,
+  store = createSceneStore(scene),
+): EditorContextProps {
+  const editor = new Editor({ store, state: app, followStore: false, trackHistory: false });
+  cleanups.push(() => editor.dispose());
   return {
     app,
+    editor,
     engine: { mode: "local", scene, threads: () => 1, isolated: false } as unknown as Engine,
     loader: {} as Loader,
-    mode: "translate",
-    selection: null,
-    canUndo: false,
-    canRedo: false,
-    wireframe: false,
-    focus: null,
-    resetView: 0,
-    onSetMode: vi.fn(),
-    onResetView: vi.fn(),
-    onFocus: vi.fn(),
-    onClearSelection: vi.fn(),
-    onUndo: vi.fn(),
-    onRedo: vi.fn(),
+    files: {
+      loadFiles: vi.fn(),
+      cancelLoad: vi.fn(),
+      loadPhantom: vi.fn(),
+      loadSample: vi.fn(),
+      loadDemo: vi.fn(),
+    },
     onOpenHelp: vi.fn(),
-    onLoadFiles: vi.fn(),
-    onCancelLoad: vi.fn(),
-    onLoadPhantom: vi.fn(),
-    onLoadSample: vi.fn(),
-    onLoadDemo: vi.fn(),
   };
 }
 
@@ -146,7 +143,7 @@ describe("Headless CollisionControllerProvider (#306)", () => {
       await featureChunks.meshEdit.load();
     });
 
-    const ctx = makeCtx(app, mock.scene);
+    const ctx = makeCtx(app, mock.scene, store);
     const container = document.createElement("div");
     document.body.appendChild(container);
     let root!: Root;
@@ -255,7 +252,7 @@ describe("Headless CollisionControllerProvider (#306)", () => {
       await featureChunks.collision.load();
     });
 
-    const ctx = makeCtx(app, mock.scene);
+    const ctx = makeCtx(app, mock.scene, store);
     const container = document.createElement("div");
     document.body.appendChild(container);
     let root!: Root;
@@ -336,7 +333,7 @@ describe("Headless CollisionControllerProvider (#306)", () => {
       await featureChunks.collision.load();
     });
 
-    const ctx = makeCtx(app, mock.scene);
+    const ctx = makeCtx(app, mock.scene, store);
     const container = document.createElement("div");
     document.body.appendChild(container);
     let root!: Root;

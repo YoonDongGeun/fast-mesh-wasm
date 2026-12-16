@@ -29,6 +29,9 @@ import {
 } from "../src/features/mesh-repair/ux/surface-cleanup";
 import { writeMeshFaceSelection } from "../src/features/select/ux/face-selection-ops";
 import { buildCommandPaletteItems } from "../src/shell/ux/command-registry";
+import type { Editor } from "../src/editor-core";
+import { EditorProvider } from "../src/editor-core/react";
+import { createTestEditor } from "./helpers/editor-harness";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -127,6 +130,7 @@ interface Mounted {
   scene: Scene;
   store: SceneStore;
   app: AppState;
+  editor: Editor;
   item: Item;
   panel: HTMLDivElement;
 }
@@ -138,19 +142,27 @@ function mountPanel(name: string, mesh: { positions: Float64Array; indices: Uint
   const item = app.addMesh(store, { name, ...mesh, center: [0, 0, 0], radius: 2, volumeId: null, preset: null });
   store.select(item.mesh);
   store.commitFrame();
+  const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
   const panel = document.createElement("div");
   document.body.appendChild(panel);
   const root = createRoot(panel);
   act(() => {
-    root.render(createElement(SceneProvider, { store }, createElement(RepairPanel, { app, scene })));
+    root.render(
+      createElement(
+        SceneProvider,
+        { store },
+        createElement(EditorProvider, { editor }, createElement(RepairPanel, { app, scene })),
+      ),
+    );
   });
   cleanups.push(() => {
     act(() => root.unmount());
     panel.remove();
+    editor.dispose();
     store.dispose();
     scene.free();
   });
-  return { scene, store, app, item, panel };
+  return { scene, store, app, editor, item, panel };
 }
 
 /** Lets the panel's async work settle. */
@@ -257,11 +269,12 @@ describe("Denoise and Delaunay flips in the repair panel", () => {
   });
 
   it("is offered on the ribbon shelf's and the palette's lists", () => {
-    const { app, item } = mountPanel("Scan", noisyCube(2, 0));
+    const { app, editor, item } = mountPanel("Scan", noisyCube(2, 0));
     expect(SURFACE_CLEANUP_COMMANDS.map((c) => c.op)).toEqual(["denoise", "delaunayFlips"]);
     const noop = () => undefined;
     const ctx = {
       app,
+      editor,
       items: [item],
       selection: item.mesh,
       canUndo: false,

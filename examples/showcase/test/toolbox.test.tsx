@@ -10,7 +10,7 @@ import {
   applyAltPinClick,
   scaleBrushRadiusForTarget,
   shouldAllowStrokeHit,
-} from "../src/viewport/ux/brush-target";
+} from "../src/features/sculpt/ux/brush-target";
 import { SculptToolbox } from "../src/features/sculpt/ui/Toolbox";
 import { canArmSculpt, eligibleSculptItems, resolveSculptTargetItem } from "../src/features/sculpt/ux/sculpt-target";
 import { sculptBrush, type SculptTool } from "../src/features/sculpt/ux/sculpt";

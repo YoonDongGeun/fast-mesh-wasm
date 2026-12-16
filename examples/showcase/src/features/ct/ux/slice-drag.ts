@@ -26,10 +26,10 @@ export function dragPlaneNormal(quadNormal: Vec3, viewDir: Vec3): Vec3 | null {
 
 /** Where the ray meets the plane, or null when parallel or behind. */
 export function planeHit(
-  origin: Vec3,
-  dir: Vec3,
-  planePoint: Vec3,
-  planeNormal: Vec3,
+  origin: Readonly<Vec3>,
+  dir: Readonly<Vec3>,
+  planePoint: Readonly<Vec3>,
+  planeNormal: Readonly<Vec3>,
 ): Vec3 | null {
   const denom = dot(dir, planeNormal);
   if (Math.abs(denom) < 1e-9) {

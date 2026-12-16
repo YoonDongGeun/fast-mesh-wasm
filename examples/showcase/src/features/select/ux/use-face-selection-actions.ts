@@ -7,7 +7,7 @@
 import type { AdjacencyKind } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { useState, useSyncExternalStore } from "react";
-import { type AppState, useApp } from "../../../app/state/app-state";
+import { type AppState, useSceneState, useToolState } from "../../../app/state/app-state";
 import type { Wave6SelectState } from "../../../app/state/wave6-state";
 import { resolveActiveSelectItem, writeMeshFaceSelection } from "./face-selection-ops";
 import {
@@ -58,9 +58,9 @@ export interface ReportState {
  * against the live index buffer, re-read on every scene change.
  */
 export function useFaceSelectionActions(app: AppState, store: SceneStore) {
-  const select = useApp(app, (s) => s.wave6.select);
-  const items = useApp(app, (s) => s.items);
-  const sculptMask = useApp(app, (s) => s.sculptMask);
+  const select = useToolState(app.tools, (s) => s.wave6.select);
+  const items = useSceneState(app.scene, (s) => s.items);
+  const sculptMask = useToolState(app.tools, (s) => s.sculptMask);
   const storeSnap = useSyncExternalStore(store.subscribe, () => store.getSnapshot());
   const [revision, setRevision] = useSceneRevision(store);
   const [busy, setBusy] = useState(false);

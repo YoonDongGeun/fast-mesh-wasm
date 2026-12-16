@@ -5,13 +5,13 @@
 // full and adds the relief as one undo step, selects it and closes the dialog.
 import { useScene, useSelection } from "fast-mesh-wasm/react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { type AppState, useApp } from "../../../app/state/app-state";
+import { type AppState, useSceneState, useViewState } from "../../../app/state/app-state";
 import { generateRelief, runAddRelief } from "../../../engine/workbench-ops";
 import { type HeightImageInfo, parseHeightMapFile } from "../../../io/height-image";
 import { closeHeightImage, heightImageGrid, openHeightImage } from "../../../io/height-image-client";
 import type { Vec3 } from "../../../io/mesh-data";
 import { useCreateDialog } from "../../home/ux/create-dialog-state";
-import { defaultBaseSize, PREVIEW_DEBOUNCE_MS, uniqueName } from "../../home/ux/create-primitive";
+import { defaultBaseSize, PREVIEW_DEBOUNCE_MS, uniqueName } from "../../../engine/ops/create-mesh";
 import { selectMesh } from "../../select/ux/selection";
 import { eulerDegToMat3 } from "../../transform/ux/transform-math";
 import {
@@ -54,8 +54,8 @@ export function useReliefTool(app: AppState) {
   const store = useScene();
   const [, select] = useSelection();
   const dialog = reliefDialogOf(app);
-  const units = useApp(app, (s) => s.units);
-  const items = useApp(app, (s) => s.items);
+  const units = useViewState(app.view, (s) => s.units);
+  const items = useSceneState(app.scene, (s) => s.items);
   const files = useReliefDialog(app, (s) => s.files);
   const createOpen = useCreateDialog(app, (s) => s.open);
   const textOpen = useTextDialog(app, (s) => s.open);

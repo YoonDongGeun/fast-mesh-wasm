@@ -3,12 +3,8 @@
 // inspect tools & surface fields, plane/segment cut, colorbar, toast, command palette,
 // wave6, placement, align, object info, surface path, and build plate.
 import type { MeshHandle } from "fast-mesh-wasm";
-import { DEFAULT_BUILD_PLATE } from "../../features/build-plate/ux/plate";
-import { DEFAULT_OBJECT_INFO } from "../../features/inspect/ux/object-info-state";
-import { DEFAULT_SURFACE_PATH_TOOL } from "../../features/inspect/ux/surface-paths";
-import { DEFAULT_ALIGN_TOOL } from "../../features/transform/ux/align-state";
-import { DEFAULT_PLACEMENT_TOOL } from "../../features/transform/ux/placement-picks";
-import type { Vec3 } from "../../io/mesh-data";
+import { DEFAULT_BUILD_PLATE } from "../../shared/domain/build-plate";
+import type { Vec3 } from "../../shared/domain/vec3";
 import type { SculptFilterSettings, ShowcaseSettings } from "../../shared/ux/settings";
 import { DEFAULT_SEGMENT_CUT, type FocusTargetRequest, type Item, type ToolStateSlice } from "./types";
 import { createDefaultWave6State, type Wave6State } from "./wave6-state";
@@ -61,10 +57,7 @@ export function createInitialToolStateSlice(initial: ShowcaseSettings): ToolStat
     toast: null,
     commandPaletteOpen: false,
     wave6: createDefaultWave6State(),
-    placementTool: DEFAULT_PLACEMENT_TOOL,
-    alignTool: DEFAULT_ALIGN_TOOL,
-    objectInfo: DEFAULT_OBJECT_INFO,
-    surfacePath: DEFAULT_SURFACE_PATH_TOOL,
+    interactionClaims: {},
     buildPlate: { ...DEFAULT_BUILD_PLATE, ...initial.buildPlate },
   };
 }

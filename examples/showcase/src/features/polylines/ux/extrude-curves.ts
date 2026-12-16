@@ -3,8 +3,8 @@
 // (and one inside that hole an island), as the letters of the text tool: the
 // same nesting, cap triangulation and walls (`text-mesh.ts`) build it, in
 // the plane's own coordinates.
-import { cleanContour } from "../../mesh-edit/ux/text-font";
-import { extrudeLayout, isClosed } from "../../mesh-edit/ux/text-mesh";
+import { ShapeUtils, Vector2 } from "three";
+import { cleanContour, type Contour, extrudeLayoutWith, isClosed } from "../../../shared/domain/contour-extrude";
 import { crosses2, planarFit, type Plane, planarTolerance, toPlane } from "./planar";
 import { curvesExtent, type PolylineCurve } from "./polyline";
 import { simplifyCurve } from "./simplify";
@@ -94,7 +94,19 @@ export function extrudeGroup(group: PlanarGroup, depth: number, side: ExtrudeSid
   }
   const height = Math.abs(depth);
   const z0 = side === "both" ? -height / 2 : Math.min(0, depth);
-  const solid = extrudeLayout({ glyphs: [{ char: "", contours }], missing: [], box: [0, 0, 0, 0] }, height, z0);
+  const vec = (c: Contour) => {
+    const out: Vector2[] = [];
+    for (let i = 0; i < c.length; i += 2) {
+      out.push(new Vector2(c[i], c[i + 1]));
+    }
+    return out;
+  };
+  const solid = extrudeLayoutWith(
+    { glyphs: [{ char: "", contours }], missing: [], box: [0, 0, 0, 0] },
+    height,
+    z0,
+    (outer, holes) => ShapeUtils.triangulateShape(vec(outer), holes.map(vec)),
+  );
   if (solid.indices.length === 0 || !isClosed(solid.indices)) {
     return { reason: "caps" };
   }

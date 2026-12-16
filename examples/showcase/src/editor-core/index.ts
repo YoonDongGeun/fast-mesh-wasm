@@ -1,0 +1,72 @@
+// Headless editor-core entry point (React-free, DOM-free, Three.js-free),
+// built on `fast-mesh-wasm/editor`.
+export {
+  CameraBridge,
+  type CameraFocusBox,
+  type CameraPort,
+  type CaptureLostReason,
+  type CleanupFn,
+  CleanupRegistry,
+  type ContextMenuSample,
+  type EditorCore,
+  EditorScene,
+  type InteractionHandler,
+  type InteractionLayer,
+  NavigationLock,
+  type PointerCaptureInfo,
+  type PointerDecision,
+  type PointerDispatchContext,
+  type PointerHandler,
+  type PointerPhase,
+  type PointerRay,
+  PointerRouter,
+  type PointerSample,
+  type ReleaseLock,
+  type TapSample,
+  type ToolContext,
+  type ToolDefinition,
+  type ToolHost,
+  ToolManager,
+  type ToolSelectionMode,
+  type ToolSession,
+  type TrackOverlayOptions,
+  type ViewportRect,
+  type ViewportRenderer,
+  type WheelSample,
+} from "fast-mesh-wasm/editor";
+export {
+  CommandBus,
+  type CommandPaletteItem,
+  type DispatchCommandOptions,
+} from "./command-bus";
+export { Editor, type EditorOptions } from "./editor";
+export {
+  describeRepairOp,
+  describeSculptOp,
+  installHistoryTracker,
+} from "./history-stack";
+export {
+  type ActiveInteraction,
+  applyWorkspaceTarget,
+  disarmForGizmoMode,
+  dismissActiveInteraction,
+  dismissInteractionKind,
+  getActiveInteraction,
+  getActiveInteractions,
+  getInteractionCapabilities,
+  getInteractionCapabilitiesFromMask,
+  getInteractionMask,
+  getInteractionWorkspaceTarget,
+  INTERACTION_DESCRIPTORS,
+  type InteractionCapabilities,
+  type InteractionDescriptor,
+  type InteractionKind,
+  type WorkspaceTarget,
+} from "./interaction-controller";
+export { ShowcasePointerRouter } from "./pointer-router";
+export {
+  registerBuiltinTools,
+  type ShowcaseToolContext,
+  type ShowcaseToolDefinition,
+  type ShowcaseToolManager,
+} from "./tool-manager";

@@ -2,17 +2,19 @@
 // - Left: Brand + Editor Switcher segmented control (driven by EditorRegistry)
 // - Center: Active editor's contextual TopTools
 // - Right: Undo/Redo, Command Search (Ctrl+K), Units, Theme, Help
-import { useApp } from "../../app/state/app-state";
+import { useViewState, useWorkspaceState } from "../../app/state/app-state";
+import { useUndoRedo } from "../../app/ux/use-undo-redo";
 import { Icon } from "../../shared/ui/Icons";
 import { getEditor, useEditors, type EditorContextProps } from "../editors/registry";
 
 export function EditorTopBar(props: EditorContextProps) {
-  const { app, canUndo, canRedo, onUndo, onRedo, onOpenHelp } = props;
+  const { app, onOpenHelp } = props;
+  const { canUndo, canRedo, undo: onUndo, redo: onRedo } = useUndoRedo();
   const editors = useEditors();
-  const activeEditorId = useApp(app, (s) => s.activeEditor);
-  const simpleMode = useApp(app, (s) => s.simpleMode);
-  const units = useApp(app, (s) => s.units);
-  const theme = useApp(app, (s) => s.theme);
+  const activeEditorId = useWorkspaceState(app.workspace, (s) => s.activeEditor);
+  const simpleMode = useViewState(app.view, (s) => s.simpleMode);
+  const units = useViewState(app.view, (s) => s.units);
+  const theme = useViewState(app.view, (s) => s.theme);
   const activeEditor = getEditor(activeEditorId) ?? editors[0];
   const TopTools = activeEditor?.TopTools;
 
