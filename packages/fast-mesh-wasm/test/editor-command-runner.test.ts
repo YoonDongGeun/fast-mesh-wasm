@@ -197,4 +197,79 @@ describe("CommandRunner", () => {
     const hasOptionalRunner: Pick<EditorCore, "runner"> = { runner };
     expect(hasOptionalRunner.runner).toBe(runner);
   });
+
+  it("aborts cleanly when a subscriber disposes or aborts lifetime during the busy transition", async () => {
+    const { host, calls } = mockHost();
+    const runner = new CommandRunner({ host });
+    const body = vi.fn(() => "should-not-run");
+
+    runner.subscribe(() => {
+      if (runner.busy) {
+        runner.dispose();
+      }
+    });
+
+    expect(runner.runSync({ id: "sub", label: "SubDispose" }, body)).toBeUndefined();
+    expect(body).not.toHaveBeenCalled();
+    expect(calls).toEqual([]);
+    expect(runner.busy).toBe(false);
+    expect(runner.getSnapshot()).toMatchObject({ busy: false, activeId: null, activeLabel: null });
+
+    const host2 = mockHost();
+    const lifetime = new AbortController();
+    const runner2 = new CommandRunner({ host: host2.host, lifetime: lifetime.signal });
+    const asyncBody = vi.fn(async () => "should-not-run");
+    runner2.subscribe(() => {
+      if (runner2.busy) {
+        lifetime.abort();
+      }
+    });
+
+    await expect(runner2.run({ id: "sub2", label: "SubAbort" }, asyncBody)).resolves.toBeUndefined();
+    expect(asyncBody).not.toHaveBeenCalled();
+    expect(host2.calls).toEqual([]);
+    expect(runner2.busy).toBe(false);
+    expect(runner2.getSnapshot()).toMatchObject({ busy: false, activeId: null, activeLabel: null });
+  });
+
+  it("treats abort-driven rejections after dispose or lifetime.abort as cancellation without lastError, onError, or rethrow", async () => {
+    // Case 1: dispose() followed by rejection
+    const { host: h1, calls: c1 } = mockHost();
+    const runnerError1 = vi.fn();
+    const runError1 = vi.fn();
+    const runner1 = new CommandRunner({ host: h1, onError: runnerError1 });
+    let reject1!: (err: unknown) => void;
+
+    const p1 = runner1.run(
+      { id: "j1", label: "Job1", rethrow: true, onError: runError1 },
+      () => new Promise((_, rej) => { reject1 = rej; }),
+    );
+    runner1.dispose();
+    reject1(new Error("aborted after dispose"));
+    await expect(p1).resolves.toBeUndefined();
+    expect(c1).toEqual(["begin:Job1", "cancel"]);
+    expect(runner1.getSnapshot().lastError).toBeNull();
+    expect(runError1).not.toHaveBeenCalled();
+    expect(runnerError1).not.toHaveBeenCalled();
+
+    // Case 2: lifetime.abort() followed by rejection
+    const { host: h2, calls: c2 } = mockHost();
+    const lifetime = new AbortController();
+    const runnerError2 = vi.fn();
+    const runError2 = vi.fn();
+    const runner2 = new CommandRunner({ host: h2, lifetime: lifetime.signal, onError: runnerError2 });
+    let reject2!: (err: unknown) => void;
+
+    const p2 = runner2.run(
+      { id: "j2", label: "Job2", rethrow: true, onError: runError2 },
+      () => new Promise((_, rej) => { reject2 = rej; }),
+    );
+    lifetime.abort();
+    reject2(new Error("aborted after lifetime"));
+    await expect(p2).resolves.toBeUndefined();
+    expect(c2).toEqual(["begin:Job2", "cancel"]);
+    expect(runner2.getSnapshot().lastError).toBeNull();
+    expect(runError2).not.toHaveBeenCalled();
+    expect(runnerError2).not.toHaveBeenCalled();
+  });
 });

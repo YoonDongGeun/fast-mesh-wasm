@@ -152,8 +152,7 @@ export class CommandRunner {
       const result = body(started.ctx);
       return started.complete(result);
     } catch (error) {
-      started.fail(error);
-      if (options.rethrow === true) {
+      if (started.fail(error)) {
         throw error;
       }
       return undefined;
@@ -176,8 +175,7 @@ export class CommandRunner {
       const result = await body(started.ctx);
       return started.complete(result);
     } catch (error) {
-      started.fail(error);
-      if (options.rethrow === true) {
+      if (started.fail(error)) {
         throw error;
       }
       return undefined;
@@ -215,12 +213,6 @@ export class CommandRunner {
         ? { label: options.label, detail: options.detail }
         : { label: options.label };
 
-    this.#busy = true;
-    this.#activeId = activeId;
-    this.#activeLabel = activeLabel;
-    this.#snapshot = this.#buildSnapshot();
-    this.#notify();
-
     const controller = new AbortController();
     let stepOpen = false;
     let settled = false;
@@ -243,6 +235,18 @@ export class CommandRunner {
 
     const runEntry: ActiveRun = { controller, cancelOpenStep };
     this.#activeRun = runEntry;
+    this.#busy = true;
+    this.#activeId = activeId;
+    this.#activeLabel = activeLabel;
+    this.#snapshot = this.#buildSnapshot();
+    this.#notify();
+
+    if (controller.signal.aborted || this.#disposed || this.#lifetime?.aborted) {
+      if (this.#activeRun === runEntry) {
+        this.#abortInFlight();
+      }
+      return undefined;
+    }
 
     const ctx: CommandRunContext = {
       signal: controller.signal,
@@ -275,9 +279,12 @@ export class CommandRunner {
         }
         return result;
       },
-      fail: (error: unknown) => {
-        errored = true;
+      fail: (error: unknown): boolean => {
         cancelOpenStep();
+        if (controller.signal.aborted) {
+          return false;
+        }
+        errored = true;
         if (!this.#disposed) {
           this.#lastError = Object.freeze({
             id: activeId,
@@ -300,6 +307,7 @@ export class CommandRunner {
             reportListenerError(err);
           }
         }
+        return options.rethrow === true;
       },
       finish: () => {
         settled = true;
