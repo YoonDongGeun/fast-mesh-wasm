@@ -13,14 +13,10 @@ import {
   remapCorners,
 } from "./batch-boolean-plan";
 import {
-  addSnapshot,
   applyPlacementToStore,
-  asSyncScene,
   extractLiveMeshData,
   inOneStep,
-  isWorkerScene,
   loadedFromSnapshot,
-  replaceMeshGeometryLocal,
 } from "./mesh-snapshot";
 
 export type BooleanOperation = BooleanOp;
@@ -42,6 +38,16 @@ export interface BooleanRunResult {
   triangles: number;
 }
 
+function countLiveTriangles(indices: ArrayLike<number>): number {
+  let count = 0;
+  for (let k = 0; k + 2 < indices.length; k += 3) {
+    if (indices[k] !== 0 || indices[k + 1] !== 0 || indices[k + 2] !== 0) {
+      count++;
+    }
+  }
+  return count;
+}
+
 /**
  * Runs Boolean CSG (`union` | `intersect` | `subtract`) on both sync `Scene`
  * and `WorkerScene`, as one undo step: undo removes the result mesh
@@ -57,86 +63,46 @@ export async function runBooleanCsg(params: {
 }): Promise<BooleanRunResult> {
   const { store, app, target, source, op, keepOriginals } = params;
   const label = opLabel(op);
+  const scene = store.scene;
+  const booleanDomain = scene.boolean;
+  if (!booleanDomain) {
+    throw new Error("Boolean CSG domain is unavailable on the current scene.");
+  }
 
-  if (!isWorkerScene(store.scene)) {
-    const syncScene = asSyncScene(store.scene);
-    if (keepOriginals) {
-      const snap = extractLiveMeshData(syncScene, target.mesh);
-      const { copy, resultMesh } = await inOneStep(store, app, async () => {
-        const made = app.addMesh(
-          store,
-          {
-            name: `${target.name} ${label} ${source.name}`,
-            ...loadedFromSnapshot(snap),
-            ...(snap.colors ? { colors: snap.colors } : {}),
-            ...(snap.uvs ? { uvs: snap.uvs } : {}),
-            volumeId: null,
-            preset: null,
-          },
-          { undoable: true },
-        );
-        applyPlacementToStore(store, made.mesh, snap.placement);
-        return { copy: made, resultMesh: syncScene.boolean(made.mesh, source.mesh, op) };
-      });
-      const liveCount = extractLiveMeshData(syncScene, resultMesh).indices.length / 3;
-      selectMesh(app, (m) => store.select(m), store.getSnapshot().selection, resultMesh, false);
-      return { mesh: resultMesh, name: copy.name, triangles: liveCount };
-    }
-
-    const resultMesh = await inOneStep(store, app, async () => {
-      const result = syncScene.boolean(target.mesh, source.mesh, op);
-      if (source.mesh !== target.mesh) {
-        app.removeMesh(store, source);
-      }
-      return result;
+  if (keepOriginals) {
+    const snap = extractLiveMeshData(scene, target.mesh);
+    const { copy, resultMesh } = await inOneStep(store, app, async () => {
+      const made = app.addMesh(
+        store,
+        {
+          name: `${target.name} ${label} ${source.name}`,
+          ...loadedFromSnapshot(snap),
+          ...(snap.colors ? { colors: snap.colors } : {}),
+          ...(snap.uvs ? { uvs: snap.uvs } : {}),
+          volumeId: null,
+          preset: null,
+        },
+        { undoable: true },
+      );
+      applyPlacementToStore(store, made.mesh, snap.placement);
+      const result = await booleanDomain(made.mesh, source.mesh, op);
+      return { copy: made, resultMesh: result };
     });
-    const liveCount = extractLiveMeshData(syncScene, resultMesh).indices.length / 3;
+    const liveCount = countLiveTriangles(scene.views(resultMesh).indices());
     selectMesh(app, (m) => store.select(m), store.getSnapshot().selection, resultMesh, false);
-    return { mesh: resultMesh, name: target.name, triangles: liveCount };
+    return { mesh: resultMesh, name: copy.name, triangles: liveCount };
   }
 
-  // WorkerScene does not yet expose boolean RPCs: execute on an isolated sync Scene bridge cleanly.
-  const targetSnap = extractLiveMeshData(store.scene, target.mesh);
-  const sourceSnap = extractLiveMeshData(store.scene, source.mesh);
-  const { Scene } = await import("fast-mesh-wasm");
-  const tmp = new Scene();
-  try {
-    const tmpTarget = addSnapshot(tmp, targetSnap);
-    const tmpSource = source.mesh === target.mesh ? tmpTarget : addSnapshot(tmp, sourceSnap);
-    const outHandle = tmp.boolean(tmpTarget, tmpSource, op);
-    const outSnap = extractLiveMeshData(tmp, outHandle);
-
-    if (keepOriginals) {
-      const added = await inOneStep(store, app, async () => {
-        const made = app.addMesh(
-          store,
-          {
-            name: `${target.name} ${label} ${source.name}`,
-            ...loadedFromSnapshot(outSnap),
-            volumeId: null,
-            preset: null,
-          },
-          { undoable: true },
-        );
-        applyPlacementToStore(store, made.mesh, outSnap.placement);
-        return made;
-      });
-      selectMesh(app, (m) => store.select(m), store.getSnapshot().selection, added.mesh, false);
-      return { mesh: added.mesh, name: added.name, triangles: outSnap.indices.length / 3 };
+  const resultMesh = await inOneStep(store, app, async () => {
+    const result = await booleanDomain(target.mesh, source.mesh, op);
+    if (source.mesh !== target.mesh) {
+      app.removeMesh(store, source);
     }
-
-    await inOneStep(store, app, async () => {
-      await replaceMeshGeometryLocal(store, target.mesh, outSnap.positions, outSnap.indices);
-      applyPlacementToStore(store, target.mesh, outSnap.placement);
-      if (source.mesh !== target.mesh) {
-        app.removeMesh(store, source);
-      }
-    });
-    selectMesh(app, (m) => store.select(m), store.getSnapshot().selection, target.mesh, false);
-    return { mesh: target.mesh, name: target.name, triangles: outSnap.indices.length / 3 };
-  } finally {
-    tmp.free();
-  }
+    return result;
+  });
+  const liveCount = countLiveTriangles(scene.views(resultMesh).indices());
+  selectMesh(app, (m) => store.select(m), store.getSnapshot().selection, resultMesh, false);
+  return { mesh: resultMesh, name: target.name, triangles: liveCount };
 }
 
 /** What a multi-mesh boolean did: the mesh holding the result, its name and triangles. */

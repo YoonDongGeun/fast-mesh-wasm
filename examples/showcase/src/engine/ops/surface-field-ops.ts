@@ -3,7 +3,7 @@ import type { FieldHandle, MeshHandle } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import type { OverlayBand, SurfaceColormap, SurfaceFieldState } from "../../shared/domain/view-types";
 import type { SurfaceFieldPort } from "../ports";
-import { addSnapshot, asSyncScene, extractLiveMeshData, isWorkerScene } from "./mesh-snapshot";
+import { asSyncScene, isWorkerScene } from "./mesh-snapshot";
 
 /**
  * Computes discrete Gaussian curvature `K = (2*pi - sum(angles)) / A_mixed` (angle defect / area)
@@ -313,51 +313,23 @@ export async function applySurfaceField(params: {
   }
 
   // "thickness" or "meanCurvature"
-  if (!isWorkerScene(store.scene)) {
-    app.setSurfaceFieldValues(null);
-    const syncScene = asSyncScene(store.scene);
-    const name = `inspect:${state.mode}:${Date.now()}`;
-    const field =
-      state.mode === "thickness"
-        ? syncScene.inspect.addThicknessField({ name, on: mesh, maxDistance: maxDist })
-        : syncScene.inspect.addCurvatureField({ name, on: mesh });
-    const values = syncScene.inspect.fieldValues(field);
-    const summary = summarizeFieldValues(values);
-    if (autoRange && summary) {
-      lo = summary.min;
-      hi = summary.max > summary.min ? summary.max : summary.min + 1;
-      app.setSurfaceField({ min: lo, max: hi });
-    }
-    syncScene.inspect.setColoring(mesh, { field, map: state.map, range: [lo, hi] });
-    return { field, mesh, values, summary, usesOverlay: false };
+  app.setSurfaceFieldValues(null);
+  const inspect = store.scene.inspect;
+  if (!inspect) {
+    throw new Error("Surface field inspection domain is unavailable on the current scene.");
   }
-
-  // WorkerScene fallback: evaluate engine Thickness / Curvature via temporary sync Scene and drive client overlay.
-  store.setDisplay(mesh, { coloring: null });
-  const snap = extractLiveMeshData(store.scene, mesh);
-  const { Scene } = await import("fast-mesh-wasm");
-  const tmp = new Scene();
-  try {
-    const tmpMesh = addSnapshot(tmp, snap);
-    const field =
-      state.mode === "thickness"
-        ? tmp.inspect.addThicknessField({ name: "inspect:thickness", on: tmpMesh, maxDistance: maxDist })
-        : tmp.inspect.addCurvatureField({ name: "inspect:curvature", on: tmpMesh });
-    const rawValues = tmp.inspect.fieldValues(field);
-    const values = new Float32Array(snap.sourceVertexSlots);
-    values.fill(Number.NaN);
-    for (let nv = 0; nv < rawValues.length && nv < snap.compactedToSource.length; nv++) {
-      values[snap.compactedToSource[nv]] = rawValues[nv];
-    }
-    const summary = summarizeFieldValues(values);
-    if (autoRange && summary) {
-      lo = summary.min;
-      hi = summary.max > summary.min ? summary.max : summary.min + 1;
-      app.setSurfaceField({ min: lo, max: hi });
-    }
-    app.setSurfaceFieldValues({ mesh, values, map: state.map, min: lo, max: hi });
-    return { field: null, mesh, values, summary, usesOverlay: true };
-  } finally {
-    tmp.free();
+  const name = `inspect:${state.mode}:${Date.now()}`;
+  const field =
+    state.mode === "thickness"
+      ? inspect.addThicknessField({ name, on: mesh, maxDistance: maxDist })
+      : inspect.addCurvatureField({ name, on: mesh });
+  const values = await inspect.fieldValues(field);
+  const summary = summarizeFieldValues(values);
+  if (autoRange && summary) {
+    lo = summary.min;
+    hi = summary.max > summary.min ? summary.max : summary.min + 1;
+    app.setSurfaceField({ min: lo, max: hi });
   }
+  inspect.setColoring(mesh, { field, map: state.map, range: [lo, hi] });
+  return { field, mesh, values, summary, usesOverlay: false };
 }

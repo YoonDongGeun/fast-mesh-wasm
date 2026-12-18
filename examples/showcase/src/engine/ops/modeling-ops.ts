@@ -40,11 +40,9 @@ import { selectMesh } from "../../shared/domain/selection";
 import type { MeshItemPort, MeshRegistrationPort } from "../ports";
 import { ensureWave6Wasm } from "../wave6-wasm-lazy";
 import {
-  addSnapshot,
   asSyncScene,
-  extractLiveMeshData,
+  inOneStep,
   isWorkerScene,
-  replaceMeshGeometryLocal,
 } from "./mesh-snapshot";
 
 export type CutAxis = "x" | "y" | "z" | "custom";
@@ -106,27 +104,16 @@ export async function runPlaneCut(params: {
 }): Promise<CutReport> {
   const { store, mesh, axis, customNormal, offset, cap, keepSide } = params;
   const plane = buildCutPlane(axis, offset, keepSide, customNormal);
+  const booleanDomain = store.scene.boolean;
+  if (!booleanDomain) {
+    throw new Error("Boolean cut domain is unavailable on the current scene.");
+  }
 
-  if (!isWorkerScene(store.scene)) {
-    const syncScene = asSyncScene(store.scene);
-    const report = syncScene.boolean.cut(mesh, plane, { cap });
-    syncScene.removeMesh(report.removed);
+  return inOneStep(store, null, async () => {
+    const report = await booleanDomain.cut(mesh, plane, { cap });
+    (store.scene as unknown as { removeMesh: (m: MeshHandle) => void }).removeMesh(report.removed);
     return report;
-  }
-
-  // WorkerScene does not yet expose cutByPlane RPC: run in temporary sync Scene and write back.
-  const snap = extractLiveMeshData(store.scene, mesh);
-  const { Scene } = await import("fast-mesh-wasm");
-  const tmp = new Scene();
-  try {
-    const tmpMesh = addSnapshot(tmp, snap);
-    const report = tmp.boolean.cut(tmpMesh, plane, { cap });
-    const outSnap = extractLiveMeshData(tmp, report.kept);
-    await replaceMeshGeometryLocal(store, mesh, outSnap.positions, outSnap.indices);
-    return { ...report, kept: mesh };
-  } finally {
-    tmp.free();
-  }
+  });
 }
 
 /** Offsets a mesh using `"auto"` (resolves to `"normal"`), `"normal"`, `"bvhSdf"`, or `"fhEdt"`. */
