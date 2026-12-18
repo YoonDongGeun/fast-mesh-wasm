@@ -133,6 +133,7 @@ import type {
   ColorRule,
   Contact,
   CsgNode,
+  CurvatureFieldDesc,
   CutOptions,
   CutReport,
   DeviationOptions,
@@ -184,6 +185,7 @@ import type {
   SurfacePathOptions,
   SurfacePathPoint,
   SymmetryPlaneReport,
+  ThicknessFieldDesc,
   TriangleQualityOptions,
   TrimCurveOptions,
   TrimReport,
@@ -252,9 +254,11 @@ import {
 import {
   type ClientId,
   type ColorRuleWire,
+  type CurvatureFieldDescWire,
   type DrainHoleReportWire,
   type ErrorWire,
   type FieldDescWire,
+  type FieldKindWire,
   type InitMessage,
   isLastWins,
   keyOf,
@@ -267,6 +271,7 @@ import {
   type SectionDescWire,
   type SplitFacesReportWire,
   supersedes,
+  type ThicknessFieldDescWire,
   type WorkerMessage,
 } from "./protocol.js";
 
@@ -748,6 +753,8 @@ export class WorkerScene implements SceneLike {
     shortestSurfacePath: (mesh, sources, targetVertex, options) =>
       this.shortestSurfacePath(mesh, sources, targetVertex, options),
     addDistanceField: (desc) => this.addDistanceField(desc),
+    addThicknessField: (desc) => this.addThicknessField(desc),
+    addCurvatureField: (desc) => this.addCurvatureField(desc),
     removeField: (field) => this.removeField(field),
     fieldValues: (field) => this.fetchFieldValues(field),
     fieldNearest: (field) => this.fetchFieldNearest(field),
@@ -1535,7 +1542,7 @@ export class WorkerScene implements SceneLike {
       }
       if (to === null) {
         this.#fieldRemoved(f, r.rev);
-      } else {
+      } else if ("to" in f.desc) {
         // A new object: sent requests keep theirs.
         f.desc = { ...f.desc, to };
       }
@@ -1928,12 +1935,13 @@ export class WorkerScene implements SceneLike {
       if (f.removed) {
         continue;
       }
-      if (f.desc.on === st.id || (f.desc.to.length === 1 && f.desc.to[0] === st.id)) {
+      const to = "to" in f.desc ? f.desc.to : undefined;
+      if (f.desc.on === st.id || (to !== undefined && to.length === 1 && to[0] === st.id)) {
         // The engine drops the field, and colourings by it, with the mesh.
         this.#fieldRemoved(f, rev);
-      } else if (f.desc.to.includes(st.id)) {
+      } else if (to !== undefined && to.includes(st.id)) {
         // It keeps its other targets (a new object: sent requests keep theirs).
-        f.desc = { ...f.desc, to: f.desc.to.filter((m) => m !== st.id) };
+        f.desc = { ...(f.desc as FieldDescWire), to: to.filter((m) => m !== st.id) };
       }
     }
   }
@@ -3679,6 +3687,35 @@ export class WorkerScene implements SceneLike {
     return this.#addField(desc, undefined);
   }
 
+  /**
+   * Adds a per-vertex wall-thickness field; see `Scene.addThicknessField`.
+   *
+   * @deprecated Use `workerScene.inspect.addThicknessField()` instead.
+   */
+  addThicknessField(desc: ThicknessFieldDesc): FieldHandle {
+    this.#alive();
+    const desc2: ThicknessFieldDescWire = {
+      name: desc.name,
+      on: this.#live(desc.on).id,
+      ...(desc.maxDistance === undefined ? {} : { maxDistance: desc.maxDistance }),
+    };
+    return this.#registerField("thickness", desc2, undefined);
+  }
+
+  /**
+   * Adds a per-vertex curvature field; see `Scene.addCurvatureField`.
+   *
+   * @deprecated Use `workerScene.inspect.addCurvatureField()` instead.
+   */
+  addCurvatureField(desc: CurvatureFieldDesc): FieldHandle {
+    this.#alive();
+    const desc2: CurvatureFieldDescWire = {
+      name: desc.name,
+      on: this.#live(desc.on).id,
+    };
+    return this.#registerField("curvature", desc2, undefined);
+  }
+
   /** A field add, under `key` when given (see {@link addFieldKeyed}). */
   #addField(desc: DistanceFieldDesc, key: string | undefined): FieldHandle {
     this.#alive();
@@ -3689,15 +3726,38 @@ export class WorkerScene implements SceneLike {
       maxDistance: desc.maxDistance,
       sign: desc.sign,
     };
+    return this.#registerField("distance", desc2, key);
+  }
+
+  #registerField(
+    fieldKind: FieldKindWire,
+    desc: FieldDescWire | ThicknessFieldDescWire | CurvatureFieldDescWire,
+    key: string | undefined,
+  ): FieldHandle {
     const id = ++this.#nextField;
     const handle = new FieldHandle();
-    const st: FieldState = { id, handle, desc: desc2, removed: false };
+    const st: FieldState = { id, handle, fieldKind, desc, removed: false };
     this.#fields.set(id, st);
     this.#byField.set(handle, st);
     this.#push(
       key === undefined
-        ? { kind: "field", rev: ++this.#rev, field: id, op: "add", desc: desc2 }
-        : { kind: "field", rev: ++this.#rev, field: id, op: "add", desc: desc2, key },
+        ? {
+            kind: "field",
+            rev: ++this.#rev,
+            field: id,
+            op: "add",
+            ...(fieldKind === "distance" ? {} : { fieldKind }),
+            desc,
+          }
+        : {
+            kind: "field",
+            rev: ++this.#rev,
+            field: id,
+            op: "add",
+            ...(fieldKind === "distance" ? {} : { fieldKind }),
+            desc,
+            key,
+          },
     );
     return handle;
   }
@@ -4462,9 +4522,20 @@ export class WorkerScene implements SceneLike {
     }
     const fields = new Set<ClientId>();
     for (const f of this.#fields.values()) {
-      if (!f.removed && replayed.has(f.desc.on) && f.desc.to.every((m) => replayed.has(m))) {
+      if (
+        !f.removed &&
+        replayed.has(f.desc.on) &&
+        ("to" in f.desc ? f.desc.to.every((m) => replayed.has(m)) : true)
+      ) {
         fields.add(f.id);
-        this.#push({ kind: "field", rev: ++this.#rev, field: f.id, op: "add", desc: f.desc });
+        this.#push({
+          kind: "field",
+          rev: ++this.#rev,
+          field: f.id,
+          op: "add",
+          ...(f.fieldKind === "distance" ? {} : { fieldKind: f.fieldKind }),
+          desc: f.desc,
+        });
       }
     }
     // Colourings whose field cannot be replayed are dropped, as errors.
@@ -4628,7 +4699,7 @@ export class WorkerScene implements SceneLike {
       if (st === undefined || st.removed) {
         return null;
       }
-      return st.desc.to.flatMap((id) => scene.#meshes.get(id)?.handle ?? []);
+      return "to" in st.desc ? st.desc.to.flatMap((id) => scene.#meshes.get(id)?.handle ?? []) : [];
     };
     sectionMeshesOf = (scene, section) => scene.#bySection.get(section)?.meshes.map((m) => m.handle) ?? [];
     presenceVersionOf = (scene) => scene.#presenceVersion;
