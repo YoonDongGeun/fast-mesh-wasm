@@ -18,6 +18,7 @@ import { installHistoryTracker } from "./history-stack";
 import type { InteractionKind } from "./interaction-controller";
 import { selectMesh } from "../shared/domain/selection";
 import { CommandBus } from "./command-bus";
+import { createShowcaseCommands, type ShowcaseCommands } from "./commands";
 import { ShowcasePointerRouter } from "./pointer-router";
 import { registerBuiltinTools } from "./tool-manager";
 
@@ -40,6 +41,7 @@ export class Editor implements EditorCore<AppState, ActiveToolId, InteractionKin
   readonly tools: ToolManager<ActiveToolId, Editor>;
   readonly commandBus: CommandBus;
   readonly runner: CommandRunner;
+  readonly commands: ShowcaseCommands;
 
   readonly #lifetime = new AbortController();
   readonly #commands = new Map<string, EditorCommand<readonly unknown[], unknown>>();
@@ -111,6 +113,8 @@ export class Editor implements EditorCore<AppState, ActiveToolId, InteractionKin
         }
       }),
     );
+
+    this.commands = createShowcaseCommands(this);
   }
 
   /** Scene/document metadata store (`items`, `meshGroups`, `multi`, `polylines`). */
@@ -269,6 +273,7 @@ export class Editor implements EditorCore<AppState, ActiveToolId, InteractionKin
     this.#disposed = true;
     this.runner.dispose();
     this.tools.dispose();
+    this.commands.dispose();
     if (!this.#lifetime.signal.aborted) {
       this.#lifetime.abort();
     }

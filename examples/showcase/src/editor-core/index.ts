@@ -46,6 +46,13 @@ export {
   type CommandPaletteItem,
   type DispatchCommandOptions,
 } from "./command-bus";
+export {
+  type CommandEditorContext,
+  createShowcaseCommands,
+  type SceneCommandHost,
+  SceneCommands,
+  type ShowcaseCommands,
+} from "./commands";
 export { Editor, type EditorOptions } from "./editor";
 export {
   describeRepairOp,
