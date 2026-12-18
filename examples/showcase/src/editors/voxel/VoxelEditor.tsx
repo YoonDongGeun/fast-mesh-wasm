@@ -78,7 +78,7 @@ export function VoxelTopTools({ app, editor }: EditorContextProps) {
           2D Slices
         </button>
       </div>
-      <button type="button" className="top-tool-btn" onClick={() => editor.commands.dispatch("file:open")} title="Open DICOM series (.dcm)">
+      <button type="button" className="top-tool-btn" onClick={() => editor.commandBus.dispatch("file:open")} title="Open DICOM series (.dcm)">
         <Icon name="upload" size={14} />
         Open DICOM
       </button>
@@ -138,7 +138,7 @@ export function VoxelEditorWorkspace(props: EditorContextProps) {
         volumes={volumes}
         meshItems={meshItems}
         activeVolumeItem={activeVolumeItem}
-        onOpenFile={() => editor.commands.dispatch("file:open")}
+        onOpenFile={() => editor.commandBus.dispatch("file:open")}
         onSelectVolume={(mesh) => selectMesh(app, select, selection, mesh, false)}
         onLoadSample={onLoadSample}
         onLoadPhantom={onLoadPhantom}
@@ -151,7 +151,7 @@ export function VoxelEditorWorkspace(props: EditorContextProps) {
 
       {activeVolumeItem === null || activeVolumeItem.volumeId === null ? (
         <VoxelEmptyState
-          onOpenFile={() => editor.commands.dispatch("file:open")}
+          onOpenFile={() => editor.commandBus.dispatch("file:open")}
           onLoadSample={onLoadSample}
           onLoadPhantom={onLoadPhantom}
         />

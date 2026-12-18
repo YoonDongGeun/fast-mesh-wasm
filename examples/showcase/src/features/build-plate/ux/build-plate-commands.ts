@@ -29,7 +29,7 @@ export function buildPlateCommands(
       disabled: !hasItems,
       run: () => {
         app.setActiveTab("home");
-        editor?.commands.dispatch("action:build-plate-arrange", { openTool: "buildPlate" });
+        editor?.commandBus.dispatch("action:build-plate-arrange", { openTool: "buildPlate" });
       },
     },
     {
@@ -40,7 +40,7 @@ export function buildPlateCommands(
       disabled: !hasSelection,
       run: () => {
         app.setActiveTab("home");
-        editor?.commands.dispatch("tool:multi-clone", { openTool: "buildPlate" });
+        editor?.commandBus.dispatch("tool:multi-clone", { openTool: "buildPlate" });
       },
     },
   ];

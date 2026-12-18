@@ -24,6 +24,11 @@ function createHeadlessMockScene(): Scene {
     canRedo: () => false,
     undo: () => [],
     redo: () => [],
+    beginStep: () => {},
+    endStep: () => {},
+    cancelStep: () => {},
+    clearHistory: () => {},
+    recordEntry: () => {},
   } as unknown as Scene;
 }
 

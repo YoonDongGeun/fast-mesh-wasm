@@ -662,7 +662,7 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       disabled: selection === null,
       run: () => {
         app.setActiveTab("select");
-        ctx.editor?.commands.dispatch(`placement:${c.action}`, { openTool: "transform" });
+        ctx.editor?.commandBus.dispatch(`placement:${c.action}`, { openTool: "transform" });
       },
     });
   }
@@ -677,7 +677,7 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       disabled: items.length < c.meshes,
       run: () => {
         app.setActiveTab("align");
-        ctx.editor?.commands.dispatch(`align:${c.action}`, { openTool: "align" });
+        ctx.editor?.commandBus.dispatch(`align:${c.action}`, { openTool: "align" });
       },
     });
   }
@@ -692,7 +692,7 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       disabled: selection === null,
       run: () => {
         app.setActiveTab("repair");
-        ctx.editor?.commands.dispatch(`repair:${c.op}`, { openTool: "repair" });
+        ctx.editor?.commandBus.dispatch(`repair:${c.op}`, { openTool: "repair" });
       },
     });
   }

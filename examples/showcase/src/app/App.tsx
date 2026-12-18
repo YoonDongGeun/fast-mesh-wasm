@@ -110,7 +110,7 @@ function AppShellContent(props: { engine: Engine; app: AppState; loader: Loader;
   });
   const fileInputRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    return editorCore.commands.register("file:open", () => {
+    return editorCore.commandBus.register("file:open", () => {
       fileInputRef.current?.click();
     });
   }, [editorCore]);

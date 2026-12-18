@@ -3,7 +3,7 @@
 // - deferred dispatch via `openTool` when panel is not yet mounted
 // - supersede semantics (dispatching B cancels pending A)
 // - timeout expiry and `dispose()` / AbortSignal cancellation
-// - `Editor.commands` integration and disposal on `editor.dispose()`
+// - `Editor.commandBus` integration and disposal on `editor.dispose()`
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CommandBus } from "../src/editor-core/command-bus";
 import { createTestEditor } from "./helpers/editor-harness";
@@ -94,18 +94,18 @@ describe("CommandBus", () => {
     bus2.dispose();
   });
 
-  it("wires editor.commands on Editor and disposes on editor.dispose()", () => {
+  it("wires editor.commandBus on Editor and disposes on editor.dispose()", () => {
     const { app, editor } = createTestEditor();
     const executed = vi.fn();
 
-    expect(editor.commands.dispatch("repair:denoise", { openTool: "repair" })).toBe(true);
+    expect(editor.commandBus.dispatch("repair:denoise", { openTool: "repair" })).toBe(true);
     expect(app.getSnapshot().activeTool).toBe("repair");
 
-    editor.commands.register("repair:denoise", executed);
+    editor.commandBus.register("repair:denoise", executed);
     expect(executed).toHaveBeenCalledTimes(1);
 
     editor.dispose();
-    expect(editor.commands.has("repair:denoise")).toBe(false);
-    expect(editor.commands.dispatch("repair:denoise")).toBe(false);
+    expect(editor.commandBus.has("repair:denoise")).toBe(false);
+    expect(editor.commandBus.dispatch("repair:denoise")).toBe(false);
   });
 });

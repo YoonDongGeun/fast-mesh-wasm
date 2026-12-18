@@ -685,7 +685,7 @@ export function ViewportContextMenu(props: ViewportContextMenuProps) {
             data-action="vp-ctx-open-files"
             onClick={() => {
               onClose();
-              editor?.commands.dispatch("file:open");
+              editor?.commandBus.dispatch("file:open");
             }}
           >
             <Icon name="upload" size={13} />

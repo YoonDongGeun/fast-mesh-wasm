@@ -36,7 +36,7 @@ export function ViewportHud(props: {
             <h3>3D Mesh Workspace</h3>
             <p>Drop STL, OBJ, PLY, glTF, or DICOM files anywhere, or start with a sample below.</p>
             <div className="viewport-empty-actions">
-              <button type="button" className="primary" onClick={() => editor?.commands.dispatch("file:open")}>
+              <button type="button" className="primary" onClick={() => editor?.commandBus.dispatch("file:open")}>
                 <Icon name="upload" size={14} /> Open Files
               </button>
               <button type="button" data-action="empty-demo-meshes" onClick={onLoadDemo}>

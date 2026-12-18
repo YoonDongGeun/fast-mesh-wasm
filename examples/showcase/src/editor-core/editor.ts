@@ -1,12 +1,13 @@
 // Headless showcase Editor implementing `EditorCore` from `fast-mesh-wasm/editor`.
-// Owns store, AppState, ShowcasePointerRouter, EditorScene, ToolManager, and a
-// single AbortSignal lifetime for deterministic cleanup. Zero React, DOM, or Three.js imports.
+// Owns store, AppState, ShowcasePointerRouter, EditorScene, ToolManager, CommandRunner,
+// CommandBus, and a single AbortSignal lifetime for deterministic cleanup. Zero React, DOM, or Three.js imports.
 import type { MeshHandle } from "fast-mesh-wasm";
-import { type EditorCore, EditorScene, ToolManager } from "fast-mesh-wasm/editor";
+import { CommandRunner, type EditorCommand, type EditorCore, EditorScene, ToolManager } from "fast-mesh-wasm/editor";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import type {
   ActiveToolId,
   AppState,
+  Item,
   SceneState,
   ToolState,
   ViewState,
@@ -37,9 +38,11 @@ export class Editor implements EditorCore<AppState, ActiveToolId, InteractionKin
   readonly pointer: ShowcasePointerRouter;
   readonly scene: EditorScene<CameraPreset, CameraStep>;
   readonly tools: ToolManager<ActiveToolId, Editor>;
-  readonly commands: CommandBus;
+  readonly commandBus: CommandBus;
+  readonly runner: CommandRunner;
 
   readonly #lifetime = new AbortController();
+  readonly #commands = new Map<string, EditorCommand<readonly unknown[], unknown>>();
   readonly #cleanups: (() => void)[] = [];
   #disposed = false;
 
@@ -50,7 +53,16 @@ export class Editor implements EditorCore<AppState, ActiveToolId, InteractionKin
     this.pointer = new ShowcasePointerRouter(this.state);
     this.pointer.attachNavigationLock(this.scene.camera.navigationLock);
     this.tools = new ToolManager<ActiveToolId, Editor>();
-    this.commands = new CommandBus((tool) => this.openTool(tool));
+    this.commandBus = new CommandBus((tool) => this.openTool(tool));
+    this.runner = new CommandRunner({
+      host: this.store,
+      lifetime: this.lifetime,
+      onAfterCancel: () => this.state.syncMeshes(this.store),
+      onError: (err, opts) => {
+        const message = err instanceof Error ? err.message : String(err);
+        this.workspace.showToast(`${opts.label} failed: ${message}`, "warn");
+      },
+    });
 
     // Headless default camera port backed directly by AppState camera requests.
     // A custom renderer or test can still override it via `editor.scene.camera.attach(...)`.
@@ -130,6 +142,75 @@ export class Editor implements EditorCore<AppState, ActiveToolId, InteractionKin
     return this.#disposed;
   }
 
+  /** `true` while a `CommandRunner` transaction is executing. */
+  get busy(): boolean {
+    return this.runner.busy;
+  }
+
+  /** Primary selected mesh handle from `SceneStore`, or `null`. */
+  get selectedMesh(): MeshHandle | null {
+    return this.store.getSnapshot().selection;
+  }
+
+  /** Primary selected `Item` from `SceneState`, or `null`. */
+  get selectedItem(): Item | null {
+    const mesh = this.selectedMesh;
+    if (mesh === null) {
+      return null;
+    }
+    return this.sceneState.getSnapshot().items.find((i) => i.mesh === mesh) ?? null;
+  }
+
+  /** Selected `Item`s in click order (`multi` when synced to primary, else `[selectedItem]`). */
+  get selectedItems(): readonly Item[] {
+    const { items, multi } = this.sceneState.getSnapshot();
+    const primary = this.selectedMesh;
+    const handles = primary !== null && multi[0] !== primary ? [primary] : multi;
+    if (handles.length === 0) {
+      return [];
+    }
+    const byMesh = new Map<MeshHandle, Item>();
+    for (const item of items) {
+      byMesh.set(item.mesh, item);
+    }
+    const out: Item[] = [];
+    for (const handle of handles) {
+      const item = byMesh.get(handle);
+      if (item !== undefined) {
+        out.push(item);
+      }
+    }
+    return out;
+  }
+
+  /** Registers an `EditorCommand` by id with optional `AbortSignal` auto-unregistration. */
+  registerCommand(cmd: EditorCommand<readonly unknown[], unknown>, signal?: AbortSignal): () => void {
+    if (this.#disposed || signal?.aborted) {
+      return () => {};
+    }
+    this.#commands.set(cmd.id, cmd);
+    let active = true;
+    const unregister = () => {
+      if (!active) {
+        return;
+      }
+      active = false;
+      signal?.removeEventListener("abort", unregister);
+      if (this.#commands.get(cmd.id) === cmd) {
+        this.#commands.delete(cmd.id);
+      }
+    };
+    if (signal !== undefined) {
+      signal.addEventListener("abort", unregister, { once: true });
+    }
+    return unregister;
+  }
+
+  /** Returns a registered `EditorCommand` by id, if present. */
+  getCommand(id: string): EditorCommand<readonly unknown[], unknown> | undefined {
+    return this.#commands.get(id);
+  }
+
   /** Selects a mesh (or clears with `null`), keeping `SceneStore.selection` and `AppState.multi` in sync. */
   select(mesh: MeshHandle | null, additive = false): void {
     const primary = this.store.getSnapshot().selection;
@@ -160,10 +241,16 @@ export class Editor implements EditorCore<AppState, ActiveToolId, InteractionKin
   }
 
   undo(): void {
+    if (this.runner.busy) {
+      return;
+    }
     this.pointer.afterStroke(() => this.store.undo());
   }
 
   redo(): void {
+    if (this.runner.busy) {
+      return;
+    }
     this.pointer.afterStroke(() => this.store.redo());
   }
 
@@ -180,6 +267,7 @@ export class Editor implements EditorCore<AppState, ActiveToolId, InteractionKin
       return;
     }
     this.#disposed = true;
+    this.runner.dispose();
     this.tools.dispose();
     if (!this.#lifetime.signal.aborted) {
       this.#lifetime.abort();
@@ -194,6 +282,7 @@ export class Editor implements EditorCore<AppState, ActiveToolId, InteractionKin
     }
     this.scene.dispose();
     this.pointer.dispose();
-    this.commands.dispose();
+    this.commandBus.dispose();
+    this.#commands.clear();
   }
 }

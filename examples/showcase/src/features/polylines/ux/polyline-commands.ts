@@ -48,7 +48,7 @@ export function polylineCommands(app: AppState, editor?: Editor): CommandPalette
       keywords: `${WORDS} panel contour path objects`,
       run: () => {
         show("edit");
-        editor?.commands.dispatch("polyline:panel", { openTool: "polylines" });
+        editor?.commandBus.dispatch("polyline:panel", { openTool: "polylines" });
       },
     },
     ...POLYLINE_COMMANDS.map(
@@ -60,7 +60,7 @@ export function polylineCommands(app: AppState, editor?: Editor): CommandPalette
         disabled: c.action.startsWith("export") ? s.polylines.length === 0 : none,
         run: () => {
           show("edit");
-          editor?.commands.dispatch(`polyline:${c.action}`, { openTool: "polylines" });
+          editor?.commandBus.dispatch(`polyline:${c.action}`, { openTool: "polylines" });
         },
       }),
     ),
@@ -72,7 +72,7 @@ export function polylineCommands(app: AppState, editor?: Editor): CommandPalette
         keywords: `${WORDS} ${c.keywords}`,
         run: () => {
           show("inspect");
-          editor?.commands.dispatch(`polyline:${c.action}`, { openTool: "inspect" });
+          editor?.commandBus.dispatch(`polyline:${c.action}`, { openTool: "inspect" });
         },
       }),
     ),
