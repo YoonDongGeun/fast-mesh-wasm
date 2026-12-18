@@ -214,9 +214,7 @@ export function clearAppliedSurfaceField(
   if (prev.mesh !== null) {
     try {
       store.setDisplay(prev.mesh, { coloring: null });
-      if (!isWorkerScene(store.scene)) {
-        asSyncScene(store.scene).inspect.setColoring(prev.mesh, null);
-      }
+      store.scene.inspect?.setColoring(prev.mesh, null);
     } catch {
       // Mesh may have been removed.
     }

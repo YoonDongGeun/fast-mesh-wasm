@@ -143,7 +143,7 @@ export function useSurfaceField(app: AppState, items: readonly Item[], selection
       });
       return;
     }
-    if (!isWorkerScene(store.scene) && activeFieldRef.current.field !== null) {
+    if (activeFieldRef.current.field !== null) {
       store.scene.inspect?.setColoring(inspectedMesh, {
         field: activeFieldRef.current.field,
         map: nextMap,
