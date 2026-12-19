@@ -15,7 +15,9 @@ vi.mock("fast-mesh-wasm", async () => await import("../../../packages/fast-mesh-
 
 import { init, Scene } from "fast-mesh-wasm";
 import { AppState, type Item } from "../src/app/state/app-state";
+import { EditorProvider } from "../src/editor-core/react";
 import { CollisionPanel } from "../src/features/collision/ui/CollisionPanel";
+import { createTestEditor } from "./helpers/editor-harness";
 import { GroupsBar } from "../src/features/collision/ui/GroupsBar";
 import { RepairPanel } from "../src/features/mesh-repair/ui/RepairPanel";
 import { PointsPanel } from "../src/features/points/ui/PointsPanel";
@@ -56,14 +58,22 @@ function open(): Harness {
   return { scene, store, app };
 }
 
-function mount({ store }: Harness, element: ReactElement): HTMLElement {
+function mount({ store, app }: Harness, element: ReactElement): HTMLElement {
+  const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
   const host = document.createElement("div");
   document.body.appendChild(host);
   const root = createRoot(host);
-  act(() => root.render(<SceneProvider store={store}>{element}</SceneProvider>));
+  act(() =>
+    root.render(
+      <SceneProvider store={store}>
+        <EditorProvider editor={editor}>{element}</EditorProvider>
+      </SceneProvider>,
+    ),
+  );
   cleanups.push(() => {
     act(() => root.unmount());
     host.remove();
+    editor.dispose();
   });
   return host;
 }

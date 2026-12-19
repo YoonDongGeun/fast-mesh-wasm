@@ -21,7 +21,7 @@ export function WrapSection(props: {
 }) {
   const { activeItem, units } = props;
   const w = useWrap(props);
-  const disabled = props.disabled || w.busy;
+  const disabled = props.disabled || w.anyBusy;
 
   return (
     <div className="op" data-wrap-section>
@@ -125,7 +125,7 @@ export function WrapSection(props: {
       <button
         type="button"
         data-wrap-run
-        disabled={disabled || w.blocked}
+        disabled={disabled || w.blocked || !w.canExecute}
         title="Build a closed, manifold envelope of the selected meshes as a new mesh (one undo step)"
         onClick={() => void w.run()}
       >

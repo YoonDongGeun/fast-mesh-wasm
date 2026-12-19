@@ -2,7 +2,7 @@
 import type { OffsetModeAlgorithm } from "../../../engine/workbench-ops";
 import { LengthInput } from "../../../shared/ui/LengthInput";
 import { lengthInputValue, type LengthUnit } from "../../../shared/ux/units";
-import { isVoxelOffset, offsetBlocked, type useModelingOps } from "../ux/use-modeling-ops";
+import { isVoxelOffset, type useModelingOps } from "../ux/use-modeling-ops";
 
 export function ModelingOffsetSection(props: {
   units: LengthUnit;
@@ -66,7 +66,7 @@ export function ModelingOffsetSection(props: {
           type="button"
           className="primary modeling-primary-cta"
           data-modeling-offset-run
-          disabled={disabled || offsetBlocked(ops.offsetAlgorithm, ops.offsetDistance, ops.offsetVoxelSize)}
+          disabled={disabled || !ops.canOffset}
           onClick={() => ops.runOffset()}
         >
           {isVoxelOffset(ops.offsetAlgorithm) && ops.offsetDistance === 0 ? "Voxel remesh" : "Offset"}
@@ -93,7 +93,7 @@ export function ModelingOffsetSection(props: {
           type="button"
           className="modeling-sub-cta"
           data-modeling-shell-run
-          disabled={disabled || !(ops.shellThickness > 0)}
+          disabled={disabled || !ops.canShell}
           onClick={() => ops.runShell()}
         >
           Shell

@@ -1,10 +1,8 @@
-// The repair panel's op parameters, shared by the per-op buttons, Auto
-// repair and Selective heal so they never disagree: weld tolerance,
-// component cutoff, the Fill holes size limit and fairing, continuity fill,
-// the Auto repair preset and self-intersection modes, the arc bridge ranges
-// and the bridge loop size; and how their number fields parse.
+// The repair panel's op parameters, backed by `editor.commands.repair.state`
+// so the per-op buttons, Auto repair, Selective heal, and headless callers
+// never disagree.
 import type { AutoRepairPreset, FillContinuity, SelfIntersectionMode } from "fast-mesh-wasm";
-import { useState } from "react";
+import { useEditor, useEditorStore } from "../../../editor-core/react";
 import {
   AUTO_REPAIR_ANY_SIZE,
   buildAutoRepairRequest,
@@ -31,61 +29,46 @@ export {
 export const ANY_SIZE = AUTO_REPAIR_ANY_SIZE;
 
 export function useRepairOptions() {
-  const [weldTolerance, setWeldTolerance] = useState(DEFAULT_REPAIR_OPTIONS.weldTolerance);
-  const [minTriangles, setMinTriangles] = useState(DEFAULT_REPAIR_OPTIONS.minTriangles);
-  const [maxEdges, setMaxEdges] = useState(DEFAULT_REPAIR_OPTIONS.maxEdges);
-  const [fair, setFair] = useState(DEFAULT_REPAIR_OPTIONS.fair);
-  const [continuity, setContinuity] = useState<FillContinuity>(DEFAULT_REPAIR_OPTIONS.continuity);
-  const [refinePatch, setRefinePatch] = useState(DEFAULT_REPAIR_OPTIONS.refinePatch);
-  const [detectIslands, setDetectIslands] = useState(DEFAULT_REPAIR_OPTIONS.detectIslands);
-  const [preset, setPreset] = useState<AutoRepairPreset>(DEFAULT_REPAIR_OPTIONS.preset);
-  const [siOverride, setSiOverride] = useState<SelfIntersectionMode | "auto">(DEFAULT_REPAIR_OPTIONS.siOverride);
-  const [healSiMode, setHealSiMode] = useState<SelfIntersectionMode>(DEFAULT_REPAIR_OPTIONS.healSiMode);
-  const [siVoxelSize, setSiVoxelSize] = useState(DEFAULT_REPAIR_OPTIONS.siVoxelSize);
-  const [arcAStart, setArcAStart] = useState(DEFAULT_REPAIR_OPTIONS.arcAStart);
-  const [arcAEnd, setArcAEnd] = useState(DEFAULT_REPAIR_OPTIONS.arcAEnd);
-  const [arcBStart, setArcBStart] = useState(DEFAULT_REPAIR_OPTIONS.arcBStart);
-  const [arcBEnd, setArcBEnd] = useState(DEFAULT_REPAIR_OPTIONS.arcBEnd);
-  const [partialTwist, setPartialTwist] = useState(DEFAULT_REPAIR_OPTIONS.partialTwist);
-  const [partialSubdiv, setPartialSubdiv] = useState(DEFAULT_REPAIR_OPTIONS.partialSubdiv);
-  const [loopMax, setLoopMax] = useState(DEFAULT_REPAIR_OPTIONS.loopMax);
+  const editor = useEditor();
+  const cmd = editor.commands.repair;
+  const s = useEditorStore(cmd.state, (snap) => snap);
   return {
-    weldTolerance,
-    setWeldTolerance,
-    minTriangles,
-    setMinTriangles,
-    maxEdges,
-    setMaxEdges,
-    fair,
-    setFair,
-    continuity,
-    setContinuity,
-    refinePatch,
-    setRefinePatch,
-    detectIslands,
-    setDetectIslands,
-    preset,
-    setPreset,
-    siOverride,
-    setSiOverride,
-    healSiMode,
-    setHealSiMode,
-    siVoxelSize,
-    setSiVoxelSize,
-    arcAStart,
-    setArcAStart,
-    arcAEnd,
-    setArcAEnd,
-    arcBStart,
-    setArcBStart,
-    arcBEnd,
-    setArcBEnd,
-    partialTwist,
-    setPartialTwist,
-    partialSubdiv,
-    setPartialSubdiv,
-    loopMax,
-    setLoopMax,
+    weldTolerance: s.weldTolerance,
+    setWeldTolerance: (weldTolerance: number) => cmd.patch({ weldTolerance }),
+    minTriangles: s.minTriangles,
+    setMinTriangles: (minTriangles: number) => cmd.patch({ minTriangles }),
+    maxEdges: s.maxEdges,
+    setMaxEdges: (maxEdges: number) => cmd.patch({ maxEdges }),
+    fair: s.fair,
+    setFair: (fair: boolean) => cmd.patch({ fair }),
+    continuity: s.continuity,
+    setContinuity: (continuity: FillContinuity) => cmd.patch({ continuity }),
+    refinePatch: s.refinePatch,
+    setRefinePatch: (refinePatch: boolean) => cmd.patch({ refinePatch }),
+    detectIslands: s.detectIslands,
+    setDetectIslands: (detectIslands: boolean) => cmd.patch({ detectIslands }),
+    preset: s.preset,
+    setPreset: (preset: AutoRepairPreset) => cmd.patch({ preset }),
+    siOverride: s.siOverride,
+    setSiOverride: (siOverride: SelfIntersectionMode | "auto") => cmd.patch({ siOverride }),
+    healSiMode: s.healSiMode,
+    setHealSiMode: (healSiMode: SelfIntersectionMode) => cmd.patch({ healSiMode }),
+    siVoxelSize: s.siVoxelSize,
+    setSiVoxelSize: (siVoxelSize: string) => cmd.patch({ siVoxelSize }),
+    arcAStart: s.arcAStart,
+    setArcAStart: (arcAStart: number) => cmd.patch({ arcAStart }),
+    arcAEnd: s.arcAEnd,
+    setArcAEnd: (arcAEnd: number) => cmd.patch({ arcAEnd }),
+    arcBStart: s.arcBStart,
+    setArcBStart: (arcBStart: number) => cmd.patch({ arcBStart }),
+    arcBEnd: s.arcBEnd,
+    setArcBEnd: (arcBEnd: number) => cmd.patch({ arcBEnd }),
+    partialTwist: s.partialTwist,
+    setPartialTwist: (partialTwist: number) => cmd.patch({ partialTwist }),
+    partialSubdiv: s.partialSubdiv,
+    setPartialSubdiv: (partialSubdiv: number) => cmd.patch({ partialSubdiv }),
+    loopMax: s.loopMax,
+    setLoopMax: (loopMax: number) => cmd.patch({ loopMax }),
   };
 }
 

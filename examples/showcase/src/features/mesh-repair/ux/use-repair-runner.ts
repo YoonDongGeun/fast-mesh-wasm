@@ -1,73 +1,120 @@
-// How the repair panel runs one op at a time: the busy label, the report
-// line it leaves (or the failure line), the Mesh Healer's before/after
-// delta, and which triangle changes are the op's own. An op's own triangle
-// change keeps its report; any other (undo, redo) makes the report stale
-// and clears it. The test hook reads the same through `inspect.repair`.
+// Thin React bridge over `editor.runner` and `editor.commands.repair.state`
+// for the repair panel's busy label, report line, Mesh Healer delta, and
+// external-change invalidation. Undo/redo and mesh removal are cleared
+// directly by `RepairCommands`; this hook tracks `repair:*` runner activity
+// synchronously so a command's own triangle/vertex notifications keep its report.
 import type { MeshHandle } from "fast-mesh-wasm";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { inspect } from "../../../app/state/readouts";
+import type { HealerDeltaLine, RepairReportLine } from "../../../editor-core/commands/repair-commands";
+import { useCommandRunner, useEditor, useEditorStore } from "../../../editor-core/react";
+
+export type { HealerDeltaLine, RepairReportLine };
 
 /** How long after an op its own triangle change may still arrive (it has none when nothing changed). */
 const OWN_CHANGE_MS = 1000;
 
-/** The last op's report line, for the mesh it ran on. */
-export interface RepairReportLine {
-  mesh: MeshHandle;
-  line: string;
-  failed: boolean;
-}
-
 export function useRepairRunner(mesh: MeshHandle | null) {
-  const [busy, setBusy] = useState<string | null>(null);
-  const [report, setReport] = useState<RepairReportLine | null>(null);
-  const [healerDelta, setHealerDelta] = useState<{ mesh: MeshHandle; text: string } | null>(null);
-  const own = useRef<{ pending: boolean; timer?: ReturnType<typeof setTimeout> }>({ pending: false });
+  const editor = useEditor();
+  const cmd = editor.commands.repair;
+  const runnerSnap = useCommandRunner(editor);
+  const repairSnap = useEditorStore(cmd.state, (s) => s);
+  const own = useRef<{ pending: boolean; active: boolean; timer?: ReturnType<typeof setTimeout> }>({
+    pending: false,
+    active: false,
+  });
+
+  useEffect(() => {
+    const sync = () => {
+      const snap = editor.runner.getSnapshot();
+      const isRepair = snap.busy && (snap.activeId?.startsWith("repair:") ?? false);
+      if (isRepair) {
+        clearTimeout(own.current.timer);
+        own.current.pending = true;
+        own.current.active = true;
+      } else if (own.current.active && !snap.busy) {
+        own.current.active = false;
+        if (own.current.pending) {
+          own.current.timer = setTimeout(() => {
+            own.current.pending = false;
+          }, OWN_CHANGE_MS);
+        }
+      }
+    };
+    sync();
+    const unsub = editor.runner.subscribe(sync);
+    return () => {
+      unsub();
+      clearTimeout(own.current.timer);
+    };
+  }, [editor]);
 
   /** A triangle change of the panel's mesh arrived: the op's own keeps its report, any other clears it. */
   const noteTriangleChange = useCallback(() => {
-    if (own.current.pending) {
+    const snap = editor.runner.getSnapshot();
+    const inRepair = snap.busy && (snap.activeId?.startsWith("repair:") ?? false);
+    if (inRepair || own.current.pending) {
       own.current.pending = false;
     } else {
-      setReport(null);
-      setHealerDelta(null);
-      inspect.repair.report = null;
+      cmd.clearReport();
     }
-  }, []);
+  }, [editor, cmd]);
 
   /** Shows `line` as the report for `target`. */
-  const showReport = (target: MeshHandle, line: string, failed: boolean) => {
-    setReport({ mesh: target, line, failed });
-    inspect.repair.report = line;
-  };
+  const showReport = useCallback(
+    (target: MeshHandle, line: string, failed: boolean) => {
+      cmd.showReport(target, line, failed);
+    },
+    [cmd],
+  );
+
+  const setHealerDelta = useCallback(
+    (delta: HealerDeltaLine | null) => {
+      cmd.patch({ healerDelta: delta });
+    },
+    [cmd],
+  );
 
   /**
-   * Runs `body` on the panel's mesh as the one busy op (nothing while
-   * another runs, or with no mesh). `body` shows its own report; a throw
-   * shows `failure(message)` instead.
+   * Runs `body` on the panel's mesh through `editor.runner` (one busy op at a
+   * time). `body` shows its own report; a throw shows `failure(message)` instead.
    */
   const runGuarded = async (
     label: string,
     body: (target: MeshHandle) => Promise<void>,
     failure: (message: string) => string,
+    id = "repair:panel",
   ) => {
-    if (mesh === null || busy !== null) {
+    if (mesh === null || editor.runner.busy) {
       return;
     }
-    setBusy(label);
-    inspect.repair.busy = label;
+    const target = mesh;
     clearTimeout(own.current.timer);
     own.current.pending = true;
-    try {
-      await body(mesh);
-    } catch (e) {
-      showReport(mesh, failure(e instanceof Error ? e.message : String(e)), true);
-    } finally {
-      setBusy(null);
-      inspect.repair.busy = null;
-      if (own.current.pending) {
-        own.current.timer = setTimeout(() => (own.current.pending = false), OWN_CHANGE_MS);
-      }
-    }
+    await editor.runner.run(
+      {
+        id,
+        label,
+        onError: (err) => {
+          showReport(target, failure(err instanceof Error ? err.message : String(err)), true);
+        },
+      },
+      async () => {
+        inspect.repair.busy = label;
+        try {
+          await body(target);
+        } finally {
+          if (inspect.repair.busy === label) {
+            inspect.repair.busy = null;
+          }
+          if (own.current.pending) {
+            own.current.timer = setTimeout(() => {
+              own.current.pending = false;
+            }, OWN_CHANGE_MS);
+          }
+        }
+      },
+    );
   };
 
   /** Runs `action` as the busy op and shows the line it returns (or `<label> failed: ...`). */
@@ -81,7 +128,17 @@ export function useRepairRunner(mesh: MeshHandle | null) {
       (message) => `${label} failed: ${message}`,
     );
 
-  return { busy, report, healerDelta, setHealerDelta, noteTriangleChange, showReport, runGuarded, runBusy };
+  const busy = runnerSnap.busy ? (runnerSnap.activeLabel ?? "Running") : null;
+  return {
+    busy,
+    report: repairSnap.report,
+    healerDelta: repairSnap.healerDelta,
+    setHealerDelta,
+    noteTriangleChange,
+    showReport,
+    runGuarded,
+    runBusy,
+  };
 }
 
 export type RepairRunner = ReturnType<typeof useRepairRunner>;

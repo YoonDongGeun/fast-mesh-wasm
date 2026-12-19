@@ -13,7 +13,9 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { init, packPointCloud, Scene } from "../../../packages/fast-mesh-wasm/dist/web.js";
 import { AppState, type Item } from "../src/app/state/app-state";
+import { EditorProvider } from "../src/editor-core/react";
 import { ModelingPanel } from "../src/features/mesh-edit/ui/ModelingPanel";
+import { createTestEditor } from "./helpers/editor-harness";
 import { describeHull, hullMeshName, hullSources } from "../src/features/mesh-edit/ux/use-convex-hull";
 import { PointsPanel } from "../src/features/points/ui/PointsPanel";
 import { countLiveTriangles } from "../src/features/select/ux/face-sets";
@@ -88,16 +90,19 @@ function addBox(store: SceneStore, app: AppState, name: string, c: [number, numb
   return app.addMesh(store, { name, positions, indices, center: c, radius: 2, volumeId: null, preset: null });
 }
 
-function mount(store: SceneStore, element: ReactElement): HTMLDivElement {
+function mount(store: SceneStore, element: ReactElement, app?: AppState): HTMLDivElement {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
+  const harnessEditor = app ? createTestEditor({ store, app, followStore: false, trackHistory: false }).editor : null;
   act(() => {
-    root.render(createElement(SceneProvider, { store }, element));
+    const content = harnessEditor ? createElement(EditorProvider, { editor: harnessEditor }, element) : element;
+    root.render(createElement(SceneProvider, { store }, content));
   });
   cleanups.push(() => {
     act(() => root.unmount());
     container.remove();
+    harnessEditor?.dispose();
   });
   return container;
 }
@@ -121,7 +126,7 @@ describe("convex hull actions", () => {
     app.setMulti([a.mesh, b.mesh]);
     store.commitFrame();
 
-    const panel = mount(store, createElement(ModelingPanel, { app }));
+    const panel = mount(store, createElement(ModelingPanel, { app }), app);
     expect(panel.querySelector("[data-modeling-hull-sources]")?.textContent).toContain("2 selected meshes");
     await click(panel.querySelector("[data-modeling-hull-run]"));
 
@@ -163,7 +168,7 @@ describe("convex hull actions", () => {
     });
     store.select(flat.mesh);
     store.commitFrame();
-    const panel = mount(store, createElement(ModelingPanel, { app }));
+    const panel = mount(store, createElement(ModelingPanel, { app }), app);
     await click(panel.querySelector("[data-modeling-hull-run]"));
     const report = panel.querySelector("[data-modeling-report]");
     expect(report?.className).toContain("error");

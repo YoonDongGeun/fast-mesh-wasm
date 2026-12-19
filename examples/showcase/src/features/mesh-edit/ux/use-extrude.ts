@@ -1,13 +1,11 @@
-// The Extrude section's behaviour (#262). Extrude Faces moves the active
-// mesh's face selection (made with the Select tools, kept per mesh) out and
-// walls its boundary; the selected faces keep their slots, so they stay
-// selected where they went. Extrude Base runs the active mesh's boundary to a
-// flat, capped base. Each is one undo step through `engine/workbench-ops.ts`,
-// with a one-line report; the faces a result has crossing can be selected.
+// The Extrude section's behaviour (#262): thin React view delegating Extrude
+// Base to `editor.commands.modeling.extrudeBase` and running Extrude Faces
+// through `editor.runner` + shared `editor.commands.modeling.state.report`.
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { useState } from "react";
 import { type AppState, type Item, useToolState } from "../../../app/state/app-state";
-import { runExtrudeBase, runExtrudeFaces } from "../../../engine/workbench-ops";
+import { useCommandRunner, useEditor, useEditorStore } from "../../../editor-core/react";
+import { runExtrudeFaces } from "../../../engine/workbench-ops";
 import type { LengthUnit } from "../../../shared/ux/units";
 import { writeMeshFaceSelection } from "../../select/ux/face-selection-ops";
 import { EMPTY_U32, sanitizeSelectedTriangles } from "../../select/ux/face-sets";
@@ -15,15 +13,11 @@ import { useSceneRevision } from "../../select/ux/use-scene-revision";
 import type { SignedAxis } from "../../transform/ux/placement-math";
 import {
   type BasePlaneMode,
-  DEFAULT_BASE_DIRECTION,
-  describeExtrudeBase,
   describeExtrudeFaces,
-  extrudeBaseOptions,
   extrudeFacesBlocked,
   extrudeFacesOptions,
   type FaceDirection,
 } from "./extrude";
-import type { ModelingReport } from "./use-modeling-ops";
 
 /** The active item's selected faces that are live triangles now. */
 function liveSelection(app: AppState, store: SceneStore, item: Item): Uint32Array {
@@ -41,19 +35,18 @@ export function useExtrude(args: {
   units: LengthUnit;
 }) {
   const { app, store, activeItem, units } = args;
-  // Faces
+  const editor = useEditor();
+  const cmd = editor.commands.modeling;
+  const m = useEditorStore(cmd.state, (s) => s);
+  const runner = useCommandRunner(editor);
+
+  // Faces (local to this section; distinct from Extrude Base distance default of 2).
   const [distance, setDistance] = useState(1);
   const [faceDirection, setFaceDirection] = useState<FaceDirection>("region");
-  // Base
-  const [baseDirection, setBaseDirection] = useState<SignedAxis>(DEFAULT_BASE_DIRECTION);
-  const [plane, setPlane] = useState<BasePlaneMode>("below");
-  const [offset, setOffset] = useState(2);
-  const [at, setAt] = useState(0);
+  // Base coordinate fallback when plane mode switches from "below" to "at".
+  const [atState, setAtState] = useState(0);
   const [allLoops, setAllLoops] = useState(false);
   const [refine, setRefine] = useState(true);
-
-  const [busy, setBusy] = useState<string | null>(null);
-  const [report, setReport] = useState<ModelingReport | null>(null);
   /** The crossing faces of the last result, and the item they are on. */
   const [crossing, setCrossing] = useState<{ item: Item; faces: Uint32Array } | null>(null);
 
@@ -62,53 +55,69 @@ export function useExtrude(args: {
   useSceneRevision(store);
   const selectedCount = activeItem === null ? 0 : liveSelection(app, store, activeItem).length;
 
-  const run = async (
-    label: string,
-    item: Item,
-    op: () => Promise<{ text: string; crossing: Uint32Array | null }>,
-  ) => {
-    if (busy !== null) {
-      return;
-    }
-    setBusy(label);
-    setReport(null);
-    setCrossing(null);
-    try {
-      const r = await op();
-      setReport({ label, text: r.text });
-      if (r.crossing !== null && r.crossing.length > 0) {
-        setCrossing({ item, faces: r.crossing });
-      }
-    } catch (e) {
-      setReport({ label, text: e instanceof Error ? e.message : String(e), error: true });
-    } finally {
-      setBusy(null);
-    }
-  };
+  const baseDirection = m.extrudeDirection;
+  const plane: BasePlaneMode = m.extrudeTargetZ === null ? "below" : "at";
+  const offset = m.extrudeDistance;
+  const at = m.extrudeTargetZ ?? atState;
+  const busy =
+    runner.busy && (runner.activeId === "modeling:extrude-faces" || runner.activeId === "modeling:extrude-base")
+      ? (runner.activeLabel ?? "Running")
+      : null;
+  const report =
+    m.report !== null && (m.report.label === "Extrude faces" || m.report.label === "Extrude base") ? m.report : null;
+
+  const facesBlocked =
+    activeItem === null || activeItem.locked || runner.busy || extrudeFacesBlocked(selectedCount, distance);
+  const canRunBase = activeItem !== null && cmd.extrudeBase.canExecute({ mesh: activeItem.mesh });
 
   const runFaces = async () => {
-    if (activeItem === null) {
+    if (activeItem === null || facesBlocked) {
       return;
     }
     const item = activeItem;
-    await run("Extrude faces", item, async () => {
-      const triangles = liveSelection(app, store, item);
-      const options = extrudeFacesOptions({ distance, direction: faceDirection });
-      const r = await runExtrudeFaces({ store, mesh: item.mesh, triangles, options });
-      return { text: describeExtrudeFaces(r, distance, units), crossing: r.selfIntersections };
-    });
+    setCrossing(null);
+    await editor.runner.run(
+      {
+        id: "modeling:extrude-faces",
+        label: "Extrude faces",
+        detail: item.name,
+        onError: (err) => {
+          cmd.patch({
+            report: { label: "Extrude faces", text: err instanceof Error ? err.message : String(err), error: true },
+          });
+        },
+      },
+      async () => {
+        cmd.patch({ report: null });
+        const triangles = liveSelection(app, store, item);
+        const options = extrudeFacesOptions({ distance, direction: faceDirection });
+        const r = await runExtrudeFaces({ store, mesh: item.mesh, triangles, options });
+        cmd.patch({ report: { label: "Extrude faces", text: describeExtrudeFaces(r, distance, units) } });
+        if (r.selfIntersections !== null && r.selfIntersections.length > 0) {
+          setCrossing({ item, faces: r.selfIntersections });
+        }
+        return r;
+      },
+    );
   };
 
   const runBase = async () => {
-    if (activeItem === null) {
+    if (activeItem === null || !canRunBase) {
       return;
     }
     const item = activeItem;
-    await run("Extrude base", item, async () => {
-      const options = extrudeBaseOptions({ direction: baseDirection, plane, offset, at, allLoops, refine });
-      const r = await runExtrudeBase({ store, mesh: item.mesh, options });
-      return { text: describeExtrudeBase(r, baseDirection, units), crossing: r.selfIntersections };
+    setCrossing(null);
+    const r = await cmd.extrudeBase.execute({
+      mesh: item.mesh,
+      direction: baseDirection,
+      distance: offset,
+      targetZ: plane === "at" ? at : null,
+      allLoops,
+      refine,
     });
+    if (r !== undefined && r.selfIntersections !== null && r.selfIntersections.length > 0) {
+      setCrossing({ item, faces: r.selfIntersections });
+    }
   };
 
   /** Replaces the face selection by the crossing faces of the last result. */
@@ -125,20 +134,27 @@ export function useExtrude(args: {
     faceDirection,
     setFaceDirection,
     selectedCount,
-    facesBlocked: activeItem === null || extrudeFacesBlocked(selectedCount, distance),
+    facesBlocked,
+    canRunBase,
     baseDirection,
-    setBaseDirection,
+    setBaseDirection: (extrudeDirection: SignedAxis) => cmd.patch({ extrudeDirection }),
     plane,
-    setPlane,
+    setPlane: (next: BasePlaneMode) => cmd.patch({ extrudeTargetZ: next === "below" ? null : at }),
     offset,
-    setOffset,
+    setOffset: (extrudeDistance: number) => cmd.patch({ extrudeDistance }),
     at,
-    setAt,
+    setAt: (next: number) => {
+      setAtState(next);
+      if (cmd.state.getSnapshot().extrudeTargetZ !== null) {
+        cmd.patch({ extrudeTargetZ: next });
+      }
+    },
     allLoops,
     setAllLoops,
     refine,
     setRefine,
     busy,
+    anyBusy: runner.busy,
     report,
     crossingCount: crossing?.faces.length ?? 0,
     selectCrossing,

@@ -13,8 +13,10 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { init, Scene } from "../../../packages/fast-mesh-wasm/dist/web.js";
 import { AppState, type Item } from "../src/app/state/app-state";
+import { EditorProvider } from "../src/editor-core/react";
 import { runExtrudeBase, runExtrudeFaces } from "../src/engine/workbench-ops";
 import { ModelingPanel } from "../src/features/mesh-edit/ui/ModelingPanel";
+import { createTestEditor } from "./helpers/editor-harness";
 import {
   BASE_DIRECTIONS,
   crossingNote,
@@ -187,15 +189,23 @@ function addSheet(store: SceneStore, app: AppState): Item {
 }
 
 function mount(store: SceneStore, app: AppState): HTMLDivElement {
+  const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
   act(() => {
-    root.render(createElement(SceneProvider, { store }, createElement(ModelingPanel, { app })));
+    root.render(
+      createElement(
+        SceneProvider,
+        { store },
+        createElement(EditorProvider, { editor }, createElement(ModelingPanel, { app })),
+      ),
+    );
   });
   cleanups.push(() => {
     act(() => root.unmount());
     container.remove();
+    editor.dispose();
   });
   return container;
 }

@@ -7,7 +7,9 @@ import { createSceneStore } from "fast-mesh-wasm/store";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { EditorProvider } from "../src/editor-core/react";
 import { RepairPanel } from "../src/features/mesh-repair/ui/RepairPanel";
+import { createTestEditor } from "./helpers/editor-harness";
 import { AppState } from "../src/app/state/app-state";
 import { selectMesh } from "../src/features/select/ux/selection";
 import { SculptToolbox } from "../src/features/sculpt/ui/Toolbox";
@@ -156,6 +158,7 @@ function createMockScene() {
     beginStep,
     endStep,
     cancelStep,
+    commitFrame: () => [],
   } as unknown as Scene;
 
   return {
@@ -265,11 +268,13 @@ describe("Showcase Wave 5 UI controls (#210 & #212)", () => {
     });
     selectMesh(app, (m) => store.select(m), null, item.mesh, false);
 
+    const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
+    cleanups.push(() => editor.dispose());
     const { host } = mount(
       createElement(
         SceneProvider,
         { store },
-        createElement(RepairPanel, { app, scene }),
+        createElement(EditorProvider, { editor }, createElement(RepairPanel, { app, scene })),
       ),
     );
     await act(async () => {
@@ -293,7 +298,7 @@ describe("Showcase Wave 5 UI controls (#210 & #212)", () => {
     // Fill all holes with G2 Curvature continuity
     await act(async () => {
       host.querySelector<HTMLButtonElement>('[data-repair-op="fillContinuity"]')!.click();
-      await Promise.resolve();
+      for (let i = 0; i < 8; i++) await Promise.resolve();
     });
     expect(spies.fillAllHolesContinuity).toHaveBeenCalledWith(item.mesh, {
       continuity: "curvature",
@@ -313,7 +318,7 @@ describe("Showcase Wave 5 UI controls (#210 & #212)", () => {
     });
     await act(async () => {
       host.querySelector<HTMLButtonElement>('[data-repair-op="fillContinuity"]')!.click();
-      await Promise.resolve();
+      for (let i = 0; i < 8; i++) await Promise.resolve();
     });
     expect(spies.fillHoleContinuity).toHaveBeenCalledWith(item.mesh, 1, {
       continuity: "tangent",
@@ -337,7 +342,7 @@ describe("Showcase Wave 5 UI controls (#210 & #212)", () => {
     });
     await act(async () => {
       host.querySelector<HTMLButtonElement>('[data-repair-op="bridgePartialArcs"]')!.click();
-      await Promise.resolve();
+      for (let i = 0; i < 8; i++) await Promise.resolve();
     });
     expect(spies.bridgePartialArcs).toHaveBeenCalledTimes(1);
     const [, loopAVerts, loopBVerts, partialOpts] = spies.bridgePartialArcs.mock.calls[0]!;

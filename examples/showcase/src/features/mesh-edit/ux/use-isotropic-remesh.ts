@@ -1,27 +1,20 @@
-// The isotropic remesh section's behaviour (#254): the active mesh's edge
-// statistics, kept current as it changes; the target edge length (its mean
-// edge length until one is typed for it), passes, boundary and crease
-// fields; and the run through `engine/workbench-ops.ts` with the triangle
-// counts before and after.
-import type { MeshHandle } from "fast-mesh-wasm";
+// The isotropic remesh section's behaviour (#254): thin React view over
+// `editor.commands.modeling.remesh` and its shared parameter state, plus live
+// debounced edge statistics derived from the active mesh geometry.
 import type { SceneStore } from "fast-mesh-wasm/store";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Item } from "../../../app/state/app-state";
-import { runIsotropicRemesh } from "../../../engine/workbench-ops";
+import { useCommandRunner, useEditor, useEditorStore } from "../../../editor-core/react";
 import {
   creaseAngleInput,
   DEFAULT_CREASE_ANGLE_DEG,
-  DEFAULT_REMESH_ITERATIONS,
   defaultTargetEdge,
-  describeIsotropicRemesh,
   type EdgeStats,
   edgeStats,
   estimateRemeshTriangles,
-  isotropicRemeshOptions,
   remeshBlocked,
   remeshIterationsInput,
 } from "./isotropic-remesh";
-import type { ModelingReport } from "./use-modeling-ops";
 
 const NO_STATS: EdgeStats = { triangles: 0, meanEdge: 0, area: 0 };
 
@@ -31,15 +24,26 @@ export const STATS_DELAY_MS = 150;
 export function useIsotropicRemesh(args: { store: SceneStore; activeItem: Item | null }) {
   const { store, activeItem } = args;
   const mesh = activeItem?.mesh ?? null;
+  const editor = useEditor();
+  const cmd = editor.commands.modeling;
+  const m = useEditorStore(cmd.state, (s) => s);
+  const runner = useCommandRunner(editor);
+
   const [stats, setStats] = useState<EdgeStats>(NO_STATS);
-  // A typed target holds for the mesh it was typed for; another mesh starts at its own mean.
-  const [typed, setTyped] = useState<{ mesh: MeshHandle; mm: number } | null>(null);
-  const [iterations, setIterations] = useState(DEFAULT_REMESH_ITERATIONS);
   const [lockBoundaries, setLockBoundaries] = useState(true);
   const [preserveCreases, setPreserveCreases] = useState(true);
   const [creaseAngle, setCreaseAngle] = useState(DEFAULT_CREASE_ANGLE_DEG);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [report, setReport] = useState<ModelingReport | null>(null);
+  const prevMeshRef = useRef(mesh);
+
+  // Switching meshes resets any typed target edge so each mesh starts at its own mean.
+  useEffect(() => {
+    if (prevMeshRef.current !== mesh) {
+      prevMeshRef.current = mesh;
+      if (cmd.state.getSnapshot().remeshTargetEdge !== null) {
+        cmd.patch({ remeshTargetEdge: null });
+      }
+    }
+  }, [cmd, mesh]);
 
   useEffect(() => {
     if (mesh === null) {
@@ -77,35 +81,28 @@ export function useIsotropicRemesh(args: { store: SceneStore; activeItem: Item |
     };
   }, [store, mesh]);
 
-  const target = typed !== null && typed.mesh === mesh ? typed.mm : defaultTargetEdge(stats.meanEdge);
+  const target = m.remeshTargetEdge ?? defaultTargetEdge(stats.meanEdge);
   const estimate = estimateRemeshTriangles(stats.area, target);
   const blocked = mesh === null || stats.triangles === 0 || remeshBlocked(target);
+  const canExecute =
+    activeItem !== null &&
+    !blocked &&
+    cmd.remesh.canExecute({ mesh: activeItem.mesh, targetEdge: target });
+  const busy = runner.busy && runner.activeId === "modeling:remesh" ? (runner.activeLabel ?? "Running") : null;
+  const report = m.report !== null && m.report.label === "Isotropic remesh" ? m.report : null;
 
   const run = async () => {
-    if (activeItem === null || blocked || busy !== null) {
+    if (activeItem === null || !canExecute) {
       return;
     }
-    const label = "Isotropic remesh";
-    setBusy(label);
-    setReport(null);
-    try {
-      const r = await runIsotropicRemesh({
-        store,
-        mesh: activeItem.mesh,
-        options: isotropicRemeshOptions({
-          targetEdge: target,
-          iterations,
-          lockBoundaries,
-          preserveCreases,
-          creaseAngleDeg: creaseAngle,
-        }),
-      });
-      setReport({ label, text: describeIsotropicRemesh(r) });
-    } catch (e) {
-      setReport({ label, text: e instanceof Error ? e.message : String(e), error: true });
-    } finally {
-      setBusy(null);
-    }
+    await cmd.remesh.execute({
+      mesh: activeItem.mesh,
+      targetEdge: target,
+      iterations: m.remeshIterations,
+      lockBoundaries,
+      preserveCreases,
+      creaseAngleDeg: creaseAngle,
+    });
   };
 
   return {
@@ -114,16 +111,16 @@ export function useIsotropicRemesh(args: { store: SceneStore; activeItem: Item |
     /** A typed target edge length, in mm (for the active mesh). */
     setTarget: (mm: number) => {
       if (mesh !== null) {
-        setTyped({ mesh, mm });
+        cmd.patch({ remeshTargetEdge: mm });
       }
     },
     /** Back to the active mesh's mean edge length. */
-    resetTargetToMean: () => setTyped(null),
-    targetIsMean: typed === null || typed.mesh !== mesh,
+    resetTargetToMean: () => cmd.patch({ remeshTargetEdge: null }),
+    targetIsMean: m.remeshTargetEdge === null,
     estimate,
     blocked,
-    iterations,
-    setIterationsText: (text: string) => setIterations(remeshIterationsInput(text)),
+    iterations: m.remeshIterations,
+    setIterationsText: (text: string) => cmd.patch({ remeshIterations: remeshIterationsInput(text) }),
     lockBoundaries,
     setLockBoundaries,
     preserveCreases,
@@ -131,6 +128,8 @@ export function useIsotropicRemesh(args: { store: SceneStore; activeItem: Item |
     creaseAngle,
     setCreaseAngleText: (text: string) => setCreaseAngle(creaseAngleInput(text)),
     busy,
+    anyBusy: runner.busy,
+    canExecute,
     report,
     run,
   };

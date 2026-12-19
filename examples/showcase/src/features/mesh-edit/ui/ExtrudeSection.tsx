@@ -19,7 +19,7 @@ export function ExtrudeSection(props: {
 }) {
   const { activeItem, units } = props;
   const x = useExtrude(props);
-  const disabled = x.busy !== null || activeItem === null;
+  const disabled = x.anyBusy || activeItem === null;
   const axis = x.baseDirection[1].toUpperCase();
 
   return (
@@ -153,7 +153,7 @@ export function ExtrudeSection(props: {
             />
             Refine cap
           </label>
-          <button type="button" data-extrude-base-run disabled={disabled} onClick={() => void x.runBase()}>
+          <button type="button" data-extrude-base-run disabled={disabled || !x.canRunBase} onClick={() => void x.runBase()}>
             Extrude Base
           </button>
         </div>

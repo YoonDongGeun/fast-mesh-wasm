@@ -12,6 +12,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Engine } from "../src/engine/types";
 import { Editor } from "../src/editor-core";
+import { EditorProvider } from "../src/editor-core/react";
 import { AppState } from "../src/app/state/app-state";
 import { featureChunks } from "../src/app/ux/feature-chunks";
 import { SceneTreePanel } from "../src/editors/mesh/SceneTreePanel";
@@ -155,9 +156,13 @@ describe("Headless CollisionControllerProvider (#306)", () => {
           SceneProvider,
           { store },
           createElement(
-            CollisionControllerProvider,
-            { app, scene: mock.scene },
-            createElement(ToolDrawer, ctx),
+            EditorProvider,
+            { editor: ctx.editor },
+            createElement(
+              CollisionControllerProvider,
+              { app, scene: mock.scene },
+              createElement(ToolDrawer, ctx),
+            ),
           ),
         ),
       );
@@ -264,9 +269,13 @@ describe("Headless CollisionControllerProvider (#306)", () => {
           SceneProvider,
           { store },
           createElement(
-            CollisionControllerProvider,
-            { app, scene: mock.scene },
-            createElement(ToolDrawer, ctx),
+            EditorProvider,
+            { editor: ctx.editor },
+            createElement(
+              CollisionControllerProvider,
+              { app, scene: mock.scene },
+              createElement(ToolDrawer, ctx),
+            ),
           ),
         ),
       );

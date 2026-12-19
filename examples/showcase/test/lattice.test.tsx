@@ -13,8 +13,10 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { init, Scene } from "../../../packages/fast-mesh-wasm/dist/web.js";
 import { AppState, type Item } from "../src/app/state/app-state";
+import { EditorProvider } from "../src/editor-core/react";
 import { LatticeSection } from "../src/features/mesh-edit/ui/LatticeSection";
 import { ModelingPanel } from "../src/features/mesh-edit/ui/ModelingPanel";
+import { createTestEditor } from "./helpers/editor-harness";
 import {
   DEFAULT_LATTICE_SETTINGS,
   describeLattice,
@@ -199,20 +201,23 @@ function add(store: SceneStore, app: AppState, name: string, part: { positions: 
   return item;
 }
 
-function mount(store: SceneStore, element: () => ReactElement) {
+function mount(store: SceneStore, element: () => ReactElement, app?: AppState) {
+  const harnessEditor = app ? createTestEditor({ store, app, followStore: false, trackHistory: false }).editor : null;
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
   let mounted = true;
   const render = () =>
     act(() => {
-      root.render(createElement(SceneProvider, { store }, element()));
+      const content = harnessEditor ? createElement(EditorProvider, { editor: harnessEditor }, element()) : element();
+      root.render(createElement(SceneProvider, { store }, content));
     });
   const unmount = () => {
     if (mounted) {
       mounted = false;
       act(() => root.unmount());
       container.remove();
+      harnessEditor?.dispose();
     }
   };
   render();
@@ -453,7 +458,7 @@ describe("lattice section", () => {
     vi.useFakeTimers();
     const { store, app } = harness();
     add(store, app, "Block", makeBox(1));
-    const { container } = mount(store, () => createElement(ModelingPanel, { app }));
+    const { container } = mount(store, () => createElement(ModelingPanel, { app }), app);
     await rest();
     const hollow = container.querySelector("[data-modeling-hollow-section]");
     expect(hollow?.nextElementSibling?.matches("[data-lattice-section]")).toBe(true);

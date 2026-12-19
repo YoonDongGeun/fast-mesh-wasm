@@ -682,17 +682,22 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
     });
   }
 
-  // Denoise and Delaunay flips execute through the repair panel's command handlers (#264).
+  // Denoise and Delaunay flips execute directly through `editor.commands.repair` (#264).
   for (const c of SURFACE_CLEANUP_COMMANDS) {
+    const cmd = c.op === "denoise" ? ctx.editor?.commands.repair.denoise : ctx.editor?.commands.repair.delaunayFlips;
     cmds.push({
       id: `repair:${c.op}`,
       title: c.label,
       category: "Action",
       keywords: c.keywords,
-      disabled: selection === null,
+      disabled: selection === null || (cmd !== undefined && !cmd.canExecute({ mesh: selection })),
       run: () => {
         app.setActiveTab("repair");
-        ctx.editor?.commandBus.dispatch(`repair:${c.op}`, { openTool: "repair" });
+        if (ctx.editor !== undefined && selection !== null) {
+          void (c.op === "denoise"
+            ? ctx.editor.commands.repair.denoise.execute({ mesh: selection })
+            : ctx.editor.commands.repair.delaunayFlips.execute({ mesh: selection }));
+        }
       },
     });
   }

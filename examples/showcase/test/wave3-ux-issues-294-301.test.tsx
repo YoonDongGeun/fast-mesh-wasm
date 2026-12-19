@@ -23,6 +23,7 @@ import { ViewportQuickBar } from "../src/editors/mesh/ViewportQuickBar";
 import { ViewportSelectionBar } from "../src/editors/mesh/ViewportSelectionBar";
 import { VoxelEditorWorkspace } from "../src/editors/voxel/VoxelEditor";
 import { CollisionPanel } from "../src/features/collision/ui/CollisionPanel";
+import { EditorProvider } from "../src/editor-core/react";
 import { createTestEditor } from "./helpers/editor-harness";
 import { ModelingPanel } from "../src/features/mesh-edit/ui/ModelingPanel";
 import { SegmentCutPanel } from "../src/features/mesh-edit/ui/SegmentCutPanel";
@@ -304,7 +305,9 @@ describe("#295, #296, #297, #298, #299 — Mesh Editor UX Overhaul Panels & View
     const scene = new Scene();
     const store = createSceneStore(scene);
     const app = new AppState();
+    const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
     cleanups.push(() => {
+      editor.dispose();
       store.dispose();
       scene.free();
     });
@@ -312,7 +315,11 @@ describe("#295, #296, #297, #298, #299 — Mesh Editor UX Overhaul Panels & View
     store.select(item.mesh);
 
     const host = await mount(
-      createElement(SceneProvider, { store }, createElement(RepairPanel, { app, scene, inDrawer: true })),
+      createElement(
+        SceneProvider,
+        { store },
+        createElement(EditorProvider, { editor }, createElement(RepairPanel, { app, scene, inDrawer: true })),
+      ),
     );
     await act(async () => {
       await new Promise((r) => setTimeout(r, 30));
@@ -423,7 +430,9 @@ describe("#295, #296, #297, #298, #299 — Mesh Editor UX Overhaul Panels & View
     const scene = new Scene();
     const store = createSceneStore(scene);
     const app = new AppState();
+    const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
     cleanups.push(() => {
+      editor.dispose();
       store.dispose();
       scene.free();
     });
@@ -436,10 +445,14 @@ describe("#295, #296, #297, #298, #299 — Mesh Editor UX Overhaul Panels & View
         SceneProvider,
         { store },
         createElement(
-          "div",
-          null,
-          createElement(ModelingPanel, { app }),
-          createElement(DeformPanel, { app, store }),
+          EditorProvider,
+          { editor },
+          createElement(
+            "div",
+            null,
+            createElement(ModelingPanel, { app }),
+            createElement(DeformPanel, { app, store }),
+          ),
         ),
       ),
     );

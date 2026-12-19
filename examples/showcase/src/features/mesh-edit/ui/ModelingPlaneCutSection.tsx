@@ -87,7 +87,7 @@ export function ModelingPlaneCutSection(props: {
         type="button"
         className="primary cut-run-btn"
         data-modeling-cut-run
-        disabled={disabled}
+        disabled={disabled || !ops.canCut}
         onClick={() => ops.runCut()}
       >
         Cut Mesh

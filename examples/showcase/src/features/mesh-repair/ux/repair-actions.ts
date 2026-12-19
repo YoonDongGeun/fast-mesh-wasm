@@ -1,36 +1,15 @@
-// The repair panel's actions, each one undo step: the per-op buttons
-// through `store.repair`, the continuity fill and arc bridge as scene calls
-// wrapped in one store step, Auto repair (the library's default pipeline,
-// or a preset) and Selective heal with their before/after summaries, and
-// Join, which copies another mesh in, bridges a loop pair and removes the
-// source (undo brings it back). The runner shows each report and tells the
-// op's own triangle change from an undo's.
-import type {
-  BridgeStats,
-  FillContinuity,
-  FillContinuityStats,
-  MeshHandle,
-  RepairOp,
-  RepairReport,
-  Scene,
-} from "fast-mesh-wasm";
+// The repair panel's actions, delegating core operations directly to
+// `editor.commands.repair` while running interactive Selective heal and Join
+// through the shared `useRepairRunner` (`editor.runner`).
+import type { FillContinuity, MeshHandle, RepairOp, RepairReport, Scene } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import type { AppState, Item } from "../../../app/state/app-state";
+import type { Editor } from "../../../editor-core";
 import type { LengthUnit } from "../../../shared/ux/units";
-import { runAutoRepairPipeline } from "./auto-repair";
-import type { HealerOverlayCounts } from "./healer-defects";
 import { joinMeshes } from "./join";
 import { buildSelectiveHealOps, formatHealerDelta, healerCountsOf, type SelectiveHealCategory } from "./mesh-healer";
-import {
-  type AnalysisSummary,
-  buildPresetAutoRepairRequest,
-  describeJoin,
-  describeReport,
-  formatPresetAutoRepairReport,
-  plural,
-  summarize,
-} from "./repair-summary";
+import { type AnalysisSummary, describeJoin, describeReport, plural, summarize } from "./repair-summary";
 import { type LiveRepairAnalysis, MAX_LISTED } from "./use-repair-analysis";
 import type { HoleTarget, RepairLoopPicks } from "./use-repair-loop-picks";
 import { ANY_SIZE, type RepairOptions, voxelSizeField } from "./use-repair-options";
@@ -43,6 +22,7 @@ export function continuityGrade(continuity: FillContinuity): string {
 
 /** The panel's actions for this render (they read its current options, picks and busy state). */
 export function repairActions(ctx: {
+  editor: Editor;
   app: AppState;
   scene: Scene | WorkerScene;
   store: SceneStore;
@@ -57,57 +37,28 @@ export function repairActions(ctx: {
   summary: AnalysisSummary | null;
   holeTargets: readonly HoleTarget[];
 }) {
-  const { app, scene, store, mesh, items, units, options, runner, live, picks, summary, holeTargets } = ctx;
-  const { busy, runBusy, runGuarded, showReport, setHealerDelta } = runner;
+  const { editor, app, scene, store, mesh, items, units, options, runner, live, picks, summary, holeTargets } = ctx;
+  const cmd = editor.commands.repair;
+  const { busy, runGuarded, showReport, setHealerDelta } = runner;
   const { analyze, setSelfIntersects, checkSelfIntersections } = live;
 
-  const run = async (label: string, op: RepairOp) =>
-    runBusy(label, async () => {
-      const r = (await store.repair(mesh!, op)) as RepairReport;
-      return describeReport(op.op, r, units);
-    });
-
-  const runWithUndo = async (label: string, work: () => Promise<string>) =>
-    runBusy(label, async () => {
-      store.beginStep();
-      try {
-        const line = await work();
-        store.endStep();
-        void analyze(mesh!);
-        return line;
-      } catch (err) {
-        store.cancelStep();
-        throw err;
-      }
-    });
+  const run = async (op: RepairOp) => {
+    if (mesh === null) {
+      return;
+    }
+    await cmd.runOp.execute(op, mesh);
+  };
 
   const fillContinuity = async () => {
     if (mesh === null) {
       return;
     }
-    const { continuity, refinePatch, detectIslands, maxEdges } = options;
-    const modeLabel = continuityGrade(continuity);
-    await runWithUndo(`Fill continuity (${modeLabel})`, async () => {
-      const stats: FillContinuityStats =
-        picks.continuityLoop === "all"
-          ? await scene.fillAllHolesContinuity(mesh, {
-              continuity,
-              refinePatch,
-              detectIslands,
-              ...(maxEdges > 0 ? { maxHoleVertices: maxEdges } : {}),
-            })
-          : await scene.fillHoleContinuity(mesh, Number(picks.continuityLoop), {
-              continuity,
-              refinePatch,
-              detectIslands,
-            });
-      if (stats.filledTriangles === 0) {
-        return `Fill continuity (${modeLabel}): no matching holes filled`;
-      }
-      const islands =
-        stats.islandLoopsMerged > 0 ? `, ${plural(stats.islandLoopsMerged, "island")} merged` : "";
-      return `Fill continuity (${modeLabel}): +${plural(stats.filledTriangles, "triangle")}, +${plural(stats.filledVertices, "vertex", "vertices")}${islands}`;
-    });
+    if (picks.continuityLoop === "all") {
+      await cmd.fillAllHoles.execute({ mesh });
+    } else {
+      await cmd.fillHole.execute({ mesh, loopIndex: Number(picks.continuityLoop) });
+    }
+    void analyze(mesh);
   };
 
   const bridgePartialArcs = async () => {
@@ -119,105 +70,24 @@ export function repairActions(ctx: {
     if (targetA === undefined || targetB === undefined) {
       return;
     }
-    await runWithUndo("Bridge partial arcs", async () => {
-      const stats: BridgeStats = await scene.bridgePartialArcs(
-        mesh,
-        targetA.vertices ?? [],
-        targetB.vertices ?? [],
-        {
-          loopAIndex: targetA.loopIndex,
-          arcARange: [options.arcAStart, options.arcAEnd],
-          loopBIndex: targetB.loopIndex,
-          arcBRange: [options.arcBStart, options.arcBEnd],
-          twistOffset: options.partialTwist,
-          subdivisions: options.partialSubdiv,
-        },
-      );
-      return `Arc bridge: +${plural(stats.trianglesAdded, "triangle")}, +${plural(stats.verticesAdded, "vertex", "vertices")} (arcs ${stats.arcAVertices}x${stats.arcBVertices}, ${plural(stats.resultingLoops, "loop")} left)`;
+    await cmd.bridgePartialArcs.execute({
+      mesh,
+      loopAVertices: targetA.vertices ?? [],
+      loopBVertices: targetB.vertices ?? [],
+      loopAIndex: targetA.loopIndex,
+      loopBIndex: targetB.loopIndex,
     });
+    void analyze(mesh);
   };
 
-  // One "Auto repair" click: the library's weld -> remove-degenerate -> orient
-  // -> remove-small-components -> fill holes as ONE repair call (one grouped
-  // undo step, all-or-nothing), using this panel's live settings, with a
-  // per-stage report and a before/after summary; a preset (or an
-  // intersection override) sends the preset request instead.
-  const autoRepair = () =>
-    runGuarded(
-      "Auto repair",
-      async (target) => {
-        const { weldTolerance, minTriangles, maxEdges, fair, preset, siOverride, siVoxelSize } = options;
-        const settings = { weldTolerance, minTriangles, maxEdges, fair };
-        if (preset === "general" && siOverride === "auto") {
-          let beforeExtra: HealerOverlayCounts | null = null;
-          let afterExtra: HealerOverlayCounts | null = null;
-          try {
-            const rawBefore = await scene.analyze(target, { weldTolerance, maxListed: MAX_LISTED });
-            beforeExtra = healerCountsOf(scene, target, rawBefore);
-          } catch {
-            beforeExtra = null;
-          }
-          const result = await runAutoRepairPipeline(
-            {
-              analyze: async () => summarize(await scene.analyze(target, { weldTolerance, maxListed: MAX_LISTED })),
-              repair: (request) => store.repair(target, request),
-            },
-            settings,
-          );
-          try {
-            const rawAfter = await scene.analyze(target, { weldTolerance, maxListed: MAX_LISTED });
-            afterExtra = healerCountsOf(scene, target, rawAfter);
-          } catch {
-            afterExtra = null;
-          }
-          setHealerDelta({
-            mesh: target,
-            text: formatHealerDelta(result.before, result.after, beforeExtra, afterExtra),
-          });
-          showReport(target, result.line, false);
-        } else {
-          const inspectSi = checkSelfIntersections || preset === "print3d" || siOverride !== "auto";
-          const aBefore = await scene.analyze(target, {
-            weldTolerance,
-            maxListed: MAX_LISTED,
-            selfIntersection: inspectSi,
-          });
-          const beforeExtra = healerCountsOf(scene, target, aBefore);
-          const request = buildPresetAutoRepairRequest({
-            preset,
-            selfIntersectionMode: siOverride === "auto" ? undefined : siOverride,
-            ...settings,
-            ...voxelSizeField(siVoxelSize),
-          });
-          const r = await store.repair(target, request);
-          const aAfter = await scene.analyze(target, {
-            weldTolerance,
-            maxListed: MAX_LISTED,
-            selfIntersection: inspectSi,
-          });
-          const afterExtra = healerCountsOf(scene, target, aAfter);
-          const beforeSummary = summarize(aBefore);
-          const afterSummary = summarize(aAfter);
-          const formatted = formatPresetAutoRepairReport(
-            preset,
-            r,
-            beforeSummary,
-            afterSummary,
-            aBefore.selfIntersects,
-            aAfter.selfIntersects,
-            units,
-          );
-          setSelfIntersects(aAfter.selfIntersects);
-          setHealerDelta({
-            mesh: target,
-            text: formatHealerDelta(beforeSummary, afterSummary, beforeExtra, afterExtra),
-          });
-          showReport(target, formatted.line, false);
-        }
-        void analyze(target);
-      },
-      (message) => `Auto repair failed: ${message}`,
-    );
+  // One "Auto repair" click via `editor.commands.repair.autoRepair`.
+  const autoRepair = async () => {
+    if (mesh === null) {
+      return;
+    }
+    await cmd.autoRepair.execute({ mesh });
+    void analyze(mesh);
+  };
 
   /** Runs only the checked healing stages, in one undo step, with the before/after delta. */
   const selectiveHeal = async (cats: Record<SelectiveHealCategory, boolean>) => {
@@ -263,6 +133,7 @@ export function repairActions(ctx: {
         void analyze(target);
       },
       (message) => `Selective heal failed: ${message}`,
+      "repair:selective-heal",
     );
   };
 
@@ -292,26 +163,26 @@ export function repairActions(ctx: {
         showReport(into, `${describeJoin(r)} — ${source.name} removed (${fate})`, false);
       },
       (message) => `Join ${source.name} into ${targetName} failed: ${message}`,
+      "repair:join",
     );
   };
 
   return {
-    weld: () => run("Weld", { op: "weld", tolerance: options.weldTolerance }),
-    removeDegenerate: () => run("Remove degenerate", { op: "removeDegenerate" }),
-    orient: () => run("Orient", { op: "orient" }),
-    removeSmallComponents: () =>
-      run("Remove small components", { op: "removeSmallComponents", minTriangles: options.minTriangles }),
+    weld: () => run({ op: "weld", tolerance: options.weldTolerance }),
+    removeDegenerate: () => run({ op: "removeDegenerate" }),
+    orient: () => run({ op: "orient" }),
+    removeSmallComponents: () => run({ op: "removeSmallComponents", minTriangles: options.minTriangles }),
     fillHoles: () =>
-      run("Fill holes", {
+      run({
         op: "fillHoles",
         fair: options.fair,
         maxEdges: options.maxEdges > 0 ? options.maxEdges : ANY_SIZE,
       }),
     fillContinuity,
-    makeManifold: () => run("Make manifold", { op: "makeManifold" }),
-    cleanupSlivers: () => run("Cleanup slivers", { op: "cleanupSlivers" }),
+    makeManifold: () => run({ op: "makeManifold" }),
+    cleanupSlivers: () => run({ op: "cleanupSlivers" }),
     resolveSelfIntersections: () =>
-      run("Resolve self-intersections", {
+      run({
         op: "resolveSelfIntersections",
         mode: options.healSiMode,
         ...(options.healSiMode === "voxelHeal" ? voxelSizeField(options.siVoxelSize) : {}),
@@ -323,7 +194,7 @@ export function repairActions(ctx: {
       const a = summary?.holes[Number(picks.bridgeA)] ?? null;
       const b = summary?.holes[Number(picks.bridgeB)] ?? null;
       if (a !== null && b !== null) {
-        void run("Bridge loops", { op: "bridgeLoops", loops: [a.id, b.id], maxEdges: options.loopMax });
+        void run({ op: "bridgeLoops", loops: [a.id, b.id], maxEdges: options.loopMax });
       }
     },
     bridgePartialArcs,

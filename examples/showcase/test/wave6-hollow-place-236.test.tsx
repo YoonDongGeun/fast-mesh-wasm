@@ -3,7 +3,9 @@ import { SceneProvider } from "fast-mesh-wasm/react";
 import { SceneStore } from "fast-mesh-wasm/store";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
+import { EditorProvider } from "../src/editor-core/react";
 import { ModelingPanel } from "../src/features/mesh-edit/ui/ModelingPanel";
+import { createTestEditor } from "./helpers/editor-harness";
 import { AppState } from "../src/app/state/app-state";
 import { selectMesh } from "../src/features/select/ux/selection";
 import { findCenterSurfaceHit } from "../src/features/mesh-edit/ui/HollowPlaceToolsLayer";
@@ -84,12 +86,18 @@ afterEach(() => {
 describe("Issue #236 Hollowing, Drain Holes & Place Mesh UI + Tools", () => {
   it("preserves all data-modeling-* selectors and renders Wave 6 Print Prep controls & state bindings", () => {
     const { store, app, stampItem, targetItem } = createHarness();
-    cleanups.push(() => store.dispose());
+    const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
+    cleanups.push(() => {
+      editor.dispose();
+      store.dispose();
+    });
 
     const renderHtml = () =>
       renderToStaticMarkup(
         <SceneProvider store={store}>
-          <ModelingPanel app={app} />
+          <EditorProvider editor={editor}>
+            <ModelingPanel app={app} />
+          </EditorProvider>
         </SceneProvider>,
       );
 

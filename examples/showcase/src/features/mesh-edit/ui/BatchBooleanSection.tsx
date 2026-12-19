@@ -10,7 +10,7 @@ import { useBatchBoolean } from "../ux/use-batch-boolean";
 
 export function BatchBooleanSection(props: { app: AppState; store: SceneStore; items: readonly Item[] }) {
   const b = useBatchBoolean(props);
-  const busy = b.busy !== null;
+  const busy = b.anyBusy;
 
   return (
     <div className="op" data-batch-boolean-section>
@@ -73,7 +73,7 @@ export function BatchBooleanSection(props: { app: AppState; store: SceneStore; i
       <button
         type="button"
         data-batch-boolean-run
-        disabled={busy || b.blocked !== null}
+        disabled={busy || !b.canExecute}
         title={b.keepInputs ? "The result is a new mesh" : "The primary takes the result; the others are removed (one undo step)"}
         onClick={() => void b.run()}
       >

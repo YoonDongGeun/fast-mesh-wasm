@@ -48,7 +48,7 @@ export function ModelingPanel(props: { app: AppState; tool?: ModelingToolId | nu
   const selectedItem = selection === null ? null : (items.find((i) => i.mesh === selection) ?? null);
   const activeItem = selectedItem ?? items[0] ?? null;
   const ops = useModelingOps({ app, store, items, activeItem, units });
-  const hull = useConvexHull({ app, store, items, activeItem, runAction: ops.runAction });
+  const hull = useConvexHull({ app, store, items, activeItem });
   const disabled = ops.busy !== null || activeItem === null;
   const show = (id: ModelingToolId): boolean => tool === null || tool === id;
   const showHeading = tool === null;
@@ -65,7 +65,7 @@ export function ModelingPanel(props: { app: AppState; tool?: ModelingToolId | nu
       mesh: activeItem.mesh,
       axis: ops.cutAxis,
       offset: ops.cutOffset,
-      customNormal: ops.cutCustomNormal,
+      customNormal: [...ops.cutCustomNormal] as [number, number, number],
     });
   }, [app, tool, activeItem, ops.cutAxis, ops.cutOffset, ops.cutCustomNormal]);
 
@@ -136,7 +136,7 @@ export function ModelingPanel(props: { app: AppState; tool?: ModelingToolId | nu
                 type="button"
                 className="primary modeling-primary-cta"
                 data-modeling-hull-run
-                disabled={disabled || hull.hullSources.length === 0}
+                disabled={disabled || !hull.canRun}
                 onClick={() => hull.runHull()}
               >
                 Convex Hull
