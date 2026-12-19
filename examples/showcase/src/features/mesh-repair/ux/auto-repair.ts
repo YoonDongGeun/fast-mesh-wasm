@@ -14,33 +14,14 @@
 // individual ops never disagree. Analysis and the #124 3D overlays refresh
 // through the panel's existing triangle-change effect.
 import type { AutoRepairReport, AutoRepairRequest, RepairOp, RepairReport } from "fast-mesh-wasm";
+import {
+  AUTO_REPAIR_ANY_SIZE,
+  type AutoRepairSettings,
+  buildAutoRepairRequest,
+} from "../../../shared/domain/repair-options";
 import { describeReport, plural, type AnalysisSummary } from "./repair-summary";
 
-/** "Any size" for Fill holes (an empty field): a bound past any real loop. */
-export const AUTO_REPAIR_ANY_SIZE = 1e9;
-
-/** The pipeline's live settings: the panel's per-op fields, shared. */
-export interface AutoRepairSettings {
-  /** Vertices at most this far apart are welded (mesh units). */
-  weldTolerance: number;
-  /** Components with fewer triangles are removed. */
-  minTriangles: number;
-  /** Only holes with at most this many edges; 0 means any size. */
-  maxEdges: number;
-  /** Refine and fair each fill so it follows the surrounding curvature. */
-  fair: boolean;
-}
-
-/** The request for `repair(mesh, request)`: one transaction (one undo step), all-or-nothing. */
-export function buildAutoRepairRequest(settings: AutoRepairSettings): AutoRepairRequest {
-  return {
-    kind: "auto",
-    weldTolerance: settings.weldTolerance,
-    minTriangles: settings.minTriangles,
-    maxEdges: settings.maxEdges > 0 ? settings.maxEdges : Number.POSITIVE_INFINITY,
-    fair: settings.fair,
-  };
-}
+export { AUTO_REPAIR_ANY_SIZE, type AutoRepairSettings, buildAutoRepairRequest };
 
 /** One line for a pipeline stage's report (the per-op wording, reused). */
 export function describeAutoRepairStage(op: RepairOp["op"], report: RepairReport): string {

@@ -5,6 +5,7 @@ import type { CommandRunner } from "fast-mesh-wasm/editor";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import type { AppState, Item } from "../../app/state/app-state";
 import { ModelingCommands } from "./modeling-commands";
+import { RepairCommands } from "./repair-commands";
 import { SceneCommands } from "./scene-commands";
 
 /** Narrow editor contract consumed by domain command modules. */
@@ -23,6 +24,7 @@ export interface CommandEditorContext {
 export interface ShowcaseCommands {
   readonly scene: SceneCommands;
   readonly modeling: ModelingCommands;
+  readonly repair: RepairCommands;
   dispose(): void;
 }
 
@@ -30,10 +32,13 @@ export interface ShowcaseCommands {
 export function createShowcaseCommands(editor: CommandEditorContext): ShowcaseCommands {
   const scene = new SceneCommands(editor);
   const modeling = new ModelingCommands(editor);
+  const repair = new RepairCommands(editor);
   return {
     scene,
     modeling,
+    repair,
     dispose() {
+      repair.dispose();
       modeling.dispose();
       scene.dispose();
     },
@@ -63,4 +68,20 @@ export {
   simplifyTargetFor,
   type SubdivideCommandOptions,
 } from "./modeling-commands";
+export {
+  type AutoRepairCommandOptions,
+  type BridgePartialArcsCommandOptions,
+  createInitialRepairState,
+  type DelaunayFlipsCommandOptions,
+  type DenoiseCommandOptions,
+  type FillAllHolesCommandOptions,
+  type FillHoleCommandOptions,
+  type HealerDeltaLine,
+  type RepairCommandHost,
+  RepairCommands,
+  type RepairCommandState,
+  type RepairReportLine,
+  type WrapCommandOptions,
+  type WrapSizing,
+} from "./repair-commands";
 export { SceneCommands, type SceneCommandHost } from "./scene-commands";

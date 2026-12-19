@@ -47,13 +47,21 @@ export {
   type DispatchCommandOptions,
 } from "./command-bus";
 export {
+  type AutoRepairCommandOptions,
   type BatchBooleanCommandOptions,
   type BooleanCommandOptions,
+  type BridgePartialArcsCommandOptions,
   type CommandEditorContext,
   type ConvexHullCommandOptions,
   createInitialModelingState,
+  createInitialRepairState,
   createShowcaseCommands,
+  type DelaunayFlipsCommandOptions,
+  type DenoiseCommandOptions,
   type ExtrudeBaseCommandOptions,
+  type FillAllHolesCommandOptions,
+  type FillHoleCommandOptions,
+  type HealerDeltaLine,
   isVoxelOffset,
   type ModelingCommandHost,
   ModelingCommands,
@@ -64,6 +72,10 @@ export {
   pickOtherMesh,
   type PlaneCutCommandOptions,
   type RemeshCommandOptions,
+  type RepairCommandHost,
+  RepairCommands,
+  type RepairCommandState,
+  type RepairReportLine,
   type SceneCommandHost,
   SceneCommands,
   type ShellCommandOptions,
@@ -73,6 +85,8 @@ export {
   type SimplifyMode,
   simplifyTargetFor,
   type SubdivideCommandOptions,
+  type WrapCommandOptions,
+  type WrapSizing,
 } from "./commands";
 export { Editor, type EditorOptions } from "./editor";
 export {

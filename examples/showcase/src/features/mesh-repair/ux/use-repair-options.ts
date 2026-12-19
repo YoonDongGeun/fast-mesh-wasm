@@ -5,32 +5,50 @@
 // and the bridge loop size; and how their number fields parse.
 import type { AutoRepairPreset, FillContinuity, SelfIntersectionMode } from "fast-mesh-wasm";
 import { useState } from "react";
-import { AUTO_REPAIR_ANY_SIZE } from "./auto-repair";
+import {
+  AUTO_REPAIR_ANY_SIZE,
+  buildAutoRepairRequest,
+  DEFAULT_REPAIR_OPTIONS,
+  formatRepairOpReport,
+  type RepairOptionsSnapshot,
+  voxelSizeField,
+  wholeAtLeast,
+  wholeNumber,
+} from "../../../shared/domain/repair-options";
+
+export {
+  AUTO_REPAIR_ANY_SIZE,
+  buildAutoRepairRequest,
+  DEFAULT_REPAIR_OPTIONS,
+  formatRepairOpReport,
+  type RepairOptionsSnapshot,
+  voxelSizeField,
+  wholeAtLeast,
+  wholeNumber,
+};
 
 /** "Any size" for Fill holes (an empty field): the op needs a bound (or a list of loops). */
 export const ANY_SIZE = AUTO_REPAIR_ANY_SIZE;
-/** The Fill holes size limit to start with: small and medium holes, not an open mesh's outer boundary. */
-const DEFAULT_MAX_EDGES = 64;
 
 export function useRepairOptions() {
-  const [weldTolerance, setWeldTolerance] = useState(1e-5);
-  const [minTriangles, setMinTriangles] = useState(500);
-  const [maxEdges, setMaxEdges] = useState(DEFAULT_MAX_EDGES);
-  const [fair, setFair] = useState(true);
-  const [continuity, setContinuity] = useState<FillContinuity>("curvature");
-  const [refinePatch, setRefinePatch] = useState(true);
-  const [detectIslands, setDetectIslands] = useState(true);
-  const [preset, setPreset] = useState<AutoRepairPreset>("general");
-  const [siOverride, setSiOverride] = useState<SelfIntersectionMode | "auto">("auto");
-  const [healSiMode, setHealSiMode] = useState<SelfIntersectionMode>("deleteAndFill");
-  const [siVoxelSize, setSiVoxelSize] = useState("");
-  const [arcAStart, setArcAStart] = useState(0);
-  const [arcAEnd, setArcAEnd] = useState(3);
-  const [arcBStart, setArcBStart] = useState(0);
-  const [arcBEnd, setArcBEnd] = useState(3);
-  const [partialTwist, setPartialTwist] = useState(0);
-  const [partialSubdiv, setPartialSubdiv] = useState(1);
-  const [loopMax, setLoopMax] = useState(128);
+  const [weldTolerance, setWeldTolerance] = useState(DEFAULT_REPAIR_OPTIONS.weldTolerance);
+  const [minTriangles, setMinTriangles] = useState(DEFAULT_REPAIR_OPTIONS.minTriangles);
+  const [maxEdges, setMaxEdges] = useState(DEFAULT_REPAIR_OPTIONS.maxEdges);
+  const [fair, setFair] = useState(DEFAULT_REPAIR_OPTIONS.fair);
+  const [continuity, setContinuity] = useState<FillContinuity>(DEFAULT_REPAIR_OPTIONS.continuity);
+  const [refinePatch, setRefinePatch] = useState(DEFAULT_REPAIR_OPTIONS.refinePatch);
+  const [detectIslands, setDetectIslands] = useState(DEFAULT_REPAIR_OPTIONS.detectIslands);
+  const [preset, setPreset] = useState<AutoRepairPreset>(DEFAULT_REPAIR_OPTIONS.preset);
+  const [siOverride, setSiOverride] = useState<SelfIntersectionMode | "auto">(DEFAULT_REPAIR_OPTIONS.siOverride);
+  const [healSiMode, setHealSiMode] = useState<SelfIntersectionMode>(DEFAULT_REPAIR_OPTIONS.healSiMode);
+  const [siVoxelSize, setSiVoxelSize] = useState(DEFAULT_REPAIR_OPTIONS.siVoxelSize);
+  const [arcAStart, setArcAStart] = useState(DEFAULT_REPAIR_OPTIONS.arcAStart);
+  const [arcAEnd, setArcAEnd] = useState(DEFAULT_REPAIR_OPTIONS.arcAEnd);
+  const [arcBStart, setArcBStart] = useState(DEFAULT_REPAIR_OPTIONS.arcBStart);
+  const [arcBEnd, setArcBEnd] = useState(DEFAULT_REPAIR_OPTIONS.arcBEnd);
+  const [partialTwist, setPartialTwist] = useState(DEFAULT_REPAIR_OPTIONS.partialTwist);
+  const [partialSubdiv, setPartialSubdiv] = useState(DEFAULT_REPAIR_OPTIONS.partialSubdiv);
+  const [loopMax, setLoopMax] = useState(DEFAULT_REPAIR_OPTIONS.loopMax);
   return {
     weldTolerance,
     setWeldTolerance,
@@ -72,18 +90,3 @@ export function useRepairOptions() {
 }
 
 export type RepairOptions = ReturnType<typeof useRepairOptions>;
-
-/** A whole-number field at least `min`; an empty or invalid entry reads as `min`. */
-export function wholeAtLeast(text: string, min: number): number {
-  return Math.max(min, Math.round(Number(text)) || min);
-}
-
-/** A whole-number field of either sign; an empty or invalid entry reads as 0. */
-export function wholeNumber(text: string): number {
-  return Math.round(Number(text)) || 0;
-}
-
-/** The optional voxel size field as a request field: a positive size, or none (automatic). */
-export function voxelSizeField(text: string): { voxelSize?: number } {
-  return text !== "" && Number(text) > 0 ? { voxelSize: Number(text) } : {};
-}
