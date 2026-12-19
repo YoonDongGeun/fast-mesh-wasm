@@ -32,6 +32,10 @@ import {
   type WrapRunResult,
 } from "../../engine/workbench-ops";
 import {
+  formatHealerDelta,
+  healerCountsOf,
+} from "../../shared/domain/healer-metrics";
+import {
   type AnalysisSummary,
   buildPresetAutoRepairRequest,
   formatPresetAutoRepairReport,
@@ -102,6 +106,7 @@ export interface AutoRepairCommandOptions {
   readonly maxEdges?: number;
   readonly fair?: boolean;
   readonly voxelSize?: string | number;
+  readonly checkSelfIntersections?: boolean;
 }
 
 export interface FillAllHolesCommandOptions {
@@ -225,16 +230,6 @@ function describeAutoRepairSummary(before: AnalysisSummary, after: AnalysisSumma
     beforeAfter(degenerate, "degenerate triangle"),
     beforeAfter([before.orientationConflicts, after.orientationConflicts], "orientation conflict"),
   ].join(", ");
-}
-
-function formatCoreHealerDelta(before: AnalysisSummary, after: AnalysisSummary): string {
-  return [
-    `Holes: ${before.holes.length} → ${after.holes.length}`,
-    `Non-manifold: ${before.nonManifoldEdges} → ${after.nonManifoldEdges}`,
-    `Orientation: ${before.orientationConflicts} → ${after.orientationConflicts}`,
-    `Degenerate: ${before.degenerate + before.duplicate} → ${after.degenerate + after.duplicate}`,
-    `Components: ${before.components.length} → ${after.components.length}`,
-  ].join(" · ");
 }
 
 function describeFillContinuity(modeLabel: string, stats: FillContinuityStats): string {
@@ -473,10 +468,18 @@ export class RepairCommands {
 
         return this.#run("repair:auto", "Auto repair", target, async (ctx) => {
           if (preset === "general" && siOverride === "auto") {
-            const beforeSummary = summarize(await scene.analyze(target.mesh, { weldTolerance, maxListed: MAX_LISTED }));
+            const inspectSi = options?.checkSelfIntersections === true;
+            const analyzeOpts = inspectSi
+              ? { weldTolerance, maxListed: MAX_LISTED, selfIntersection: true }
+              : { weldTolerance, maxListed: MAX_LISTED };
+            const aBefore = await scene.analyze(target.mesh, analyzeOpts);
+            const beforeExtra = healerCountsOf(scene, target.mesh, aBefore);
+            const beforeSummary = summarize(aBefore);
             const request = buildAutoRepairRequest(settings);
             const report = await this.#host.store.repair(target.mesh, request);
-            const afterSummary = summarize(await scene.analyze(target.mesh, { weldTolerance, maxListed: MAX_LISTED }));
+            const aAfter = await scene.analyze(target.mesh, analyzeOpts);
+            const afterExtra = healerCountsOf(scene, target.mesh, aAfter);
+            const afterSummary = summarize(aAfter);
             const stageLines = Object.entries(report)
               .filter(([, r]) => r !== undefined)
               .map(([op, r]) => formatRepairOpReport(op as RepairOp["op"], r as RepairReport));
@@ -489,16 +492,20 @@ export class RepairCommands {
               value: report,
               reportMesh: target.mesh,
               line,
-              healerDelta: { mesh: target.mesh, text: formatCoreHealerDelta(beforeSummary, afterSummary) },
+              healerDelta: {
+                mesh: target.mesh,
+                text: formatHealerDelta(beforeSummary, afterSummary, beforeExtra, afterExtra),
+              },
             };
           }
 
-          const inspectSi = preset === "print3d" || siOverride !== "auto";
+          const inspectSi = Boolean(options?.checkSelfIntersections) || preset === "print3d" || siOverride !== "auto";
           const aBefore = await scene.analyze(target.mesh, {
             weldTolerance,
             maxListed: MAX_LISTED,
             selfIntersection: inspectSi,
           });
+          const beforeExtra = healerCountsOf(scene, target.mesh, aBefore);
           const request = buildPresetAutoRepairRequest({
             preset,
             selfIntersectionMode: siOverride === "auto" ? undefined : siOverride,
@@ -511,6 +518,7 @@ export class RepairCommands {
             maxListed: MAX_LISTED,
             selfIntersection: inspectSi,
           });
+          const afterExtra = healerCountsOf(scene, target.mesh, aAfter);
           const beforeSummary = summarize(aBefore);
           const afterSummary = summarize(aAfter);
           const formatted = formatPresetAutoRepairReport(
@@ -529,7 +537,10 @@ export class RepairCommands {
             value: report,
             reportMesh: target.mesh,
             line: formatted.line,
-            healerDelta: { mesh: target.mesh, text: formatCoreHealerDelta(beforeSummary, afterSummary) },
+            healerDelta: {
+              mesh: target.mesh,
+              text: formatHealerDelta(beforeSummary, afterSummary, beforeExtra, afterExtra),
+            },
           };
         });
       },

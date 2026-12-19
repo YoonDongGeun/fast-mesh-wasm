@@ -2,7 +2,7 @@
 // backed by real WASM `Scene`, `createSceneStore`, `AppState`, and `Editor`.
 import { init, type MeshHandle, Scene } from "fast-mesh-wasm";
 import { createSceneStore } from "fast-mesh-wasm/store";
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppState } from "../src/app/state/app-state";
 import { inspect } from "../src/app/state/readouts";
 import { Editor } from "../src/editor-core";
@@ -537,5 +537,32 @@ describe("RepairCommands", () => {
         flippedOutwardComponents: 0,
       }),
     ).toBe("Orient: flipped 2 triangles in 1 patch");
+  });
+
+  it("preserves Slivers and Self-intersect tris counts in healerDelta and forwards checkSelfIntersections to analyze", async () => {
+    const { editor } = makeSceneEditor();
+    const repair = editor.commands.repair;
+    const openBox = addMesh(editor, "OpenBox", makeBoxGeometry(5, 5, 5, { omitBottomZ: true }));
+    editor.select(openBox.mesh);
+
+    const analyzeSpy = vi.spyOn(editor.store.scene as Scene, "analyze");
+    await repair.autoRepair.execute({ checkSelfIntersections: true });
+
+    expect(analyzeSpy).toHaveBeenCalled();
+    expect(analyzeSpy.mock.calls.every(([, opts]) => opts?.selfIntersection === true)).toBe(true);
+    const generalDelta = repair.state.getSnapshot().healerDelta?.text ?? "";
+    expect(generalDelta).toContain("Holes:");
+    expect(generalDelta).toContain("Slivers:");
+    expect(generalDelta).toContain("Self-intersect tris:");
+
+    // Preset path with checkSelfIntersections: true also includes full healer delta and forwards selfIntersection: true.
+    analyzeSpy.mockClear();
+    repair.patch({ preset: "cadImport" });
+    await repair.autoRepair.execute({ checkSelfIntersections: true });
+    expect(analyzeSpy).toHaveBeenCalled();
+    expect(analyzeSpy.mock.calls.every(([, opts]) => opts?.selfIntersection === true)).toBe(true);
+    const presetDelta = repair.state.getSnapshot().healerDelta?.text ?? "";
+    expect(presetDelta).toContain("Slivers:");
+    expect(presetDelta).toContain("Self-intersect tris:");
   });
 });

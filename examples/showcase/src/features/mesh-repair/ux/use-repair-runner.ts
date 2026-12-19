@@ -34,8 +34,11 @@ export function useRepairRunner(mesh: MeshHandle | null) {
         own.current.active = true;
       } else if (own.current.active && !snap.busy) {
         own.current.active = false;
+        clearTimeout(own.current.timer);
+        own.current.timer = undefined;
         if (own.current.pending) {
           own.current.timer = setTimeout(() => {
+            own.current.timer = undefined;
             own.current.pending = false;
           }, OWN_CHANGE_MS);
         }
@@ -106,11 +109,6 @@ export function useRepairRunner(mesh: MeshHandle | null) {
         } finally {
           if (inspect.repair.busy === label) {
             inspect.repair.busy = null;
-          }
-          if (own.current.pending) {
-            own.current.timer = setTimeout(() => {
-              own.current.pending = false;
-            }, OWN_CHANGE_MS);
           }
         }
       },

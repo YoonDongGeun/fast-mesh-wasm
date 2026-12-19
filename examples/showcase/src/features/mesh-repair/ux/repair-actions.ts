@@ -85,7 +85,7 @@ export function repairActions(ctx: {
     if (mesh === null) {
       return;
     }
-    await cmd.autoRepair.execute({ mesh });
+    await cmd.autoRepair.execute({ mesh, checkSelfIntersections });
     void analyze(mesh);
   };
 
