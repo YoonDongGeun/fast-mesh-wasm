@@ -6,10 +6,21 @@
 // over the mesh's bounds. The armed pick and the plane live in the app state
 // (`alignTool`), shared by the panel and the viewport layer.
 import type { CoarseAlignMethod, IcpObjective, LandmarkPair, MeshHandle, RegistrationReport, Vec3 } from "fast-mesh-wasm";
-import type { LandmarkSet, LandmarkSide } from "./align-state";
-import { cross, dot, sub, unit, worldPoint } from "./placement-math";
+import type { LandmarkSet, LandmarkSide } from "../../../shared/domain/align-types";
+import {
+  cross,
+  dot,
+  invertAffine,
+  planeToLocal,
+  planeToWorld,
+  sub,
+  transformPlane,
+  unit,
+  worldPoint,
+} from "../../../shared/domain/placement-math";
 
 export { ALIGN_COMMANDS, type LandmarkSet, type LandmarkSide, type SymmetryPlaneShown } from "./align-state";
+export { invertAffine, planeToLocal, planeToWorld, transformPlane };
 
 /** The fewest pairs a landmark alignment takes. */
 export const MIN_LANDMARK_PAIRS = 3;
@@ -195,83 +206,6 @@ export function multistageWarning(
 }
 
 // ---- Symmetry plane ----
-
-/** The inverse of the column-major affine `matrix` (its 3x3 part must be invertible). */
-export function invertAffine(matrix: ArrayLike<number>): Float64Array {
-  const m = matrix;
-  const [a, b, c, d, e, f, g, h, i] = [m[0], m[4], m[8], m[1], m[5], m[9], m[2], m[6], m[10]];
-  const A = e * i - f * h;
-  const B = f * g - d * i;
-  const C = d * h - e * g;
-  const det = a * A + b * B + c * C;
-  if (!(Math.abs(det) > 1e-300) || !Number.isFinite(det)) {
-    throw new Error("The mesh's placement cannot be inverted");
-  }
-  // Row-major inverse of [[a b c] [d e f] [g h i]].
-  const r = [
-    A / det,
-    (c * h - b * i) / det,
-    (b * f - c * e) / det,
-    B / det,
-    (a * i - c * g) / det,
-    (c * d - a * f) / det,
-    C / det,
-    (b * g - a * h) / det,
-    (a * e - b * d) / det,
-  ];
-  const t = [m[12], m[13], m[14]];
-  const out = new Float64Array(16);
-  for (let row = 0; row < 3; row++) {
-    for (let col = 0; col < 3; col++) {
-      out[4 * col + row] = r[3 * row + col];
-    }
-    out[12 + row] = -(r[3 * row] * t[0] + r[3 * row + 1] * t[1] + r[3 * row + 2] * t[2]);
-  }
-  out[15] = 1;
-  return out;
-}
-
-/** A normal through the column-major `matrix` (by its inverse transpose), made unit; `null` when it vanishes. */
-function transformNormal(inverse: ArrayLike<number>, n: Readonly<Vec3>): Vec3 | null {
-  const q = inverse;
-  // (M⁻¹)ᵀ n: column k of M⁻¹ dotted with n.
-  return unit([
-    q[0] * n[0] + q[1] * n[1] + q[2] * n[2],
-    q[4] * n[0] + q[5] * n[1] + q[6] * n[2],
-    q[8] * n[0] + q[9] * n[1] + q[10] * n[2],
-  ]);
-}
-
-/** The plane (`point`, `normal`) carried by the column-major affine `matrix`. */
-export function transformPlane(
-  matrix: ArrayLike<number>,
-  point: Readonly<Vec3>,
-  normal: Readonly<Vec3>,
-): { point: Vec3; normal: Vec3 } {
-  const n = transformNormal(invertAffine(matrix), normal);
-  if (n === null) {
-    throw new Error("The plane has no normal");
-  }
-  return { point: worldPoint(matrix, point[0], point[1], point[2]), normal: n };
-}
-
-/** A world plane in the local frame of the mesh whose world matrix is `matrix`. */
-export function planeToLocal(
-  matrix: ArrayLike<number>,
-  point: Readonly<Vec3>,
-  normal: Readonly<Vec3>,
-): { point: Vec3; normal: Vec3 } {
-  return transformPlane(invertAffine(matrix), point, normal);
-}
-
-/** A local plane in the world, through the mesh's world `matrix`. */
-export function planeToWorld(
-  matrix: ArrayLike<number>,
-  point: Readonly<Vec3>,
-  normal: Readonly<Vec3>,
-): { point: Vec3; normal: Vec3 } {
-  return transformPlane(matrix, point, normal);
-}
 
 /** A quad on a plane: its centre, two unit in-plane axes and its half sizes along them. */
 export interface PlaneQuad {

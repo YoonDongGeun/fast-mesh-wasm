@@ -189,6 +189,8 @@ describe("AppState 4-store separation (SceneState / ViewState / WorkspaceState /
     });
     alignToolOf(app).set({
       landmarks: { moving: hA, fixed: hB, movingPoints: [], fixedPoints: [], picking: true },
+    });
+    editor.commands.transform.patch({
       symmetry: { mesh: hA, point: [0, 0, 0], normal: [1, 0, 0], errorRms: 0, score: 1 },
     });
     surfacePathOf(app).set({ mesh: hA, armed: "path" });
@@ -201,7 +203,7 @@ describe("AppState 4-store separation (SceneState / ViewState / WorkspaceState /
     app.removeMesh(store, itemA);
     expect(placementToolOf(app).getSnapshot().pick).toBeNull();
     expect(alignToolOf(app).getSnapshot().landmarks).toBeNull();
-    expect(alignToolOf(app).getSnapshot().symmetry).toBeNull();
+    expect(editor.commands.transform.state.getSnapshot().symmetry).toBeNull();
     expect(surfacePathOf(app).getSnapshot().mesh).toBeNull();
     expect(surfacePathOf(app).getSnapshot().armed).toBeNull();
     expect(getInteractionMask(app.tools.getSnapshot())).toBe(0);

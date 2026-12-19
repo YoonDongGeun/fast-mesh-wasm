@@ -195,7 +195,8 @@ export function installTestHook(
     },
     /** The align panel's landmark points per mesh and whether it is picking, and the symmetry plane's mesh (#253). */
     alignTool: () => {
-      const { landmarks, symmetry } = alignToolOf(app).getSnapshot();
+      const { landmarks } = alignToolOf(app).getSnapshot();
+      const symmetry = editor?.commands.transform.state.getSnapshot().symmetry ?? null;
       return {
         landmarks:
           landmarks === null

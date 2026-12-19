@@ -375,22 +375,22 @@ describe("alignment guards (#253)", () => {
 describe("symmetry plane (#253)", () => {
   it("detects a box's plane, reports its fit, mirrors across it in one undo step and hides it", async () => {
     const scene = new Scene();
-    const store = createSceneStore(scene);
-    const app = new AppState();
+    const { store, app, editor } = createTestEditor({ store: createSceneStore(scene), followStore: false, trackHistory: false });
     cleanups.push(() => {
+      editor.dispose();
       store.dispose();
       scene.free();
     });
     const box = addBox(store, app, "Box");
     store.setPlacement(box.mesh, { rotation: rotZ(Math.PI / 4), translation: [5, -3, 2] });
     scene.clearHistory();
-    const host = mount(store, app);
+    const host = mount(store, app, editor);
     // One mesh is enough for the plane, not for the pairs.
     expect(host.querySelector("[data-align-pick]")).toBeNull();
 
     await click(host.querySelector('[data-align-action="symmetry-detect"]'));
     expect(host.querySelector("[data-align-symmetry-error]")).toBeNull();
-    const shown = alignToolOf(app).getSnapshot().symmetry!;
+    const shown = editor.commands.transform.state.getSnapshot().symmetry!;
     expect(shown.mesh).toBe(box.mesh);
     expect(shown.score).toBeGreaterThan(0.99);
     // In the box's own frame the plane is one of its three mid planes.
@@ -409,7 +409,7 @@ describe("symmetry plane (#253)", () => {
     expect(scene.canUndo()).toBe(false);
 
     await click(host.querySelector('[data-align-action="symmetry-clear"]'));
-    expect(alignToolOf(app).getSnapshot().symmetry).toBeNull();
+    expect(editor.commands.transform.state.getSnapshot().symmetry).toBeNull();
   });
 
   it("mirrors a mesh across a world plane, keeping it closed and outward", async () => {

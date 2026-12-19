@@ -4,9 +4,11 @@ import type { MeshHandle } from "fast-mesh-wasm";
 import type { CommandRunner } from "fast-mesh-wasm/editor";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import type { AppState, Item } from "../../app/state/app-state";
+import { InspectCommands } from "./inspect-commands";
 import { ModelingCommands } from "./modeling-commands";
 import { RepairCommands } from "./repair-commands";
 import { SceneCommands } from "./scene-commands";
+import { TransformCommands } from "./transform-commands";
 
 /** Narrow editor contract consumed by domain command modules. */
 export interface CommandEditorContext {
@@ -25,6 +27,8 @@ export interface ShowcaseCommands {
   readonly scene: SceneCommands;
   readonly modeling: ModelingCommands;
   readonly repair: RepairCommands;
+  readonly transform: TransformCommands;
+  readonly inspect: InspectCommands;
   dispose(): void;
 }
 
@@ -33,11 +37,17 @@ export function createShowcaseCommands(editor: CommandEditorContext): ShowcaseCo
   const scene = new SceneCommands(editor);
   const modeling = new ModelingCommands(editor);
   const repair = new RepairCommands(editor);
+  const transform = new TransformCommands(editor);
+  const inspect = new InspectCommands(editor);
   return {
     scene,
     modeling,
     repair,
+    transform,
+    inspect,
     dispose() {
+      inspect.dispose();
+      transform.dispose();
       repair.dispose();
       modeling.dispose();
       scene.dispose();
@@ -84,4 +94,25 @@ export {
   type WrapCommandOptions,
   type WrapSizing,
 } from "./repair-commands";
+export {
+  type AlignToFittedPrimitiveCommandOptions,
+  type ApplySurfaceFieldCommandOptions,
+  createInitialInspectState,
+  type FieldSummary,
+  type FitPrimitiveCommandOptions,
+  type InspectCommandHost,
+  InspectCommands,
+  type InspectCommandState,
+  type SliceContoursCommandOptions,
+} from "./inspect-commands";
 export { SceneCommands, type SceneCommandHost } from "./scene-commands";
+export {
+  createInitialTransformState,
+  type IcpAlignCommandOptions,
+  type LandmarkAlignCommandOptions,
+  type MirrorAcrossSymmetryCommandOptions,
+  type MultistageAlignCommandOptions,
+  type TransformCommandHost,
+  TransformCommands,
+  type TransformCommandState,
+} from "./transform-commands";

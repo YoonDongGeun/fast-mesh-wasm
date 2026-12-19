@@ -4,14 +4,16 @@
 // arms. Every alignment is one undo step; so is a mirror across the plane.
 import type { MeshHandle, Vec3 } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { type AppState, type Item, useToolState } from "../../../app/state/app-state";
+import { useOptionalEditor } from "../../../editor-core/react";
 import {
   mirrorMesh,
   runDetectSymmetryPlane,
   runLandmarkAlign,
   runMultistageAlign,
 } from "../../../engine/workbench-ops";
+import type { SymmetryPlaneShown } from "../../../shared/domain/align-types";
 import { alignToolOf, useAlignTool } from "./align-state";
 import {
   type AlignStage,
@@ -192,22 +194,33 @@ export function useMultistageAlign(
 }
 
 /** The symmetry plane: which mesh to detect it on, the detection, and the mirror across it. */
-export function useSymmetryPlane(app: AppState, store: SceneStore, items: readonly Item[], selection: MeshHandle | null) {
-  const align = alignToolOf(app);
+export function useSymmetryPlane(_app: AppState, store: SceneStore, items: readonly Item[], selection: MeshHandle | null) {
+  const editor = useOptionalEditor();
+  const [fallbackShown, setFallbackShown] = useState<SymmetryPlaneShown | null>(null);
   const [meshPick, setMeshPick] = useState<MeshHandle | null>(null);
   const [running, setRunning] = useState<"detect" | "mirror" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [mirrored, setMirrored] = useState(false);
   const busy = running !== null;
-  const shown = useAlignTool(app, (s) => s.symmetry);
+  const editorShown = useSyncExternalStore(
+    useCallback(
+      (listener: () => void) => (editor ? editor.commands.transform.state.subscribe(listener) : () => {}),
+      [editor],
+    ),
+    useCallback(
+      () => (editor ? editor.commands.transform.state.getSnapshot().symmetry : null),
+      [editor],
+    ),
+  );
+  const shown = editor !== null ? editorShown : fallbackShown;
   const mesh = resolveMesh(items, meshPick, selection);
 
-  // The plane goes with its mesh.
+  // Fallback cleanup when rendered standalone without `<EditorProvider>`.
   useEffect(() => {
-    if (shown !== null && !items.some((i) => i.mesh === shown.mesh)) {
-      align.set({ symmetry: null });
+    if (editor === null && fallbackShown !== null && !items.some((i) => i.mesh === fallbackShown.mesh)) {
+      setFallbackShown(null);
     }
-  }, [align, items, shown]);
+  }, [editor, items, fallbackShown]);
 
   /** Detects the plane on the chosen mesh and shows it. */
   const detect = async () => {
@@ -216,11 +229,19 @@ export function useSymmetryPlane(app: AppState, store: SceneStore, items: readon
     setError(null);
     setMirrored(false);
     try {
-      const r = await runDetectSymmetryPlane(store, mesh);
-      const local = planeToLocal(store.scene.matrix4(mesh), r.planePoint, r.planeNormal);
-      align.set({
-        symmetry: { mesh, point: local.point, normal: local.normal, errorRms: r.symmetryErrorRms, score: r.symmetryScore },
-      });
+      if (editor !== null) {
+        const result = await editor.commands.transform.detectSymmetry.execute(mesh);
+        if (result === undefined) {
+          const cmdError = editor.commands.transform.state.getSnapshot().error;
+          if (cmdError !== null) {
+            setError(cmdError);
+          }
+        }
+      } else {
+        const r = await runDetectSymmetryPlane(store, mesh);
+        const local = planeToLocal(store.scene.matrix4(mesh), r.planePoint, r.planeNormal);
+        setFallbackShown({ mesh, point: local.point, normal: local.normal, errorRms: r.symmetryErrorRms, score: r.symmetryScore });
+      }
     } catch (e) {
       setError(message(e));
     } finally {
@@ -230,13 +251,26 @@ export function useSymmetryPlane(app: AppState, store: SceneStore, items: readon
 
   /** Mirrors the plane's mesh across the plane where it is now (one undo step). */
   const mirror = async () => {
-    const plane = align.getSnapshot().symmetry;
+    const plane = editor !== null ? editor.commands.transform.state.getSnapshot().symmetry : fallbackShown;
     if (plane === null || busy) return;
     setRunning("mirror");
     setError(null);
     try {
-      await mirrorMesh(store, plane.mesh, planeToWorld(store.scene.matrix4(plane.mesh), plane.point, plane.normal));
-      setMirrored(true);
+      if (editor !== null) {
+        if (!editor.commands.transform.mirrorAcrossSymmetry.canExecute({ plane })) {
+          return;
+        }
+        await editor.commands.transform.mirrorAcrossSymmetry.execute({ plane });
+        const cmdError = editor.commands.transform.state.getSnapshot().error;
+        if (cmdError !== null) {
+          setError(cmdError);
+        } else {
+          setMirrored(true);
+        }
+      } else {
+        await mirrorMesh(store, plane.mesh, planeToWorld(store.scene.matrix4(plane.mesh), plane.point, plane.normal));
+        setMirrored(true);
+      }
     } catch (e) {
       setError(message(e));
     } finally {
@@ -246,7 +280,11 @@ export function useSymmetryPlane(app: AppState, store: SceneStore, items: readon
 
   /** Hides the plane. */
   const clear = () => {
-    align.set({ symmetry: null });
+    if (editor !== null) {
+      editor.commands.transform.clearSymmetry();
+    } else {
+      setFallbackShown(null);
+    }
     setMirrored(false);
     setError(null);
   };

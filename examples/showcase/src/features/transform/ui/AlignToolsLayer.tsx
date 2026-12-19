@@ -6,9 +6,10 @@
 import { useFrame } from "@react-three/fiber";
 import type { MeshHandle, Vec3 } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
-import { useEffect, useLayoutEffect, useMemo } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useSyncExternalStore } from "react";
 import * as THREE from "three";
 import { type AppState, type Item, useSceneState } from "../../../app/state/app-state";
+import { useOptionalEditor } from "../../../editor-core/react";
 import { useViewportRuntime, type ViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 import { useAlignTool } from "../ux/align-state";
 import { computeLocalExtents } from "../ux/transform-math";
@@ -63,9 +64,19 @@ function labelTexture(n: number, color: number): THREE.CanvasTexture | null {
 
 export function AlignToolsLayer(props: { app: AppState; store: SceneStore }) {
   const { app, store } = props;
+  const editor = useOptionalEditor();
   useLandmarkPickPointer(app, store);
   const landmarks = useAlignTool(app, (s) => s.landmarks);
-  const symmetry = useAlignTool(app, (s) => s.symmetry);
+  const symmetry = useSyncExternalStore(
+    useCallback(
+      (listener: () => void) => (editor ? editor.commands.transform.state.subscribe(listener) : () => {}),
+      [editor],
+    ),
+    useCallback(
+      () => (editor ? editor.commands.transform.state.getSnapshot().symmetry : null),
+      [editor],
+    ),
+  );
   const items = useSceneState(app.scene, (s) => s.items);
   return (
     <>
