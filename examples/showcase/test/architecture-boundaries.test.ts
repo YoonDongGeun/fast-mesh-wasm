@@ -91,12 +91,11 @@ function isNamedListAllTypeOnly(clause: string): boolean {
 }
 
 function collectImportEdges(_filePath: string, source: string): { spec: string; runtime: boolean }[] {
-  const clean = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/[^\n]*/g, "");
+  const clean = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/[^\n]*/g, "$1");
   const edges: { spec: string; runtime: boolean }[] = [];
-  const fromRe = /(?:^|[;\n])\s*(?:import|export)\s+([\s\S]*?)\s+from\s+["']([^"']+)["']/g;
+  const fromRe = /(?:^|[;\n])\s*(?:import|export)\s+([^;"']+?)\s+from\s+["']([^"']+)["']/g;
   for (const m of clean.matchAll(fromRe)) {
     const rawClause = m[1].trim();
-    if (/["']/.test(rawClause)) continue;
     const spec = m[2];
     const runtime = !/^type\b/.test(rawClause) && !isNamedListAllTypeOnly(rawClause);
     edges.push({ spec, runtime });
@@ -556,7 +555,7 @@ describe("showcase architecture boundaries", () => {
       const clean = readFileSync(file, "utf8")
         .replace(/\/\*[\s\S]*?\*\//g, "")
         .replace(/(^|\s)\/\/[^\n]*/g, "$1");
-      for (const spec of collectImports(clean)) {
+      for (const { spec } of collectImportEdges(file, clean)) {
         if (/^(react|react-dom|three|@react-three\/|fast-mesh-wasm\/(react|r3f|three))/.test(spec)) {
           violations.push(`${rel}: forbidden import "${spec}"`);
           continue;
