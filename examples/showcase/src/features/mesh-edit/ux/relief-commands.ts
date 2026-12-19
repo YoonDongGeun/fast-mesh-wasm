@@ -7,7 +7,7 @@ import { reliefDialogOf } from "./relief-dialog-state";
 /** Shows the export panel's Height Map section. */
 export function showHeightMapExport(app: AppState, editor?: Editor): void {
   app.setActiveTab("home");
-  editor?.commands.dispatch("action:export-height-map", { openTool: "export" });
+  editor?.commandBus.dispatch("action:export-height-map", { openTool: "export" });
 }
 
 export function reliefCommands(app: AppState, editor?: Editor): CommandPaletteItem[] {

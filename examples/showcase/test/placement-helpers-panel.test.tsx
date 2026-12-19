@@ -131,7 +131,9 @@ describe("placement helpers panel (#256)", () => {
     await click(host.querySelector('[data-placement-action="origin-center"]'));
     expect(bounds(scene, item)).toEqual({ min: [-1, -2, -3], max: [1, 2, 3] });
     expect(host.querySelector("[data-placement-report]")?.textContent).toContain("mm");
-    store.undo();
+    await act(async () => {
+      store.undo();
+    });
     expect(scene.placement(item.mesh).translation).toEqual([0, 0, 0]);
     expect(scene.canUndo()).toBe(false);
 
@@ -152,7 +154,9 @@ describe("placement helpers panel (#256)", () => {
 
   it("arms lay flat (disarming an inspect tool), prompts, cancels, and lands a face click", async () => {
     const { scene, store, app, item, host } = setup();
-    app.setInspectTool("ruler");
+    await act(async () => {
+      app.setInspectTool("ruler");
+    });
     const lay = host.querySelector('[data-placement-action="lay-flat"]');
     await click(lay);
     expect(app.getSnapshot().inspectTool).toBeNull();
@@ -184,7 +188,9 @@ describe("placement helpers panel (#256)", () => {
     // The +X face now faces down on Z = 0; the box turned about its centre.
     expect(bounds(scene, item)).toEqual({ min: [7, 18, 0], max: [13, 22, 2] });
     expect(host.querySelector("[data-placement-report]")?.textContent).toBe("Laid flat on Z = 0");
-    store.undo();
+    await act(async () => {
+      store.undo();
+    });
     expect(scene.canUndo()).toBe(false);
   });
 
@@ -203,8 +209,10 @@ describe("placement helpers panel (#256)", () => {
 
   it("applies the transform as one undo step and reads 1x scale after", async () => {
     const { scene, store, item, host } = setup();
-    store.setPlacement(item.mesh, { rotation: [0, -1, 0, 1, 0, 0, 0, 0, 1], translation: [5, -7, 2], scale: [2, 1, 1] });
-    scene.clearHistory();
+    await act(async () => {
+      store.setPlacement(item.mesh, { rotation: [0, -1, 0, 1, 0, 0, 0, 0, 1], translation: [5, -7, 2], scale: [2, 1, 1] });
+      scene.clearHistory();
+    });
     const before = bounds(scene, item);
     const positions = Array.from(scene.views(item.mesh).positions());
     await click(host.querySelector('[data-placement-action="apply-transform"]'));
@@ -215,7 +223,9 @@ describe("placement helpers panel (#256)", () => {
     expect(bounds(scene, item)).toEqual(before);
     expect(host.querySelector<HTMLInputElement>('[data-transform-scale="x"]')?.value).toBe("1");
     expect(host.querySelector("[data-placement-report]")?.textContent).toContain("identity");
-    store.undo();
+    await act(async () => {
+      store.undo();
+    });
     expect(scene.placement(item.mesh).translation).toEqual([5, -7, 2]);
     expect(Array.from(scene.views(item.mesh).positions())).toEqual(positions);
     expect(scene.canUndo()).toBe(false);
@@ -259,5 +269,80 @@ describe("placement helpers panel (#256)", () => {
     expect(app.getSnapshot().activeTab).toBe("select");
     expect(bounds(scene, item)).toEqual({ min: [-1, -2, -3], max: [1, 2, 3] });
     expect(buildCommandPaletteItems({ ...ctx, selection: null }).find((c) => c.id === "placement:lay-flat")?.disabled).toBe(true);
+  });
+
+  it("persists upAxis and alignTargetAxis across TransformPanel unmount/remount and matches CommandPalette execution", async () => {
+    const scene = new Scene();
+    const store = createSceneStore(scene);
+    const app = new AppState();
+    const { editor } = createTestEditor({ app, store });
+    const item = addBox(store, app, "RemountPart");
+    store.select(item.mesh);
+    scene.clearHistory();
+
+    const mountPanel = () => {
+      const host = document.createElement("div");
+      document.body.appendChild(host);
+      const root = createRoot(host);
+      act(() => {
+        root.render(
+          <SceneProvider store={store}>
+            <EditorProvider editor={editor}>
+              <TransformPanel app={app} mode="translate" onMode={() => {}} />
+            </EditorProvider>
+          </SceneProvider>,
+        );
+      });
+      return {
+        host,
+        unmount: () => {
+          act(() => root.unmount());
+          host.remove();
+        },
+      };
+    };
+
+    const first = mountPanel();
+    const selectSetter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!;
+    await act(async () => {
+      const upSelect = first.host.querySelector<HTMLSelectElement>("[data-placement-up]")!;
+      selectSetter.call(upSelect, "y");
+      upSelect.dispatchEvent(new Event("change", { bubbles: true }));
+      const targetSelect = first.host.querySelector<HTMLSelectElement>("[data-placement-target]")!;
+      selectSetter.call(targetSelect, "-x");
+      targetSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    first.unmount();
+
+    // Remounted panel reads persisted options from editor.commands.transform.state (not hardcoded defaults).
+    const second = mountPanel();
+    expect(second.host.querySelector<HTMLSelectElement>("[data-placement-up]")?.value).toBe("y");
+    expect(second.host.querySelector<HTMLSelectElement>("[data-placement-target]")?.value).toBe("-x");
+    second.unmount();
+
+    // Headless CommandPalette uses the same persisted upAxis ("y") after panel unmount.
+    const originBottom = buildCommandPaletteItems({
+      app,
+      editor,
+      items: app.getSnapshot().items,
+      selection: item.mesh,
+      canUndo: false,
+      canRedo: false,
+      ortho: false,
+      units: "mm",
+      onSelectItem: () => {},
+      onSetMode: () => {},
+      onResetView: () => {},
+      onUndo: () => {},
+      onRedo: () => {},
+      onOpenHelp: () => {},
+    }).find((c) => c.id === "placement:origin-bottom")!;
+    originBottom.run();
+    // With Y up, box bottom lies at Y = 0 rather than Z = 0.
+    expect(bounds(scene, item)).toEqual({ min: [-1, 0, -3], max: [1, 4, 3] });
+
+    editor.dispose();
+    store.dispose();
+    scene.free();
   });
 });

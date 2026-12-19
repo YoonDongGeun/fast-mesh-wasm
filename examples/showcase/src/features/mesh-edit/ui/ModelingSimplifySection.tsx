@@ -86,7 +86,7 @@ export function ModelingSimplifySection(props: {
           type="button"
           className="primary modeling-primary-cta"
           data-modeling-simplify-run
-          disabled={disabled || ops.liveTris <= 0}
+          disabled={disabled || !ops.canSimplify}
           onClick={() => ops.runSimplify()}
         >
           Simplify ({ops.simplifyCount.toLocaleString("en")} tris)
@@ -112,7 +112,7 @@ export function ModelingSimplifySection(props: {
           <button
             type="button"
             data-modeling-subdivide-run
-            disabled={disabled}
+            disabled={disabled || !ops.canSubdivide}
             onClick={() => ops.runSubdivide()}
           >
             Subdivide

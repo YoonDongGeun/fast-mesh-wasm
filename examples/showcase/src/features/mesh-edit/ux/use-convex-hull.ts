@@ -1,11 +1,8 @@
-// The Modeling panel's Convex Hull action: the hull of the selected meshes
-// (the shift-click multi-selection, or the active mesh) as a new mesh, one
-// undo step, with a one-line report. The engine call is
-// `engine/workbench-ops.ts`'s `runConvexHull`.
-import type { MeshHandle } from "fast-mesh-wasm";
+// The Modeling panel's Convex Hull action: thin React view over
+// `editor.commands.modeling.convexHull`.
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { type AppState, type Item, useSceneState } from "../../../app/state/app-state";
-import { runConvexHull } from "../../../engine/workbench-ops";
+import { useCommandRunner, useEditor } from "../../../editor-core/react";
 import { hullSources } from "../../../shared/domain/repair-metrics";
 
 export { hullSources };
@@ -24,28 +21,28 @@ export function describeHull(r: { name: string; inputPoints: number; vertices: n
 }
 
 /**
- * The hull sources and the action, reported through the panel's shared
- * `runAction` (busy state and report line).
+ * The hull sources and the action delegating directly to
+ * `editor.commands.modeling.convexHull`.
  */
 export function useConvexHull(args: {
   app: AppState;
   store: SceneStore;
   items: readonly Item[];
   activeItem: Item | null;
-  runAction: (label: string, fn: () => Promise<string>) => Promise<void> | void;
 }) {
-  const { app, store, items, activeItem, runAction } = args;
+  const { app, items, activeItem } = args;
+  const editor = useEditor();
+  const cmd = editor.commands.modeling;
+  useCommandRunner(editor);
   const multi = useSceneState(app.scene, (s) => s.multi);
   const sources = hullSources(items, multi, activeItem);
+  const sourceHandles = sources.map((i) => i.mesh);
+  const canRun = sources.length > 0 && cmd.convexHull.canExecute({ sources: sourceHandles });
 
   const runHull = () => {
-    if (sources.length === 0) return;
-    const name = hullMeshName(sources);
-    void runAction("Convex hull", async () => {
-      const r = await runConvexHull({ store, app, name, sources });
-      return describeHull({ ...r, name: r.item.name });
-    });
+    if (!canRun) return;
+    void cmd.convexHull.execute({ sources: sourceHandles, name: hullMeshName(sources) });
   };
 
-  return { hullSources: sources, runHull };
+  return { hullSources: sources, canRun, runHull };
 }

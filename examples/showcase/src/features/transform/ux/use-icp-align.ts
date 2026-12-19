@@ -1,12 +1,11 @@
-// Rigid ICP registration from the align panel (#195): which meshes move and
-// stay fixed (a pick while it is loaded, else the selection or the first
-// mesh, and never the same mesh twice), the clamped iteration, overlap and
-// distance options, and the run through `runIcpAlign` with its result.
+// Rigid ICP registration from the align panel (#195): delegates execution and
+// reads/writes picks & options directly from `editor.commands.transform.state`
+// (single source of truth shared with CommandPalette).
 import type { MeshHandle, RegisterResult } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { useState } from "react";
 import type { Item } from "../../../app/state/app-state";
-import { runIcpAlign } from "../../../engine/workbench-ops";
+import { useCommandRunner, useEditor, useEditorStore } from "../../../editor-core/react";
 
 /** `current` while it is loaded and not `exclude`, else the first mesh other than `exclude`. */
 export function pickDistinctMesh(items: readonly Item[], exclude: MeshHandle | null, current: MeshHandle | null): MeshHandle | null {
@@ -17,12 +16,14 @@ export function pickDistinctMesh(items: readonly Item[], exclude: MeshHandle | n
 }
 
 /** The align panel's picks, options, run state and result. */
-export function useIcpAlign(store: SceneStore, items: readonly Item[], selection: MeshHandle | null) {
-  const [movingPick, setMovingPick] = useState<MeshHandle | null>(null);
-  const [fixedPick, setFixedPick] = useState<MeshHandle | null>(null);
-  const [maxIterations, setMaxIterations] = useState(50);
-  const [overlap, setOverlap] = useState(1);
-  const [maxDistance, setMaxDistance] = useState(0);
+export function useIcpAlign(_store: SceneStore, items: readonly Item[], selection: MeshHandle | null) {
+  const editor = useEditor();
+  const runner = useCommandRunner(editor);
+  const movingPick = useEditorStore(editor.commands.transform.state, (s) => s.moving);
+  const fixedPick = useEditorStore(editor.commands.transform.state, (s) => s.fixed);
+  const maxIterations = useEditorStore(editor.commands.transform.state, (s) => s.maxIterations);
+  const overlap = useEditorStore(editor.commands.transform.state, (s) => s.overlap);
+  const maxDistance = useEditorStore(editor.commands.transform.state, (s) => s.maxDistance);
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -35,7 +36,13 @@ export function useIcpAlign(store: SceneStore, items: readonly Item[], selection
     null;
   const resolvedFixed = pickDistinctMesh(items, resolvedMoving, fixedPick);
 
-  const canRun = !busy && resolvedMoving !== null && resolvedFixed !== null && resolvedMoving !== resolvedFixed;
+  const canRun =
+    !busy &&
+    !runner.busy &&
+    resolvedMoving !== null &&
+    resolvedFixed !== null &&
+    resolvedMoving !== resolvedFixed &&
+    editor.commands.transform.icpAlign.canExecute({ moving: resolvedMoving, fixed: resolvedFixed });
 
   const onRun = async () => {
     if (!canRun || resolvedMoving === null || resolvedFixed === null) {
@@ -43,16 +50,23 @@ export function useIcpAlign(store: SceneStore, items: readonly Item[], selection
     }
     setBusy(true);
     setError(null);
+    const prevError = editor.runner.getSnapshot().lastError;
     try {
-      const r = await runIcpAlign({
-        store,
+      const r = await editor.commands.transform.icpAlign.execute({
         moving: resolvedMoving,
         fixed: resolvedFixed,
         maxIterations: Math.max(1, Math.round(maxIterations)),
         overlap: Math.max(0.05, Math.min(1, overlap)),
         maxDistance: maxDistance > 0 ? maxDistance : undefined,
       });
-      setResult(r);
+      if (r !== undefined) {
+        setResult(r);
+      } else {
+        const nextError = editor.runner.getSnapshot().lastError;
+        if (nextError !== null && nextError !== prevError && nextError.id === "transform:icp-align") {
+          setError(nextError.message);
+        }
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -67,19 +81,29 @@ export function useIcpAlign(store: SceneStore, items: readonly Item[], selection
     maxIterations,
     overlap,
     maxDistance,
-    busy,
+    busy: busy || runner.busy,
     error,
     result,
     /** Picks the moving mesh by its index in `items`. */
-    chooseMoving: (index: number) => setMovingPick(items[index]?.mesh ?? null),
+    chooseMoving: (index: number) => {
+      editor.commands.transform.patch({ moving: items[index]?.mesh ?? null });
+    },
     /** Picks the fixed mesh by its index in `items`. */
-    chooseFixed: (index: number) => setFixedPick(items[index]?.mesh ?? null),
+    chooseFixed: (index: number) => {
+      editor.commands.transform.patch({ fixed: items[index]?.mesh ?? null });
+    },
     /** Sets the iteration cap from a typed number (a whole number, at least 1). */
-    setMaxIterations: (n: number) => setMaxIterations(Math.max(1, Math.round(n || 1))),
+    setMaxIterations: (n: number) => {
+      editor.commands.transform.patch({ maxIterations: Math.max(1, Math.round(n || 1)) });
+    },
     /** Sets the expected overlap from a typed number (0.05 to 1). */
-    setOverlap: (n: number) => setOverlap(Math.max(0.05, Math.min(1, n || 1))),
+    setOverlap: (n: number) => {
+      editor.commands.transform.patch({ overlap: Math.max(0.05, Math.min(1, n || 1)) });
+    },
     /** Sets the correspondence distance cap (mm; 0 means none). */
-    setMaxDistance: (mm: number) => setMaxDistance(Math.max(0, mm)),
+    setMaxDistance: (mm: number) => {
+      editor.commands.transform.patch({ maxDistance: Math.max(0, mm) });
+    },
     onRun,
   };
 }

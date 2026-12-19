@@ -40,9 +40,11 @@ import { type CollisionStepReport, wrapPackedPointCloud } from "../wave6.js";
 import {
   type ClientId,
   type ColorRuleWire,
+  type CurvatureFieldDescWire,
   type DrainHoleReportWire,
   type ErrorWire,
   type FieldDescWire,
+  type FieldKindWire,
   type InitMessage,
   isInit,
   isLastWins,
@@ -55,6 +57,7 @@ import {
   type Result,
   type SplitFacesReportWire,
   supersedes,
+  type ThicknessFieldDescWire,
   type WorkerMessage,
 } from "./protocol.js";
 
@@ -372,6 +375,11 @@ import {
   messageTick,
 } from "./engine-wire.js";
 
+/** Client ids of every mesh referenced by a field description (`[on, ...to]` or `[on]`). */
+function fieldMeshesOf(desc: FieldDescWire | ThicknessFieldDescWire | CurvatureFieldDescWire): ClientId[] {
+  return "to" in desc ? [desc.on, ...desc.to] : [desc.on];
+}
+
 class Engine {
   readonly #port: Port;
   readonly #scene = new Scene();
@@ -419,7 +427,10 @@ class Engine {
   readonly #meshes = new Map<ClientId, MeshHandle>();
   readonly #fields = new Map<ClientId, FieldHandle>();
   /** Fields whose build was abandoned: built when a request first needs them. */
-  readonly #deferred = new Map<ClientId, FieldDescWire>();
+  readonly #deferred = new Map<
+    ClientId,
+    { fieldKind: FieldKindWire; desc: FieldDescWire | ThicknessFieldDescWire | CurvatureFieldDescWire }
+  >();
   readonly #sections = new Map<ClientId, SectionHandle>();
   /** Engine handles back to client ids, for change records and query results. */
   readonly #meshIds = new Map<MeshHandle, ClientId>();
@@ -592,8 +603,8 @@ class Engine {
     if (!this.#feedsSuperseded(key)) {
       return false;
     }
-    this.#deferred.set(req.field, req.desc);
-    this.#fieldMeshes.set(req.field, [req.desc.on, ...req.desc.to]);
+    this.#deferred.set(req.field, { fieldKind: req.fieldKind ?? "distance", desc: req.desc });
+    this.#fieldMeshes.set(req.field, fieldMeshesOf(req.desc));
     return true;
   }
 
@@ -681,9 +692,13 @@ class Engine {
       if (req.kind === "repair" && this.#inSteps(req)) {
         await this.#repairInSteps(req, b);
       } else if (req.kind === "field" && req.op === "add") {
-        if (!(await this.#addFieldInSteps(req, key))) {
-          // Abandoned for a superseded display: no status, as before it starts.
-          return true;
+        if ((req.fieldKind ?? "distance") === "distance") {
+          if (!(await this.#addFieldInSteps(req, key))) {
+            // Abandoned for a superseded display: no status, as before it starts.
+            return true;
+          }
+        } else {
+          this.#runField(req);
         }
       } else if (req.kind === "query" && (req.name === "geodesicDistances" || req.name === "shortestSurfacePath")) {
         await this.#geodesicInSteps(req, b);
@@ -848,8 +863,8 @@ class Engine {
    * to a mesh being added in the background: building it needs that mesh.
    */
   #fieldPending(id: unknown): boolean {
-    const desc = this.#deferred.get(id as ClientId);
-    return desc !== undefined && this.#pending(desc.on, ...desc.to);
+    const entry = this.#deferred.get(id as ClientId);
+    return entry !== undefined && this.#pending(...fieldMeshesOf(entry.desc));
   }
 
   /**
@@ -918,7 +933,7 @@ class Engine {
       case "fetchFieldValues":
         return this.#fieldPending(req.field);
       case "field":
-        return req.desc !== undefined ? this.#pending(req.desc.on, ...req.desc.to) : this.#fieldPending(req.field);
+        return req.desc !== undefined ? this.#pending(...fieldMeshesOf(req.desc)) : this.#fieldPending(req.field);
       case "section": {
         const meshes = req.desc?.meshes;
         return Array.isArray(meshes) && this.#pending(...meshes);
@@ -1621,6 +1636,9 @@ class Engine {
     if (desc === undefined) {
       throw invalid("adding a field needs a desc");
     }
+    if (!("to" in desc)) {
+      throw invalid("distance field desc requires targets 'to'");
+    }
     const steps = this.#steps;
     const h = steps.addDeferred({ ...desc, on: this.#mesh(desc.on), to: desc.to.map((m) => this.#mesh(m)) });
     const forget = () => {
@@ -1658,7 +1676,7 @@ class Engine {
       if (this.#feedsSuperseded(key)) {
         steps.abandon();
         forget();
-        this.#deferred.set(req.field, desc);
+        this.#deferred.set(req.field, { fieldKind: "distance", desc });
         this.#fieldMeshes.set(req.field, [desc.on, ...desc.to]);
         this.#onChunk?.({ kind: "fieldBuildAbandon", id: req.field });
         return false;
@@ -1684,11 +1702,39 @@ class Engine {
     if (h !== undefined) {
       return h;
     }
-    const desc = this.#deferred.get(id);
-    if (desc === undefined) {
+    const entry = this.#deferred.get(id);
+    if (entry === undefined) {
       throw unknown("UNKNOWN_FIELD", id);
     }
-    return this.#buildField(id, desc);
+    return this.#buildField(id, entry);
+  }
+
+  /** Creates a scene field handle for the given wire field kind and description. */
+  #createField(
+    fieldKind: FieldKindWire,
+    desc: FieldDescWire | ThicknessFieldDescWire | CurvatureFieldDescWire,
+  ): FieldHandle {
+    if (fieldKind === "thickness") {
+      return this.#scene.addThicknessField({
+        name: desc.name,
+        on: this.#mesh(desc.on),
+        maxDistance: "maxDistance" in desc && desc.maxDistance !== undefined ? desc.maxDistance : Number.POSITIVE_INFINITY,
+      });
+    }
+    if (fieldKind === "curvature") {
+      return this.#scene.addCurvatureField({
+        name: desc.name,
+        on: this.#mesh(desc.on),
+      });
+    }
+    if (!("to" in desc)) {
+      throw invalid("distance field desc requires targets 'to'");
+    }
+    return this.#scene.addDistanceField({
+      ...desc,
+      on: this.#mesh(desc.on),
+      to: desc.to.map((m) => this.#mesh(m)),
+    });
   }
 
   /**
@@ -1698,12 +1744,15 @@ class Engine {
    * A failed build keeps the field deferred: the next request that needs it
    * tries again (and reports the error again), and removing it still works.
    */
-  #buildField(id: ClientId, desc: FieldDescWire): FieldHandle {
-    const h = this.#scene.addDistanceField({ ...desc, on: this.#mesh(desc.on), to: desc.to.map((m) => this.#mesh(m)) });
+  #buildField(
+    id: ClientId,
+    entry: { fieldKind: FieldKindWire; desc: FieldDescWire | ThicknessFieldDescWire | CurvatureFieldDescWire },
+  ): FieldHandle {
+    const h = this.#createField(entry.fieldKind, entry.desc);
     this.#deferred.delete(id);
     this.#fields.set(id, h);
     this.#fieldIds.set(h, id);
-    this.#fieldMeshes.set(id, [desc.on, ...desc.to]);
+    this.#fieldMeshes.set(id, fieldMeshesOf(entry.desc));
     this.#onChunk?.({ kind: "fieldBuild", id });
     return h;
   }
@@ -1753,9 +1802,12 @@ class Engine {
         if (why !== "removed") {
           this.#fieldTargets.set(field, left);
         }
-        const desc = this.#deferred.get(field);
-        if (desc !== undefined) {
-          this.#deferred.set(field, { ...desc, to: desc.to.filter((m) => m !== id) });
+        const entry = this.#deferred.get(field);
+        if (entry !== undefined && "to" in entry.desc) {
+          this.#deferred.set(field, {
+            ...entry,
+            desc: { ...entry.desc, to: entry.desc.to.filter((m) => m !== id) },
+          });
         }
       }
     }
@@ -2427,8 +2479,23 @@ class Engine {
     return { ...rule, field: this.#field(rule.field) };
   }
 
-  /** A field removal (adds run in steps: {@link Engine.#addFieldInSteps}). */
+  /** Adds a single-mesh field or removes any field (distance field adds run in steps: {@link Engine.#addFieldInSteps}). */
   #runField(req: Extract<Request, { kind: "field" }>): void {
+    if (req.op === "add") {
+      if (this.#fields.has(req.field) || this.#deferred.has(req.field)) {
+        throw invalid(`field client id ${req.field} is already in use`);
+      }
+      const desc = req.desc;
+      if (desc === undefined) {
+        throw invalid("adding a field needs a desc");
+      }
+      const h = this.#createField(req.fieldKind ?? "distance", desc);
+      this.#fields.set(req.field, h);
+      this.#fieldIds.set(h, req.field);
+      this.#fieldMeshes.set(req.field, fieldMeshesOf(desc));
+      this.#onChunk?.({ kind: "fieldBuild", id: req.field });
+      return;
+    }
     if (this.#deferred.has(req.field)) {
       // Never built: nothing to remove from the scene.
       this.#dropField(req.field);

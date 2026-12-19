@@ -2,14 +2,13 @@
 // Offset, Shell, and Voxel remesh report lines (`describeReport`) and
 // `ModelingPanel` controls (`[data-modeling-offset-*]`, `[data-modeling-shell-*]`).
 import type { Analysis, MeshHandle, OffsetReport, RepairOp, RepairReport, Scene, ShellReport } from "fast-mesh-wasm";
-import { SceneProvider } from "fast-mesh-wasm/react";
 import { createSceneStore, type SceneStore } from "fast-mesh-wasm/store";
 import { act, createElement } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppState } from "../src/app/state/app-state";
 import { ModelingPanel } from "../src/features/mesh-edit/ui/ModelingPanel";
 import { describeReport } from "../src/features/mesh-repair/ux/repair-summary";
+import { renderWithEditor } from "./helpers/editor-harness";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -60,7 +59,7 @@ async function mountModelingPanel(options?: {
   units?: "mm" | "in";
   onRepair?: (mesh: MeshHandle, op: RepairOp) => RepairReport;
 }): Promise<{
-  container: HTMLDivElement;
+  container: HTMLElement;
   app: AppState;
   store: SceneStore;
   mesh: MeshHandle;
@@ -73,6 +72,9 @@ async function mountModelingPanel(options?: {
     onChanges: () => () => {},
     canUndo: () => false,
     canRedo: () => false,
+    beginStep: () => {},
+    endStep: () => {},
+    cancelStep: () => {},
     analyze: vi.fn(() => emptyAnalysis()),
     repair: vi.fn((mesh: MeshHandle, op: RepairOp): RepairReport => {
       if (options?.onRepair !== undefined) {
@@ -122,20 +124,15 @@ async function mountModelingPanel(options?: {
   store.select(item.mesh);
 
   const repairSpy = vi.spyOn(store, "repair");
-
-  const container = document.createElement("div");
-  document.body.appendChild(container);
-  let root: Root;
-  await act(async () => {
-    root = createRoot(container);
-    root.render(createElement(SceneProvider, { store }, createElement(ModelingPanel, { app })));
+  const { container, unmount } = await renderWithEditor(createElement(ModelingPanel, { app }), {
+    store,
+    app,
+    followStore: false,
+    trackHistory: false,
   });
 
   cleanups.push(async () => {
-    await act(async () => {
-      root.unmount();
-    });
-    container.remove();
+    await unmount();
     app.removeMesh(store, item);
     store.dispose();
   });
@@ -163,6 +160,9 @@ async function setSelectValue(select: HTMLSelectElement, value: string): Promise
 async function clickButton(button: HTMLButtonElement): Promise<void> {
   await act(async () => {
     button.click();
+    for (let i = 0; i < 10; i++) {
+      await Promise.resolve();
+    }
   });
 }
 

@@ -1,8 +1,19 @@
 // Thin React context bridge for `Editor`.
-import { createContext, type ReactNode, useContext, useEffect, useRef } from "react";
+import type { CommandRunnerSnapshot } from "fast-mesh-wasm/editor";
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useSyncExternalStore } from "react";
+import { type ReadableStore, useStoreSlice } from "../app/state/external-store";
 import type { Editor } from "./editor";
 
 const EditorContext = createContext<Editor | null>(null);
+
+const IDLE_RUNNER_SNAPSHOT: CommandRunnerSnapshot = Object.freeze({
+  busy: false,
+  activeId: null,
+  activeLabel: null,
+  lastError: null,
+});
+
+const noopSubscribe = () => () => {};
 
 export function EditorProvider(props: { editor: Editor; children?: ReactNode }) {
   return <EditorContext.Provider value={props.editor}>{props.children}</EditorContext.Provider>;
@@ -22,8 +33,28 @@ export function useEditor(): Editor {
   return editor;
 }
 
+/** Subscribes to `editor.runner` state (falling back to idle when `editor` is absent). */
+export function useCommandRunner(editor?: Editor | null): CommandRunnerSnapshot {
+  const contextEditor = useOptionalEditor();
+  const target = editor !== undefined ? editor : contextEditor;
+  const subscribe = useCallback(
+    (listener: () => void) => (target ? target.runner.subscribe(listener) : noopSubscribe()),
+    [target],
+  );
+  const getSnapshot = useCallback(
+    () => (target ? target.runner.getSnapshot() : IDLE_RUNNER_SNAPSHOT),
+    [target],
+  );
+  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+}
+
+/** Subscribes a React component to a selected slice of any `ReadableStore`. */
+export function useEditorStore<T, S>(store: ReadableStore<T>, select: (snap: T) => S): S {
+  return useStoreSlice(store, select);
+}
+
 /**
- * Registers command handlers onto `editor.commands` for the lifetime of this
+ * Registers command handlers onto `editor.commandBus` for the lifetime of this
  * component while keeping the latest closures via ref (no re-registration churn).
  */
 export function useRegisterCommands(handlers: Readonly<Record<string, () => void>>): void {
@@ -37,7 +68,7 @@ export function useRegisterCommands(handlers: Readonly<Record<string, () => void
     }
     const ac = new AbortController();
     for (const id of Object.keys(latestRef.current)) {
-      editor.commands.register(id, () => latestRef.current[id]?.(), ac.signal);
+      editor.commandBus.register(id, () => latestRef.current[id]?.(), ac.signal);
     }
     return () => ac.abort();
   }, [editor, key]);

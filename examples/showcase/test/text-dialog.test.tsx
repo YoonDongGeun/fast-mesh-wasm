@@ -13,7 +13,9 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { init, Scene } from "../../../packages/fast-mesh-wasm/dist/web.js";
 import { AppState } from "../src/app/state/app-state";
+import { EditorProvider } from "../src/editor-core/react";
 import { MeshToolStrip } from "../src/editors/mesh/MeshToolStrip";
+import { createTestEditor } from "./helpers/editor-harness";
 import { CreatePrimitiveDialog } from "../src/features/home/ui/CreatePrimitiveDialog";
 import { createDialogOf } from "../src/features/home/ux/create-dialog-state";
 import { ModelingPanel } from "../src/features/mesh-edit/ui/ModelingPanel";
@@ -42,16 +44,24 @@ async function mount(
   const store = createSceneStore(scene);
   const app = new AppState();
   setup?.(app, store);
+  const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
   const container = document.createElement("div");
   document.body.appendChild(container);
   let root: Root;
   await act(async () => {
     root = createRoot(container);
-    root.render(createElement(SceneProvider, { store }, ...children(app)));
+    root.render(
+      createElement(
+        SceneProvider,
+        { store },
+        createElement(EditorProvider, { editor }, ...children(app)),
+      ),
+    );
   });
   cleanups.push(async () => {
     await act(async () => root.unmount());
     container.remove();
+    editor.dispose();
     store.dispose();
     scene.free();
   });

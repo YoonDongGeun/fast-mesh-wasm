@@ -11,10 +11,8 @@ import type {
   SelfIntersectReport,
   SliverReport,
 } from "fast-mesh-wasm";
-import { SceneProvider } from "fast-mesh-wasm/react";
 import { createSceneStore, type SceneStore } from "fast-mesh-wasm/store";
 import { act, createElement } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppState } from "../src/app/state/app-state";
 import {
@@ -24,6 +22,7 @@ import {
   summarize,
 } from "../src/features/mesh-repair/ux/repair-summary";
 import { RepairPanel } from "../src/features/mesh-repair/ui/RepairPanel";
+import { renderWithEditor } from "./helpers/editor-harness";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -60,7 +59,7 @@ async function mountRepairPanel(options?: {
   onAnalyze?: (opts?: { selfIntersection?: boolean }) => Analysis;
   onRepair?: (mesh: MeshHandle, op: RepairOp | AutoRepairRequest) => RepairReport | AutoRepairReport;
 }): Promise<{
-  container: HTMLDivElement;
+  container: HTMLElement;
   app: AppState;
   store: SceneStore;
   mesh: MeshHandle;
@@ -77,6 +76,9 @@ async function mountRepairPanel(options?: {
     onChanges: () => () => {},
     canUndo: () => false,
     canRedo: () => false,
+    beginStep: () => {},
+    endStep: () => {},
+    cancelStep: () => {},
     analyze: analyzeSpy,
     repair: vi.fn((mesh: MeshHandle, op: RepairOp | AutoRepairRequest) => {
       if (options?.onRepair) {
@@ -158,19 +160,15 @@ async function mountRepairPanel(options?: {
   store.select(item.mesh);
 
   const repairSpy = vi.spyOn(store, "repair");
-  const container = document.createElement("div");
-  document.body.appendChild(container);
-  let root: Root;
-  await act(async () => {
-    root = createRoot(container);
-    root.render(createElement(SceneProvider, { store }, createElement(RepairPanel, { app, scene })));
+  const { container, unmount } = await renderWithEditor(createElement(RepairPanel, { app, scene }), {
+    store,
+    app,
+    followStore: false,
+    trackHistory: false,
   });
 
   cleanups.push(async () => {
-    await act(async () => {
-      root.unmount();
-    });
-    container.remove();
+    await unmount();
     app.removeMesh(store, item);
     store.dispose();
   });
@@ -198,7 +196,9 @@ async function setSelectValue(select: HTMLSelectElement, value: string): Promise
 async function clickButton(button: HTMLButtonElement): Promise<void> {
   await act(async () => {
     button.click();
-    await Promise.resolve();
+    for (let i = 0; i < 10; i++) {
+      await Promise.resolve();
+    }
   });
 }
 

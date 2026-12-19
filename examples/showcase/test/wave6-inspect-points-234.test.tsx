@@ -24,6 +24,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import * as THREE from "three";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { InspectPanel } from "../src/features/inspect/ui/InspectPanel";
+import { EditorProvider } from "../src/editor-core/react";
+import { createTestEditor } from "./helpers/editor-harness";
 import { exportContourSlicesDxf } from "../src/features/inspect/ux/use-contour-slices";
 import { PointsPanel } from "../src/features/points/ui/PointsPanel";
 import {
@@ -164,6 +166,8 @@ function createHarness(): { scene: Scene; store: SceneStore; app: AppState } {
 describe("#234 InspectPanel preservation, primitive fitting, datum alignment & contours", () => {
   it("renders all preserved data-action='inspect-*' controls, SurfaceFieldControls, and #234 sections", () => {
     const { scene, store, app } = createHarness();
+    const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
+    cleanups.push(() => editor.dispose());
     const sphere = buildSphereMesh(2);
     const mesh = store.addMesh(sphere.positions, sphere.indices);
     app.adoptSceneMesh(store, mesh, "Sphere");
@@ -173,7 +177,10 @@ describe("#234 InspectPanel preservation, primitive fitting, datum alignment & c
     const htmlInitial = renderToStaticMarkup(
       createElement(SceneProvider, {
         store,
-        children: createElement(InspectPanel, { app, scene }),
+        children: createElement(EditorProvider, {
+          editor,
+          children: createElement(InspectPanel, { app, scene }),
+        }),
       }),
     );
 
@@ -195,7 +202,10 @@ describe("#234 InspectPanel preservation, primitive fitting, datum alignment & c
     const htmlRuler = renderToStaticMarkup(
       createElement(SceneProvider, {
         store,
-        children: createElement(InspectPanel, { app, scene }),
+        children: createElement(EditorProvider, {
+          editor,
+          children: createElement(InspectPanel, { app, scene }),
+        }),
       }),
     );
     expect(htmlRuler).toContain('data-action="inspect-ruler" aria-pressed="true"');
@@ -273,10 +283,15 @@ describe("#234 InspectPanel preservation, primitive fitting, datum alignment & c
     expect(dxf).toContain("EOF");
 
     // 4. InspectPanel reflects fitted primitive & contour metrics & export buttons
+    const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
+    cleanups.push(() => editor.dispose());
     const htmlPopulated = renderToStaticMarkup(
       createElement(SceneProvider, {
         store,
-        children: createElement(InspectPanel, { app, scene }),
+        children: createElement(EditorProvider, {
+          editor,
+          children: createElement(InspectPanel, { app, scene }),
+        }),
       }),
     );
     expect(htmlPopulated).toContain("data-inspect-fit-report");

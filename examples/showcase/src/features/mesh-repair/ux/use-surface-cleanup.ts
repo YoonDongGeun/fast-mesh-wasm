@@ -1,28 +1,19 @@
-// The surface cleanup section's behaviour (#264): the denoise and Delaunay
-// flip fields, the face selection they can be limited to, and the two runs
-// through `engine/workbench-ops.ts`, each one undo step, with the
-// before/after readouts of the last one. The panel's runner shows the report
-// lines and keeps to one op at a time. A later change of the mesh that is
-// not the run's own (an undo, another edit) clears the readouts.
+// The surface cleanup section's behaviour (#264): thin React view over
+// `editor.commands.repair.{denoise,delaunayFlips}` and their shared state in
+// `editor.commands.repair.state`, keeping local face-selection scoping and
+// before/after readout rows.
 import type { DelaunayFlipReport, DenoiseReport, MeshHandle } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { type AppState, type Item, useToolState } from "../../../app/state/app-state";
-import { runDelaunayFlips, runDenoise } from "../../../engine/workbench-ops";
+import { useEditor, useEditorStore } from "../../../editor-core/react";
 import type { LengthUnit } from "../../../shared/ux/units";
 import {
   cleanupRegion,
-  DEFAULT_DENOISE_ITERATIONS,
-  DEFAULT_DENOISE_STRENGTH,
-  DEFAULT_DIHEDRAL_LIMIT_DEG,
-  DEFAULT_FEATURE_ANGLE_DEG,
-  describeDelaunayFlips,
-  describeDenoise,
   denoiseIterationsInput,
   denoiseStrengthInput,
   dihedralLimitInput,
   featureAngleInput,
-  largestScale,
   type SurfaceReadout,
   surfaceReadouts,
 } from "./surface-cleanup";
@@ -37,12 +28,12 @@ export function useSurfaceCleanup(args: {
   runner: RepairRunner;
   live: LiveRepairAnalysis;
 }) {
-  const { app, store, item, units, runner, live } = args;
+  const { app, store, item, runner, live } = args;
   const mesh = item?.mesh ?? null;
-  const [iterations, setIterations] = useState(DEFAULT_DENOISE_ITERATIONS);
-  const [strength, setStrength] = useState(DEFAULT_DENOISE_STRENGTH);
-  const [featureAngle, setFeatureAngle] = useState(DEFAULT_FEATURE_ANGLE_DEG);
-  const [dihedralLimit, setDihedralLimit] = useState(DEFAULT_DIHEDRAL_LIMIT_DEG);
+  const editor = useEditor();
+  const cmd = editor.commands.repair;
+  const rState = useEditorStore(cmd.state, (s) => s);
+
   const [selectedOnly, setSelectedOnly] = useState(false);
   const [readouts, setReadouts] = useState<{ mesh: MeshHandle; label: string; rows: SurfaceReadout[] } | null>(null);
   /** The mesh of the last run while its readouts stand, and whether its own change is still to come. */
@@ -90,66 +81,64 @@ export function useSurfaceCleanup(args: {
     });
   }, [store, mesh, noteTriangleChange]);
 
-  /** Runs `op` on the mesh (or its selected faces) and shows its line and readouts. */
-  const run = <R extends Parameters<typeof surfaceReadouts>[0]>(
+  const blocked = selectedOnly && selectedCount === 0;
+  const canDenoise = mesh !== null && !blocked && cmd.denoise.canExecute({ mesh });
+  const canDelaunayFlips = mesh !== null && !blocked && cmd.delaunayFlips.canExecute({ mesh });
+
+  /** Runs a surface cleanup command on the mesh (or its selected faces) and records its readouts. */
+  const run = async <R extends Parameters<typeof surfaceReadouts>[0]>(
     label: string,
     changed: (r: R) => boolean,
-    op: (target: MeshHandle, region: Uint32Array | undefined) => Promise<R>,
-    describe: (r: R, target: MeshHandle) => string,
-  ) =>
-    runner.runGuarded(
-      label,
-      async (target) => {
-        const region = cleanupRegion(store.scene.views(target).indices(), selected, selectedOnly);
-        const watched = { mesh: target, own: true };
-        last.current = watched;
-        setReadouts(null);
-        try {
-          const r = await op(target, region);
-          if (!changed(r)) {
-            watched.own = false;
-          }
-          last.current = watched;
-          setReadouts({ mesh: target, label, rows: surfaceReadouts(r) });
-          runner.showReport(target, describe(r, target), false);
-        } catch (e) {
-          last.current = null;
-          throw e;
-        }
-        void live.analyze(target);
-      },
-      (message) => `${label} failed: ${message}`,
-    );
+    exec: (target: MeshHandle, region: Uint32Array | undefined) => Promise<R | undefined>,
+  ) => {
+    if (mesh === null || blocked) {
+      return;
+    }
+    const region = cleanupRegion(store.scene.views(mesh).indices(), selected, selectedOnly);
+    const watched = { mesh, own: true };
+    last.current = watched;
+    setReadouts(null);
+    const result = await exec(mesh, region);
+    if (result === undefined) {
+      last.current = null;
+      return;
+    }
+    if (!changed(result)) {
+      watched.own = false;
+    }
+    last.current = watched;
+    setReadouts({ mesh, label, rows: surfaceReadouts(result) });
+    void live.analyze(mesh);
+  };
 
   return {
-    iterations,
-    setIterationsText: (text: string) => setIterations(denoiseIterationsInput(text)),
-    strength,
-    setStrengthText: (text: string) => setStrength(denoiseStrengthInput(text)),
-    featureAngle,
-    setFeatureAngleText: (text: string) => setFeatureAngle(featureAngleInput(text)),
-    dihedralLimit,
-    setDihedralLimitText: (text: string) => setDihedralLimit(dihedralLimitInput(text)),
+    iterations: rState.denoiseIterations,
+    setIterationsText: (text: string) => cmd.patch({ denoiseIterations: denoiseIterationsInput(text) }),
+    strength: rState.denoiseStrength,
+    setStrengthText: (text: string) => cmd.patch({ denoiseStrength: denoiseStrengthInput(text) }),
+    featureAngle: rState.denoiseFeatureAngle,
+    setFeatureAngleText: (text: string) => cmd.patch({ denoiseFeatureAngle: featureAngleInput(text) }),
+    dihedralLimit: rState.delaunayDihedralLimit,
+    setDihedralLimitText: (text: string) => cmd.patch({ delaunayDihedralLimit: dihedralLimitInput(text) }),
     selectedOnly,
     setSelectedOnly,
     selectedCount,
     /** Limited to the selected faces, and there are none. */
-    blocked: selectedOnly && selectedCount === 0,
+    blocked,
+    canDenoise,
+    canDelaunayFlips,
     readouts: readouts !== null && readouts.mesh === mesh ? readouts : null,
     denoise: () =>
       run<DenoiseReport>(
         "Denoise",
         (r) => r.moved > 0,
-        (target, region) =>
-          runDenoise({ store, mesh: target, options: { iterations, strength, featureAngle, region } }),
-        (r, target) => describeDenoise(r, units, largestScale(store.scene.placement(target))),
+        (target, region) => cmd.denoise.execute({ mesh: target, region }),
       ),
     delaunayFlips: () =>
       run<DelaunayFlipReport>(
         "Delaunay flips",
         (r) => r.flips > 0,
-        (target, region) => runDelaunayFlips({ store, mesh: target, options: { dihedralLimit, region } }),
-        describeDelaunayFlips,
+        (target, region) => cmd.delaunayFlips.execute({ mesh: target, region }),
       ),
   };
 }

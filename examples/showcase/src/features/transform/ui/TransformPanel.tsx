@@ -6,7 +6,7 @@ import { useScene, useSelection } from "fast-mesh-wasm/react";
 import { useState } from "react";
 import type { GizmoMode } from "../../../viewport/ui/Viewport";
 import { type AppState, useSceneState, useViewState } from "../../../app/state/app-state";
-import { mirrorMesh } from "../../../engine/workbench-ops";
+import { useCommandRunner, useEditor } from "../../../editor-core/react";
 import { Icon } from "../../../shared/ui/Icons";
 import { usePlacementHelpers } from "../ux/use-placement-helpers";
 import { useTransformFields } from "../ux/use-transform-fields";
@@ -26,10 +26,12 @@ export function TransformPanel(props: {
   onMode: (mode: GizmoMode) => void;
 }) {
   const { app, mode, onMode } = props;
+  const editor = useEditor();
+  const runner = useCommandRunner(editor);
   const store = useScene();
   const [selection] = useSelection();
-  const items = useSceneState(app.scene, (s) => s.items);
-  const units = useViewState(app.view, (s) => s.units);
+  const items = useSceneState(editor.sceneState, (s) => s.items);
+  const units = useViewState(editor.view, (s) => s.units);
   const [mirrorBusy, setMirrorBusy] = useState(false);
 
   const selectedItem = selection === null ? null : (items.find((i) => i.mesh === selection) ?? null);
@@ -39,12 +41,23 @@ export function TransformPanel(props: {
   const { pos, rotDeg, scaleVal, uniformScale, busy, error, commitScale } = fields;
 
   const runMirror = (axis: "x" | "y" | "z") => {
-    if (!selectedItem || mirrorBusy || selectedItem.locked) return;
+    if (!selectedItem || mirrorBusy || !editor.commands.scene.mirror.canExecute(axis, selectedItem.mesh)) return;
     setMirrorBusy(true);
-    void Promise.resolve(mirrorMesh(store, selectedItem.mesh, axis))
-      .then(() => {
-        app.pushHistoryStep(`Mirror ${axis.toUpperCase()}`, selectedItem.name);
-        app.showToast(`Mirrored "${selectedItem.name}" across ${axis.toUpperCase()} (Ctrl+Z to undo)`, "success");
+    const prevError = editor.runner.getSnapshot().lastError;
+    void editor.commands.scene.mirror
+      .execute(axis, selectedItem.mesh)
+      .then((ok) => {
+        if (ok === true) {
+          editor.workspace.showToast(
+            `Mirrored "${selectedItem.name}" across ${axis.toUpperCase()} (Ctrl+Z to undo)`,
+            "success",
+          );
+          return;
+        }
+        const nextError = editor.runner.getSnapshot().lastError;
+        if (nextError !== null && nextError !== prevError && nextError.id === "scene:mirror") {
+          editor.workspace.showToast(`Mirror failed: ${nextError.message}`, "warn");
+        }
       })
       .finally(() => setMirrorBusy(false));
   };
@@ -113,7 +126,7 @@ export function TransformPanel(props: {
                   type="button"
                   className="visual-action-card compact"
                   data-transform-card={`mirror-${axis}`}
-                  disabled={busy || mirrorBusy || selectedItem.locked}
+                  disabled={busy || mirrorBusy || runner.busy || selectedItem.locked}
                   onClick={() => runMirror(axis)}
                 >
                   <span>Mirror {axis.toUpperCase()}</span>

@@ -156,9 +156,6 @@ function createWorkerHarness(): {
 } {
   const syncScene = new Scene();
   const realStore = createSceneStore(syncScene);
-  const unsupported = (name: string) => () => {
-    throw new Error(`${name} requires synchronous Scene`);
-  };
   const workerScene = {
     status: () => ({ busy: false, pending: 0 }),
     views: (mesh: MeshHandle) => syncScene.views(mesh),
@@ -173,17 +170,28 @@ function createWorkerHarness(): {
     repair: (mesh: MeshHandle, op: RepairOp) => syncScene.repair(mesh, op),
     edit: (mesh: MeshHandle, ops: EditOp[]) => syncScene.edit(mesh, ops),
     setPlacement: (mesh: MeshHandle, p: PlacementInput) => syncScene.setPlacement(mesh, p),
-    boolean: Object.assign(unsupported("boolean"), {
-      cut: unsupported("boolean.cut"),
-    }),
-    cutByPlane: unsupported("cutByPlane"),
+    boolean: Object.assign(
+      (...args: Parameters<Scene["boolean"]>) => Promise.resolve(syncScene.boolean(...args)),
+      {
+        cut: (...args: Parameters<Scene["boolean"]["cut"]>) => Promise.resolve(syncScene.boolean.cut(...args)),
+      },
+    ),
+    cutByPlane: (...args: Parameters<Scene["cutByPlane"]>) => Promise.resolve(syncScene.cutByPlane(...args)),
     align: {
       register: (moving: MeshHandle, fixed: MeshHandle, opts?: RegisterOptions): Promise<RegisterResult> =>
         Promise.resolve(syncScene.align.register(moving, fixed, opts)),
     },
     inspect: {
-      setColoring: unsupported("inspect.setColoring"),
-      removeField: unsupported("inspect.removeField"),
+      addThicknessField: (...args: Parameters<Scene["inspect"]["addThicknessField"]>) =>
+        syncScene.inspect.addThicknessField(...args),
+      addCurvatureField: (...args: Parameters<Scene["inspect"]["addCurvatureField"]>) =>
+        syncScene.inspect.addCurvatureField(...args),
+      fieldValues: (...args: Parameters<Scene["inspect"]["fieldValues"]>) =>
+        Promise.resolve(syncScene.inspect.fieldValues(...args)),
+      setColoring: (...args: Parameters<Scene["inspect"]["setColoring"]>) =>
+        syncScene.inspect.setColoring(...args),
+      removeField: (...args: Parameters<Scene["inspect"]["removeField"]>) =>
+        syncScene.inspect.removeField(...args),
     },
   } as unknown as SceneLike;
 
@@ -295,7 +303,7 @@ describe("Issue #195 Real-WASM Workbench Integration", () => {
     expect(app.getSnapshot().items.some((i) => i.mesh === diffRes.mesh)).toBe(true);
   });
 
-  it("runs Boolean CSG and destructive Plane Cut through WorkerScene fallback", async () => {
+  it("runs Boolean CSG and destructive Plane Cut directly on WorkerScene", async () => {
     const { workerStore, app, dispose } = createWorkerHarness();
     cleanups.push(dispose);
     const a = addBoxItem(workerStore, app, "WorkerA", { hx: 5, hy: 5, hz: 5, tx: 0 });
@@ -452,7 +460,7 @@ describe("Issue #195 Real-WASM Workbench Integration", () => {
       state: { mode: "thickness", mesh: wa.mesh, target: wb.mesh, map: "grayscale", min: 0, max: 10, maxDistance: 20 },
       autoRange: true,
     });
-    expect(wThick.usesOverlay).toBe(true);
+    expect(wThick.usesOverlay).toBe(false);
     expect(wThick.summary!.max).toBeGreaterThan(0);
 
     const wCurv = await applySurfaceField({
@@ -461,7 +469,7 @@ describe("Issue #195 Real-WASM Workbench Integration", () => {
       state: { mode: "meanCurvature", mesh: wa.mesh, target: null, map: "coolwarm", min: -1, max: 1, maxDistance: 10 },
       autoRange: true,
     });
-    expect(wCurv.usesOverlay).toBe(true);
+    expect(wCurv.usesOverlay).toBe(false);
     expect(wCurv.values!.length).toBeGreaterThan(0);
   });
 

@@ -3,6 +3,7 @@
 // Rotate, Scale, Brush (Sculpt), Segment, Measure, Wireframe, and Reset Camera.
 import { useSelection } from "fast-mesh-wasm/react";
 import { type AppState, useSceneState, useToolState, useWorkspaceState } from "../../app/state/app-state";
+import { useEditor } from "../../editor-core/react";
 import { sculptBrush } from "../../features/sculpt/ux/sculpt";
 import { Icon } from "../../shared/ui/Icons";
 import type { GizmoMode } from "../../viewport/ui/Viewport";
@@ -15,9 +16,10 @@ export function ViewportQuickBar(props: {
   onResetView: () => void;
 }) {
   const { app, mode, wireframe, onSetMode, onResetView } = props;
+  const editor = useEditor();
   const [selection] = useSelection();
-  const items = useSceneState(app.scene, (s) => s.items);
-  const activeTool = useWorkspaceState(app.workspace, (s) => s.activeTool);
+  const items = useSceneState(editor.sceneState, (s) => s.items);
+  const activeTool = useWorkspaceState(editor.workspace, (s) => s.activeTool);
   const sculpt = useToolState(app.tools, (s) => s.sculpt);
   const maskPaint = useToolState(app.tools, (s) => s.maskPaint);
   const segmentArmed = useToolState(app.tools, (s) => s.segmentCut.armed);
@@ -35,7 +37,7 @@ export function ViewportQuickBar(props: {
 
   const activateSelect = () => {
     disarmInteractive();
-    app.setActiveTool(null);
+    editor.closeTool();
   };
 
   const activateGizmo = (next: GizmoMode) => {
@@ -49,8 +51,8 @@ export function ViewportQuickBar(props: {
       (selection !== null ? eligible.find((i) => i.mesh === selection) : undefined) ?? eligible[0] ?? null;
     app.disarmWave6Tools();
     app.patchSegmentCut({ armed: false });
-    app.setActiveTab("sculpt");
-    app.setActiveTool("sculpt");
+    editor.workspace.setActiveTab("sculpt");
+    editor.openTool("sculpt");
     if (target !== null && sculpt === null) {
       const snap = app.getSnapshot();
       const radius = target.radius * 0.15;
@@ -69,14 +71,14 @@ export function ViewportQuickBar(props: {
     app.setSculpt(null);
     app.setMaskPaint(false);
     app.disarmWave6Tools();
-    app.setActiveTab("edit");
-    app.setActiveTool("segmentCut");
+    editor.workspace.setActiveTab("edit");
+    editor.openTool("segmentCut");
   };
 
   const activateMeasure = () => {
     disarmInteractive();
-    app.setActiveTab("inspect");
-    app.setActiveTool("inspect");
+    editor.workspace.setActiveTab("inspect");
+    editor.openTool("inspect");
   };
 
   return (
@@ -175,7 +177,7 @@ export function ViewportQuickBar(props: {
         data-vqb-action="wireframe"
         aria-pressed={wireframe}
         title="Toggle Wireframe (W)"
-        onClick={() => app.setWireframe(!wireframe)}
+        onClick={() => editor.view.setWireframe(!wireframe)}
       >
         <Icon name="wireframe" size={14} />
       </button>

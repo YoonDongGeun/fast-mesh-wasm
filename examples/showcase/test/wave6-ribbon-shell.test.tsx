@@ -12,6 +12,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Engine } from "../src/app/App";
 import { AppState } from "../src/app/state/app-state";
+import { EditorProvider } from "../src/editor-core/react";
 
 vi.mock("../src/app/ux/feature-chunks", () => ({ preloadTab: () => {} }));
 import { MeshTopTools, MeshToolStrip } from "../src/editors/mesh/MeshToolStrip";
@@ -123,24 +124,28 @@ describe("Wave 6 Shell Slot Routing, CommandPalette & Lazy Wasm Safety", () => {
           SceneProvider,
           { store },
           createElement(
-            "div",
-            null,
-            createElement(MeshTopTools, { app, editor, engine, loader, files, onOpenHelp: () => {} }),
-            createElement(MeshToolStrip, { app }),
-            createElement(ViewportQuickBar, {
-              app,
-              mode: "translate",
-              wireframe: false,
-              onSetMode,
-              onResetView: () => {},
-            }),
-            createElement(FaceSelectionMarquee),
-            createElement(SelectPanel, { app, store }),
-            createElement(DeformPanel, { app, store }),
-            createElement(PointsPanel, { app, store }),
-            createElement(ModelingPanel, { app }),
-            createElement(CollisionPanel, { app, scene: mockScene }),
-            createElement(InspectPanel, { app, scene: mockScene }),
+            EditorProvider,
+            { editor },
+            createElement(
+              "div",
+              null,
+              createElement(MeshTopTools, { app, editor, engine, loader, files, onOpenHelp: () => {} }),
+              createElement(MeshToolStrip, { app }),
+              createElement(ViewportQuickBar, {
+                app,
+                mode: "translate",
+                wireframe: false,
+                onSetMode,
+                onResetView: () => {},
+              }),
+              createElement(FaceSelectionMarquee),
+              createElement(SelectPanel, { app, store }),
+              createElement(DeformPanel, { app, store }),
+              createElement(PointsPanel, { app, store }),
+              createElement(ModelingPanel, { app }),
+              createElement(CollisionPanel, { app, scene: mockScene }),
+              createElement(InspectPanel, { app, scene: mockScene }),
+            ),
           ),
         ),
       );
@@ -149,6 +154,7 @@ describe("Wave 6 Shell Slot Routing, CommandPalette & Lazy Wasm Safety", () => {
     cleanups.push(async () => {
       await act(async () => root.unmount());
       container.remove();
+      editor.dispose();
       app.removeMesh(store, item);
       store.dispose();
     });

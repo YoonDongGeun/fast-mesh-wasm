@@ -102,14 +102,15 @@ export class SceneState extends ExternalStore<SceneStateSnapshot> {
     this.patch({ checks: toggleCheckInMeta(snap.checks, snap.items, mesh, on) });
   }
 
-  /** Groups the ticked meshes under `name` (blank for `Group <n>`). Needs at least one tick. */
-  createGroup(name: string): void {
+  /** Groups the ticked meshes (or explicit `members`) under `name` (blank for `Group <n>`). Needs at least one member. */
+  createGroup(name: string, members?: readonly MeshHandle[]): void {
     const snap = this.getSnapshot();
-    if (snap.checks.length === 0) {
+    const targets = members ?? snap.checks;
+    if (targets.length === 0) {
       return;
     }
     const id = this.#nextGroup++;
-    this.patch({ meshGroups: createGroupInMeta(snap.meshGroups, id, name, snap.checks) });
+    this.patch({ meshGroups: createGroupInMeta(snap.meshGroups, id, name, targets) });
   }
 
   /**

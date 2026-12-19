@@ -89,6 +89,15 @@ export type ColorRuleWire = Omit<ColorRule, "field"> & { field: ClientId };
 /** A {@link DistanceFieldDesc} naming its meshes by client id, its targets as a list. */
 export type FieldDescWire = Omit<DistanceFieldDesc, "on" | "to"> & { on: ClientId; to: ClientId[] };
 
+/** Kind of field carried by a `"field"` request. Omitted defaults to `"distance"`. */
+export type FieldKindWire = "distance" | "thickness" | "curvature";
+
+/** A wall-thickness field description naming its mesh by client id. */
+export type ThicknessFieldDescWire = { name: string; on: ClientId; maxDistance?: number };
+
+/** A curvature field description naming its mesh by client id. */
+export type CurvatureFieldDescWire = { name: string; on: ClientId };
+
 /**
  * A section description by client ids. For `op: "add"`, `plane` and `meshes`
  * are required; for `op: "set"`, each field present is applied (plane, then
@@ -324,7 +333,15 @@ export type Request =
    * abandoned: no status is reported, and the field is built when a later
    * request first needs it (a colouring, `fetchFieldValues`, `fieldStatus`).
    */
-  | { kind: "field"; rev: number; field: ClientId; op: "add" | "remove"; desc?: FieldDescWire; key?: string }
+  | {
+      kind: "field";
+      rev: number;
+      field: ClientId;
+      op: "add" | "remove";
+      fieldKind?: FieldKindWire;
+      desc?: FieldDescWire | ThicknessFieldDescWire | CurvatureFieldDescWire;
+      key?: string;
+    }
   | {
       kind: "section";
       rev: number;

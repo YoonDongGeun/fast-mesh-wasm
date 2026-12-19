@@ -6,7 +6,9 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppState, useApp } from "../src/app/state/app-state";
+import { EditorProvider } from "../src/editor-core/react";
 import { SceneTreePanel } from "../src/editors/mesh/SceneTreePanel";
+import { createTestEditor } from "./helpers/editor-harness";
 import { GroupMode } from "../src/features/collision/ui/GroupMode";
 import { contactHeatmap } from "fast-mesh-wasm/store";
 import { SculptToolbox } from "../src/features/sculpt/ui/Toolbox";
@@ -71,6 +73,7 @@ describe("Shift-Select Right-Click Analyze Groups & Sculpt Topology Modes", () =
     const contactGroupSpy = vi.spyOn(store, "setContactGroup");
     const displaySpy = vi.spyOn(store, "setDisplay");
     const app = new AppState();
+    const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
     const upper = addSampleMesh(app, store, "UpperJaw.stl");
     const lower = addSampleMesh(app, store, "LowerJaw.stl");
     const scan = addSampleMesh(app, store, "ArchBase.stl");
@@ -85,21 +88,26 @@ describe("Shift-Select Right-Click Analyze Groups & Sculpt Topology Modes", () =
         createElement(
           SceneProvider,
           { store },
-          createElement(SceneTreePanel, {
-            app,
-            onLoad: vi.fn(),
-            onCancelLoad: vi.fn(),
-            onLoadPhantom: vi.fn(),
-            onLoadSample: vi.fn(),
-            onLoadDemo: vi.fn(),
-            onFocus: vi.fn(),
-          }),
+          createElement(
+            EditorProvider,
+            { editor },
+            createElement(SceneTreePanel, {
+              app,
+              onLoad: vi.fn(),
+              onCancelLoad: vi.fn(),
+              onLoadPhantom: vi.fn(),
+              onLoadSample: vi.fn(),
+              onLoadDemo: vi.fn(),
+              onFocus: vi.fn(),
+            }),
+          ),
         ),
       );
     });
     cleanups.push(async () => {
       await act(async () => root.unmount());
       container.remove();
+      editor.dispose();
       store.dispose();
     });
 
@@ -216,6 +224,7 @@ describe("Shift-Select Right-Click Analyze Groups & Sculpt Topology Modes", () =
     const store = createSceneStore(mock.scene);
     const contactGroupSpy = vi.spyOn(store, "setContactGroup");
     const app = new AppState();
+    const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
     const upper = addSampleMesh(app, store, "UpperJaw.stl");
     const lower = addSampleMesh(app, store, "LowerJaw.stl");
     const scan = addSampleMesh(app, store, "ArchBase.stl");
@@ -250,11 +259,18 @@ describe("Shift-Select Right-Click Analyze Groups & Sculpt Topology Modes", () =
 
     await act(async () => {
       root = createRoot(container);
-      root.render(createElement(SceneProvider, { store }, createElement(Harness)));
+      root.render(
+        createElement(
+          SceneProvider,
+          { store },
+          createElement(EditorProvider, { editor }, createElement(Harness)),
+        ),
+      );
     });
     cleanups.push(async () => {
       await act(async () => root.unmount());
       container.remove();
+      editor.dispose();
       store.dispose();
     });
 

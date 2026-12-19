@@ -1,9 +1,7 @@
-// Surface field analysis in the inspect panel: the field modes and
-// colormaps it offers, which mesh it colors (and measures against), and
-// the compute and recolor calls behind its controls.
-import type { FieldHandle, MeshHandle } from "fast-mesh-wasm";
-import { useScene } from "fast-mesh-wasm/react";
-import { useRef, useState } from "react";
+// Surface field analysis in the inspect panel: delegates computation, clearing,
+// and live colormap/range updates to `editor.commands.inspect`.
+import type { MeshHandle } from "fast-mesh-wasm";
+import { useState } from "react";
 import {
   type AppState,
   type Item,
@@ -12,11 +10,7 @@ import {
   type SurfaceFieldState,
   useToolState,
 } from "../../../app/state/app-state";
-import {
-  applySurfaceField,
-  clearAppliedSurfaceField,
-  isWorkerScene,
-} from "../../../engine/workbench-ops";
+import { useCommandRunner, useEditor, useEditorStore } from "../../../editor-core/react";
 
 export const SURFACE_FIELD_MODES: readonly { id: SurfaceFieldMode; label: string; title: string }[] = [
   { id: "none", label: "Off", title: "Turn off surface field analysis" },
@@ -48,12 +42,11 @@ export interface SurfaceFieldSummary {
  * mesh, else the first other mesh.
  */
 export function useSurfaceField(app: AppState, items: readonly Item[], selection: MeshHandle | null) {
-  const store = useScene();
+  const editor = useEditor();
+  const runner = useCommandRunner(editor);
   const sf = useToolState(app.tools, (s) => s.surfaceField);
-  const overlayValues = useToolState(app.tools, (s) => s.surfaceFieldValues);
+  const summary = useEditorStore(editor.commands.inspect.state, (s) => s.lastFieldSummary);
 
-  const activeFieldRef = useRef<{ mesh: MeshHandle | null; field: FieldHandle | null }>({ mesh: null, field: null });
-  const [summary, setSummary] = useState<SurfaceFieldSummary | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -68,20 +61,31 @@ export function useSurfaceField(app: AppState, items: readonly Item[], selection
     null;
 
   const computeAndApply = async (nextState: SurfaceFieldState, autoRange: boolean) => {
-    clearAppliedSurfaceField(store, app, activeFieldRef.current);
-    activeFieldRef.current = { mesh: null, field: null };
     setError(null);
     if (nextState.mode === "none" || nextState.mesh === null) {
-      setSummary(null);
+      editor.commands.inspect.clearSurfaceField.execute();
       return;
     }
     setBusy(true);
+    const prevError = editor.runner.getSnapshot().lastError;
     try {
-      const applied = await applySurfaceField({ store, app, state: nextState, autoRange });
-      activeFieldRef.current = { mesh: applied.mesh, field: applied.field };
-      setSummary(applied.summary);
+      const applied = await editor.commands.inspect.applySurfaceField.execute({
+        mesh: nextState.mesh,
+        mode: nextState.mode,
+        target: nextState.target,
+        map: nextState.map,
+        min: nextState.min,
+        max: nextState.max,
+        maxDistance: nextState.maxDistance,
+        autoRange,
+      });
+      if (applied === undefined) {
+        const nextError = editor.runner.getSnapshot().lastError;
+        if (nextError !== null && nextError !== prevError && nextError.id === "inspect:apply-surface-field") {
+          setError(nextError.message);
+        }
+      }
     } catch (e) {
-      setSummary(null);
       setError(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
@@ -125,31 +129,11 @@ export function useSurfaceField(app: AppState, items: readonly Item[], selection
   };
 
   const updateAppearance = (patch: { map?: SurfaceColormap; min?: number; max?: number }) => {
-    const nextMap = patch.map ?? sf.map;
-    const nextMin = patch.min ?? sf.min;
-    const nextMax = patch.max ?? sf.max;
-    app.setSurfaceField({ map: nextMap, min: nextMin, max: nextMax });
-    if (sf.mode === "none" || inspectedMesh === null) return;
-    const lo = nextMin;
-    const hi = nextMax > nextMin ? nextMax : nextMin + 1;
-
-    if (overlayValues !== null && overlayValues.mesh === inspectedMesh) {
-      app.setSurfaceFieldValues({ ...overlayValues, map: nextMap, min: lo, max: hi });
-      return;
-    }
-    if (sf.mode === "distance" && isWorkerScene(store.scene) && targetMesh !== null && targetMesh !== inspectedMesh) {
-      store.setDisplay(inspectedMesh, {
-        coloring: { distanceTo: targetMesh, maxDistance: Math.max(sf.maxDistance, 1e-4), map: nextMap, range: [lo, hi] },
-      });
-      return;
-    }
-    if (!isWorkerScene(store.scene) && activeFieldRef.current.field !== null) {
-      store.scene.inspect?.setColoring(inspectedMesh, {
-        field: activeFieldRef.current.field,
-        map: nextMap,
-        range: [lo, hi],
-      });
-    }
+    editor.commands.inspect.updateSurfaceFieldAppearance({
+      ...patch,
+      mesh: inspectedMesh,
+      target: targetMesh,
+    });
   };
 
   /** Sets one end of the color range from a typed number, ignoring non-finite input. */
@@ -170,7 +154,7 @@ export function useSurfaceField(app: AppState, items: readonly Item[], selection
   return {
     sf,
     summary,
-    busy,
+    busy: busy || runner.busy,
     error,
     inspectedMesh,
     targetMesh,

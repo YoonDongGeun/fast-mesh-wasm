@@ -21,6 +21,7 @@ import { STATS_DELAY_MS } from "../src/features/mesh-edit/ux/use-isotropic-remes
 import { selectMesh } from "../src/features/select/ux/selection";
 import type { Loader } from "../src/io/loader";
 import type { EditorFileActions } from "../src/shell/editors/registry";
+import { EditorProvider } from "../src/editor-core/react";
 import { createTestEditor } from "./helpers/editor-harness";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -68,20 +69,28 @@ function setup() {
   const store = createSceneStore(scene);
   const app = new AppState();
   app.follow(store);
+  const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
   cleanups.push(() => {
     act(() => root.unmount());
     container.remove();
+    editor.dispose();
     store.dispose();
     scene.free();
   });
   const mount = () =>
     act(() => {
-      root.render(createElement(SceneProvider, { store }, createElement(ModelingPanel, { app })));
+      root.render(
+        createElement(
+          SceneProvider,
+          { store },
+          createElement(EditorProvider, { editor }, createElement(ModelingPanel, { app })),
+        ),
+      );
     });
-  return { scene, store, app, container, mount };
+  return { scene, store, app, editor, container, mount };
 }
 
 async function click(el: Element | null): Promise<void> {
@@ -190,9 +199,13 @@ describe("Mesh Edit tool strip", () => {
         createElement(
           SceneProvider,
           { store },
-          createElement(MeshTopTools, { app, editor, engine, loader, files, onOpenHelp: () => {} }),
-          createElement(MeshToolStrip, { app }),
-          createElement(ModelingPanel, { app }),
+          createElement(
+            EditorProvider,
+            { editor },
+            createElement(MeshTopTools, { app, editor, engine, loader, files, onOpenHelp: () => {} }),
+            createElement(MeshToolStrip, { app }),
+            createElement(ModelingPanel, { app }),
+          ),
         ),
       );
     });

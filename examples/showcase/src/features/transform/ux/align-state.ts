@@ -3,43 +3,18 @@
 // `AppState` in a `WeakMap` sidecar (`alignToolOf(app)`) that claims
 // `"alignLandmarkPick"` on `ToolState` while picking and drops stale handles
 // when a mesh leaves the scene.
-import type { MeshHandle, Vec3 } from "fast-mesh-wasm";
 import type { AppState } from "../../../app/state/app-state";
 import { ExternalStore, useStoreSlice } from "../../../app/state/external-store";
+import type { LandmarkSet, LandmarkSide, SymmetryPlaneShown } from "../../../shared/domain/align-types";
 
-/** Which mesh of a pair a landmark is on. */
-export type LandmarkSide = "moving" | "fixed";
+export type { LandmarkSet, LandmarkSide, SymmetryPlaneShown };
 
-/** The landmark pairs picked so far, each point in its mesh's local render frame. */
-export interface LandmarkSet {
-  moving: MeshHandle;
-  fixed: MeshHandle;
-  movingPoints: readonly Vec3[];
-  fixedPoints: readonly Vec3[];
-  /** Whether canvas clicks add points (Esc stops it and keeps the points). */
-  picking: boolean;
-}
-
-/** A detected symmetry plane, kept in its mesh's local render frame. */
-export interface SymmetryPlaneShown {
-  mesh: MeshHandle;
-  /** A point on the plane (local). */
-  point: Vec3;
-  /** The plane's unit normal (local). */
-  normal: Vec3;
-  /** The RMS distance from the reflected surface to the mesh (mm) when it was detected. */
-  errorRms: number;
-  /** 1 for an exact mirror image, toward 0 for none. */
-  score: number;
-}
-
-/** The align tools' app state: the landmark pairs and the symmetry plane on show. */
+/** The align tools' app state: the landmark pairs (symmetry plane lives in `editor.commands.transform.state`). */
 export interface AlignToolState {
   landmarks: LandmarkSet | null;
-  symmetry: SymmetryPlaneShown | null;
 }
 
-export const DEFAULT_ALIGN_TOOL: AlignToolState = { landmarks: null, symmetry: null };
+export const DEFAULT_ALIGN_TOOL: AlignToolState = { landmarks: null };
 
 /** The align commands the command palette offers, by the panel button they press. */
 export const ALIGN_COMMANDS: readonly { action: string; label: string; keywords: string; meshes: 1 | 2 }[] = [
@@ -75,9 +50,6 @@ export class AlignToolStore extends ExternalStore<AlignToolState> {
       const next: Partial<AlignToolState> = {};
       if (snap.landmarks !== null && (snap.landmarks.moving === item.mesh || snap.landmarks.fixed === item.mesh)) {
         next.landmarks = null;
-      }
-      if (snap.symmetry !== null && snap.symmetry.mesh === item.mesh) {
-        next.symmetry = null;
       }
       if (Object.keys(next).length > 0) {
         this.set(next);

@@ -5,7 +5,7 @@
 // alignment, and the mirror across the plane, is one undo step.
 import { useScene, useSelection } from "fast-mesh-wasm/react";
 import { type AppState, useSceneState, useViewState } from "../../../app/state/app-state";
-import { useRegisterCommands } from "../../../editor-core/react";
+import { useCommandRunner, useEditor, useRegisterCommands } from "../../../editor-core/react";
 import { Icon } from "../../../shared/ui/Icons";
 import { LengthInput } from "../../../shared/ui/LengthInput";
 import { formatLength, type LengthUnit } from "../../../shared/ux/units";
@@ -17,17 +17,19 @@ const length = (mm: number, units: LengthUnit) => (Number.isFinite(mm) ? formatL
 
 export function AlignPanel(props: { app: AppState }) {
   const { app } = props;
+  const editor = useEditor();
+  const runner = useCommandRunner(editor);
   const store = useScene();
   const [selection] = useSelection();
-  const items = useSceneState(app.scene, (s) => s.items);
-  const units = useViewState(app.view, (s) => s.units);
+  const items = useSceneState(editor.sceneState, (s) => s.items);
+  const units = useViewState(editor.view, (s) => s.units);
 
   const align = useIcpAlign(store, items, selection);
   const { resolvedMoving, resolvedFixed, canRun, maxIterations, overlap, maxDistance, busy, error, result } = align;
   const multi = useMultistageAlign(store, resolvedMoving, resolvedFixed, { maxIterations, overlap, maxDistance });
   const marks = useLandmarkAlign(app, store, resolvedMoving, resolvedFixed);
   const sym = useSymmetryPlane(app, store, items, selection);
-  const anyBusy = busy || multi.busy || marks.busy || sym.busy;
+  const anyBusy = runner.busy || busy || multi.busy || marks.busy || sym.busy;
 
   const nameOf = (mesh: unknown) => items.find((i) => i.mesh === mesh)?.name ?? "";
   const indexOf = (mesh: unknown) => items.findIndex((i) => i.mesh === mesh);
@@ -46,20 +48,11 @@ export function AlignPanel(props: { app: AppState }) {
     marks.pick();
   };
 
+  // Interactive UI-mode toggle only; headless multistage/symmetry commands execute via `editor.commands.transform`.
   useRegisterCommands({
     "align:landmarks-pick": () => {
       if (!(anyBusy || resolvedMoving === null || resolvedFixed === null || (movingLocked && !picking))) {
         pickPairs();
-      }
-    },
-    "align:multistage-run": () => {
-      if (!(!multi.canRun || anyBusy || movingLocked)) {
-        void multi.run();
-      }
-    },
-    "align:symmetry-detect": () => {
-      if (!(anyBusy || sym.mesh === null)) {
-        void sym.detect();
       }
     },
   });

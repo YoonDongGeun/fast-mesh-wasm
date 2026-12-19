@@ -7,6 +7,7 @@ import type { SceneStore } from "fast-mesh-wasm/store";
 import { useState } from "react";
 import type { AppState, Item } from "../../../app/state/app-state";
 import type { Wave6MetrologyState } from "../../../app/state/wave6-state";
+import { useCommandRunner, useEditor } from "../../../editor-core/react";
 import { ensureWave6Wasm } from "../../../engine/wave6-wasm-lazy";
 import { type ContourLike, contoursToDxf, downloadReportText, reportFileName } from "../../../io/report";
 import { describeKept, keepCurves } from "../../polylines/ux/polyline-actions";
@@ -75,6 +76,8 @@ export function useContourSlices(
   targetItem: Item | null,
   metrology: Wave6MetrologyState,
 ) {
+  const editor = useEditor();
+  const runner = useCommandRunner(editor);
   const [planeAxis, setPlaneAxis] = useState<ContourPlaneAxis>("z");
   const [customNormal, setCustomNormal] = useState<[number, number, number]>([0, 0, 1]);
   const [offsetMm, setOffsetMm] = useState(0);
@@ -94,34 +97,41 @@ export function useContourSlices(
     planeAxis === "custom" ? normalizeNormalVec(customNormal) : AXIS_NORMAL[planeAxis];
 
   const onSlice = async () => {
-    if (targetItem === null || !inspectDomain?.sliceContours || !inspectDomain?.sliceContourStack) {
+    if (targetItem === null || !canSlice) {
+      return;
+    }
+    const n = activeNormal();
+    const count = Math.max(1, Math.round(stackCount));
+    if (!editor.commands.inspect.sliceContours.canExecute({ mesh: targetItem.mesh, count })) {
       return;
     }
     setBusy(true);
     setError(null);
     setExportState(null);
     setKept(null);
+    const prevError = editor.runner.getSnapshot().lastError;
     try {
-      const n = activeNormal();
       const center = worldCenter(store.scene, targetItem.mesh);
       const origin: [number, number, number] = [
         center[0] + n[0] * offsetMm,
         center[1] + n[1] * offsetMm,
         center[2] + n[2] * offsetMm,
       ];
-      const count = Math.max(1, Math.round(stackCount));
-      const nextSlices =
-        count > 1
-          ? await Promise.resolve(inspectDomain.sliceContourStack(targetItem.mesh, origin, n, Math.max(0.001, stepMm), count))
-          : [await Promise.resolve(inspectDomain.sliceContours(targetItem.mesh, origin, n))];
-      app.updateWave6((prev) => ({
-        ...prev,
-        metrology: {
-          ...prev.metrology,
-          contourSlices: nextSlices,
-          showContoursOverlay: true,
-        },
-      }));
+      const nextSlices = await editor.commands.inspect.sliceContours.execute({
+        mesh: targetItem.mesh,
+        origin,
+        normal: n,
+        offset: offsetMm,
+        spacing: Math.max(0.001, stepMm),
+        count,
+        showOverlay: true,
+      });
+      if (nextSlices === undefined) {
+        const nextError = editor.runner.getSnapshot().lastError;
+        if (nextError !== null && nextError !== prevError && nextError.id === "inspect:slice-contours") {
+          setError(nextError.message);
+        }
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -163,10 +173,7 @@ export function useContourSlices(
 
   /** Drops the slices, the export preview and the error. */
   const onClear = () => {
-    app.updateWave6((prev) => ({
-      ...prev,
-      metrology: { ...prev.metrology, contourSlices: null },
-    }));
+    editor.commands.inspect.clearContours();
     setExportState(null);
     setError(null);
     setKept(null);
@@ -210,7 +217,7 @@ export function useContourSlices(
     setStackCount: setStackCountInput,
     stepMm,
     setStep,
-    busy,
+    busy: busy || runner.busy,
     error,
     exportState,
     canSlice,

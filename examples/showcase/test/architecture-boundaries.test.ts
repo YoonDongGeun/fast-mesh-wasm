@@ -91,12 +91,11 @@ function isNamedListAllTypeOnly(clause: string): boolean {
 }
 
 function collectImportEdges(_filePath: string, source: string): { spec: string; runtime: boolean }[] {
-  const clean = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/[^\n]*/g, "");
+  const clean = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/[^\n]*/g, "$1");
   const edges: { spec: string; runtime: boolean }[] = [];
-  const fromRe = /(?:^|[;\n])\s*(?:import|export)\s+([\s\S]*?)\s+from\s+["']([^"']+)["']/g;
+  const fromRe = /(?:^|[;\n])\s*(?:import|export)\s+([^;"']+?)\s+from\s+["']([^"']+)["']/g;
   for (const m of clean.matchAll(fromRe)) {
     const rawClause = m[1].trim();
-    if (/["']/.test(rawClause)) continue;
     const spec = m[2];
     const runtime = !/^type\b/.test(rawClause) && !isNamedListAllTypeOnly(rawClause);
     edges.push({ spec, runtime });
@@ -522,5 +521,59 @@ describe("showcase architecture boundaries", () => {
     const largeTypeSccs = findTarjanSccs(allAdj, 5);
     expect(runtimeCycles).toEqual([]);
     expect(largeTypeSccs).toEqual([]);
+  });
+
+  it("forbids temporary new Scene() instances inside engine/ops/", () => {
+    const opsFiles = allFiles.filter((file) => {
+      const rel = relPath(file);
+      return rel.startsWith("engine/ops/") && rel.endsWith(".ts");
+    });
+    expect(opsFiles.length).toBeGreaterThan(0);
+
+    const violations: string[] = [];
+    for (const file of opsFiles) {
+      const rel = relPath(file);
+      const src = readFileSync(file, "utf8");
+      if (/\bnew\s+Scene\s*\(/.test(src)) {
+        violations.push(`${rel}: forbidden temporary new Scene() instance`);
+      }
+    }
+    expect(violations).toEqual([]);
+  });
+
+  it("keeps editor-core/commands/ free of React, Three.js, DOM globals, features/, viewport/, and shell/", () => {
+    const commandFiles = allFiles.filter((file) => relPath(file).startsWith("editor-core/commands/"));
+    expect(commandFiles.length).toBeGreaterThan(0);
+
+    const forbiddenLayers = new Set(["features", "viewport", "shell"]);
+    const forbiddenDomGlobal =
+      /\b(window|document|HTMLElement|HTMLCanvasElement|HTMLInputElement|SVGElement|Element|Document|Window|MouseEvent|PointerEvent|KeyboardEvent|WheelEvent|TouchEvent|ResizeObserver|MutationObserver|IntersectionObserver|requestAnimationFrame|cancelAnimationFrame|getComputedStyle|localStorage|sessionStorage|navigator|DOMParser|CanvasRenderingContext2D|WebGLRenderingContext|WebGL2RenderingContext|FileReader|CustomEvent)\b/;
+
+    const violations: string[] = [];
+    for (const file of commandFiles) {
+      const rel = relPath(file);
+      const clean = readFileSync(file, "utf8")
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .replace(/(^|\s)\/\/[^\n]*/g, "$1");
+      for (const { spec } of collectImportEdges(file, clean)) {
+        if (/^(react|react-dom|three|@react-three\/|fast-mesh-wasm\/(react|r3f|three))/.test(spec)) {
+          violations.push(`${rel}: forbidden import "${spec}"`);
+          continue;
+        }
+        const resolved = resolveShowcaseImport(file, spec);
+        if (resolved !== null && forbiddenLayers.has(topLayerOf(resolved))) {
+          violations.push(`${rel}: forbidden layer import "${spec}" (-> ${resolved})`);
+          continue;
+        }
+        if (/(?:^|\/)(features|viewport|shell)(?:\/|$)/.test(spec)) {
+          violations.push(`${rel}: forbidden layer import "${spec}"`);
+        }
+      }
+      const domMatch = forbiddenDomGlobal.exec(clean);
+      if (domMatch !== null) {
+        violations.push(`${rel}: forbidden DOM global reference "${domMatch[0]}"`);
+      }
+    }
+    expect(violations).toEqual([]);
   });
 });

@@ -13,7 +13,9 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { init, Scene } from "../../../packages/fast-mesh-wasm/dist/web.js";
 import { AppState, type Item } from "../src/app/state/app-state";
+import { EditorProvider } from "../src/editor-core/react";
 import { WrapSection } from "../src/features/mesh-repair/ui/WrapSection";
+import { createTestEditor } from "./helpers/editor-harness";
 import {
   DEFAULT_WRAP_SETTINGS,
   defaultWrapGap,
@@ -148,18 +150,22 @@ function addBox(store: SceneStore, app: AppState, name: string, c: [number, numb
   return app.addMesh(store, { name, positions, indices, center: c, radius: 2, volumeId: null, preset: null });
 }
 
-function mount(store: SceneStore, element: () => ReactElement) {
+function mount(store: SceneStore, app: AppState, element: () => ReactElement) {
+  const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
   const render = () =>
     act(() => {
-      root.render(createElement(SceneProvider, { store }, element()));
+      root.render(
+        createElement(SceneProvider, { store }, createElement(EditorProvider, { editor }, element())),
+      );
     });
   render();
   cleanups.push(() => {
     act(() => root.unmount());
     container.remove();
+    editor.dispose();
   });
   return { container, render };
 }
@@ -210,7 +216,7 @@ describe("wrap section", () => {
     store.commitFrame();
     expect(worldExtent(scene, [a, b])).toBeCloseTo(4.02, 5);
 
-    const { container, render } = mount(store, section(store, app));
+    const { container, render } = mount(store, app, section(store, app));
     await rest();
     const $ = <T extends Element>(s: string) => container.querySelector<T>(s);
     expect($("[data-wrap-sources]")?.textContent).toContain("2 selected meshes");
@@ -263,7 +269,7 @@ describe("wrap section", () => {
     const a = addBox(store, app, "A", [0, 0, 0]);
     store.select(a.mesh);
     store.commitFrame();
-    const { container } = mount(store, section(store, app));
+    const { container } = mount(store, app, section(store, app));
     await rest();
     const $ = <T extends Element>(s: string) => container.querySelector<T>(s);
     expect($<HTMLButtonElement>("[data-wrap-run]")?.disabled).toBe(false);
@@ -313,7 +319,7 @@ describe("wrap section", () => {
     });
     store.select(flat.mesh);
     store.commitFrame();
-    const { container } = mount(store, section(store, app));
+    const { container } = mount(store, app, section(store, app));
     await rest();
     await type(container.querySelector<HTMLInputElement>("[data-wrap-detail]"), "16");
     await click(container.querySelector("[data-wrap-run]"));

@@ -268,7 +268,7 @@ describe("Denoise and Delaunay flips in the repair panel", () => {
     expect(after.slice(0, 72)).not.toEqual(start.slice(0, 72));
   });
 
-  it("is offered on the ribbon shelf's and the palette's lists", () => {
+  it("is offered on the ribbon shelf's and the palette's lists", async () => {
     const { app, editor, item } = mountPanel("Scan", noisyCube(2, 0));
     expect(SURFACE_CLEANUP_COMMANDS.map((c) => c.op)).toEqual(["denoise", "delaunayFlips"]);
     const noop = () => undefined;
@@ -296,6 +296,7 @@ describe("Denoise and Delaunay flips in the repair panel", () => {
     ]);
     expect(find(null).every((c) => c.disabled)).toBe(true);
     act(() => find(item.mesh)[1].run());
+    await flush();
     expect(app.getSnapshot().activeTab).toBe("repair");
   });
 });

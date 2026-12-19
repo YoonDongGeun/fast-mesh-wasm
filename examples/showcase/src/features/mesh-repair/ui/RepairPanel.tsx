@@ -9,6 +9,7 @@ import type { Scene } from "fast-mesh-wasm";
 import { useScene, useSelection } from "fast-mesh-wasm/react";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { type AppState, useSceneState, useToolState, useViewState } from "../../../app/state/app-state";
+import { useEditor } from "../../../editor-core/react";
 import { repairActions } from "../ux/repair-actions";
 import { useRepairAnalysis } from "../ux/use-repair-analysis";
 import { holeTargetsOf, useRepairLoopPicks } from "../ux/use-repair-loop-picks";
@@ -30,6 +31,7 @@ import { WrapSection } from "./WrapSection";
 
 export function RepairPanel(props: { app: AppState; scene: Scene | WorkerScene; inDrawer?: boolean }) {
   const { app, scene, inDrawer = false } = props;
+  const editor = useEditor();
   const store = useScene();
   const [selection] = useSelection();
   const items = useSceneState(app.scene, (s) => s.items);
@@ -55,6 +57,7 @@ export function RepairPanel(props: { app: AppState; scene: Scene | WorkerScene; 
   const rawLoops = repairAnalysis?.mesh === mesh ? repairAnalysis.analysis.loops : [];
   const holeTargets = holeTargetsOf(s, rawLoops);
   const actions = repairActions({
+    editor,
     app,
     scene,
     store,

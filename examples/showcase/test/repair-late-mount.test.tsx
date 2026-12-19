@@ -11,7 +11,9 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { init, Scene } from "../../../packages/fast-mesh-wasm/dist/web.js";
 import { AppState, type Item } from "../src/app/state/app-state";
+import { EditorProvider } from "../src/editor-core/react";
 import { RepairPanel } from "../src/features/mesh-repair/ui/RepairPanel";
+import { createTestEditor } from "./helpers/editor-harness";
 import { lazyPanel } from "../src/shared/ui/LazyPart";
 import { LazyChunk } from "../src/shared/ux/lazy-chunk";
 
@@ -53,19 +55,23 @@ describe("the repair panel, landing late", () => {
     const chunk = new LazyChunk("repair", () => new Promise<{ RepairPanel: typeof RepairPanel }>((done) => (land = done)));
     const Lazy = lazyPanel(chunk, (m) => m.RepairPanel, { title: "Repair", height: 40 });
 
+    const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
     const host = document.createElement("div");
     document.body.appendChild(host);
     const root = createRoot(host);
     act(() =>
       root.render(
         <SceneProvider store={store}>
-          <Lazy app={app} scene={scene} />
+          <EditorProvider editor={editor}>
+            <Lazy app={app} scene={scene} />
+          </EditorProvider>
         </SceneProvider>,
       ),
     );
     cleanups.push(() => {
       act(() => root.unmount());
       host.remove();
+      editor.dispose();
       off();
       store.dispose();
       scene.free();

@@ -1,17 +1,13 @@
 // The align panel's landmark, coarse + ICP and symmetry tools (#253). The
 // landmark pairs belong to the panel's moving and fixed meshes (choosing
 // others clears them) and picking stands down when another pointer tool
-// arms. Every alignment is one undo step; so is a mirror across the plane.
+// arms. Every alignment, and mirroring across the symmetry plane, delegates
+// to `editor.commands.transform` as one undo step.
 import type { MeshHandle, Vec3 } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { useEffect, useState } from "react";
 import { type AppState, type Item, useToolState } from "../../../app/state/app-state";
-import {
-  mirrorMesh,
-  runDetectSymmetryPlane,
-  runLandmarkAlign,
-  runMultistageAlign,
-} from "../../../engine/workbench-ops";
+import { useCommandRunner, useEditor, useEditorStore } from "../../../editor-core/react";
 import { alignToolOf, useAlignTool } from "./align-state";
 import {
   type AlignStage,
@@ -22,7 +18,6 @@ import {
   MIN_LANDMARK_PAIRS,
   multistageStages,
   multistageWarning,
-  planeToLocal,
   planeToWorld,
   removeLastLandmark,
   startLandmarks,
@@ -55,6 +50,8 @@ export interface LandmarkResult {
 
 /** Landmark pairs between `moving` and `fixed`: picking, editing and the alignment. */
 export function useLandmarkAlign(app: AppState, store: SceneStore, moving: MeshHandle | null, fixed: MeshHandle | null) {
+  const editor = useEditor();
+  const runner = useCommandRunner(editor);
   const align = alignToolOf(app);
   const set = useAlignTool(app, (s) => s.landmarks);
   const otherToolArmed = useToolState(app.tools, (s) =>
@@ -65,10 +62,14 @@ export function useLandmarkAlign(app: AppState, store: SceneStore, moving: MeshH
       s.wave6.select.activeTool !== null ||
       s.wave6.deform.activeTool !== null ||
       s.wave6.printPrep.activeTool !== null,);
-  const [allowScaling, setAllowScaling] = useState(false);
+  const allowScaling = useEditorStore(editor.commands.transform.state, (s) => s.allowScaling);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<LandmarkResult | null>(null);
+
+  const setAllowScaling = (next: boolean) => {
+    editor.commands.transform.patch({ allowScaling: next });
+  };
 
   // The pairs are on the panel's meshes: other meshes, or a removed one, clear them.
   useEffect(() => {
@@ -86,7 +87,7 @@ export function useLandmarkAlign(app: AppState, store: SceneStore, moving: MeshH
 
   const pairs = set === null ? 0 : completePairs(set);
   const problem = set === null ? null : landmarksProblem(set);
-  const canAlign = !busy && set !== null && pairs >= MIN_LANDMARK_PAIRS && problem === null;
+  const canAlign = !busy && !runner.busy && set !== null && pairs >= MIN_LANDMARK_PAIRS && problem === null;
 
   /** Starts (or resumes) picking pairs on the canvas. */
   const pick = () => {
@@ -128,15 +129,27 @@ export function useLandmarkAlign(app: AppState, store: SceneStore, moving: MeshH
     stop();
     setBusy(true);
     setError(null);
+    const prevError = editor.runner.getSnapshot().lastError;
     try {
       const scene = store.scene;
-      const r = await runLandmarkAlign({
-        store,
+      const worldPairs = landmarkPairs(current, scene.matrix4(current.moving), scene.matrix4(current.fixed));
+      const r = await editor.commands.transform.landmarkAlign.execute({
         moving: current.moving,
         fixed: current.fixed,
-        pairs: landmarkPairs(current, scene.matrix4(current.moving), scene.matrix4(current.fixed)),
+        pairs: worldPairs,
         allowScaling,
       });
+      if (r === undefined) {
+        const nextError = editor.runner.getSnapshot().lastError;
+        const msg =
+          nextError !== null && nextError !== prevError
+            ? nextError.message
+            : editor.commands.transform.state.getSnapshot().error;
+        if (msg !== null) {
+          setError(msg);
+        }
+        return;
+      }
       const residuals = landmarkResiduals(current, scene.matrix4(current.moving), scene.matrix4(current.fixed));
       setResult({ rmse: r.rmse, scale: r.scale, residuals });
     } catch (e) {
@@ -146,32 +159,65 @@ export function useLandmarkAlign(app: AppState, store: SceneStore, moving: MeshH
     }
   };
 
-  return { set, pairs, problem, canAlign, allowScaling, setAllowScaling, busy, error, result, pick, stop, undoPoint, clear, align: alignMeshes };
+  return {
+    set,
+    pairs,
+    problem,
+    canAlign,
+    allowScaling,
+    setAllowScaling,
+    busy: busy || runner.busy,
+    error,
+    result,
+    pick,
+    stop,
+    undoPoint,
+    clear,
+    align: alignMeshes,
+  };
 }
 
 /** Coarse + ICP between `moving` and `fixed`, with the ICP options of the panel. */
 export function useMultistageAlign(
-  store: SceneStore,
+  _store: SceneStore,
   moving: MeshHandle | null,
   fixed: MeshHandle | null,
   options: { maxIterations: number; overlap: number; maxDistance: number },
 ) {
-  const [coarseMethod, setCoarseMethod] = useState<"orientedBoundingBox" | "pcaCentroid">("orientedBoundingBox");
-  const [objective, setObjective] = useState<"pointToPlane" | "pointToPoint" | "symmetricNormal">("pointToPlane");
+  const editor = useEditor();
+  const runner = useCommandRunner(editor);
+  const rawCoarseMethod = useEditorStore(editor.commands.transform.state, (s) => s.coarseMethod);
+  const coarseMethod: "orientedBoundingBox" | "pcaCentroid" =
+    rawCoarseMethod === "pcaCentroid" ? "pcaCentroid" : "orientedBoundingBox";
+  const objective = useEditorStore(editor.commands.transform.state, (s) => s.objective);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [report, setReport] = useState<{ stages: AlignStage[]; warning: string | null } | null>(null);
 
-  const canRun = !busy && moving !== null && fixed !== null && moving !== fixed;
+  const setCoarseMethod = (next: "orientedBoundingBox" | "pcaCentroid") => {
+    editor.commands.transform.patch({ coarseMethod: next });
+  };
+
+  const setObjective = (next: "pointToPlane" | "pointToPoint" | "symmetricNormal") => {
+    editor.commands.transform.patch({ objective: next });
+  };
+
+  const canRun =
+    !busy &&
+    !runner.busy &&
+    moving !== null &&
+    fixed !== null &&
+    moving !== fixed &&
+    editor.commands.transform.multistageAlign.canExecute({ moving, fixed });
 
   /** Coarse pre-alignment, then ICP (one undo step). */
   const run = async () => {
     if (!canRun || moving === null || fixed === null) return;
     setBusy(true);
     setError(null);
+    const prevError = editor.runner.getSnapshot().lastError;
     try {
-      const { coarse, fine } = await runMultistageAlign({
-        store,
+      const res = await editor.commands.transform.multistageAlign.execute({
         moving,
         fixed,
         coarseMethod,
@@ -180,7 +226,21 @@ export function useMultistageAlign(
         overlap: Math.max(0.05, Math.min(1, options.overlap)),
         maxDistance: options.maxDistance > 0 ? options.maxDistance : undefined,
       });
-      setReport({ stages: multistageStages(coarseMethod, coarse, fine), warning: multistageWarning(coarse, fine) });
+      if (res === undefined) {
+        const nextError = editor.runner.getSnapshot().lastError;
+        const msg =
+          nextError !== null && nextError !== prevError
+            ? nextError.message
+            : editor.commands.transform.state.getSnapshot().error;
+        if (msg !== null) {
+          setError(msg);
+        }
+        return;
+      }
+      setReport({
+        stages: multistageStages(coarseMethod, res.coarse, res.fine),
+        warning: multistageWarning(res.coarse, res.fine),
+      });
     } catch (e) {
       setError(message(e));
     } finally {
@@ -188,39 +248,35 @@ export function useMultistageAlign(
     }
   };
 
-  return { coarseMethod, setCoarseMethod, objective, setObjective, busy, error, report, canRun, run };
+  return { coarseMethod, setCoarseMethod, objective, setObjective, busy: busy || runner.busy, error, report, canRun, run };
 }
 
 /** The symmetry plane: which mesh to detect it on, the detection, and the mirror across it. */
-export function useSymmetryPlane(app: AppState, store: SceneStore, items: readonly Item[], selection: MeshHandle | null) {
-  const align = alignToolOf(app);
+export function useSymmetryPlane(_app: AppState, store: SceneStore, items: readonly Item[], selection: MeshHandle | null) {
+  const editor = useEditor();
+  const runner = useCommandRunner(editor);
   const [meshPick, setMeshPick] = useState<MeshHandle | null>(null);
   const [running, setRunning] = useState<"detect" | "mirror" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [mirrored, setMirrored] = useState(false);
-  const busy = running !== null;
-  const shown = useAlignTool(app, (s) => s.symmetry);
+  const busy = running !== null || runner.busy;
+  const shown = useEditorStore(editor.commands.transform.state, (s) => s.symmetry);
   const mesh = resolveMesh(items, meshPick, selection);
-
-  // The plane goes with its mesh.
-  useEffect(() => {
-    if (shown !== null && !items.some((i) => i.mesh === shown.mesh)) {
-      align.set({ symmetry: null });
-    }
-  }, [align, items, shown]);
 
   /** Detects the plane on the chosen mesh and shows it. */
   const detect = async () => {
-    if (mesh === null || busy) return;
+    if (mesh === null || busy || !editor.commands.transform.detectSymmetry.canExecute(mesh)) return;
     setRunning("detect");
     setError(null);
     setMirrored(false);
     try {
-      const r = await runDetectSymmetryPlane(store, mesh);
-      const local = planeToLocal(store.scene.matrix4(mesh), r.planePoint, r.planeNormal);
-      align.set({
-        symmetry: { mesh, point: local.point, normal: local.normal, errorRms: r.symmetryErrorRms, score: r.symmetryScore },
-      });
+      const result = await editor.commands.transform.detectSymmetry.execute(mesh);
+      if (result === undefined) {
+        const cmdError = editor.commands.transform.state.getSnapshot().error;
+        if (cmdError !== null) {
+          setError(cmdError);
+        }
+      }
     } catch (e) {
       setError(message(e));
     } finally {
@@ -230,13 +286,20 @@ export function useSymmetryPlane(app: AppState, store: SceneStore, items: readon
 
   /** Mirrors the plane's mesh across the plane where it is now (one undo step). */
   const mirror = async () => {
-    const plane = align.getSnapshot().symmetry;
-    if (plane === null || busy) return;
+    const plane = editor.commands.transform.state.getSnapshot().symmetry;
+    if (plane === null || busy || !editor.commands.transform.mirrorAcrossSymmetry.canExecute({ plane })) return;
     setRunning("mirror");
     setError(null);
     try {
-      await mirrorMesh(store, plane.mesh, planeToWorld(store.scene.matrix4(plane.mesh), plane.point, plane.normal));
-      setMirrored(true);
+      const mirroredOk = await editor.commands.transform.mirrorAcrossSymmetry.execute({ plane });
+      if (mirroredOk === true) {
+        setMirrored(true);
+      } else if (mirroredOk === undefined) {
+        const cmdError = editor.commands.transform.state.getSnapshot().error;
+        if (cmdError !== null) {
+          setError(cmdError);
+        }
+      }
     } catch (e) {
       setError(message(e));
     } finally {
@@ -246,7 +309,7 @@ export function useSymmetryPlane(app: AppState, store: SceneStore, items: readon
 
   /** Hides the plane. */
   const clear = () => {
-    align.set({ symmetry: null });
+    editor.commands.transform.clearSymmetry();
     setMirrored(false);
     setError(null);
   };
@@ -257,7 +320,7 @@ export function useSymmetryPlane(app: AppState, store: SceneStore, items: readon
     try {
       worldNormal = planeToWorld(store.scene.matrix4(shown.mesh), shown.point, shown.normal).normal;
     } catch {
-      // Removed meanwhile: the effect above hides the plane.
+      // Removed meanwhile: TransformCommands reconciles and clears the plane.
     }
   }
 

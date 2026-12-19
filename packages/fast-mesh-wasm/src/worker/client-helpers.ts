@@ -13,7 +13,18 @@ import type {
   SectionResult,
 } from "../scene.js";
 import type { WorkerLike } from "./client.js";
-import { type ClientId, type ErrorWire, type FieldDescWire, isLastWins, keyOf, type Request, supersedes } from "./protocol.js";
+import {
+  type ClientId,
+  type CurvatureFieldDescWire,
+  type ErrorWire,
+  type FieldDescWire,
+  type FieldKindWire,
+  isLastWins,
+  keyOf,
+  type Request,
+  supersedes,
+  type ThicknessFieldDescWire,
+} from "./protocol.js";
 
 /** Elements per slot of each buffer. */
 export const STRIDE = { positions: 3, normals: 3, colors: 4, values: 1, uvs: 2, indices: 3 } as const;
@@ -256,7 +267,8 @@ export type AddRequest = Extract<Request, { kind: "addMesh" }>;
 export interface FieldState {
   id: ClientId;
   handle: FieldHandle;
-  desc: FieldDescWire;
+  fieldKind: FieldKindWire;
+  desc: FieldDescWire | ThicknessFieldDescWire | CurvatureFieldDescWire;
   removed: boolean;
 }
 
@@ -328,7 +340,11 @@ export function coversOf(req: Request): string[] {
     case "section":
       return [`section:${req.section}`];
     case "field":
-      return req.desc === undefined ? [] : [`mesh:${req.desc.on}`, ...req.desc.to.map((m) => `mesh:${m}`)];
+      return req.desc === undefined
+        ? []
+        : "to" in req.desc
+          ? [`mesh:${req.desc.on}`, ...req.desc.to.map((m) => `mesh:${m}`)]
+          : [`mesh:${req.desc.on}`];
     default:
       return [];
   }

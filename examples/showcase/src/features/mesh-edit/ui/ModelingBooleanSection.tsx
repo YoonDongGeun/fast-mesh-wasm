@@ -102,7 +102,7 @@ export function ModelingBooleanSection(props: {
         type="button"
         className="primary modeling-primary-cta"
         data-modeling-boolean-run
-        disabled={ops.busy !== null || ops.targetItem === null || ops.sourceItem === null || items.length < 2}
+        disabled={ops.busy !== null || !ops.canBoolean || items.length < 2}
         onClick={() => ops.runBoolean()}
       >
         Run Boolean

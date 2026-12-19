@@ -4,8 +4,8 @@
 // extra counts read from the mesh's buffers, and click-to-focus on one
 // hotspot.
 import type { Analysis, MeshHandle, RepairOp, SelfIntersectionMode } from "fast-mesh-wasm";
-import type { WorkerScene } from "fast-mesh-wasm/worker";
 import type { AppState } from "../../../app/state/app-state";
+import { formatHealerDelta, healerCountsOf, type HealerMeshViews } from "../../../shared/domain/healer-metrics";
 import {
   countHealerOverlays,
   type DefectHotspot,
@@ -13,7 +13,8 @@ import {
   type HealerOverlayCounts,
   isHealerOverlayKind,
 } from "./healer-defects";
-import type { AnalysisSummary } from "./repair-summary";
+
+export { formatHealerDelta, healerCountsOf, type HealerMeshViews };
 
 export type SelectiveHealCategory =
   | "weld"
@@ -102,33 +103,6 @@ export function buildSelectiveHealOps(
   return ops;
 }
 
-export function formatHealerDelta(
-  before: AnalysisSummary,
-  after: AnalysisSummary,
-  beforeExtra?: Partial<HealerOverlayCounts> | null,
-  afterExtra?: Partial<HealerOverlayCounts> | null,
-): string {
-  const parts: string[] = [
-    `Holes: ${before.holes.length} → ${after.holes.length}`,
-    `Non-manifold: ${before.nonManifoldEdges} → ${after.nonManifoldEdges}`,
-    `Orientation: ${before.orientationConflicts} → ${after.orientationConflicts}`,
-    `Degenerate: ${before.degenerate + before.duplicate} → ${after.degenerate + after.duplicate}`,
-    `Components: ${before.components.length} → ${after.components.length}`,
-  ];
-  if (beforeExtra?.slivers !== undefined && afterExtra?.slivers !== undefined) {
-    parts.push(`Slivers: ${beforeExtra.slivers} → ${afterExtra.slivers}`);
-  }
-  if (beforeExtra?.selfIntersections !== undefined && afterExtra?.selfIntersections !== undefined) {
-    parts.push(`Self-intersect tris: ${beforeExtra.selfIntersections} → ${afterExtra.selfIntersections}`);
-  }
-  return parts.join(" · ");
-}
-
-/** The mesh buffers the healer reads: a sync `Scene`'s views, or the Worker scene's mirrored ones. */
-export type HealerMeshViews =
-  | { views: (mesh: MeshHandle) => { positions(): Float32Array; indices(): Uint32Array } }
-  | WorkerScene;
-
 /**
  * The defect hotspots and the healer's extra counts for `mesh` under
  * `rawAnalysis`: none without an analysis, or when the mesh's buffers are
@@ -158,16 +132,6 @@ export function readHealerDefects(
       hotspots: [] as DefectHotspot[],
       extraCounts: { selfIntersections: 0, inverted: 0, slivers: 0 } satisfies HealerOverlayCounts,
     };
-  }
-}
-
-/** The healer's extra counts for one analysis of `mesh`, or `null` when its buffers are unreadable. */
-export function healerCountsOf(scene: HealerMeshViews, mesh: MeshHandle, raw: Analysis): HealerOverlayCounts | null {
-  try {
-    const views = scene.views(mesh);
-    return countHealerOverlays(raw, views.positions(), views.indices());
-  } catch {
-    return null;
   }
 }
 

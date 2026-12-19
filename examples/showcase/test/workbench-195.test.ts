@@ -33,7 +33,9 @@ import { HelpOverlay } from "../src/shell/ui/Help";
 import { AlignPanel } from "../src/features/transform/ui/AlignPanel";
 import { InspectPanel } from "../src/features/inspect/ui/InspectPanel";
 import { MeshList } from "../src/features/home/ui/MeshList";
+import { EditorProvider } from "../src/editor-core/react";
 import { ModelingPanel } from "../src/features/mesh-edit/ui/ModelingPanel";
+import { createTestEditor } from "./helpers/editor-harness";
 import { TransformPanel } from "../src/features/transform/ui/TransformPanel";
 import { WorkbenchDomains } from "../src/shell/ui/WorkbenchDomains";
 import { domainMatchesPanel } from "../src/shell/ux/workbench-domains";
@@ -434,19 +436,22 @@ afterEach(async () => {
   }
 });
 
-async function mountComponent(store: SceneStore, element: ReactNode): Promise<HTMLDivElement> {
+async function mountComponent(store: SceneStore, element: ReactNode, app?: AppState): Promise<HTMLDivElement> {
+  const editor = app ? createTestEditor({ store, app, followStore: false, trackHistory: false }).editor : null;
   const container = document.createElement("div");
   document.body.appendChild(container);
   let root!: Root;
   await act(async () => {
     root = createRoot(container);
-    root.render(createElement(SceneProvider, { store }, element));
+    const content = editor ? createElement(EditorProvider, { editor }, element) : element;
+    root.render(createElement(SceneProvider, { store }, content));
   });
   cleanups.push(async () => {
     await act(async () => {
       root.unmount();
     });
     container.remove();
+    editor?.dispose();
   });
   return container;
 }
@@ -509,7 +514,7 @@ describe("Issue #195 Panel UI & Component Tests (JSDOM)", () => {
     const b = addTestItem(store, app, "SourceB");
     store.select(a.mesh);
 
-    const container = await mountComponent(store, createElement(ModelingPanel, { app }));
+    const container = await mountComponent(store, createElement(ModelingPanel, { app }), app);
 
     // 1. Boolean CSG with keepOriginals = true -> adds 3rd item
     expect(container.querySelector<HTMLInputElement>("[data-modeling-keep-originals]")!.checked).toBe(true);
@@ -584,7 +589,7 @@ describe("Issue #195 Panel UI & Component Tests (JSDOM)", () => {
     store.setPlacement(m1.mesh, { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [5, 0, 0] });
     store.select(m1.mesh);
 
-    const container = await mountComponent(store, createElement(AlignPanel, { app }));
+    const container = await mountComponent(store, createElement(AlignPanel, { app }), app);
     await setInputValue(container.querySelector<HTMLInputElement>("[data-align-iterations]")!, "35");
     await setInputValue(container.querySelector<HTMLInputElement>("[data-align-overlap]")!, "0.8");
     await clickElement(container.querySelector<HTMLButtonElement>("[data-align-run]")!);
@@ -614,7 +619,7 @@ describe("Issue #195 Panel UI & Component Tests (JSDOM)", () => {
     addTestItem(store, app, "ShellB");
     store.select(m0.mesh);
 
-    const container = await mountComponent(store, createElement(InspectPanel, { app, scene }));
+    const container = await mountComponent(store, createElement(InspectPanel, { app, scene }), app);
 
     for (const mode of ["distance", "thickness", "meanCurvature", "gaussianCurvature"] as const) {
       await clickElement(container.querySelector<HTMLButtonElement>(`[data-inspect-field-mode="${mode}"]`)!);
@@ -648,6 +653,7 @@ describe("Issue #195 Panel UI & Component Tests (JSDOM)", () => {
     const container = await mountComponent(
       store,
       createElement(TransformPanel, { app, mode, onMode: (m) => (mode = m) }),
+      app,
     );
 
     await setInputValue(container.querySelector<HTMLInputElement>('[data-transform-pos="x"]')!, "25.4");
