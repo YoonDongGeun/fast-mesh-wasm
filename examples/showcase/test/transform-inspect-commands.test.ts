@@ -287,11 +287,11 @@ describe("TransformCommands", () => {
     expect(detected!.score).toBeGreaterThan(0.99);
     expect(scene.canUndo()).toBe(false);
 
-    // mirrorAcrossSymmetry requires unlocked target mesh.
+    // mirrorAcrossSymmetry requires unlocked target mesh and returns true when mirrored.
     expect(editor.commands.transform.mirrorAcrossSymmetry.canExecute()).toBe(false);
     app.setMeshLocked(box.mesh, false);
     expect(editor.commands.transform.mirrorAcrossSymmetry.canExecute()).toBe(true);
-    await editor.commands.transform.mirrorAcrossSymmetry.execute();
+    expect(await editor.commands.transform.mirrorAcrossSymmetry.execute()).toBe(true);
     expect(scene.canUndo()).toBe(true);
     editor.undo();
     expect(scene.canUndo()).toBe(false);
@@ -299,6 +299,51 @@ describe("TransformCommands", () => {
     // Removing the mesh clears symmetry automatically.
     app.removeMesh(store, box);
     expect(editor.commands.transform.state.getSnapshot().symmetry).toBeNull();
+  });
+
+  it("mirrorAcrossSymmetry distinguishes mirrored (true), empty-mesh no-op (false), and busy skip (undefined)", async () => {
+    const { scene, store, app, editor } = setup();
+    const box = addBox(store, app, "Box", [0, 0, 0], [1, 1, 1]);
+    const plane = {
+      mesh: box.mesh,
+      point: [0, 0, 0] as [number, number, number],
+      normal: [1, 0, 0] as [number, number, number],
+      errorRms: 0,
+      score: 1,
+    };
+    editor.commands.transform.patch({ symmetry: plane });
+    scene.clearHistory();
+
+    // Busy skip returns undefined and does not clear or run while another command is active.
+    let release!: () => void;
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    const active = editor.runner.run({ id: "test:hold", label: "Hold", recordHistory: false }, async () => {
+      await gate;
+    });
+    expect(editor.commands.transform.mirrorAcrossSymmetry.canExecute()).toBe(false);
+    expect(await editor.commands.transform.mirrorAcrossSymmetry.execute()).toBeUndefined();
+    expect(editor.commands.transform.detectSymmetry.canExecute(box.mesh)).toBe(false);
+    expect(await editor.commands.transform.detectSymmetry.execute(box.mesh)).toBeUndefined();
+    release();
+    await active;
+    expect(scene.canUndo()).toBe(false);
+
+    // Empty mesh (no live vertices) returns false and records no undo step.
+    const empty = app.addMesh(store, {
+      name: "Empty",
+      positions: new Float64Array(0),
+      indices: new Uint32Array(0),
+      center: [0, 0, 0],
+      radius: 0,
+      volumeId: null,
+      preset: null,
+    });
+    scene.clearHistory();
+    const emptyPlane = { ...plane, mesh: empty.mesh };
+    expect(await editor.commands.transform.mirrorAcrossSymmetry.execute({ plane: emptyPlane })).toBe(false);
+    expect(scene.canUndo()).toBe(false);
   });
 
   it("icpAlign, multistageAlign, and landmarkAlign commit 1 undo step and respect moving lock", async () => {
@@ -374,6 +419,15 @@ describe("InspectCommands", () => {
     expect(applied!.summary).not.toBeNull();
     expect(editor.commands.inspect.state.getSnapshot().lastFieldSummary).toEqual(applied!.summary);
     expect(editor.commands.inspect.state.getSnapshot().lastFieldSummary!.count).toBeGreaterThan(0);
+    expect(scene.canUndo()).toBe(false);
+
+    // Missing or self target for mode: "distance" is rejected before entering runner, leaving prior field/summary intact.
+    expect(editor.commands.inspect.applySurfaceField.canExecute({ mode: "distance" })).toBe(false);
+    expect(await editor.commands.inspect.applySurfaceField.execute({ mode: "distance" })).toBeUndefined();
+    expect(editor.commands.inspect.applySurfaceField.canExecute({ mode: "distance", target: box.mesh })).toBe(false);
+    expect(await editor.commands.inspect.applySurfaceField.execute({ mode: "distance", target: box.mesh })).toBeUndefined();
+    expect(app.getSnapshot().surfaceField.mode).toBe("thickness");
+    expect(editor.commands.inspect.state.getSnapshot().lastFieldSummary).toEqual(applied!.summary);
     expect(scene.canUndo()).toBe(false);
 
     editor.commands.inspect.clearSurfaceField.execute();

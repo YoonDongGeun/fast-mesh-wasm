@@ -151,7 +151,7 @@ export class TransformCommands {
   readonly multistageAlign: AsyncEditorCommand<[options?: MultistageAlignCommandOptions], MultistageAlignResult | undefined>;
   readonly landmarkAlign: AsyncEditorCommand<[options: LandmarkAlignCommandOptions], LandmarkAlignment | undefined>;
   readonly detectSymmetry: AsyncEditorCommand<[mesh?: MeshHandle], SymmetryPlaneShown | undefined>;
-  readonly mirrorAcrossSymmetry: AsyncEditorCommand<[options?: MirrorAcrossSymmetryCommandOptions], void>;
+  readonly mirrorAcrossSymmetry: AsyncEditorCommand<[options?: MirrorAcrossSymmetryCommandOptions], boolean | undefined>;
   readonly moveToOriginCenter: SyncEditorCommand<[mesh?: MeshHandle], PlacementInput | null | undefined>;
   readonly moveToOriginBottom: SyncEditorCommand<[mesh?: MeshHandle, upAxis?: UpAxis], PlacementInput | null | undefined>;
   readonly applyTransform: AsyncEditorCommand<[mesh?: MeshHandle], boolean | undefined>;
@@ -338,9 +338,9 @@ export class TransformCommands {
       execute: async (options) => {
         const resolved = this.#resolveSymmetryMirror(options);
         if (resolved === null) {
-          return;
+          return undefined;
         }
-        await this.#host.runner.run(
+        return this.#host.runner.run(
           {
             id: "transform:mirror-across-symmetry",
             label: "Mirror Across Symmetry",
@@ -356,7 +356,7 @@ export class TransformCommands {
             const views = this.#host.store.scene.views(resolved.target.mesh);
             if (liveVertexIds(Math.floor(views.positions().length / 3), views.indices()).length === 0) {
               ctx.markNoOp();
-              return;
+              return false;
             }
             const worldPlane = planeToWorld(
               this.#host.store.scene.matrix4(resolved.target.mesh),
@@ -364,6 +364,7 @@ export class TransformCommands {
               resolved.plane.normal,
             );
             await mirrorMesh(this.#host.store, resolved.target.mesh, worldPlane);
+            return ctx.signal.aborted || this.#disposed ? undefined : true;
           },
         );
       },

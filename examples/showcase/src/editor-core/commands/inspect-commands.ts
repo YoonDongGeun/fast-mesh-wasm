@@ -160,43 +160,35 @@ export class InspectCommands {
     this.applySurfaceField = {
       id: "inspect:apply-surface-field",
       label: "Apply Surface Field",
-      canExecute: (options) => {
-        if (this.#host.runner.busy) {
-          return false;
-        }
-        const next = this.#resolveSurfaceFieldState(options);
-        if (next.mode === "none") {
-          return true;
-        }
-        const item = this.#resolveLiveItem(next.mesh);
-        if (item === null) {
-          return false;
-        }
-        if (next.mode === "distance") {
-          const target = this.#resolveLiveItem(next.target);
-          return target !== null && target.mesh !== item.mesh;
-        }
-        return true;
-      },
+      canExecute: (options) =>
+        !this.#host.runner.busy && this.#canApplySurfaceField(this.#resolveSurfaceFieldState(options)),
       execute: async (options) => {
         if (this.#host.runner.busy) {
           return undefined;
         }
         const next = this.#resolveSurfaceFieldState(options);
-        const item = next.mode === "none" ? null : this.#resolveLiveItem(next.mesh);
-        if (next.mode !== "none" && item === null) {
+        if (!this.#canApplySurfaceField(next)) {
           return undefined;
         }
+        const item = next.mode === "none" ? null : this.#resolveLiveItem(next.mesh);
         return this.#host.runner.run(
           {
             id: "inspect:apply-surface-field",
             label: "Apply Surface Field",
             detail: item?.name,
             recordHistory: false,
+            onError: () => {
+              if (!this.#disposed) {
+                this.#activeField = { mesh: null, field: null };
+                this.#host.state.setSurfaceField({ mode: "none" });
+                this.#state.update({ lastFieldSummary: null });
+              }
+            },
           },
           async (ctx) => {
             clearAppliedSurfaceField(this.#host.store, this.#host.state, this.#activeField);
             this.#activeField = { mesh: null, field: null };
+            this.#state.update({ lastFieldSummary: null });
             this.#host.state.setSurfaceField(next);
             const applied = await applySurfaceFieldOp({
               store: this.#host.store,
@@ -209,6 +201,9 @@ export class InspectCommands {
                 mesh: applied.mesh,
                 field: applied.field,
               });
+              if (!this.#disposed) {
+                this.#host.state.setSurfaceField({ mode: "none" });
+              }
               return undefined;
             }
             this.#activeField = { mesh: applied.mesh, field: applied.field };
@@ -449,6 +444,21 @@ export class InspectCommands {
     for (const cleanup of this.#cleanups.splice(0, this.#cleanups.length).reverse()) {
       cleanup();
     }
+  }
+
+  #canApplySurfaceField(next: SurfaceFieldState): boolean {
+    if (next.mode === "none") {
+      return true;
+    }
+    const item = this.#resolveLiveItem(next.mesh);
+    if (item === null) {
+      return false;
+    }
+    if (next.mode === "distance") {
+      const target = this.#resolveLiveItem(next.target);
+      return target !== null && target.mesh !== item.mesh;
+    }
+    return true;
   }
 
   #resolveSurfaceFieldState(options?: ApplySurfaceFieldCommandOptions): SurfaceFieldState {

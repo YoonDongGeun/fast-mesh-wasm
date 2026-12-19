@@ -230,6 +230,9 @@ export function useSymmetryPlane(_app: AppState, store: SceneStore, items: reado
     setMirrored(false);
     try {
       if (editor !== null) {
+        if (!editor.commands.transform.detectSymmetry.canExecute(mesh)) {
+          return;
+        }
         const result = await editor.commands.transform.detectSymmetry.execute(mesh);
         if (result === undefined) {
           const cmdError = editor.commands.transform.state.getSnapshot().error;
@@ -260,12 +263,14 @@ export function useSymmetryPlane(_app: AppState, store: SceneStore, items: reado
         if (!editor.commands.transform.mirrorAcrossSymmetry.canExecute({ plane })) {
           return;
         }
-        await editor.commands.transform.mirrorAcrossSymmetry.execute({ plane });
-        const cmdError = editor.commands.transform.state.getSnapshot().error;
-        if (cmdError !== null) {
-          setError(cmdError);
-        } else {
+        const mirroredOk = await editor.commands.transform.mirrorAcrossSymmetry.execute({ plane });
+        if (mirroredOk === true) {
           setMirrored(true);
+        } else if (mirroredOk === undefined) {
+          const cmdError = editor.commands.transform.state.getSnapshot().error;
+          if (cmdError !== null) {
+            setError(cmdError);
+          }
         }
       } else {
         await mirrorMesh(store, plane.mesh, planeToWorld(store.scene.matrix4(plane.mesh), plane.point, plane.normal));
