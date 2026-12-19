@@ -388,4 +388,56 @@ describe("ModelingCommands", () => {
     store.removeMesh(b.mesh);
     expect(modeling.state.getSnapshot().boolSource).toBe(b.mesh);
   });
+
+  it("allows locked inputs for read-only modeling ops and blocks destructive writes on locked meshes", async () => {
+    const { editor } = makeSceneEditor();
+    const modeling = editor.commands.modeling;
+    const a = addBox(editor, "LockedA", { cx: 0 });
+    const b = addBox(editor, "UnlockedB", { cx: 3 });
+
+    editor.commands.scene.setLocked.execute(true, a.mesh);
+    editor.select(a.mesh, false);
+    editor.select(b.mesh, true);
+
+    // boolean: keepOriginals=true copies target without mutating either input -> allowed with locked target or source.
+    expect(modeling.boolean.canExecute({ target: a.mesh, source: b.mesh, keepOriginals: true })).toBe(true);
+    expect(modeling.boolean.canExecute({ target: b.mesh, source: a.mesh, keepOriginals: true })).toBe(true);
+    expect(modeling.boolean.canExecute({ target: a.mesh, source: b.mesh, keepOriginals: false })).toBe(false);
+    expect(modeling.boolean.canExecute({ target: b.mesh, source: a.mesh, keepOriginals: false })).toBe(false);
+
+    const stepsBeforeBlockedBool = historySnapshot(editor).steps.length;
+    await modeling.boolean.execute({ target: a.mesh, source: b.mesh, keepOriginals: false });
+    expect(editor.sceneState.getSnapshot().items).toHaveLength(2);
+    expect(historySnapshot(editor).steps).toHaveLength(stepsBeforeBlockedBool);
+
+    await modeling.boolean.execute({ target: a.mesh, source: b.mesh, keepOriginals: true });
+    expect(editor.sceneState.getSnapshot().items).toHaveLength(3);
+    expect(modeling.state.getSnapshot().report?.error).toBeUndefined();
+    editor.undo();
+    expect(editor.sceneState.getSnapshot().items).toHaveLength(2);
+
+    // batchBoolean: keepInputs=true allowed with locked primary/input; keepInputs=false blocked.
+    expect(modeling.batchBoolean.canExecute({ inputs: [a.mesh, b.mesh], keepInputs: true })).toBe(true);
+    expect(modeling.batchBoolean.canExecute({ inputs: [a.mesh, b.mesh], keepInputs: false })).toBe(false);
+    const cursorBeforeBlockedBatch = historySnapshot(editor).cursor;
+    await modeling.batchBoolean.execute({ inputs: [a.mesh, b.mesh], keepInputs: false });
+    expect(editor.sceneState.getSnapshot().items).toHaveLength(2);
+    expect(historySnapshot(editor).cursor).toBe(cursorBeforeBlockedBatch);
+
+    await modeling.batchBoolean.execute({ inputs: [a.mesh, b.mesh], keepInputs: true });
+    expect(editor.sceneState.getSnapshot().items).toHaveLength(3);
+    expect(modeling.state.getSnapshot().report?.error).toBeUndefined();
+    editor.undo();
+    expect(editor.sceneState.getSnapshot().items).toHaveLength(2);
+
+    // convexHull never mutates source meshes -> allowed even when sources are locked.
+    editor.commands.scene.setLocked.execute(true, b.mesh);
+    expect(modeling.convexHull.canExecute({ sources: [a.mesh, b.mesh] })).toBe(true);
+    await modeling.convexHull.execute({ sources: [a.mesh, b.mesh] });
+    expect(editor.sceneState.getSnapshot().items).toHaveLength(3);
+    expect(modeling.state.getSnapshot().report?.label).toBe("Convex hull");
+    expect(modeling.state.getSnapshot().report?.error).toBeUndefined();
+    editor.undo();
+    expect(editor.sceneState.getSnapshot().items).toHaveLength(2);
+  });
 });

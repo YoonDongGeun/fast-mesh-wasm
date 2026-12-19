@@ -717,14 +717,14 @@ export class ModelingCommands {
     const liveItems = this.#liveItems();
     const targetHandle = options?.target ?? snap.boolTarget ?? this.#host.selectedItem?.mesh ?? null;
     const target = this.#resolveLiveItem(targetHandle);
-    if (target === null || target.locked) {
+    if (target === null) {
       return null;
     }
     const sourceHandle =
       options?.source !== undefined ? options.source : pickOtherMesh(liveItems, target.mesh, snap.boolSource);
     const source = this.#resolveLiveItem(sourceHandle);
     const keepOriginals = options?.keepOriginals ?? snap.keepOriginals;
-    if (source === null || source.mesh === target.mesh || (!keepOriginals && source.locked)) {
+    if (source === null || source.mesh === target.mesh || (!keepOriginals && (target.locked || source.locked))) {
       return null;
     }
     return { target, source, op: options?.op ?? snap.boolOp, keepOriginals };
@@ -746,7 +746,7 @@ export class ModelingCommands {
         ? this.#resolveItems(options.inputs)
         : batchInputs(this.#host.state.scene.getSnapshot().multi, this.#host.selectedMesh, liveItems);
     const keepInputs = options?.keepInputs ?? snap.batchKeepInputs;
-    if (batchBlocked(inputs.length) !== null || inputs[0].locked || (!keepInputs && inputs.some((i) => i.locked))) {
+    if (batchBlocked(inputs.length) !== null || (!keepInputs && inputs.some((i) => i.locked))) {
       return null;
     }
     return {
@@ -835,7 +835,7 @@ export class ModelingCommands {
       handles !== undefined
         ? this.#resolveItems(handles)
         : hullSources(liveItems, this.#host.state.scene.getSnapshot().multi, this.#resolveLiveItem(this.#host.selectedItem?.mesh));
-    if (sources.length === 0 || sources[0].locked) {
+    if (sources.length === 0) {
       return null;
     }
     return sources;
