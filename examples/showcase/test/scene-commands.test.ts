@@ -135,6 +135,33 @@ describe("SceneCommands", () => {
     expect(editor.sceneState.getSnapshot().items[0].locked).toBe(true);
     editor.redo();
     expect(editor.sceneState.getSnapshot().items[0].locked).toBe(false);
+
+    // Rename remains allowed and undoable on a locked mesh.
+    editor.commands.scene.setLocked.execute(true);
+    expect(editor.commands.scene.rename.canExecute("LockedIncisor")).toBe(true);
+    editor.commands.scene.rename.execute("LockedIncisor");
+    expect(editor.sceneState.getSnapshot().items[0].name).toBe("LockedIncisor");
+    editor.undo();
+    expect(editor.sceneState.getSnapshot().items[0].name).toBe("Incisor");
+  });
+
+  it("no-ops mirror without pushing a history step when all triangle slots are dead [0, 0, 0]", async () => {
+    const { editor, store } = makeSceneEditor();
+    const item = addTet(editor, "EmptySlots");
+    editor.select(item.mesh);
+
+    await store.edit(item.mesh, [{ op: "removeTriangles", triangles: [0, 1, 2, 3] }]);
+    const indices = store.scene.views(item.mesh).indices();
+    expect(indices.length).toBe(12);
+    expect(Array.from(indices).every((v) => v === 0)).toBe(true);
+
+    const stepsBefore = historySnapshot(editor).steps.length;
+    const cursorBefore = historySnapshot(editor).cursor;
+
+    await editor.commands.scene.mirror.execute("x");
+
+    expect(historySnapshot(editor).steps).toHaveLength(stepsBefore);
+    expect(historySnapshot(editor).cursor).toBe(cursorBefore);
   });
 
   it("undoes and redoes setColor and setShadingOverride cleanly", () => {

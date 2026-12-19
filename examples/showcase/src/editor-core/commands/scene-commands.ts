@@ -6,6 +6,7 @@ import type { SceneStore } from "fast-mesh-wasm/store";
 import type { AppState, DiagnosticShadingMode, Item } from "../../app/state/app-state";
 import { duplicateMesh, type MirrorAxis, mirrorMesh, type MirrorPlane } from "../../engine/workbench-ops";
 import type { NamedGroup } from "../../shared/domain/groups";
+import { liveVertexIds } from "../../shared/domain/mesh-verts";
 
 /** Narrow structural host satisfied by `Editor` (avoids circular runtime/type imports). */
 export interface SceneCommandHost {
@@ -208,7 +209,8 @@ export class SceneCommands {
         await this.#host.runner.run(
           { id: "scene:mirror", label: "Mirror Mesh", detail: target.name },
           async (ctx) => {
-            if (this.#host.store.scene.views(target.mesh).indices().length === 0) {
+            const views = this.#host.store.scene.views(target.mesh);
+            if (liveVertexIds(Math.floor(views.positions().length / 3), views.indices()).length === 0) {
               ctx.markNoOp();
               return;
             }
