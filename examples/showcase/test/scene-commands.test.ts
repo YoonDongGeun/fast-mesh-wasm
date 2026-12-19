@@ -2,7 +2,7 @@
 // backed by real WASM `Scene`, `createSceneStore`, `AppState`, and `Editor`.
 import { init, type MeshHandle, Scene } from "fast-mesh-wasm";
 import { createSceneStore } from "fast-mesh-wasm/store";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { AppState } from "../src/app/state/app-state";
 import { Editor } from "../src/editor-core";
 
@@ -113,7 +113,7 @@ describe("SceneCommands", () => {
     expect(editor.commands.scene.mirror.canExecute("x")).toBe(false);
 
     const stepsAfterLock = historySnapshot(editor).steps.length;
-    await editor.commands.scene.mirror.execute("x");
+    expect(await editor.commands.scene.mirror.execute("x")).toBeUndefined();
     expect(store.scene.views(item.mesh).positions()).toEqual(beforePos);
     expect(store.scene.views(item.mesh).indices()).toEqual(beforeIdx);
     expect(historySnapshot(editor).steps).toHaveLength(stepsAfterLock);
@@ -124,7 +124,7 @@ describe("SceneCommands", () => {
     expect(editor.sceneState.getSnapshot().items[0].locked).toBe(false);
 
     expect(editor.commands.scene.mirror.canExecute("x")).toBe(true);
-    await editor.commands.scene.mirror.execute("x");
+    expect(await editor.commands.scene.mirror.execute("x")).toBe(true);
     const afterPos = Float32Array.from(store.scene.views(item.mesh).positions());
     expect(afterPos).not.toEqual(beforePos);
     expect(historySnapshot(editor).steps).toHaveLength(stepsAfterLock + 2);
@@ -158,10 +158,29 @@ describe("SceneCommands", () => {
     const stepsBefore = historySnapshot(editor).steps.length;
     const cursorBefore = historySnapshot(editor).cursor;
 
-    await editor.commands.scene.mirror.execute("x");
+    expect(await editor.commands.scene.mirror.execute("x")).toBeUndefined();
 
     expect(historySnapshot(editor).steps).toHaveLength(stepsBefore);
     expect(historySnapshot(editor).cursor).toBe(cursorBefore);
+  });
+
+  it("returns undefined and records lastError when scene.mirror throws", async () => {
+    const { editor, store } = makeSceneEditor();
+    const item = addTet(editor, "FailingMirror");
+    editor.select(item.mesh);
+
+    const spy = vi.spyOn(store.scene, "matrix4").mockImplementation(() => {
+      throw new Error("mirror boom");
+    });
+    const stepsBefore = historySnapshot(editor).steps.length;
+    try {
+      expect(await editor.commands.scene.mirror.execute("x")).toBeUndefined();
+      expect(editor.runner.getSnapshot().lastError?.id).toBe("scene:mirror");
+      expect(editor.runner.getSnapshot().lastError?.message).toContain("mirror boom");
+      expect(historySnapshot(editor).steps).toHaveLength(stepsBefore);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it("undoes and redoes setColor and setShadingOverride cleanly", () => {
@@ -345,6 +364,7 @@ describe("SceneCommands", () => {
     expect(editor.commands.scene.remove.canExecute()).toBe(false);
     expect(editor.commands.scene.rename.canExecute("Other")).toBe(false);
     expect(editor.commands.scene.duplicate.execute()).toBeUndefined();
+    expect(await editor.commands.scene.mirror.execute("x")).toBeUndefined();
 
     release();
     await pending;

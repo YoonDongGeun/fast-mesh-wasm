@@ -384,9 +384,17 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
                 if (!editor.commands.scene.mirror.canExecute("x", item.mesh)) {
                   return;
                 }
-                void editor.commands.scene.mirror.execute("x", item.mesh).then(() =>
-                  editor.workspace.showToast(`Mirrored "${item.name}" across X (Ctrl+Z to undo)`, "success"),
-                );
+                const prevError = editor.runner.getSnapshot().lastError;
+                void editor.commands.scene.mirror.execute("x", item.mesh).then((ok) => {
+                  if (ok === true) {
+                    editor.workspace.showToast(`Mirrored "${item.name}" across X (Ctrl+Z to undo)`, "success");
+                    return;
+                  }
+                  const nextError = editor.runner.getSnapshot().lastError;
+                  if (nextError !== null && nextError !== prevError && nextError.id === "scene:mirror") {
+                    editor.workspace.showToast(`Mirror failed: ${nextError.message}`, "warn");
+                  }
+                });
               }}
               onRemove={(targets) => {
                 editor.commands.scene.remove.execute(targets.map((t) => t.mesh));

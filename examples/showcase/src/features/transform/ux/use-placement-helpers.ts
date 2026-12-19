@@ -8,7 +8,7 @@ import type { MeshHandle } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { useEffect, useRef, useState } from "react";
 import { type AppState, type Item, useToolState, useViewState } from "../../../app/state/app-state";
-import { useCommandRunner, useEditor } from "../../../editor-core/react";
+import { useCommandRunner, useEditor, useEditorStore } from "../../../editor-core/react";
 import { formatLength } from "../../../shared/ux/units";
 import type { OriginAnchor, SignedAxis, UpAxis } from "./placement-math";
 import { type PlacementPickKind, placementToolOf, usePlacementTool } from "./placement-picks";
@@ -33,8 +33,8 @@ export function usePlacementHelpers(
       s.wave6.select.activeTool !== null ||
       s.wave6.deform.activeTool !== null ||
       s.wave6.printPrep.activeTool !== null,);
-  const [up, setUpState] = useState<UpAxis>("z");
-  const [target, setTargetState] = useState<SignedAxis>("+z");
+  const up = useEditorStore(editor.commands.transform.state, (s) => s.upAxis);
+  const target = useEditorStore(editor.commands.transform.state, (s) => s.alignTargetAxis);
   const [busy, setBusy] = useState(false);
 
   const mesh: MeshHandle | null = selectedItem === null || selectedItem.locked ? null : selectedItem.mesh;
@@ -60,12 +60,10 @@ export function usePlacementHelpers(
   const report = (text: string, error = false) => pt.set({ report: { text, error } });
 
   const setUp = (next: UpAxis) => {
-    setUpState(next);
     editor.commands.transform.patch({ upAxis: next });
   };
 
   const setTarget = (next: SignedAxis) => {
-    setTargetState(next);
     editor.commands.transform.patch({ alignTargetAxis: next });
   };
 

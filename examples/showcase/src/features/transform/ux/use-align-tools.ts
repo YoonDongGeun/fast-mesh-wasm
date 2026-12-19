@@ -62,13 +62,12 @@ export function useLandmarkAlign(app: AppState, store: SceneStore, moving: MeshH
       s.wave6.select.activeTool !== null ||
       s.wave6.deform.activeTool !== null ||
       s.wave6.printPrep.activeTool !== null,);
-  const [allowScaling, setAllowScalingState] = useState(false);
+  const allowScaling = useEditorStore(editor.commands.transform.state, (s) => s.allowScaling);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<LandmarkResult | null>(null);
 
   const setAllowScaling = (next: boolean) => {
-    setAllowScalingState(next);
     editor.commands.transform.patch({ allowScaling: next });
   };
 
@@ -187,19 +186,19 @@ export function useMultistageAlign(
 ) {
   const editor = useEditor();
   const runner = useCommandRunner(editor);
-  const [coarseMethod, setCoarseMethodState] = useState<"orientedBoundingBox" | "pcaCentroid">("orientedBoundingBox");
-  const [objective, setObjectiveState] = useState<"pointToPlane" | "pointToPoint" | "symmetricNormal">("pointToPlane");
+  const rawCoarseMethod = useEditorStore(editor.commands.transform.state, (s) => s.coarseMethod);
+  const coarseMethod: "orientedBoundingBox" | "pcaCentroid" =
+    rawCoarseMethod === "pcaCentroid" ? "pcaCentroid" : "orientedBoundingBox";
+  const objective = useEditorStore(editor.commands.transform.state, (s) => s.objective);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [report, setReport] = useState<{ stages: AlignStage[]; warning: string | null } | null>(null);
 
   const setCoarseMethod = (next: "orientedBoundingBox" | "pcaCentroid") => {
-    setCoarseMethodState(next);
     editor.commands.transform.patch({ coarseMethod: next });
   };
 
   const setObjective = (next: "pointToPlane" | "pointToPoint" | "symmetricNormal") => {
-    setObjectiveState(next);
     editor.commands.transform.patch({ objective: next });
   };
 

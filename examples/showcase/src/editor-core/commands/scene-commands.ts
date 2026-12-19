@@ -51,7 +51,7 @@ export class SceneCommands {
   readonly setColor: SyncEditorCommand<[color: number, mesh?: MeshHandle], void>;
   readonly setShadingOverride: SyncEditorCommand<[mode: DiagnosticShadingMode | null, mesh?: MeshHandle], void>;
   readonly duplicate: SyncEditorCommand<[mesh?: MeshHandle], Item | undefined>;
-  readonly mirror: AsyncEditorCommand<[across: MirrorAxis | MirrorPlane, mesh?: MeshHandle], void>;
+  readonly mirror: AsyncEditorCommand<[across: MirrorAxis | MirrorPlane, mesh?: MeshHandle], boolean | undefined>;
   readonly remove: SyncEditorCommand<[meshes?: readonly MeshHandle[]], void>;
   readonly createGroup: SyncEditorCommand<[name: string, members?: readonly MeshHandle[]], void>;
   readonly renameGroup: SyncEditorCommand<[id: number, name: string], void>;
@@ -204,17 +204,18 @@ export class SceneCommands {
       execute: async (across, mesh) => {
         const target = this.#resolveItem(mesh);
         if (this.#host.runner.busy || target === null || target.locked) {
-          return;
+          return undefined;
         }
-        await this.#host.runner.run(
+        return this.#host.runner.run(
           { id: "scene:mirror", label: "Mirror Mesh", detail: target.name },
           async (ctx) => {
             const views = this.#host.store.scene.views(target.mesh);
             if (liveVertexIds(Math.floor(views.positions().length / 3), views.indices()).length === 0) {
               ctx.markNoOp();
-              return;
+              return undefined;
             }
             await mirrorMesh(this.#host.store, target.mesh, across);
+            return ctx.signal.aborted ? undefined : true;
           },
         );
       },

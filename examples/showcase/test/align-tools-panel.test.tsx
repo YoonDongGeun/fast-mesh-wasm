@@ -470,4 +470,111 @@ describe("align commands (#253)", () => {
     expect(one.find((c) => c.id === "align:landmarks-pick")?.disabled).toBe(true);
     expect(one.find((c) => c.id === "align:symmetry-detect")?.disabled).toBe(false);
   });
+
+  it("persists ICP, multistage, and landmark options across AlignPanel unmount/remount and matches CommandPalette execution", async () => {
+    const scene = new Scene();
+    const { store, app, editor } = createTestEditor({ store: createSceneStore(scene), followStore: false, trackHistory: false });
+    const fixed = addWedge(store, app, "Fixed");
+    const moving = addWedge(store, app, "Moving");
+    store.setPlacement(moving.mesh, MOVED);
+    store.select(moving.mesh);
+    scene.clearHistory();
+    cleanups.push(() => {
+      editor.dispose();
+      store.dispose();
+      scene.free();
+    });
+
+    const mountAlign = () => {
+      const host = document.createElement("div");
+      document.body.appendChild(host);
+      const root = createRoot(host);
+      act(() => {
+        root.render(
+          <SceneProvider store={store}>
+            <EditorProvider editor={editor}>
+              <AlignPanel app={app} />
+            </EditorProvider>
+          </SceneProvider>,
+        );
+      });
+      return {
+        host,
+        unmount: () => {
+          act(() => root.unmount());
+          host.remove();
+        },
+      };
+    };
+
+    const inputSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    const selectSetter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!;
+    const first = mountAlign();
+    await act(async () => {
+      const iters = first.host.querySelector<HTMLInputElement>("[data-align-iterations]")!;
+      inputSetter.call(iters, "25");
+      iters.dispatchEvent(new Event("input", { bubbles: true }));
+      iters.dispatchEvent(new Event("change", { bubbles: true }));
+
+      const overlap = first.host.querySelector<HTMLInputElement>("[data-align-overlap]")!;
+      inputSetter.call(overlap, "0.65");
+      overlap.dispatchEvent(new Event("input", { bubbles: true }));
+      overlap.dispatchEvent(new Event("change", { bubbles: true }));
+
+      const coarse = first.host.querySelector<HTMLSelectElement>("[data-align-coarse]")!;
+      selectSetter.call(coarse, "pcaCentroid");
+      coarse.dispatchEvent(new Event("change", { bubbles: true }));
+
+      const objective = first.host.querySelector<HTMLSelectElement>("[data-align-objective]")!;
+      selectSetter.call(objective, "pointToPoint");
+      objective.dispatchEvent(new Event("change", { bubbles: true }));
+
+      const scale = first.host.querySelector<HTMLInputElement>("[data-align-landmark-scale]")!;
+      scale.click();
+
+      const movingSel = first.host.querySelector<HTMLSelectElement>("[data-align-moving]")!;
+      selectSetter.call(movingSel, "0");
+      movingSel.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    first.unmount();
+
+    const second = mountAlign();
+    expect(second.host.querySelector<HTMLInputElement>("[data-align-iterations]")?.value).toBe("25");
+    expect(second.host.querySelector<HTMLInputElement>("[data-align-overlap]")?.value).toBe("0.65");
+    expect(second.host.querySelector<HTMLSelectElement>("[data-align-coarse]")?.value).toBe("pcaCentroid");
+    expect(second.host.querySelector<HTMLSelectElement>("[data-align-objective]")?.value).toBe("pointToPoint");
+    expect(second.host.querySelector<HTMLInputElement>("[data-align-landmark-scale]")?.checked).toBe(true);
+    expect(second.host.querySelector<HTMLSelectElement>("[data-align-moving]")?.value).toBe("0");
+    second.unmount();
+
+    // Headless CommandPalette multistage execution receives the exact persisted state.
+    const spy = vi.spyOn(editor.commands.transform.multistageAlign, "execute").mockResolvedValue(undefined);
+    expect(editor.commands.transform.state.getSnapshot()).toMatchObject({
+      moving: fixed.mesh,
+      maxIterations: 25,
+      overlap: 0.65,
+      coarseMethod: "pcaCentroid",
+      objective: "pointToPoint",
+      allowScaling: true,
+    });
+    const multistageCmd = buildCommandPaletteItems({
+      app,
+      editor,
+      items: app.getSnapshot().items,
+      selection: moving.mesh,
+      canUndo: false,
+      canRedo: false,
+      ortho: false,
+      units: "mm",
+      onSelectItem: () => {},
+      onSetMode: () => {},
+      onResetView: () => {},
+      onUndo: () => {},
+      onRedo: () => {},
+      onOpenHelp: () => {},
+    }).find((c) => c.id === "align:multistage-run")!;
+    await act(async () => multistageCmd.run());
+    expect(spy).toHaveBeenCalledTimes(1);
+    spy.mockRestore();
+  });
 });

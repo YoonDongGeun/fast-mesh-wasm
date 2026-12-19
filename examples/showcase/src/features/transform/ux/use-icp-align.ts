@@ -1,11 +1,11 @@
-// Rigid ICP registration from the align panel (#195): delegates execution to
-// `editor.commands.transform.icpAlign` and mirrors chosen options into
-// `editor.commands.transform.state` so CommandPalette shares the same settings.
+// Rigid ICP registration from the align panel (#195): delegates execution and
+// reads/writes picks & options directly from `editor.commands.transform.state`
+// (single source of truth shared with CommandPalette).
 import type { MeshHandle, RegisterResult } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { useState } from "react";
 import type { Item } from "../../../app/state/app-state";
-import { useCommandRunner, useEditor } from "../../../editor-core/react";
+import { useCommandRunner, useEditor, useEditorStore } from "../../../editor-core/react";
 
 /** `current` while it is loaded and not `exclude`, else the first mesh other than `exclude`. */
 export function pickDistinctMesh(items: readonly Item[], exclude: MeshHandle | null, current: MeshHandle | null): MeshHandle | null {
@@ -19,11 +19,11 @@ export function pickDistinctMesh(items: readonly Item[], exclude: MeshHandle | n
 export function useIcpAlign(_store: SceneStore, items: readonly Item[], selection: MeshHandle | null) {
   const editor = useEditor();
   const runner = useCommandRunner(editor);
-  const [movingPick, setMovingPick] = useState<MeshHandle | null>(null);
-  const [fixedPick, setFixedPick] = useState<MeshHandle | null>(null);
-  const [maxIterations, setMaxIterationsState] = useState(50);
-  const [overlap, setOverlapState] = useState(1);
-  const [maxDistance, setMaxDistanceState] = useState(0);
+  const movingPick = useEditorStore(editor.commands.transform.state, (s) => s.moving);
+  const fixedPick = useEditorStore(editor.commands.transform.state, (s) => s.fixed);
+  const maxIterations = useEditorStore(editor.commands.transform.state, (s) => s.maxIterations);
+  const overlap = useEditorStore(editor.commands.transform.state, (s) => s.overlap);
+  const maxDistance = useEditorStore(editor.commands.transform.state, (s) => s.maxDistance);
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -86,33 +86,23 @@ export function useIcpAlign(_store: SceneStore, items: readonly Item[], selectio
     result,
     /** Picks the moving mesh by its index in `items`. */
     chooseMoving: (index: number) => {
-      const mesh = items[index]?.mesh ?? null;
-      setMovingPick(mesh);
-      editor.commands.transform.patch({ moving: mesh });
+      editor.commands.transform.patch({ moving: items[index]?.mesh ?? null });
     },
     /** Picks the fixed mesh by its index in `items`. */
     chooseFixed: (index: number) => {
-      const mesh = items[index]?.mesh ?? null;
-      setFixedPick(mesh);
-      editor.commands.transform.patch({ fixed: mesh });
+      editor.commands.transform.patch({ fixed: items[index]?.mesh ?? null });
     },
     /** Sets the iteration cap from a typed number (a whole number, at least 1). */
     setMaxIterations: (n: number) => {
-      const next = Math.max(1, Math.round(n || 1));
-      setMaxIterationsState(next);
-      editor.commands.transform.patch({ maxIterations: next });
+      editor.commands.transform.patch({ maxIterations: Math.max(1, Math.round(n || 1)) });
     },
     /** Sets the expected overlap from a typed number (0.05 to 1). */
     setOverlap: (n: number) => {
-      const next = Math.max(0.05, Math.min(1, n || 1));
-      setOverlapState(next);
-      editor.commands.transform.patch({ overlap: next });
+      editor.commands.transform.patch({ overlap: Math.max(0.05, Math.min(1, n || 1)) });
     },
     /** Sets the correspondence distance cap (mm; 0 means none). */
     setMaxDistance: (mm: number) => {
-      const next = Math.max(0, mm);
-      setMaxDistanceState(next);
-      editor.commands.transform.patch({ maxDistance: next });
+      editor.commands.transform.patch({ maxDistance: Math.max(0, mm) });
     },
     onRun,
   };
