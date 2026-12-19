@@ -1,17 +1,23 @@
-// Undo and redo through the store's history, minding a sculpt stroke in
-// flight via `editor.pointer.afterStroke`.
+// Undo and redo through `editor.undo()` / `editor.redo()`, which guard against
+// busy `CommandRunner` transactions and wait for any sculpt stroke in flight.
 import { useHistory } from "fast-mesh-wasm/react";
 import { useCallback } from "react";
-import { useEditor } from "../../editor-core/react";
+import { useCommandRunner, useEditor } from "../../editor-core/react";
 
 export function useUndoRedo() {
-  const { canUndo, canRedo, undo: undoNow, redo: redoNow } = useHistory();
+  const { canUndo, canRedo } = useHistory();
   const editor = useEditor();
+  const runner = useCommandRunner(editor);
   const undo = useCallback(() => {
-    editor.pointer.afterStroke(undoNow);
-  }, [editor, undoNow]);
+    editor.undo();
+  }, [editor]);
   const redo = useCallback(() => {
-    editor.pointer.afterStroke(redoNow);
-  }, [editor, redoNow]);
-  return { canUndo, canRedo, undo, redo };
+    editor.redo();
+  }, [editor]);
+  return {
+    canUndo: canUndo && !runner.busy,
+    canRedo: canRedo && !runner.busy,
+    undo,
+    redo,
+  };
 }

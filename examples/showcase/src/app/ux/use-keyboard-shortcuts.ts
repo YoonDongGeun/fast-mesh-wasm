@@ -46,7 +46,12 @@ export function useKeyboardShortcuts(opts: {
       const key = e.key.toLowerCase();
       if ((e.ctrlKey || e.metaKey) && key === "k") {
         e.preventDefault();
-        app.setCommandPaletteOpen(!app.getSnapshot().commandPaletteOpen);
+        const open = !app.getSnapshot().commandPaletteOpen;
+        if (editor !== null) {
+          editor.workspace.setCommandPaletteOpen(open);
+        } else {
+          app.setCommandPaletteOpen(open);
+        }
         return;
       }
       // Typing in a field (the opacity slider, say) is not a shortcut.
@@ -56,6 +61,9 @@ export function useKeyboardShortcuts(opts: {
       }
       if ((e.ctrlKey || e.metaKey) && key === "z") {
         e.preventDefault();
+        if (editor?.runner.busy) {
+          return;
+        }
         if (e.shiftKey) {
           redo();
         } else {
@@ -63,20 +71,36 @@ export function useKeyboardShortcuts(opts: {
         }
       } else if ((e.ctrlKey || e.metaKey) && key === "y") {
         e.preventDefault();
+        if (editor?.runner.busy) {
+          return;
+        }
         redo();
       } else if (e.ctrlKey || e.metaKey || e.altKey) {
         // Other modified keys are the browser's.
       } else if (cameraPresetForKey(e.code, e.shiftKey) !== null) {
-        app.requestCameraPreset(cameraPresetForKey(e.code, e.shiftKey)!);
+        const preset = cameraPresetForKey(e.code, e.shiftKey)!;
+        if (editor !== null) {
+          editor.scene.camera.requestPreset(preset);
+        } else {
+          app.requestCameraPreset(preset);
+        }
       } else if (key === "/") {
         e.preventDefault();
-        app.setCommandPaletteOpen(true);
+        if (editor !== null) {
+          editor.workspace.setCommandPaletteOpen(true);
+        } else {
+          app.setCommandPaletteOpen(true);
+        }
       } else if (key === "?") {
         setHelpOpen((v) => !v);
       } else if (key === "escape") {
         const snap = app.getSnapshot();
         if (snap.commandPaletteOpen) {
-          app.setCommandPaletteOpen(false);
+          if (editor !== null) {
+            editor.workspace.setCommandPaletteOpen(false);
+          } else {
+            app.setCommandPaletteOpen(false);
+          }
         } else if (helpOpen) {
           setHelpOpen(false);
         } else if (tourStep !== null) {
@@ -120,7 +144,11 @@ export function useKeyboardShortcuts(opts: {
       } else if (key === "h" && selection !== null && onToggleHideSelected !== undefined) {
         onToggleHideSelected();
       } else if (key === "w") {
-        app.setWireframe(!app.getSnapshot().wireframe);
+        if (editor !== null) {
+          editor.view.setWireframe(!editor.view.getSnapshot().wireframe);
+        } else {
+          app.setWireframe(!app.getSnapshot().wireframe);
+        }
       }
     };
     window.addEventListener("keydown", onKey);

@@ -5,13 +5,13 @@
 // mounting a hidden `[data-background-collision]` DOM tree, and that
 // standalone `<CollisionPanel />` continues to work without a provider.
 import type { MeshHandle, Scene } from "fast-mesh-wasm";
-import { SceneProvider } from "fast-mesh-wasm/react";
 import { createSceneStore, meshState } from "fast-mesh-wasm/store";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Engine } from "../src/engine/types";
 import { Editor } from "../src/editor-core";
+import { SceneProvider } from "fast-mesh-wasm/react";
 import { EditorProvider } from "../src/editor-core/react";
 import { AppState } from "../src/app/state/app-state";
 import { featureChunks } from "../src/app/ux/feature-chunks";
@@ -354,18 +354,22 @@ describe("Headless CollisionControllerProvider (#306)", () => {
           SceneProvider,
           { store },
           createElement(
-            CollisionControllerProvider,
-            { app, scene: mock.scene },
-            createElement(SceneTreePanel, {
-              app,
-              onLoad: vi.fn(),
-              onCancelLoad: vi.fn(),
-              onLoadPhantom: vi.fn(),
-              onLoadSample: vi.fn(),
-              onLoadDemo: vi.fn(),
-              onFocus: vi.fn(),
-            }),
-            createElement(ToolDrawer, ctx),
+            EditorProvider,
+            { editor: ctx.editor },
+            createElement(
+              CollisionControllerProvider,
+              { app, scene: mock.scene },
+              createElement(SceneTreePanel, {
+                app,
+                onLoad: vi.fn(),
+                onCancelLoad: vi.fn(),
+                onLoadPhantom: vi.fn(),
+                onLoadSample: vi.fn(),
+                onLoadDemo: vi.fn(),
+                onFocus: vi.fn(),
+              }),
+              createElement(ToolDrawer, ctx),
+            ),
           ),
         ),
       );

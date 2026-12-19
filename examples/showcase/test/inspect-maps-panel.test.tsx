@@ -19,7 +19,9 @@ import { createSceneStore, type SceneStore } from "fast-mesh-wasm/store";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { AppState } from "../src/app/state/app-state";
+import { EditorProvider } from "../src/editor-core/react";
 import { InspectPanel } from "../src/features/inspect/ui/InspectPanel";
+import { createTestEditor } from "./helpers/editor-harness";
 import { INSPECT_MAP_REFRESH_MS, inspectMapProbe } from "../src/features/inspect/ux/use-inspect-maps";
 import { formatArea, formatLength } from "../src/shared/ux/units";
 import { formatDistance } from "../src/features/collision/ux/collision-math";
@@ -99,13 +101,16 @@ function setup() {
 }
 
 function mount(app: AppState, store: SceneStore, scene: Scene): HTMLElement {
+  const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
   const host = document.createElement("div");
   document.body.appendChild(host);
   const root: Root = createRoot(host);
   act(() => {
     root.render(
       <SceneProvider store={store}>
-        <InspectPanel app={app} scene={scene} />
+        <EditorProvider editor={editor}>
+          <InspectPanel app={app} scene={scene} />
+        </EditorProvider>
       </SceneProvider>,
     );
   });
@@ -114,6 +119,7 @@ function mount(app: AppState, store: SceneStore, scene: Scene): HTMLElement {
       root.unmount();
     });
     host.remove();
+    editor.dispose();
   });
   return host;
 }

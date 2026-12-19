@@ -16,10 +16,12 @@ import { createSceneStore, type SceneStore } from "fast-mesh-wasm/store";
 import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { AppState, type Item } from "../src/app/state/app-state";
+import { EditorProvider } from "../src/editor-core/react";
 import { CollisionPanel } from "../src/features/collision/ui/CollisionPanel";
 import { InspectPanel } from "../src/features/inspect/ui/InspectPanel";
 import { roundedBox } from "../src/io/demo";
 import { bounds } from "../src/io/mesh-data";
+import { createTestEditor } from "./helpers/editor-harness";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -66,14 +68,22 @@ function addBox(app: AppState, store: SceneStore, name: string, centre: Vec3, pl
   return item;
 }
 
-function mount(store: SceneStore, panel: ReactNode): HTMLElement {
+function mount(store: SceneStore, app: AppState, panel: ReactNode): HTMLElement {
+  const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
   const host = document.createElement("div");
   document.body.appendChild(host);
   const root = createRoot(host);
-  act(() => root.render(<SceneProvider store={store}>{panel}</SceneProvider>));
+  act(() =>
+    root.render(
+      <SceneProvider store={store}>
+        <EditorProvider editor={editor}>{panel}</EditorProvider>
+      </SceneProvider>,
+    ),
+  );
   cleanups.push(() => {
     act(() => root.unmount());
     host.remove();
+    editor.dispose();
   });
   return host;
 }
@@ -108,7 +118,7 @@ describe("a mesh far from the world origin", () => {
       const item = addBox(app, store, "Far", FAR, placement);
       store.select(item.mesh);
       store.commitFrame();
-      const host = mount(store, <InspectPanel app={app} scene={scene} />);
+      const host = mount(store, app, <InspectPanel app={app} scene={scene} />);
 
       await click(host, "[data-action=inspect-section]");
       await click(host, "[data-action=section-enable]");
@@ -135,7 +145,7 @@ describe("a mesh far from the world origin", () => {
     const b = addBox(app, store, "B", [FAR[0], FAR[1] + 8, FAR[2]]);
     store.commitFrame();
     // The first two meshes are the pair.
-    const host = mount(store, <CollisionPanel app={app} scene={scene} />);
+    const host = mount(store, app, <CollisionPanel app={app} scene={scene} />);
     await click(host, "[data-collision-nudge]");
     expectPoint(scene.placement(b.mesh).translation, [0, -4, 0]);
   });

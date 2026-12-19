@@ -589,7 +589,7 @@ describe("Issue #195 Panel UI & Component Tests (JSDOM)", () => {
     store.setPlacement(m1.mesh, { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [5, 0, 0] });
     store.select(m1.mesh);
 
-    const container = await mountComponent(store, createElement(AlignPanel, { app }));
+    const container = await mountComponent(store, createElement(AlignPanel, { app }), app);
     await setInputValue(container.querySelector<HTMLInputElement>("[data-align-iterations]")!, "35");
     await setInputValue(container.querySelector<HTMLInputElement>("[data-align-overlap]")!, "0.8");
     await clickElement(container.querySelector<HTMLButtonElement>("[data-align-run]")!);
@@ -619,7 +619,7 @@ describe("Issue #195 Panel UI & Component Tests (JSDOM)", () => {
     addTestItem(store, app, "ShellB");
     store.select(m0.mesh);
 
-    const container = await mountComponent(store, createElement(InspectPanel, { app, scene }));
+    const container = await mountComponent(store, createElement(InspectPanel, { app, scene }), app);
 
     for (const mode of ["distance", "thickness", "meanCurvature", "gaussianCurvature"] as const) {
       await clickElement(container.querySelector<HTMLButtonElement>(`[data-inspect-field-mode="${mode}"]`)!);
@@ -653,6 +653,7 @@ describe("Issue #195 Panel UI & Component Tests (JSDOM)", () => {
     const container = await mountComponent(
       store,
       createElement(TransformPanel, { app, mode, onMode: (m) => (mode = m) }),
+      app,
     );
 
     await setInputValue(container.querySelector<HTMLInputElement>('[data-transform-pos="x"]')!, "25.4");

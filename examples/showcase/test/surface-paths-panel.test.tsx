@@ -33,7 +33,9 @@ import type { LineSegments2 } from "three/addons/lines/LineSegments2.js";
 import { AppState, type Item } from "../src/app/state/app-state";
 import { useKeyboardShortcuts } from "../src/app/ux/use-keyboard-shortcuts";
 import { viewportHint } from "../src/app/ux/viewport-hint";
+import { EditorProvider } from "../src/editor-core/react";
 import { InspectPanel } from "../src/features/inspect/ui/InspectPanel";
+import { createTestEditor } from "./helpers/editor-harness";
 import { SurfacePathLayer } from "../src/features/inspect/ui/SurfacePathLayer";
 import { autoIsoSpacing } from "../src/features/inspect/ux/geodesic-map";
 import { inspectMapProbe } from "../src/features/inspect/ux/use-inspect-maps";
@@ -110,19 +112,23 @@ function setup() {
 }
 
 function mount(app: AppState, store: SceneStore, scene: Scene): HTMLElement {
+  const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
   const host = document.createElement("div");
   document.body.appendChild(host);
   const root: Root = createRoot(host);
   act(() => {
     root.render(
       <SceneProvider store={store}>
-        <InspectPanel app={app} scene={scene} />
+        <EditorProvider editor={editor}>
+          <InspectPanel app={app} scene={scene} />
+        </EditorProvider>
       </SceneProvider>,
     );
   });
   cleanups.push(() => {
     act(() => root.unmount());
     host.remove();
+    editor.dispose();
   });
   return host;
 }
@@ -661,19 +667,23 @@ describe("surface path section (#252)", () => {
     };
     await settle();
     act(() => store.select(ring.mesh));
+    const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
     const host = document.createElement("div");
     document.body.appendChild(host);
     const root = createRoot(host);
     act(() => {
       root.render(
         <SceneProvider store={store}>
-          <InspectPanel app={app} scene={scene} />
+          <EditorProvider editor={editor}>
+            <InspectPanel app={app} scene={scene} />
+          </EditorProvider>
         </SceneProvider>,
       );
     });
     cleanups.push(() => {
       act(() => root.unmount());
       host.remove();
+      editor.dispose();
     });
     await settle();
     await click(q(host, '[data-geodesic-method="heatMethod"]'));

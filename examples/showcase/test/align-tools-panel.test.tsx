@@ -139,21 +139,17 @@ function setup(moved: PlacementInput) {
   return { scene, store, app, editor, fixed, moving, host };
 }
 
-function mount(store: SceneStore, app: AppState, editor?: ReturnType<typeof createTestEditor>["editor"]): HTMLDivElement {
+function mount(store: SceneStore, app: AppState, editor: ReturnType<typeof createTestEditor>["editor"]): HTMLDivElement {
   const host = document.createElement("div");
   document.body.appendChild(host);
   const root = createRoot(host);
-  const body =
-    editor !== undefined ? (
-      <EditorProvider editor={editor}>
-        <AlignPanel app={app} />
-      </EditorProvider>
-    ) : (
-      <AlignPanel app={app} />
-    );
   act(() => {
     root.render(
-      <SceneProvider store={store}>{body}</SceneProvider>,
+      <SceneProvider store={store}>
+        <EditorProvider editor={editor}>
+          <AlignPanel app={app} />
+        </EditorProvider>
+      </SceneProvider>,
     );
   });
   cleanups.push(() => {

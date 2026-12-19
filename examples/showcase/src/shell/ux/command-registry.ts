@@ -95,7 +95,7 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       title: t.label,
       category: "Tab",
       keywords: t.keywords,
-      run: () => app.setActiveTab(t.tab),
+      run: () => (ctx.editor ? ctx.editor.workspace.setActiveTab(t.tab) : app.setActiveTab(t.tab)),
     });
   }
 
@@ -105,7 +105,7 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       title: s.label,
       category: "Shading",
       keywords: s.keywords,
-      run: () => app.setShadingMode(s.mode),
+      run: () => (ctx.editor ? ctx.editor.view.setShadingMode(s.mode) : app.setShadingMode(s.mode)),
     });
   }
 
@@ -116,7 +116,8 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       category: "Camera",
       keywords: `camera view ${c.preset} preset ortho focus`,
       shortcut: c.shortcut,
-      run: () => app.requestCameraPreset(c.preset),
+      run: () =>
+        ctx.editor ? ctx.editor.scene.camera.requestPreset(c.preset) : app.requestCameraPreset(c.preset),
     });
   }
 
@@ -614,7 +615,11 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       category: "Camera",
       keywords: "camera projection orthographic perspective persp ortho",
       run: () => {
-        app.toggleCameraProjection();
+        if (ctx.editor) {
+          ctx.editor.view.toggleCameraProjection();
+        } else {
+          app.toggleCameraProjection();
+        }
       },
     },
     {
@@ -622,7 +627,14 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       title: `Units: Switch to ${ctx.units === "mm" ? "Inches (in)" : "Millimetres (mm)"}`,
       category: "Action",
       keywords: "units mm in millimeters inches scale",
-      run: () => app.setUnits(ctx.units === "mm" ? "in" : "mm"),
+      run: () => {
+        const next = ctx.units === "mm" ? "in" : "mm";
+        if (ctx.editor) {
+          ctx.editor.view.setUnits(next);
+        } else {
+          app.setUnits(next);
+        }
+      },
     },
     {
       id: "action:undo",
@@ -630,7 +642,7 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       category: "Action",
       keywords: "undo revert history",
       shortcut: "Ctrl+Z",
-      disabled: !ctx.canUndo,
+      disabled: !ctx.canUndo || (ctx.editor?.runner.busy ?? false),
       run: ctx.onUndo,
     },
     {
@@ -639,7 +651,7 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       category: "Action",
       keywords: "redo repeat history",
       shortcut: "Ctrl+Y",
-      disabled: !ctx.canRedo,
+      disabled: !ctx.canRedo || (ctx.editor?.runner.busy ?? false),
       run: ctx.onRedo,
     },
     {
@@ -652,32 +664,81 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
     },
   );
 
-  // The placement helpers execute through the transform panel's command handlers (#256).
+  // Headless placement commands execute directly through `editor.commands.transform`;
+  // interactive surface picks dispatch via `commandBus` to arm viewport picking (#256).
+  const runnerBusy = ctx.editor?.runner.busy ?? false;
+  const selectionLocked = selection !== null && items.some((i) => i.mesh === selection && i.locked);
   for (const c of PLACEMENT_COMMANDS) {
+    const headlessCmd =
+      c.action === "origin-center"
+        ? ctx.editor?.commands.transform.moveToOriginCenter
+        : c.action === "origin-bottom"
+          ? ctx.editor?.commands.transform.moveToOriginBottom
+          : c.action === "apply-transform"
+            ? ctx.editor?.commands.transform.applyTransform
+            : undefined;
+    const isDisabled =
+      headlessCmd !== undefined
+        ? selection === null || !headlessCmd.canExecute(selection)
+        : selection === null || runnerBusy || selectionLocked;
     cmds.push({
       id: `placement:${c.action}`,
       title: c.label,
       category: "Tool",
       keywords: c.keywords,
-      disabled: selection === null,
+      disabled: isDisabled,
       run: () => {
-        app.setActiveTab("select");
-        ctx.editor?.commandBus.dispatch(`placement:${c.action}`, { openTool: "transform" });
+        if (ctx.editor) {
+          ctx.editor.workspace.setActiveTab("select");
+        } else {
+          app.setActiveTab("select");
+        }
+        if (headlessCmd !== undefined) {
+          if (ctx.editor !== undefined && selection !== null) {
+            void headlessCmd.execute(selection);
+          }
+        } else {
+          ctx.editor?.commandBus.dispatch(`placement:${c.action}`, { openTool: "transform" });
+        }
       },
     });
   }
 
-  // The align tools execute through the align panel's command handlers (#253).
+  // Headless align commands execute directly through `editor.commands.transform`;
+  // landmark picking dispatches via `commandBus` to toggle UI picking mode (#253).
   for (const c of ALIGN_COMMANDS) {
+    const isMultistage = c.action === "multistage-run";
+    const isSymmetry = c.action === "symmetry-detect";
+    const isDisabled = isMultistage
+      ? items.length < c.meshes ||
+        (ctx.editor !== undefined && !ctx.editor.commands.transform.multistageAlign.canExecute())
+      : isSymmetry
+        ? items.length < c.meshes ||
+          (ctx.editor !== undefined && !ctx.editor.commands.transform.detectSymmetry.canExecute(selection ?? undefined))
+        : items.length < c.meshes || runnerBusy;
     cmds.push({
       id: `align:${c.action}`,
       title: c.label,
       category: "Tool",
       keywords: c.keywords,
-      disabled: items.length < c.meshes,
+      disabled: isDisabled,
       run: () => {
-        app.setActiveTab("align");
-        ctx.editor?.commandBus.dispatch(`align:${c.action}`, { openTool: "align" });
+        if (ctx.editor) {
+          ctx.editor.workspace.setActiveTab("align");
+        } else {
+          app.setActiveTab("align");
+        }
+        if (isMultistage) {
+          if (ctx.editor !== undefined) {
+            void ctx.editor.commands.transform.multistageAlign.execute();
+          }
+        } else if (isSymmetry) {
+          if (ctx.editor !== undefined) {
+            void ctx.editor.commands.transform.detectSymmetry.execute(selection ?? undefined);
+          }
+        } else {
+          ctx.editor?.commandBus.dispatch(`align:${c.action}`, { openTool: "align" });
+        }
       },
     });
   }
@@ -692,7 +753,11 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       keywords: c.keywords,
       disabled: selection === null || (cmd !== undefined && !cmd.canExecute({ mesh: selection })),
       run: () => {
-        app.setActiveTab("repair");
+        if (ctx.editor) {
+          ctx.editor.workspace.setActiveTab("repair");
+        } else {
+          app.setActiveTab("repair");
+        }
         if (ctx.editor !== undefined && selection !== null) {
           void (c.op === "denoise"
             ? ctx.editor.commands.repair.denoise.execute({ mesh: selection })
@@ -711,7 +776,11 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       run: () => {
         ctx.onSelectItem(item.mesh);
         if (item.volumeId !== null) {
-          app.setActiveTab("volume");
+          if (ctx.editor) {
+            ctx.editor.workspace.setActiveTab("volume");
+          } else {
+            app.setActiveTab("volume");
+          }
         }
       },
     });
@@ -720,7 +789,14 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       title: `${item.locked ? "Unlock" : "Lock"} Object: ${item.name}`,
       category: "Object",
       keywords: `lock unlock protect freeze ${item.name}`,
-      run: () => app.setMeshLocked(item.mesh, !item.locked),
+      disabled: ctx.editor !== undefined && !ctx.editor.commands.scene.setLocked.canExecute(!item.locked, item.mesh),
+      run: () => {
+        if (ctx.editor !== undefined) {
+          ctx.editor.commands.scene.setLocked.execute(!item.locked, item.mesh);
+        } else {
+          app.setMeshLocked(item.mesh, !item.locked);
+        }
+      },
     });
   }
 

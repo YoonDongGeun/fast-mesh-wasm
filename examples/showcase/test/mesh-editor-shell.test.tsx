@@ -14,6 +14,7 @@ import { ToolDrawer } from "../src/editors/mesh/ToolDrawer";
 import type { Loader } from "../src/io/loader";
 import { clearEditorsForTest, type EditorContextProps } from "../src/shell/editors/registry";
 import { EditorTopBar } from "../src/shell/ui/EditorTopBar";
+import { createTestEditor } from "./helpers/editor-harness";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -33,8 +34,19 @@ function createMockScene(): Scene {
     addMesh: () => ({ __mesh: ++nextId }) as unknown as MeshHandle,
     removeMesh: () => {},
     onChanges: () => () => {},
+    onHistory: () => () => {},
+    onPermanent: () => () => {},
+    historyBudget: () => 0,
+    setHistoryBudget: () => {},
     canUndo: () => false,
     canRedo: () => false,
+    undo: () => [],
+    redo: () => [],
+    beginStep: () => {},
+    endStep: () => {},
+    cancelStep: () => {},
+    clearHistory: () => {},
+    recordEntry: () => {},
   } as unknown as Scene;
 }
 
@@ -176,6 +188,7 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
     const { SceneTreePanel } = await import("../src/editors/mesh/SceneTreePanel");
     const store = createSceneStore(createMockScene());
     const app = new AppState();
+    const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
     const container = document.createElement("div");
     document.body.appendChild(container);
     let root: Root;
@@ -186,21 +199,26 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
         createElement(
           SceneProvider,
           { store },
-          createElement(SceneTreePanel, {
-            app,
-            onLoad: vi.fn(),
-            onCancelLoad: vi.fn(),
-            onLoadPhantom: vi.fn(),
-            onLoadSample: vi.fn(),
-            onLoadDemo: vi.fn(),
-            onFocus: vi.fn(),
-          }),
+          createElement(
+            EditorProvider,
+            { editor },
+            createElement(SceneTreePanel, {
+              app,
+              onLoad: vi.fn(),
+              onCancelLoad: vi.fn(),
+              onLoadPhantom: vi.fn(),
+              onLoadSample: vi.fn(),
+              onLoadDemo: vi.fn(),
+              onFocus: vi.fn(),
+            }),
+          ),
         ),
       );
     });
     cleanups.push(async () => {
       await act(async () => root.unmount());
       container.remove();
+      editor.dispose();
       store.dispose();
     });
 
@@ -231,6 +249,7 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
     } as unknown as Scene;
     const store = createSceneStore(mockScene);
     const app = new AppState();
+    const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
     app.setActiveTab("inspect");
 
     const container = document.createElement("div");
@@ -244,10 +263,14 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
           SceneProvider,
           { store },
           createElement(
-            "div",
-            null,
-            createElement(MeshToolStrip, { app }),
-            createElement(InspectPanel, { app, scene: mockScene, focus: "measure" }),
+            EditorProvider,
+            { editor },
+            createElement(
+              "div",
+              null,
+              createElement(MeshToolStrip, { app }),
+              createElement(InspectPanel, { app, scene: mockScene, focus: "measure" }),
+            ),
           ),
         ),
       );
@@ -255,6 +278,7 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
     cleanups.push(async () => {
       await act(async () => root.unmount());
       container.remove();
+      editor.dispose();
       store.dispose();
     });
 
@@ -367,6 +391,7 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
     const { ViewportContextMenu } = await import("../src/editors/mesh/ViewportContextMenu");
     const store = createSceneStore(createMockScene());
     const app = new AppState();
+    const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
     const item = app.addMesh(store, {
       name: "Crown.stl",
       positions: Float64Array.from([0, 0, 0, 1, 0, 0, 0, 1, 0]),
@@ -390,37 +415,46 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
     await act(async () => {
       root = createRoot(container);
       root.render(
-        createElement(ViewportContextMenu, {
-          app,
-          anchor: { x: 200, y: 200 },
-          targets: [item],
-          mode: "translate",
-          wireframe: false,
-          ortho: false,
-          shadingMode: "smooth",
-          hasHidden: false,
-          isIsolated: false,
-          onSetMode,
-          onOpenTool,
-          onCreateAnalyzeGroup: vi.fn(),
-          onOpenBoolean: vi.fn(),
-          onFocus: vi.fn(),
-          onIsolate: vi.fn(),
-          onShowAll: vi.fn(),
-          onHide: vi.fn(),
-          onToggleLocked: vi.fn(),
-          onDuplicate: vi.fn(),
-          onMirror: vi.fn(),
-          onRemove: vi.fn(),
-          onResetView: vi.fn(),
-          onClose,
-        }),
+        createElement(
+          SceneProvider,
+          { store },
+          createElement(
+            EditorProvider,
+            { editor },
+            createElement(ViewportContextMenu, {
+              app,
+              anchor: { x: 200, y: 200 },
+              targets: [item],
+              mode: "translate",
+              wireframe: false,
+              ortho: false,
+              shadingMode: "smooth",
+              hasHidden: false,
+              isIsolated: false,
+              onSetMode,
+              onOpenTool,
+              onCreateAnalyzeGroup: vi.fn(),
+              onOpenBoolean: vi.fn(),
+              onFocus: vi.fn(),
+              onIsolate: vi.fn(),
+              onShowAll: vi.fn(),
+              onHide: vi.fn(),
+              onToggleLocked: vi.fn(),
+              onDuplicate: vi.fn(),
+              onMirror: vi.fn(),
+              onRemove: vi.fn(),
+              onResetView: vi.fn(),
+              onClose,
+            }),
+          ),
+        ),
       );
     });
     cleanups.push(async () => {
       window.removeEventListener("keydown", windowEscSpy);
       await act(async () => root.unmount());
       container.remove();
+      editor.dispose();
       store.dispose();
     });
 
@@ -445,6 +479,7 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
     const { SceneTreePanel } = await import("../src/editors/mesh/SceneTreePanel");
     const store = createSceneStore(createMockScene());
     const app = new AppState();
+    const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
     app.addMesh(store, {
       name: "MeshA",
       positions: Float64Array.from([0, 0, 0, 1, 0, 0, 0, 1, 0]),
@@ -474,21 +509,26 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
         createElement(
           SceneProvider,
           { store },
-          createElement(SceneTreePanel, {
-            app,
-            onLoad: vi.fn(),
-            onCancelLoad: vi.fn(),
-            onLoadPhantom: vi.fn(),
-            onLoadSample: vi.fn(),
-            onLoadDemo: vi.fn(),
-            onFocus: vi.fn(),
-          }),
+          createElement(
+            EditorProvider,
+            { editor },
+            createElement(SceneTreePanel, {
+              app,
+              onLoad: vi.fn(),
+              onCancelLoad: vi.fn(),
+              onLoadPhantom: vi.fn(),
+              onLoadSample: vi.fn(),
+              onLoadDemo: vi.fn(),
+              onFocus: vi.fn(),
+            }),
+          ),
         ),
       );
     });
     cleanups.push(async () => {
       await act(async () => root.unmount());
       container.remove();
+      editor.dispose();
       store.dispose();
     });
 
@@ -534,6 +574,7 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
     const { sculptBrush } = await import("../src/features/sculpt/ux/sculpt");
     const store = createSceneStore(createMockScene());
     const app = new AppState();
+    const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
     const item = app.addMesh(store, {
       name: "ClayBall",
       positions: Float64Array.from([0, 0, 0, 1, 0, 0, 0, 1, 0]),
@@ -553,36 +594,45 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
     await act(async () => {
       root = createRoot(container);
       root.render(
-        createElement(ViewportContextMenu, {
-          app,
-          anchor: { x: 200, y: 200 },
-          targets: [item],
-          mode: "translate",
-          wireframe: false,
-          ortho: false,
-          shadingMode: "smooth",
-          hasHidden: false,
-          isIsolated: false,
-          onSetMode: vi.fn(),
-          onOpenTool: vi.fn(),
-          onCreateAnalyzeGroup: vi.fn(),
-          onOpenBoolean: vi.fn(),
-          onFocus: vi.fn(),
-          onIsolate: vi.fn(),
-          onShowAll: vi.fn(),
-          onHide: vi.fn(),
-          onToggleLocked: vi.fn(),
-          onDuplicate: vi.fn(),
-          onMirror: vi.fn(),
-          onRemove: vi.fn(),
-          onResetView: vi.fn(),
-          onClose,
-        }),
+        createElement(
+          SceneProvider,
+          { store },
+          createElement(
+            EditorProvider,
+            { editor },
+            createElement(ViewportContextMenu, {
+              app,
+              anchor: { x: 200, y: 200 },
+              targets: [item],
+              mode: "translate",
+              wireframe: false,
+              ortho: false,
+              shadingMode: "smooth",
+              hasHidden: false,
+              isIsolated: false,
+              onSetMode: vi.fn(),
+              onOpenTool: vi.fn(),
+              onCreateAnalyzeGroup: vi.fn(),
+              onOpenBoolean: vi.fn(),
+              onFocus: vi.fn(),
+              onIsolate: vi.fn(),
+              onShowAll: vi.fn(),
+              onHide: vi.fn(),
+              onToggleLocked: vi.fn(),
+              onDuplicate: vi.fn(),
+              onMirror: vi.fn(),
+              onRemove: vi.fn(),
+              onResetView: vi.fn(),
+              onClose,
+            }),
+          ),
+        ),
       );
     });
     cleanups.push(async () => {
       await act(async () => root.unmount());
       container.remove();
+      editor.dispose();
       store.dispose();
     });
 

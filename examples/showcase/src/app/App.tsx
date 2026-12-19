@@ -62,18 +62,18 @@ export function App(props: { engine: Engine; app: AppState; loader: Loader; edit
 
 function AppShellContent(props: { engine: Engine; app: AppState; loader: Loader; editorCore: Editor }) {
   const { engine, app, loader, editorCore } = props;
-  const items = useSceneState(app.scene, (s) => s.items);
-  const activeEditorId = useWorkspaceState(app.workspace, (s) => s.activeEditor);
+  const items = useSceneState(editorCore.sceneState, (s) => s.items);
+  const activeEditorId = useWorkspaceState(editorCore.workspace, (s) => s.activeEditor);
   const editors = useEditors();
   const store = useScene();
   const [selection, select] = useSelection();
   const { canUndo, canRedo, undo, redo } = useUndoRedo();
   const setMode = useCallback(
     (next: GizmoMode | ((prev: GizmoMode) => GizmoMode)) => {
-      const resolved = typeof next === "function" ? next(app.getSnapshot().gizmoMode) : next;
-      app.setGizmoMode(resolved);
+      const resolved = typeof next === "function" ? next(editorCore.view.getSnapshot().gizmoMode) : next;
+      editorCore.view.setGizmoMode(resolved);
     },
-    [app],
+    [editorCore],
   );
   const focusOn = useCallback(
     (
@@ -86,14 +86,14 @@ function AppShellContent(props: { engine: Engine; app: AppState; loader: Loader;
       } else if (mesh !== null) {
         editorCore.scene.camera.focusOn(mesh, dir);
       } else {
-        app.requestFocus(null, dir);
+        editorCore.view.requestFocus(null, dir);
       }
     },
-    [app, editorCore],
+    [editorCore],
   );
   const requestResetView = useCallback(() => editorCore.scene.camera.resetView(), [editorCore]);
-  const ortho = useViewState(app.view, (s) => s.cameraProjection === "orthographic");
-  const units = useViewState(app.view, (s) => s.units);
+  const ortho = useViewState(editorCore.view, (s) => s.cameraProjection === "orthographic");
+  const units = useViewState(editorCore.view, (s) => s.units);
   const selectedItem = selection === null ? null : (items.find((i) => i.mesh === selection) ?? null);
   const selectedIsVolume = selectedItem !== null && selectedItem.volumeId !== null;
   const { shellRef, shellStyle } = useDisplaySettings(app);

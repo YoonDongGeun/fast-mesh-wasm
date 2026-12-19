@@ -1,11 +1,11 @@
-// #234 primitive fitting and datum alignment in the inspect panel: the
-// primitive kinds and datum axes it offers, the fitted primitive's readout
-// lines, and the fit and align calls through `scene.inspect`.
+// #234 primitive fitting and datum alignment in the inspect panel: delegates
+// headless fitting and datum alignment to `editor.commands.inspect`.
 import type { FittedPrimitive, FittedPrimitiveReport, PrimitiveKindInput, Vec3 } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { useState } from "react";
 import type { AppState, Item } from "../../../app/state/app-state";
 import type { Wave6MetrologyState } from "../../../app/state/wave6-state";
+import { useCommandRunner, useEditor } from "../../../editor-core/react";
 import { formatLength, formatPoint, type LengthUnit } from "../../../shared/ux/units";
 
 export type DatumAxisKey = "posZ" | "negZ" | "posY" | "posX";
@@ -68,6 +68,8 @@ export function usePrimitiveFit(
   targetItem: Item | null,
   metrology: Wave6MetrologyState,
 ) {
+  const editor = useEditor();
+  const runner = useCommandRunner(editor);
   const [kind, setKind] = useState<PrimitiveKindInput>("auto");
   const [targetAxis, setTargetAxis] = useState<DatumAxisKey>("posZ");
   const [busy, setBusy] = useState(false);
@@ -76,27 +78,35 @@ export function usePrimitiveFit(
 
   const inspectDomain = store?.scene?.inspect;
   const canFit = typeof inspectDomain?.fitPrimitive === "function";
-  const canAlign = typeof inspectDomain?.alignToFittedPrimitive === "function";
+  const canAlign =
+    typeof inspectDomain?.alignToFittedPrimitive === "function" &&
+    targetItem !== null &&
+    !targetItem.locked &&
+    !runner.busy;
   const fitted: FittedPrimitiveReport | null = metrology.fittedPrimitive;
 
   const onFit = async () => {
-    if (targetItem === null || !inspectDomain?.fitPrimitive) {
+    if (targetItem === null || !editor.commands.inspect.fitPrimitive.canExecute({ mesh: targetItem.mesh, kind })) {
       return;
     }
     setBusy(true);
     setError(null);
     setStatus(null);
+    const prevError = editor.runner.getSnapshot().lastError;
     try {
-      const report = await Promise.resolve(inspectDomain.fitPrimitive(targetItem.mesh, { kind }));
-      app.updateWave6((prev) => ({
-        ...prev,
-        metrology: {
-          ...prev.metrology,
-          fittedPrimitive: report,
-          showPrimitiveOverlay: true,
-        },
-      }));
-      setStatus(`Fitted ${report.primitive.kind} (${report.inlierCount} inliers)`);
+      const report = await editor.commands.inspect.fitPrimitive.execute({
+        mesh: targetItem.mesh,
+        kind,
+        showOverlay: true,
+      });
+      if (report !== undefined) {
+        setStatus(`Fitted ${report.primitive.kind} (${report.inlierCount} inliers)`);
+      } else {
+        const nextError = editor.runner.getSnapshot().lastError;
+        if (nextError !== null && nextError !== prevError && nextError.id === "inspect:fit-primitive") {
+          setError(nextError.message);
+        }
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -105,18 +115,36 @@ export function usePrimitiveFit(
   };
 
   const onAlign = async () => {
-    if (targetItem === null || fitted === null || !inspectDomain?.alignToFittedPrimitive) {
+    if (targetItem === null || fitted === null) {
       return;
     }
     const axisOpt = DATUM_AXIS_OPTIONS.find((a) => a.id === targetAxis) ?? DATUM_AXIS_OPTIONS[0];
+    if (
+      !editor.commands.inspect.alignToFittedPrimitive.canExecute({
+        mesh: targetItem.mesh,
+        primitive: fitted.primitive,
+      })
+    ) {
+      return;
+    }
     setBusy(true);
     setError(null);
+    const prevError = editor.runner.getSnapshot().lastError;
     try {
-      await Promise.resolve(
-        inspectDomain.alignToFittedPrimitive(targetItem.mesh, fitted.primitive, axisOpt.vec, [0, 0, 0]),
-      );
-      store.commitFrame();
-      setStatus(`Aligned ${targetItem.name} datum to ${axisOpt.label}`);
+      const placement = await editor.commands.inspect.alignToFittedPrimitive.execute({
+        mesh: targetItem.mesh,
+        primitive: fitted.primitive,
+        targetAxis: axisOpt.vec,
+        targetOrigin: [0, 0, 0],
+      });
+      if (placement !== undefined) {
+        setStatus(`Aligned ${targetItem.name} datum to ${axisOpt.label}`);
+      } else {
+        const nextError = editor.runner.getSnapshot().lastError;
+        if (nextError !== null && nextError !== prevError && nextError.id === "inspect:align-to-fitted-primitive") {
+          setError(nextError.message);
+        }
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -126,10 +154,7 @@ export function usePrimitiveFit(
 
   /** Drops the fitted primitive and the status lines. */
   const onClear = () => {
-    app.updateWave6((prev) => ({
-      ...prev,
-      metrology: { ...prev.metrology, fittedPrimitive: null },
-    }));
+    editor.commands.inspect.clearFittedPrimitive();
     setStatus(null);
     setError(null);
   };
@@ -146,7 +171,7 @@ export function usePrimitiveFit(
     setKind,
     targetAxis,
     setTargetAxis,
-    busy,
+    busy: busy || runner.busy,
     status,
     error,
     canFit,

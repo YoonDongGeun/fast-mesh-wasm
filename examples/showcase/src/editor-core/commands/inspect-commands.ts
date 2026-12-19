@@ -20,6 +20,7 @@ import {
   type AppliedSurfaceField,
   applySurfaceField as applySurfaceFieldOp,
   clearAppliedSurfaceField,
+  isWorkerScene,
 } from "../../engine/workbench-ops";
 import type { SurfaceColormap, SurfaceFieldMode, SurfaceFieldState } from "../../shared/domain/view-types";
 import { worldCenter } from "../../shared/ux/mesh-center";
@@ -434,6 +435,84 @@ export class InspectCommands {
         );
       },
     };
+  }
+
+  /**
+   * Updates colormap or range for the currently active surface field without
+   * recomputing it. Also updates `AppState.surfaceField` and any active overlay values.
+   */
+  updateSurfaceFieldAppearance(patch: {
+    map?: SurfaceColormap;
+    min?: number;
+    max?: number;
+    mesh?: MeshHandle | null;
+    target?: MeshHandle | null;
+  }): void {
+    if (this.#disposed) {
+      return;
+    }
+    const snap = this.#host.state.getSnapshot();
+    const sf = snap.surfaceField;
+    const nextMap = patch.map ?? sf.map;
+    const nextMin = patch.min ?? sf.min;
+    const nextMax = patch.max ?? sf.max;
+    this.#host.state.setSurfaceField({ map: nextMap, min: nextMin, max: nextMax });
+    const inspectedMesh = patch.mesh !== undefined ? patch.mesh : sf.mesh;
+    const targetMesh = patch.target !== undefined ? patch.target : sf.target;
+    if (sf.mode === "none" || inspectedMesh === null) {
+      return;
+    }
+    const lo = nextMin;
+    const hi = nextMax > nextMin ? nextMax : nextMin + 1;
+    const overlayValues = snap.surfaceFieldValues;
+    if (overlayValues !== null && overlayValues.mesh === inspectedMesh) {
+      this.#host.state.setSurfaceFieldValues({ ...overlayValues, map: nextMap, min: lo, max: hi });
+      return;
+    }
+    if (
+      sf.mode === "distance" &&
+      isWorkerScene(this.#host.store.scene) &&
+      targetMesh !== null &&
+      targetMesh !== inspectedMesh
+    ) {
+      this.#host.store.setDisplay(inspectedMesh, {
+        coloring: { distanceTo: targetMesh, maxDistance: Math.max(sf.maxDistance, 1e-4), map: nextMap, range: [lo, hi] },
+      });
+      return;
+    }
+    if (this.#activeField.field !== null) {
+      this.#host.store.scene.inspect?.setColoring(inspectedMesh, {
+        field: this.#activeField.field,
+        map: nextMap,
+        range: [lo, hi],
+      });
+    }
+  }
+
+  /** Clears the cached fitted primitive and its metrology state. */
+  clearFittedPrimitive(): void {
+    if (this.#disposed) {
+      return;
+    }
+    this.#fittedMesh = null;
+    this.#state.update({ fittedPrimitive: null });
+    this.#host.state.updateWave6((prev) => ({
+      ...prev,
+      metrology: { ...prev.metrology, fittedPrimitive: null },
+    }));
+  }
+
+  /** Clears the cached contour slices and their metrology state. */
+  clearContours(): void {
+    if (this.#disposed) {
+      return;
+    }
+    this.#contourMesh = null;
+    this.#state.update({ lastContours: null });
+    this.#host.state.updateWave6((prev) => ({
+      ...prev,
+      metrology: { ...prev.metrology, contourSlices: null },
+    }));
   }
 
   dispose(): void {

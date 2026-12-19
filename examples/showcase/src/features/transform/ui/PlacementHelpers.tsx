@@ -15,13 +15,8 @@ const TARGETS: readonly SignedAxis[] = ["+x", "-x", "+y", "-y", "+z", "-z"];
 export function PlacementHelpers(props: { helpers: PlacementHelpersState; selectedItem: Item }) {
   const { helpers: h, selectedItem } = props;
   const off = h.mesh === null || h.busy;
+  // Interactive pick arm buttons only; origin-center, origin-bottom, and apply-transform execute via `editor.commands.transform`.
   useRegisterCommands({
-    "placement:origin-center": () => {
-      if (!off) h.toOrigin("center");
-    },
-    "placement:origin-bottom": () => {
-      if (!off) h.toOrigin("bottom");
-    },
     "placement:lay-flat": () => {
       if (!off) (h.pick?.kind === "layFlat" ? h.cancel() : h.arm("layFlat"));
     },
@@ -33,9 +28,6 @@ export function PlacementHelpers(props: { helpers: PlacementHelpersState; select
     },
     "placement:datum-321": () => {
       if (!off) (h.pick?.kind === "datum321" ? h.cancel() : h.arm("datum321"));
-    },
-    "placement:apply-transform": () => {
-      if (!off) void h.bake();
     },
   });
   const armButton = (kind: PlacementPickKind, action: string, label: string, title: string) => (

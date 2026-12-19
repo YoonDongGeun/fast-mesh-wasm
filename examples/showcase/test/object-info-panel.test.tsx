@@ -19,7 +19,9 @@ import { createSceneStore, type SceneStore } from "fast-mesh-wasm/store";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { AppState } from "../src/app/state/app-state";
+import { EditorProvider } from "../src/editor-core/react";
 import { InspectPanel } from "../src/features/inspect/ui/InspectPanel";
+import { createTestEditor } from "./helpers/editor-harness";
 import { ObjectInfoBox } from "../src/features/inspect/ui/ObjectInfoBox";
 import { inspectMapProbe } from "../src/features/inspect/ux/use-inspect-maps";
 import { objectInfoOf } from "../src/features/inspect/ux/object-info-state";
@@ -104,14 +106,17 @@ function setup() {
 }
 
 function mount(app: AppState, store: SceneStore, scene: Scene, withInspect = false): HTMLElement {
+  const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
   const host = document.createElement("div");
   document.body.appendChild(host);
   const root: Root = createRoot(host);
   act(() => {
     root.render(
       <SceneProvider store={store}>
-        <ObjectInfoBox app={app} scene={scene} />
-        {withInspect ? <InspectPanel app={app} scene={scene} /> : null}
+        <EditorProvider editor={editor}>
+          <ObjectInfoBox app={app} scene={scene} />
+          {withInspect ? <InspectPanel app={app} scene={scene} /> : null}
+        </EditorProvider>
       </SceneProvider>,
     );
   });
@@ -120,6 +125,7 @@ function mount(app: AppState, store: SceneStore, scene: Scene, withInspect = fal
       root.unmount();
     });
     host.remove();
+    editor.dispose();
   });
   return host;
 }

@@ -20,7 +20,9 @@ import { createWorkerScene, type WorkerLike } from "fast-mesh-wasm/worker";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { AppState } from "../src/app/state/app-state";
+import { EditorProvider } from "../src/editor-core/react";
 import { InspectPanel } from "../src/features/inspect/ui/InspectPanel";
+import { createTestEditor } from "./helpers/editor-harness";
 import { runGeodesicMap } from "../src/features/inspect/ux/geodesic-map";
 import { cancelSurfaceLeg, queueSurfaceTap, surfacePathIdle } from "../src/features/inspect/ux/surface-path-actions";
 import { surfacePathOf, traceLeg } from "../src/features/inspect/ux/surface-paths";
@@ -76,19 +78,23 @@ function setup() {
 }
 
 function mount(app: AppState, store: SceneStore, scene: Scene): { host: HTMLElement; root: Root } {
+  const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
   const host = document.createElement("div");
   document.body.appendChild(host);
   const root = createRoot(host);
   act(() => {
     root.render(
       <SceneProvider store={store}>
-        <InspectPanel app={app} scene={scene} />
+        <EditorProvider editor={editor}>
+          <InspectPanel app={app} scene={scene} />
+        </EditorProvider>
       </SceneProvider>,
     );
   });
   cleanups.push(() => {
     act(() => root.unmount());
     host.remove();
+    editor.dispose();
   });
   return { host, root };
 }

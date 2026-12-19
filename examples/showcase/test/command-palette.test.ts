@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { buildCommandPaletteItems } from "../src/shell/ux/command-registry";
 import { fuzzyMatchCommand } from "../src/shell/ux/command-search";
 import { AppState } from "../src/app/state/app-state";
+import { createTestEditor } from "./helpers/editor-harness";
 
 const TET_POS = new Float64Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1]);
 const TET_IDX = new Uint32Array([0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3]);
@@ -102,6 +103,72 @@ describe("CommandPalette & hierarchical scene tree state (#235)", () => {
       radius: 0.4,
     });
 
+    store.dispose();
+  });
+
+  it("gates and executes migrated domain commands headlessly via editor.commands without mounting panels", () => {
+    const scene = new Scene();
+    const store = new SceneStore(scene);
+    const { app, editor } = createTestEditor({ store });
+    const item = addTet(app, store, "offset.stl");
+    store.setPlacement(item.mesh, {
+      rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1],
+      translation: [10, 20, 30],
+    });
+    store.commitFrame();
+    editor.select(item.mesh, false);
+
+    const build = () =>
+      buildCommandPaletteItems({
+        app,
+        editor,
+        items: app.getSnapshot().items,
+        selection: editor.selectedMesh,
+        canUndo: false,
+        canRedo: false,
+        ortho: false,
+        units: "mm",
+        onSelectItem: vi.fn(),
+        onSetMode: vi.fn(),
+        onResetView: vi.fn(),
+        onUndo: vi.fn(),
+        onRedo: vi.fn(),
+        onOpenHelp: vi.fn(),
+      });
+
+    const unlocked = build();
+    for (const id of [
+      "repair:denoise",
+      "align:symmetry-detect",
+      "placement:origin-bottom",
+      "placement:apply-transform",
+    ]) {
+      const cmd = unlocked.find((c) => c.id === id);
+      expect(cmd, id).toBeDefined();
+      expect(cmd!.disabled, `${id} should be enabled when unlocked`).toBeFalsy();
+    }
+
+    editor.commands.scene.setLocked.execute(true);
+    const locked = build();
+    expect(locked.find((c) => c.id === "repair:denoise")?.disabled).toBe(true);
+    expect(locked.find((c) => c.id === "placement:origin-bottom")?.disabled).toBe(true);
+    expect(locked.find((c) => c.id === "placement:apply-transform")?.disabled).toBe(true);
+    expect(locked.find((c) => c.id === "align:symmetry-detect")?.disabled).toBeFalsy();
+
+    editor.commands.scene.setLocked.execute(false);
+    const ready = build();
+    const originBottom = ready.find((c) => c.id === "placement:origin-bottom")!;
+    expect(app.getSnapshot().activeTool).toBeNull();
+    originBottom.run();
+
+    // Runs synchronously through editor.commands.transform.moveToOriginBottom without opening the drawer.
+    expect(app.getSnapshot().activeTool).toBeNull();
+    const t = store.scene.placement(item.mesh).translation;
+    expect(t[0]).toBeCloseTo(-0.5, 5);
+    expect(t[1]).toBeCloseTo(-0.5, 5);
+    expect(t[2]).toBeCloseTo(0, 5);
+
+    editor.dispose();
     store.dispose();
   });
 });

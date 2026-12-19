@@ -9,7 +9,9 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppState, type Item } from "../src/app/state/app-state";
+import { EditorProvider } from "../src/editor-core/react";
 import { useSurfaceField } from "../src/features/inspect/ux/use-surface-field";
+import { createTestEditor } from "./helpers/editor-harness";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -87,6 +89,11 @@ function createWorkerFieldHarness() {
     scene: workerScene,
     getSnapshot: () => realStore.getSnapshot(),
     subscribe: (cb: Parameters<SceneStore["subscribe"]>[0]) => realStore.subscribe(cb),
+    onHistory: (cb: Parameters<SceneStore["onHistory"]>[0]) => realStore.onHistory(cb),
+    beginStep: (meta?: Parameters<SceneStore["beginStep"]>[0]) => realStore.beginStep(meta),
+    endStep: () => realStore.endStep(),
+    cancelStep: () => realStore.cancelStep(),
+    recordEntry: (entry: Parameters<SceneStore["recordEntry"]>[0]) => realStore.recordEntry(entry),
     select: (m: MeshHandle | null) => realStore.select(m),
     addMesh: (...args: Parameters<SceneStore["addMesh"]>) => realStore.addMesh(...args),
     removeMesh: (...args: Parameters<SceneStore["removeMesh"]>) => realStore.removeMesh(...args),
@@ -125,6 +132,7 @@ function createWorkerFieldHarness() {
 describe("useSurfaceField on WorkerScene", () => {
   it("updates inspect.setColoring for thickness and meanCurvature colormap/range/autoRange and clears coloring on switch/off", async () => {
     const { store, app, item, thicknessField, curvatureField, spies } = createWorkerFieldHarness();
+    const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
     let api!: ReturnType<typeof useSurfaceField>;
 
     function Harness() {
@@ -138,12 +146,15 @@ describe("useSurfaceField on WorkerScene", () => {
     cleanups.push(() => {
       act(() => root.unmount());
       container.remove();
+      editor.dispose();
     });
 
     await act(async () => {
       root.render(
         <SceneProvider store={store}>
-          <Harness />
+          <EditorProvider editor={editor}>
+            <Harness />
+          </EditorProvider>
         </SceneProvider>,
       );
     });

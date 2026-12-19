@@ -385,7 +385,9 @@ describe("#295, #296, #297, #298, #299 — Mesh Editor UX Overhaul Panels & View
     const scene = new Scene();
     const store = createSceneStore(scene);
     const app = new AppState();
+    const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
     cleanups.push(() => {
+      editor.dispose();
       store.dispose();
       scene.free();
     });
@@ -400,11 +402,15 @@ describe("#295, #296, #297, #298, #299 — Mesh Editor UX Overhaul Panels & View
         SceneProvider,
         { store },
         createElement(
-          "div",
-          null,
-          createElement(ViewportQuickBar, { app, mode: "translate", wireframe: false, onSetMode, onResetView }),
-          createElement(TransformPanel, { app, mode: "translate", onMode: onSetMode }),
-          createElement(AlignPanel, { app }),
+          EditorProvider,
+          { editor },
+          createElement(
+            "div",
+            null,
+            createElement(ViewportQuickBar, { app, mode: "translate", wireframe: false, onSetMode, onResetView }),
+            createElement(TransformPanel, { app, mode: "translate", onMode: onSetMode }),
+            createElement(AlignPanel, { app }),
+          ),
         ),
       ),
     );
