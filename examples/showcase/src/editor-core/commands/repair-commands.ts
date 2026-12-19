@@ -943,8 +943,12 @@ export class RepairCommands {
         detail: detailTarget.name,
         onError: (err) => {
           if (!this.#disposed) {
-            this.#state.update({ healerDelta: null });
-            this.showReport(detailTarget.mesh, `${label} failed: ${errorMessage(err)}`, true);
+            const line = `${label} failed: ${errorMessage(err)}`;
+            this.#state.update({
+              report: { mesh: detailTarget.mesh, line, failed: true },
+              healerDelta: null,
+            });
+            inspect.repair.report = line;
           }
         },
       },
@@ -955,10 +959,11 @@ export class RepairCommands {
           if (ctx.signal.aborted || this.#disposed) {
             return undefined;
           }
-          if (result.healerDelta !== undefined) {
-            this.#state.update({ healerDelta: result.healerDelta });
-          }
-          this.showReport(result.reportMesh, result.line, false);
+          this.#state.update({
+            report: { mesh: result.reportMesh, line: result.line, failed: false },
+            healerDelta: result.healerDelta ?? null,
+          });
+          inspect.repair.report = result.line;
           return result.value;
         } finally {
           if (inspect.repair.busy === label) {

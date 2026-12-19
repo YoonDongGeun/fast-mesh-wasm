@@ -476,6 +476,35 @@ describe("RepairCommands", () => {
     expect(inspect.repair.busy).toBeNull();
   });
 
+  it("clears stale healerDelta atomically when a subsequent non-autoRepair command succeeds", async () => {
+    const { editor } = makeSceneEditor();
+    const repair = editor.commands.repair;
+    const openBox = addMesh(editor, "OpenBox", makeBoxGeometry(5, 5, 5, { omitBottomZ: true }));
+    const otherBox = addMesh(editor, "OtherBox", makeBoxGeometry(5, 5, 5, { cx: 20, flipFirstFace: true }));
+    editor.select(openBox.mesh);
+
+    await repair.autoRepair.execute();
+    expect(repair.state.getSnapshot().healerDelta?.mesh).toBe(openBox.mesh);
+
+    let notifications = 0;
+    const unsub = repair.state.subscribe(() => {
+      notifications++;
+    });
+    try {
+      await repair.runOp.execute({ op: "orient" }, otherBox.mesh);
+    } finally {
+      unsub();
+    }
+
+    const snap = repair.state.getSnapshot();
+    expect(notifications).toBe(1);
+    expect(snap.healerDelta).toBeNull();
+    expect(snap.report?.mesh).toBe(otherBox.mesh);
+    expect(snap.report?.failed).toBe(false);
+    expect(snap.report?.line).toContain("Orient:");
+    expect(inspect.repair.report).toBe(snap.report?.line);
+  });
+
   it("exports matching pure helpers from shared/domain/repair-options and use-repair-options", () => {
     expect(AUTO_REPAIR_ANY_SIZE).toBe(1e9);
     expect(REEXPORTED_ANY_SIZE).toBe(AUTO_REPAIR_ANY_SIZE);
