@@ -169,7 +169,10 @@ export class Editor implements EditorCore<AppState, ActiveToolId, InteractionKin
   get selectedItems(): readonly Item[] {
     const { items, multi } = this.sceneState.getSnapshot();
     const primary = this.selectedMesh;
-    const handles = primary !== null && multi[0] !== primary ? [primary] : multi;
+    if (primary === null) {
+      return [];
+    }
+    const handles = multi[0] !== primary ? [primary] : multi;
     if (handles.length === 0) {
       return [];
     }
@@ -178,9 +181,14 @@ export class Editor implements EditorCore<AppState, ActiveToolId, InteractionKin
       byMesh.set(item.mesh, item);
     }
     const out: Item[] = [];
+    const seen = new Set<MeshHandle>();
     for (const handle of handles) {
+      if (seen.has(handle)) {
+        continue;
+      }
       const item = byMesh.get(handle);
       if (item !== undefined) {
+        seen.add(handle);
         out.push(item);
       }
     }

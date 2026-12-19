@@ -100,6 +100,19 @@ describe("Editor runner, selection getters, undo guard, and command registry", (
     expect(editor.selectedMesh).toBeNull();
     expect(editor.selectedItem).toBeNull();
     expect(editor.selectedItems).toEqual([]);
+
+    // Direct store.select(null) with stale multi returns [] instead of unselected multi items.
+    editor.select(itemA.mesh, false);
+    editor.select(itemB.mesh, true);
+    store.select(null);
+    expect(editor.selectedMesh).toBeNull();
+    expect(editor.selectedItem).toBeNull();
+    expect(editor.selectedItems).toEqual([]);
+
+    // Duplicate handles in multi are deduplicated in click order.
+    store.select(itemA.mesh);
+    editor.sceneState.setMulti([itemA.mesh, itemA.mesh, itemB.mesh, itemA.mesh]);
+    expect(editor.selectedItems).toEqual([itemA, itemB]);
   });
 
   it("guards undo() and redo() while runner.busy is true", async () => {

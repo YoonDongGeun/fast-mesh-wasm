@@ -427,4 +427,38 @@ describe("headless editor command timeline E2E", () => {
       cancelSpy.mockRestore();
     }
   });
+
+  it("drops 0-change command steps so historyStack.cursor stays synchronized with scene.canUndo()", async () => {
+    const { scene, store, state, editor } = setup();
+    const sphere = addSphere(store, state, "Sphere");
+    editor.select(sphere.mesh);
+
+    expect(scene.canUndo()).toBe(false);
+    expect(editor.workspace.getSnapshot().historyStack.steps).toHaveLength(0);
+    expect(editor.workspace.getSnapshot().historyStack.cursor).toBe(0);
+
+    // Asking to simplify a 216-tri sphere to 99999 triangles produces a 0-change report.
+    const report = await editor.commands.modeling.simplify.execute({ targetTriangles: 99999 });
+    expect(report).toBeDefined();
+    expect(report?.collapsed).toBe(0);
+    expect(report?.trianglesRemoved).toBe(0);
+    expect(scene.canUndo()).toBe(false);
+    expect(editor.workspace.getSnapshot().historyStack.steps).toHaveLength(0);
+    expect(editor.workspace.getSnapshot().historyStack.cursor).toBe(0);
+
+    // After a real edit, another 0-change command still leaves cursor and steps unchanged.
+    editor.commands.scene.rename.execute("Renamed");
+    expect(scene.canUndo()).toBe(true);
+    expect(editor.workspace.getSnapshot().historyStack.steps).toHaveLength(1);
+    expect(editor.workspace.getSnapshot().historyStack.cursor).toBe(1);
+
+    await editor.commands.modeling.simplify.execute({ targetTriangles: 99999 });
+    expect(editor.workspace.getSnapshot().historyStack.steps).toHaveLength(1);
+    expect(editor.workspace.getSnapshot().historyStack.cursor).toBe(1);
+
+    editor.undo();
+    expect(scene.canUndo()).toBe(false);
+    expect(editor.workspace.getSnapshot().historyStack.cursor).toBe(0);
+    expect(itemOf(editor, sphere.mesh).name).toBe("Sphere");
+  });
 });

@@ -30,9 +30,11 @@ import {
   moveToOrigin,
   planeToLocal,
   planeToWorld,
+  samePlacement,
   type SignedAxis,
   type UpAxis,
 } from "../../shared/domain/placement-math";
+import { runInOneStep } from "./run-in-one-step";
 import type { AsyncEditorCommand, SyncEditorCommand } from "./scene-commands";
 
 /** Narrow structural host satisfied by `Editor` (avoids circular runtime/type imports). */
@@ -197,6 +199,7 @@ export class TransformCommands {
           },
           async (ctx) => {
             this.#state.update({ error: null });
+            const beforePlacement = this.#host.store.scene.placement(pair.moving.mesh);
             const result = await runIcpAlign({
               store: this.#host.store,
               moving: pair.moving.mesh,
@@ -207,6 +210,9 @@ export class TransformCommands {
             });
             if (ctx.signal.aborted || this.#disposed) {
               return undefined;
+            }
+            if (!result.applied || samePlacement(beforePlacement, result.placement)) {
+              ctx.markNoOp();
             }
             this.#state.update({ icpResult: result, error: null });
             return result;
@@ -233,6 +239,7 @@ export class TransformCommands {
         const maxDistance = rawMaxDistance > 0 ? rawMaxDistance : undefined;
 
         return this.#runInOneStep("transform:multistage-align", "Coarse + ICP Align", pair.moving.name, async () => {
+          const beforePlacement = this.#host.store.scene.placement(pair.moving.mesh);
           const result = await runMultistageAlign({
             store: this.#host.store,
             moving: pair.moving.mesh,
@@ -243,10 +250,12 @@ export class TransformCommands {
             overlap,
             maxDistance,
           });
+          const update = () => this.#state.update({ multistageResult: result, error: null });
           return {
             value: result,
-            commit: true,
-            onCommit: () => this.#state.update({ multistageResult: result, error: null }),
+            commit: !samePlacement(beforePlacement, result.fine.placement),
+            onCommit: update,
+            onNoOp: update,
           };
         });
       },
@@ -268,6 +277,7 @@ export class TransformCommands {
         const allowScaling = options.allowScaling ?? this.#state.getSnapshot().allowScaling;
 
         return this.#runInOneStep("transform:landmark-align", "Landmark Align", pair.moving.name, async () => {
+          const beforePlacement = this.#host.store.scene.placement(pair.moving.mesh);
           const result = await runLandmarkAlign({
             store: this.#host.store,
             moving: pair.moving.mesh,
@@ -275,10 +285,12 @@ export class TransformCommands {
             pairs: options.pairs,
             allowScaling,
           });
+          const update = () => this.#state.update({ landmarkResult: result, error: null });
           return {
             value: result,
-            commit: true,
-            onCommit: () => this.#state.update({ landmarkResult: result, error: null }),
+            commit: !samePlacement(beforePlacement, result.placement),
+            onCommit: update,
+            onNoOp: update,
           };
         });
       },
@@ -575,62 +587,34 @@ export class TransformCommands {
   }
 
   /**
-   * Runs ops that manage an inner `beginStep`/`endStep`/`cancelStep` pair.
-   * Passing `recordHistory: false` to `CommandRunner` and owning the labeled
-   * outer step here avoids double-`cancelStep()` on inner failure and drops
-   * empty steps when `result.commit` is `false` (e.g. identity `applyTransform`).
+   * Runs ops that manage an inner `beginStep`/`endStep`/`cancelStep` pair via
+   * the shared abort-safe `runInOneStep` helper.
    */
   #runInOneStep<T>(
     id: string,
     label: string,
     detail: string,
-    fn: () => Promise<{ value: T; commit: boolean; onCommit: () => void }>,
+    fn: () => Promise<{ value: T; commit: boolean; onCommit: () => void; onNoOp?: () => void }>,
   ): Promise<T | undefined> {
-    return this.#host.runner.run(
-      {
-        id,
-        label,
-        detail,
-        recordHistory: false,
-        onError: (err) => {
-          if (!this.#disposed) {
-            this.#state.update({ error: errorMessage(err) });
-          }
-        },
-      },
-      async (ctx) => {
+    return runInOneStep({
+      runner: this.#host.runner,
+      store: this.#host.store,
+      id,
+      label,
+      detail,
+      isDisposed: () => this.#disposed,
+      onStart: () => {
         this.#state.update({ error: null });
-        let cancelled = false;
-        const unsub = this.#host.store.onHistory((event) => {
-          if (event.type === "cancel") {
-            cancelled = true;
-          }
-        });
-        this.#host.store.beginStep({ label, detail });
-        try {
-          const result = await fn();
-          if (ctx.signal.aborted || this.#disposed || !result.commit) {
-            if (!cancelled) {
-              this.#host.store.cancelStep();
-              if (ctx.signal.aborted) {
-                this.#host.state.syncMeshes(this.#host.store);
-              }
-            }
-            return ctx.signal.aborted || this.#disposed ? undefined : result.value;
-          }
-          this.#host.store.endStep();
-          result.onCommit();
-          return result.value;
-        } catch (err) {
-          if (!cancelled) {
-            this.#host.store.cancelStep();
-            this.#host.state.syncMeshes(this.#host.store);
-          }
-          throw err;
-        } finally {
-          unsub();
+      },
+      onError: (err) => {
+        if (!this.#disposed) {
+          this.#state.update({ error: errorMessage(err) });
         }
       },
-    );
+      syncMeshes: () => {
+        this.#host.state.syncMeshes(this.#host.store);
+      },
+      fn,
+    });
   }
 }

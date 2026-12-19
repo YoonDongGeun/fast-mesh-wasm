@@ -18,6 +18,7 @@ import {
   worldPoint,
 } from "../../shared/domain/placement-math";
 import { meshOrigin } from "../../shared/ux/mesh-center";
+import { inOneStep } from "./mesh-snapshot";
 
 /** The scene calls the helpers read a mesh through. */
 export type PlacementScene = Pick<SceneLike, "views" | "placement" | "matrix4">;
@@ -70,18 +71,13 @@ export async function applyTransform(store: SceneStore, mesh: MeshHandle): Promi
   if (translation.some((c) => c !== 0) && isTranslation(placed.placement)) {
     return false;
   }
-  store.beginStep();
-  try {
+  await inOneStep(store, null, async () => {
     store.setPlacement(mesh, { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation });
     if (vertices.length > 0) {
       // Under the identity placement these world positions are the new local ones.
       await store.edit(mesh, [{ op: "setPositions", vertices, positions }]);
     }
-    store.endStep();
-  } catch (err) {
-    store.cancelStep();
-    throw err;
-  }
+  });
   return true;
 }
 

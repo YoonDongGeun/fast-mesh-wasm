@@ -5,7 +5,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { init, type PlacementInput, Scene } from "fast-mesh-wasm";
 import { createSceneStore, type SceneStore } from "fast-mesh-wasm/store";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { AppState, type Item } from "../src/app/state/app-state";
 import { Editor } from "../src/editor-core";
 import {
@@ -469,5 +469,51 @@ describe("InspectCommands", () => {
     expect(scene.canUndo()).toBe(true);
     editor.undo();
     expect(scene.canUndo()).toBe(false);
+  });
+
+  it("clears wave6.metrology overlays on mesh removal and reconciles deleted distance-field targets", async () => {
+    const { store, app, editor } = setup();
+    const cyl = addCylinder(store, app, "CylOverlay", 2, 6, 24);
+    const target = addBox(store, app, "DistTarget", [5, 0, 0], [1, 1, 1]);
+    editor.select(cyl.mesh);
+
+    await editor.commands.inspect.fitPrimitive.execute({ kind: "cylinder" });
+    await editor.commands.inspect.sliceContours.execute({ normal: [0, 1, 0] });
+    expect(app.getSnapshot().wave6.metrology.fittedPrimitive).not.toBeNull();
+    expect(app.getSnapshot().wave6.metrology.contourSlices).not.toBeNull();
+
+    // Removing the inspected mesh clears both InspectCommands.state and wave6.metrology overlays.
+    app.removeMesh(store, cyl);
+    expect(editor.commands.inspect.state.getSnapshot().fittedPrimitive).toBeNull();
+    expect(editor.commands.inspect.state.getSnapshot().lastContours).toBeNull();
+    expect(app.getSnapshot().wave6.metrology.fittedPrimitive).toBeNull();
+    expect(app.getSnapshot().wave6.metrology.contourSlices).toBeNull();
+
+    // Distance surface field: deleting target while inspected mesh stays live clears lastFieldSummary
+    // and prevents updateSurfaceFieldAppearance from forwarding a dead target handle to store.setDisplay.
+    const box = addBox(store, app, "DistSource", [0, 0, 0], [1, 1, 1]);
+    const applied = await editor.commands.inspect.applySurfaceField.execute({
+      mesh: box.mesh,
+      mode: "distance",
+      target: target.mesh,
+    });
+    expect(applied?.summary).not.toBeNull();
+    expect(editor.commands.inspect.state.getSnapshot().lastFieldSummary).not.toBeNull();
+
+    const setDisplaySpy = vi.spyOn(store, "setDisplay");
+    try {
+      app.removeMesh(store, target);
+      expect(editor.commands.inspect.state.getSnapshot().lastFieldSummary).toBeNull();
+      expect(app.getSnapshot().surfaceField.mode).toBe("none");
+      expect(app.getSnapshot().surfaceField.target).toBeNull();
+
+      // Even if distance mode is set with a stale target handle, setDisplay must not receive the dead target.
+      setDisplaySpy.mockClear();
+      app.setSurfaceField({ mode: "distance", mesh: box.mesh, target: target.mesh });
+      editor.commands.inspect.updateSurfaceFieldAppearance({ map: "viridis", target: target.mesh });
+      expect(setDisplaySpy).not.toHaveBeenCalled();
+    } finally {
+      setDisplaySpy.mockRestore();
+    }
   });
 });

@@ -41,6 +41,7 @@ import {
 } from "../../engine/workbench-ops";
 import { describeReport, hullSources } from "../../shared/domain/repair-metrics";
 import { formatLength, type LengthUnit } from "../../shared/ux/units";
+import { runInOneStep } from "./run-in-one-step";
 import type { AsyncEditorCommand } from "./scene-commands";
 
 /** Narrow structural host satisfied by `Editor` (avoids circular runtime/type imports). */
@@ -261,6 +262,27 @@ function countLiveTriangles(indices: ArrayLike<number>): number {
   return count;
 }
 
+function positionsDigest(positions: ArrayLike<number>): string {
+  const len = positions.length;
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b1;
+  if (ArrayBuffer.isView(positions) && positions.byteOffset % 4 === 0 && positions.byteLength % 4 === 0) {
+    const u32 = new Uint32Array(positions.buffer, positions.byteOffset, positions.byteLength / 4);
+    for (let i = 0; i < u32.length; i++) {
+      const word = u32[i];
+      h1 = Math.imul(h1 ^ word, 0x01000193);
+      h2 = Math.imul(h2 ^ ((word >>> 16) | (word << 16)) ^ i, 0x85ebca6b);
+    }
+  } else {
+    for (let i = 0; i < len; i++) {
+      const v = positions[i];
+      h1 = Math.imul(h1 ^ ((v * 1024) | 0), 0x01000193);
+      h2 = Math.imul(h2 ^ i, 0x85ebca6b);
+    }
+  }
+  return `${len}:${h1 >>> 0}:${h2 >>> 0}`;
+}
+
 function meanEdgeStats(positions: ArrayLike<number>, indices: ArrayLike<number>): { triangles: number; meanEdge: number } {
   let triangles = 0;
   let edgeSum = 0;
@@ -460,6 +482,7 @@ export class ModelingCommands {
           return {
             value: r,
             text: `Kept ${r.keptTriangles.toLocaleString()} tris (removed ${r.removedTriangles.toLocaleString()}, cap ${r.capTriangles.toLocaleString()})`,
+            commit: !(r.removedTriangles === 0 && r.capTriangles === 0),
           };
         });
       },
@@ -482,7 +505,15 @@ export class ModelingCommands {
             algorithm: resolved.algorithm,
             voxelSize: resolved.voxelSize,
           });
-          return { value: r, text: describeReport("offset", r, this.#units()) };
+          const noOp =
+            r.moved === 0 &&
+            r.degenerateRemoved === 0 &&
+            r.verticesRemoved === 0 &&
+            r.verticesAdded === 0 &&
+            r.trianglesAdded === 0 &&
+            r.trianglesRemoved === 0 &&
+            !r.uvsDropped;
+          return { value: r, text: describeReport("offset", r, this.#units()), noOp };
         });
       },
     };
@@ -506,7 +537,13 @@ export class ModelingCommands {
             mesh: target.mesh,
             thickness,
           });
-          return { value: r, text: describeReport("shell", r, this.#units()) };
+          const noOp =
+            r.verticesAdded === 0 &&
+            r.trianglesAdded === 0 &&
+            r.loopsClosed === 0 &&
+            r.degenerateRemoved === 0 &&
+            r.verticesRemoved === 0;
+          return { value: r, text: describeReport("shell", r, this.#units()), noOp };
         });
       },
     };
@@ -538,7 +575,8 @@ export class ModelingCommands {
             targetTriangles,
             preserveBoundary,
           });
-          return { value: r, text: describeReport("simplify", r, this.#units()) };
+          const noOp = r.collapsed === 0 && r.trianglesRemoved === 0 && r.verticesRemoved === 0;
+          return { value: r, text: describeReport("simplify", r, this.#units()), noOp };
         });
       },
     };
@@ -574,12 +612,23 @@ export class ModelingCommands {
           return undefined;
         }
         return this.#runStep("modeling:remesh", "Isotropic remesh", resolved.target.name, async () => {
+          const beforeDigest = this.#positionsDigest(resolved.target.mesh);
           const r = await runIsotropicRemesh({
             store: this.#host.store,
             mesh: resolved.target.mesh,
             options: resolved.remeshOptions,
           });
-          return { value: r, text: describeIsotropicRemesh(r) };
+          const afterDigest = this.#positionsDigest(resolved.target.mesh);
+          const noOp =
+            r.iterationsRun === 0 ||
+            (r.splits === 0 &&
+              r.collapses === 0 &&
+              r.flips === 0 &&
+              r.initialTriangles === r.finalTriangles &&
+              !r.uvsDropped &&
+              beforeDigest !== null &&
+              afterDigest === beforeDigest);
+          return { value: r, text: describeIsotropicRemesh(r), noOp };
         });
       },
     };
@@ -631,7 +680,10 @@ export class ModelingCommands {
             mesh: target.mesh,
             options: extrudeOptions,
           });
-          return { value: r, text: describeExtrudeBase(r, direction, this.#units()) };
+          const noOp =
+            r.loops.length === 0 ||
+            (r.baseVertices === 0 && r.capVertices === 0 && r.wallTriangles === 0 && r.capTriangles === 0 && !r.flipped);
+          return { value: r, text: describeExtrudeBase(r, direction, this.#units()), noOp };
         });
       },
     };
@@ -841,6 +893,14 @@ export class ModelingCommands {
     return sources;
   }
 
+  #positionsDigest(mesh: MeshHandle): string | null {
+    try {
+      return positionsDigest(this.#host.store.scene.views(mesh).positions());
+    } catch {
+      return null;
+    }
+  }
+
   #liveTriangleCount(target: Item): number {
     try {
       return countLiveTriangles(this.#host.store.scene.views(target.mesh).indices());
@@ -867,7 +927,7 @@ export class ModelingCommands {
     id: string,
     label: string,
     detail: string,
-    fn: () => Promise<{ value: T; text: string }>,
+    fn: () => Promise<{ value: T; text: string; noOp?: boolean }>,
   ): Promise<T | undefined> {
     return this.#host.runner.run(
       {
@@ -878,9 +938,12 @@ export class ModelingCommands {
           this.#state.update({ report: { label, text: errorMessage(err), error: true } });
         },
       },
-      async () => {
+      async (ctx) => {
         this.#state.update({ report: null });
         const result = await fn();
+        if (result.noOp) {
+          ctx.markNoOp();
+        }
         this.#state.update({ report: { label, text: result.text } });
         return result.value;
       },
@@ -888,58 +951,45 @@ export class ModelingCommands {
   }
 
   /**
-   * Runs workbench ops that manage an inner `inOneStep(...)` transaction.
-   * Passing `recordHistory: false` to `CommandRunner` and opening the labeled
-   * outer step here avoids a double-`cancelStep()` (`StepNotOpen`) if the inner
-   * `inOneStep` reverts and collapses the nested step stack on error.
+   * Runs workbench ops that manage an inner `inOneStep(...)` transaction via the
+   * shared abort-safe `runInOneStep` helper.
    */
   #runInOneStep<T>(
     id: string,
     label: string,
     detail: string,
-    fn: () => Promise<{ value: T; text: string }>,
+    fn: () => Promise<{ value: T; text: string; commit?: boolean }>,
   ): Promise<T | undefined> {
-    return this.#host.runner.run(
-      {
-        id,
-        label,
-        detail,
-        recordHistory: false,
-        onError: (err) => {
-          this.#state.update({ report: { label, text: errorMessage(err), error: true } });
-        },
-      },
-      async (ctx) => {
+    return runInOneStep({
+      runner: this.#host.runner,
+      store: this.#host.store,
+      id,
+      label,
+      detail,
+      isDisposed: () => this.#disposed,
+      onStart: () => {
         this.#state.update({ report: null });
-        let cancelled = false;
-        const unsub = this.#host.store.onHistory((event) => {
-          if (event.type === "cancel") {
-            cancelled = true;
-          }
-        });
-        this.#host.store.beginStep({ label, detail });
-        try {
-          const result = await fn();
-          if (ctx.signal.aborted) {
-            if (!cancelled) {
-              this.#host.store.cancelStep();
-              this.#host.state.syncMeshes(this.#host.store);
-            }
-            return undefined;
-          }
-          this.#host.store.endStep();
-          this.#state.update({ report: { label, text: result.text } });
-          return result.value;
-        } catch (err) {
-          if (!cancelled) {
-            this.#host.store.cancelStep();
-            this.#host.state.syncMeshes(this.#host.store);
-          }
-          throw err;
-        } finally {
-          unsub();
+      },
+      onError: (err) => {
+        if (!this.#disposed) {
+          this.#state.update({ report: { label, text: errorMessage(err), error: true } });
         }
       },
-    );
+      syncMeshes: () => {
+        this.#host.state.syncMeshes(this.#host.store);
+      },
+      fn: async () => {
+        const result = await fn();
+        const setReport = () => {
+          this.#state.update({ report: { label, text: result.text } });
+        };
+        return {
+          value: result.value,
+          commit: result.commit,
+          onCommit: setReport,
+          onNoOp: setReport,
+        };
+      },
+    });
   }
 }

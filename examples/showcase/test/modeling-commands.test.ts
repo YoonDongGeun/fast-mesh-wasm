@@ -2,7 +2,7 @@
 // backed by real WASM `Scene`, `createSceneStore`, `AppState`, and `Editor`.
 import { init, type MeshHandle, Scene } from "fast-mesh-wasm";
 import { createSceneStore } from "fast-mesh-wasm/store";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { AppState } from "../src/app/state/app-state";
 import {
   Editor,
@@ -439,5 +439,82 @@ describe("ModelingCommands", () => {
     expect(modeling.state.getSnapshot().report?.error).toBeUndefined();
     editor.undo();
     expect(editor.sceneState.getSnapshot().items).toHaveLength(2);
+  });
+
+  it("unsubscribes onHistory when store.beginStep throws inside runInOneStep", async () => {
+    const { editor, store } = makeSceneEditor();
+    const modeling = editor.commands.modeling;
+    const box = addBox(editor, "BeginThrow");
+    editor.select(box.mesh);
+
+    const unsubSpy = vi.fn();
+    const origOnHistory = store.onHistory.bind(store);
+    const onHistorySpy = vi.spyOn(store, "onHistory").mockImplementation((listener) => {
+      const realUnsub = origOnHistory(listener);
+      return () => {
+        unsubSpy();
+        realUnsub();
+      };
+    });
+    const beginStepSpy = vi.spyOn(store, "beginStep").mockImplementationOnce(() => {
+      throw new Error("Simulated beginStep failure");
+    });
+
+    try {
+      await modeling.planeCut.execute({ axis: "y", offset: 0 });
+      expect(onHistorySpy).toHaveBeenCalledTimes(1);
+      expect(unsubSpy).toHaveBeenCalledTimes(1);
+      expect(editor.busy).toBe(false);
+      expect(modeling.state.getSnapshot().report?.error).toBe(true);
+      expect(modeling.state.getSnapshot().report?.text).toContain("Simulated beginStep failure");
+    } finally {
+      beginStepSpy.mockRestore();
+      onHistorySpy.mockRestore();
+    }
+  });
+
+  it("cancels an open runInOneStep step immediately on editor.dispose() without double-cancelling", async () => {
+    const { editor, store } = makeSceneEditor();
+    const modeling = editor.commands.modeling;
+    const box = addBox(editor, "DisposeMidCut");
+    editor.select(box.mesh);
+
+    const cancelSpy = vi.spyOn(store, "cancelStep");
+    const origCut = store.scene.boolean!.cut;
+    let resolveCut!: (value: Awaited<ReturnType<typeof origCut>>) => void;
+    let cutStarted!: () => void;
+    const started = new Promise<void>((res) => {
+      cutStarted = res;
+    });
+    store.scene.boolean!.cut = ((...args: Parameters<typeof origCut>) => {
+      cutStarted();
+      return new Promise((res) => {
+        resolveCut = res;
+      });
+    }) as typeof origCut;
+
+    try {
+      const pending = modeling.planeCut.execute({ axis: "y", offset: 0 });
+      await started;
+
+      editor.dispose();
+      // Must be cancelled immediately on dispose, BEFORE the pending promise settles.
+      expect(cancelSpy).toHaveBeenCalledTimes(1);
+
+      resolveCut({
+        kept: box.mesh,
+        removed: box.mesh,
+        keptTriangles: 12,
+        removedTriangles: 0,
+        capTriangles: 0,
+      });
+      const result = await pending;
+      expect(result).toBeUndefined();
+      // Must never double-cancel when the deferred call finally settles.
+      expect(cancelSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      store.scene.boolean!.cut = origCut;
+      cancelSpy.mockRestore();
+    }
   });
 });

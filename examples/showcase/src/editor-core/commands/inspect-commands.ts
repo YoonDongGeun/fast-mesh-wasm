@@ -22,6 +22,7 @@ import {
   clearAppliedSurfaceField,
   isWorkerScene,
 } from "../../engine/workbench-ops";
+import { samePlacement } from "../../shared/domain/placement-math";
 import type { SurfaceColormap, SurfaceFieldMode, SurfaceFieldState } from "../../shared/domain/view-types";
 import { worldCenter } from "../../shared/ux/mesh-center";
 import type { AsyncEditorCommand, SyncEditorCommand } from "./scene-commands";
@@ -124,7 +125,11 @@ export class InspectCommands {
   readonly #host: InspectCommandHost;
   readonly #state: InspectStateStore;
   readonly #cleanups: (() => void)[] = [];
-  #activeField: { mesh: MeshHandle | null; field: FieldHandle | null } = { mesh: null, field: null };
+  #activeField: { mesh: MeshHandle | null; field: FieldHandle | null; target: MeshHandle | null } = {
+    mesh: null,
+    field: null,
+    target: null,
+  };
   #fittedMesh: MeshHandle | null = null;
   #contourMesh: MeshHandle | null = null;
   #measuredMesh: MeshHandle | null = null;
@@ -180,15 +185,15 @@ export class InspectCommands {
             recordHistory: false,
             onError: () => {
               if (!this.#disposed) {
-                this.#activeField = { mesh: null, field: null };
-                this.#host.state.setSurfaceField({ mode: "none" });
+                this.#activeField = { mesh: null, field: null, target: null };
+                this.#host.state.setSurfaceField({ mode: "none", target: null });
                 this.#state.update({ lastFieldSummary: null });
               }
             },
           },
           async (ctx) => {
             clearAppliedSurfaceField(this.#host.store, this.#host.state, this.#activeField);
-            this.#activeField = { mesh: null, field: null };
+            this.#activeField = { mesh: null, field: null, target: null };
             this.#state.update({ lastFieldSummary: null });
             this.#host.state.setSurfaceField(next);
             const applied = await applySurfaceFieldOp({
@@ -203,11 +208,15 @@ export class InspectCommands {
                 field: applied.field,
               });
               if (!this.#disposed) {
-                this.#host.state.setSurfaceField({ mode: "none" });
+                this.#host.state.setSurfaceField({ mode: "none", target: null });
               }
               return undefined;
             }
-            this.#activeField = { mesh: applied.mesh, field: applied.field };
+            this.#activeField = {
+              mesh: applied.mesh,
+              field: applied.field,
+              target: next.mode === "distance" ? next.target : null,
+            };
             this.#state.update({ lastFieldSummary: applied.summary });
             return applied;
           },
@@ -227,8 +236,8 @@ export class InspectCommands {
           { id: "inspect:clear-surface-field", label: "Clear Surface Field", recordHistory: false },
           () => {
             clearAppliedSurfaceField(this.#host.store, this.#host.state, this.#activeField);
-            this.#activeField = { mesh: null, field: null };
-            this.#host.state.setSurfaceField({ mode: "none" });
+            this.#activeField = { mesh: null, field: null, target: null };
+            this.#host.state.setSurfaceField({ mode: "none", target: null });
             this.#state.update({ lastFieldSummary: null });
           },
         );
@@ -309,6 +318,7 @@ export class InspectCommands {
             recordHistory: true,
           },
           async (ctx) => {
+            const beforePlacement = this.#host.store.scene.placement(target.mesh);
             const placement = await Promise.resolve(
               inspectDomain.alignToFittedPrimitive!(
                 target.mesh,
@@ -320,7 +330,11 @@ export class InspectCommands {
             if (ctx.signal.aborted || this.#disposed) {
               return undefined;
             }
-            this.#host.store.commitFrame();
+            if (samePlacement(beforePlacement, placement)) {
+              ctx.markNoOp();
+            } else {
+              this.#host.store.commitFrame();
+            }
             return placement;
           },
         );
@@ -451,6 +465,9 @@ export class InspectCommands {
     if (this.#disposed) {
       return;
     }
+    const liveMeshes = this.#host.store.getSnapshot().meshes;
+    const isLive = (mesh: MeshHandle | null | undefined): mesh is MeshHandle =>
+      mesh !== null && mesh !== undefined && liveMeshes.has(mesh);
     const snap = this.#host.state.getSnapshot();
     const sf = snap.surfaceField;
     const nextMap = patch.map ?? sf.map;
@@ -459,7 +476,7 @@ export class InspectCommands {
     this.#host.state.setSurfaceField({ map: nextMap, min: nextMin, max: nextMax });
     const inspectedMesh = patch.mesh !== undefined ? patch.mesh : sf.mesh;
     const targetMesh = patch.target !== undefined ? patch.target : sf.target;
-    if (sf.mode === "none" || inspectedMesh === null) {
+    if (sf.mode === "none" || !isLive(inspectedMesh)) {
       return;
     }
     const lo = nextMin;
@@ -469,18 +486,18 @@ export class InspectCommands {
       this.#host.state.setSurfaceFieldValues({ ...overlayValues, map: nextMap, min: lo, max: hi });
       return;
     }
-    if (
-      sf.mode === "distance" &&
-      isWorkerScene(this.#host.store.scene) &&
-      targetMesh !== null &&
-      targetMesh !== inspectedMesh
-    ) {
-      this.#host.store.setDisplay(inspectedMesh, {
-        coloring: { distanceTo: targetMesh, maxDistance: Math.max(sf.maxDistance, 1e-4), map: nextMap, range: [lo, hi] },
-      });
-      return;
+    if (sf.mode === "distance") {
+      if (!isLive(targetMesh) || targetMesh === inspectedMesh) {
+        return;
+      }
+      if (isWorkerScene(this.#host.store.scene)) {
+        this.#host.store.setDisplay(inspectedMesh, {
+          coloring: { distanceTo: targetMesh, maxDistance: Math.max(sf.maxDistance, 1e-4), map: nextMap, range: [lo, hi] },
+        });
+        return;
+      }
     }
-    if (this.#activeField.field !== null) {
+    if (this.#activeField.field !== null && this.#activeField.mesh === inspectedMesh) {
       this.#host.store.scene.inspect?.setColoring(inspectedMesh, {
         field: this.#activeField.field,
         map: nextMap,
@@ -583,31 +600,70 @@ export class InspectCommands {
     const liveMeshes = this.#host.store.getSnapshot().meshes;
     const isLive = (mesh: MeshHandle) => mesh !== removed && liveMeshes.has(mesh);
     const snap = this.#state.getSnapshot();
+    const sf = this.#host.state.getSnapshot().surfaceField;
     let changed = false;
+    let clearWave6Fitted = false;
+    let clearWave6Contours = false;
     let lastFieldSummary = snap.lastFieldSummary;
     let fittedPrimitive = snap.fittedPrimitive;
     let lastContours = snap.lastContours;
     let lastMeasure = snap.lastMeasure;
 
-    if (this.#activeField.mesh !== null && !isLive(this.#activeField.mesh)) {
-      this.#activeField = { mesh: null, field: null };
+    const activeMeshDead = this.#activeField.mesh !== null && !isLive(this.#activeField.mesh);
+    const activeTargetDead = this.#activeField.target !== null && !isLive(this.#activeField.target);
+    const stateTargetDead = sf.mode === "distance" && sf.target !== null && !isLive(sf.target);
+
+    if (activeMeshDead || activeTargetDead || stateTargetDead) {
+      const prevField = this.#activeField;
+      this.#activeField = { mesh: null, field: null, target: null };
+      if (activeTargetDead || stateTargetDead) {
+        this.#host.state.setSurfaceField({ mode: "none", target: null });
+        const liveMeshToClear =
+          prevField.mesh !== null && isLive(prevField.mesh)
+            ? prevField.mesh
+            : sf.mesh !== null && isLive(sf.mesh)
+              ? sf.mesh
+              : null;
+        clearAppliedSurfaceField(this.#host.store, this.#host.state, {
+          mesh: liveMeshToClear,
+          field: prevField.field,
+        });
+      } else if (prevField.field !== null) {
+        try {
+          this.#host.store.scene.inspect?.removeField(prevField.field);
+        } catch {
+          // Field or mesh may already have been removed.
+        }
+      }
       lastFieldSummary = null;
       changed = true;
     }
     if (this.#fittedMesh !== null && !isLive(this.#fittedMesh)) {
       this.#fittedMesh = null;
       fittedPrimitive = null;
+      clearWave6Fitted = true;
       changed = true;
     }
     if (this.#contourMesh !== null && !isLive(this.#contourMesh)) {
       this.#contourMesh = null;
       lastContours = null;
+      clearWave6Contours = true;
       changed = true;
     }
     if (this.#measuredMesh !== null && !isLive(this.#measuredMesh)) {
       this.#measuredMesh = null;
       lastMeasure = null;
       changed = true;
+    }
+    if (clearWave6Fitted || clearWave6Contours) {
+      this.#host.state.updateWave6((prev) => ({
+        ...prev,
+        metrology: {
+          ...prev.metrology,
+          ...(clearWave6Fitted ? { fittedPrimitive: null } : {}),
+          ...(clearWave6Contours ? { contourSlices: null } : {}),
+        },
+      }));
     }
     if (changed) {
       this.#state.update({ lastFieldSummary, fittedPrimitive, lastContours, lastMeasure });
