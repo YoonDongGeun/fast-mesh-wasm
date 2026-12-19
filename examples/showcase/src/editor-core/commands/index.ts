@@ -4,6 +4,7 @@ import type { MeshHandle } from "fast-mesh-wasm";
 import type { CommandRunner } from "fast-mesh-wasm/editor";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import type { AppState, Item } from "../../app/state/app-state";
+import { ModelingCommands } from "./modeling-commands";
 import { SceneCommands } from "./scene-commands";
 
 /** Narrow editor contract consumed by domain command modules. */
@@ -21,18 +22,45 @@ export interface CommandEditorContext {
 /** Typed collection of domain command modules attached as `editor.commands`. */
 export interface ShowcaseCommands {
   readonly scene: SceneCommands;
+  readonly modeling: ModelingCommands;
   dispose(): void;
 }
 
 /** Constructs all showcase domain command modules bound to `editor`. */
 export function createShowcaseCommands(editor: CommandEditorContext): ShowcaseCommands {
   const scene = new SceneCommands(editor);
+  const modeling = new ModelingCommands(editor);
   return {
     scene,
+    modeling,
     dispose() {
+      modeling.dispose();
       scene.dispose();
     },
   };
 }
 
+export {
+  type BatchBooleanCommandOptions,
+  type BooleanCommandOptions,
+  type ConvexHullCommandOptions,
+  createInitialModelingState,
+  type ExtrudeBaseCommandOptions,
+  isVoxelOffset,
+  type ModelingCommandHost,
+  ModelingCommands,
+  type ModelingCommandState,
+  type ModelingReport,
+  offsetBlocked,
+  type OffsetCommandOptions,
+  pickOtherMesh,
+  type PlaneCutCommandOptions,
+  type RemeshCommandOptions,
+  type ShellCommandOptions,
+  type SignedAxis,
+  type SimplifyCommandOptions,
+  type SimplifyMode,
+  simplifyTargetFor,
+  type SubdivideCommandOptions,
+} from "./modeling-commands";
 export { SceneCommands, type SceneCommandHost } from "./scene-commands";

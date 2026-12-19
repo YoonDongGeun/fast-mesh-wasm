@@ -47,11 +47,32 @@ export {
   type DispatchCommandOptions,
 } from "./command-bus";
 export {
+  type BatchBooleanCommandOptions,
+  type BooleanCommandOptions,
   type CommandEditorContext,
+  type ConvexHullCommandOptions,
+  createInitialModelingState,
   createShowcaseCommands,
+  type ExtrudeBaseCommandOptions,
+  isVoxelOffset,
+  type ModelingCommandHost,
+  ModelingCommands,
+  type ModelingCommandState,
+  type ModelingReport,
+  offsetBlocked,
+  type OffsetCommandOptions,
+  pickOtherMesh,
+  type PlaneCutCommandOptions,
+  type RemeshCommandOptions,
   type SceneCommandHost,
   SceneCommands,
+  type ShellCommandOptions,
   type ShowcaseCommands,
+  type SignedAxis,
+  type SimplifyCommandOptions,
+  type SimplifyMode,
+  simplifyTargetFor,
+  type SubdivideCommandOptions,
 } from "./commands";
 export { Editor, type EditorOptions } from "./editor";
 export {
