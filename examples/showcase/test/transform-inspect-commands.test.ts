@@ -366,6 +366,11 @@ describe("TransformCommands", () => {
     const b = bounds(scene, target);
     expect(b.min[0]).toBeCloseTo(19, 6);
     expect(b.max[0]).toBeCloseTo(21, 6);
+
+    // Removing planeOwner makes explicit plane.mesh stale even while target stays live.
+    app.removeMesh(store, planeOwner);
+    expect(editor.commands.transform.mirrorAcrossSymmetry.canExecute({ mesh: target.mesh, plane })).toBe(false);
+    expect(await editor.commands.transform.mirrorAcrossSymmetry.execute({ mesh: target.mesh, plane })).toBeUndefined();
   });
 
   it("icpAlign, multistageAlign, and landmarkAlign commit 1 undo step and respect moving lock", async () => {

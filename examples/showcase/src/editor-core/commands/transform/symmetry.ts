@@ -24,7 +24,7 @@ export function createTransformSymmetryCommands(deps: TransformCommandDeps): Tra
       return null;
     }
     const plane = options?.plane ?? host.document.getSnapshot().symmetry;
-    if (plane === null) {
+    if (plane === null || resolveLiveItem(plane.mesh) === null) {
       return null;
     }
     const target = resolveLiveItem(options?.mesh ?? plane.mesh);
