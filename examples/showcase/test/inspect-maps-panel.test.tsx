@@ -328,4 +328,60 @@ describe("inspect maps section (#251)", () => {
     await click(q(host, '[data-inspect-map-kind="quality"]'));
     expect(q<HTMLButtonElement>(host, '[data-action="inspect-map-show"]').disabled).toBe(false);
   });
+
+  it("keeps surfaceField.mode truthful when runner.busy prevents clearSurfaceField", async () => {
+    const { scene, store, app, a } = setup();
+    const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root: Root = createRoot(host);
+    cleanups.push(() => {
+      act(() => root.unmount());
+      host.remove();
+      editor.dispose();
+    });
+
+    await act(async () => {
+      root.render(
+        <SceneProvider store={store}>
+          <EditorProvider editor={editor}>
+            <InspectPanel scene={scene} />
+          </EditorProvider>
+        </SceneProvider>,
+      );
+    });
+
+    // Enable a surface field first so mode, activeField, and summary are populated.
+    await act(async () => {
+      await editor.commands.inspect.applySurfaceField.execute({ mesh: a.mesh, mode: "thickness" });
+    });
+    const beforeDoc = editor.document.getSnapshot();
+    expect(beforeDoc.surfaceField.mode).toBe("thickness");
+    expect(beforeDoc.lastFieldSummary).not.toBeNull();
+
+    // Hold runner.busy while triggering InspectMapControls "Show map".
+    let releaseBusy!: () => void;
+    const busyPromise = editor.runner.run(
+      { id: "test:hold-busy", label: "Hold Busy", recordHistory: false },
+      () => new Promise<void>((resolve) => {
+        releaseBusy = resolve;
+      }),
+    );
+    expect(editor.runner.busy).toBe(true);
+
+    await click(q(host, '[data-inspect-map-kind="quality"]'));
+    await click(q(host, '[data-action="inspect-map-show"]'));
+
+    const duringDoc = editor.document.getSnapshot();
+    expect(duringDoc.surfaceField.mode).toBe("thickness");
+    expect(duringDoc.activeField).toEqual(beforeDoc.activeField);
+    expect(duringDoc.lastFieldSummary).toEqual(beforeDoc.lastFieldSummary);
+    expect(duringDoc.surfaceFieldValues).toBeNull();
+
+    await act(async () => {
+      releaseBusy();
+      await busyPromise;
+    });
+    expect(editor.runner.busy).toBe(false);
+  });
 });

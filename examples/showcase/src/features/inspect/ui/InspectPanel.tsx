@@ -87,7 +87,6 @@ export function InspectPanel(props: { scene: Scene | WorkerScene; focus?: Inspec
   // The surface field and the inspect maps share the overlay: a map turns the field off first.
   const takeOverlayFromField = () => {
     if (editor.document.getSnapshot().surfaceField.mode !== "none") {
-      editor.document.setSurfaceField({ mode: "none", target: null });
       editor.commands.inspect.clearSurfaceField.execute();
     }
     releaseGeodesicOverlay(editor);
