@@ -1,25 +1,16 @@
 // Container wiring headless domain command modules onto `Editor` without
 // creating runtime or type import cycles back to `../editor`.
-import type { MeshHandle } from "fast-mesh-wasm";
-import type { CommandRunner } from "fast-mesh-wasm/editor";
-import type { SceneStore } from "fast-mesh-wasm/store";
-import type { AppState, Item } from "../../app/state/app-state";
+import type { AppState } from "../../app/state/app-state";
+import type { CommandContext } from "./define-command";
 import { InspectCommands } from "./inspect-commands";
-import { ModelingCommands } from "./modeling-commands";
+import { ModelingCommands } from "./modeling";
 import { RepairCommands } from "./repair-commands";
-import { SceneCommands } from "./scene-commands";
+import { SceneCommands } from "./scene";
 import { TransformCommands } from "./transform-commands";
 
-/** Narrow editor contract consumed by domain command modules. */
-export interface CommandEditorContext {
-  readonly store: SceneStore;
+/** Narrow editor contract consumed by domain command modules (`state` temporary until Task 5). */
+export interface CommandEditorContext extends CommandContext {
   readonly state: AppState;
-  readonly runner: CommandRunner;
-  readonly lifetime: AbortSignal;
-  readonly selectedMesh: MeshHandle | null;
-  readonly selectedItem: Item | null;
-  readonly selectedItems: readonly Item[];
-  select(mesh: MeshHandle | null, additive?: boolean): void;
 }
 
 /** Typed collection of domain command modules attached as `editor.commands`. */
@@ -56,11 +47,21 @@ export function createShowcaseCommands(editor: CommandEditorContext): ShowcaseCo
 }
 
 export {
+  type AsyncEditorCommand,
+  type CommandContext,
+  defineAsyncCommand,
+  defineSyncCommand,
+  type SyncEditorCommand,
+} from "./define-command";
+export {
   type BatchBooleanCommandOptions,
   type BooleanCommandOptions,
   type ConvexHullCommandOptions,
   createInitialModelingState,
   type ExtrudeBaseCommandOptions,
+  extrudeFacesBlocked,
+  type ExtrudeFacesCommandOptions,
+  type FaceDirection,
   isVoxelOffset,
   type ModelingCommandHost,
   ModelingCommands,
@@ -77,7 +78,7 @@ export {
   type SimplifyMode,
   simplifyTargetFor,
   type SubdivideCommandOptions,
-} from "./modeling-commands";
+} from "./modeling";
 export {
   type AutoRepairCommandOptions,
   type BridgePartialArcsCommandOptions,
@@ -105,7 +106,7 @@ export {
   type InspectCommandState,
   type SliceContoursCommandOptions,
 } from "./inspect-commands";
-export { SceneCommands, type SceneCommandHost } from "./scene-commands";
+export { SceneCommands, type SceneCommandHost } from "./scene";
 export {
   createInitialTransformState,
   type IcpAlignCommandOptions,

@@ -54,7 +54,7 @@ import {
 } from "../../shared/domain/repair-options";
 import { formatBytes } from "../../shared/ux/format";
 import { formatLength, type LengthUnit } from "../../shared/ux/units";
-import type { AsyncEditorCommand } from "./scene-commands";
+import type { AsyncEditorCommand } from "./define-command";
 
 /** Narrow structural host satisfied by `Editor` (avoids circular runtime/type imports). */
 export interface RepairCommandHost {

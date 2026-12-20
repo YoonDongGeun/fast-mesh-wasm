@@ -562,7 +562,7 @@ describe("showcase architecture boundaries", () => {
 
     const forbiddenLayers = new Set(["features", "viewport", "shell"]);
     const forbiddenDomGlobal =
-      /\b(window|document|HTMLElement|HTMLCanvasElement|HTMLInputElement|SVGElement|Element|Document|Window|MouseEvent|PointerEvent|KeyboardEvent|WheelEvent|TouchEvent|ResizeObserver|MutationObserver|IntersectionObserver|requestAnimationFrame|cancelAnimationFrame|getComputedStyle|localStorage|sessionStorage|navigator|DOMParser|CanvasRenderingContext2D|WebGLRenderingContext|WebGL2RenderingContext|FileReader|CustomEvent)\b/;
+      /\b(?:globalThis\.(?:window|document)|HTMLElement|HTMLCanvasElement|HTMLInputElement|SVGElement|Element|Document|Window|MouseEvent|PointerEvent|KeyboardEvent|WheelEvent|TouchEvent|ResizeObserver|MutationObserver|IntersectionObserver|requestAnimationFrame|cancelAnimationFrame|getComputedStyle|localStorage|sessionStorage|navigator|DOMParser|CanvasRenderingContext2D|WebGLRenderingContext|WebGL2RenderingContext|FileReader|CustomEvent)\b|(?<!\.)\b(window|document)\b(?!\s*\??:)/;
 
     const violations: string[] = [];
     for (const file of commandFiles) {
@@ -584,7 +584,11 @@ describe("showcase architecture boundaries", () => {
           violations.push(`${rel}: forbidden layer import "${spec}"`);
         }
       }
-      const domMatch = forbiddenDomGlobal.exec(clean);
+      // Strip string literals (import paths, Pick keys like `"document"`) before
+      // checking for standalone DOM globals; property accesses like `host.document`
+      // and interface property declarations like `readonly document:` are allowed.
+      const codeWithoutStrings = clean.replace(/"[^"\\]*(?:\\.[^"\\]*)*"|'[^'\\]*(?:\\.[^'\\]*)*'/g, "\"\"");
+      const domMatch = forbiddenDomGlobal.exec(codeWithoutStrings);
       if (domMatch !== null) {
         violations.push(`${rel}: forbidden DOM global reference "${domMatch[0]}"`);
       }

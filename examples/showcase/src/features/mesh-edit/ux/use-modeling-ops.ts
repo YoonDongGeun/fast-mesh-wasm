@@ -12,7 +12,7 @@ import {
   offsetBlocked,
   pickOtherMesh,
   simplifyTargetFor,
-} from "../../../editor-core/commands/modeling-commands";
+} from "../../../editor-core/commands";
 import { useCommandRunner, useEditor, useEditorStore } from "../../../editor-core/react";
 import {
   type BooleanOperation,
@@ -63,6 +63,7 @@ export function useModelingOps(args: {
   const editor = useEditor();
   const cmd = editor.commands.modeling;
   const m = useEditorStore(cmd.state, (s) => s);
+  const boolPair = useEditorStore(editor.document, (s) => s.boolPair);
   const runner = useCommandRunner(editor);
 
   // Live triangle count & axis bounds derived from the active mesh geometry.
@@ -74,10 +75,10 @@ export function useModelingOps(args: {
   const simplifyTarget = m.simplifyTarget;
 
   const resolvedTarget =
-    (m.boolTarget !== null && items.some((i) => i.mesh === m.boolTarget) ? m.boolTarget : null) ??
+    (boolPair.target !== null && items.some((i) => i.mesh === boolPair.target) ? boolPair.target : null) ??
     activeItem?.mesh ??
     null;
-  const resolvedSource = pickOtherMesh(items, resolvedTarget, m.boolSource);
+  const resolvedSource = pickOtherMesh(items, resolvedTarget, boolPair.source);
 
   useEffect(() => {
     if (activeItem === null) {
@@ -193,9 +194,9 @@ export function useModelingOps(args: {
 
   return {
     resolvedTarget,
-    setBoolTarget: (mesh: MeshHandle | null) => cmd.patch({ boolTarget: mesh }),
+    setBoolTarget: (mesh: MeshHandle | null) => editor.document.setBoolPair({ target: mesh }),
     resolvedSource,
-    setBoolSource: (mesh: MeshHandle | null) => cmd.patch({ boolSource: mesh }),
+    setBoolSource: (mesh: MeshHandle | null) => editor.document.setBoolPair({ source: mesh }),
     boolOp: m.boolOp,
     setBoolOp: (boolOp: BooleanOperation) => cmd.patch({ boolOp }),
     keepOriginals: m.keepOriginals,

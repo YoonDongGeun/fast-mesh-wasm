@@ -34,8 +34,7 @@ import {
   type SignedAxis,
   type UpAxis,
 } from "../../shared/domain/placement-math";
-import { runInOneStep } from "./run-in-one-step";
-import type { AsyncEditorCommand, SyncEditorCommand } from "./scene-commands";
+import type { AsyncEditorCommand, SyncEditorCommand } from "./define-command";
 
 /** Narrow structural host satisfied by `Editor` (avoids circular runtime/type imports). */
 export interface TransformCommandHost {
@@ -587,8 +586,9 @@ export class TransformCommands {
   }
 
   /**
-   * Runs ops that manage an inner `beginStep`/`endStep`/`cancelStep` pair via
-   * the shared abort-safe `runInOneStep` helper.
+   * Runs ops that manage an inner `beginStep`/`endStep`/`cancelStep` pair
+   * directly through `CommandRunner` (which watches `onHistory("cancel")` and
+   * passes `skipEmpty: true`).
    */
   #runInOneStep<T>(
     id: string,
@@ -596,25 +596,31 @@ export class TransformCommands {
     detail: string,
     fn: () => Promise<{ value: T; commit: boolean; onCommit: () => void; onNoOp?: () => void }>,
   ): Promise<T | undefined> {
-    return runInOneStep({
-      runner: this.#host.runner,
-      store: this.#host.store,
-      id,
-      label,
-      detail,
-      isDisposed: () => this.#disposed,
-      onStart: () => {
+    return this.#host.runner.run(
+      {
+        id,
+        label,
+        detail,
+        onError: (err) => {
+          if (!this.#disposed) {
+            this.#state.update({ error: errorMessage(err) });
+          }
+        },
+      },
+      async (ctx) => {
         this.#state.update({ error: null });
-      },
-      onError: (err) => {
-        if (!this.#disposed) {
-          this.#state.update({ error: errorMessage(err) });
+        const result = await fn();
+        if (ctx.signal.aborted || this.#disposed) {
+          return undefined;
         }
+        if (!result.commit) {
+          ctx.markNoOp();
+          result.onNoOp?.();
+        } else {
+          result.onCommit();
+        }
+        return result.value;
       },
-      syncMeshes: () => {
-        this.#host.state.syncMeshes(this.#host.store);
-      },
-      fn,
-    });
+    );
   }
 }

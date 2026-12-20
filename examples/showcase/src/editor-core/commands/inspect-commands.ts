@@ -25,7 +25,7 @@ import {
 import { samePlacement } from "../../shared/domain/placement-math";
 import type { SurfaceColormap, SurfaceFieldMode, SurfaceFieldState } from "../../shared/domain/view-types";
 import { worldCenter } from "../../shared/ux/mesh-center";
-import type { AsyncEditorCommand, SyncEditorCommand } from "./scene-commands";
+import type { AsyncEditorCommand, SyncEditorCommand } from "./define-command";
 
 /** Narrow structural host satisfied by `Editor` (avoids circular runtime/type imports). */
 export interface InspectCommandHost {
