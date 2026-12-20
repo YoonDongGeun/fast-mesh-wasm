@@ -669,4 +669,98 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
     expect(editor.workspace.getSnapshot().activeTool).toBe("boolean");
     expect(editor.view.getSnapshot().rightVisible).toBe(true);
   });
+
+  it("gates SceneTreePanel Show All, Isolate, hidden-banner, and group solo on runner.busy", async () => {
+    const { SceneTreePanel } = await import("../src/editors/mesh/SceneTreePanel");
+    class MockMeshHandle {
+      constructor(public readonly __mesh: number) {}
+    }
+    let nextId = 0;
+    const mockScene = {
+      ...createMockScene(),
+      addMesh: () => new MockMeshHandle(++nextId) as unknown as MeshHandle,
+    } as unknown as Scene;
+    const store = createSceneStore(mockScene);
+    const { editor } = createTestEditor({ store, followStore: false, trackHistory: false });
+    const a = editor.document.addMesh(store, {
+      name: "PartA",
+      positions: Float64Array.from([0, 0, 0, 1, 0, 0, 0, 1, 0]),
+      indices: Uint32Array.from([0, 1, 2]),
+      center: [0, 0, 0],
+      radius: 1,
+      volumeId: null,
+      preset: null,
+    });
+    const b = editor.document.addMesh(store, {
+      name: "PartB",
+      positions: Float64Array.from([0, 0, 0, 1, 0, 0, 0, 1, 0]),
+      indices: Uint32Array.from([0, 1, 2]),
+      center: [0, 0, 0],
+      radius: 1,
+      volumeId: null,
+      preset: null,
+    });
+    store.select(a.mesh);
+    store.setDisplay(b.mesh, { visible: false });
+    const groupId = editor.document.createAnalyzeGroup([a.mesh, b.mesh], "Pair");
+    expect(groupId).not.toBeNull();
+
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    let root: Root;
+    await act(async () => {
+      root = createRoot(container);
+      root.render(
+        createElement(
+          SceneProvider,
+          { store },
+          createElement(
+            EditorProvider,
+            { editor },
+            createElement(SceneTreePanel, {
+              onLoad: vi.fn(),
+              onCancelLoad: vi.fn(),
+              onLoadPhantom: vi.fn(),
+              onLoadSample: vi.fn(),
+              onLoadDemo: vi.fn(),
+              onFocus: vi.fn(),
+            }),
+          ),
+        ),
+      );
+    });
+
+    let release!: () => void;
+    const pending = editor.runner.run({ label: "Hold" }, () => new Promise<void>((r) => { release = r; }));
+    await act(async () => Promise.resolve());
+
+    const showAllBtn = container.querySelector('button[title="Show all meshes"]') as HTMLButtonElement;
+    const isolateBtn = container.querySelector('button[title="Isolate (Solo) selected mesh"]') as HTMLButtonElement;
+    const bannerShowAllBtn = container.querySelector('[data-action="scene-show-all"]') as HTMLButtonElement;
+    const groupSoloBtn = container.querySelector(`[data-action="group-solo-${groupId}"]`) as HTMLButtonElement;
+
+    expect(showAllBtn.disabled).toBe(true);
+    expect(isolateBtn.disabled).toBe(true);
+    expect(bannerShowAllBtn.disabled).toBe(true);
+
+    // Group solo click while busy must not desync soloGroupId or visibility.
+    await act(async () => {
+      groupSoloBtn.click();
+    });
+    expect(groupSoloBtn.getAttribute("aria-pressed")).toBe("false");
+    expect(store.getSnapshot().meshes.get(b.mesh)?.desired.visible).toBe(false);
+
+    release();
+    await act(async () => {
+      await pending;
+    });
+    expect(showAllBtn.disabled).toBe(false);
+    expect(isolateBtn.disabled).toBe(false);
+    expect(bannerShowAllBtn.disabled).toBe(false);
+
+    await act(async () => root.unmount());
+    container.remove();
+    editor.dispose();
+    store.dispose();
+  });
 });

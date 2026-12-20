@@ -205,4 +205,16 @@ describe("Editor 4-store separation (EditorDocument / EditorView / EditorWorkspa
 
     editor.dispose();
   });
+
+  it("excludes dead document-owned mirror fields from EditorTools snapshot", () => {
+    const { toolState, dispose } = createTestEditor();
+    const snap = toolState.getSnapshot() as unknown as Record<string, unknown>;
+    expect("collision" in snap).toBe(false);
+    expect("group" in snap).toBe(false);
+    expect("surfaceField" in snap).toBe(false);
+    expect("surfaceFieldValues" in snap).toBe(false);
+    expect("setSurfaceField" in (toolState as unknown as Record<string, unknown>)).toBe(false);
+    expect("setSurfaceFieldValues" in (toolState as unknown as Record<string, unknown>)).toBe(false);
+    dispose();
+  });
 });

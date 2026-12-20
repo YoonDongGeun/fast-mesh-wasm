@@ -18,11 +18,9 @@ import {
   type ActiveColorbarLegend,
   type BrushPick,
   type CollisionMode,
-  type CollisionPair,
   createDefaultWave6State,
   DEFAULT_SEGMENT_CUT,
   type FocusTargetRequest,
-  type GroupSetup,
   type HealerOverlayKind,
   type InspectQuery,
   type InspectSection,
@@ -32,16 +30,12 @@ import {
   type RepairAnalysis,
   type RepairOverlayKind,
   type SegmentCutState,
-  type SurfaceFieldOverlayData,
-  type SurfaceFieldState,
   type VolumeMpr,
   type Wave6State,
 } from "./types";
 
 export interface EditorToolsSnapshot {
-  readonly collision: CollisionPair;
   readonly collisionMode: CollisionMode;
-  readonly group: GroupSetup;
   readonly brushPick: BrushPick | null;
   readonly sculpt: SculptBrush | null;
   readonly sculptMask: SculptMask | null;
@@ -69,8 +63,6 @@ export interface EditorToolsSnapshot {
   readonly inspectQuery: InspectQuery | null;
   readonly inspectSection: InspectSection | null;
   readonly clipBox: { min: Vec3; max: Vec3 } | null;
-  readonly surfaceField: SurfaceFieldState;
-  readonly surfaceFieldValues: SurfaceFieldOverlayData | null;
   readonly planeCutPreview: PlaneCutPreview | null;
   readonly segmentCut: SegmentCutState;
   readonly activeColorbar: ActiveColorbarLegend | null;
@@ -88,13 +80,10 @@ export function dropItemFromToolState(
     | "sculptMaskNotice"
     | "repairAnalysis"
     | "inspectQuery"
-    | "surfaceField"
-    | "surfaceFieldValues"
     | "healerFocusRequest"
     | "wave6"
   >,
   item: Item,
-  options?: { skipDocumentFields?: boolean },
 ): Partial<EditorToolsSnapshot> {
   const prevWave6 = slice.wave6;
   const hasSelected = item.id in prevWave6.select.selectedByMesh;
@@ -115,7 +104,7 @@ export function dropItemFromToolState(
     }
     wave6 = { ...prevWave6, select, printPrep };
   }
-  const base: Partial<EditorToolsSnapshot> = {
+  return {
     sculpt: slice.sculpt?.mesh === item.mesh ? null : slice.sculpt,
     sculptMask: slice.sculptMask?.mesh === item.mesh ? null : slice.sculptMask,
     maskPaint: slice.sculptMask?.mesh === item.mesh ? false : slice.maskPaint,
@@ -124,30 +113,6 @@ export function dropItemFromToolState(
     inspectQuery: slice.inspectQuery?.mesh === item.mesh ? null : slice.inspectQuery,
     healerFocusRequest: slice.healerFocusRequest?.mesh === item.mesh ? null : slice.healerFocusRequest,
     wave6,
-  };
-  if (options?.skipDocumentFields === true) {
-    return base;
-  }
-  return {
-    ...base,
-    surfaceField:
-      slice.surfaceField.mesh === item.mesh || slice.surfaceField.target === item.mesh
-        ? {
-            ...slice.surfaceField,
-            mesh: slice.surfaceField.mesh === item.mesh ? null : slice.surfaceField.mesh,
-            target: slice.surfaceField.target === item.mesh ? null : slice.surfaceField.target,
-            mode:
-              slice.surfaceField.mesh === item.mesh ||
-              (slice.surfaceField.mode === "distance" && slice.surfaceField.target === item.mesh)
-                ? "none"
-                : slice.surfaceField.mode,
-          }
-        : slice.surfaceField,
-    surfaceFieldValues:
-      slice.surfaceFieldValues?.mesh === item.mesh ||
-      (slice.surfaceField.mode === "distance" && slice.surfaceField.target === item.mesh)
-        ? null
-        : slice.surfaceFieldValues,
   };
 }
 
@@ -219,9 +184,7 @@ export function disarmWave6ToolsInState(w: Wave6State): Wave6State | null {
 
 export function createInitialEditorTools(initial: ShowcaseSettings = defaultSettings()): EditorToolsSnapshot {
   return {
-    collision: { a: null, b: null },
     collisionMode: initial.collisionMode,
-    group: { members: [], pairs: "all" },
     brushPick: null,
     sculpt: null,
     sculptMask: null,
@@ -249,16 +212,6 @@ export function createInitialEditorTools(initial: ShowcaseSettings = defaultSett
     inspectQuery: null,
     inspectSection: null,
     clipBox: null,
-    surfaceField: {
-      mode: "none",
-      mesh: null,
-      target: null,
-      map: "turbo",
-      min: 0,
-      max: 10,
-      maxDistance: 20,
-    },
-    surfaceFieldValues: null,
     planeCutPreview: null,
     segmentCut: DEFAULT_SEGMENT_CUT,
     activeColorbar: null,
@@ -278,8 +231,8 @@ export class EditorTools extends ExternalStore<EditorToolsSnapshot> {
   }
 
   /** Clears tool references pointing to a removed `item`. */
-  dropItem(item: Item, options?: { skipDocumentFields?: boolean }): void {
-    this.patch(dropItemFromToolState(this.getSnapshot(), item, options));
+  dropItem(item: Item): void {
+    this.patch(dropItemFromToolState(this.getSnapshot(), item));
   }
 
   /** Restores tool-scoped display settings to `settings`. */
@@ -492,16 +445,6 @@ export class EditorTools extends ExternalStore<EditorToolsSnapshot> {
   /** Sets the axis-aligned clip box in world coordinates (`null` clears it). */
   setClipBox(box: { min: Vec3; max: Vec3 } | null): void {
     this.patch({ clipBox: box });
-  }
-
-  /** Updates the Inspect surface field analysis controls (#195). */
-  setSurfaceField(patch: Partial<SurfaceFieldState>): void {
-    this.patch({ surfaceField: { ...this.getSnapshot().surfaceField, ...patch } });
-  }
-
-  /** Sets or clears client-evaluated surface field overlay values (#195). */
-  setSurfaceFieldValues(values: SurfaceFieldOverlayData | null): void {
-    this.patch({ surfaceFieldValues: values });
   }
 
   /** Updates the Wave 6 state slice cleanly via partial object or updater callback. */

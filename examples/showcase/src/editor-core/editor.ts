@@ -95,7 +95,7 @@ export class Editor implements EditorCore<EditorDocument, ActiveToolId, Interact
     let prevOwner = this.pointer.activeOwner;
     if (prevTool !== null) this.tools.syncActive(this, prevTool);
     this.#cleanups.push(
-      this.document.onItemRemoved((item) => this.toolState.dropItem(item, { skipDocumentFields: true })),
+      this.document.onItemRemoved((item) => this.toolState.dropItem(item)),
       this.document.subscribe(() => {
         const items = this.document.getSnapshot().items;
         if (items !== prevItems) { prevItems = items; this.scene.cleanup.syncLiveMeshes(items.map((i) => i.mesh)); }

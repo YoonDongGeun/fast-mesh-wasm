@@ -97,16 +97,19 @@ export function SceneTreePanel(props: {
   };
 
   const isolateTargets = (targets: readonly Item[]) => {
+    if (editor.runner.busy) return;
     editor.commands.scene.isolate.execute(targets.map((t) => t.mesh));
     setSoloGroupId(null);
   };
 
   const showAllMeshes = () => {
+    if (editor.runner.busy) return;
     editor.commands.scene.showAll.execute();
     setSoloGroupId(null);
   };
 
   const toggleSoloGroup = (groupId: number, live: readonly MeshHandle[]) => {
+    if (editor.runner.busy) return;
     if (soloGroupId === groupId) {
       showAllMeshes();
       return;
@@ -209,7 +212,7 @@ export function SceneTreePanel(props: {
           <button
             type="button"
             className="scene-row-icon"
-            disabled={items.length === 0}
+            disabled={items.length === 0 || runner.busy}
             title="Show all meshes"
             onClick={showAllMeshes}
           >
@@ -229,7 +232,7 @@ export function SceneTreePanel(props: {
           <button
             type="button"
             className="scene-row-icon"
-            disabled={selectedItem === null}
+            disabled={selectedItem === null || runner.busy}
             title="Isolate (Solo) selected mesh"
             onClick={() => {
               if (selectedItem) isolateTargets([selectedItem]);
@@ -329,7 +332,13 @@ export function SceneTreePanel(props: {
             <span>
               {hiddenCount} {hiddenCount === 1 ? "mesh" : "meshes"} hidden
             </span>
-            <button type="button" className="small" data-action="scene-show-all" onClick={showAllMeshes}>
+            <button
+              type="button"
+              className="small"
+              data-action="scene-show-all"
+              disabled={runner.busy}
+              onClick={showAllMeshes}
+            >
               Show All
             </button>
           </div>
