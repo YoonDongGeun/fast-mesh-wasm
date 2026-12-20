@@ -122,6 +122,7 @@ export class TransformCommands {
   }
 }
 
+export { pickDistinctMesh, resolveMesh } from "./format";
 export {
   createInitialTransformState,
   type IcpAlignCommandOptions,

@@ -120,7 +120,7 @@ function mount(app: AppState, store: SceneStore, scene: Scene): HTMLElement {
     root.render(
       <SceneProvider store={store}>
         <EditorProvider editor={editor}>
-          <InspectPanel app={app} scene={scene} />
+          <InspectPanel scene={scene} />
         </EditorProvider>
       </SceneProvider>,
     );
@@ -675,7 +675,7 @@ describe("surface path section (#252)", () => {
       root.render(
         <SceneProvider store={store}>
           <EditorProvider editor={editor}>
-            <InspectPanel app={app} scene={scene} />
+            <InspectPanel scene={scene} />
           </EditorProvider>
         </SceneProvider>,
       );
@@ -978,13 +978,19 @@ describe("what the viewport draws (#252)", () => {
     const added = vi.spyOn(THREE.Object3D.prototype, "add");
     const host = document.createElement("div");
     const root = createRoot(host);
+    const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
     const layer = () => (
       <SceneProvider store={store}>
-        <SurfacePathLayer app={app} store={store} />
+        <EditorProvider editor={editor}>
+          <SurfacePathLayer store={store} />
+        </EditorProvider>
       </SceneProvider>
     );
     await act(async () => root.render(layer()));
-    cleanups.push(() => act(() => root.unmount()));
+    cleanups.push(() => {
+      act(() => root.unmount());
+      editor.dispose();
+    });
     // The group's own add call (the layer's six parts) is on `added`.
     const group = added.mock.contexts[added.mock.calls.findIndex((c) => c.length === 6)] as THREE.Group;
     added.mockRestore();

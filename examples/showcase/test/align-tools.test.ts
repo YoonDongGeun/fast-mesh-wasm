@@ -27,7 +27,7 @@ import {
   startLandmarks,
 } from "../src/features/transform/ux/align-tools";
 import { placementMatrix, worldPoint } from "../src/features/transform/ux/placement-math";
-import { resolveMesh } from "../src/features/transform/ux/use-align-tools";
+import { resolveMesh } from "../src/editor-core/commands/transform";
 
 const [moving, fixed, other] = [1, 2, 3].map((n) => n as unknown as MeshHandle);
 const IDENTITY = placementMatrix({ rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [0, 0, 0] }, [0, 0, 0]);

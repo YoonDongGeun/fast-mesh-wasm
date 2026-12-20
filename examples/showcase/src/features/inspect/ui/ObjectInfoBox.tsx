@@ -7,7 +7,7 @@ import type { Scene } from "fast-mesh-wasm";
 import { useSelection } from "fast-mesh-wasm/react";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { Fragment, useEffect, useState } from "react";
-import { type AppState, useSceneState, useToolState, useViewState } from "../../../app/state/app-state";
+import { useDocument, useEditor, useToolState, useView } from "../../../editor-core/react";
 import {
   formatArea,
   formatLength,
@@ -27,15 +27,16 @@ const NORMALS_MODES: readonly { mode: NormalsMode; label: string; title: string 
   { mode: "vertex", label: "Vertex", title: "One line per vertex, along its normal" },
 ];
 
-export function ObjectInfoBox(props: { app: AppState; scene: Scene | WorkerScene }) {
-  const { app, scene } = props;
+export function ObjectInfoBox(props: { scene: Scene | WorkerScene }) {
+  const { scene } = props;
+  const editor = useEditor();
   const [selection] = useSelection();
-  const items = useSceneState(app.scene, (s) => s.items);
-  const settings = useObjectInfoState(app, (s) => s);
-  const unit = useViewState(app.view, (s) => s.units);
+  const items = useDocument((s) => s.items);
+  const settings = useObjectInfoState(editor, (s) => s);
+  const unit = useView((s) => s.units);
   const item = items.find((i) => i.mesh === selection) ?? null;
-  const brush = useToolState(app.tools, (s) => s.sculpt !== null || s.maskPaint);
-  const { info, measuring } = useObjectInfo(app, scene, item?.mesh ?? null, settings.open);
+  const brush = useToolState((s) => s.sculpt !== null || s.maskPaint);
+  const { info, measuring } = useObjectInfo(scene, item?.mesh ?? null, settings.open);
   const [message, setMessage] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
 
@@ -49,7 +50,7 @@ export function ObjectInfoBox(props: { app: AppState; scene: Scene | WorkerScene
       return;
     }
     setExporting(true);
-    void exportQualityReport(app, scene, item.mesh, format).then((error) => {
+    void exportQualityReport(editor, scene, item.mesh, format).then((error) => {
       setMessage(error);
       setExporting(false);
     });
@@ -65,7 +66,7 @@ export function ObjectInfoBox(props: { app: AppState; scene: Scene | WorkerScene
           data-action="object-info-toggle"
           aria-expanded={settings.open}
           title={settings.open ? "Collapse the object info" : "Show the selected mesh's numbers"}
-          onClick={() => objectInfoOf(app).set({ open: !settings.open })}
+          onClick={() => objectInfoOf(editor).set({ open: !settings.open })}
         >
           {settings.open ? "Hide" : "Show"}
         </button>
@@ -82,7 +83,7 @@ export function ObjectInfoBox(props: { app: AppState; scene: Scene | WorkerScene
                 data-info-space={space}
                 aria-pressed={settings.space === space}
                 title={space === "world" ? "Bounding box along the world axes" : "Bounding box along the mesh's own axes"}
-                onClick={() => objectInfoOf(app).set({ space })}
+                onClick={() => objectInfoOf(editor).set({ space })}
               >
                 {space === "world" ? "World" : "Local"}
               </button>
@@ -102,7 +103,7 @@ export function ObjectInfoBox(props: { app: AppState; scene: Scene | WorkerScene
                 type="checkbox"
                 data-object-info-box
                 checked={settings.showBox}
-                onChange={(e) => objectInfoOf(app).set({ showBox: e.currentTarget.checked })}
+                onChange={(e) => objectInfoOf(editor).set({ showBox: e.currentTarget.checked })}
               />
               Bounding box
             </label>
@@ -114,7 +115,7 @@ export function ObjectInfoBox(props: { app: AppState; scene: Scene | WorkerScene
                   data-normals-mode={m.mode}
                   aria-pressed={settings.normals === m.mode}
                   title={m.title}
-                  onClick={() => objectInfoOf(app).set({ normals: m.mode })}
+                  onClick={() => objectInfoOf(editor).set({ normals: m.mode })}
                 >
                   {m.mode === "off" ? "Normals off" : m.label}
                 </button>
@@ -133,7 +134,7 @@ export function ObjectInfoBox(props: { app: AppState; scene: Scene | WorkerScene
                   max={NORMALS_SCALE_RANGE.max}
                   step={NORMALS_SCALE_RANGE.step}
                   value={settings.normalsScale}
-                  onChange={(e) => objectInfoOf(app).set({ normalsScale: Number(e.currentTarget.value) })}
+                  onChange={(e) => objectInfoOf(editor).set({ normalsScale: Number(e.currentTarget.value) })}
                 />
               </label>
             ) : null}

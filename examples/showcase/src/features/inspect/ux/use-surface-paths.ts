@@ -8,7 +8,8 @@
 import type { GeodesicMethod, MeshHandle } from "fast-mesh-wasm";
 import { useScene } from "fast-mesh-wasm/react";
 import { useEffect, useRef, useState } from "react";
-import { type AppState, type Item, useToolState } from "../../../app/state/app-state";
+import type { Item } from "../../../editor-core/document/editor-document";
+import { useEditor, useToolState } from "../../../editor-core/react";
 import { describeKept, keepPath } from "../../polylines/ux/polyline-actions";
 import {
   cancelSurfaceLeg,
@@ -28,11 +29,13 @@ import {
   useSurfacePath,
 } from "./surface-paths";
 
-export function useSurfacePaths(app: AppState, items: readonly Item[], selection: MeshHandle | null) {
+export function useSurfacePaths(items: readonly Item[], selection: MeshHandle | null) {
+  const editor = useEditor();
   const store = useScene();
-  const sp = surfacePathOf(app);
-  const tool = useSurfacePath(app, (s) => s);
-  const otherToolArmed = useToolState(app.tools, (s) =>
+  const sp = surfacePathOf(editor);
+  const tool = useSurfacePath(editor, (s) => s);
+  const otherToolArmed = useToolState(
+    (s) =>
       s.sculpt !== null ||
       s.maskPaint ||
       s.inspectTool !== null ||
@@ -40,7 +43,8 @@ export function useSurfacePaths(app: AppState, items: readonly Item[], selection
       s.wave6.deform.activeTool !== null ||
       s.wave6.printPrep.activeTool !== null ||
       s.interactionClaims.placementPick !== undefined ||
-      (s.brushPick !== null && s.brushPick.point === null),);
+      (s.brushPick !== null && s.brushPick.point === null),
+  );
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   /** A cut is running: its changes are its own (a failed one takes them back), so they clear no picks. */
@@ -90,18 +94,18 @@ export function useSurfacePaths(app: AppState, items: readonly Item[], selection
     if (target === null) {
       return;
     }
-    const s = app.getSnapshot();
+    const s = editor.toolState.getSnapshot();
     const cur = sp.getSnapshot();
     if (cur.armed === mode && cur.mesh === target) {
       sp.set({ armed: null });
       return;
     }
-    if (s.sculpt !== null) app.setSculpt(null);
-    if (s.maskPaint) app.setMaskPaint(false);
-    if (s.inspectTool !== null) app.setInspectTool(null);
+    if (s.sculpt !== null) editor.toolState.setSculpt(null);
+    if (s.maskPaint) editor.toolState.setMaskPaint(false);
+    if (s.inspectTool !== null) editor.toolState.setInspectTool(null);
     s.interactionClaims.placementPick?.();
-    if (s.brushPick !== null && s.brushPick.point === null) app.setBrushPick(null);
-    app.disarmWave6Tools();
+    if (s.brushPick !== null && s.brushPick.point === null) editor.toolState.setBrushPick(null);
+    editor.toolState.disarmWave6Tools();
     const base = cur.mesh === target ? cur : clearedPicks(cur);
     sp.set({ ...base, mesh: target, armed: mode, error: null });
     setStatus(null);
@@ -122,20 +126,20 @@ export function useSurfacePaths(app: AppState, items: readonly Item[], selection
   const undoPoint = () => {
     const s = sp.getSnapshot();
     if (s.path !== null) {
-      cancelSurfaceLeg(app);
+      cancelSurfaceLeg(editor);
       sp.set({ path: undoPathPoint(s.path), error: null });
     }
   };
 
   const clearPath = () => {
-    cancelSurfaceLeg(app);
+    cancelSurfaceLeg(editor);
     sp.set({ path: null, error: null });
     setStatus(null);
   };
 
   /** Traces the leg from the last point back to the first (queued behind any tap still landing). */
   const close = () => {
-    void closeSurfaceLoop(app, store.scene);
+    void closeSurfaceLoop(editor, store.scene);
   };
 
   /**
@@ -151,7 +155,7 @@ export function useSurfacePaths(app: AppState, items: readonly Item[], selection
     cutting.current = true;
     setBusy(true);
     setStatus(null);
-    app.tools.getSnapshot().interactionClaims.placementPick?.();
+    editor.toolState.getSnapshot().interactionClaims.placementPick?.();
     sp.set({ armed: null, error: null });
     try {
       const done = await work();
@@ -191,7 +195,7 @@ export function useSurfacePaths(app: AppState, items: readonly Item[], selection
     const s = sp.getSnapshot();
     const path = s.mesh === item.mesh ? s.path : null;
     return cut(async () => {
-      const r = await splitAlongPath(store, app, item, path);
+      const r = await splitAlongPath(store, editor, item, path);
       return `Split along the loop: "${item.name}" keeps the outside (${r.outsideTriangles} triangles) and "${r.inside.name}" holds the inside (${r.insideTriangles}).`;
     });
   };
@@ -203,7 +207,7 @@ export function useSurfacePaths(app: AppState, items: readonly Item[], selection
       return;
     }
     try {
-      setStatus(describeKept(keepPath(app, store, s.path, item.name)));
+      setStatus(describeKept(keepPath(editor.document, store, s.path, item.name)));
       sp.set({ error: null });
     } catch (e) {
       sp.set({ error: e instanceof Error ? e.message : String(e) });
@@ -224,7 +228,7 @@ export function useSurfacePaths(app: AppState, items: readonly Item[], selection
     path,
     tracing: tool.tracing > 0,
     /** Cancels the leg being traced. */
-    cancelTracing: () => cancelSurfaceLeg(app),
+    cancelTracing: () => cancelSurfaceLeg(editor),
     error: onTarget || tool.mesh === null ? tool.error : null,
     busy,
     status,

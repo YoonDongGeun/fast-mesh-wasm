@@ -8,7 +8,7 @@ import { createSceneStore, type SceneStore } from "fast-mesh-wasm/store";
 import { createWorkerScene, type WorkerLike, type WorkerScene } from "fast-mesh-wasm/worker";
 import { afterEach, describe, expect, it } from "vitest";
 import { AppState, type Item } from "../src/app/state/app-state";
-import { sliceCurves } from "../src/features/inspect/ux/use-contour-slices";
+import { sliceCurves } from "../src/editor-core/commands/inspect";
 import { clickedSelection, cssColor, parseColor } from "../src/features/polylines/ux/polyline-list";
 import {
   activePolylines,

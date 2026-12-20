@@ -1,7 +1,7 @@
 // Inspection math: the ruler, vertex snapping, section dragging and the
 // clip box, plus the panel's tool table. Pure (no three, no DOM), so vitest
 // covers it; the viewport layers and the inspect panel wire it up.
-import type { InspectTool } from "../../../app/state/app-state";
+import type { InspectTool } from "../../../editor-core/state/types";
 import type { Vec3 } from "../../../shared/domain/vec3";
 export { formatCoord } from "../../../shared/ux/format";
 

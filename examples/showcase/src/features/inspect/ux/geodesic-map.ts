@@ -6,7 +6,7 @@
 // the mesh) have no finite distance and show grey. No React and no three, so
 // vitest covers it; `use-geodesic-map.ts` wires it to the panel.
 import type { GeodesicMethod, MeshHandle, SceneLike, Vec3 } from "fast-mesh-wasm";
-import type { SurfaceColormap, SurfaceFieldOverlayData } from "../../../app/state/app-state";
+import type { SurfaceColormap, SurfaceFieldOverlayData } from "../../../editor-core/state/types";
 import { formatLength, type LengthUnit } from "../../../shared/ux/units";
 import { cssColor } from "./inspect-maps";
 import { methodLabel } from "./surface-paths";

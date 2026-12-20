@@ -8,6 +8,7 @@ import type { Scene } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import type { AppSnapshot, AppState, InspectSection, Item } from "../../../app/state/app-state";
+import type { EditorDocument } from "../../../editor-core/document/editor-document";
 import type { ContourLike } from "../../../io/report";
 import { formatLength, type LengthUnit } from "../../../shared/ux/units";
 import { addPrimitive, MAX_CREATE_TRIANGLES, readSectionContours } from "../../../engine/ops/create-mesh";
@@ -46,11 +47,17 @@ function checkCount(count: number): void {
   }
 }
 
+export type PolylineKeepHost = {
+  getSnapshot(): { readonly polylines: readonly Polyline[] };
+  newPolylineId(): number;
+  editPolylines: EditorDocument["editPolylines"];
+};
+
 /**
  * Keeps `curves` as polylines named after `base`, in one colour, and selects
  * them: one undo step. Curves without two points apart are left out.
  */
-export function keepCurves(app: AppState, store: SceneStore, curves: readonly ContourLike[], base: string): Polyline[] {
+export function keepCurves(app: PolylineKeepHost, store: SceneStore, curves: readonly ContourLike[], base: string): Polyline[] {
   const made = curves.flatMap((c) => makeCurve(c.points, c.closed) ?? []);
   if (made.length === 0) {
     throw new Error("There is no curve to keep.");
@@ -74,7 +81,7 @@ export function describeKept(kept: readonly Polyline[]): string {
 }
 
 /** Keeps a surface path, closed or not. */
-export function keepPath(app: AppState, store: SceneStore, path: SurfacePath | null, meshName: string): Polyline[] {
+export function keepPath(app: PolylineKeepHost, store: SceneStore, path: SurfacePath | null, meshName: string): Polyline[] {
   if (path === null || path.legs.length === 0) {
     throw new Error("Draw a path first.");
   }
@@ -83,7 +90,7 @@ export function keepPath(app: AppState, store: SceneStore, path: SurfacePath | n
 
 /** Keeps the section plane's contours, of every mesh it cuts. */
 export function keepSection(
-  app: AppState,
+  app: PolylineKeepHost,
   store: SceneStore,
   scene: Scene | WorkerScene,
   section: Pick<InspectSection, "handle" | "plane">,

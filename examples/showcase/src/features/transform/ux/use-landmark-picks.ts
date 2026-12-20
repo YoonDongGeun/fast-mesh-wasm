@@ -7,10 +7,9 @@ import type { MeshHandle, RayHit, Scene } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useRef } from "react";
-import type { AppState } from "../../../app/state/app-state";
 import { localHitPoint, raycastVisibleSurface } from "../../../viewport/ux/surface-raycast";
 import { useViewportInteraction } from "../../../viewport/ux/use-viewport-interaction";
-import { alignToolOf, useAlignTool } from "./align-state";
+import { type AlignToolHost, alignToolOf, useAlignTool } from "./align-state";
 import { addLandmark, type LandmarkSet, nextLandmarkSide } from "./align-tools";
 
 /** The mesh the next landmark click lands on. */
@@ -24,11 +23,11 @@ export function landmarkTarget(set: LandmarkSet): MeshHandle {
  * picking, does nothing.
  */
 export function landLandmarkHit(
-  app: AppState,
+  host: AlignToolHost,
   store: SceneStore,
   hit: Pick<RayHit, "mesh" | "triangle" | "barycentric">,
 ): void {
-  const align = alignToolOf(app);
+  const align = alignToolOf(host);
   const set = align.getSnapshot().landmarks;
   if (set === null || !set.picking || hit.mesh !== landmarkTarget(set)) {
     return;
@@ -43,8 +42,8 @@ export function landLandmarkHit(
 }
 
 /** Takes the canvas's taps while landmark pairs are being picked (via PointerRouter). */
-export function useLandmarkPickPointer(app: AppState, store: SceneStore): void {
-  const armed = useAlignTool(app, (s) => s.landmarks?.picking === true);
+export function useLandmarkPickPointer(host: AlignToolHost, store: SceneStore): void {
+  const armed = useAlignTool(host, (s) => s.landmarks?.picking === true);
   const busyRef = useRef(false);
 
   useViewportInteraction(
@@ -56,7 +55,7 @@ export function useLandmarkPickPointer(app: AppState, store: SceneStore): void {
         if (busyRef.current) {
           return true;
         }
-        const set = alignToolOf(app).getSnapshot().landmarks;
+        const set = alignToolOf(host).getSnapshot().landmarks;
         if (set === null || !set.picking) {
           return false;
         }
@@ -74,7 +73,7 @@ export function useLandmarkPickPointer(app: AppState, store: SceneStore): void {
         )
           .then((hit) => {
             if (hit !== null) {
-              landLandmarkHit(app, store, hit);
+              landLandmarkHit(host, store, hit);
             }
           })
           .catch(() => {

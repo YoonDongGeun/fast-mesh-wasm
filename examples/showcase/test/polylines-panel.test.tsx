@@ -101,7 +101,7 @@ async function mount() {
             onFocusBox: (box) => void focused.push(box),
             polylineList: createElement(PolylineList, { app, onFocusBox: (box) => void focused.push(box) }),
           }),
-          createElement(InspectPanel, { app, scene: scene as never }),
+          createElement(InspectPanel, { scene: scene as never }),
           createElement(PolylinePanel, { app }),
         ),
       ),

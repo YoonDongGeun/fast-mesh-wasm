@@ -66,15 +66,15 @@ export function MeshViewportSceneLayers(ctx: ViewportSceneContext) {
       {maskPaint && sculpt === null ? <MaskLayer app={app} scene={scene} maskTracker={maskTracker} /> : null}
       <SceneSlices app={app} loader={loader} scene={scene} />
       <SceneVolume app={app} loader={loader} scene={scene} />
-      <InspectLayers app={app} scene={scene} items={items} />
+      <InspectLayers scene={scene} items={items} />
       <FaceSelectionLayer app={app} store={store} />
       <DeformHandlesLayer app={app} store={store} />
       <MetrologyOverlaysLayer app={app} store={store} />
       <HollowPlaceToolsLayer store={store} />
       <LatticePreviewLayer store={store} />
-      <PlacementPicksLayer app={app} store={store} />
-      <AlignToolsLayer app={app} store={store} />
-      <SurfacePathLayer app={app} store={store} />
+      <PlacementPicksLayer store={store} />
+      <AlignToolsLayer store={store} />
+      <SurfacePathLayer store={store} />
       <PolylineLayer app={app} />
       <CreatePreviewLayer app={app} />
       <TextPreviewLayer />

@@ -269,7 +269,7 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
               "div",
               null,
               createElement(MeshToolStrip, { app }),
-              createElement(InspectPanel, { app, scene: mockScene, focus: "measure" }),
+              createElement(InspectPanel, { scene: mockScene, focus: "measure" }),
             ),
           ),
         ),

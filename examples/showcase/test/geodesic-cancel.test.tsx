@@ -86,7 +86,7 @@ function mount(app: AppState, store: SceneStore, scene: Scene): { host: HTMLElem
     root.render(
       <SceneProvider store={store}>
         <EditorProvider editor={editor}>
-          <InspectPanel app={app} scene={scene} />
+          <InspectPanel scene={scene} />
         </EditorProvider>
       </SceneProvider>,
     );

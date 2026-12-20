@@ -118,7 +118,7 @@ describe("a mesh far from the world origin", () => {
       const item = addBox(app, store, "Far", FAR, placement);
       store.select(item.mesh);
       store.commitFrame();
-      const host = mount(store, app, <InspectPanel app={app} scene={scene} />);
+      const host = mount(store, app, <InspectPanel scene={scene} />);
 
       await click(host, "[data-action=inspect-section]");
       await click(host, "[data-action=section-enable]");

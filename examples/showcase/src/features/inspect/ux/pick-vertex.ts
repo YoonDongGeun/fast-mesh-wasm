@@ -3,10 +3,16 @@
 // through the mesh's placement (scale-aware, #103).
 import type { MeshHandle, Scene, Vec3 } from "fast-mesh-wasm";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
-import type { AppState } from "../../../app/state/app-state";
+import type { EditorDocument } from "../../../editor-core/document/editor-document";
+import type { EditorTools } from "../../../editor-core/state/editor-tools";
 import { nextAnglePoints } from "./angle-measure";
 import { localVertex, snapSlot, worldFromMatrix } from "./inspect-tools";
 import { objectInfoOf } from "./object-info-state";
+
+type InspectPickToolStatePort = Pick<EditorTools, "getSnapshot" | "setRuler" | "setInspectQuery">;
+export type InspectPickHost =
+  | { readonly document: Pick<EditorDocument, "onItemRemoved" | "getSnapshot">; readonly toolState: InspectPickToolStatePort }
+  | { readonly document: Pick<EditorDocument, "onItemRemoved" | "getSnapshot">; readonly tools: InspectPickToolStatePort };
 
 /** The engine hit's snapped vertex in world coordinates. */
 export interface VertexPick {
@@ -44,13 +50,14 @@ export async function pickVertex(
 
 /** Lands a ruler, angle, or vertex-query pick along an engine ray. */
 export function landInspectVertexPick(
-  app: AppState,
+  host: InspectPickHost,
   scene: Scene | WorkerScene,
   tool: "ruler" | "query" | "angle",
   origin: Readonly<Vec3>,
   direction: Readonly<Vec3>,
 ): void {
-  const at = app.getSnapshot();
+  const toolState = "toolState" in host ? host.toolState : host.tools;
+  const at = toolState.getSnapshot();
   void Promise.resolve()
     .then(() => pickVertex(scene, origin, direction))
     .then((picked) => {
@@ -60,15 +67,15 @@ export function landInspectVertexPick(
       if (tool === "ruler") {
         const ruler = at.ruler;
         if (ruler === null || ruler.b !== null) {
-          app.setRuler({ a: picked.point, b: null });
+          toolState.setRuler({ a: picked.point, b: null });
         } else {
-          app.setRuler({ a: ruler.a, b: picked.point });
+          toolState.setRuler({ a: ruler.a, b: picked.point });
         }
       } else if (tool === "angle") {
-        const oi = objectInfoOf(app);
+        const oi = objectInfoOf(host);
         oi.set({ angle: nextAnglePoints(oi.getSnapshot().angle, picked.point) });
       } else {
-        app.setInspectQuery({ mesh: picked.mesh, slot: picked.slot, point: picked.point });
+        toolState.setInspectQuery({ mesh: picked.mesh, slot: picked.slot, point: picked.point });
       }
     })
     .catch(() => {

@@ -23,7 +23,9 @@ import { attachTransformControls, bindMesh } from "fast-mesh-wasm/three";
 import { Activity } from "react";
 import * as THREE from "three";
 import { AppState } from "../src/app/state/app-state";
+import { EditorProvider } from "../src/editor-core/react";
 import { ObjectInfoLayers } from "../src/features/inspect/ui/ObjectInfoLayers";
+import { createTestEditor } from "./helpers/editor-harness";
 import { objectInfoOf, type ObjectInfoState } from "../src/features/inspect/ux/object-info-state";
 import { MAX_NORMAL_LINES } from "../src/features/inspect/ux/overlay-geometry";
 import { OBJECT_INFO_REFRESH_MS, objectInfoProbe } from "../src/features/inspect/ux/use-object-info";
@@ -137,15 +139,18 @@ async function setup(patch: Partial<ObjectInfoState>) {
     size: { width: 100, height: 100, top: 0, left: 0 },
   });
   let world: THREE.Scene | null = null;
+  const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
   /** The viewport, or (`hidden`) its overlays with every effect cleaned up but their objects kept. */
   const render = async (mode: "visible" | "hidden") => {
     await act(async () => {
       const three = root.render(
         <SceneProvider store={store}>
-          <primitive object={bound.object} />
-          <Activity mode={mode}>
-            <ObjectInfoLayers app={app} scene={scene} items={app.getSnapshot().items} />
-          </Activity>
+          <EditorProvider editor={editor}>
+            <primitive object={bound.object} />
+            <Activity mode={mode}>
+              <ObjectInfoLayers scene={scene} items={app.getSnapshot().items} />
+            </Activity>
+          </EditorProvider>
         </SceneProvider>,
       );
       world = three.getState().scene;
@@ -163,6 +168,7 @@ async function setup(patch: Partial<ObjectInfoState>) {
   await frame();
   cleanups.push(async () => {
     await act(async () => root.unmount());
+    editor.dispose();
     view.bindings = new Map();
     setDragging(false);
     bound.dispose();

@@ -96,7 +96,7 @@ function setup() {
     root.render(
       <SceneProvider store={store}>
         <EditorProvider editor={editor}>
-          <TransformPanel app={app} mode="translate" onMode={() => {}} />
+          <TransformPanel mode="translate" onMode={() => {}} />
         </EditorProvider>
       </SceneProvider>,
     );
@@ -288,7 +288,7 @@ describe("placement helpers panel (#256)", () => {
         root.render(
           <SceneProvider store={store}>
             <EditorProvider editor={editor}>
-              <TransformPanel app={app} mode="translate" onMode={() => {}} />
+              <TransformPanel mode="translate" onMode={() => {}} />
             </EditorProvider>
           </SceneProvider>,
         );

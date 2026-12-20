@@ -9,18 +9,11 @@
 import type { Scene } from "fast-mesh-wasm";
 import { useScene, useSelection } from "fast-mesh-wasm/react";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
-import {
-  type AppState,
-  type InspectTool,
-  useSceneState,
-  useToolState,
-  useViewState,
-} from "../../../app/state/app-state";
-import { type Wave6MetrologyState } from "../../../app/state/wave6-state";
+import { useDocument, useEditor, useToolState, useView } from "../../../editor-core/react";
+import type { InspectTool } from "../../../editor-core/state/types";
 import { INSPECT_TOOLS, rulerDistance } from "../ux/inspect-tools";
 import { releaseGeodesicOverlay } from "../ux/use-geodesic-map";
 import { usePublishInspectTools, useQueryReadout } from "../ux/use-inspect-readouts";
-import { useSurfaceField } from "../ux/use-surface-field";
 import { ContourSliceControls } from "./ContourSliceControls";
 import { InspectMapControls } from "./InspectMapControls";
 import { InspectMeasureSection } from "./InspectMeasureSection";
@@ -28,16 +21,6 @@ import { ClipControls, SectionControls } from "./InspectSectionControls";
 import { PrimitiveFitControls } from "./PrimitiveFitControls";
 import { SurfaceFieldControls } from "./SurfaceFieldControls";
 import { SurfacePathControls } from "./SurfacePathControls";
-
-const INITIAL_METROLOGY: Wave6MetrologyState = {
-  fittedPrimitive: null,
-  showPrimitiveOverlay: true,
-  contourSlices: null,
-  showContoursOverlay: true,
-  pointCloud: null,
-  showPointCloudOverlay: true,
-  pointCloudReport: null,
-};
 
 export type InspectPanelFocus = "all" | "measure" | "section" | "maps" | "metrology";
 
@@ -82,19 +65,19 @@ function InspectToolIcon({ tool }: { tool: InspectTool }) {
   }
 }
 
-export function InspectPanel(props: { app: AppState; scene: Scene | WorkerScene; focus?: InspectPanelFocus }) {
-  const { app, scene, focus = "all" } = props;
+export function InspectPanel(props: { scene: Scene | WorkerScene; focus?: InspectPanelFocus }) {
+  const { scene, focus = "all" } = props;
+  const editor = useEditor();
   const store = useScene();
   const [selection] = useSelection();
-  const items = useSceneState(app.scene, (s) => s.items);
-  const tool = useToolState(app.tools, (s) => s.inspectTool);
-  const ruler = useToolState(app.tools, (s) => s.ruler);
-  const query = useToolState(app.tools, (s) => s.inspectQuery);
-  const section = useToolState(app.tools, (s) => s.inspectSection);
-  const clip = useToolState(app.tools, (s) => s.clipBox);
-  const units = useViewState(app.view, (s) => s.units);
-  const overlayValues = useToolState(app.tools, (s) => s.surfaceFieldValues);
-  const metrology = useToolState(app.tools, (s) => s.wave6?.metrology ?? INITIAL_METROLOGY);
+  const items = useDocument((s) => s.items);
+  const overlayValues = useDocument((s) => s.surfaceFieldValues);
+  const tool = useToolState((s) => s.inspectTool);
+  const ruler = useToolState((s) => s.ruler);
+  const query = useToolState((s) => s.inspectQuery);
+  const section = useToolState((s) => s.inspectSection);
+  const clip = useToolState((s) => s.clipBox);
+  const units = useView((s) => s.units);
   const item = items.find((i) => i.mesh === selection) ?? null;
 
   const distance = ruler !== null && ruler.b !== null ? rulerDistance(ruler.a, ruler.b) : null;
@@ -102,12 +85,12 @@ export function InspectPanel(props: { app: AppState; scene: Scene | WorkerScene;
   const { queryValue, queryMeasure } = useQueryReadout(store, scene, query, overlayValues);
   usePublishInspectTools({ items, tool, ruler, distance, query, queryValue, section, clip });
   // The surface field and the inspect maps share the overlay: a map turns the field off first.
-  const surfaceField = useSurfaceField(app, items, selection);
   const takeOverlayFromField = () => {
-    if (surfaceField.sf.mode !== "none") {
-      surfaceField.switchMode("none");
+    if (editor.document.getSnapshot().surfaceField.mode !== "none") {
+      editor.document.setSurfaceField({ mode: "none", target: null });
+      editor.commands.inspect.clearSurfaceField.execute();
     }
-    releaseGeodesicOverlay(app);
+    releaseGeodesicOverlay(editor);
   };
 
   const visibleTools =
@@ -140,7 +123,7 @@ export function InspectPanel(props: { app: AppState; scene: Scene | WorkerScene;
               data-action={`inspect-${t.tool}`}
               aria-pressed={tool === t.tool}
               title={t.title}
-              onClick={() => app.setInspectTool(tool === t.tool ? null : t.tool)}
+              onClick={() => editor.toolState.setInspectTool(tool === t.tool ? null : t.tool)}
             >
               <InspectToolIcon tool={t.tool} />
               <span>{t.label}</span>
@@ -150,7 +133,6 @@ export function InspectPanel(props: { app: AppState; scene: Scene | WorkerScene;
       ) : null}
       {showMeasure ? (
         <InspectMeasureSection
-          app={app}
           tool={tool}
           ruler={ruler}
           distance={distance}
@@ -163,15 +145,14 @@ export function InspectPanel(props: { app: AppState; scene: Scene | WorkerScene;
       ) : null}
       {showSection ? (
         <>
-          <SectionControls app={app} scene={scene} store={store} items={items} item={item} section={section} active={tool === "section"} unit={units} />
-          {tool === "clip" || clip !== null ? <ClipControls app={app} scene={scene} items={items} item={item} clip={clip} unit={units} /> : null}
+          <SectionControls scene={scene} store={store} items={items} item={item} section={section} active={tool === "section"} unit={units} />
+          {tool === "clip" || clip !== null ? <ClipControls scene={scene} items={items} item={item} clip={clip} unit={units} /> : null}
         </>
       ) : null}
       {showMaps ? (
         <>
-          <SurfaceFieldControls field={surfaceField} items={items} unit={units} />
+          <SurfaceFieldControls items={items} selection={selection} unit={units} />
           <InspectMapControls
-            app={app}
             items={items}
             selection={selection}
             unit={units}
@@ -184,22 +165,22 @@ export function InspectPanel(props: { app: AppState; scene: Scene | WorkerScene;
           <div className="inspect-accordions">
             <details className="inspect-accordion" open>
               <summary>Surface Geodesic Path</summary>
-              <SurfacePathControls app={app} items={items} selection={selection} unit={units} onTakeOverlay={takeOverlayFromField} />
+              <SurfacePathControls items={items} selection={selection} unit={units} onTakeOverlay={takeOverlayFromField} />
             </details>
             <details className="inspect-accordion">
               <summary>Primitive Fitting &amp; Datum</summary>
-              <PrimitiveFitControls app={app} store={store} items={items} item={item} metrology={metrology} unit={units} />
+              <PrimitiveFitControls store={store} items={items} item={item} unit={units} />
             </details>
             <details className="inspect-accordion">
               <summary>Contour Slices</summary>
-              <ContourSliceControls app={app} store={store} items={items} item={item} metrology={metrology} unit={units} />
+              <ContourSliceControls store={store} items={items} item={item} unit={units} />
             </details>
           </div>
         ) : (
           <>
-            <SurfacePathControls app={app} items={items} selection={selection} unit={units} onTakeOverlay={takeOverlayFromField} />
-            <PrimitiveFitControls app={app} store={store} items={items} item={item} metrology={metrology} unit={units} />
-            <ContourSliceControls app={app} store={store} items={items} item={item} metrology={metrology} unit={units} />
+            <SurfacePathControls items={items} selection={selection} unit={units} onTakeOverlay={takeOverlayFromField} />
+            <PrimitiveFitControls store={store} items={items} item={item} unit={units} />
+            <ContourSliceControls store={store} items={items} item={item} unit={units} />
           </>
         )
       ) : null}

@@ -26,7 +26,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { InspectPanel } from "../src/features/inspect/ui/InspectPanel";
 import { EditorProvider } from "../src/editor-core/react";
 import { createTestEditor } from "./helpers/editor-harness";
-import { exportContourSlicesDxf } from "../src/features/inspect/ux/use-contour-slices";
+import { exportContourSlicesDxf } from "../src/editor-core/commands/inspect";
 import { PointsPanel } from "../src/features/points/ui/PointsPanel";
 import {
   computePointCloudBounds,
@@ -179,7 +179,7 @@ describe("#234 InspectPanel preservation, primitive fitting, datum alignment & c
         store,
         children: createElement(EditorProvider, {
           editor,
-          children: createElement(InspectPanel, { app, scene }),
+          children: createElement(InspectPanel, { scene }),
         }),
       }),
     );
@@ -204,7 +204,7 @@ describe("#234 InspectPanel preservation, primitive fitting, datum alignment & c
         store,
         children: createElement(EditorProvider, {
           editor,
-          children: createElement(InspectPanel, { app, scene }),
+          children: createElement(InspectPanel, { scene }),
         }),
       }),
     );
@@ -233,14 +233,10 @@ describe("#234 InspectPanel preservation, primitive fitting, datum alignment & c
     expect(report.inlierCount).toBeGreaterThan(0);
     expect(report.rmsError).toBeLessThan(0.25);
 
-    app.updateWave6((prev) => ({
-      ...prev,
-      metrology: {
-        ...prev.metrology,
-        fittedPrimitive: report,
-        showPrimitiveOverlay: true,
-      },
-    }));
+    app.document.setMetrology({
+      fittedPrimitive: { mesh, report },
+      showPrimitiveOverlay: true,
+    });
 
     // 2. Datum alignment + commitFrame
     const placement = scene.inspect.alignToFittedPrimitive(mesh, report.primitive, [0, 1, 0], [0, 0, 0]);
@@ -263,14 +259,10 @@ describe("#234 InspectPanel preservation, primitive fitting, datum alignment & c
     expect(stack).toHaveLength(3);
     expect(stack.some((s) => s.loops.length > 0)).toBe(true);
 
-    app.updateWave6((prev) => ({
-      ...prev,
-      metrology: {
-        ...prev.metrology,
-        contourSlices: stack,
-        showContoursOverlay: true,
-      },
-    }));
+    app.document.setMetrology({
+      contourSlices: { mesh, slices: stack },
+      showContoursOverlay: true,
+    });
 
     const svg = sliceContoursExport(stack, "svg");
     expect(svg).toContain("<svg");
@@ -290,7 +282,7 @@ describe("#234 InspectPanel preservation, primitive fitting, datum alignment & c
         store,
         children: createElement(EditorProvider, {
           editor,
-          children: createElement(InspectPanel, { app, scene }),
+          children: createElement(InspectPanel, { scene }),
         }),
       }),
     );

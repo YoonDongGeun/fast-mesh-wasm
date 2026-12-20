@@ -114,8 +114,8 @@ function mount(app: AppState, store: SceneStore, scene: Scene, withInspect = fal
     root.render(
       <SceneProvider store={store}>
         <EditorProvider editor={editor}>
-          <ObjectInfoBox app={app} scene={scene} />
-          {withInspect ? <InspectPanel app={app} scene={scene} /> : null}
+          <ObjectInfoBox scene={scene} />
+          {withInspect ? <InspectPanel scene={scene} /> : null}
         </EditorProvider>
       </SceneProvider>,
     );

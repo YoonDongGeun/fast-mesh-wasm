@@ -24,9 +24,11 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import * as THREE from "three";
 import { AppState, type Item } from "../src/app/state/app-state";
+import { EditorProvider } from "../src/editor-core/react";
 import { SurfacePathLayer } from "../src/features/inspect/ui/SurfacePathLayer";
+import { createTestEditor } from "./helpers/editor-harness";
 import { pathSegments, pickFromHit, startPath, surfacePathOf, traceLeg, extendPath } from "../src/features/inspect/ux/surface-paths";
-import { exportContourSlicesDxf, sliceCurves } from "../src/features/inspect/ux/use-contour-slices";
+import { exportContourSlicesDxf, sliceCurves } from "../src/editor-core/commands/inspect";
 import { executePlaceStampAtHit } from "../src/features/mesh-edit/ux/print-prep-ops";
 import {
   buildContourSegmentsGeometry,
@@ -222,15 +224,21 @@ describe("what is drawn far away", () => {
       raycaster: new THREE.Raycaster(),
     };
     const added = vi.spyOn(THREE.Object3D.prototype, "add");
+    const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
     const root = createRoot(document.createElement("div"));
     await act(async () =>
       root.render(
         <SceneProvider store={store}>
-          <SurfacePathLayer app={app} store={store} />
+          <EditorProvider editor={editor}>
+            <SurfacePathLayer store={store} />
+          </EditorProvider>
         </SceneProvider>,
       ),
     );
-    cleanups.push(() => act(() => root.unmount()));
+    cleanups.push(() => {
+      act(() => root.unmount());
+      editor.dispose();
+    });
     const group = added.mock.contexts[added.mock.calls.findIndex((c) => c.length === 6)] as THREE.Group;
     added.mockRestore();
     const at = () => group.children.slice(1, 4).map((l) => l.position.toArray());

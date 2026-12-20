@@ -4,7 +4,9 @@
 // `ux/use-inspect-maps.ts`, the math and wording in `ux/inspect-maps.ts`.
 import type { MeshHandle } from "fast-mesh-wasm";
 import { useEffect } from "react";
-import type { AppState, Item } from "../../../app/state/app-state";
+import { COLORMAPS } from "../../../editor-core/commands/inspect";
+import type { Item } from "../../../editor-core/document/editor-document";
+import { useEditor } from "../../../editor-core/react";
 import { LengthInput } from "../../../shared/ui/LengthInput";
 import type { LengthUnit } from "../../../shared/ux/units";
 import {
@@ -16,7 +18,6 @@ import {
   QUALITY_METRICS,
 } from "../ux/inspect-maps";
 import { useInspectMaps } from "../ux/use-inspect-maps";
-import { COLORMAPS } from "../ux/use-surface-field";
 import { FieldLegend } from "./FieldLegend";
 
 /** A typed number, or `null` for an empty or non-finite one (the input keeps its value). */
@@ -29,15 +30,15 @@ function typedNumber(text: string): number | null {
 }
 
 export function InspectMapControls(props: {
-  app: AppState;
   items: readonly Item[];
   selection: MeshHandle | null;
   unit: LengthUnit;
   /** Turns the surface field off before a map takes the overlay. */
   onTakeOverlay: () => void;
 }) {
-  const { app, items, selection, unit, onTakeOverlay } = props;
-  const maps = useInspectMaps(app, items, selection, onTakeOverlay);
+  const { items, selection, unit, onTakeOverlay } = props;
+  const editor = useEditor();
+  const maps = useInspectMaps(items, selection, onTakeOverlay);
   const { settings, report, style, busy, error, target, reference } = maps;
   const nameOf = (m: MeshHandle | null) => (m === null ? null : (items.find((i) => i.mesh === m)?.name ?? null));
   const mapped = report?.request.mesh ?? null;
@@ -51,21 +52,21 @@ export function InspectMapControls(props: {
 
   useEffect(() => {
     if (legend === null || report === null) {
-      app.setActiveColorbar(null);
+      editor.toolState.setActiveColorbar(null);
       return;
     }
     const meta = COLORMAPS.find((c) => c.id === legend.map) ?? COLORMAPS[0];
     const title =
       INSPECT_MAP_KINDS.find((k) => k.kind === report.kind)?.label ?? "Color Map";
     const verticalGradient = meta.gradient.replace("90deg", "to top");
-    app.setActiveColorbar({
+    editor.toolState.setActiveColorbar({
       title,
       unit: report.kind === "deviation" ? unit : report.kind === "overhang" ? "°" : "",
       gradient: verticalGradient,
       ticks: [legend.hi, legend.lo],
       band: legend.band ?? null,
     });
-  }, [app, legend, report, unit]);
+  }, [editor, legend, report, unit]);
 
   return (
     <div className="op surface-field-panel" data-inspect-maps tabIndex={-1}>

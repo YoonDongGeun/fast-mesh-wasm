@@ -11,7 +11,7 @@ import * as THREE from "three";
 import { LineMaterial } from "three/addons/lines/LineMaterial.js";
 import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
-import { type AppState, useSceneState, useViewState } from "../../../app/state/app-state";
+import { useDocument, useEditor, useView } from "../../../editor-core/react";
 import { drawOrigin } from "../../../shared/ux/draw-origin";
 import { formatLength } from "../../../shared/ux/units";
 import { pathLength, pathSegments, SURFACE_LINE_OFFSET, useSurfacePath } from "../ux/surface-paths";
@@ -27,12 +27,13 @@ const BALL = 0.02;
 const LINE_PX = 2.5;
 const EDGE_PX = 5;
 
-export function SurfacePathLayer(props: { app: AppState; store: SceneStore }) {
-  const { app, store } = props;
-  useSurfacePickPointer(app, store);
-  const tool = useSurfacePath(app, (s) => s);
-  const items = useSceneState(app.scene, (s) => s.items);
-  const units = useViewState(app.view, (s) => s.units);
+export function SurfacePathLayer(props: { store: SceneStore }) {
+  const { store } = props;
+  const editor = useEditor();
+  useSurfacePickPointer(editor, store);
+  const tool = useSurfacePath(editor, (s) => s);
+  const items = useDocument((s) => s.items);
+  const units = useView((s) => s.units);
   const parts = useMemo(() => buildParts(), []);
   useEffect(() => () => parts.dispose(), [parts]);
 

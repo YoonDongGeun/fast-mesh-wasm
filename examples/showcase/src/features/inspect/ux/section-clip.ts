@@ -5,8 +5,14 @@
 import type { Scene, SectionHandle } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
-import type { AppState, Item } from "../../../app/state/app-state";
+import type { Item } from "../../../editor-core/document/editor-document";
+import type { EditorTools } from "../../../editor-core/state/editor-tools";
 import { worldCenter } from "../../../shared/ux/mesh-center";
+
+type SectionToolStatePort = Pick<EditorTools, "setInspectSection">;
+export type SectionHost =
+  | { readonly toolState: SectionToolStatePort }
+  | { readonly tools: SectionToolStatePort };
 
 import { type Axis, AXIS_NORMAL } from "../../../shared/domain/section-math";
 
@@ -79,12 +85,13 @@ export function sectionReadout(
  * the normal, and remove. Each move updates the store and the app state.
  */
 export function sectionActions(
-  app: AppState,
+  host: SectionHost,
   store: SceneStore,
   items: readonly Item[],
   section: PanelSection | null,
   readout: SectionReadout,
 ) {
+  const toolState = "toolState" in host ? host.toolState : host.tools;
   const { center, normal } = readout;
   const enable = () => {
     if (items.length === 0) {
@@ -93,7 +100,7 @@ export function sectionActions(
     const c = center ?? [0, 0, 0];
     const plane = { origin: [...c] as [number, number, number], normal: [0, 0, 1] as [number, number, number] };
     const handle = store.addSection({ plane, meshes: items.map((i) => i.mesh), fill: false });
-    app.setInspectSection({ handle, plane });
+    toolState.setInspectSection({ handle, plane });
   };
   const move = (plane: SectionPlaneInput) => {
     if (section === null) {
@@ -105,7 +112,7 @@ export function sectionActions(
     } catch {
       // Removed meanwhile: the gizmo cleans up.
     }
-    app.setInspectSection({ handle, plane });
+    toolState.setInspectSection({ handle, plane });
   };
   const setAxis = (a: Axis) => {
     const n = AXIS_NORMAL[a];
@@ -141,7 +148,7 @@ export function sectionActions(
     } catch {
       // Removed meanwhile.
     }
-    app.setInspectSection(null);
+    toolState.setInspectSection(null);
   };
   return { enable, setAxis, flip, setOffset, remove };
 }

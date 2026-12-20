@@ -108,6 +108,22 @@ export class InspectCommands {
 }
 
 export {
+  COLORMAPS,
+  type ContourExport,
+  type ContourPlaneAxis,
+  contourSliceTotals,
+  DATUM_AXIS_OPTIONS,
+  type DatumAxisKey,
+  exportContourSlicesDxf,
+  formatVec3Unitless,
+  normalizeNormalVec,
+  PRIMITIVE_KINDS,
+  sliceCurves,
+  summarizePrimitiveGeometry,
+  SURFACE_FIELD_MODES,
+  type SurfaceFieldSummary,
+} from "./format";
+export {
   type AlignToFittedPrimitiveCommandOptions,
   type ApplySurfaceFieldCommandOptions,
   type FieldSummary,

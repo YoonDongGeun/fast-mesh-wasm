@@ -112,7 +112,7 @@ function renderToolBody(
   switch (activeTool) {
     case "transform":
     case "placement":
-      return <TransformPanel app={app} mode={mode} onMode={onSetMode} />;
+      return <TransformPanel mode={mode} onMode={onSetMode} />;
     case "faceSelect":
       return <SelectPanel app={app} store={store} inDrawer />;
     case "repair":
@@ -143,19 +143,19 @@ function renderToolBody(
     case "deform":
       return <DeformPanel app={app} store={store} />;
     case "align":
-      return <AlignPanel app={app} />;
+      return <AlignPanel />;
     case "collision":
       return <CollisionPanel app={app} scene={engine.scene} />;
     case "points":
       return <PointsPanel app={app} store={store} />;
     case "inspect":
-      return <InspectPanel app={app} scene={engine.scene} focus="measure" />;
+      return <InspectPanel scene={engine.scene} focus="measure" />;
     case "inspectSection":
-      return <InspectPanel app={app} scene={engine.scene} focus="section" />;
+      return <InspectPanel scene={engine.scene} focus="section" />;
     case "inspectMaps":
-      return <InspectPanel app={app} scene={engine.scene} focus="maps" />;
+      return <InspectPanel scene={engine.scene} focus="maps" />;
     case "inspectMetrology":
-      return <InspectPanel app={app} scene={engine.scene} focus="metrology" />;
+      return <InspectPanel scene={engine.scene} focus="metrology" />;
     case "buildPlate":
       return <BuildPlatePanel app={app} />;
     case "export":

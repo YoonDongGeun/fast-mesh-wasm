@@ -8,11 +8,16 @@
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
-import type { AppState } from "../../../app/state/app-state";
+import type { EditorTools } from "../../../editor-core/state/editor-tools";
 import { dragPlaneNormal, planeHit } from "../../ct/ux/slice-drag";
 import { useViewportInteraction } from "../../../viewport/ux/use-viewport-interaction";
 import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 import { normalTravel } from "./inspect-tools";
+
+type SectionDragToolStatePort = Pick<EditorTools, "getSnapshot" | "setInspectSection">;
+export type SectionDragHost =
+  | { readonly toolState: SectionDragToolStatePort }
+  | { readonly tools: SectionDragToolStatePort };
 
 /** The drawn gizmo the drag reads: its group (for visibility) and the handle ball it grabs. */
 export interface SectionGizmoTarget {
@@ -26,12 +31,13 @@ export interface SectionGizmoTarget {
  * pointer capture locks camera navigation automatically via `NavigationLock`.
  */
 export function useSectionDrag(
-  app: AppState,
+  host: SectionDragHost,
   store: SceneStore,
   camera: THREE.Camera,
   gl: THREE.WebGLRenderer,
   gizmo: SectionGizmoTarget,
 ): void {
+  const toolState = (): SectionDragToolStatePort => ("toolState" in host ? host.toolState : host.tools);
   const runtime = useViewportRuntime();
   const casterRef = useRef(new THREE.Raycaster());
   const dragRef = useRef<{
@@ -44,7 +50,8 @@ export function useSectionDrag(
   } | null>(null);
 
   const commit = (origin: [number, number, number], normal: [number, number, number], force: boolean) => {
-    const cur = app.getSnapshot().inspectSection;
+    const ts = toolState();
+    const cur = ts.getSnapshot().inspectSection;
     if (cur === null) {
       return;
     }
@@ -61,7 +68,7 @@ export function useSectionDrag(
     } catch {
       // Removed meanwhile: the gizmo cleans up.
     }
-    app.setInspectSection({ handle: cur.handle, plane: { origin: [...origin], normal: [...normal] } });
+    ts.setInspectSection({ handle: cur.handle, plane: { origin: [...origin], normal: [...normal] } });
   };
 
   const endDrag = (commitLast: boolean) => {
@@ -70,7 +77,7 @@ export function useSectionDrag(
       return;
     }
     if (commitLast) {
-      const cur = app.getSnapshot().inspectSection;
+      const cur = toolState().getSnapshot().inspectSection;
       if (cur !== null) {
         commit(
           [...cur.plane.origin] as [number, number, number],
@@ -99,7 +106,7 @@ export function useSectionDrag(
       const caster = casterRef.current;
 
       if (sample.phase === "down") {
-        const snap = app.getSnapshot();
+        const snap = toolState().getSnapshot();
         const cur = snap.inspectSection;
         if (sample.button !== 0 || sample.isExtraFinger || dragRef.current !== null || cur === null) {
           return "pass";
@@ -162,7 +169,7 @@ export function useSectionDrag(
         if ((sample.buttons ?? 0) !== 0 || runtime.dragging) {
           return "pass";
         }
-        const cur = app.getSnapshot().inspectSection;
+        const cur = toolState().getSnapshot().inspectSection;
         if (cur === null || !gizmo.group.visible) {
           return "pass";
         }

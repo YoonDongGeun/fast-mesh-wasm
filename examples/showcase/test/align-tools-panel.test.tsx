@@ -147,7 +147,7 @@ function mount(store: SceneStore, app: AppState, editor: ReturnType<typeof creat
     root.render(
       <SceneProvider store={store}>
         <EditorProvider editor={editor}>
-          <AlignPanel app={app} />
+          <AlignPanel />
         </EditorProvider>
       </SceneProvider>,
     );
@@ -493,7 +493,7 @@ describe("align commands (#253)", () => {
         root.render(
           <SceneProvider store={store}>
             <EditorProvider editor={editor}>
-              <AlignPanel app={app} />
+              <AlignPanel />
             </EditorProvider>
           </SceneProvider>,
         );
