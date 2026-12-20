@@ -153,8 +153,52 @@ function findTarjanSccs(adj: ReadonlyMap<string, ReadonlySet<string>>, minSize =
   return sccs;
 }
 
+const FORBIDDEN_DOM_GLOBAL =
+  /\b(?:globalThis\s*(?:\?\.|\.)\s*(?:window|document)|HTMLElement|HTMLCanvasElement|HTMLInputElement|SVGElement|Element|Document|Window|MouseEvent|PointerEvent|KeyboardEvent|WheelEvent|TouchEvent|ResizeObserver|MutationObserver|IntersectionObserver|requestAnimationFrame|cancelAnimationFrame|getComputedStyle|localStorage|sessionStorage|navigator|DOMParser|CanvasRenderingContext2D|WebGLRenderingContext|WebGL2RenderingContext|FileReader|CustomEvent)\b|(?<!\.)\b(?:window|document)\b/;
+
+function findForbiddenDomGlobal(
+  cleanSource: string,
+  options?: { readonly allowWindowProperty?: boolean },
+): string | null {
+  const withoutStrings = cleanSource.replace(/"[^"\\]*(?:\\.[^"\\]*)*"|'[^'\\]*(?:\\.[^'\\]*)*'/g, "\"\"");
+  // Mask only legitimate `document` property/type declarations (never ternary `? document :`
+  // even across newlines). `window` is only masked when explicitly opted in for CT
+  // volume Hounsfield window fields in `editor-core/state/`.
+  const propNames = options?.allowWindowProperty === true ? "document|window" : "document";
+  const propDeclAtBoundary = new RegExp(
+    `(^|[{,;])(\\s*(?:(?:readonly|public|private|protected)\\s+)?)(?:${propNames})(\\s*\\??:)`,
+    "g",
+  );
+  const propDeclWithModifier = new RegExp(
+    `\\b((?:readonly|public|private|protected)\\s+)(?:${propNames})(\\s*\\??:)`,
+    "g",
+  );
+  const masked = withoutStrings
+    .replace(propDeclAtBoundary, "$1$2__dom_prop__$3")
+    .replace(propDeclWithModifier, "$1__dom_prop__$2");
+  const match = FORBIDDEN_DOM_GLOBAL.exec(masked);
+  return match === null ? null : match[0];
+}
+
 describe("showcase architecture boundaries", () => {
   const allFiles = walkTsFiles(SHOWCASE_SRC);
+
+  it("detects DOM global bypasses while allowing typed document properties and host.document", () => {
+    expect(findForbiddenDomGlobal("const x = cond ? window : null;")).toBe("window");
+    expect(findForbiddenDomGlobal("const x = cond ? document : fallback;")).toBe("document");
+    expect(findForbiddenDomGlobal("const x = cond ?\n  document : fallback;")).toBe("document");
+    expect(findForbiddenDomGlobal("const x = globalThis?.window;")).toBe("globalThis?.window");
+    expect(findForbiddenDomGlobal("const x = globalThis?.document;")).toBe("globalThis?.document");
+    expect(findForbiddenDomGlobal("window.foo();")).toBe("window");
+    expect(findForbiddenDomGlobal("document.body;")).toBe("document");
+    expect(findForbiddenDomGlobal("const o = { window: 1 };")).toBe("window");
+    expect(findForbiddenDomGlobal("const o = { window: 1 };", { allowWindowProperty: true })).toBeNull();
+    expect(findForbiddenDomGlobal("const x = cond ? window : null;", { allowWindowProperty: true })).toBe("window");
+    expect(findForbiddenDomGlobal("interface Ctx { readonly document: EditorDocument; }")).toBeNull();
+    expect(findForbiddenDomGlobal("const x = host.document.getSnapshot();")).toBeNull();
+    expect(findForbiddenDomGlobal('type H = Pick<Ctx, "store" | "document">;')).toBeNull();
+    expect(findForbiddenDomGlobal('import type { Item } from "../document/editor-document";')).toBeNull();
+  });
 
   it("keeps editor-core (excluding react.tsx) free of React, Three.js, R3F, and DOM globals", () => {
     const violations: string[] = [];
@@ -170,8 +214,9 @@ describe("showcase architecture boundaries", () => {
         }
       }
       const clean = src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/[^\n]*/g, "$1");
-      if (/(?<!\.)\b(window|document)\./.test(clean)) {
-        violations.push(`${rel}: forbidden DOM global reference`);
+      const domMatch = findForbiddenDomGlobal(clean, { allowWindowProperty: true });
+      if (domMatch !== null) {
+        violations.push(`${rel}: forbidden DOM global reference "${domMatch}"`);
       }
     }
     expect(violations).toEqual([]);
@@ -561,8 +606,6 @@ describe("showcase architecture boundaries", () => {
     expect(commandFiles.length).toBeGreaterThan(0);
 
     const forbiddenLayers = new Set(["features", "viewport", "shell"]);
-    const forbiddenDomGlobal =
-      /\b(?:globalThis\.(?:window|document)|HTMLElement|HTMLCanvasElement|HTMLInputElement|SVGElement|Element|Document|Window|MouseEvent|PointerEvent|KeyboardEvent|WheelEvent|TouchEvent|ResizeObserver|MutationObserver|IntersectionObserver|requestAnimationFrame|cancelAnimationFrame|getComputedStyle|localStorage|sessionStorage|navigator|DOMParser|CanvasRenderingContext2D|WebGLRenderingContext|WebGL2RenderingContext|FileReader|CustomEvent)\b|(?<!\.)\b(window|document)\b(?!\s*\??:)/;
 
     const violations: string[] = [];
     for (const file of commandFiles) {
@@ -584,13 +627,9 @@ describe("showcase architecture boundaries", () => {
           violations.push(`${rel}: forbidden layer import "${spec}"`);
         }
       }
-      // Strip string literals (import paths, Pick keys like `"document"`) before
-      // checking for standalone DOM globals; property accesses like `host.document`
-      // and interface property declarations like `readonly document:` are allowed.
-      const codeWithoutStrings = clean.replace(/"[^"\\]*(?:\\.[^"\\]*)*"|'[^'\\]*(?:\\.[^'\\]*)*'/g, "\"\"");
-      const domMatch = forbiddenDomGlobal.exec(codeWithoutStrings);
+      const domMatch = findForbiddenDomGlobal(clean);
       if (domMatch !== null) {
-        violations.push(`${rel}: forbidden DOM global reference "${domMatch[0]}"`);
+        violations.push(`${rel}: forbidden DOM global reference "${domMatch}"`);
       }
     }
     expect(violations).toEqual([]);
