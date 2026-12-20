@@ -1147,9 +1147,13 @@ impl Scene {
     /// it. A step with no entries is not recorded. Closing may evict the
     /// oldest steps to meet the history budget.
     ///
+    /// Returns `true` if the outermost step closed and pushed at least one
+    /// change onto the undo stack; returns `false` while nested or when an
+    /// empty step was dropped.
+    ///
     /// # Errors
     /// [`SceneError::StepNotOpen`] when no step is open.
-    pub fn end_step(&mut self) -> Result<()> {
+    pub fn end_step(&mut self) -> Result<bool> {
         self.drop_field_unit();
         self.history.end(&mut self.entries)
     }
@@ -1253,6 +1257,16 @@ impl Scene {
     /// True if [`Scene::redo`] would redo something.
     pub fn can_redo(&self) -> bool {
         self.history.can_redo()
+    }
+
+    /// Number of closed steps currently on the undo stack.
+    pub fn undo_count(&self) -> usize {
+        self.history.undo_len()
+    }
+
+    /// Number of steps currently on the redo stack.
+    pub fn redo_count(&self) -> usize {
+        self.history.redo_len()
     }
 
     /// Records an entry of the application's own in the history: in the open
@@ -3319,7 +3333,7 @@ mod tests {
         assert_eq!(scene.undo(), oom);
         assert_eq!((z(&scene, a, 0), z(&scene, a, 1)), (1.0, 1.0));
         lift(&mut scene, a, 2, 1.0);
-        assert_eq!(scene.end_step(), Ok(()));
+        assert_eq!(scene.end_step(), Ok(true));
         assert_eq!(scene.history.undo_len(), 2);
         assert_eq!(scene.undo(), Ok(true));
         assert_eq!((z(&scene, a, 1), z(&scene, a, 2)), (0.0, 0.0));
@@ -3328,14 +3342,14 @@ mod tests {
         scene.begin_step();
         fault::fail_patch_on(1);
         assert_eq!(scene.undo(), oom);
-        assert_eq!(scene.end_step(), Ok(()));
+        assert_eq!(scene.end_step(), Ok(false));
         assert_eq!(z(&scene, a, 0), 1.0);
 
         // An empty open step: the redo fails.
         scene.begin_step();
         fault::fail_patch_on(1);
         assert_eq!(scene.redo(), oom);
-        assert_eq!(scene.end_step(), Ok(()));
+        assert_eq!(scene.end_step(), Ok(false));
         assert_eq!((z(&scene, a, 1), z(&scene, a, 2)), (0.0, 0.0));
         assert_eq!(scene.redo(), Ok(true));
         assert_eq!((z(&scene, a, 1), z(&scene, a, 2)), (1.0, 1.0));

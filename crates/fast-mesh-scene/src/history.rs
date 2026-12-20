@@ -369,28 +369,32 @@ impl History {
         self.depth = self.depth.saturating_add(1);
     }
 
-    /// Ends one nesting level; the outermost closes the step.
-    pub(crate) fn end(&mut self, entries: &mut SlotMap<Entry>) -> Result<()> {
+    /// Ends one nesting level; the outermost closes the step. Returns `true`
+    /// if the outermost step closed with at least one change pushed to the undo
+    /// stack, or `false` while nested or when an empty step was dropped.
+    pub(crate) fn end(&mut self, entries: &mut SlotMap<Entry>) -> Result<bool> {
         if self.depth == 0 {
             return Err(SceneError::StepNotOpen);
         }
         self.depth -= 1;
         if self.depth == 0 {
-            self.close(entries);
+            return Ok(self.close(entries));
         }
-        Ok(())
+        Ok(false)
     }
 
     /// Closes the open step, whatever its depth. An empty step is dropped.
-    pub(crate) fn close(&mut self, entries: &mut SlotMap<Entry>) {
+    /// Returns `true` if a non-empty step was pushed to the undo stack.
+    pub(crate) fn close(&mut self, entries: &mut SlotMap<Entry>) -> bool {
         self.depth = 0;
         if self.open.changes.is_empty() {
-            return;
+            return false;
         }
         // `reserve` made room for this push when the first change was recorded.
         self.undo.push_back(std::mem::take(&mut self.open));
         let dropped = self.evict(entries);
         self.note_permanent(dropped, self.undo.len(), HistorySide::Undo);
+        true
     }
 
     /// Makes room for one more change, so that `record` (and the `close`
@@ -795,13 +799,11 @@ impl History {
     }
 
     /// Number of closed steps that can be undone.
-    #[cfg(test)]
     pub(crate) fn undo_len(&self) -> usize {
         self.undo.len()
     }
 
     /// Number of steps that can be redone.
-    #[cfg(test)]
     pub(crate) fn redo_len(&self) -> usize {
         self.redo.len()
     }

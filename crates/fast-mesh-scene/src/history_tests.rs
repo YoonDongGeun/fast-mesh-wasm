@@ -736,3 +736,73 @@ fn a_step_that_fails_has_no_events() {
     assert_eq!(events, [Dropped(1), Dropped(2)]);
     assert!(!scene.can_undo());
 }
+
+#[test]
+fn end_step_reports_empty_step_as_false() {
+    let mut scene = scene(usize::MAX);
+    scene.add_mesh(grid(2), MeshOptions::default()).unwrap();
+    assert_eq!((scene.undo_count(), scene.redo_count()), (0, 0));
+
+    scene.begin_step();
+    assert_eq!(scene.end_step(), Ok(false));
+    assert_eq!((scene.undo_count(), scene.redo_count()), (0, 0));
+}
+
+#[test]
+fn end_step_reports_committed_step_as_true() {
+    let mut scene = scene(usize::MAX);
+    let id = scene.add_mesh(grid(2), MeshOptions::default()).unwrap();
+
+    scene.begin_step();
+    scene.set_placement(id, moved(3.0)).unwrap();
+    assert_eq!(scene.end_step(), Ok(true));
+    assert_eq!((scene.undo_count(), scene.redo_count()), (1, 0));
+
+    scene.begin_step();
+    lift(&mut scene, id, 1, 2.0);
+    assert_eq!(scene.end_step(), Ok(true));
+    assert_eq!((scene.undo_count(), scene.redo_count()), (2, 0));
+}
+
+#[test]
+fn nested_end_step_returns_true_only_on_outermost_commit() {
+    let mut scene = scene(usize::MAX);
+    let id = scene.add_mesh(grid(2), MeshOptions::default()).unwrap();
+
+    scene.begin_step();
+    scene.begin_step();
+    lift(&mut scene, id, 1, 1.0);
+    assert_eq!(scene.end_step(), Ok(false));
+    assert_eq!((scene.undo_count(), scene.redo_count()), (0, 0));
+    assert_eq!(scene.end_step(), Ok(true));
+    assert_eq!((scene.undo_count(), scene.redo_count()), (1, 0));
+}
+
+#[test]
+fn undo_redo_and_clear_history_update_counts() {
+    let mut scene = scene(usize::MAX);
+    let id = scene.add_mesh(grid(2), MeshOptions::default()).unwrap();
+
+    scene.begin_step();
+    lift(&mut scene, id, 1, 1.0);
+    assert_eq!(scene.end_step(), Ok(true));
+    scene.begin_step();
+    scene.set_placement(id, moved(2.0)).unwrap();
+    assert_eq!(scene.end_step(), Ok(true));
+    assert_eq!((scene.undo_count(), scene.redo_count()), (2, 0));
+
+    assert_eq!(scene.undo(), Ok(true));
+    assert_eq!((scene.undo_count(), scene.redo_count()), (1, 1));
+    assert_eq!(scene.undo(), Ok(true));
+    assert_eq!((scene.undo_count(), scene.redo_count()), (0, 2));
+
+    assert_eq!(scene.redo(), Ok(true));
+    assert_eq!((scene.undo_count(), scene.redo_count()), (1, 1));
+    assert_eq!(scene.redo(), Ok(true));
+    assert_eq!((scene.undo_count(), scene.redo_count()), (2, 0));
+
+    assert_eq!(scene.undo(), Ok(true));
+    assert_eq!((scene.undo_count(), scene.redo_count()), (1, 1));
+    scene.clear_history().unwrap();
+    assert_eq!((scene.undo_count(), scene.redo_count()), (0, 0));
+}

@@ -943,6 +943,16 @@ impl WasmScene {
         self.scene.can_redo()
     }
 
+    /// Number of closed steps currently on the undo stack.
+    pub fn undo_count(&self) -> u32 {
+        len(self.scene.undo_count())
+    }
+
+    /// Number of steps currently on the redo stack.
+    pub fn redo_count(&self) -> u32 {
+        len(self.scene.redo_count())
+    }
+
     /// Drops every undo and redo step.
     pub fn clear_history(&mut self) -> Result<(), Error> {
         Ok(self.scene.clear_history()?)
@@ -953,8 +963,9 @@ impl WasmScene {
         self.scene.begin_step();
     }
 
-    /// Ends one nesting level of the open step.
-    pub fn end_step(&mut self) -> Result<(), Error> {
+    /// Ends one nesting level of the open step. Returns `true` if the
+    /// outermost step closed and pushed at least one change to the undo stack.
+    pub fn end_step(&mut self) -> Result<bool, Error> {
         Ok(self.scene.end_step()?)
     }
 
