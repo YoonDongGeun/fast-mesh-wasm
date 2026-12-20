@@ -14,7 +14,7 @@ import type {
 import type { CommandRunner } from "fast-mesh-wasm/editor";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import type { AppState, Item } from "../../app/state/app-state";
-import { ExternalStore } from "../../app/state/external-store";
+import { ExternalStore } from "../state/external-store";
 import { applyTransform as applyTransformOp, placeMesh } from "../../engine/ops/placement-ops";
 import {
   mirrorMesh,

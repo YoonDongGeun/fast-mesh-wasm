@@ -105,10 +105,23 @@ export {
   type WrapCommandOptions,
   type WrapSizing,
 } from "./commands";
+export {
+  type ActiveSurfaceFieldRef,
+  type AlignPair,
+  type BoolPair,
+  createInitialEditorDocument,
+  createInitialMetrologyState,
+  type DocumentMetrologyState,
+  EditorDocument,
+  type EditorDocumentOptions,
+  type EditorDocumentSnapshot,
+} from "./document/editor-document";
 export { Editor, type EditorOptions } from "./editor";
 export {
   describeRepairOp,
   describeSculptOp,
+  type HistoryTrackerLegacyTarget,
+  type HistoryTrackerTarget,
   installHistoryTracker,
 } from "./history-stack";
 export {
@@ -127,9 +140,27 @@ export {
   type InteractionCapabilities,
   type InteractionDescriptor,
   type InteractionKind,
+  type InteractionToolsHost,
+  type InteractionWorkspaceHost,
   type WorkspaceTarget,
 } from "./interaction-controller";
 export { ShowcasePointerRouter } from "./pointer-router";
+export {
+  createInitialEditorTools,
+  EditorTools,
+  type EditorToolsSnapshot,
+} from "./state/editor-tools";
+export {
+  createInitialEditorView,
+  EditorView,
+  type EditorViewSnapshot,
+} from "./state/editor-view";
+export {
+  createInitialEditorWorkspace,
+  EditorWorkspace,
+  type EditorWorkspaceSnapshot,
+} from "./state/editor-workspace";
+export { ExternalStore, type ReadableStore } from "./state/external-store";
 export {
   registerBuiltinTools,
   type ShowcaseToolContext,

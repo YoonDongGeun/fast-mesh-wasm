@@ -2,9 +2,10 @@
 // every armed tool that claims pointer events, hides the transform gizmo,
 // switches the cursor, preserves selection, dismisses on Escape, or routes
 // the workspace ribbon is declared once in `INTERACTION_DESCRIPTORS` in
-// priority order.
-import type { ActiveToolId, AppState, ToolStateSnapshot, WorkbenchTab } from "../app/state/app-state";
+// priority order. Zero React, DOM, Three.js, or `app/` imports.
 import type { InteractionKind } from "../shared/domain/interaction-kind";
+import type { EditorToolsSnapshot } from "./state/editor-tools";
+import type { ActiveToolId, WorkbenchTab } from "./state/types";
 
 export type { InteractionKind };
 
@@ -14,9 +15,26 @@ export interface WorkspaceTarget {
   readonly tool: ActiveToolId;
 }
 
+/** Minimal tool-state port satisfied by both `EditorTools` and legacy `AppState`. */
+export interface InteractionToolsHost {
+  getSnapshot(): EditorToolsSnapshot;
+  setSculpt(sculpt: EditorToolsSnapshot["sculpt"]): void;
+  setMaskPaint(on: boolean): void;
+  disarmWave6Tools(): void;
+  setBrushPick(pick: EditorToolsSnapshot["brushPick"]): void;
+  patchSegmentCut(patch: Partial<EditorToolsSnapshot["segmentCut"]>): void;
+}
+
+/** Minimal workspace port satisfied by both `EditorWorkspace` and legacy `AppState`. */
+export interface InteractionWorkspaceHost {
+  setActiveEditor(editor: string): void;
+  setActiveTab(tab: WorkbenchTab): void;
+  setActiveTool(tool: ActiveToolId | null): void;
+}
+
 export interface InteractionDescriptor {
   readonly kind: InteractionKind;
-  readonly isActive: (snap: ToolStateSnapshot) => boolean;
+  readonly isActive: (snap: EditorToolsSnapshot) => boolean;
   /** Claims pointer clicks so missed taps on empty space do not clear selection. */
   readonly ownsPointer: boolean;
   /** Stands the TransformControls gizmo down while armed. */
@@ -28,9 +46,9 @@ export interface InteractionDescriptor {
   /** Keeps the current mesh selection intact on clicks / missed taps (inspect tools). */
   readonly preservesSelectionOnClick: boolean;
   /** Escape-key disarm action, or omitted when Escape does not disarm this interaction. */
-  readonly dismiss?: (app: AppState) => void;
+  readonly dismiss?: (host: InteractionToolsHost) => void;
   /** Contextual editor / tab / tool target when this interaction activates. */
-  readonly workspaceTarget?: (snap: ToolStateSnapshot) => WorkspaceTarget | null;
+  readonly workspaceTarget?: (snap: EditorToolsSnapshot) => WorkspaceTarget | null;
 }
 
 export interface ActiveInteraction {
@@ -66,7 +84,7 @@ export const INTERACTION_DESCRIPTORS: readonly InteractionDescriptor[] = [
     suppressesMeshClick: true,
     showsPickCursor: true,
     preservesSelectionOnClick: false,
-    dismiss: (app) => app.setSculpt(null),
+    dismiss: (host) => host.setSculpt(null),
     workspaceTarget: () => SCULPT_WORKSPACE_TARGET,
   },
   {
@@ -77,7 +95,7 @@ export const INTERACTION_DESCRIPTORS: readonly InteractionDescriptor[] = [
     suppressesMeshClick: true,
     showsPickCursor: false,
     preservesSelectionOnClick: false,
-    dismiss: (app) => app.setMaskPaint(false),
+    dismiss: (host) => host.setMaskPaint(false),
     workspaceTarget: () => SCULPT_WORKSPACE_TARGET,
   },
   {
@@ -88,7 +106,7 @@ export const INTERACTION_DESCRIPTORS: readonly InteractionDescriptor[] = [
     suppressesMeshClick: true,
     showsPickCursor: true,
     preservesSelectionOnClick: false,
-    dismiss: (app) => app.disarmWave6Tools(),
+    dismiss: (host) => host.disarmWave6Tools(),
   },
   {
     kind: "wave6Deform",
@@ -98,7 +116,7 @@ export const INTERACTION_DESCRIPTORS: readonly InteractionDescriptor[] = [
     suppressesMeshClick: true,
     showsPickCursor: false,
     preservesSelectionOnClick: false,
-    dismiss: (app) => app.disarmWave6Tools(),
+    dismiss: (host) => host.disarmWave6Tools(),
   },
   {
     kind: "wave6PrintPrep",
@@ -108,7 +126,7 @@ export const INTERACTION_DESCRIPTORS: readonly InteractionDescriptor[] = [
     suppressesMeshClick: true,
     showsPickCursor: true,
     preservesSelectionOnClick: false,
-    dismiss: (app) => app.disarmWave6Tools(),
+    dismiss: (host) => host.disarmWave6Tools(),
   },
   {
     kind: "brushPick",
@@ -118,7 +136,7 @@ export const INTERACTION_DESCRIPTORS: readonly InteractionDescriptor[] = [
     suppressesMeshClick: false,
     showsPickCursor: true,
     preservesSelectionOnClick: false,
-    dismiss: (app) => app.setBrushPick(null),
+    dismiss: (host) => host.setBrushPick(null),
   },
   {
     kind: "placementPick",
@@ -128,7 +146,7 @@ export const INTERACTION_DESCRIPTORS: readonly InteractionDescriptor[] = [
     suppressesMeshClick: true,
     showsPickCursor: true,
     preservesSelectionOnClick: false,
-    dismiss: (app) => app.tools.getSnapshot().interactionClaims.placementPick?.(),
+    dismiss: (host) => host.getSnapshot().interactionClaims.placementPick?.(),
   },
   {
     kind: "alignLandmarkPick",
@@ -138,7 +156,7 @@ export const INTERACTION_DESCRIPTORS: readonly InteractionDescriptor[] = [
     suppressesMeshClick: true,
     showsPickCursor: true,
     preservesSelectionOnClick: false,
-    dismiss: (app) => app.tools.getSnapshot().interactionClaims.alignLandmarkPick?.(),
+    dismiss: (host) => host.getSnapshot().interactionClaims.alignLandmarkPick?.(),
   },
   {
     kind: "surfacePathPick",
@@ -148,7 +166,7 @@ export const INTERACTION_DESCRIPTORS: readonly InteractionDescriptor[] = [
     suppressesMeshClick: true,
     showsPickCursor: true,
     preservesSelectionOnClick: false,
-    dismiss: (app) => app.tools.getSnapshot().interactionClaims.surfacePathPick?.(),
+    dismiss: (host) => host.getSnapshot().interactionClaims.surfacePathPick?.(),
   },
   {
     kind: "segmentCut",
@@ -158,7 +176,7 @@ export const INTERACTION_DESCRIPTORS: readonly InteractionDescriptor[] = [
     suppressesMeshClick: true,
     showsPickCursor: true,
     preservesSelectionOnClick: false,
-    dismiss: (app) => app.patchSegmentCut({ armed: false }),
+    dismiss: (host) => host.patchSegmentCut({ armed: false }),
   },
   {
     kind: "inspect",
@@ -184,7 +202,7 @@ const DESCRIPTOR_BY_KIND: Readonly<Record<InteractionKind, InteractionDescriptor
 ) as Record<InteractionKind, InteractionDescriptor>;
 
 /** Returns the highest-priority currently active interaction, or `null`. */
-export function getActiveInteraction(snap: ToolStateSnapshot): InteractionKind | null {
+export function getActiveInteraction(snap: EditorToolsSnapshot): InteractionKind | null {
   for (const desc of INTERACTION_DESCRIPTORS) {
     if (desc.isActive(snap)) {
       return desc.kind;
@@ -194,7 +212,7 @@ export function getActiveInteraction(snap: ToolStateSnapshot): InteractionKind |
 }
 
 /** Returns all currently active interactions in priority order. */
-export function getActiveInteractions(snap: ToolStateSnapshot): readonly InteractionKind[] {
+export function getActiveInteractions(snap: EditorToolsSnapshot): readonly InteractionKind[] {
   const active: InteractionKind[] = [];
   for (const desc of INTERACTION_DESCRIPTORS) {
     if (desc.isActive(snap)) {
@@ -204,12 +222,8 @@ export function getActiveInteractions(snap: ToolStateSnapshot): readonly Interac
   return active;
 }
 
-/**
- * Primitive bitmask encoding which entries of `INTERACTION_DESCRIPTORS` are
- * active in `snap`. Safe to pass directly as a `useToolState` / `useApp`
- * selector because it returns a primitive number.
- */
-export function getInteractionMask(snap: ToolStateSnapshot): number {
+/** Primitive bitmask encoding which entries of `INTERACTION_DESCRIPTORS` are active in `snap`. */
+export function getInteractionMask(snap: EditorToolsSnapshot): number {
   let mask = 0;
   for (let i = 0; i < INTERACTION_DESCRIPTORS.length; i++) {
     if (INTERACTION_DESCRIPTORS[i].isActive(snap)) {
@@ -253,37 +267,27 @@ export function getInteractionCapabilitiesFromMask(mask: number): InteractionCap
   };
 }
 
-/**
- * Computes aggregated viewport capabilities across all currently active
- * interactions (boolean flags are OR'd so overlapping armed states never lose
- * a capability).
- */
-export function getInteractionCapabilities(snap: ToolStateSnapshot): InteractionCapabilities {
+/** Computes aggregated viewport capabilities across all currently active interactions. */
+export function getInteractionCapabilities(snap: EditorToolsSnapshot): InteractionCapabilities {
   return getInteractionCapabilitiesFromMask(getInteractionMask(snap));
 }
 
-/**
- * Disarms a specific interaction kind if it is currently active and dismissible.
- * Returns `true` if disarmed, `false` otherwise.
- */
-export function dismissInteractionKind(app: AppState, kind: InteractionKind): boolean {
+/** Disarms a specific interaction kind if it is currently active and dismissible. */
+export function dismissInteractionKind(host: InteractionToolsHost, kind: InteractionKind): boolean {
   const desc = DESCRIPTOR_BY_KIND[kind];
-  if (desc.dismiss === undefined || !desc.isActive(app.getSnapshot())) {
+  if (desc.dismiss === undefined || !desc.isActive(host.getSnapshot())) {
     return false;
   }
-  desc.dismiss(app);
+  desc.dismiss(host);
   return true;
 }
 
-/**
- * Disarms the highest-priority active Escape-dismissible interaction.
- * Returns `true` if an interaction was disarmed, `false` otherwise.
- */
-export function dismissActiveInteraction(app: AppState): boolean {
-  const snap = app.getSnapshot();
+/** Disarms the highest-priority active Escape-dismissible interaction. */
+export function dismissActiveInteraction(host: InteractionToolsHost): boolean {
+  const snap = host.getSnapshot();
   for (const desc of INTERACTION_DESCRIPTORS) {
     if (desc.dismiss !== undefined && desc.isActive(snap)) {
-      desc.dismiss(app);
+      desc.dismiss(host);
       return true;
     }
   }
@@ -291,17 +295,13 @@ export function dismissActiveInteraction(app: AppState): boolean {
 }
 
 /** Disarms pointer-exclusive Wave 6 tools when switching gizmo transform mode (T/R/S). */
-export function disarmForGizmoMode(app: AppState): void {
-  app.disarmWave6Tools();
+export function disarmForGizmoMode(host: InteractionToolsHost): void {
+  host.disarmWave6Tools();
 }
 
-/**
- * Returns the workspace auto-switch target for a specific active interaction
- * kind, or for the highest-priority active interaction with a target when
- * `kind` is omitted.
- */
+/** Returns the workspace auto-switch target for a specific active interaction kind (or highest priority). */
 export function getInteractionWorkspaceTarget(
-  snap: ToolStateSnapshot,
+  snap: EditorToolsSnapshot,
   kind?: InteractionKind,
 ): WorkspaceTarget | null {
   if (kind !== undefined) {
@@ -323,8 +323,8 @@ export function getInteractionWorkspaceTarget(
 }
 
 /** Applies a workspace auto-switch target (editor, ribbon tab, and active tool drawer). */
-export function applyWorkspaceTarget(app: AppState, target: WorkspaceTarget): void {
-  app.setActiveEditor(target.editor);
-  app.setActiveTab(target.tab);
-  app.setActiveTool(target.tool);
+export function applyWorkspaceTarget(host: InteractionWorkspaceHost, target: WorkspaceTarget): void {
+  host.setActiveEditor(target.editor);
+  host.setActiveTab(target.tab);
+  host.setActiveTool(target.tool);
 }

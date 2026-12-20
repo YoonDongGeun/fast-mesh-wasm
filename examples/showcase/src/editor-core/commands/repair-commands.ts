@@ -22,8 +22,8 @@ import type { CommandRunner } from "fast-mesh-wasm/editor";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import type { AppState, Item } from "../../app/state/app-state";
-import { ExternalStore } from "../../app/state/external-store";
-import { inspect } from "../../app/state/readouts";
+import { ExternalStore } from "../state/external-store";
+import { inspect } from "../state/readouts";
 import {
   planWrap,
   runDelaunayFlips,

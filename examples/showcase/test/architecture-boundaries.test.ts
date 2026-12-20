@@ -169,7 +169,8 @@ describe("showcase architecture boundaries", () => {
           violations.push(`${rel}: forbidden import "${spec}"`);
         }
       }
-      if (/\b(window|document)\./.test(src)) {
+      const clean = src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/[^\n]*/g, "$1");
+      if (/(?<!\.)\b(window|document)\./.test(clean)) {
         violations.push(`${rel}: forbidden DOM global reference`);
       }
     }
@@ -440,7 +441,7 @@ describe("showcase architecture boundaries", () => {
     expect(details).toEqual([]);
   });
 
-  it("keeps app/state/ free of editor-core/, editor-core/ free of app/ux/, and app/ux/ free of viewport/", () => {
+  it("keeps editor-core/{document,state}/ free of app/, editor-core/ free of app/ux/, and app/ux/ free of viewport/", () => {
     const violations: string[] = [];
     for (const file of allFiles) {
       const rel = relPath(file);
@@ -448,14 +449,28 @@ describe("showcase architecture boundaries", () => {
       for (const spec of collectImports(src)) {
         const resolved = resolveShowcaseImport(file, spec);
         if (resolved === null) continue;
-        if (rel.startsWith("app/state/") && topLayerOf(resolved) === "editor-core") {
-          violations.push(`${rel}: forbidden app/state -> editor-core import "${spec}" (-> ${resolved})`);
+        // Temporary Tasks 3-9 bridge direction: app/state/* forwards into editor-core/*.
+        // editor-core/document/* and editor-core/state/* must never import from app/.
+        if (
+          (rel.startsWith("editor-core/document/") || rel.startsWith("editor-core/state/")) &&
+          topLayerOf(resolved) === "app"
+        ) {
+          violations.push(`${rel}: forbidden editor-core -> app import "${spec}" (-> ${resolved})`);
         }
         if (rel.startsWith("editor-core/") && resolved.startsWith("app/ux/")) {
           violations.push(`${rel}: forbidden editor-core -> app/ux import "${spec}" (-> ${resolved})`);
         }
         if (rel.startsWith("app/ux/") && topLayerOf(resolved) === "viewport") {
           violations.push(`${rel}: forbidden app/ux -> viewport import "${spec}" (-> ${resolved})`);
+        }
+      }
+      if (rel.startsWith("editor-core/commands/")) {
+        for (const edge of collectImportEdges(file, src)) {
+          if (!edge.runtime) continue;
+          const resolved = resolveShowcaseImport(file, edge.spec);
+          if (resolved !== null && topLayerOf(resolved) === "app") {
+            violations.push(`${rel}: forbidden runtime command -> app import "${edge.spec}" (-> ${resolved})`);
+          }
         }
       }
     }
