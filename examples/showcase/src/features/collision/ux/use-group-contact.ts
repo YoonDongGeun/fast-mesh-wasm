@@ -10,7 +10,7 @@ import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useEffect, useMemo } from "react";
 import type { GroupSetup, Item } from "../../../editor-core/document/types";
 import { useEditor } from "../../../editor-core/react";
-import { type GroupReadouts, inspect } from "../../../app/state/readouts";
+import { type GroupReadouts, inspect } from "../../../editor-core/state/readouts";
 import { mayBeDeeper } from "./collision-math";
 import { groupPairs, type MemberValues, pairDepths, togglePair } from "./group-math";
 import { liveMembers } from "./groups";

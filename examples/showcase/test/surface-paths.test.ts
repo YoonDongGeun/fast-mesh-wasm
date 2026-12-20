@@ -1,3 +1,4 @@
+import type { Editor } from "../src/editor-core";
 // The geodesic map and surface path ux logic (#252) against the real engine:
 // picks snap to vertices in world coordinates, path taps start, extend and
 // close a path (queued in tap order, stale legs dropped), legs follow the
@@ -10,7 +11,7 @@ import { generatePrimitive, init, type MeshChange, type MeshHandle, type RayHit,
 import { createSceneStore, type SceneStore } from "fast-mesh-wasm/store";
 import { createWorkerScene, type WorkerLike } from "fast-mesh-wasm/worker";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
-import { AppState, type Item } from "../src/app/state/app-state";
+import type { Item } from "../src/editor-core/state/types";
 import { blobbySphere, demoMeshes, openShellWithPiece } from "../src/io/demo";
 import {
   autoIsoSpacing,
@@ -62,6 +63,7 @@ import {
   undoPathPoint,
 } from "../src/features/inspect/ux/surface-paths";
 import { geodesicRequestOf } from "../src/features/inspect/ux/use-geodesic-map";
+import { createTestEditor } from "./helpers/editor-harness";
 
 beforeAll(async () => {
   await init();
@@ -107,9 +109,9 @@ function sphere(c: V3 = [0, 0, 0], radius = 1) {
 function setup(opts: { translate?: V3 } = {}) {
   const scene = new Scene();
   const store = createSceneStore(scene);
-  const app = new AppState();
+  const { editor } = createTestEditor();
   const data = sphere();
-  const item = app.addMesh(store, {
+  const item = editor.document.addMesh(store, {
     name: "Ball",
     positions: data.positions,
     indices: data.indices,
@@ -128,7 +130,7 @@ function setup(opts: { translate?: V3 } = {}) {
     store.dispose();
     scene.free();
   });
-  return { scene, store, app, item };
+  return { scene, store, editor, item };
 }
 
 /** The engine's hit on the ray from outside the sphere (at `centre + 3 dir`) toward its centre. */
@@ -190,24 +192,24 @@ function asyncScene(scene: Scene): SceneLike {
 }
 
 /** Arms `mode` on `item` directly (the panel's arm does the same, plus disarming other tools). */
-function arm(app: AppState, item: Item, mode: "sources" | "path") {
-  surfacePathOf(app).set({ ...surfacePathOf(app).getSnapshot(), mesh: item.mesh, armed: mode });
+function arm(editor: Editor, item: Item, mode: "sources" | "path") {
+  surfacePathOf(editor).set({ ...surfacePathOf(editor).getSnapshot(), mesh: item.mesh, armed: mode });
 }
 
 /** Lands taps toward `dirs` in order (through the queue, as the canvas does) and waits for them. */
-async function tap(app: AppState, scene: Scene | SceneLike, real: Scene, dirs: readonly V3[]) {
+async function tap(editor: Editor, scene: Scene | SceneLike, real: Scene, dirs: readonly V3[]) {
   for (const d of dirs) {
-    void queueSurfaceTap(app, scene as SceneLike, Promise.resolve(hitToward(real, d)));
+    void queueSurfaceTap(editor, scene as SceneLike, Promise.resolve(hitToward(real, d)));
   }
-  await surfacePathIdle(app);
+  await surfacePathIdle(editor);
 }
 
 /** A closed four-point loop around the +Y cap of the sphere. */
-async function closedLoop(app: AppState, scene: Scene, item: Item): Promise<SurfacePath> {
-  arm(app, item, "path");
+async function closedLoop(editor: Editor, scene: Scene, item: Item): Promise<SurfacePath> {
+  arm(editor, item, "path");
   const dirs = capDirections();
-  await tap(app, scene, scene, [...dirs, dirs[0]]);
-  const path = surfacePathOf(app).getSnapshot().path;
+  await tap(editor, scene, scene, [...dirs, dirs[0]]);
+  const path = surfacePathOf(editor).getSnapshot().path;
   expect(path?.closed).toBe(true);
   return path!;
 }
@@ -379,34 +381,34 @@ describe("legs on the surface", () => {
 
 describe("taps", () => {
   it("land_sources_on_the_armed_mesh_only", async () => {
-    const { scene, store, app, item } = setup();
+    const { scene, store, editor, item } = setup();
     const data = sphere([4, 0, 0]);
-    const other = app.addMesh(store, { name: "Other", positions: data.positions, indices: data.indices, center: [4, 0, 0], radius: 1, volumeId: null, preset: null });
+    const other = editor.document.addMesh(store, { name: "Other", positions: data.positions, indices: data.indices, center: [4, 0, 0], radius: 1, volumeId: null, preset: null });
     // Nothing armed: nothing lands.
-    await landSurfacePick(app, scene, hitToward(scene, [0, 1, 0]));
-    expect(surfacePathOf(app).getSnapshot().sources).toHaveLength(0);
-    arm(app, item, "sources");
-    await tap(app, scene, scene, [[0, 1, 0], [0, 1, 0], [1, 0, 0]]);
-    expect(surfacePathOf(app).getSnapshot().sources.map((s) => s.slot)).toEqual([0, pickFromHit(scene, hitToward(scene, [1, 0, 0])).slot]);
+    await landSurfacePick(editor, scene, hitToward(scene, [0, 1, 0]));
+    expect(surfacePathOf(editor).getSnapshot().sources).toHaveLength(0);
+    arm(editor, item, "sources");
+    await tap(editor, scene, scene, [[0, 1, 0], [0, 1, 0], [1, 0, 0]]);
+    expect(surfacePathOf(editor).getSnapshot().sources.map((s) => s.slot)).toEqual([0, pickFromHit(scene, hitToward(scene, [1, 0, 0])).slot]);
     // A hit on the other mesh does nothing.
-    await landSurfacePick(app, scene, hitToward(scene, [0, 1, 0], [4, 0, 0]));
-    expect(surfacePathOf(app).getSnapshot().sources).toHaveLength(2);
+    await landSurfacePick(editor, scene, hitToward(scene, [0, 1, 0], [4, 0, 0]));
+    expect(surfacePathOf(editor).getSnapshot().sources).toHaveLength(2);
     void other;
   });
 
   it("draw_a_path_in_tap_order_and_close_it_on_the_first_point", async () => {
-    const { scene, app, item } = setup();
-    arm(app, item, "path");
+    const { scene, editor, item } = setup();
+    arm(editor, item, "path");
     const worker = asyncScene(scene);
     const dirs = capDirections();
-    await tap(app, worker, scene, dirs);
-    let path = surfacePathOf(app).getSnapshot().path!;
+    await tap(editor, worker, scene, dirs);
+    let path = surfacePathOf(editor).getSnapshot().path!;
     expect(path.points.map((q) => q.slot)).toEqual(dirs.map((d) => pickFromHit(scene, hitToward(scene, d)).slot));
     expect(path.legs).toHaveLength(3);
     expect(path.closed).toBe(false);
-    expect(surfacePathOf(app).getSnapshot().tracing).toBe(0);
-    await tap(app, worker, scene, [dirs[0]]);
-    path = surfacePathOf(app).getSnapshot().path!;
+    expect(surfacePathOf(editor).getSnapshot().tracing).toBe(0);
+    await tap(editor, worker, scene, [dirs[0]]);
+    path = surfacePathOf(editor).getSnapshot().path!;
     expect(path.closed).toBe(true);
     expect(path.legs).toHaveLength(4);
     // Every leg ends where the next begins.
@@ -416,16 +418,16 @@ describe("taps", () => {
       expect([a[a.length - 3], a[a.length - 2], a[a.length - 1]]).toEqual([b[0], b[1], b[2]]);
     }
     // Taps on a closed loop say what to do.
-    await tap(app, worker, scene, [[0, 1, 0]]);
-    expect(surfacePathOf(app).getSnapshot().error).toMatch(/closed/);
+    await tap(editor, worker, scene, [[0, 1, 0]]);
+    expect(surfacePathOf(editor).getSnapshot().error).toMatch(/closed/);
   });
 
   it("close_loop_traces_back_to_the_first_point", async () => {
-    const { scene, app, item } = setup();
-    arm(app, item, "path");
-    await tap(app, scene, scene, capDirections().slice(0, 3));
-    await closeSurfaceLoop(app, scene);
-    const path = surfacePathOf(app).getSnapshot().path!;
+    const { scene, editor, item } = setup();
+    arm(editor, item, "path");
+    await tap(editor, scene, scene, capDirections().slice(0, 3));
+    await closeSurfaceLoop(editor, scene);
+    const path = surfacePathOf(editor).getSnapshot().path!;
     expect(path.closed).toBe(true);
     expect(path.legs).toHaveLength(3);
     const last = path.legs[2].positions;
@@ -433,25 +435,25 @@ describe("taps", () => {
   });
 
   it("a_leg_landing_after_its_path_was_cleared_is_dropped", async () => {
-    const { scene, app, item } = setup();
-    arm(app, item, "path");
+    const { scene, editor, item } = setup();
+    arm(editor, item, "path");
     const worker = asyncScene(scene);
     const dirs = capDirections();
-    await tap(app, worker, scene, [dirs[0]]);
-    void queueSurfaceTap(app, worker, Promise.resolve(hitToward(scene, dirs[1])));
+    await tap(editor, worker, scene, [dirs[0]]);
+    void queueSurfaceTap(editor, worker, Promise.resolve(hitToward(scene, dirs[1])));
     // The leg is tracing now: Clear wins.
     await Promise.resolve();
     await Promise.resolve();
-    surfacePathOf(app).set({ path: null });
-    await surfacePathIdle(app);
-    expect(surfacePathOf(app).getSnapshot().path).toBeNull();
-    expect(surfacePathOf(app).getSnapshot().tracing).toBe(0);
+    surfacePathOf(editor).set({ path: null });
+    await surfacePathIdle(editor);
+    expect(surfacePathOf(editor).getSnapshot().path).toBeNull();
+    expect(surfacePathOf(editor).getSnapshot().tracing).toBe(0);
   });
 
   it("points_on_separate_parts_say_so_and_leave_the_path", async () => {
     const scene = new Scene();
     const store = createSceneStore(scene);
-    const app = new AppState();
+    const { editor } = createTestEditor();
     cleanups.push(() => {
       store.dispose();
       scene.free();
@@ -461,31 +463,31 @@ describe("taps", () => {
     const nv = a.positions.length / 3;
     const positions = Float64Array.from([...a.positions, ...b.positions]);
     const indices = Uint32Array.from([...a.indices, ...b.indices.map((v) => v + nv)]);
-    const item = app.addMesh(store, { name: "Pair", positions, indices, center: [0, 0, 0], radius: 3, volumeId: null, preset: null });
+    const item = editor.document.addMesh(store, { name: "Pair", positions, indices, center: [0, 0, 0], radius: 3, volumeId: null, preset: null });
     store.commitFrame();
-    arm(app, item, "path");
+    arm(editor, item, "path");
     for (const method of ["dijkstra", "heatMethod"] as const) {
-      surfacePathOf(app).set({ method, path: null, error: null });
-      await tap(app, scene, scene, [[0, 1, 0]]);
-      void queueSurfaceTap(app, scene, Promise.resolve(hitToward(scene, [0, 1, 0], [3, 0, 0])));
-      await surfacePathIdle(app);
-      const s = surfacePathOf(app).getSnapshot();
+      surfacePathOf(editor).set({ method, path: null, error: null });
+      await tap(editor, scene, scene, [[0, 1, 0]]);
+      void queueSurfaceTap(editor, scene, Promise.resolve(hitToward(scene, [0, 1, 0], [3, 0, 0])));
+      await surfacePathIdle(editor);
+      const s = surfacePathOf(editor).getSnapshot();
       expect(s.path?.points).toHaveLength(1);
       expect(s.tracing).toBe(0);
       expect(s.error).toBe("These points are on separate parts of the mesh: no surface path joins them.");
     }
     // A good tap (on the first part, away from the second) clears the error.
-    await tap(app, scene, scene, [[-1, 0, 0]]);
-    expect(surfacePathOf(app).getSnapshot().error).toBeNull();
-    expect(surfacePathOf(app).getSnapshot().path?.points).toHaveLength(2);
+    await tap(editor, scene, scene, [[-1, 0, 0]]);
+    expect(surfacePathOf(editor).getSnapshot().error).toBeNull();
+    expect(surfacePathOf(editor).getSnapshot().path?.points).toHaveLength(2);
   });
 
   it("a_failed_raycast_drops_only_its_tap", async () => {
-    const { scene, app, item } = setup();
-    arm(app, item, "sources");
-    void queueSurfaceTap(app, scene, Promise.reject(new Error("gone")));
-    await tap(app, scene, scene, [[0, 1, 0]]);
-    expect(surfacePathOf(app).getSnapshot().sources.map((s) => s.slot)).toEqual([0]);
+    const { scene, editor, item } = setup();
+    arm(editor, item, "sources");
+    void queueSurfaceTap(editor, scene, Promise.reject(new Error("gone")));
+    await tap(editor, scene, scene, [[0, 1, 0]]);
+    expect(surfacePathOf(editor).getSnapshot().sources.map((s) => s.slot)).toEqual([0]);
   });
 });
 
@@ -522,9 +524,9 @@ describe("scene changes", () => {
   });
 
   it("the_queries_record_no_change", async () => {
-    const { scene, app, item } = setup();
-    arm(app, item, "path");
-    await tap(app, scene, scene, capDirections());
+    const { scene, editor, item } = setup();
+    arm(editor, item, "path");
+    await tap(editor, scene, scene, capDirections());
     await runGeodesicMap(scene, { mesh: item.mesh, sources: [0], method: "heatMethod" });
     expect(surfacePicksChanged(scene.commitFrame(), item.mesh)).toBe(false);
   });
@@ -532,8 +534,8 @@ describe("scene changes", () => {
 
 describe("trim and split", () => {
   it("trim_keeps_either_side_as_one_undo_step", async () => {
-    const { scene, store, app, item } = setup();
-    const path = await closedLoop(app, scene, item);
+    const { scene, store, editor, item } = setup();
+    const path = await closedLoop(editor, scene, item);
     const whole = area(scene, item.mesh);
     const before = liveTriangleCount(scene.views(item.mesh).indices());
 
@@ -565,24 +567,24 @@ describe("trim and split", () => {
   });
 
   it("split_makes_two_meshes_as_one_undo_step", async () => {
-    const { scene, store, app, item } = setup({ translate: [0.5, -0.25, 0] });
+    const { scene, store, editor, item } = setup({ translate: [0.5, -0.25, 0] });
     store.commitFrame();
     scene.clearHistory();
     // The picks follow the placement: taps toward the moved sphere.
-    surfacePathOf(app).set({ ...surfacePathOf(app).getSnapshot(), mesh: item.mesh, armed: "path" });
+    surfacePathOf(editor).set({ ...surfacePathOf(editor).getSnapshot(), mesh: item.mesh, armed: "path" });
     const dirs = capDirections();
     for (const d of [...dirs, dirs[0]]) {
-      void queueSurfaceTap(app, scene, Promise.resolve(hitToward(scene, d, [0.5, -0.25, 0])));
+      void queueSurfaceTap(editor, scene, Promise.resolve(hitToward(scene, d, [0.5, -0.25, 0])));
     }
-    await surfacePathIdle(app);
-    const path = surfacePathOf(app).getSnapshot().path!;
+    await surfacePathIdle(editor);
+    const path = surfacePathOf(editor).getSnapshot().path!;
     expect(path.closed).toBe(true);
     const whole = area(scene, item.mesh);
     const before = liveTriangleCount(scene.views(item.mesh).indices());
 
-    const r = await splitAlongPath(store, app, item, path);
+    const r = await splitAlongPath(store, editor, item, path);
     expect(r.inside.name).toBe("Ball inside");
-    expect(app.getSnapshot().items.map((i) => i.name)).toEqual(["Ball", "Ball inside"]);
+    expect(editor.document.getSnapshot().items.map((i) => i.name)).toEqual(["Ball", "Ball inside"]);
     const outerArea = area(scene, item.mesh);
     const innerArea = area(scene, r.inside.mesh);
     expect(innerArea).toBeLessThan(outerArea);
@@ -601,14 +603,14 @@ describe("trim and split", () => {
   });
 
   it("a_failed_split_removes_the_new_mesh", async () => {
-    const { scene, store, app, item } = setup();
-    const path = await closedLoop(app, scene, item);
+    const { scene, store, editor, item } = setup();
+    const path = await closedLoop(editor, scene, item);
     const meshes = () => store.getSnapshot().meshes.size;
     const n = meshes();
     const broken: SurfacePath = { ...path, legs: path.legs.map((l) => ({ ...l, positions: l.positions.map(() => Number.NaN) })) };
-    await expect(splitAlongPath(store, app, item, broken)).rejects.toThrow();
+    await expect(splitAlongPath(store, editor, item, broken)).rejects.toThrow();
     expect(meshes()).toBe(n);
-    expect(app.getSnapshot().items).toHaveLength(1);
+    expect(editor.document.getSnapshot().items).toHaveLength(1);
     expect(scene.canUndo()).toBe(false);
   });
 });
@@ -664,7 +666,7 @@ async function settle(store: SceneStore): Promise<void> {
 }
 
 /** A store over a local `Scene` or a real `WorkerScene`. */
-async function host(kind: "local" | "worker"): Promise<{ store: SceneStore; app: AppState }> {
+async function host(kind: "local" | "worker"): Promise<{ store: SceneStore; editor: Editor }> {
   if (kind === "local") {
     const scene = new Scene();
     const store = createSceneStore(scene);
@@ -672,7 +674,7 @@ async function host(kind: "local" | "worker"): Promise<{ store: SceneStore; app:
       store.dispose();
       scene.free();
     });
-    return { store, app: new AppState() };
+    return { store, editor: createTestEditor({ store }).editor };
   }
   const scene = await createWorkerScene({ createWorker: () => new NodeWorker() });
   const store = createSceneStore(scene);
@@ -680,12 +682,12 @@ async function host(kind: "local" | "worker"): Promise<{ store: SceneStore; app:
     store.dispose();
     scene.terminate();
   });
-  return { store, app: new AppState() };
+  return { store, editor: createTestEditor({ store }).editor };
 }
 
 /** Adds a mesh whose local vertices are `positions` and waits until the engine has it. */
-async function listed(store: SceneStore, app: AppState, name: string, positions: Float64Array, indices: Uint32Array): Promise<Item> {
-  const item = app.addMesh(store, { name, positions, indices, center: [0, 0, 0], radius: 1.5, volumeId: null, preset: null });
+async function listed(store: SceneStore, editor: Editor, name: string, positions: Float64Array, indices: Uint32Array): Promise<Item> {
+  const item = editor.document.addMesh(store, { name, positions, indices, center: [0, 0, 0], radius: 1.5, volumeId: null, preset: null });
   await settle(store);
   return item;
 }
@@ -754,9 +756,9 @@ function geometry(scene: SceneLike, mesh: MeshHandle) {
 
 describe.each(["local", "worker"] as const)("trim and split on a %s scene", (kind) => {
   it("trim_keeps_either_side_and_undoes_in_one_step", async () => {
-    const { store, app } = await host(kind);
+    const { store, editor } = await host(kind);
     const data = sphere();
-    const item = await listed(store, app, "Ball", data.positions, data.indices);
+    const item = await listed(store, editor, "Ball", data.positions, data.indices);
     const path = await loopThrough(store, item.mesh, capDirections(), "heatMethod");
     const whole = area(store.scene, item.mesh);
 
@@ -782,14 +784,14 @@ describe.each(["local", "worker"] as const)("trim and split on a %s scene", (kin
   }, 60_000);
 
   it("split_makes_two_meshes_in_one_step", async () => {
-    const { store, app } = await host(kind);
+    const { store, editor } = await host(kind);
     const data = sphere();
-    const item = await listed(store, app, "Ball", data.positions, data.indices);
+    const item = await listed(store, editor, "Ball", data.positions, data.indices);
     const path = await loopThrough(store, item.mesh, capDirections(), "dijkstra");
     const whole = area(store.scene, item.mesh);
-    const r = await splitAlongPath(store, app, item, path);
+    const r = await splitAlongPath(store, editor, item, path);
     await settle(store);
-    expect(app.getSnapshot().items.map((i) => i.name)).toEqual(["Ball", "Ball inside"]);
+    expect(editor.document.getSnapshot().items.map((i) => i.name)).toEqual(["Ball", "Ball inside"]);
     const outer = area(store.scene, item.mesh);
     const inner = area(store.scene, r.inside.mesh);
     expect(inner).toBeLessThan(outer);
@@ -807,9 +809,9 @@ describe.each(["local", "worker"] as const)("trim and split on a %s scene", (kin
   }, 60_000);
 
   it.each(["dijkstra", "heatMethod"] as const)("a_loop_that_separates_nothing_is_refused_and_taken_back_(%s)", async (method) => {
-    const { store, app } = await host(kind);
+    const { store, editor } = await host(kind);
     const t = torus();
-    const item = await listed(store, app, "Ring", t.positions, t.indices);
+    const item = await listed(store, editor, "Ring", t.positions, t.indices);
     const path = await loopThrough(store, item.mesh, t.around, method);
     const before = geometry(store.scene, item.mesh);
     const meshes = store.getSnapshot().meshes.size;
@@ -820,13 +822,13 @@ describe.each(["local", "worker"] as const)("trim and split on a %s scene", (kin
       expect(geometry(store.scene, item.mesh)).toEqual(before);
       expect(store.getSnapshot().history.canUndo).toBe(false);
     }
-    await expect(splitAlongPath(store, app, item, path)).rejects.toThrow(NO_CUT_MESSAGE);
+    await expect(splitAlongPath(store, editor, item, path)).rejects.toThrow(NO_CUT_MESSAGE);
     await settleChanges(store, item.mesh);
     expect(geometry(store.scene, item.mesh)).toEqual(before);
     expect(store.getSnapshot().history.canUndo).toBe(false);
     // The copy split was filling is gone, and nothing was listed.
     expect(store.getSnapshot().meshes.size).toBe(meshes);
-    expect(app.getSnapshot().items.map((i) => i.name)).toEqual(["Ring"]);
+    expect(editor.document.getSnapshot().items.map((i) => i.name)).toEqual(["Ring"]);
   }, 60_000);
 });
 
@@ -900,9 +902,9 @@ describe.each(["local", "worker"] as const)("a mesh with several parts on a %s s
   ];
 
   it.each(scenarios)("cuts only the part the loop is on: $name", async ({ mesh: make, centre, radius }) => {
-    const { store, app } = await host(kind);
+    const { store, editor } = await host(kind);
     const data = make();
-    const item = await listed(store, app, "Parts", data.positions, data.indices);
+    const item = await listed(store, editor, "Parts", data.positions, data.indices);
     const points = bottom(0.7).map((d): V3 => [centre[0] + radius * d[0], centre[1] + radius * d[1], centre[2] + radius * d[2]]);
     const path = await loopThrough(store, item.mesh, points, "heatMethod");
     const seed = path.points[0].slot;
@@ -931,7 +933,7 @@ describe.each(["local", "worker"] as const)("a mesh with several parts on a %s s
     expect(sideArea.inside).toBeGreaterThan(0.02 * partArea);
     expect(sideArea.outside).toBeGreaterThan(0.2 * partArea);
 
-    const split = await splitAlongPath(store, app, item, path);
+    const split = await splitAlongPath(store, editor, item, path);
     await settle(store);
     const innerArea = area(store.scene, split.inside.mesh);
     expect(innerArea).toBeCloseTo(sideArea.inside!, 3);
@@ -948,10 +950,10 @@ describe.each(["local", "worker"] as const)("a mesh with several parts on a %s s
 
   it("a loop that separates nothing on its own part leaves the other part alone too", async () => {
     // With another part in the mesh, a loop once around a ring must not delete that part instead.
-    const { store, app } = await host(kind);
+    const { store, editor } = await host(kind);
     const ring = torus();
     const data = merged(ring, ball([3, 0, 0], 0.3));
-    const item = await listed(store, app, "Ring and ball", data.positions, data.indices);
+    const item = await listed(store, editor, "Ring and ball", data.positions, data.indices);
     const path = await loopThrough(store, item.mesh, ring.around, "heatMethod");
     const before = geometry(store.scene, item.mesh);
     const seed = path.points[0].slot;
@@ -962,7 +964,7 @@ describe.each(["local", "worker"] as const)("a mesh with several parts on a %s s
       expect(geometry(store.scene, item.mesh)).toEqual(before);
       expect(otherPart(store.scene, item.mesh, seed)).toEqual(others);
     }
-    await expect(splitAlongPath(store, app, item, path)).rejects.toThrow(NO_CUT_MESSAGE);
+    await expect(splitAlongPath(store, editor, item, path)).rejects.toThrow(NO_CUT_MESSAGE);
     await settleChanges(store, item.mesh);
     expect(geometry(store.scene, item.mesh)).toEqual(before);
     expect(store.getSnapshot().history.canUndo).toBe(false);
@@ -995,12 +997,12 @@ describe("a split's copy", () => {
   });
 
   it("holds the inside alone, with no vertex of another part", async () => {
-    const { store, app } = await host("local");
+    const { store, editor } = await host("local");
     const data = merged(blobbySphere([0, 0, 0], 1, 32, 16, 0), blobbySphere([30, 0, 0], 0.3, 32, 16, 0));
-    const item = await listed(store, app, "Parts", data.positions, data.indices);
+    const item = await listed(store, editor, "Parts", data.positions, data.indices);
     const points = capDirections(0.7).map((d): V3 => [30 + 0.3 * d[0], 0.3 * d[1], 0.3 * d[2]]);
     const path = await loopThrough(store, item.mesh, points, "heatMethod");
-    const { inside } = await splitAlongPath(store, app, item, path);
+    const { inside } = await splitAlongPath(store, editor, item, path);
     expect(inside.radius).toBeLessThan(0.3);
     const v = store.scene.views(inside.mesh);
     const ix = v.indices();
@@ -1024,14 +1026,14 @@ describe("a split's copy", () => {
   ] as [V3, number][])("cuts a mesh in two equal halves whichever side counts as inside (at %j, scale %d)", async (at, scale) => {
     // Around the equator, along the mesh lines: the sides' areas tie up to rounding, so both cuts must round alike.
     for (const rings of [8, 16, 24]) {
-      const { store, app } = await host("local");
+      const { store, editor } = await host("local");
       const prim = generatePrimitive({ kind: "uvSphere", radius: 1, segments: 2 * rings, rings });
-      const item = await listed(store, app, "Ball", Float64Array.from(prim.positions), prim.indices);
+      const item = await listed(store, editor, "Ball", Float64Array.from(prim.positions), prim.indices);
       store.setPlacement(item.mesh, { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: at, scale: [scale, scale, scale] });
       await settle(store);
       const whole = area(store.scene, item.mesh);
       const path = await loopThrough(store, item.mesh, [[1, 0, 0], [0, 0, 1], [-1, 0, 0], [0, 0, -1]], "dijkstra");
-      const r = await splitAlongPath(store, app, item, path);
+      const r = await splitAlongPath(store, editor, item, path);
       expect(r.insideTriangles).toBe(r.outsideTriangles);
       expect(area(store.scene, r.inside.mesh) / whole).toBeCloseTo(0.5, 4);
       expect(area(store.scene, item.mesh) / whole).toBeCloseTo(0.5, 4);
@@ -1067,8 +1069,8 @@ describe("a split's copy", () => {
         indices.push(at(i, j), at(i + 1, j), at(i, j + 1), at(i, j + 1), at(i + 1, j), at(i + 1, j + 1));
       }
     }
-    const { store, app } = await host("local");
-    const item = app.addMesh(store, {
+    const { store, editor } = await host("local");
+    const item = editor.document.addMesh(store, {
       name: "Tube",
       positions: Float64Array.from(positions),
       indices: Uint32Array.from(indices),
@@ -1087,7 +1089,7 @@ describe("a split's copy", () => {
     const leg: PathLeg = { positions: Float64Array.from(ring.flat()), normals: new Float32Array(3 * ring.length), length: 4 };
     const path: SurfacePath = { points: [{ slot: 0, point: ring[0] }], legs: [leg], closed: true };
     const whole = area(store.scene, item.mesh);
-    const r = await splitAlongPath(store, app, item, path);
+    const r = await splitAlongPath(store, editor, item, path);
     const inner = area(store.scene, r.inside.mesh);
     expect(inner).toBeGreaterThan(0.5);
     expect(inner).toBeLessThan(0.7);
@@ -1108,8 +1110,8 @@ describe("the demo meshes", () => {
   };
 
   it.each(demoMeshes(false).map((d) => [d.name, d] as const))("%s: map, path, trim and split all work", async (name, demo) => {
-    const { store, app } = await host("local");
-    const item = await listed(store, app, name, demo.data.positions, demo.data.indices);
+    const { store, editor } = await host("local");
+    const item = await listed(store, editor, name, demo.data.positions, demo.data.indices);
     const { centre, radius } = around[name];
     const points = capDirections(0.6).map((d): V3 => [centre[0] + radius * d[0], centre[1] - radius * d[1], centre[2] + radius * d[2]]);
     for (const method of ["dijkstra", "heatMethod"] as const) {
@@ -1135,7 +1137,7 @@ describe("the demo meshes", () => {
       // Keeping one side keeps that side and the parts the loop is not on, so the two overlap by those.
       const other = areaOfCorners(store.scene, item.mesh, partsAt(store.scene, item.mesh, path.points[0].slot).others);
       expect(parts[0] + parts[1] - other).toBeCloseTo(whole, 2);
-      const split = await splitAlongPath(store, app, item, path);
+      const split = await splitAlongPath(store, editor, item, path);
       expect(area(store.scene, item.mesh) + area(store.scene, split.inside.mesh)).toBeCloseTo(whole, 2);
       store.undo();
       expect(store.getSnapshot().meshes.has(split.inside.mesh)).toBe(false);
@@ -1147,10 +1149,10 @@ describe("the demo meshes", () => {
 describe("cut or only imprinted", () => {
   it("a_mesh_far_from_its_origin_keeps_an_imprint_apart_from_a_cut", async () => {
     // f32 coordinates this far out move the area by about 1e-6 of it: an imprint must not read as a cut.
-    const { store, app } = await host("local");
+    const { store, editor } = await host("local");
     const t = torus();
     const off: V3 = [1000, 2000, -500];
-    const item = await listed(store, app, "Far", t.positions.map((x, i) => x + off[i % 3]), t.indices);
+    const item = await listed(store, editor, "Far", t.positions.map((x, i) => x + off[i % 3]), t.indices);
     const around = t.around.map((p): V3 => [p[0] + off[0], p[1] + off[1], p[2] + off[2]]);
     for (const method of ["dijkstra", "heatMethod"] as const) {
       const path = await loopThrough(store, item.mesh, around, method);
@@ -1160,9 +1162,9 @@ describe("cut or only imprinted", () => {
 
   it("the_smallest_cut_a_mesh_can_have_is_still_a_cut", async () => {
     for (const rings of [16, 64]) {
-      const { store, app } = await host("local");
+      const { store, editor } = await host("local");
       const prim = generatePrimitive({ kind: "uvSphere", radius: 1, segments: 2 * rings, rings });
-      const item = await listed(store, app, "Ball", Float64Array.from(prim.positions), prim.indices);
+      const item = await listed(store, editor, "Ball", Float64Array.from(prim.positions), prim.indices);
       const ix = store.scene.views(item.mesh).indices();
       const t = Math.floor(ix.length / 6) + 3;
       const before = geometry(store.scene, item.mesh);
@@ -1182,16 +1184,16 @@ describe("cut or only imprinted", () => {
     // The inside is most of the sheet (it is the side away from the border) and the imprint adds triangles, so
     // it has no fewer than the whole sheet had: the triangle counts do not tell the cut.
     for (const scale of [0.1, 1, 10]) {
-      const { store, app } = await host("local");
+      const { store, editor } = await host("local");
       const sheet = generatePrimitive({ kind: "plane", size: 2, segments: 10 });
-      const item = await listed(store, app, "Sheet", Float64Array.from(sheet.positions), sheet.indices);
+      const item = await listed(store, editor, "Sheet", Float64Array.from(sheet.positions), sheet.indices);
       store.setPlacement(item.mesh, { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [0, 0, 0], scale: [scale, scale, scale] });
       await settle(store);
       const b = 0.9;
       const before = geometry(store.scene, item.mesh);
       const whole = area(store.scene, item.mesh);
       const loop = await loopThrough(store, item.mesh, [[-b, 0, -b], [b, 0, -b], [b, 0, b], [-b, 0, b]], "heatMethod");
-      const r = await splitAlongPath(store, app, item, loop);
+      const r = await splitAlongPath(store, editor, item, loop);
       expect(r.insideTriangles).toBeGreaterThanOrEqual(before.triangles);
       const inner = area(store.scene, r.inside.mesh);
       expect(inner).toBeGreaterThan(0.5 * whole);
@@ -1201,22 +1203,22 @@ describe("cut or only imprinted", () => {
 
   it("split_works_under_a_scaled_placement", async () => {
     for (const scale of [0.1, 10]) {
-      const { store, app } = await host("local");
+      const { store, editor } = await host("local");
       const data = sphere();
-      const item = await listed(store, app, "Ball", data.positions, data.indices);
+      const item = await listed(store, editor, "Ball", data.positions, data.indices);
       store.setPlacement(item.mesh, { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [0, 0, 0], scale: [scale, scale, scale] });
       await settle(store);
       const path = await loopThrough(store, item.mesh, capDirections(), "heatMethod");
       const whole = area(store.scene, item.mesh);
-      const r = await splitAlongPath(store, app, item, path);
+      const r = await splitAlongPath(store, editor, item, path);
       expect(area(store.scene, item.mesh) + area(store.scene, r.inside.mesh)).toBeCloseTo(whole, 2 + Math.round(-2 * Math.log10(scale)));
       // And a loop that separates nothing is still refused there.
       const t = torus();
-      const ring = await listed(store, app, "Ring", t.positions, t.indices);
+      const ring = await listed(store, editor, "Ring", t.positions, t.indices);
       store.setPlacement(ring.mesh, { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [0, 0, 0], scale: [scale, scale, scale] });
       await settle(store);
       const loop = await loopThrough(store, ring.mesh, t.around, "heatMethod");
-      await expect(splitAlongPath(store, app, ring, loop)).rejects.toThrow(NO_CUT_MESSAGE);
+      await expect(splitAlongPath(store, editor, ring, loop)).rejects.toThrow(NO_CUT_MESSAGE);
     }
   });
 });

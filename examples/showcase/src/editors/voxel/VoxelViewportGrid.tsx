@@ -1,7 +1,7 @@
 // 3D raycast pane + synchronized 2D MPR slice grid for the Voxel Editor.
 import type { Dispatch, SetStateAction } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { inspect } from "../../app/state/readouts";
+import { inspect } from "../../editor-core/state/readouts";
 import { VolumeView3D } from "../../features/ct/ui/volume-three";
 import { normalizeVolume, presetLut } from "../../features/ct/ux/volume-lut";
 import { VOLUME_PRESETS } from "../../features/ct/ux/volume-presets";

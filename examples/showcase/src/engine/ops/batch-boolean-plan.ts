@@ -1,5 +1,5 @@
 // Pure multi-mesh boolean planning & geometry edit helpers (#254):
-// no React, no engine calls, no app/state imports.
+// no React, no engine calls, no state store imports.
 import type { BooleanMethod, BooleanOp, CsgNode, EditOp, MeshHandle } from "fast-mesh-wasm";
 
 /** The operations over N meshes and their button labels. */

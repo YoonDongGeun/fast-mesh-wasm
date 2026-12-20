@@ -4,7 +4,6 @@
 // defect reading and click-to-focus.
 import type { Analysis, BoundaryLoop, LoopId, MeshHandle } from "fast-mesh-wasm";
 import { describe, expect, it } from "vitest";
-import { AppState } from "../src/app/state/app-state";
 import { HEALER_OVERLAY_KINDS, isHealerOverlayKind } from "../src/features/mesh-repair/ux/healer-defects";
 import { focusDefectHotspot, healerCountsOf, readHealerDefects } from "../src/features/mesh-repair/ux/mesh-healer";
 import { continuityGrade } from "../src/editor-core/commands";
@@ -17,6 +16,7 @@ import {
 } from "../src/features/mesh-repair/ux/repair-summary";
 import { holeTargetsOf } from "../src/features/mesh-repair/ux/use-repair-loop-picks";
 import { voxelSizeField, wholeAtLeast, wholeNumber } from "../src/shared/domain/repair-options";
+import { createTestEditor } from "./helpers/editor-harness";
 
 function loopId(minVertex: number, len: number): LoopId {
   return { minVertex, len, hash: 0n } as unknown as LoopId;
@@ -169,13 +169,13 @@ describe("mesh healer reading", () => {
   });
 
   it("focus turns on the overlay drawing the spot's kind", () => {
-    const app = new AppState();
+    const { editor } = createTestEditor();
     const calls: string[] = [];
-    app.setHealerOverlay = (kind, on) => void calls.push(`healer:${kind}:${on}`);
-    app.setRepairOverlay = (kind, on) => void calls.push(`repair:${kind}:${on}`);
-    app.focusDefect = (_mesh, center, radius) => void calls.push(`focus:${center.join(",")}:${radius}`);
-    focusDefectHotspot(app, mesh, { id: "s", kind: "slivers", label: "", count: 1, center: [1, 2, 3], radius: 4 });
-    focusDefectHotspot(app, mesh, { id: "h", kind: "holes", label: "", count: 1, center: [0, 0, 0], radius: 1 });
+    editor.toolState.setHealerOverlay = (kind, on) => void calls.push(`healer:${kind}:${on}`);
+    editor.toolState.setRepairOverlay = (kind, on) => void calls.push(`repair:${kind}:${on}`);
+    editor.toolState.focusDefect = (_mesh, center, radius) => void calls.push(`focus:${center.join(",")}:${radius}`);
+    focusDefectHotspot(editor.toolState, mesh, { id: "s", kind: "slivers", label: "", count: 1, center: [1, 2, 3], radius: 4 });
+    focusDefectHotspot(editor.toolState, mesh, { id: "h", kind: "holes", label: "", count: 1, center: [0, 0, 0], radius: 1 });
     expect(calls).toEqual(["healer:slivers:true", "focus:1,2,3:4", "repair:holes:true", "focus:0,0,0:1"]);
   });
 });

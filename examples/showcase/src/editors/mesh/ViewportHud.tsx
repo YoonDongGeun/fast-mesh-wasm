@@ -1,12 +1,11 @@
 // Floating glassmorphic Viewport HUD (bottom-center) + empty-canvas quick actions.
 import type { MeshHandle } from "fast-mesh-wasm";
-import { type AppState, type DiagnosticShadingMode, type GizmoMode, useViewState } from "../../app/state/app-state";
-import { useEditor } from "../../editor-core/react";
+import { useEditor, useView } from "../../editor-core/react";
+import type { DiagnosticShadingMode, GizmoMode } from "../../editor-core/state/types";
 import { DIAGNOSTIC_SHADING_OPTIONS } from "../../shared/domain/shading";
 import { Icon } from "../../shared/ui/Icons";
 
 export function ViewportHud(props: {
-  app: AppState;
   mode: GizmoMode;
   wireframe: boolean;
   selection: MeshHandle | null;
@@ -16,15 +15,15 @@ export function ViewportHud(props: {
   onFocusSelection: () => void;
   onLoadDemo: () => void;
 }) {
-  const { app, mode, wireframe, selection, hasItems, onSetMode, onResetView, onFocusSelection, onLoadDemo } = props;
+  const { mode, wireframe, selection, hasItems, onSetMode, onResetView, onFocusSelection, onLoadDemo } = props;
   const editor = useEditor();
-  const shadingMode = useViewState(editor.view, (s) => s.shadingMode);
-  const ortho = useViewState(editor.view, (s) => s.cameraProjection === "orthographic");
+  const shadingMode = useView((s) => s.shadingMode);
+  const ortho = useView((s) => s.cameraProjection === "orthographic");
 
   const pickGizmo = (next: GizmoMode) => {
-    app.setSculpt(null);
-    app.setMaskPaint(false);
-    app.disarmWave6Tools();
+    editor.toolState.setSculpt(null);
+    editor.toolState.setMaskPaint(false);
+    editor.toolState.disarmWave6Tools();
     onSetMode(next);
   };
 

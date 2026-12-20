@@ -16,10 +16,9 @@ import { registerBuiltinEditors } from "./editors/register-builtin";
 import type { Engine } from "./engine/types";
 import { Loader } from "./io/loader";
 import { loadSettings, saveSettings, settingsFromSnapshot } from "./shared/ux/settings";
-import { AppState } from "./app/state/app-state";
 import { preloadTab } from "./app/ux/feature-chunks";
 import { historyBudgetParam } from "./app/ux/history-notice";
-import { Editor } from "./editor-core";
+import { createLoaderPort, Editor, EditorTools, EditorView } from "./editor-core";
 import { EditorProvider } from "./editor-core/react";
 import "./styles.css";
 
@@ -58,38 +57,40 @@ async function start(): Promise<void> {
     preloadTab("home");
     preloadTab("volume");
     const { store, engine } = await starting;
-    const app = new AppState(loadSettings());
+    const initialSettings = loadSettings();
+    const view = new EditorView(initialSettings);
+    const toolState = new EditorTools(initialSettings);
     // `?decimate=0` opts out of decimate-on-load (for testing; see load/big-file.ts).
     // An explicit param wins over the stored prefs; otherwise they stand.
     try {
       const decimate = new URLSearchParams(location.search).get("decimate");
       if (decimate !== null) {
-        app.setDecimateOnLoad(decimate !== "0");
+        view.setDecimateOnLoad(decimate !== "0");
       }
     } catch {
       // The stored prefs stand.
     }
     // Central Editor owns store following, history tracking, tool sessions, and cleanup.
-    const editor = new Editor({ store, state: app });
+    const editor = new Editor({ store, view, toolState });
     // Every display change persists (prefs only: meshes stay file-based).
-    editor.onDispose(
-      app.subscribe(() => {
-        saveSettings(settingsFromSnapshot(app.getSnapshot()));
-      }),
-    );
-    const loader = new Loader(store, app);
+    const persistSettings = () => {
+      saveSettings(settingsFromSnapshot({ ...editor.view.getSnapshot(), ...editor.toolState.getSnapshot() }));
+    };
+    editor.onDispose(editor.view.subscribe(persistSettings));
+    editor.onDispose(editor.toolState.subscribe(persistSettings));
+    const loader = new Loader(store, createLoaderPort(editor));
     root.render(
       <StrictMode>
         <SceneProvider store={store}>
           <EditorProvider editor={editor}>
-            <App engine={engine} app={app} loader={loader} editor={editor} />
+            <App engine={engine} loader={loader} editor={editor} />
           </EditorProvider>
         </SceneProvider>
       </StrictMode>,
     );
     // Read by the checks, not by the page: after the first render, in a chunk of its own.
     import("./app/testing/test-hook").then(
-      ({ installTestHook }) => installTestHook(store, engine, app, loader, editor),
+      ({ installTestHook }) => installTestHook(store, engine, editor, loader),
       (error: unknown) => console.warn("The test hook did not load.", error),
     );
   } catch (error) {

@@ -1,5 +1,5 @@
 // Parameter state, option contracts, defaults, and shared helpers for `TransformCommands`.
-// `symmetry` and `alignPair` live strictly on `EditorDocument` (zero `AppState`).
+// `symmetry` and `alignPair` live strictly on `EditorDocument`.
 import type {
   CoarseAlignMethod,
   IcpObjective,
@@ -15,7 +15,7 @@ import type { Item } from "../../document/editor-document";
 import { ExternalStore } from "../../state/external-store";
 import type { CommandContext } from "../define-command";
 
-/** Narrow structural host satisfied by `Editor` (zero `AppState`). */
+/** Narrow structural host satisfied by `Editor`. */
 export type TransformCommandHost = Pick<
   CommandContext,
   "store" | "document" | "runner" | "lifetime" | "selectedItem"

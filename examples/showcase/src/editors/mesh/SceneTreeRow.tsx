@@ -3,20 +3,15 @@
 import { useMeshDisplay, useScene, useSelection } from "fast-mesh-wasm/react";
 import { type MouseEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import {
-  type AppState,
-  type DiagnosticShadingMode,
-  type Item,
-  useSceneState,
-} from "../../app/state/app-state";
-import { useCommandRunner, useEditor } from "../../editor-core/react";
+import { useCommandRunner, useDocument, useEditor } from "../../editor-core/react";
+import type { EditorWorkspace } from "../../editor-core/state/editor-workspace";
+import type { DiagnosticShadingMode, Item } from "../../editor-core/state/types";
 import { useMeshPreview } from "../../features/home/ui/mesh-preview";
 import { clickRow, formatCount, useTriangleCount } from "../../features/home/ux/mesh-list";
 import { Icon } from "../../shared/ui/Icons";
 import { ScrubInput } from "../../shared/ui/ScrubInput";
 
 export interface SceneTreeRowProps {
-  app: AppState;
   item: Item;
   renaming: boolean;
   onFinishRename: () => void;
@@ -25,14 +20,14 @@ export interface SceneTreeRowProps {
 }
 
 export function SceneTreeRow(props: SceneTreeRowProps) {
-  const { app, item, renaming, onFinishRename, onFocus, onContextMenu } = props;
+  const { item, renaming, onFinishRename, onFocus, onContextMenu } = props;
   const editor = useEditor();
   const runner = useCommandRunner(editor);
   const store = useScene();
   const [selection, select] = useSelection();
   const [state, setDisplay] = useMeshDisplay(item.mesh);
   const triangles = useTriangleCount(store, item);
-  const multi = useSceneState(editor.sceneState, (s) => s.multi);
+  const multi = useDocument((s) => s.multi);
   const selected = selection === item.mesh;
   const secondary = !selected && multi.includes(item.mesh);
   const loading = state.status === "computing";
@@ -246,7 +241,7 @@ export function SceneTreeRow(props: SceneTreeRowProps) {
               title="Open in Voxel / DICOM Editor"
               onClick={(e) => {
                 e.stopPropagation();
-                selectMeshThenVoxel(app, select, selection, item.mesh);
+                selectMeshThenVoxel(editor.workspace, select, selection, item.mesh);
               }}
             >
               CT
@@ -324,7 +319,7 @@ export function SceneTreeRow(props: SceneTreeRowProps) {
 }
 
 export function selectMeshThenVoxel(
-  app: AppState,
+  workspace: Pick<EditorWorkspace, "setActiveEditor">,
   select: (m: Item["mesh"] | null) => void,
   current: Item["mesh"] | null,
   mesh: Item["mesh"],
@@ -332,5 +327,5 @@ export function selectMeshThenVoxel(
   if (current !== mesh) {
     select(mesh);
   }
-  app.setActiveEditor("voxel");
+  workspace.setActiveEditor("voxel");
 }

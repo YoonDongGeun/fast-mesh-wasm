@@ -11,7 +11,7 @@ import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import type { Loader } from "../../../io/loader";
-import { inspect } from "../../../app/state/readouts";
+import { inspect } from "../../../editor-core/state/readouts";
 import { normalizeVolume, presetLut } from "../ux/volume-lut";
 import { VOLUME_PRESETS } from "../ux/volume-presets";
 import { createRaymarchMaterial, type RaymarchMaterial, type VolumeGrid } from "./volume-three";

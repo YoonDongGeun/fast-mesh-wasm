@@ -9,16 +9,8 @@ import type { MeshHandle } from "fast-mesh-wasm";
 import { useScene, useSelection, useStoreSelector } from "fast-mesh-wasm/react";
 import { meshState } from "fast-mesh-wasm/store";
 import { useEffect, useRef, useState } from "react";
-import {
-  type ActiveToolId,
-  type AppState,
-  type Item,
-  useSceneState,
-  useToolState,
-  useViewState,
-  useWorkspaceState,
-} from "../../app/state/app-state";
-import { useCommandRunner, useEditor } from "../../editor-core/react";
+import { useCommandRunner, useDocument, useEditor, useToolState, useView, useWorkspace } from "../../editor-core/react";
+import type { ActiveToolId, Item } from "../../editor-core/state/types";
 import { useNamedGroups } from "../../features/collision/ux/use-named-groups";
 import { formatCount, LOAD_PHASE } from "../../features/home/ux/mesh-list";
 import { PolylineList } from "../../features/polylines/ui/PolylineList";
@@ -32,7 +24,6 @@ import { SceneTreeGroupsSection } from "./SceneTreeGroupsSection";
 import { SceneTreeRow } from "./SceneTreeRow";
 
 export function SceneTreePanel(props: {
-  app: AppState;
   onLoad: (files: Iterable<File>) => void;
   onCancelLoad: (id: number) => void;
   onLoadPhantom: (kind: PhantomKind) => void;
@@ -41,18 +32,19 @@ export function SceneTreePanel(props: {
   onFocus: (mesh: Item["mesh"]) => void;
   onFocusBox?: (box: { center: readonly [number, number, number]; radius: number }) => void;
 }) {
-  const { app, onLoad, onCancelLoad, onLoadPhantom, onLoadSample, onLoadDemo, onFocus, onFocusBox } = props;
+  const { onLoad, onCancelLoad, onLoadPhantom, onLoadSample, onLoadDemo, onFocus, onFocusBox } = props;
   const editor = useEditor();
+  const { document: doc, view, workspace, toolState } = editor;
   const runner = useCommandRunner(editor);
   const store = useScene();
   const [selection] = useSelection();
-  const items = useSceneState(editor.sceneState, (s) => s.items);
-  const multi = useSceneState(editor.sceneState, (s) => s.multi);
-  const jobs = useWorkspaceState(editor.workspace, (s) => s.jobs);
-  const simpleMode = useViewState(editor.view, (s) => s.simpleMode);
-  const ruler = useToolState(app.tools, (s) => s.ruler);
-  const inspectSection = useToolState(app.tools, (s) => s.inspectSection);
-  const clipBox = useToolState(app.tools, (s) => s.clipBox);
+  const items = useDocument((s) => s.items);
+  const multi = useDocument((s) => s.multi);
+  const jobs = useWorkspace((s) => s.jobs);
+  const simpleMode = useView((s) => s.simpleMode);
+  const ruler = useToolState((s) => s.ruler);
+  const inspectSection = useToolState((s) => s.inspectSection);
+  const clipBox = useToolState((s) => s.clipBox);
   const named = useNamedGroups();
   const [addOpen, setAddOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -98,7 +90,7 @@ export function SceneTreePanel(props: {
         ? `${picked[0].name.replace(/\.[^.]+$/, "")} ↔ ${picked[1].name.replace(/\.[^.]+$/, "")}`
         : `Analyze (${picked.length})`;
     const memberHandles = picked.map((i) => i.mesh);
-    const id = app.createAnalyzeGroup(memberHandles, baseName);
+    const id = doc.createAnalyzeGroup(memberHandles, baseName);
     if (id !== null) {
       named.setVisible(memberHandles, true);
     }
@@ -187,7 +179,6 @@ export function SceneTreePanel(props: {
             <Icon name="close" size={13} />
           </button>
           <AddMenuPopover
-            app={app}
             open={addOpen}
             anchorRef={addBtnRef}
             onClose={() => setAddOpen(false)}
@@ -324,7 +315,7 @@ export function SceneTreePanel(props: {
                     ×
                   </button>
                 ) : (
-                  <button type="button" className="icon" onClick={() => app.dropJob(job.id)}>
+                  <button type="button" className="icon" onClick={() => workspace.dropJob(job.id)}>
                     ×
                   </button>
                 )}
@@ -367,7 +358,6 @@ export function SceneTreePanel(props: {
             {visibleItems.map((item) => (
               <SceneTreeRow
                 key={item.id}
-                app={app}
                 item={item}
                 renaming={renamingId === item.id}
                 onFinishRename={() => setRenamingId(null)}
@@ -394,7 +384,6 @@ export function SceneTreePanel(props: {
         )}
 
         <SceneTreeGroupsSection
-          app={app}
           items={items}
           named={named}
           soloGroupId={soloGroupId}
@@ -425,7 +414,7 @@ export function SceneTreePanel(props: {
                       ? `${Math.hypot(ruler.b[0] - ruler.a[0], ruler.b[1] - ruler.a[1], ruler.b[2] - ruler.a[2]).toFixed(1)} mm`
                       : "1 pt"}
                   </span>
-                  <button type="button" onClick={() => app.setRuler(null)}>
+                  <button type="button" onClick={() => toolState.setRuler(null)}>
                     Clear
                   </button>
                 </li>
@@ -434,7 +423,7 @@ export function SceneTreePanel(props: {
                 <li className="tree-extra-row">
                   <span className="tree-node-tag">Clip</span>
                   <span className="tree-extra-name">Box</span>
-                  <button type="button" onClick={() => app.setClipBox(null)}>
+                  <button type="button" onClick={() => toolState.setClipBox(null)}>
                     Clear
                   </button>
                 </li>
@@ -494,13 +483,13 @@ export function SceneTreePanel(props: {
         aria-orientation="vertical"
         aria-label="Resize scene tree"
         title="Drag to resize · double-click to reset"
-        onDoubleClick={() => editor.view.setLeftWidth(256)}
+        onDoubleClick={() => view.setLeftWidth(256)}
         onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
         onPointerMove={(e) => {
           if (e.buttons !== 1 || !e.isPrimary) return;
           const rect = panelRef.current?.getBoundingClientRect();
           if (!rect) return;
-          editor.view.setLeftWidth(Math.min(360, Math.max(210, e.clientX - rect.left)));
+          view.setLeftWidth(Math.min(360, Math.max(210, e.clientX - rect.left)));
         }}
       />
 
@@ -514,7 +503,7 @@ export function SceneTreePanel(props: {
           groups={named.groups}
           onCreateAnalyzeGroup={() => handleCreateAnalyzeGroup(ctxMenu.targets.map((t) => t.mesh))}
           onAddToGroup={(groupId) =>
-            editor.sceneState.addMembersToGroup(
+            doc.addMembersToGroup(
               groupId,
               ctxMenu.targets.map((t) => t.mesh),
             )
@@ -523,8 +512,8 @@ export function SceneTreePanel(props: {
             if (ctxMenu.targets.length === 2) {
               const pair = ctxMenu.targets.map((t) => t.mesh);
               editor.select(pair[0], false);
-              editor.sceneState.setMulti(pair);
-              editor.workspace.setActiveTab("edit");
+              doc.setMulti(pair);
+              workspace.setActiveTab("edit");
               editor.openTool("boolean");
             }
           }}

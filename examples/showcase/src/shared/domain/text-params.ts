@@ -1,5 +1,5 @@
 // What the text tool builds (#260): its parameters, their defaults and their
-// checks. Lives in `shared/domain` so `app/state` can store defaults cleanly.
+// checks. Lives in `shared/domain` so `editor-core/state` can store defaults cleanly.
 
 /** What text to build and how big, in millimetres. */
 export interface TextParams {

@@ -7,7 +7,7 @@
 import type { MeshHandle, Scene } from "fast-mesh-wasm";
 import { useMeshDisplay } from "fast-mesh-wasm/react";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
-import type { Readouts } from "../../../app/state/readouts";
+import type { Readouts } from "../../../editor-core/state/readouts";
 import type { CollisionPair, Item } from "../../../editor-core/document/types";
 import { useEditor } from "../../../editor-core/react";
 import { formatLength, formatLengthValue, fromDisplayLength, type LengthUnit, rangeToDisplay, toDisplayLength } from "../../../shared/ux/units";

@@ -1,3 +1,4 @@
+import type { Editor } from "../src/editor-core";
 // @vitest-environment jsdom
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -14,7 +15,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { CollisionPanel } from "../src/features/collision/ui/CollisionPanel";
 import { GroupsBar } from "../src/features/collision/ui/GroupsBar";
-import { AppState, type Item } from "../src/app/state/app-state";
+import type { Item } from "../src/editor-core/state/types";
 import { EditorProvider } from "../src/editor-core/react";
 import { roundedBox } from "../src/io/demo";
 import { createTestEditor } from "./helpers/editor-harness";
@@ -66,12 +67,12 @@ describe("Wave 6 Inter-Object Collision UI & Group Controls (#194)", () => {
   function setupScene() {
     const scene = new Scene();
     const store = createSceneStore(scene);
-    const app = new AppState();
+    const { editor } = createTestEditor();
 
     const meshAData = roundedBox([0, 0, 0], [1, 1, 1], 0.08, 4);
     const meshBData = roundedBox([0, 0, 0], [1, 1, 1], 0.08, 4);
 
-    const itemA = app.addMesh(store, {
+    const itemA = editor.document.addMesh(store, {
       name: "box-a",
       positions: meshAData.positions,
       indices: meshAData.indices,
@@ -80,7 +81,7 @@ describe("Wave 6 Inter-Object Collision UI & Group Controls (#194)", () => {
       volumeId: null,
       preset: null,
     });
-    const itemB = app.addMesh(store, {
+    const itemB = editor.document.addMesh(store, {
       name: "box-b",
       positions: meshBData.positions,
       indices: meshBData.indices,
@@ -99,11 +100,10 @@ describe("Wave 6 Inter-Object Collision UI & Group Controls (#194)", () => {
       store.dispose();
     });
 
-    return { scene, store, app, itemA, itemB };
+    return { scene, store, editor, itemA, itemB };
   }
 
-  function mountCollisionPanel(app: AppState, store: SceneStore, scene: Scene) {
-    const { editor, dispose } = createTestEditor({ store, app, followStore: false, trackHistory: false });
+  function mountCollisionPanel(editor: Editor, store: SceneStore, scene: Scene) {
     const host = document.createElement("div");
     document.body.appendChild(host);
     const root: Root = createRoot(host);
@@ -121,13 +121,11 @@ describe("Wave 6 Inter-Object Collision UI & Group Controls (#194)", () => {
         root.unmount();
       });
       host.remove();
-      dispose();
     });
     return host;
   }
 
-  function mountGroupsBar(app: AppState, store: SceneStore) {
-    const { editor, dispose } = createTestEditor({ store, app, followStore: false, trackHistory: false });
+  function mountGroupsBar(editor: Editor, store: SceneStore) {
     const host = document.createElement("div");
     document.body.appendChild(host);
     const root: Root = createRoot(host);
@@ -145,7 +143,6 @@ describe("Wave 6 Inter-Object Collision UI & Group Controls (#194)", () => {
         root.unmount();
       });
       host.remove();
-      dispose();
     });
     return host;
   }
@@ -163,13 +160,13 @@ describe("Wave 6 Inter-Object Collision UI & Group Controls (#194)", () => {
   }
 
   it("preserves existing CollisionPanel and GroupsBar selectors and defaults to passThrough", async () => {
-    const { scene, store, app, itemA, itemB } = setupScene();
+    const { scene, store, editor, itemA, itemB } = setupScene();
     const defaultRuleSpy = vi.spyOn(scene, "setDefaultCollisionRule");
 
-    const collisionHost = mountCollisionPanel(app, store, scene);
-    const groupsHost = mountGroupsBar(app, store);
+    const collisionHost = mountCollisionPanel(editor, store, scene);
+    const groupsHost = mountGroupsBar(editor, store);
 
-    expect(app.getSnapshot().wave6.collision.mode).toBe("passThrough");
+    expect(editor.toolState.getSnapshot().wave6.collision.mode).toBe("passThrough");
     expect(scene.defaultCollisionRule().mode).toBe("passThrough");
     expect(defaultRuleSpy).not.toHaveBeenCalled();
 
@@ -192,8 +189,8 @@ describe("Wave 6 Inter-Object Collision UI & Group Controls (#194)", () => {
     expect(collisionHost.querySelector('[data-control="all-pairs"]')).not.toBeNull();
 
     act(() => {
-      app.toggleCheck(itemA.mesh, true);
-      app.toggleCheck(itemB.mesh, true);
+      editor.document.toggleCheck(itemA.mesh, true);
+      editor.document.toggleCheck(itemB.mesh, true);
     });
     const groupBtn = groupsHost.querySelector<HTMLButtonElement>('[data-action="group-checked"]');
     expect(groupBtn).not.toBeNull();
@@ -206,8 +203,8 @@ describe("Wave 6 Inter-Object Collision UI & Group Controls (#194)", () => {
   });
 
   it("pushes rigid rule to store.scene and clamps drag penetration between two boxes", async () => {
-    const { scene, store, app, itemA, itemB } = setupScene();
-    const host = mountCollisionPanel(app, store, scene);
+    const { scene, store, editor, itemA, itemB } = setupScene();
+    const host = mountCollisionPanel(editor, store, scene);
     await pickPair(host, itemA, itemB);
 
     const modeSelect = host.querySelector<HTMLSelectElement>("[data-collision-default-mode]")!;
@@ -222,8 +219,8 @@ describe("Wave 6 Inter-Object Collision UI & Group Controls (#194)", () => {
       }
     });
 
-    expect(app.getSnapshot().wave6.collision.mode).toBe("rigid");
-    expect(app.getSnapshot().wave6.collision.rigidSlide).toBe(false);
+    expect(editor.toolState.getSnapshot().wave6.collision.mode).toBe("rigid");
+    expect(editor.toolState.getSnapshot().wave6.collision.rigidSlide).toBe(false);
     const activeRule = scene.defaultCollisionRule();
     expect(activeRule.mode).toBe("rigid");
     expect(activeRule.contactMargin).toBeCloseTo(0.1, 4);
@@ -238,8 +235,8 @@ describe("Wave 6 Inter-Object Collision UI & Group Controls (#194)", () => {
   });
 
   it("maps cutBackend to cutMethod, manages pair overrides, and executes boolean cut on drag release", async () => {
-    const { scene, store, app, itemA, itemB } = setupScene();
-    const host = mountCollisionPanel(app, store, scene);
+    const { scene, store, editor, itemA, itemB } = setupScene();
+    const host = mountCollisionPanel(editor, store, scene);
     await pickPair(host, itemA, itemB);
 
     const defaultModeSelect = host.querySelector<HTMLSelectElement>("[data-collision-default-mode]")!;
@@ -258,7 +255,7 @@ describe("Wave 6 Inter-Object Collision UI & Group Controls (#194)", () => {
       setSelectValue(roleSelect, "movingIsCutter");
     });
 
-    expect(app.getSnapshot().wave6.collision.cutBackend).toBe("bvhSdf");
+    expect(editor.toolState.getSnapshot().wave6.collision.cutBackend).toBe("bvhSdf");
     expect(scene.defaultCollisionRule()).toMatchObject({
       mode: "cut",
       distanceBackend: "fhEdt",
@@ -299,8 +296,8 @@ describe("Wave 6 Inter-Object Collision UI & Group Controls (#194)", () => {
   });
 
   it("pushes softDeform options to store.scene, deforms on drag, and updates step report on nudge", async () => {
-    const { scene, store, app, itemA, itemB } = setupScene();
-    const host = mountCollisionPanel(app, store, scene);
+    const { scene, store, editor, itemA, itemB } = setupScene();
+    const host = mountCollisionPanel(editor, store, scene);
     await pickPair(host, itemA, itemB);
 
     const defaultModeSelect = host.querySelector<HTMLSelectElement>("[data-collision-default-mode]")!;
@@ -357,16 +354,16 @@ describe("Wave 6 Inter-Object Collision UI & Group Controls (#194)", () => {
     const reportEl = host.querySelector("[data-collision-report]");
     expect(reportEl).not.toBeNull();
     expect(reportEl!.textContent).toContain("active pair");
-    expect(app.getSnapshot().wave6.collision.lastStepSummary).toContain("active pair");
+    expect(editor.toolState.getSnapshot().wave6.collision.lastStepSummary).toContain("active pair");
   });
 
   it("exposes per-group collision response badge and quick override selector in GroupsBar", () => {
-    const { scene, store, app, itemA, itemB } = setupScene();
-    const groupsHost = mountGroupsBar(app, store);
+    const { scene, store, editor, itemA, itemB } = setupScene();
+    const groupsHost = mountGroupsBar(editor, store);
 
     act(() => {
-      app.toggleCheck(itemA.mesh, true);
-      app.toggleCheck(itemB.mesh, true);
+      editor.document.toggleCheck(itemA.mesh, true);
+      editor.document.toggleCheck(itemB.mesh, true);
     });
     const groupBtn = groupsHost.querySelector<HTMLButtonElement>('[data-action="group-checked"]')!;
     act(() => {

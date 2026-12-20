@@ -1,5 +1,5 @@
 // Pure formatting and label helpers for `RepairCommands`.
-// Zero React, Three.js, DOM, `AppState`, or `features/` imports.
+// Zero React, Three.js, DOM, or `features/` imports.
 import type {
   DelaunayFlipReport,
   DenoiseReport,

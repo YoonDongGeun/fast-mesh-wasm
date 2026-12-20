@@ -17,7 +17,7 @@ import { meshState } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useEffect, useRef } from "react";
 import type * as THREE from "three";
-import { inspect } from "../../../app/state/readouts";
+import { inspect } from "../../../editor-core/state/readouts";
 import { useDocument, useEditor, useToolState } from "../../../editor-core/react";
 import type { InteractionKind } from "../../../editor-core/pointer-router";
 import { faceNormal, interpolateHit, reflectCenters, toSymmetry } from "./sculpt";

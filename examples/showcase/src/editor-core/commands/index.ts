@@ -1,5 +1,5 @@
 // Container wiring headless domain command modules onto `Editor` without
-// creating runtime or type import cycles back to `../editor`. Zero `AppState`.
+// creating runtime or type import cycles back to `../editor`.
 import type { CommandContext } from "./define-command";
 import { InspectCommands } from "./inspect";
 import { ModelingCommands } from "./modeling";

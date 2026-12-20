@@ -1,7 +1,8 @@
+import type { Editor } from "../src/editor-core";
 // @vitest-environment jsdom
 // Lattice infill (#265): the settings, default lengths, options and lines, and
 // the wiring of the Modeling panel's section on a real Wasm Scene, SceneStore
-// and AppState (the planned grid, the preview that follows the settings and
+// and Editor (the planned grid, the preview that follows the settings and
 // goes with the panel, the fill as one undo step, cavities, errors).
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -12,7 +13,7 @@ import { act, createElement, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { init, Scene } from "../../../packages/fast-mesh-wasm/dist/web.js";
-import { AppState, type Item } from "../src/app/state/app-state";
+import type { Item } from "../src/editor-core/state/types";
 import { EditorProvider } from "../src/editor-core/react";
 import { LatticeSection } from "../src/features/mesh-edit/ui/LatticeSection";
 import { ModelingPanel } from "../src/features/mesh-edit/ui/ModelingPanel";
@@ -134,9 +135,9 @@ describe("lattice settings, options and lines", () => {
   });
 
   it("is in the command palette", () => {
-    const app = new AppState();
+    const { editor } = createTestEditor();
     const commands = buildCommandPaletteItems({
-      app,
+      editor,
       items: [],
       selection: null,
       canUndo: false,
@@ -153,7 +154,7 @@ describe("lattice settings, options and lines", () => {
     const entry = commands.find((c) => c.id === "tool:print-lattice");
     expect(entry?.keywords).toContain("gyroid");
     entry?.run();
-    expect(app.getSnapshot().activeTab).toBe("edit");
+    expect(editor.workspace.getSnapshot().activeTab).toBe("edit");
   });
 });
 
@@ -174,20 +175,20 @@ function makeBox(h: number, inward = false): { positions: number[]; indices: num
   return { positions, indices };
 }
 
-function harness(): { scene: Scene; store: SceneStore; app: AppState } {
+function harness(): { scene: Scene; store: SceneStore; editor: Editor } {
   const scene = new Scene();
   const store = createSceneStore(scene);
-  const app = new AppState();
-  app.setActiveTab("edit");
+  const { editor } = createTestEditor();
+  editor.workspace.setActiveTab("edit");
   cleanups.push(() => {
     store.dispose();
     scene.free();
   });
-  return { scene, store, app };
+  return { scene, store, editor };
 }
 
-function add(store: SceneStore, app: AppState, name: string, part: { positions: number[]; indices: number[] }): Item {
-  const item = app.addMesh(store, {
+function add(store: SceneStore, editor: Editor, name: string, part: { positions: number[]; indices: number[] }): Item {
+  const item = editor.document.addMesh(store, {
     name,
     positions: Float64Array.from(part.positions),
     indices: Uint32Array.from(part.indices),
@@ -201,15 +202,14 @@ function add(store: SceneStore, app: AppState, name: string, part: { positions: 
   return item;
 }
 
-function mount(store: SceneStore, element: () => ReactElement, app?: AppState) {
-  const harnessEditor = app ? createTestEditor({ store, app, followStore: false, trackHistory: false }).editor : null;
+function mount(store: SceneStore, element: () => ReactElement, editor?: Editor) {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
   let mounted = true;
   const render = () =>
     act(() => {
-      const content = harnessEditor ? createElement(EditorProvider, { editor: harnessEditor }, element()) : element();
+      const content = editor ? createElement(EditorProvider, { editor }, element()) : element();
       root.render(createElement(SceneProvider, { store }, content));
     });
   const unmount = () => {
@@ -217,7 +217,6 @@ function mount(store: SceneStore, element: () => ReactElement, app?: AppState) {
       mounted = false;
       act(() => root.unmount());
       container.remove();
-      harnessEditor?.dispose();
     }
   };
   render();
@@ -252,9 +251,9 @@ async function type(el: HTMLInputElement | null, value: string): Promise<void> {
 const live = (scene: SceneLike, mesh: MeshHandle) => countLiveTriangles(scene.views(mesh).indices());
 
 /** The section on the store's selected mesh. */
-function section(store: SceneStore, app: AppState) {
+function section(store: SceneStore, editor: Editor) {
   return () => {
-    const items = app.getSnapshot().items;
+    const items = editor.document.getSnapshot().items;
     const activeItem = items.find((i) => i.mesh === store.getSnapshot().selection) ?? null;
     return createElement(LatticeSection, { store, activeItem, units: "mm", disabled: false });
   };
@@ -271,9 +270,9 @@ function expectClean(scene: Scene, mesh: MeshHandle): void {
 describe("lattice section", () => {
   it("plans, previews and fills the active mesh in one undo step", async () => {
     vi.useFakeTimers();
-    const { scene, store, app } = harness();
-    const item = add(store, app, "Block", makeBox(1));
-    const { container } = mount(store, section(store, app), app);
+    const { scene, store, editor } = harness();
+    const item = add(store, editor, "Block", makeBox(1));
+    const { container } = mount(store, section(store, editor), editor);
     await rest();
     const $ = <T extends Element>(s: string) => container.querySelector<T>(s);
     // Two across: 0.33 cells and 0.05 walls by default.
@@ -288,7 +287,7 @@ describe("lattice section", () => {
 
     // The preview: the walls at the shell's inner face, and no change.
     await click($("[data-lattice-preview]"));
-    const preview = latticePreviewOf(app);
+    const preview = latticePreviewOf(editor);
     const first = preview.getSnapshot();
     expect(first?.mesh).toBe(item.mesh);
     expect(first?.walls.indices.length).toBeGreaterThan(1000);
@@ -316,7 +315,7 @@ describe("lattice section", () => {
       `Block: Diamond lattice, ${triangles.toLocaleString("en")} triangles`,
     );
     expectClean(scene, item.mesh);
-    expect(app.getSnapshot().items.length).toBe(1);
+    expect(editor.document.getSnapshot().items.length).toBe(1);
     store.undo();
     store.commitFrame();
     expect(live(scene, item.mesh)).toBe(12);
@@ -335,16 +334,16 @@ describe("lattice section", () => {
 
   it("finds the cavity of a hollowed mesh, and refuses one that is not there", async () => {
     vi.useFakeTimers();
-    const { scene, store, app } = harness();
+    const { scene, store, editor } = harness();
     const outer = makeBox(1);
     const inner = makeBox(0.75, true);
-    const item = add(store, app, "Hollow", {
+    const item = add(store, editor, "Hollow", {
       positions: [...outer.positions, ...inner.positions],
       indices: [...outer.indices, ...inner.indices.map((v) => v + 8)],
     });
-    const solid = add(store, app, "Solid", makeBox(1));
+    const solid = add(store, editor, "Solid", makeBox(1));
     store.select(item.mesh);
-    const { container, render } = mount(store, section(store, app), app);
+    const { container, render } = mount(store, section(store, editor), editor);
     await rest();
     const $ = <T extends Element>(s: string) => container.querySelector<T>(s);
     await type($<HTMLInputElement>("[data-lattice-cell]"), "0.75");
@@ -370,14 +369,14 @@ describe("lattice section", () => {
     // Its preview says so too, and shows nothing.
     await click($("[data-lattice-preview]"));
     expect($("[data-lattice-preview-line]")?.textContent).toContain("no cavity");
-    expect(latticePreviewOf(app).getSnapshot()).toBeNull();
+    expect(latticePreviewOf(editor).getSnapshot()).toBeNull();
   });
 
   it("blocks a grid over the limit and bad lengths, and follows the mesh", async () => {
     vi.useFakeTimers();
-    const { scene, store, app } = harness();
-    const item = add(store, app, "Block", makeBox(1));
-    const { container, unmount } = mount(store, section(store, app), app);
+    const { scene, store, editor } = harness();
+    const item = add(store, editor, "Block", makeBox(1));
+    const { container, unmount } = mount(store, section(store, editor), editor);
     await rest();
     const $ = <T extends Element>(s: string) => container.querySelector<T>(s);
     await type($<HTMLInputElement>("[data-lattice-voxel]"), "0.002");
@@ -409,9 +408,9 @@ describe("lattice section", () => {
     // Another tab: nothing is planned, and the preview goes.
     await type($<HTMLInputElement>("[data-lattice-voxel]"), "0.15");
     await click($("[data-lattice-preview]"));
-    expect(latticePreviewOf(app).getSnapshot()).not.toBeNull();
-    await act(async () => app.setActiveTab("sculpt"));
-    expect(latticePreviewOf(app).getSnapshot()).toBeNull();
+    expect(latticePreviewOf(editor).getSnapshot()).not.toBeNull();
+    await act(async () => editor.workspace.setActiveTab("sculpt"));
+    expect(latticePreviewOf(editor).getSnapshot()).toBeNull();
     await act(async () => {
       scene.setPlacement(item.mesh, {
         rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1],
@@ -422,7 +421,7 @@ describe("lattice section", () => {
     });
     await rest();
     expect($("[data-lattice-plan]")?.textContent).toContain("(1728 mm³)");
-    await act(async () => app.setActiveTab("edit"));
+    await act(async () => editor.workspace.setActiveTab("edit"));
     await rest();
     // Half as large: too coarse a voxel for the walls now.
     expect($("[data-lattice-plan]")?.textContent).toBe(
@@ -434,18 +433,18 @@ describe("lattice section", () => {
 
     // The panel goes, and the preview with it.
     await click($("[data-lattice-preview]"));
-    expect(latticePreviewOf(app).getSnapshot()).not.toBeNull();
+    expect(latticePreviewOf(editor).getSnapshot()).not.toBeNull();
     unmount();
-    expect(latticePreviewOf(app).getSnapshot()).toBeNull();
+    expect(latticePreviewOf(editor).getSnapshot()).toBeNull();
     await vi.advanceTimersByTimeAsync(500);
   });
 
   it("reports a mesh that is not closed as an error and leaves it", async () => {
     vi.useFakeTimers();
-    const { scene, store, app } = harness();
+    const { scene, store, editor } = harness();
     const open = makeBox(1);
-    const item = add(store, app, "Open", { ...open, indices: open.indices.slice(3) });
-    const { container } = mount(store, section(store, app), app);
+    const item = add(store, editor, "Open", { ...open, indices: open.indices.slice(3) });
+    const { container } = mount(store, section(store, editor), editor);
     await rest();
     await click(container.querySelector("[data-lattice-run]"));
     const report = container.querySelector("[data-lattice-report]");
@@ -456,9 +455,9 @@ describe("lattice section", () => {
 
   it("stands next to Hollow Mesh in the Modeling panel", async () => {
     vi.useFakeTimers();
-    const { store, app } = harness();
-    add(store, app, "Block", makeBox(1));
-    const { container } = mount(store, () => createElement(ModelingPanel), app);
+    const { store, editor } = harness();
+    add(store, editor, "Block", makeBox(1));
+    const { container } = mount(store, () => createElement(ModelingPanel), editor);
     await rest();
     const hollow = container.querySelector("[data-modeling-hollow-section]");
     expect(hollow?.nextElementSibling?.matches("[data-lattice-section]")).toBe(true);

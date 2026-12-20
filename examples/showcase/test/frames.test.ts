@@ -1,3 +1,4 @@
+import type { Editor } from "../src/editor-core";
 // One world, many ways to store it (#289): what the tools make of a mesh in the
 // world and back does not depend on the mix of mesh origin, pose and scale that
 // puts it there, near the world origin or far from it. (The engine's own sweep
@@ -6,7 +7,7 @@ import { type MeshHandle, type Placement, Scene, type Vec3 } from "fast-mesh-was
 import { createSceneStore, type SceneStore } from "fast-mesh-wasm/store";
 import * as THREE from "three";
 import { afterEach, describe, expect, it } from "vitest";
-import { AppState, type Item } from "../src/app/state/app-state";
+import type { Item } from "../src/editor-core/state/types";
 import { mirrorMesh, runIcpAlign } from "../src/engine/workbench-ops";
 import { isoLineSegments } from "../src/features/inspect/ux/geodesic-map";
 import { fitWorldBox } from "../src/features/inspect/ux/section-clip";
@@ -22,6 +23,7 @@ import { keptTranslation, moveToOrigin, worldBounds } from "../src/features/tran
 import { placementToValues, scaleFactor, valuesToPlacement } from "../src/features/transform/ux/transform-math";
 import { drawOrigin } from "../src/shared/ux/draw-origin";
 import { worldCenter } from "../src/shared/ux/mesh-center";
+import { createTestEditor } from "./helpers/editor-harness";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -99,19 +101,19 @@ const MIDDLE = [0, 1, 2].map((k) => {
 interface Harness {
   scene: Scene;
   store: SceneStore;
-  app: AppState;
+  editor: Editor;
 }
 
 function open(): Harness {
   const scene = new Scene();
   const store = createSceneStore(scene);
-  const app = new AppState();
-  cleanups.push(app.follow(store));
+  const { editor } = createTestEditor();
+  cleanups.push(editor.document.follow(store));
   cleanups.push(() => {
     store.dispose();
     scene.free();
   });
-  return { scene, store, app };
+  return { scene, store, editor };
 }
 
 /** The lump (moved by `by` in the world) as `put` puts it. */
@@ -237,7 +239,7 @@ describe("one world, however it is stored (#289)", () => {
       const handle = h.store.addSection({ plane, meshes: [mesh], fill: false });
       h.scene.updateSections();
       h.store.commitFrame();
-      const [curve] = keepSection(h.app, h.store, h.scene, { handle, plane });
+      const [curve] = keepSection(h.editor.document, h.store, h.scene, { handle, plane });
       const n = Math.hypot(...plane.normal);
       let offPlane = 0;
       for (let i = 0; i < curve.points.length; i += 3) {

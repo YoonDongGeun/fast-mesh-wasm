@@ -25,7 +25,7 @@ import {
   reportFileName,
 } from "../../../io/report";
 import { readSectionContours } from "../../../engine/ops/create-mesh";
-import { type GroupReadouts, inspect, type Readouts } from "../../../app/state/readouts";
+import { type GroupReadouts, inspect, type Readouts } from "../../../editor-core/state/readouts";
 
 export { readSectionContours };
 

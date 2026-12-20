@@ -1,12 +1,12 @@
 // Analyze Groups section inside SceneTreePanel: group cards with live distance/overlap
 // metrics, occlusion heatmap toggle, per-group collision rule override, solo, tune, and ungroup.
 import type { CollisionMode, MeshHandle } from "fast-mesh-wasm";
-import type { AppState, Item } from "../../app/state/app-state";
+import { useEditor, useView } from "../../editor-core/react";
+import type { Item } from "../../editor-core/state/types";
 import { liveMembers } from "../../features/collision/ux/groups";
 import type { useNamedGroups } from "../../features/collision/ux/use-named-groups";
 
 export interface SceneTreeGroupsSectionProps {
-  app: AppState;
   items: readonly Item[];
   named: ReturnType<typeof useNamedGroups>;
   soloGroupId: number | null;
@@ -15,7 +15,9 @@ export interface SceneTreeGroupsSectionProps {
 }
 
 export function SceneTreeGroupsSection(props: SceneTreeGroupsSectionProps) {
-  const { app, items, named, soloGroupId, onToggleSoloGroup, onShowAllMeshes } = props;
+  const { items, named, soloGroupId, onToggleSoloGroup, onShowAllMeshes } = props;
+  const editor = useEditor();
+  const units = useView((s) => s.units);
 
   if (named.groups.length === 0) {
     return null;
@@ -49,7 +51,7 @@ export function SceneTreeGroupsSection(props: SceneTreeGroupsSectionProps) {
                     data-group-color={g.name}
                     checked={g.colored}
                     disabled={live.length < 2}
-                    onChange={(e) => app.setGroupColored(g.id, e.currentTarget.checked)}
+                    onChange={(e) => editor.document.setGroupColored(g.id, e.currentTarget.checked)}
                   />
                   Heat
                 </label>
@@ -57,7 +59,6 @@ export function SceneTreeGroupsSection(props: SceneTreeGroupsSectionProps) {
               {live.length >= 2
                 ? (() => {
                     const m = named.groupMetrics[g.id];
-                    const units = app.getSnapshot().units;
                     return (
                       <>
                         {m ? (
@@ -131,10 +132,10 @@ export function SceneTreeGroupsSection(props: SceneTreeGroupsSectionProps) {
                   disabled={live.length < 2}
                   title="Open Collision / Clearance Inspector"
                   onClick={() => {
-                    app.setCollisionMode("group");
-                    app.setGroup({ members: live, pairs: "all" });
-                    app.setActiveTab("align");
-                    app.setActiveTool("collision");
+                    editor.toolState.setCollisionMode("group");
+                    editor.document.setGroup({ members: live, pairs: "all" });
+                    editor.workspace.setActiveTab("align");
+                    editor.openTool("collision");
                   }}
                 >
                   Tune

@@ -1,4 +1,4 @@
-// Narrow structural ports decoupling `io/{loader,project}.ts` from `app/state/app-state.ts`.
+// Narrow structural ports decoupling `io/{loader,project}.ts` from `editor-core`.
 import type { MeshHandle } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import type { Polyline } from "../shared/domain/polyline";
@@ -7,7 +7,7 @@ import type { DiagnosticShadingMode } from "../shared/domain/view-types";
 import type { ImportScale, LengthUnit } from "../shared/ux/units";
 import type { LoadedMesh } from "./protocol";
 
-/** Structural item metadata contract satisfied by `app/state/types.ts` `Item`. */
+/** Structural item metadata contract satisfied by `editor-core/state/types.ts` `Item`. */
 export interface IoItemPort {
   readonly id: number;
   readonly mesh: MeshHandle;
@@ -34,7 +34,7 @@ export interface IoJobPort {
   readonly summary?: string;
 }
 
-/** Minimal `AppState` port consumed by `io/loader.ts`. */
+/** Minimal host port consumed by `io/loader.ts`. */
 export interface LoaderAppPort {
   subscribe(listener: () => void): () => void;
   parkedVolumes(): string[];
@@ -50,7 +50,7 @@ export interface LoaderAppPort {
   removeMesh(store: SceneStore, item: IoItemPort, options?: { undoable?: boolean }): void;
 }
 
-/** Minimal `AppState` port consumed by `io/project.ts`. */
+/** Minimal host port consumed by `io/project.ts`. */
 export interface ProjectAppPort {
   getSnapshot(): {
     readonly items: readonly IoItemPort[];

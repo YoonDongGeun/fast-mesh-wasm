@@ -1,12 +1,11 @@
 // Shared Vitest / React testing harness creating a headless `Editor`
 // (`EditorProvider` + `SceneProvider`) exposing `{ editor, document, view, workspace,
-// toolState, store, scene, dispose }` (plus temporary `app` bridge until Task 10).
+// toolState, store, scene, dispose }`.
 import type { Scene } from "fast-mesh-wasm";
 import { SceneProvider } from "fast-mesh-wasm/react";
 import { createSceneStore, type SceneStore } from "fast-mesh-wasm/store";
 import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { AppState } from "../../src/app/state/app-state";
 import {
   Editor,
   type EditorDocument,
@@ -49,20 +48,17 @@ export interface TestEditorHarness {
   readonly toolState: EditorTools;
   readonly store: SceneStore;
   readonly scene: Scene;
-  /** Temporary legacy bridge (removed in Task 10). */
-  readonly app: AppState;
   readonly dispose: () => void;
 }
 
-/** Creates an isolated `{ editor, document, view, workspace, toolState, store, scene, app, dispose }` harness. */
+/** Creates an isolated `{ editor, document, view, workspace, toolState, store, scene, dispose }` harness. */
 export function createTestEditor(
-  opts?: { store?: SceneStore; app?: AppState } & Partial<Omit<EditorOptions, "store" | "state">>,
+  opts?: { store?: SceneStore } & Partial<Omit<EditorOptions, "store">>,
 ): TestEditorHarness {
   const store = opts?.store ?? createSceneStore(createHeadlessMockScene());
   const scene = store.scene as Scene;
   const editor = new Editor({
     store,
-    ...(opts?.app !== undefined ? { state: opts.app } : {}),
     document: opts?.document,
     view: opts?.view,
     workspace: opts?.workspace,
@@ -79,7 +75,6 @@ export function createTestEditor(
     toolState: editor.toolState,
     store,
     scene,
-    app: editor.state,
     dispose: () => editor.dispose(),
   };
 }
@@ -93,7 +88,7 @@ export interface RenderedWithEditor extends TestEditorHarness {
 /** Renders `ui` inside `<SceneProvider>` + `<EditorProvider>` with full `Editor` wiring. */
 export async function renderWithEditor(
   ui: ReactElement,
-  opts?: { store?: SceneStore; app?: AppState } & Partial<Omit<EditorOptions, "store" | "state">>,
+  opts?: { store?: SceneStore } & Partial<Omit<EditorOptions, "store">>,
 ): Promise<RenderedWithEditor> {
   const harness = createTestEditor(opts);
   const container = document.createElement("div");

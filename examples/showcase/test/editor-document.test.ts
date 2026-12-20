@@ -10,7 +10,6 @@ import type {
 import type { EditorCommand } from "fast-mesh-wasm/editor";
 import { createSceneStore, type SceneStore } from "fast-mesh-wasm/store";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AppState } from "../src/app/state/app-state";
 import { EditorDocument } from "../src/editor-core/document/editor-document";
 import { Editor } from "../src/editor-core/editor";
 import { createTestEditor } from "./helpers/editor-harness";
@@ -252,78 +251,6 @@ describe("EditorDocument atomic cleanup & Editor disposal", () => {
 
     expect(harness.document).toBe(customDoc);
     expect(harness.editor.document).toBe(customDoc);
-    expect(harness.editor.state.document).toBe(customDoc);
-    expect(harness.app.document).toBe(customDoc);
-
-    const { scene } = createInspectSpyScene();
-    const store = createSceneStore(scene);
-    const legacyApp = new AppState();
-    const customDoc2 = new EditorDocument();
-    const editor2 = new Editor({ store, state: legacyApp, document: customDoc2 });
-    cleanups.push(() => editor2.dispose());
-
-    expect(editor2.document).toBe(customDoc2);
-    expect(editor2.state.document).toBe(customDoc2);
-    expect(editor2.state.view).toBe(legacyApp.view);
-    expect(editor2.state.workspace).toBe(legacyApp.workspace);
-    expect(editor2.state.tools).toBe(legacyApp.tools);
-  });
-
-  it("drains re-entrant subscriber mutations across document and tools without dropping sync or AppState notify", () => {
-    const { scene } = createInspectSpyScene();
-    const store = createSceneStore(scene);
-    const app = new AppState();
-    const editor = new Editor({ store, state: app });
-    cleanups.push(() => editor.dispose());
-
-    const itemA = addBoxItem(editor.document, store, "A");
-    let triggered = false;
-    const overlay = {
-      mesh: itemA.mesh,
-      values: new Float32Array([1, 2, 3]),
-      map: "viridis" as const,
-      min: 0,
-      max: 3,
-    };
-
-    // Simulate a tools subscriber that synchronously mutates both stores when a mirrored update lands.
-    const unsubTools = editor.toolState.subscribe(() => {
-      if (triggered) return;
-      if (editor.toolState.getSnapshot().surfaceField.mode === "thickness") {
-        triggered = true;
-        editor.document.setSurfaceFieldValues(overlay);
-        editor.toolState.setSurfaceField({ min: 2, max: 9 });
-      }
-    });
-    cleanups.push(unsubTools);
-
-    const appNotifications = vi.fn();
-    cleanups.push(app.subscribe(appNotifications));
-
-    editor.document.setSurfaceField({ mode: "thickness", mesh: itemA.mesh, min: 0, max: 5 });
-
-    expect(triggered).toBe(true);
-    expect(appNotifications).toHaveBeenCalled();
-    expect(editor.document.getSnapshot().surfaceField).toMatchObject({
-      mode: "thickness",
-      mesh: itemA.mesh,
-      min: 2,
-      max: 9,
-    });
-    expect(editor.toolState.getSnapshot().surfaceField).toMatchObject({
-      mode: "thickness",
-      mesh: itemA.mesh,
-      min: 2,
-      max: 9,
-    });
-    expect(app.getSnapshot().surfaceField).toMatchObject({
-      mode: "thickness",
-      mesh: itemA.mesh,
-      min: 2,
-      max: 9,
-    });
-    expect(editor.document.getSnapshot().surfaceFieldValues).toBe(overlay);
-    expect(editor.toolState.getSnapshot().surfaceFieldValues).toBe(overlay);
-    expect(app.getSnapshot().surfaceFieldValues).toBe(overlay);
+    expect(harness.editor.state).toBe(customDoc);
   });
 });

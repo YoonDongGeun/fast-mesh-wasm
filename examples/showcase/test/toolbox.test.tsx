@@ -4,7 +4,6 @@ import { SceneStore } from "fast-mesh-wasm/store";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { describeReport } from "../src/features/mesh-repair/ux/repair-summary";
-import { AppState } from "../src/app/state/app-state";
 import { EditorProvider } from "../src/editor-core/react";
 import { createTestEditor } from "./helpers/editor-harness";
 import { selectMesh } from "../src/features/select/ux/selection";
@@ -20,8 +19,8 @@ import { sculptBrush, type SculptTool } from "../src/features/sculpt/ux/sculpt";
 function makeSelectedApp() {
   const scene = new Scene();
   const store = new SceneStore(scene);
-  const app = new AppState();
-  const item = app.addMesh(store, {
+  const { editor } = createTestEditor();
+  const item = editor.document.addMesh(store, {
     name: "cube",
     positions: new Float64Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1]),
     indices: new Uint32Array([0, 1, 2, 0, 2, 3, 0, 3, 1, 1, 3, 2]),
@@ -30,9 +29,8 @@ function makeSelectedApp() {
     volumeId: null,
     preset: null,
   });
-  selectMesh(app, (m) => store.select(m), null, item.mesh, false);
-  const { editor, dispose } = createTestEditor({ store, app, followStore: false, trackHistory: false });
-  return { scene, store, app, editor, dispose, mesh: item.mesh };
+  selectMesh(editor.document, (m) => store.select(m), null, item.mesh, false);
+  return { scene, store, editor, dispose: () => editor.dispose(), mesh: item.mesh };
 }
 
 describe("SculptToolbox UI controls (#177, #192)", () => {
@@ -52,8 +50,8 @@ describe("SculptToolbox UI controls (#177, #192)", () => {
   ];
 
   it("renders_all_12_tool_buttons_filter_picker_and_symmetry_toggles", () => {
-    const { store, app, editor, dispose, mesh } = makeSelectedApp();
-    app.setSculptSymmetry({ x: true, y: false, z: true });
+    const { store, editor, dispose, mesh } = makeSelectedApp();
+    editor.toolState.setSculptSymmetry({ x: true, y: false, z: true });
     const html = renderToStaticMarkup(
       <SceneProvider store={store}>
         <EditorProvider editor={editor}>
@@ -80,11 +78,11 @@ describe("SculptToolbox UI controls (#177, #192)", () => {
   });
 
   it("renders_per_brush_method_descriptions_poisson_slider_and_active_filter_controls", () => {
-    const { store, app, editor, dispose, mesh } = makeSelectedApp();
+    const { store, editor, dispose, mesh } = makeSelectedApp();
 
     // Smooth -> method picker with 4 algorithms + one-line description
-    app.setSculptMethods({ smooth: "cotangent" });
-    app.setSculpt(sculptBrush("smooth", mesh, 0.25, 0.5, "smooth", { methods: app.getSnapshot().sculptMethods }));
+    editor.toolState.setSculptMethods({ smooth: "cotangent" });
+    editor.toolState.setSculpt(sculptBrush("smooth", mesh, 0.25, 0.5, "smooth", { methods: editor.toolState.getSnapshot().sculptMethods }));
     const smoothHtml = renderToStaticMarkup(
       <SceneProvider store={store}>
         <EditorProvider editor={editor}>
@@ -100,11 +98,11 @@ describe("SculptToolbox UI controls (#177, #192)", () => {
     expect(smoothHtml).toContain(`data-role="sculpt-method-description"`);
 
     // Grab with kelvinlet -> Poisson slider visible
-    app.setSculptMethods({ grab: "kelvinlet" });
-    app.setSculptGrabPoisson(0.35);
-    app.setSculpt(
+    editor.toolState.setSculptMethods({ grab: "kelvinlet" });
+    editor.toolState.setSculptGrabPoisson(0.35);
+    editor.toolState.setSculpt(
       sculptBrush("grab", mesh, 0.25, 1, "smooth", {
-        methods: app.getSnapshot().sculptMethods,
+        methods: editor.toolState.getSnapshot().sculptMethods,
         grabPoisson: 0.35,
       }),
     );
@@ -118,7 +116,7 @@ describe("SculptToolbox UI controls (#177, #192)", () => {
     expect(grabHtml).toContain(`data-action="sculpt-grab-poisson"`);
 
     // Twist -> vortex / kelvinlet options
-    app.setSculpt(sculptBrush("twist", mesh, 0.25, 0.5, "smooth"));
+    editor.toolState.setSculpt(sculptBrush("twist", mesh, 0.25, 0.5, "smooth"));
     const twistHtml = renderToStaticMarkup(
       <SceneProvider store={store}>
         <EditorProvider editor={editor}>
@@ -130,8 +128,8 @@ describe("SculptToolbox UI controls (#177, #192)", () => {
     expect(twistHtml).toContain(`value="kelvinlet"`);
 
     // Flatten -> no method picker, active peaksOnly filter shows threshold/contrast sliders
-    app.setSculptFilter({ kind: "peaksOnly", threshold: 0.1, contrast: 0.6, maxAngleDeg: 45 });
-    app.setSculpt(sculptBrush("flatten", mesh, 0.25, 0.5, "smooth", { filter: app.getSnapshot().sculptFilter }));
+    editor.toolState.setSculptFilter({ kind: "peaksOnly", threshold: 0.1, contrast: 0.6, maxAngleDeg: 45 });
+    editor.toolState.setSculpt(sculptBrush("flatten", mesh, 0.25, 0.5, "smooth", { filter: editor.toolState.getSnapshot().sculptFilter }));
     const flattenHtml = renderToStaticMarkup(
       <SceneProvider store={store}>
         <EditorProvider editor={editor}>
@@ -144,7 +142,7 @@ describe("SculptToolbox UI controls (#177, #192)", () => {
     expect(flattenHtml).toContain(`data-action="sculpt-filter-contrast"`);
 
     // normalAngle filter shows max angle slider
-    app.setSculptFilter({ kind: "normalAngle", maxAngleDeg: 30 });
+    editor.toolState.setSculptFilter({ kind: "normalAngle", maxAngleDeg: 30 });
     const angleHtml = renderToStaticMarkup(
       <SceneProvider store={store}>
         <EditorProvider editor={editor}>
@@ -166,8 +164,8 @@ describe("Hover-to-sculpt & stroke-start lock (#229)", () => {
   function makeTwoMeshApp() {
     const scene = new Scene();
     const store = new SceneStore(scene);
-    const app = new AppState();
-    const a = app.addMesh(store, {
+    const { editor } = createTestEditor();
+    const a = editor.document.addMesh(store, {
       name: "alpha",
       positions: TET_POS,
       indices: TET_IDX,
@@ -176,7 +174,7 @@ describe("Hover-to-sculpt & stroke-start lock (#229)", () => {
       volumeId: null,
       preset: null,
     });
-    const b = app.addMesh(store, {
+    const b = editor.document.addMesh(store, {
       name: "beta",
       positions: TET_POS,
       indices: TET_IDX,
@@ -185,13 +183,12 @@ describe("Hover-to-sculpt & stroke-start lock (#229)", () => {
       volumeId: null,
       preset: null,
     });
-    return { scene, store, app, a, b };
+    return { scene, store, editor, a, b };
   }
 
   it("renders_sculpt_and_mask_controls_enabled_when_selection_is_null", () => {
-    const { store, app } = makeTwoMeshApp();
-    const { editor, dispose } = createTestEditor({ store, app, followStore: false, trackHistory: false });
-    expect(canArmSculpt(app.getSnapshot().items, store.getSnapshot(), null, false)).toBe(true);
+    const { store, editor } = makeTwoMeshApp();
+    expect(canArmSculpt(editor.document.getSnapshot().items, store.getSnapshot(), null, false)).toBe(true);
     const html = renderToStaticMarkup(
       <SceneProvider store={store}>
         <EditorProvider editor={editor}>
@@ -205,20 +202,20 @@ describe("Hover-to-sculpt & stroke-start lock (#229)", () => {
     expect(html).not.toMatch(/data-action="sculpt-mask-paint"[^>]*disabled/);
     expect(html).toContain(`data-action="sculpt-pin-mesh"`);
     expect(store.getSnapshot().selection).toBeNull();
-    dispose();
+    editor.dispose();
     store.dispose();
   });
 
   it("excludes_hidden_and_locked_meshes_and_honors_stroke_lock_without_mutating_selection", () => {
-    const { store, app, a, b } = makeTwoMeshApp();
-    expect(eligibleSculptItems(app.getSnapshot().items, store.getSnapshot()).map((i) => i.mesh)).toEqual([
+    const { store, editor, a, b } = makeTwoMeshApp();
+    expect(eligibleSculptItems(editor.document.getSnapshot().items, store.getSnapshot()).map((i) => i.mesh)).toEqual([
       a.mesh,
       b.mesh,
     ]);
 
     // Lock beta: excluded from eligible list & stroke hits while visible alpha stays eligible.
-    app.setMeshLocked(b.mesh, true);
-    expect(eligibleSculptItems(app.getSnapshot().items, store.getSnapshot()).map((i) => i.mesh)).toEqual([a.mesh]);
+    editor.document.setMeshLocked(b.mesh, true);
+    expect(eligibleSculptItems(editor.document.getSnapshot().items, store.getSnapshot()).map((i) => i.mesh)).toEqual([a.mesh]);
     expect(
       shouldAllowStrokeHit({
         hitMesh: b.mesh,
@@ -226,15 +223,15 @@ describe("Hover-to-sculpt & stroke-start lock (#229)", () => {
         pinToActive: false,
         selection: null,
         fallbackMesh: a.mesh,
-        items: app.getSnapshot().items,
+        items: editor.document.getSnapshot().items,
         storeSnapshot: store.getSnapshot(),
       }),
     ).toBe(false);
 
     // Unlock beta, hide alpha via display visibility: beta becomes fallback target.
-    app.setMeshLocked(b.mesh, false);
+    editor.document.setMeshLocked(b.mesh, false);
     store.setDisplay(a.mesh, { visible: false });
-    expect(resolveSculptTargetItem(app.getSnapshot().items, store.getSnapshot(), null, a.mesh, false)?.mesh).toBe(
+    expect(resolveSculptTargetItem(editor.document.getSnapshot().items, store.getSnapshot(), null, a.mesh, false)?.mesh).toBe(
       b.mesh,
     );
 
@@ -247,7 +244,7 @@ describe("Hover-to-sculpt & stroke-start lock (#229)", () => {
         pinToActive: false,
         selection: a.mesh,
         fallbackMesh: a.mesh,
-        items: app.getSnapshot().items,
+        items: editor.document.getSnapshot().items,
         storeSnapshot: store.getSnapshot(),
       }),
     ).toBe(true);
@@ -260,7 +257,7 @@ describe("Hover-to-sculpt & stroke-start lock (#229)", () => {
         pinToActive: false,
         selection: null,
         fallbackMesh: a.mesh,
-        items: app.getSnapshot().items,
+        items: editor.document.getSnapshot().items,
         storeSnapshot: store.getSnapshot(),
       }),
     ).toBe(false);
@@ -273,7 +270,7 @@ describe("Hover-to-sculpt & stroke-start lock (#229)", () => {
         pinToActive: true,
         selection: a.mesh,
         fallbackMesh: a.mesh,
-        items: app.getSnapshot().items,
+        items: editor.document.getSnapshot().items,
         storeSnapshot: store.getSnapshot(),
       }),
     ).toBe(false);
@@ -284,8 +281,8 @@ describe("Hover-to-sculpt & stroke-start lock (#229)", () => {
     // Alt+Click pins hit mesh as active selection and toggles off cleanly on repeat Alt+Click.
     let sel: typeof a.mesh | null = null;
     const pinned = applyAltPinClick({
-      document: app.document,
-      toolState: app.tools,
+      document: editor.document,
+      toolState: editor.toolState,
       select: (m) => {
         sel = m;
         store.select(m);
@@ -296,10 +293,10 @@ describe("Hover-to-sculpt & stroke-start lock (#229)", () => {
     });
     expect(pinned).toBe(true);
     expect(sel).toBe(b.mesh);
-    expect(app.getSnapshot().sculptPinToActive).toBe(true);
+    expect(editor.toolState.getSnapshot().sculptPinToActive).toBe(true);
     const unpinned = applyAltPinClick({
-      document: app.document,
-      toolState: app.tools,
+      document: editor.document,
+      toolState: editor.toolState,
       select: (m) => {
         sel = m;
         store.select(m);
@@ -309,7 +306,7 @@ describe("Hover-to-sculpt & stroke-start lock (#229)", () => {
       pinToActive: true,
     });
     expect(unpinned).toBe(false);
-    expect(app.getSnapshot().sculptPinToActive).toBe(false);
+    expect(editor.toolState.getSnapshot().sculptPinToActive).toBe(false);
 
     store.dispose();
   });

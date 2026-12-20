@@ -8,7 +8,6 @@ import { createDialogOf, useCreateDialog } from "../../features/home/ux/create-d
 import { reliefDialogOf, useReliefDialog } from "../../features/mesh-edit/ux/relief-dialog-state";
 import { textDialogOf, useTextDialog } from "../../features/mesh-edit/ux/text-dialog-state";
 import { lazyDialog, lazyPanel, lazyPart } from "../../shared/ui/LazyPart";
-import { type AppState } from "../state/app-state";
 import { featureChunks } from "../ux/feature-chunks";
 import "../../features/build-plate/ui/build-plate.css";
 import "../../features/home/ui/create-dialog.css";
@@ -67,8 +66,6 @@ export const VolumePanel = lazyPanel(featureChunks.ct, (m) => m.VolumePanel, {
 export const HoverTip = lazyPart(featureChunks.collision, (m) => m.HoverTip);
 export const FaceSelectionMarquee = lazyPart(featureChunks.select, (m) => m.FaceSelectionMarquee);
 
-type DialogProps = { app: AppState };
-
 export const CreatePrimitiveDialog = lazyDialog(featureChunks.home, (m) => m.CreatePrimitiveDialog, {
   title: "Create shape",
   useOpen: () => {
@@ -81,17 +78,23 @@ export const CreatePrimitiveDialog = lazyDialog(featureChunks.home, (m) => m.Cre
 });
 export const TextDialog = lazyDialog(featureChunks.meshEdit, (m) => m.TextDialog, {
   title: "Text",
-  useOpen: ({ app }: DialogProps) => ({
-    open: useTextDialog(app, (s) => s.open),
-    close: () => textDialogOf(app).close(),
-  }),
+  useOpen: () => {
+    const editor = useEditor();
+    return {
+      open: useTextDialog(editor, (s) => s.open),
+      close: () => textDialogOf(editor).close(),
+    };
+  },
 });
 export const ReliefDialog = lazyDialog(featureChunks.meshEdit, (m) => m.ReliefDialog, {
   title: "Image to relief",
-  useOpen: ({ app }: DialogProps) => ({
-    open: useReliefDialog(app, (s) => s.open),
-    close: () => reliefDialogOf(app).close(),
-  }),
+  useOpen: () => {
+    const editor = useEditor();
+    return {
+      open: useReliefDialog(editor, (s) => s.open),
+      close: () => reliefDialogOf(editor).close(),
+    };
+  },
 });
 
 // ---- In the viewport ----

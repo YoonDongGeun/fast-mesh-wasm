@@ -27,7 +27,7 @@ export function registerBuiltinEditors(): void {
       order: 20,
       Workspace: VoxelEditorWorkspace,
       TopTools: VoxelTopTools,
-      badgeCount: (app) => app.getSnapshot().items.filter((i) => i.volumeId !== null).length,
+      badgeCount: (editor) => editor.document.getSnapshot().items.filter((i) => i.volumeId !== null).length,
     });
   }
 }

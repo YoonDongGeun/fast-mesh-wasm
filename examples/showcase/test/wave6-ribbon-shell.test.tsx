@@ -11,7 +11,6 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Engine } from "../src/app/App";
-import { AppState } from "../src/app/state/app-state";
 import { EditorProvider } from "../src/editor-core/react";
 
 vi.mock("../src/app/ux/feature-chunks", () => ({ preloadTab: () => {} }));
@@ -90,8 +89,8 @@ describe("Wave 6 Shell Slot Routing, CommandPalette & Lazy Wasm Safety", () => {
   it("mounts all Wave 6 panels and FaceSelectionMarquee in jsdom without Wasm init and handles ToolStrip + CommandPalette tools", async () => {
     const mockScene = createMockScene();
     const store = createSceneStore(mockScene);
-    const app = new AppState();
-    const item = app.addMesh(store, {
+    const { editor } = createTestEditor();
+    const item = editor.document.addMesh(store, {
       name: "ShellPart",
       positions: Float64Array.from([0, 0, 0, 1, 0, 0, 0, 1, 0]),
       indices: Uint32Array.from([0, 1, 2]),
@@ -106,7 +105,6 @@ describe("Wave 6 Shell Slot Routing, CommandPalette & Lazy Wasm Safety", () => {
     document.body.appendChild(container);
     const onSetMode = vi.fn();
     let root: Root;
-    const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
     const engine: Engine = { mode: "local", scene: mockScene, threads: () => 1, isolated: false };
     const loader = {} as Loader;
     const files: EditorFileActions = {
@@ -129,11 +127,9 @@ describe("Wave 6 Shell Slot Routing, CommandPalette & Lazy Wasm Safety", () => {
             createElement(
               "div",
               null,
-              createElement(MeshTopTools, { app, editor, engine, loader, files, onOpenHelp: () => {} }),
-              createElement(MeshToolStrip, { app }),
-              createElement(ViewportQuickBar, {
-                app,
-                mode: "translate",
+              createElement(MeshTopTools, { editor, engine, loader, files, onOpenHelp: () => {} }),
+              createElement(MeshToolStrip, {}),
+              createElement(ViewportQuickBar, {mode: "translate",
                 wireframe: false,
                 onSetMode,
                 onResetView: () => {},
@@ -155,7 +151,7 @@ describe("Wave 6 Shell Slot Routing, CommandPalette & Lazy Wasm Safety", () => {
       await act(async () => root.unmount());
       container.remove();
       editor.dispose();
-      app.removeMesh(store, item);
+      editor.document.removeMesh(store, item);
       store.dispose();
     });
 
@@ -164,7 +160,7 @@ describe("Wave 6 Shell Slot Routing, CommandPalette & Lazy Wasm Safety", () => {
     await act(async () => {
       selectTab.click();
     });
-    expect(app.getSnapshot().activeTab).toBe("select");
+    expect(editor.workspace.getSnapshot().activeTab).toBe("select");
     expect(container.querySelector('[data-tool-btn="faceSelect"]')).not.toBeNull();
 
     const lassoBtn = container.querySelector<HTMLButtonElement>('[data-select-tool="lasso"]')!;
@@ -172,7 +168,7 @@ describe("Wave 6 Shell Slot Routing, CommandPalette & Lazy Wasm Safety", () => {
     await act(async () => {
       lassoBtn.click();
     });
-    expect(app.getSnapshot().wave6.select.activeTool).toBe("lasso");
+    expect(editor.toolState.getSnapshot().wave6.select.activeTool).toBe("lasso");
 
     // Marquee SVG renders when marquee state is active
     await act(async () => {
@@ -194,7 +190,7 @@ describe("Wave 6 Shell Slot Routing, CommandPalette & Lazy Wasm Safety", () => {
       scaleBtn.click();
     });
     expect(onSetMode).toHaveBeenCalledWith("scale");
-    expect(app.getSnapshot().wave6.select.activeTool).toBeNull();
+    expect(editor.toolState.getSnapshot().wave6.select.activeTool).toBeNull();
 
     // Switch to Sculpt -> Deform tool button & DeformPanel ARAP algorithm
     const sculptTab = container.querySelector<HTMLButtonElement>('[data-ribbon-tab="sculpt"]')!;
@@ -207,11 +203,11 @@ describe("Wave 6 Shell Slot Routing, CommandPalette & Lazy Wasm Safety", () => {
     await act(async () => {
       arapBtn.click();
     });
-    expect(app.getSnapshot().wave6.deform.algorithm).toBe("arap");
+    expect(editor.toolState.getSnapshot().wave6.deform.algorithm).toBe("arap");
 
     // Print, Align, and Inspect category Wave 6 tool buttons exist
     await act(async () => {
-      app.setActiveTool("faceSelect");
+      editor.openTool("faceSelect");
     });
     await act(async () => {
       container.querySelector<HTMLButtonElement>('[data-ribbon-tab="print"]')!.click();
@@ -235,9 +231,8 @@ describe("Wave 6 Shell Slot Routing, CommandPalette & Lazy Wasm Safety", () => {
     expect(container.querySelector("[data-inspect-maps]")).not.toBeNull();
 
     // CommandPalette Wave 6 items
-    const cmds = buildCommandPaletteItems({
-      app,
-      items: app.getSnapshot().items,
+    const cmds = buildCommandPaletteItems({ editor,
+      items: editor.document.getSnapshot().items,
       selection: item.mesh,
       canUndo: false,
       canRedo: false,
@@ -253,7 +248,7 @@ describe("Wave 6 Shell Slot Routing, CommandPalette & Lazy Wasm Safety", () => {
     const drainCmd = cmds.find((c) => c.id === "tool:print-drain-hole");
     expect(drainCmd).toBeDefined();
     drainCmd!.run();
-    expect(app.getSnapshot().activeTab).toBe("edit");
-    expect(app.getSnapshot().wave6.printPrep.activeTool).toBe("drainHole");
+    expect(editor.workspace.getSnapshot().activeTab).toBe("edit");
+    expect(editor.toolState.getSnapshot().wave6.printPrep.activeTool).toBe("drainHole");
   });
 });

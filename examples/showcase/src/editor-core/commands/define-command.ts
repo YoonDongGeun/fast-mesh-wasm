@@ -1,5 +1,5 @@
 // Lightweight headless command definition helpers and narrow `CommandContext`
-// shared across all `editor-core/commands/` domain modules (zero `AppState`).
+// shared across all `editor-core/commands/` domain modules (zero legacy monolithic state).
 import type { MeshHandle } from "fast-mesh-wasm";
 import type { CommandRunner, EditorCommand } from "fast-mesh-wasm/editor";
 import type { SceneStore } from "fast-mesh-wasm/store";

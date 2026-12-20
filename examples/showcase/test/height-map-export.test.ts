@@ -1,3 +1,5 @@
+import { createTestEditor } from "./helpers/editor-harness";
+import type { Editor } from "../src/editor-core";
 // Height map export (#267) on a real engine: the views, the checks, sampling
 // in bands with progress, cancelling and changes meanwhile, the two files, and
 // the round trip through them: meshes, to a 16-bit PNG and its JSON, to a
@@ -7,7 +9,6 @@ import { resolve } from "node:path";
 import { createSceneStore, type SceneStore } from "fast-mesh-wasm/store";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { generatePrimitive, init, Scene } from "../../../packages/fast-mesh-wasm/dist/web.js";
-import { AppState } from "../src/app/state/app-state";
 import { runAddRelief } from "../src/engine/workbench-ops";
 import {
   BAND_PIXELS,
@@ -39,14 +40,14 @@ afterEach(() => {
   }
 });
 
-function open(): { scene: Scene; store: SceneStore; app: AppState } {
+function open(): { scene: Scene; store: SceneStore; editor: Editor } {
   const scene = new Scene();
   const store = createSceneStore(scene);
   cleanups.push(() => {
     store.dispose();
     scene.free();
   });
-  return { scene, store, app: new AppState() };
+  return { scene, store, editor: createTestEditor().editor };
 }
 
 /** The raw scene's, without a store: what the export runs on. */
@@ -206,7 +207,7 @@ describe("sampling and the files", () => {
 
 describe("round trip", () => {
   it("comes back from the files as the surface the map saw, within one code", async () => {
-    const { scene, store, app } = open();
+    const { scene, store, editor } = open();
     const torus = generatePrimitive({ kind: "torus", majorRadius: 8, minorRadius: 3, segments: 160, tubeSegments: 80 });
     const a = scene.addMesh(torus.positions, torus.indices);
     scene.setPlacement(a, { rotation: [0.2, 0.1, 0, Math.sqrt(1 - 0.05)], translation: [40, -7, 12] });
@@ -233,7 +234,7 @@ describe("round trip", () => {
       const heights = imageGrid(image, w, h, { scale: fitted.params.maxHeight, invert: false });
       const { item, triangles } = await runAddRelief({
         store,
-        app,
+        app: editor.document,
         name: `relief ${view}`,
         field: { heights, width: w, height: h, pixelSize, base: fitted.params.base },
         placement: { rotation: eulerDegToMat3(fitted.place.rotationDeg), translation: fitted.place.centre },

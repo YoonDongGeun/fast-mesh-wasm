@@ -3,7 +3,7 @@
 // Studio MatCap, and Backface Warning (pink/crimson back-facing fragments).
 import type { MeshBinding } from "fast-mesh-wasm/three";
 import * as THREE from "three";
-import type { DiagnosticShadingMode } from "../../app/state/app-state";
+import type { DiagnosticShadingMode } from "../../editor-core/state/types";
 import { DIAGNOSTIC_SHADING_OPTIONS } from "../../shared/domain/shading";
 import { setWireOverlay } from "./wire";
 

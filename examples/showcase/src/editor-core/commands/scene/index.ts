@@ -1,5 +1,5 @@
 // Composes headless scene metadata, lifecycle, group, and visibility commands
-// backed by `EditorDocument` and `CommandRunner` (zero `AppState`).
+// backed by `EditorDocument` and `CommandRunner`.
 import type { MeshHandle } from "fast-mesh-wasm";
 import type { MirrorAxis, MirrorPlane } from "../../../engine/workbench-ops";
 import type { Item } from "../../document/editor-document";
@@ -10,7 +10,7 @@ import { createSceneLifecycleCommands } from "./lifecycle";
 import { createSceneMetadataCommands } from "./metadata";
 import { createSceneVisibilityCommands } from "./visibility";
 
-/** Narrow structural host satisfied by `Editor` (zero `AppState`). */
+/** Narrow structural host satisfied by `Editor`. */
 export type SceneCommandHost = Pick<
   CommandContext,
   "store" | "document" | "runner" | "selectedMesh" | "selectedItem" | "selectedItems" | "select"

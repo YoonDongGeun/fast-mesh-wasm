@@ -6,8 +6,7 @@ import { generatePrimitive, Scene, type Vec3 } from "fast-mesh-wasm";
 import { createSceneStore } from "fast-mesh-wasm/store";
 import * as THREE from "three";
 import { afterEach, describe, expect, it } from "vitest";
-import { AppState } from "../src/app/state/app-state";
-import { createDefaultWave6State, type Wave6PrintPrepState } from "../src/app/state/wave6-state";
+import { createDefaultWave6State, type Wave6PrintPrepState } from "../src/editor-core/state/types";
 import { executePlaceStampAtHit } from "../src/features/mesh-edit/ux/print-prep-ops";
 import { orientationFromSurfaceNormal } from "../src/features/mesh-edit/ux/surface-orientation";
 import { type Contour, loadTextFont } from "../src/features/mesh-edit/ux/text-font";
@@ -18,6 +17,7 @@ import {
   type TextParams,
 } from "../src/features/mesh-edit/ux/text-mesh";
 import { armTextStamp, textStampEffect, textStampGeometry } from "../src/features/mesh-edit/ux/text-stamp";
+import { createTestEditor } from "./helpers/editor-harness";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -30,13 +30,13 @@ const RADIUS = 20;
 function sphereScene() {
   const scene = new Scene();
   const store = createSceneStore(scene);
-  const app = new AppState();
+  const { editor } = createTestEditor();
   cleanups.push(() => {
     store.dispose();
     scene.free();
   });
   const sphere = generatePrimitive({ kind: "uvSphere", radius: RADIUS, segments: 128, rings: 64 });
-  const item = app.addMesh(store, {
+  const item = editor.document.addMesh(store, {
     name: "Ball",
     positions: Float64Array.from(sphere.positions),
     indices: sphere.indices,
@@ -45,7 +45,7 @@ function sphereScene() {
     volumeId: null,
     preset: null,
   });
-  return { scene, store, app, item };
+  return { scene, store, editor, item };
 }
 
 const TEXT: TextParams = { ...DEFAULT_TEXT_PARAMS, text: "AB8", size: 6, depth: 1.5 };
@@ -113,7 +113,7 @@ async function reliefInsideLetters(args: {
   const { radius, concave, mode, text, embedDepth } = args;
   const scene = new Scene();
   const store = createSceneStore(scene);
-  const app = new AppState();
+  const { editor } = createTestEditor();
   cleanups.push(() => {
     store.dispose();
     scene.free();
@@ -136,7 +136,7 @@ async function reliefInsideLetters(args: {
       indices.set([ball.indices[i] + n / 3, ball.indices[i + 1] + n / 3, ball.indices[i + 2] + n / 3], t + i);
     }
   }
-  const item = app.addMesh(store, {
+  const item = editor.document.addMesh(store, {
     name: "Curved",
     positions,
     indices,
@@ -150,7 +150,7 @@ async function reliefInsideLetters(args: {
   const hit: Vec3 = [DIR[0] * radius, DIR[1] * radius, DIR[2] * radius];
   await executePlaceStampAtHit({
     store,
-    app,
+    app: editor.document,
     target: item.mesh,
     hitPoint: hit,
     hitNormal: normal,
@@ -222,12 +222,12 @@ describe("text following a curve", () => {
 
 describe("text on a curved surface", () => {
   it("embosses: raised by depth less embed along the curve, closed, one undo step", async () => {
-    const { scene, store, app, item } = sphereScene();
+    const { scene, store, editor, item } = sphereScene();
     const before = scene.inspect.measure(item.mesh);
     const trianglesBefore = liveTriangles(scene, item.mesh);
     const res = await executePlaceStampAtHit({
       store,
-      app,
+      app: editor.document,
       target: item.mesh,
       targetName: item.name,
       hitPoint: HIT,
@@ -247,7 +247,7 @@ describe("text on a curved surface", () => {
     expect(top).toBeLessThan(RADIUS + 1.05);
     // The temporary stamp is gone; only the ball is listed.
     expect(store.getSnapshot().meshes.size).toBe(1);
-    expect(app.getSnapshot().items.map((i) => i.name)).toEqual(["Ball"]);
+    expect(editor.document.getSnapshot().items.map((i) => i.name)).toEqual(["Ball"]);
 
     expect(scene.canUndo()).toBe(true);
     store.undo();
@@ -259,11 +259,11 @@ describe("text on a curved surface", () => {
   });
 
   it("engraves: cut as deep as the embed, closed, one undo step", async () => {
-    const { scene, store, app, item } = sphereScene();
+    const { scene, store, editor, item } = sphereScene();
     const before = scene.inspect.measure(item.mesh);
     await executePlaceStampAtHit({
       store,
-      app,
+      app: editor.document,
       target: item.mesh,
       targetName: item.name,
       hitPoint: HIT,
@@ -285,11 +285,11 @@ describe("text on a curved surface", () => {
   });
 
   it("rejects a text it cannot build before touching the scene", async () => {
-    const { scene, store, app, item } = sphereScene();
+    const { scene, store, editor, item } = sphereScene();
     await expect(
       executePlaceStampAtHit({
         store,
-        app,
+        app: editor.document,
         target: item.mesh,
         hitPoint: HIT,
         hitNormal: DIR,
@@ -334,11 +334,11 @@ describe("the text stamp", () => {
   });
 
   it("arms Place Mesh with the text, conforming, on the Mesh Edit tab", () => {
-    const app = new AppState();
-    app.updateWave6((prev) => ({ ...prev, select: { ...prev.select, activeTool: "brush" } }));
-    armTextStamp({ toolState: app.tools, workspace: app.workspace }, { ...TEXT, text: "Hi" }, "engraveSubtract");
-    const snap = app.getSnapshot();
-    expect(snap.activeTab).toBe("edit");
+    const { editor } = createTestEditor();
+    editor.toolState.updateWave6((prev) => ({ ...prev, select: { ...prev.select, activeTool: "brush" } }));
+    armTextStamp({ toolState: editor.toolState, workspace: editor.workspace }, { ...TEXT, text: "Hi" }, "engraveSubtract");
+    const snap = editor.toolState.getSnapshot();
+    expect(editor.workspace.getSnapshot().activeTab).toBe("edit");
     expect(snap.wave6.select.activeTool).toBeNull();
     expect(snap.wave6.printPrep.activeTool).toBe("placeStamp");
     expect(snap.wave6.printPrep.placeParams).toMatchObject({

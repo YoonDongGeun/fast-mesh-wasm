@@ -6,7 +6,7 @@
 import type { MeshHandle, Scene } from "fast-mesh-wasm";
 import { useStoreSelector } from "fast-mesh-wasm/react";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
-import type { GroupReadouts } from "../../../app/state/readouts";
+import type { GroupReadouts } from "../../../editor-core/state/readouts";
 import type { GroupSetup, Item } from "../../../editor-core/document/types";
 import { useEditor, useView } from "../../../editor-core/react";
 import { useOptionalCollisionController } from "../ux/collision-controller";

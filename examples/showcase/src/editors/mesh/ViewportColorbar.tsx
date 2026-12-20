@@ -1,13 +1,7 @@
 // Persistent floating 3D Viewport Distance / Color Map Colorbar Legend (#299):
 // Displays calibrated numeric scale ticks whenever an Analyze Group heatmap,
 // Collision Pair/Group heatmap, or Inspect Color Map is active.
-import {
-  type AppState,
-  useSceneState,
-  useToolState,
-  useViewState,
-  useWorkspaceState,
-} from "../../app/state/app-state";
+import { useDocument, useToolState, useView, useWorkspace } from "../../editor-core/react";
 import { meshScale } from "../../features/collision/ux/collision-math";
 import { liveMembers } from "../../features/collision/ux/groups";
 import { formatLengthValue } from "../../shared/ux/units";
@@ -15,17 +9,16 @@ import { formatLengthValue } from "../../shared/ux/units";
 const CONTACT_GRADIENT =
   "linear-gradient(to top, #b91c1c 0%, #ef4444 25%, #f8fafc 50%, #22c55e 75%, #2563eb 100%)";
 
-export function ViewportColorbar(props: { app: AppState }) {
-  const { app } = props;
-  const activeColorbar = useToolState(app.tools, (s) => s.activeColorbar);
-  const activeTool = useWorkspaceState(app.workspace, (s) => s.activeTool);
-  const items = useSceneState(app.scene, (s) => s.items);
-  const meshGroups = useSceneState(app.scene, (s) => s.meshGroups);
-  const collision = useToolState(app.tools, (s) => s.collision);
-  const collisionMode = useToolState(app.tools, (s) => s.collisionMode);
-  const group = useToolState(app.tools, (s) => s.group);
-  const heatmap = useViewState(app.view, (s) => s.heatmapParams);
-  const units = useViewState(app.view, (s) => s.units);
+export function ViewportColorbar() {
+  const activeColorbar = useToolState((s) => s.activeColorbar);
+  const activeTool = useWorkspace((s) => s.activeTool);
+  const items = useDocument((s) => s.items);
+  const meshGroups = useDocument((s) => s.meshGroups);
+  const collision = useDocument((s) => s.collision);
+  const collisionMode = useToolState((s) => s.collisionMode);
+  const group = useDocument((s) => s.group);
+  const heatmap = useView((s) => s.heatmapParams);
+  const units = useView((s) => s.units);
 
   // 1. Inspect Color Map takes priority when active.
   if (activeColorbar !== null) {

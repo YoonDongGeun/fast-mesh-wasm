@@ -100,7 +100,7 @@ function describeOperation(
   }
 }
 
-/** Structural target accepted by `installHistoryTracker` (legacy `AppState` compatible). */
+/** Structural target accepted by `installHistoryTracker` (satisfied by `Editor`). */
 export interface HistoryTrackerLegacyTarget {
   getSnapshot(): {
     readonly items: readonly { readonly mesh: MeshHandle; readonly name: string }[];
@@ -145,7 +145,9 @@ export function installHistoryTracker(store: SceneStore, target: HistoryTrackerT
   const knownNames = new WeakMap<MeshHandle, string>();
   const syncMeshNames = () => {
     for (const item of getItems()) {
-      knownNames.set(item.mesh, item.name);
+      if (typeof item.mesh === "object" && item.mesh !== null) {
+        knownNames.set(item.mesh, item.name);
+      }
     }
   };
   syncMeshNames();
@@ -155,7 +157,11 @@ export function installHistoryTracker(store: SceneStore, target: HistoryTrackerT
     if (mesh === undefined) {
       return undefined;
     }
-    return getItems().find((i) => i.mesh === mesh)?.name ?? knownNames.get(mesh);
+    const found = getItems().find((i) => i.mesh === mesh)?.name;
+    if (found !== undefined) {
+      return found;
+    }
+    return typeof mesh === "object" && mesh !== null ? knownNames.get(mesh) : undefined;
   };
 
   const unsubHistory = store.onHistory((event) => {

@@ -95,11 +95,11 @@ describe("CommandBus", () => {
   });
 
   it("wires editor.commandBus on Editor and disposes on editor.dispose()", () => {
-    const { app, editor } = createTestEditor();
+    const { editor } = createTestEditor();
     const executed = vi.fn();
 
     expect(editor.commandBus.dispatch("repair:denoise", { openTool: "repair" })).toBe(true);
-    expect(app.getSnapshot().activeTool).toBe("repair");
+    expect(editor.workspace.getSnapshot().activeTool).toBe("repair");
 
     editor.commandBus.register("repair:denoise", executed);
     expect(executed).toHaveBeenCalledTimes(1);

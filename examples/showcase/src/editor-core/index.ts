@@ -124,6 +124,7 @@ export {
   type EditorDocumentSnapshot,
 } from "./document/editor-document";
 export { Editor, type EditorOptions } from "./editor";
+export { createLoaderPort, createProjectPort, type IoPortHost } from "./io-adapters";
 export {
   describeRepairOp,
   describeSculptOp,

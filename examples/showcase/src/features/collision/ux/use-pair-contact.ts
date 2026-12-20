@@ -7,7 +7,7 @@ import { useScene } from "fast-mesh-wasm/react";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useEffect } from "react";
 import type { CollisionPair, Item } from "../../../editor-core/document/types";
-import { inspect, type Readouts } from "../../../app/state/readouts";
+import { inspect, type Readouts } from "../../../editor-core/state/readouts";
 import { deepestPenetration } from "./collision-math";
 import { meshesKey, useLiveReadouts, useTopologyWarnings } from "./live";
 import type { Heatmap } from "./use-heatmap-settings";

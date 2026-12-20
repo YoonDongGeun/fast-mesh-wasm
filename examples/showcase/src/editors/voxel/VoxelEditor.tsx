@@ -5,19 +5,14 @@
 import type { MeshHandle } from "fast-mesh-wasm";
 import { useScene, useSelection } from "fast-mesh-wasm/react";
 import { useEffect, useMemo, useState } from "react";
-import {
-  type AppState,
-  type Item,
-  useSceneState,
-  useToolState,
-  useViewState,
-} from "../../app/state/app-state";
+import { useDocument, useEditor, useToolState, useView } from "../../editor-core/react";
+import type { Item } from "../../editor-core/state/types";
 import { dataRange } from "../../features/ct/ux/volume-lut";
 import { patchVolumeMpr, useVolumeMpr } from "../../features/ct/ux/volume-mpr";
 import { VOLUME_PRESETS } from "../../features/ct/ux/volume-presets";
 import { usePanelVolume, useSliceViewsProbe } from "../../features/ct/ux/use-volume-panel";
 import { selectMesh } from "../../features/select/ux/selection";
-import { PHANTOM_NAMES, type PhantomKind } from "../../io/phantom";
+import { type PhantomKind } from "../../io/phantom";
 import type { VolumePayload } from "../../io/protocol";
 import type { SampleKind } from "../../io/vtkjs";
 import type { EditorContextProps } from "../../shell/editors/registry";
@@ -28,10 +23,10 @@ import { VoxelSourceSidebar } from "./VoxelSourceSidebar";
 import { VoxelViewportGrid } from "./VoxelViewportGrid";
 import "./voxel-editor.css";
 
-export function VoxelTopTools({ app, editor }: EditorContextProps) {
+export function VoxelTopTools({ editor }: EditorContextProps) {
   const [selection] = useSelection();
-  const items = useSceneState(app.scene, (s) => s.items);
-  const mpr = useToolState(app.tools, (s) => s.volumeMpr);
+  const items = useDocument((s) => s.items);
+  const mpr = useToolState((s) => s.volumeMpr);
   const volumeItem =
     items.find((i) => i.mesh === selection && i.volumeId !== null) ??
     items.find((i) => i.volumeId !== null) ??
@@ -40,7 +35,7 @@ export function VoxelTopTools({ app, editor }: EditorContextProps) {
 
   const setLayout = (next: VoxelLayout) => {
     if (volumeItem?.volumeId) {
-      patchVolumeMpr(app.tools, volumeItem.volumeId, { layout: next });
+      patchVolumeMpr(editor.toolState, volumeItem.volumeId, { layout: next });
     }
   };
 
@@ -93,13 +88,14 @@ type FocusCallback = (
 ) => void;
 
 export function VoxelEditorWorkspace(props: EditorContextProps) {
-  const { app, editor, loader, files } = props;
+  const { editor, loader, files } = props;
+  const { document: doc, view, workspace } = editor;
   const { loadPhantom: onLoadPhantom, loadSample: onLoadSample } = files;
-  const onFocus: FocusCallback = (mesh, dir, box) => app.requestFocus(mesh, dir, box);
+  const onFocus: FocusCallback = (mesh, dir, box) => view.requestFocus(mesh, dir, box);
   const store = useScene();
   const [selection, select] = useSelection();
-  const items = useSceneState(app.scene, (s) => s.items);
-  const leftVisible = useViewState(app.view, (s) => s.leftVisible);
+  const items = useDocument((s) => s.items);
+  const leftVisible = useView((s) => s.leftVisible);
   const volumes = useMemo(() => items.filter((i) => i.volumeId !== null), [items]);
   const meshItems = useMemo(() => items.filter((i) => i.volumeId === null), [items]);
 
@@ -125,9 +121,9 @@ export function VoxelEditorWorkspace(props: EditorContextProps) {
   // Auto-select the first volume when entering Voxel Editor if none is selected
   useEffect(() => {
     if (activeVolumeItem !== null && activeVolumeItem.mesh !== selection) {
-      selectMesh(app, select, selection, activeVolumeItem.mesh, false);
+      selectMesh(doc, select, selection, activeVolumeItem.mesh, false);
     }
-  }, [app, select, selection, activeVolumeItem]);
+  }, [doc, select, selection, activeVolumeItem]);
 
   return (
     <div
@@ -139,13 +135,13 @@ export function VoxelEditorWorkspace(props: EditorContextProps) {
         meshItems={meshItems}
         activeVolumeItem={activeVolumeItem}
         onOpenFile={() => editor.commandBus.dispatch("file:open")}
-        onSelectVolume={(mesh) => selectMesh(app, select, selection, mesh, false)}
+        onSelectVolume={(mesh) => selectMesh(doc, select, selection, mesh, false)}
         onLoadSample={onLoadSample}
         onLoadPhantom={onLoadPhantom}
         onOpenMesh={(mesh) => {
-          selectMesh(app, select, selection, mesh, false);
+          selectMesh(doc, select, selection, mesh, false);
           onFocus(mesh);
-          app.setActiveEditor("mesh");
+          workspace.setActiveEditor("mesh");
         }}
       />
 
@@ -158,7 +154,6 @@ export function VoxelEditorWorkspace(props: EditorContextProps) {
       ) : (
         <VoxelActiveSession
           key={activeVolumeItem.volumeId}
-          app={app}
           loader={loader}
           item={activeVolumeItem}
           volumeId={activeVolumeItem.volumeId}
@@ -233,13 +228,12 @@ function VoxelEmptyState(props: {
 }
 
 function VoxelActiveSession(props: {
-  app: AppState;
   loader: EditorContextProps["loader"];
   item: Item;
   volumeId: string;
   onFocus: FocusCallback;
 }) {
-  const { app, loader, item, volumeId, onFocus } = props;
+  const { loader, item, volumeId, onFocus } = props;
   const [, select] = useSelection();
   const { payload, failed } = usePanelVolume(loader, volumeId);
 
@@ -280,7 +274,6 @@ function VoxelActiveSession(props: {
 
   return (
     <VoxelLoadedWorkspace
-      app={app}
       loader={loader}
       select={select}
       item={item}
@@ -293,7 +286,6 @@ function VoxelActiveSession(props: {
 }
 
 function VoxelLoadedWorkspace(props: {
-  app: AppState;
   loader: EditorContextProps["loader"];
   select: (mesh: Item["mesh"] | null) => void;
   item: Item;
@@ -302,7 +294,8 @@ function VoxelLoadedWorkspace(props: {
   initialPreset: number;
   onFocus: FocusCallback;
 }) {
-  const { app, loader, payload, volumeId, initialPreset, select, onFocus } = props;
+  const { loader, payload, volumeId, initialPreset, select, onFocus } = props;
+  const { document: doc, workspace, toolState } = useEditor();
   const {
     live,
     display,
@@ -313,7 +306,7 @@ function VoxelLoadedWorkspace(props: {
     setPreset,
     setWindow,
     setSlices,
-  } = useVolumeMpr(app.tools, payload, volumeId, initialPreset, true);
+  } = useVolumeMpr(toolState, payload, volumeId, initialPreset, true);
 
   const [mip, setMip] = useState(false);
   const [planesOn, setPlanesOn] = useState(true);
@@ -375,7 +368,6 @@ function VoxelLoadedWorkspace(props: {
         onSliceReady={markReady}
       />
       <VoxelControlSidebar
-        app={app}
         payload={payload}
         volumeId={volumeId}
         display={display}
@@ -400,9 +392,9 @@ function VoxelLoadedWorkspace(props: {
         onSetPlanesOn={setPlanesOn}
         onExtractMesh={() => void handleExtractMesh()}
         onOpenExtractedMesh={(addedItem) => {
-          selectMesh(app, select, null, addedItem.mesh, false);
+          selectMesh(doc, select, null, addedItem.mesh, false);
           onFocus(addedItem.mesh);
-          app.setActiveEditor("mesh");
+          workspace.setActiveEditor("mesh");
         }}
       />
     </>

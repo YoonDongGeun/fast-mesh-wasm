@@ -494,7 +494,6 @@ describe("showcase architecture boundaries", () => {
       for (const spec of collectImports(src)) {
         const resolved = resolveShowcaseImport(file, spec);
         if (resolved === null) continue;
-        // Temporary Tasks 3-9 bridge direction: app/state/* forwards into editor-core/*.
         // editor-core/document/* and editor-core/state/* must never import from app/.
         if (
           (rel.startsWith("editor-core/document/") || rel.startsWith("editor-core/state/")) &&
@@ -538,17 +537,37 @@ describe("showcase architecture boundaries", () => {
     expect(violations).toEqual([]);
   });
 
-  it("keeps app/state/ free of features/ imports (runtime or type)", () => {
-    const violations: string[] = [];
+  it("forbids app/state/, AppState, useApp, and useOptionalEditor across src/ and test/ and enforces size ceilings", () => {
+    expect(existsSync(join(SHOWCASE_SRC, "app/state"))).toBe(false);
+
+    const editorLines = readFileSync(join(SHOWCASE_SRC, "editor-core/editor.ts"), "utf8").split(/\r?\n/).length;
+    expect(editorLines).toBeLessThanOrEqual(220);
+
+    const oversizedCommands: string[] = [];
     for (const file of allFiles) {
       const rel = relPath(file);
-      if (!rel.startsWith("app/state/")) continue;
-      const src = readFileSync(file, "utf8");
-      for (const spec of collectImports(src)) {
-        const resolved = resolveShowcaseImport(file, spec);
-        if (resolved !== null && topLayerOf(resolved) === "features") {
-          violations.push(`${rel}: forbidden app/state -> features import "${spec}" (-> ${resolved})`);
+      if (rel.startsWith("editor-core/commands/") && rel.endsWith(".ts")) {
+        const lineCount = readFileSync(file, "utf8").split(/\r?\n/).length;
+        if (lineCount > 250) {
+          oversizedCommands.push(`${rel}: ${lineCount} lines (> 250)`);
         }
+      }
+    }
+    expect(oversizedCommands).toEqual([]);
+
+    const legacyRe = /\bAppState\b|app\/state|app-state|\buseApp\b|\buseOptionalEditor\b/;
+    const violations: string[] = [];
+    for (const file of [...allFiles, ...walkTsFiles(SHOWCASE_TEST, true)]) {
+      const normalized = file.replace(/\\/g, "/");
+      if (normalized.endsWith("/architecture-boundaries.test.ts")) {
+        continue;
+      }
+      const clean = readFileSync(file, "utf8")
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .replace(/(^|\s)\/\/[^\n]*/g, "$1");
+      const m = legacyRe.exec(clean);
+      if (m !== null) {
+        violations.push(`${relative(SHOWCASE_SRC, file).replace(/\\/g, "/")}: forbidden legacy ref "${m[0]}"`);
       }
     }
     expect(violations).toEqual([]);

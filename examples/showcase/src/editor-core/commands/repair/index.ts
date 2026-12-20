@@ -1,5 +1,5 @@
 // Composes headless repair commands backed by `EditorDocument`, `RepairStateStore`,
-// and `CommandRunner` (zero `AppState`, zero manual Rust 0-change `markNoOp()` guards).
+// and `CommandRunner` (zero manual Rust 0-change `markNoOp()` guards).
 import type {
   AutoRepairReport,
   BridgeStats,

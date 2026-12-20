@@ -1,3 +1,4 @@
+import type { Editor } from "../src/editor-core";
 // @vitest-environment jsdom
 // Face selection by criteria (#258) against the real engine: the engine-backed
 // criteria (self-intersections, degenerate faces, contacts, components), the
@@ -13,7 +14,7 @@ import { createRoot } from "react-dom/client";
 import * as THREE from "three";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { init, Scene } from "../../../packages/fast-mesh-wasm/dist/web.js";
-import { AppState, type Item } from "../src/app/state/app-state";
+import type { Item } from "../src/editor-core/state/types";
 import { EditorProvider } from "../src/editor-core/react";
 import { SelectPanel } from "../src/features/select/ui/SelectPanel";
 import { createTestEditor } from "./helpers/editor-harness";
@@ -118,19 +119,19 @@ function flip(b: Buffers, tris: Iterable<number>): Buffers {
   return { positions: b.positions, indices };
 }
 
-function harness(): { scene: Scene; store: SceneStore; app: AppState } {
+function harness(): { scene: Scene; store: SceneStore; editor: Editor } {
   const scene = new Scene();
   const store = createSceneStore(scene);
-  const app = new AppState();
+  const { editor } = createTestEditor();
   cleanups.push(() => {
     store.dispose();
     scene.free();
   });
-  return { scene, store, app };
+  return { scene, store, editor };
 }
 
-function addItem(store: SceneStore, app: AppState, name: string, b: Buffers, center: [number, number, number] = [0, 0, 0]): Item {
-  return app.addMesh(store, {
+function addItem(store: SceneStore, editor: Editor, name: string, b: Buffers, center: [number, number, number] = [0, 0, 0]): Item {
+  return editor.document.addMesh(store, {
     name,
     positions: Float64Array.from(b.positions),
     indices: Uint32Array.from(b.indices),
@@ -174,9 +175,9 @@ function orientFlips(scene: Scene, mesh: MeshHandle): number[] {
 
 describe("engine-backed criteria", () => {
   it("selects the self-intersecting faces of two crossing boxes in one mesh", async () => {
-    const { scene, store, app } = harness();
-    const crossed = addItem(store, app, "Crossed", merge(box(1), box(1, [1, 0.5, 0.3])));
-    const single = addItem(store, app, "Single", box(1));
+    const { scene, store, editor } = harness();
+    const crossed = addItem(store, editor, "Crossed", merge(box(1), box(1, [1, 0.5, 0.3])));
+    const single = addItem(store, editor, "Single", box(1));
     const faces = await run(scene, crossed.mesh, "selfIntersecting");
     expect(faces).toEqual([...scene.inspect.selfIntersectingTriangles(crossed.mesh)]);
     expect(faces.some((t) => t < 12) && faces.some((t) => t >= 12)).toBe(true);
@@ -187,7 +188,7 @@ describe("engine-backed criteria", () => {
   });
 
   it("selects the faces analyze calls degenerate, and slivers by aspect", async () => {
-    const { scene, store, app } = harness();
+    const { scene, store, editor } = harness();
     // A box, then: a collinear triangle, a thin sliver, a repeated vertex id,
     // and a needle far thinner than the area tolerance.
     const b = box(1);
@@ -195,7 +196,7 @@ describe("engine-backed criteria", () => {
       positions: [3, 0, 0, 4, 0, 0, 5, 0, 0, 3, 2, 0, 13, 2, 0, 8, 2.05, 0, 3, 4, 0, 4, 4, 0, 20, 0, 0, 1020, 0, 0, 520, 1e-9, 0],
       indices: [0, 1, 2, 3, 4, 5, 6, 6, 7, 8, 9, 10],
     };
-    const item = addItem(store, app, "Mixed", merge(b, extra));
+    const item = addItem(store, editor, "Mixed", merge(b, extra));
     const analysis = scene.inspect.analyze(item.mesh, { maxListed: 1000 });
     expect([...analysis.degenerateList]).toEqual([12, 14, 15]);
     // The sliver joins them; a higher sliver threshold leaves the analysis' list.
@@ -204,11 +205,11 @@ describe("engine-backed criteria", () => {
   });
 
   it("selects the faces touching or near another mesh", async () => {
-    const { scene, store, app } = harness();
-    const a = addItem(store, app, "A", box(1));
+    const { scene, store, editor } = harness();
+    const a = addItem(store, editor, "A", box(1));
     // B overlaps A's +X side.
-    const b = addItem(store, app, "B", box(1, [1.5, 0, 0]));
-    const far = addItem(store, app, "Far", box(1, [0, 10, 0]));
+    const b = addItem(store, editor, "B", box(1, [1.5, 0, 0]));
+    const far = addItem(store, editor, "Far", box(1, [0, 10, 0]));
     const touching = await run(scene, a.mesh, "contact", {}, [b.mesh, far.mesh]);
     expect(touching.length).toBeGreaterThan(0);
     // A's -X face (x = -1) is 1.5 from B, which starts at x = 0.5; its +X face lies inside B.
@@ -220,7 +221,7 @@ describe("engine-backed criteria", () => {
     expect(fromB).not.toContain(10);
     expect(fromB).not.toContain(11);
     // A gap of 1: none at margin 0, the facing sides within 1.5.
-    const c = addItem(store, app, "C", box(1, [0, 0, 3]));
+    const c = addItem(store, editor, "C", box(1, [0, 0, 3]));
     expect(await run(scene, c.mesh, "contact", { contactMargin: 0 }, [a.mesh])).toEqual([]);
     const near = await run(scene, c.mesh, "contact", { contactMargin: 1.5 }, [a.mesh]);
     expect(near).toContain(0);
@@ -230,8 +231,8 @@ describe("engine-backed criteria", () => {
   });
 
   it("expands a selection to the components it touches", async () => {
-    const { scene, store, app } = harness();
-    const item = addItem(store, app, "Two", merge(box(1), box(1, [5, 0, 0]), box(1, [10, 0, 0])));
+    const { scene, store, editor } = harness();
+    const item = addItem(store, editor, "Two", merge(box(1), box(1, [5, 0, 0]), box(1, [10, 0, 0])));
     expect([...(await expandSelectionToComponents(scene, item.mesh, [3]))]).toEqual(Array.from({ length: 12 }, (_, t) => t));
     expect([...(await expandSelectionToComponents(scene, item.mesh, [0, 30]))]).toEqual([
       ...Array.from({ length: 12 }, (_, t) => t),
@@ -242,8 +243,8 @@ describe("engine-backed criteria", () => {
 
 describe("main-thread criteria against the engine", () => {
   it("counts the overhangs inspect.overhangs counts", async () => {
-    const { scene, store, app } = harness();
-    const item = addItem(store, app, "Sphere", sphere(2, 16, 32, [1, 2, 3]), [1, 2, 3]);
+    const { scene, store, editor } = harness();
+    const item = addItem(store, editor, "Sphere", sphere(2, 16, 32, [1, 2, 3]), [1, 2, 3]);
     for (const [dir, angle] of [
       [[0, 0, 1], 45],
       [[0, 0, 1], 10],
@@ -271,8 +272,8 @@ describe("main-thread criteria against the engine", () => {
       merge(flip(box(1), [3]), flip(box(1, [5, 0, 0]), Array.from({ length: 12 }, (_, t) => t))),
     ];
     for (const c of cases) {
-      const { scene, store, app } = harness();
-      const item = addItem(store, app, "Wound", c);
+      const { scene, store, editor } = harness();
+      const item = addItem(store, editor, "Wound", c);
       const geom = snapshotGeometry(scene, item.mesh);
       const adj = await buildEdgeAdjacency(geom.indices, geom.positions.length / 3, noPause);
       const mine = [...(await selectInconsistentOrientation(geom, adj, noPause))];
@@ -290,8 +291,7 @@ async function settle(until: () => boolean): Promise<void> {
   }
 }
 
-function mount(app: AppState, store: SceneStore): HTMLDivElement {
-  const { editor, dispose } = createTestEditor({ store, app, followStore: false, trackHistory: false });
+function mount(editor: Editor, store: SceneStore): HTMLDivElement {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
@@ -305,7 +305,6 @@ function mount(app: AppState, store: SceneStore): HTMLDivElement {
   cleanups.push(() => {
     act(() => root.unmount());
     container.remove();
-    dispose();
   });
   return container;
 }
@@ -326,12 +325,12 @@ function click(el: Element): void {
 
 describe("select panel criteria wiring", () => {
   it("selects by criterion under every combine mode, and expands to components", async () => {
-    const { store, app } = harness();
-    const item = addItem(store, app, "Cube", box(1));
+    const { store, editor } = harness();
+    const item = addItem(store, editor, "Cube", box(1));
     store.select(item.mesh);
-    const container = mount(app, store);
+    const container = mount(editor, store);
     const q = <T extends Element>(sel: string) => container.querySelector<T>(sel)!;
-    const selected = () => [...(app.getSnapshot().wave6.select.selectedByMesh[item.id] ?? [])];
+    const selected = () => [...(editor.toolState.getSnapshot().wave6.select.selectedByMesh[item.id] ?? [])];
     const report = () => container.querySelector("[data-select-report]")?.textContent ?? "";
     const runCriterion = async (expected: number[]) => {
       const button = q<HTMLButtonElement>('[data-select-action="by-criterion"]');
@@ -359,7 +358,7 @@ describe("select panel criteria wiring", () => {
     await runCriterion([]);
 
     // Intersect: of the sharp faces (all of them), keep what is selected.
-    act(() => writeMeshFaceSelection(app, item.id, Uint32Array.of(4, 5)));
+    act(() => writeMeshFaceSelection(editor.toolState, item.id, Uint32Array.of(4, 5)));
     click(q('[data-select-combine="intersect"]'));
     change(q<HTMLSelectElement>("[data-select-criterion]"), "sharp");
     await runCriterion([4, 5]);
@@ -382,7 +381,7 @@ describe("select panel criteria wiring", () => {
     await runCriterion([]);
 
     // Expand to components: one face grows to the whole cube.
-    act(() => writeMeshFaceSelection(app, item.id, Uint32Array.of(7)));
+    act(() => writeMeshFaceSelection(editor.toolState, item.id, Uint32Array.of(7)));
     const expand = q<HTMLButtonElement>('[data-select-action="expand-components"]');
     expect(expand.disabled).toBe(false);
     click(expand);
@@ -392,13 +391,13 @@ describe("select panel criteria wiring", () => {
   });
 
   it("reads the area threshold in the display unit and reports failures", async () => {
-    const { store, app } = harness();
-    const item = addItem(store, app, "Cube", box(1));
+    const { store, editor } = harness();
+    const item = addItem(store, editor, "Cube", box(1));
     store.select(item.mesh);
-    app.setUnits("in");
-    const container = mount(app, store);
+    editor.view.setUnits("in");
+    const container = mount(editor, store);
     const q = <T extends Element>(sel: string) => container.querySelector<T>(sel)!;
-    const selected = () => [...(app.getSnapshot().wave6.select.selectedByMesh[item.id] ?? [])];
+    const selected = () => [...(editor.toolState.getSnapshot().wave6.select.selectedByMesh[item.id] ?? [])];
 
     // Below 0.01 in² (6.45 mm²): every 2 mm² face.
     change(q<HTMLSelectElement>("[data-select-area-mode]"), "below");

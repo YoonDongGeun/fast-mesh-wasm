@@ -1,3 +1,4 @@
+import type { Editor } from "../src/editor-core";
 // @vitest-environment jsdom
 // Cancelling geodesic queries (#274): the inspect panel's Cancel buttons for
 // the map and the path, a newer ask ending the query under way, what
@@ -19,7 +20,6 @@ import { createSceneStore, type SceneStore } from "fast-mesh-wasm/store";
 import { createWorkerScene, type WorkerLike } from "fast-mesh-wasm/worker";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { AppState } from "../src/app/state/app-state";
 import { EditorProvider } from "../src/editor-core/react";
 import { InspectPanel } from "../src/features/inspect/ui/InspectPanel";
 import { createTestEditor } from "./helpers/editor-harness";
@@ -56,9 +56,9 @@ type V3 = [number, number, number];
 function setup() {
   const scene = new Scene();
   const store = createSceneStore(scene);
-  const app = new AppState();
+  const { editor } = createTestEditor();
   const d = blobbySphere([0, 0, 0], 1, 32, 16, 0);
-  const item = app.addMesh(store, {
+  const item = editor.document.addMesh(store, {
     name: "Ball",
     positions: d.positions,
     indices: d.indices,
@@ -74,11 +74,10 @@ function setup() {
     store.dispose();
     scene.free();
   });
-  return { scene, store, app, item };
+  return { scene, store, editor, item };
 }
 
-function mount(app: AppState, store: SceneStore, scene: Scene): { host: HTMLElement; root: Root } {
-  const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
+function mount(editor: Editor, store: SceneStore, scene: Scene): { host: HTMLElement; root: Root } {
   const host = document.createElement("div");
   document.body.appendChild(host);
   const root = createRoot(host);
@@ -145,9 +144,9 @@ function hitToward(scene: Scene, dir: V3): RayHit {
 }
 
 /** Queues a tap; with `wait`, until the queue is done. */
-async function tap(app: AppState, scene: Scene, dir: V3, wait = true): Promise<void> {
+async function tap(editor: Editor, scene: Scene, dir: V3, wait = true): Promise<void> {
   await act(async () => {
-    const landed = queueSurfaceTap(app, scene, Promise.resolve(hitToward(scene, dir)));
+    const landed = queueSurfaceTap(editor, scene, Promise.resolve(hitToward(scene, dir)));
     if (wait) {
       await landed;
     }
@@ -159,13 +158,13 @@ const errors = (host: HTMLElement) => [...host.querySelectorAll(".report.error")
 
 describe("cancelling the geodesic map (#274)", () => {
   it("Cancel stops the query and keeps the sources, and Show map asks again", async () => {
-    const { scene, store, app } = setup();
-    const { host } = mount(app, store, scene);
+    const { scene, store, editor } = setup();
+    const { host } = mount(editor, store, scene);
     const asks = waiting(scene, "geodesicDistances");
     const runs = geodesicMapProbe.runs;
     expect(find(host, "geodesic-cancel")).toBeNull();
     await click(host, "geodesic-pick");
-    await tap(app, scene, [0, 1, 0]);
+    await tap(editor, scene, [0, 1, 0]);
     expect(asks).toHaveLength(1);
     expect(asks[0].signal.aborted).toBe(false);
     expect(find(host, "geodesic-show")).toBeNull();
@@ -175,8 +174,8 @@ describe("cancelling the geodesic map (#274)", () => {
     expect(host.textContent).not.toContain("Computing surface distances");
     expect(find(host, "geodesic-cancel")).toBeNull();
     expect(errors(host)).toEqual([]);
-    expect(surfacePathOf(app).getSnapshot().sources).toHaveLength(1);
-    expect(app.getSnapshot().surfaceFieldValues).toBeNull();
+    expect(surfacePathOf(editor).getSnapshot().sources).toHaveLength(1);
+    expect(editor.document.getSnapshot().surfaceFieldValues).toBeNull();
     expect(geodesicMapProbe.runs).toBe(runs);
 
     await click(host, "geodesic-show");
@@ -187,11 +186,11 @@ describe("cancelling the geodesic map (#274)", () => {
     expect(find(host, "geodesic-show")).toBeNull();
 
     // A second source cancelled: the first's map stays, marked as one to ask for again.
-    await tap(app, scene, [1, 0, 0]);
+    await tap(editor, scene, [1, 0, 0]);
     expect(asks).toHaveLength(3);
     await click(host, "geodesic-cancel");
     expect(geodesicMapProbe.shown?.sources).toHaveLength(1);
-    expect(app.getSnapshot().surfaceFieldValues).not.toBeNull();
+    expect(editor.document.getSnapshot().surfaceFieldValues).not.toBeNull();
     await click(host, "geodesic-show");
     expect(asks).toHaveLength(4);
     await asks[3].answer();
@@ -200,12 +199,12 @@ describe("cancelling the geodesic map (#274)", () => {
   });
 
   it("a newer ask cancels the query under way instead of waiting for it", async () => {
-    const { scene, store, app } = setup();
-    const { host } = mount(app, store, scene);
+    const { scene, store, editor } = setup();
+    const { host } = mount(editor, store, scene);
     const asks = waiting(scene, "geodesicDistances");
     await click(host, "geodesic-pick");
-    await tap(app, scene, [0, 1, 0]);
-    await tap(app, scene, [1, 0, 0]);
+    await tap(editor, scene, [0, 1, 0]);
+    await tap(editor, scene, [1, 0, 0]);
     expect(asks.map((a) => a.signal.aborted)).toEqual([true, false]);
     expect((asks[1].args[1] as number[]).length).toBe(2);
     expect(host.textContent).toContain("Computing surface distances");
@@ -220,16 +219,16 @@ describe("cancelling the geodesic map (#274)", () => {
     expect(errors(host)).toEqual([]);
 
     // Clearing the sources ends the query and the map.
-    await tap(app, scene, [0, 0, 1]);
+    await tap(editor, scene, [0, 0, 1]);
     await click(host, "geodesic-clear");
     expect(asks.map((a) => a.signal.aborted)).toEqual([true, true, false, true]);
-    expect(app.getSnapshot().surfaceFieldValues).toBeNull();
+    expect(editor.document.getSnapshot().surfaceFieldValues).toBeNull();
     expect(host.textContent).not.toContain("Computing surface distances");
   });
 
   it("frees what the accurate method keeps when the panel goes", async () => {
-    const { scene, store, app } = setup();
-    const { root } = mount(app, store, scene);
+    const { scene, store, editor } = setup();
+    const { root } = mount(editor, store, scene);
     const release = vi.spyOn(scene.inspect, "releaseGeodesics");
     act(() => root.unmount());
     expect(release).toHaveBeenCalledTimes(1);
@@ -238,48 +237,48 @@ describe("cancelling the geodesic map (#274)", () => {
 
 describe("cancelling a path leg (#274)", () => {
   it("Cancel stops the leg and keeps the path; the next tap goes on from it", async () => {
-    const { scene, store, app } = setup();
-    const { host } = mount(app, store, scene);
+    const { scene, store, editor } = setup();
+    const { host } = mount(editor, store, scene);
     const asks = waiting(scene, "shortestSurfacePath");
-    const path = () => surfacePathOf(app).getSnapshot().path;
+    const path = () => surfacePathOf(editor).getSnapshot().path;
     await click(host, "path-pick");
-    await tap(app, scene, [0, 1, 0]);
+    await tap(editor, scene, [0, 1, 0]);
     expect(find(host, "path-cancel")).toBeNull();
-    await tap(app, scene, [1, 1, 0], false);
+    await tap(editor, scene, [1, 1, 0], false);
     expect(asks).toHaveLength(1);
     await click(host, "path-cancel");
-    await act(() => surfacePathIdle(app));
+    await act(() => surfacePathIdle(editor));
     expect(asks[0].signal.aborted).toBe(true);
     expect(path()?.points).toHaveLength(1);
     expect(host.textContent).not.toContain("Tracing the path");
     expect(errors(host)).toEqual([]);
 
-    await tap(app, scene, [1, 0, 0], false);
+    await tap(editor, scene, [1, 0, 0], false);
     expect(asks).toHaveLength(2);
     await asks[1].answer();
-    await act(() => surfacePathIdle(app));
+    await act(() => surfacePathIdle(editor));
     expect(path()?.points).toHaveLength(2);
     expect(path()?.legs).toHaveLength(1);
-    cancelSurfaceLeg(app); // nothing to cancel
+    cancelSurfaceLeg(editor); // nothing to cancel
     expect(path()?.points).toHaveLength(2);
   });
 
   it("undoing a point and clearing the path end the leg being traced", async () => {
-    const { scene, store, app } = setup();
-    const { host } = mount(app, store, scene);
+    const { scene, store, editor } = setup();
+    const { host } = mount(editor, store, scene);
     const asks = waiting(scene, "shortestSurfacePath");
     await click(host, "path-pick");
     for (const [button, left] of [
       ["path-undo", null],
       ["path-clear", null],
     ] as const) {
-      await tap(app, scene, [0, 1, 0]);
-      await tap(app, scene, [1, 0, 0], false);
+      await tap(editor, scene, [0, 1, 0]);
+      await tap(editor, scene, [1, 0, 0], false);
       await click(host, button);
-      await act(() => surfacePathIdle(app));
+      await act(() => surfacePathIdle(editor));
       expect(asks[asks.length - 1].signal.aborted).toBe(true);
-      expect(surfacePathOf(app).getSnapshot().path).toBe(left);
-      expect(surfacePathOf(app).getSnapshot().tracing).toBe(0);
+      expect(surfacePathOf(editor).getSnapshot().path).toBe(left);
+      expect(surfacePathOf(editor).getSnapshot().tracing).toBe(0);
       expect(errors(host)).toEqual([]);
     }
   });

@@ -1,10 +1,9 @@
 // Integration tests for headless `RepairCommands` (`editor.commands.repair`)
-// backed by real WASM `Scene`, `createSceneStore`, `AppState`, and `Editor`.
+// backed by real WASM `Scene`, `createSceneStore`, and `Editor`.
 import { init, type MeshHandle, Scene } from "fast-mesh-wasm";
 import { createSceneStore } from "fast-mesh-wasm/store";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { AppState } from "../src/app/state/app-state";
-import { inspect } from "../src/app/state/readouts";
+import { inspect } from "../src/editor-core/state/readouts";
 import { Editor } from "../src/editor-core";
 import {
   AUTO_REPAIR_ANY_SIZE,
@@ -156,10 +155,9 @@ afterEach(() => {
 function makeSceneEditor() {
   const scene = new Scene();
   const store = createSceneStore(scene);
-  const state = new AppState();
-  const editor = new Editor({ store, state });
+  const editor = new Editor({ store });
   editors.push(editor);
-  return { scene, store, state, editor };
+  return { scene, store, state: editor.document, editor };
 }
 
 function addMesh(
@@ -169,7 +167,7 @@ function addMesh(
   center: [number, number, number] = [0, 0, 0],
   radius = 10,
 ) {
-  return editor.state.addMesh(editor.store, {
+  return editor.document.addMesh(editor.store, {
     name,
     positions: geom.positions,
     indices: geom.indices,
@@ -287,17 +285,17 @@ describe("RepairCommands", () => {
     editor.select(solid.mesh);
     editor.commands.scene.setLocked.execute(true, solid.mesh);
     expect(repair.wrap.canExecute()).toBe(true);
-    const itemsBeforeWrap = editor.sceneState.getSnapshot().items.length;
+    const itemsBeforeWrap = editor.document.getSnapshot().items.length;
     const cursorWrap = historySnapshot(editor).cursor;
     const wrapRes = await repair.wrap.execute({ detail: 24 });
     expect(wrapRes).toBeDefined();
-    expect(editor.sceneState.getSnapshot().items).toHaveLength(itemsBeforeWrap + 1);
+    expect(editor.document.getSnapshot().items).toHaveLength(itemsBeforeWrap + 1);
     expect(repair.state.getSnapshot().report?.mesh).toBe(wrapRes!.item.mesh);
     expect(repair.state.getSnapshot().report?.line).toContain("WrapSource wrap");
     expect(inspect.repair.report).toBe(repair.state.getSnapshot().report?.line);
     expect(historySnapshot(editor).cursor).toBe(cursorWrap + 1);
     editor.undo();
-    expect(editor.sceneState.getSnapshot().items).toHaveLength(itemsBeforeWrap);
+    expect(editor.document.getSnapshot().items).toHaveLength(itemsBeforeWrap);
     expect(repair.state.getSnapshot().report).toBeNull();
     expect(inspect.repair.report).toBeNull();
   });
@@ -400,12 +398,12 @@ describe("RepairCommands", () => {
     expect(inspect.repair.report).toBe("Report for A");
 
     // Removing a different mesh keeps A's report.
-    editor.state.removeMesh(store, b, { undoable: false });
+    editor.document.removeMesh(store, b, { undoable: false });
     expect(repair.state.getSnapshot().report?.mesh).toBe(a.mesh);
     expect(inspect.repair.report).toBe("Report for A");
 
     // Removing A clears A's report and inspect.repair.report.
-    editor.state.removeMesh(store, a, { undoable: false });
+    editor.document.removeMesh(store, a, { undoable: false });
     expect(repair.state.getSnapshot().report).toBeNull();
     expect(repair.state.getSnapshot().healerDelta).toBeNull();
     expect(inspect.repair.report).toBeNull();
@@ -459,10 +457,10 @@ describe("RepairCommands", () => {
     expect(repair.state.getSnapshot().healerDelta?.mesh).toBe(openBox.mesh);
     expect(inspect.repair.busy).toBeNull();
 
-    const itemsBefore = editor.sceneState.getSnapshot().items.length;
+    const itemsBefore = editor.document.getSnapshot().items.length;
     const overflowRes = await repair.wrap.execute({ detail: 128, maxVoxels: 64 });
     expect(overflowRes).toBeUndefined();
-    expect(editor.sceneState.getSnapshot().items).toHaveLength(itemsBefore);
+    expect(editor.document.getSnapshot().items).toHaveLength(itemsBefore);
     expect(repair.state.getSnapshot().report?.failed).toBe(true);
     expect(repair.state.getSnapshot().report?.line).toContain("Wrap failed:");
     expect(inspect.repair.report).toBe(repair.state.getSnapshot().report?.line);

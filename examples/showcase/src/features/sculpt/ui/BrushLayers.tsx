@@ -7,7 +7,7 @@ import type { MeshBinding } from "fast-mesh-wasm/three";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import type * as THREE from "three";
-import { inspect } from "../../../app/state/readouts";
+import { inspect } from "../../../editor-core/state/readouts";
 import type { Item } from "../../../editor-core/document/types";
 import { useToolState } from "../../../editor-core/react";
 import { useMaskPaint } from "../ux/use-mask-paint";

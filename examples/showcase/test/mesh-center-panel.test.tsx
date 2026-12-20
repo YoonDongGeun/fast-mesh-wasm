@@ -1,3 +1,4 @@
+import type { Editor } from "../src/editor-core";
 // @vitest-environment jsdom
 // What the panels centre on a mesh whose origin is far from the world origin
 // (#277), on the real engine: the section plane, the clip box and contour
@@ -15,7 +16,7 @@ import { SceneProvider } from "fast-mesh-wasm/react";
 import { createSceneStore, type SceneStore } from "fast-mesh-wasm/store";
 import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { AppState, type Item } from "../src/app/state/app-state";
+import type { Item } from "../src/editor-core/state/types";
 import { EditorProvider } from "../src/editor-core/react";
 import { CollisionPanel } from "../src/features/collision/ui/CollisionPanel";
 import { InspectPanel } from "../src/features/inspect/ui/InspectPanel";
@@ -50,26 +51,25 @@ const FAR: Vec3 = [1000, 2000, 3000];
 function setup() {
   const scene = new Scene();
   const store = createSceneStore(scene);
-  const app = new AppState();
+  const { editor } = createTestEditor({ store });
   cleanups.push(() => {
     store.dispose();
     scene.free();
   });
-  return { scene, store, app };
+  return { scene, store, editor };
 }
 
 /** A 2 x 2 x 2 box around `centre`, its origin. */
-function addBox(app: AppState, store: SceneStore, name: string, centre: Vec3, placement?: PlacementInput): Item {
+function addBox(editor: Editor, store: SceneStore, name: string, centre: Vec3, placement?: PlacementInput): Item {
   const { positions, indices } = roundedBox(centre, [1, 1, 1], 0.08, 4);
-  const item = app.addMesh(store, { name, positions, indices, ...bounds(positions), volumeId: null, preset: null });
+  const item = editor.document.addMesh(store, { name, positions, indices, ...bounds(positions), volumeId: null, preset: null });
   if (placement !== undefined) {
     store.setPlacement(item.mesh, placement);
   }
   return item;
 }
 
-function mount(store: SceneStore, app: AppState, panel: ReactNode): HTMLElement {
-  const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
+function mount(store: SceneStore, editor: Editor, panel: ReactNode): HTMLElement {
   const host = document.createElement("div");
   document.body.appendChild(host);
   const root = createRoot(host);
@@ -114,38 +114,38 @@ describe("a mesh far from the world origin", () => {
   ] as [string, PlacementInput | undefined, Vec3][])(
     "has the section, the clip box and contour slices through its middle: %s",
     async (_, placement, middle) => {
-      const { scene, store, app } = setup();
-      const item = addBox(app, store, "Far", FAR, placement);
+      const { scene, store, editor } = setup();
+      const item = addBox(editor, store, "Far", FAR, placement);
       store.select(item.mesh);
       store.commitFrame();
-      const host = mount(store, app, <InspectPanel scene={scene} />);
+      const host = mount(store, editor, <InspectPanel scene={scene} />);
 
       await click(host, "[data-action=inspect-section]");
       await click(host, "[data-action=section-enable]");
-      expectPoint(app.getSnapshot().inspectSection!.plane.origin, middle);
+      expectPoint(editor.toolState.getSnapshot().inspectSection!.plane.origin, middle);
       await click(host, "[data-axis=x]");
-      expectPoint(app.getSnapshot().inspectSection!.plane.origin, middle);
-      expect(app.getSnapshot().inspectSection!.plane.normal).toEqual([1, 0, 0]);
+      expectPoint(editor.toolState.getSnapshot().inspectSection!.plane.origin, middle);
+      expect(editor.toolState.getSnapshot().inspectSection!.plane.normal).toEqual([1, 0, 0]);
 
       await click(host, "[data-action=inspect-clip]");
       await click(host, "[data-action=clip-fit]");
-      const { min, max } = app.getSnapshot().clipBox!;
+      const { min, max } = editor.toolState.getSnapshot().clipBox!;
       expectPoint([(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2], middle);
 
       await click(host, "[data-action=inspect-slice-contours]");
-      const [slice] = app.getSnapshot().wave6.metrology.contourSlices!;
+      const [slice] = editor.document.getSnapshot().metrology.contourSlices!.slices;
       expectPoint(slice.planeOrigin, middle);
       expect(slice.totalArea).toBeGreaterThan(3.9);
     },
   );
 
   it("has another mesh nudged toward it", async () => {
-    const { scene, store, app } = setup();
-    addBox(app, store, "A", FAR);
-    const b = addBox(app, store, "B", [FAR[0], FAR[1] + 8, FAR[2]]);
+    const { scene, store, editor } = setup();
+    addBox(editor, store, "A", FAR);
+    const b = addBox(editor, store, "B", [FAR[0], FAR[1] + 8, FAR[2]]);
     store.commitFrame();
     // The first two meshes are the pair.
-    const host = mount(store, app, <CollisionPanel scene={scene} />);
+    const host = mount(store, editor, <CollisionPanel scene={scene} />);
     await click(host, "[data-collision-nudge]");
     expectPoint(scene.placement(b.mesh).translation, [0, -4, 0]);
   });

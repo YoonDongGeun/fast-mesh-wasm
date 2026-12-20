@@ -1,9 +1,8 @@
 // Integration tests for headless `ModelingCommands` (`editor.commands.modeling`)
-// backed by real WASM `Scene`, `createSceneStore`, `AppState`, and `Editor`.
+// backed by real WASM `Scene`, `createSceneStore`, and `Editor`.
 import { init, type MeshHandle, Scene } from "fast-mesh-wasm";
 import { createSceneStore } from "fast-mesh-wasm/store";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { AppState } from "../src/app/state/app-state";
 import {
   Editor,
   isVoxelOffset,
@@ -79,10 +78,9 @@ afterEach(() => {
 function makeSceneEditor() {
   const scene = new Scene();
   const store = createSceneStore(scene);
-  const state = new AppState();
-  const editor = new Editor({ store, state });
+  const editor = new Editor({ store });
   editors.push(editor);
-  return { scene, store, state, editor };
+  return { scene, store, state: editor.document, editor };
 }
 
 function addBox(
@@ -97,7 +95,7 @@ function addBox(
   const cy = opts.cy ?? 0;
   const cz = opts.cz ?? 0;
   const { positions, indices } = makeBoxGeometry(hx, hy, hz, cx, cy, cz, opts.omitBottomZ ?? false);
-  return editor.state.addMesh(editor.store, {
+  return editor.document.addMesh(editor.store, {
     name,
     positions,
     indices,
@@ -187,19 +185,19 @@ describe("ModelingCommands", () => {
     const stepsBefore = historySnapshot(editor).steps.length;
     await modeling.boolean.execute();
 
-    expect(editor.sceneState.getSnapshot().items).toHaveLength(3);
+    expect(editor.document.getSnapshot().items).toHaveLength(3);
     expect(historySnapshot(editor).steps).toHaveLength(stepsBefore + 1);
     expect(modeling.state.getSnapshot().report?.label).toBe("Boolean");
     expect(modeling.state.getSnapshot().report?.error).toBeUndefined();
 
     // Undo removes the boolean result mesh cleanly.
     editor.undo();
-    expect(editor.sceneState.getSnapshot().items).toHaveLength(2);
+    expect(editor.document.getSnapshot().items).toHaveLength(2);
     expect(historySnapshot(editor).cursor).toBe(stepsBefore);
 
     // Removing boolSource clears the stale handle immediately via EditorDocument.
     editor.document.setBoolPair({ target: a.mesh, source: b.mesh });
-    editor.state.removeMesh(store, b, { undoable: false });
+    editor.document.removeMesh(store, b, { undoable: false });
     expect(editor.document.getSnapshot().boolPair.source).toBeNull();
     expect(modeling.boolean.canExecute()).toBe(false);
     await expect(modeling.boolean.execute()).resolves.toBeUndefined();
@@ -256,13 +254,13 @@ describe("ModelingCommands", () => {
     expect(historySnapshot(editor).cursor).toBe(remeshCursorBefore);
     expect(countLiveTriangles(editor, box.mesh)).toBe(beforeOffsetTris);
 
-    const itemsBeforeHull = editor.sceneState.getSnapshot().items.length;
+    const itemsBeforeHull = editor.document.getSnapshot().items.length;
     await modeling.convexHull.execute();
     expect(modeling.state.getSnapshot().report?.label).toBe("Convex hull");
     expect(modeling.state.getSnapshot().report?.error).toBeUndefined();
-    expect(editor.sceneState.getSnapshot().items).toHaveLength(itemsBeforeHull + 1);
+    expect(editor.document.getSnapshot().items).toHaveLength(itemsBeforeHull + 1);
     editor.undo();
-    expect(editor.sceneState.getSnapshot().items).toHaveLength(itemsBeforeHull);
+    expect(editor.document.getSnapshot().items).toHaveLength(itemsBeforeHull);
 
     // Open box (missing -Z cap) for extrudeBase.
     const open = addBox(editor, "OpenTray", { cx: 20, omitBottomZ: true });
@@ -279,16 +277,16 @@ describe("ModelingCommands", () => {
     const other = addBox(editor, "Overlap", { cx: 3, cy: 0, cz: 0 });
     editor.select(box.mesh, false);
     editor.select(other.mesh, true);
-    const itemsBeforeBatch = editor.sceneState.getSnapshot().items.length;
+    const itemsBeforeBatch = editor.document.getSnapshot().items.length;
     const cursorBeforeBatch = historySnapshot(editor).cursor;
     await modeling.batchBoolean.execute({ op: "union", keepInputs: true, method: "manifold" });
     expect(modeling.state.getSnapshot().report?.label).toBe("Multi-mesh boolean");
     expect(modeling.state.getSnapshot().report?.error).toBeUndefined();
-    expect(editor.sceneState.getSnapshot().items).toHaveLength(itemsBeforeBatch + 1);
+    expect(editor.document.getSnapshot().items).toHaveLength(itemsBeforeBatch + 1);
     expect(historySnapshot(editor).steps).toHaveLength(cursorBeforeBatch + 1);
     expect(historySnapshot(editor).cursor).toBe(cursorBeforeBatch + 1);
     editor.undo();
-    expect(editor.sceneState.getSnapshot().items).toHaveLength(itemsBeforeBatch);
+    expect(editor.document.getSnapshot().items).toHaveLength(itemsBeforeBatch);
     expect(historySnapshot(editor).cursor).toBe(cursorBeforeBatch);
   });
 
@@ -307,7 +305,7 @@ describe("ModelingCommands", () => {
     expect(editor.busy).toBe(false);
     expect(modeling.state.getSnapshot().report?.error).toBe(true);
     expect(historySnapshot(editor).steps).toHaveLength(stepsBefore);
-    expect(editor.sceneState.getSnapshot().items).toHaveLength(2);
+    expect(editor.document.getSnapshot().items).toHaveLength(2);
 
     // Busy lock blocks all commands.
     let release!: () => void;
@@ -363,7 +361,7 @@ describe("ModelingCommands", () => {
     const { editor, store } = makeSceneEditor();
     const a = addBox(editor, "HelperA", { cx: 0 });
     const b = addBox(editor, "HelperB", { cx: 10 });
-    const items = editor.sceneState.getSnapshot().items;
+    const items = editor.document.getSnapshot().items;
 
     expect(pickOtherMesh(items, a.mesh, null)).toBe(b.mesh);
     expect(pickOtherMesh(items, a.mesh, a.mesh)).toBe(b.mesh);
@@ -410,38 +408,38 @@ describe("ModelingCommands", () => {
 
     const stepsBeforeBlockedBool = historySnapshot(editor).steps.length;
     await modeling.boolean.execute({ target: a.mesh, source: b.mesh, keepOriginals: false });
-    expect(editor.sceneState.getSnapshot().items).toHaveLength(2);
+    expect(editor.document.getSnapshot().items).toHaveLength(2);
     expect(historySnapshot(editor).steps).toHaveLength(stepsBeforeBlockedBool);
 
     await modeling.boolean.execute({ target: a.mesh, source: b.mesh, keepOriginals: true });
-    expect(editor.sceneState.getSnapshot().items).toHaveLength(3);
+    expect(editor.document.getSnapshot().items).toHaveLength(3);
     expect(modeling.state.getSnapshot().report?.error).toBeUndefined();
     editor.undo();
-    expect(editor.sceneState.getSnapshot().items).toHaveLength(2);
+    expect(editor.document.getSnapshot().items).toHaveLength(2);
 
     // batchBoolean: keepInputs=true allowed with locked primary/input; keepInputs=false blocked.
     expect(modeling.batchBoolean.canExecute({ inputs: [a.mesh, b.mesh], keepInputs: true })).toBe(true);
     expect(modeling.batchBoolean.canExecute({ inputs: [a.mesh, b.mesh], keepInputs: false })).toBe(false);
     const cursorBeforeBlockedBatch = historySnapshot(editor).cursor;
     await modeling.batchBoolean.execute({ inputs: [a.mesh, b.mesh], keepInputs: false });
-    expect(editor.sceneState.getSnapshot().items).toHaveLength(2);
+    expect(editor.document.getSnapshot().items).toHaveLength(2);
     expect(historySnapshot(editor).cursor).toBe(cursorBeforeBlockedBatch);
 
     await modeling.batchBoolean.execute({ inputs: [a.mesh, b.mesh], keepInputs: true });
-    expect(editor.sceneState.getSnapshot().items).toHaveLength(3);
+    expect(editor.document.getSnapshot().items).toHaveLength(3);
     expect(modeling.state.getSnapshot().report?.error).toBeUndefined();
     editor.undo();
-    expect(editor.sceneState.getSnapshot().items).toHaveLength(2);
+    expect(editor.document.getSnapshot().items).toHaveLength(2);
 
     // convexHull never mutates source meshes -> allowed even when sources are locked.
     editor.commands.scene.setLocked.execute(true, b.mesh);
     expect(modeling.convexHull.canExecute({ sources: [a.mesh, b.mesh] })).toBe(true);
     await modeling.convexHull.execute({ sources: [a.mesh, b.mesh] });
-    expect(editor.sceneState.getSnapshot().items).toHaveLength(3);
+    expect(editor.document.getSnapshot().items).toHaveLength(3);
     expect(modeling.state.getSnapshot().report?.label).toBe("Convex hull");
     expect(modeling.state.getSnapshot().report?.error).toBeUndefined();
     editor.undo();
-    expect(editor.sceneState.getSnapshot().items).toHaveLength(2);
+    expect(editor.document.getSnapshot().items).toHaveLength(2);
   });
 
   it("unsubscribes onHistory when store.beginStep throws inside runInOneStep", async () => {

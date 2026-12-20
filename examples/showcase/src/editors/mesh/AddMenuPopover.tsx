@@ -3,7 +3,7 @@
 // it is never clipped by the narrow Scene Tree sidebar.
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { type AppState, useViewState } from "../../app/state/app-state";
+import { useEditor, useView } from "../../editor-core/react";
 import { createDialogOf } from "../../features/home/ux/create-dialog-state";
 import { bigFileParams, useImportScaleDraft } from "../../features/home/ux/mesh-list";
 import { useProjectFile } from "../../features/home/ux/use-project-file";
@@ -16,7 +16,6 @@ import { Icon } from "../../shared/ui/Icons";
 import { IMPORT_UNITS } from "../../shared/ux/units";
 
 export function AddMenuPopover(props: {
-  app: AppState;
   open: boolean;
   anchorRef: RefObject<HTMLButtonElement | null>;
   onClose: () => void;
@@ -25,11 +24,12 @@ export function AddMenuPopover(props: {
   onLoadSample: (kind: SampleKind) => void;
   onLoadPhantom: (kind: PhantomKind) => void;
 }) {
-  const { app, open, anchorRef, onClose, onPickFiles, onLoadDemo, onLoadSample, onLoadPhantom } = props;
+  const { open, anchorRef, onClose, onPickFiles, onLoadDemo, onLoadSample, onLoadPhantom } = props;
+  const editor = useEditor();
   const ref = useRef<HTMLDivElement>(null);
   const project = useProjectFile();
-  const decimateOnLoad = useViewState(app.view, (s) => s.decimateOnLoad);
-  const { scale, draft, invalid, chooseUnits, typeFactor, endEdit } = useImportScaleDraft(app.view);
+  const decimateOnLoad = useView((s) => s.decimateOnLoad);
+  const { scale, draft, invalid, chooseUnits, typeFactor, endEdit } = useImportScaleDraft(editor.view);
   const [showImportOpts, setShowImportOpts] = useState(false);
   const [pos, setPos] = useState<{ top: number; left: number; maxHeight: number }>({
     top: 88,
@@ -141,7 +141,7 @@ export function AddMenuPopover(props: {
             className="add-popover-item"
             onClick={() => {
               onClose();
-              createDialogOf(app).open();
+              createDialogOf(editor).open();
             }}
           >
             <Icon name="cube" size={14} />
@@ -152,7 +152,7 @@ export function AddMenuPopover(props: {
             className="add-popover-item"
             onClick={() => {
               onClose();
-              textDialogOf(app).open();
+              textDialogOf(editor).open();
             }}
           >
             <Icon name="sparkles" size={14} />
@@ -163,7 +163,7 @@ export function AddMenuPopover(props: {
             className="add-popover-item full"
             onClick={() => {
               onClose();
-              reliefDialogOf(app).open();
+              reliefDialogOf(editor).open();
             }}
           >
             <Icon name="layers" size={14} />
@@ -293,7 +293,7 @@ export function AddMenuPopover(props: {
                 type="checkbox"
                 data-action="decimate-on-load"
                 checked={decimateOnLoad}
-                onChange={(e) => app.setDecimateOnLoad(e.currentTarget.checked)}
+                onChange={(e) => editor.view.setDecimateOnLoad(e.currentTarget.checked)}
               />
               Decimate past {formatTriangles(big.decimateTriangles)}
             </label>

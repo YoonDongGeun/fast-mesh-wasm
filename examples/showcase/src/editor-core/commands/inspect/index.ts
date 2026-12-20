@@ -1,5 +1,5 @@
 // Composes headless inspect & metrology commands directly over `EditorDocument`
-// (zero `AppState`, zero duplicate `ExternalStore`, zero `#reconcileHandles`).
+// (zero duplicate `ExternalStore`, zero `#reconcileHandles`).
 import type { ContourSlice, FittedPrimitiveReport, MeasureResult, MeshHandle, Placement } from "fast-mesh-wasm";
 import type { AppliedSurfaceField } from "../../../engine/workbench-ops";
 import type { FieldSummary, Item } from "../../document/editor-document";
@@ -16,7 +16,7 @@ import {
   type SurfaceFieldAppearancePatch,
 } from "./surface-field";
 
-/** Narrow structural host satisfied by `Editor` (zero `AppState`). */
+/** Narrow structural host satisfied by `Editor`. */
 export type InspectCommandHost = Pick<
   CommandContext,
   "store" | "document" | "runner" | "lifetime" | "selectedItem"

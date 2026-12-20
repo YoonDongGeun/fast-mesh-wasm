@@ -1,7 +1,8 @@
+import type { Editor } from "../src/editor-core";
 // @vitest-environment jsdom
 // Extrude Faces and Extrude Base (#262): the options their fields become and
 // the report lines; and the Mesh Edit section wired to a real Wasm Scene,
-// SceneStore and AppState: the face selection it extrudes, the unit setting,
+// SceneStore and Editor: the face selection it extrudes, the unit setting,
 // one undo step each, crossing faces, errors, and the Worker scene's path.
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -12,7 +13,7 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { init, Scene } from "../../../packages/fast-mesh-wasm/dist/web.js";
-import { AppState, type Item } from "../src/app/state/app-state";
+import type { Item } from "../src/editor-core/state/types";
 import { EditorProvider } from "../src/editor-core/react";
 import { runExtrudeBase, runExtrudeFaces } from "../src/engine/workbench-ops";
 import { ModelingPanel } from "../src/features/mesh-edit/ui/ModelingPanel";
@@ -137,19 +138,19 @@ const BOX_TRIS = [
   0, 4, 6, 0, 6, 2, 1, 3, 7, 1, 7, 5, 0, 1, 5, 0, 5, 4, 2, 6, 7, 2, 7, 3, 0, 2, 3, 0, 3, 1, 4, 5, 7, 4, 7, 6,
 ];
 
-function harness(): { scene: Scene; store: SceneStore; app: AppState } {
+function harness(): { scene: Scene; store: SceneStore; editor: Editor } {
   const scene = new Scene();
   const store = createSceneStore(scene);
-  const app = new AppState();
+  const { editor } = createTestEditor({ store });
   cleanups.push(() => {
     store.dispose();
     scene.free();
   });
-  return { scene, store, app };
+  return { scene, store, editor };
 }
 
-function add(store: SceneStore, app: AppState, name: string, positions: number[], indices: number[]): Item {
-  const item = app.addMesh(store, {
+function add(store: SceneStore, editor: Editor, name: string, positions: number[], indices: number[]): Item {
+  const item = editor.document.addMesh(store, {
     name,
     positions: Float64Array.from(positions),
     indices: Uint32Array.from(indices),
@@ -164,16 +165,16 @@ function add(store: SceneStore, app: AppState, name: string, positions: number[]
 }
 
 /** A 2 x 3 x 4 box with a corner at the origin. */
-function addBox(store: SceneStore, app: AppState): Item {
+function addBox(store: SceneStore, editor: Editor): Item {
   const p: number[] = [];
   for (let i = 0; i < 8; i++) {
     p.push(i & 1 ? 2 : 0, i & 2 ? 3 : 0, i & 4 ? 4 : 0);
   }
-  return add(store, app, "Box", p, BOX_TRIS);
+  return add(store, editor, "Box", p, BOX_TRIS);
 }
 
 /** An open 4 x 4 sheet in the plane z = 1, facing +z. */
-function addSheet(store: SceneStore, app: AppState): Item {
+function addSheet(store: SceneStore, editor: Editor): Item {
   const p: number[] = [];
   const idx: number[] = [];
   for (let y = 0; y <= 4; y++) {
@@ -185,11 +186,10 @@ function addSheet(store: SceneStore, app: AppState): Item {
       idx.push(a, a + 1, a + 6, a, a + 6, a + 5);
     }
   }
-  return add(store, app, "Sheet", p, idx);
+  return add(store, editor, "Sheet", p, idx);
 }
 
-function mount(store: SceneStore, app: AppState): HTMLDivElement {
-  const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
+function mount(store: SceneStore, editor: Editor): HTMLDivElement {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
@@ -231,15 +231,15 @@ const reportOf = (panel: Element) => panel.querySelector("[data-extrude-report]"
 
 describe("the Extrude section", () => {
   it("extrudes the active mesh's selected faces, which stay selected, as one undo step", async () => {
-    const { scene, store, app } = harness();
-    const box = addBox(store, app);
-    const panel = mount(store, app);
+    const { scene, store, editor } = harness();
+    const box = addBox(store, editor);
+    const panel = mount(store, editor);
     const run = panel.querySelector<HTMLButtonElement>("[data-extrude-faces-run]");
     expect(run?.disabled).toBe(true);
     expect(panel.querySelector("[data-extrude-faces-selection]")?.textContent).toContain("No faces selected on Box");
 
     // A dead slot in the selection does not count.
-    act(() => writeMeshFaceSelection(app, box.id, Uint32Array.of(10, 11, 500)));
+    act(() => writeMeshFaceSelection(editor.toolState, box.id, Uint32Array.of(10, 11, 500)));
     expect(panel.querySelector("[data-extrude-faces-selection]")?.textContent).toBe("2 selected faces of Box.");
     expect(run?.disabled).toBe(false);
     await setValue(panel.querySelector("[data-extrude-faces-distance]"), "0.5");
@@ -250,7 +250,7 @@ describe("the Extrude section", () => {
     );
 
     // Still selected, so it extrudes again: in inches now, along Z.
-    await act(async () => app.setUnits("in"));
+    await act(async () => editor.view.setUnits("in"));
     await click(panel.querySelector('[data-extrude-faces-direction="z"]'));
     await setValue(panel.querySelector("[data-extrude-faces-distance]"), "1");
     await click(run);
@@ -270,10 +270,10 @@ describe("the Extrude section", () => {
   });
 
   it("offers the crossing faces of a result as the new selection", async () => {
-    const { scene, store, app } = harness();
-    const box = addBox(store, app);
-    const panel = mount(store, app);
-    act(() => writeMeshFaceSelection(app, box.id, Uint32Array.of(10, 11)));
+    const { scene, store, editor } = harness();
+    const box = addBox(store, editor);
+    const panel = mount(store, editor);
+    act(() => writeMeshFaceSelection(editor.toolState, box.id, Uint32Array.of(10, 11)));
     await setValue(panel.querySelector("[data-extrude-faces-distance]"), "-6");
     await click(panel.querySelector("[data-extrude-faces-run]"));
     const report = reportOf(panel);
@@ -283,16 +283,16 @@ describe("the Extrude section", () => {
     expect(countLiveTriangles(scene.views(box.mesh).indices())).toBe(20);
     const select = panel.querySelector("[data-extrude-select-crossing]");
     await click(select);
-    const selected = app.getSnapshot().wave6.select.selectedByMesh[box.id];
+    const selected = editor.toolState.getSnapshot().wave6.select.selectedByMesh[box.id];
     expect(select?.textContent).toBe(`Select ${selected.length} crossing faces`);
     expect(selected.length).toBeGreaterThan(2);
     expect(panel.querySelector("[data-extrude-select-crossing]")).toBeNull();
   });
 
   it("extrudes an open mesh's base to a closed solid, as one undo step", async () => {
-    const { scene, store, app } = harness();
-    const sheet = addSheet(store, app);
-    const panel = mount(store, app);
+    const { scene, store, editor } = harness();
+    const sheet = addSheet(store, editor);
+    const panel = mount(store, editor);
     const run = panel.querySelector("[data-extrude-base-run]");
     // 2 mm past the sheet, downward: a 4 x 4 x 2 block.
     await click(run);
@@ -316,14 +316,14 @@ describe("the Extrude section", () => {
   });
 
   it("reports what the engine refuses as an error and changes nothing", async () => {
-    const { scene, store, app } = harness();
-    const box = addBox(store, app);
-    const panel = mount(store, app);
+    const { scene, store, editor } = harness();
+    const box = addBox(store, editor);
+    const panel = mount(store, editor);
     await click(panel.querySelector("[data-extrude-base-run]"));
     expect(reportOf(panel)?.className).toContain("error");
     expect(reportOf(panel)?.textContent).toContain("no boundary loop");
     // Every face of a closed box: no average normal.
-    act(() => writeMeshFaceSelection(app, box.id, Uint32Array.from({ length: 12 }, (_, t) => t)));
+    act(() => writeMeshFaceSelection(editor.toolState, box.id, Uint32Array.from({ length: 12 }, (_, t) => t)));
     await click(panel.querySelector("[data-extrude-faces-run]"));
     expect(reportOf(panel)?.textContent).toContain("give a direction");
     expect(scene.canUndo()).toBe(false);

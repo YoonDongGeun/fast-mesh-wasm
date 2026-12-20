@@ -1,3 +1,4 @@
+import type { Editor } from "../src/editor-core";
 // @vitest-environment jsdom
 // The mesh list's Remove button is undoable (#269): undo brings the row back
 // with its name, colour, material and place, redo removes it again.
@@ -9,7 +10,7 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { init, Scene } from "../../../packages/fast-mesh-wasm/dist/web.js";
-import { AppState, type Item } from "../src/app/state/app-state";
+import type { Item } from "../src/editor-core/state/types";
 import { EditorProvider } from "../src/editor-core/react";
 import { MeshList } from "../src/features/home/ui/MeshList";
 import { selectMesh } from "../src/features/select/ux/selection";
@@ -29,8 +30,8 @@ afterEach(() => {
   }
 });
 
-function addTetra(store: SceneStore, app: AppState, name: string, x: number): Item {
-  return app.addMesh(store, {
+function addTetra(store: SceneStore, editor: Editor, name: string, x: number): Item {
+  return editor.document.addMesh(store, {
     name,
     positions: Float64Array.from([x, 0, 0, x + 1, 0, 0, x, 1, 0, x, 0, 1]),
     indices: Uint32Array.from([0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3]),
@@ -47,14 +48,14 @@ describe("the mesh list's Remove button", () => {
   it("removes a mesh undoably: undo brings the row back with its name, colour, material and place", () => {
     const scene = new Scene();
     const store = createSceneStore(scene);
-    const app = new AppState();
-    cleanups.push(app.follow(store), () => {
+    const { editor } = createTestEditor();
+    cleanups.push(editor.document.follow(store), () => {
       store.dispose();
       scene.free();
     });
-    const [a, b, c] = ["A", "B", "C"].map((n, k) => addTetra(store, app, n, 3 * k));
-    app.setMeshShadingOverride(b.mesh, "flat");
-    const materials = getMeshMaterialCache(app);
+    const [a, b, c] = ["A", "B", "C"].map((n, k) => addTetra(store, editor, n, 3 * k));
+    editor.document.setMeshShadingOverride(b.mesh, "flat");
+    const materials = getMeshMaterialCache(editor);
     const mat = materials.ensure(b);
     const color = mat.color.getHex();
     store.setDisplay(b.mesh, { opacity: 0.5 });
@@ -69,7 +70,6 @@ describe("the mesh list's Remove button", () => {
       act(() => root.unmount());
       list.remove();
     });
-    const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
     cleanups.push(() => editor.dispose());
     const none = () => {};
     const props = { onLoad: none, onCancelLoad: none, onLoadPhantom: none, onLoadSample: none, onLoadDemo: none, onFocus: none };
@@ -83,14 +83,14 @@ describe("the mesh list's Remove button", () => {
       ),
     );
     expect(rows(list)).toEqual(["A", "B", "C"]);
-    act(() => selectMesh(app, (m) => store.select(m), null, b.mesh, false));
+    act(() => selectMesh(editor.document, (m) => store.select(m), null, b.mesh, false));
 
-    const listed = app.getSnapshot().items[1];
+    const listed = editor.document.getSnapshot().items[1];
     expect(listed.mesh).toBe(b.mesh);
     act(() => list.querySelector<HTMLButtonElement>('li[data-mesh="B"] button.danger')!.click());
     expect(rows(list)).toEqual(["A", "C"]);
     expect(store.getSnapshot().selection).toBeNull();
-    expect(app.getSnapshot().multi).toEqual([]);
+    expect(editor.document.getSnapshot().multi).toEqual([]);
     expect(disposed).toHaveBeenCalledTimes(1);
     act(() => {
       store.commitFrame();
@@ -98,7 +98,7 @@ describe("the mesh list's Remove button", () => {
 
     act(() => store.undo());
     expect(rows(list)).toEqual(["A", "B", "C"]);
-    const back = app.getSnapshot().items[1];
+    const back = editor.document.getSnapshot().items[1];
     expect(back).toBe(listed);
     expect(back.id).toBe(b.id);
     expect(materials.ensure(back).color.getHex()).toBe(color);
@@ -107,13 +107,13 @@ describe("the mesh list's Remove button", () => {
     expect(store.scene.placement(b.mesh).translation).toEqual([0, 2, 0]);
     expect(scene.triangleCount(b.mesh)).toBe(4);
     expect(store.getSnapshot().selection).toBe(b.mesh);
-    expect(app.getSnapshot().multi).toEqual([b.mesh]);
+    expect(editor.document.getSnapshot().multi).toEqual([b.mesh]);
 
     act(() => store.redo());
     expect(rows(list)).toEqual(["A", "C"]);
     act(() => store.undo());
     expect(rows(list)).toEqual(["A", "B", "C"]);
-    expect([a, c].every((i) => app.getSnapshot().items.includes(i))).toBe(true);
+    expect([a, c].every((i) => editor.document.getSnapshot().items.includes(i))).toBe(true);
     // What came before the removal still undoes.
     act(() => store.undo());
     expect(store.scene.placement(b.mesh).translation).toEqual([0, 0, 0]);

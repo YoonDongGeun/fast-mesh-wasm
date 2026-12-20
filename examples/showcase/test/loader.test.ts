@@ -8,7 +8,8 @@ import { BIG_DECIMATE_TARGET, BIG_DECIMATE_TRIANGLES } from "../src/io/big-file"
 import { Loader, siblingBinFiles } from "../src/io/loader";
 import type { LoaderReply, LoaderRequest } from "../src/io/protocol";
 import { importScaleOf } from "../src/shared/ux/units";
-import { AppState } from "../src/app/state/app-state";
+import { createLoaderPort } from "../src/editor-core";
+import { createTestEditor } from "./helpers/editor-harness";
 
 function named(name: string): File {
   return { name } as File;
@@ -47,9 +48,9 @@ describe("the import scale's reach (issue #145)", () => {
         }
       },
     );
-    const app = new AppState();
-    app.setImportScale(importScaleOf("in"));
-    return { loader: new Loader({} as SceneStore, app), posted };
+    const { editor } = createTestEditor();
+    editor.view.setImportScale(importScaleOf("in"));
+    return { loader: new Loader({} as SceneStore, createLoaderPort(editor)), posted };
   }
 
   it("rides on mesh files", async () => {
@@ -119,9 +120,9 @@ describe("worker-side decimate-on-load (#198)", () => {
       },
     } as unknown as SceneStore;
 
-    const app = new AppState();
-    app.setDecimateOnLoad(decimateOnLoad);
-    const loader = new Loader(store, app);
+    const { editor } = createTestEditor();
+    editor.view.setDecimateOnLoad(decimateOnLoad);
+    const loader = new Loader(store, createLoaderPort(editor));
 
     const emit = (reply: LoaderReply) => {
       workerInstance?.onmessage?.({ data: reply } as MessageEvent<LoaderReply>);
@@ -132,7 +133,7 @@ describe("worker-side decimate-on-load (#198)", () => {
       }
     };
 
-    return { app, loader, store, repair, posted, emit, confirmAdded };
+    return { editor, loader, store, repair, posted, emit, confirmAdded };
   }
 
   it("attaches decimate config only when decimateOnLoad is enabled", async () => {
@@ -151,13 +152,13 @@ describe("worker-side decimate-on-load (#198)", () => {
   });
 
   it("tracks worker decimating progress and finishes without main-thread repair", async () => {
-    const { app, loader, store, repair, posted, emit, confirmAdded } = setupHarness(true);
+    const { editor, loader, store, repair, posted, emit, confirmAdded } = setupHarness(true);
     const pending = loader.loadFiles([named("scan.stl")]);
     await vi.waitFor(() => expect(posted.length).toBe(1));
     const reqId = (posted[0] as { id: number }).id;
 
     emit({ kind: "progress", id: reqId, phase: "decimating", fraction: 0.84 });
-    expect(app.getSnapshot().jobs[0]).toMatchObject({ id: reqId, phase: "decimating", progress: 0.84 });
+    expect(editor.workspace.getSnapshot().jobs[0]).toMatchObject({ id: reqId, phase: "decimating", progress: 0.84 });
 
     emit({
       kind: "meshes",
@@ -180,28 +181,28 @@ describe("worker-side decimate-on-load (#198)", () => {
     const items = await pending;
     expect(items).toHaveLength(1);
     expect(repair).not.toHaveBeenCalled();
-    expect(app.getSnapshot().jobs[0]).toMatchObject({
+    expect(editor.workspace.getSnapshot().jobs[0]).toMatchObject({
       id: reqId,
       phase: "done",
       progress: 1,
     });
-    expect(app.getSnapshot().jobs[0]?.summary).toContain("decimated 1.00 M → 100,000");
+    expect(editor.workspace.getSnapshot().jobs[0]?.summary).toContain("decimated 1.00 M → 100,000");
   });
 
   it("cancels cleanly mid-decimating without adding a mesh", async () => {
-    const { app, loader, store, posted, emit } = setupHarness(true);
+    const { editor, loader, store, posted, emit } = setupHarness(true);
     const pending = loader.loadFiles([named("huge.stl")]);
     await vi.waitFor(() => expect(posted.length).toBe(1));
     const reqId = (posted[0] as { id: number }).id;
 
     emit({ kind: "progress", id: reqId, phase: "decimating", fraction: 0.78 });
-    expect(app.getSnapshot().jobs[0]?.phase).toBe("decimating");
+    expect(editor.workspace.getSnapshot().jobs[0]?.phase).toBe("decimating");
 
     loader.cancelJob(reqId);
     const items = await pending;
     expect(items).toEqual([]);
     expect(store.addMesh).not.toHaveBeenCalled();
     expect(posted.some((r) => r.kind === "cancel" && r.id === reqId)).toBe(true);
-    expect(app.getSnapshot().jobs[0]).toMatchObject({ id: reqId, phase: "error", message: "cancelled" });
+    expect(editor.workspace.getSnapshot().jobs[0]).toMatchObject({ id: reqId, phase: "error", message: "cancelled" });
   });
 });

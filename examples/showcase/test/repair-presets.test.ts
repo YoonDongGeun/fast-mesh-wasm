@@ -1,3 +1,5 @@
+import { createTestEditor } from "./helpers/editor-harness";
+import type { Editor } from "../src/editor-core";
 // @vitest-environment jsdom
 import type {
   Analysis,
@@ -11,10 +13,12 @@ import type {
   SelfIntersectReport,
   SliverReport,
 } from "fast-mesh-wasm";
+import { SceneProvider } from "fast-mesh-wasm/react";
 import { createSceneStore, type SceneStore } from "fast-mesh-wasm/store";
 import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AppState } from "../src/app/state/app-state";
+import { EditorProvider } from "../src/editor-core/react";
 import {
   buildPresetAutoRepairRequest,
   describeReport,
@@ -22,7 +26,6 @@ import {
   summarize,
 } from "../src/features/mesh-repair/ux/repair-summary";
 import { RepairPanel } from "../src/features/mesh-repair/ui/RepairPanel";
-import { renderWithEditor } from "./helpers/editor-harness";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -60,7 +63,7 @@ async function mountRepairPanel(options?: {
   onRepair?: (mesh: MeshHandle, op: RepairOp | AutoRepairRequest) => RepairReport | AutoRepairReport;
 }): Promise<{
   container: HTMLElement;
-  app: AppState;
+  editor: Editor;
   store: SceneStore;
   mesh: MeshHandle;
   repairSpy: ReturnType<typeof vi.spyOn>;
@@ -147,8 +150,8 @@ async function mountRepairPanel(options?: {
 
   const scene = fakeScene as unknown as Scene;
   const store = createSceneStore(scene);
-  const app = new AppState();
-  const item = app.addMesh(store, {
+  const { editor } = createTestEditor({ store, followStore: false, trackHistory: false });
+  const item = editor.document.addMesh(store, {
     name: "PresetMesh",
     positions: Float64Array.from([0, 0, 0, 10, 0, 0, 0, 10, 0, 0, 0, 10]),
     indices: Uint32Array.from([0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3]),
@@ -160,20 +163,23 @@ async function mountRepairPanel(options?: {
   store.select(item.mesh);
 
   const repairSpy = vi.spyOn(store, "repair");
-  const { container, unmount } = await renderWithEditor(createElement(RepairPanel, { scene }), {
-    store,
-    app,
-    followStore: false,
-    trackHistory: false,
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  let root!: Root;
+  await act(async () => {
+    root = createRoot(container);
+    root.render(createElement(SceneProvider, { store }, createElement(EditorProvider, { editor }, createElement(RepairPanel, { scene }))));
   });
 
   cleanups.push(async () => {
-    await unmount();
-    app.removeMesh(store, item);
+    await act(async () => root.unmount());
+    container.remove();
+    editor.document.removeMesh(store, item);
+    editor.dispose();
     store.dispose();
   });
 
-  return { container, app, store, mesh: item.mesh, repairSpy, analyzeSpy };
+  return { container, editor, store, mesh: item.mesh, repairSpy, analyzeSpy };
 }
 
 async function setInputValue(input: HTMLInputElement, value: string): Promise<void> {

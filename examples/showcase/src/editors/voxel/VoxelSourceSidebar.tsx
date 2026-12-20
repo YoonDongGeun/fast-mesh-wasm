@@ -1,5 +1,5 @@
 // Left sidebar listing loaded CT/DICOM series, quick sample/phantom buttons, and extracted scene meshes.
-import type { Item } from "../../app/state/app-state";
+import type { Item } from "../../editor-core/state/types";
 import { PHANTOM_NAMES, type PhantomKind } from "../../io/phantom";
 import { SAMPLE_NAMES, type SampleKind } from "../../io/vtkjs";
 import { Icon } from "../../shared/ui/Icons";

@@ -13,8 +13,8 @@ import type { MeshHandle, Scene, Vec3 } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { type RefObject, useCallback, useEffect, useRef } from "react";
-import type { AppState, InspectTool } from "../../app/state/app-state";
-import { useOptionalEditor } from "../../editor-core/react";
+import { useEditor } from "../../editor-core/react";
+import type { InspectTool } from "../../editor-core/state/types";
 import { selectMesh } from "../../shared/domain/selection";
 import { localHitPoint, raycastVisibleSurface } from "./surface-raycast";
 import { isExtraFinger, tapSlop } from "./touch";
@@ -23,11 +23,9 @@ import { useViewportRuntime } from "./viewport-runtime";
 /**
  * Registers BVH-backed viewport tap handlers on `editor.pointer`:
  * - `brush-center-pick` (`modal`, owner `"brushPick"`)
- * - `inspect-surface-pick` (`modal`, owner `"inspect"` when ruler/angle/query armed)
  * - `viewport-selection-tap` (`default`: select hit mesh or clear selection on empty tap)
  */
 export function useViewportSelectionTap(params: {
-  app: AppState;
   store: SceneStore;
   scene: Scene | WorkerScene;
   select: (mesh: MeshHandle | null) => void;
@@ -35,8 +33,9 @@ export function useViewportSelectionTap(params: {
   ownsPointer: boolean;
   preservesSelectionOnClick: boolean;
 }): void {
-  const { app, store, scene, select, volumeMesh, ownsPointer, preservesSelectionOnClick } = params;
-  const editor = useOptionalEditor();
+  const { store, scene, select, volumeMesh, ownsPointer, preservesSelectionOnClick } = params;
+  const editor = useEditor();
+  const { document: doc, toolState } = editor;
   const runtime = useViewportRuntime();
   const lastDragEndRef = useRef(0);
 
@@ -66,10 +65,6 @@ export function useViewportSelectionTap(params: {
   }, [runtime]);
 
   useEffect(() => {
-    if (editor === null) {
-      return;
-    }
-
     const isSurfaceVisible = (mesh: MeshHandle): boolean => {
       if (mesh === stateRef.current.volumeMesh) {
         return false;
@@ -82,11 +77,11 @@ export function useViewportSelectionTap(params: {
       layer: "modal",
       owner: "brushPick",
       enabled: () => {
-        const bp = app.getSnapshot().brushPick;
+        const bp = toolState.getSnapshot().brushPick;
         return bp !== null && bp.point === null && !runtime.dragging && !runtime.multiTouch;
       },
       onTap(sample) {
-        const bp = app.getSnapshot().brushPick;
+        const bp = toolState.getSnapshot().brushPick;
         if (bp === null || bp.point !== null) {
           return false;
         }
@@ -101,7 +96,7 @@ export function useViewportSelectionTap(params: {
               return;
             }
             const pt = localHitPoint(scene, hit);
-            app.setBrushPick({ mesh: target, point: [pt[0], pt[1], pt[2]] });
+            toolState.setBrushPick({ mesh: target, point: [pt[0], pt[1], pt[2]] });
           })
           .catch(() => {
             // Removed meanwhile: pick stays armed.
@@ -135,14 +130,14 @@ export function useViewportSelectionTap(params: {
           .then((hit) => {
             const currentSelection = store.getSnapshot().selection;
             if (hit !== null) {
-              // Only select meshes listed in AppState.items.
-              if (app.getSnapshot().items.some((i) => i.mesh === hit.mesh)) {
-                selectMesh(app, stateRef.current.select, currentSelection, hit.mesh, additive);
+              // Only select meshes listed in EditorDocument.items.
+              if (doc.getSnapshot().items.some((i) => i.mesh === hit.mesh)) {
+                selectMesh(doc, stateRef.current.select, currentSelection, hit.mesh, additive);
               }
               return;
             }
             if (!preserveOnMiss && currentSelection !== null) {
-              selectMesh(app, stateRef.current.select, currentSelection, null, additive);
+              selectMesh(doc, stateRef.current.select, currentSelection, null, additive);
             }
           })
           .catch(() => {
@@ -156,17 +151,16 @@ export function useViewportSelectionTap(params: {
       offSelection();
       offBrushPick();
     };
-  }, [app, editor, runtime, scene, store]);
+  }, [doc, toolState, editor, runtime, scene, store]);
 }
 
 /**
- * The viewport's selection clicks (standalone fallback outside `<EditorProvider>`):
+ * The viewport's selection clicks:
  * `onPick` selects a clicked mesh, and `onMissed` (the canvas's missed click)
  * clears the selection on a tap on empty space, which `downAt` (fed by
  * `usePressTracker`) tells from a drag.
  */
 export function useSelectionClicks(params: {
-  app: AppState;
   select: (mesh: MeshHandle | null) => void;
   selection: MeshHandle | null;
   ownsPointer: boolean;
@@ -176,7 +170,8 @@ export function useSelectionClicks(params: {
   onMissed: (e: MouseEvent) => void;
   onPick: (mesh: MeshHandle, additive: boolean) => void;
 } {
-  const { app, select, selection, ownsPointer, preservesSelectionOnClick } = params;
+  const { select, selection, ownsPointer, preservesSelectionOnClick } = params;
+  const { document: doc } = useEditor();
   const runtime = useViewportRuntime();
   const downAt = useRef<{ x: number; y: number } | null>(null);
   const lastDragEnd = useRef(0);
@@ -218,13 +213,13 @@ export function useSelectionClicks(params: {
         return;
       }
       // Through clickMulti: a shift-click on nothing is ignored, like on a mesh.
-      selectMesh(app, select, selection, null, e.shiftKey);
+      selectMesh(doc, select, selection, null, e.shiftKey);
     },
-    [app, select, selection, ownsPointer, preservesSelectionOnClick, runtime],
+    [doc, select, selection, ownsPointer, preservesSelectionOnClick, runtime],
   );
   const onPick = useCallback(
-    (mesh: MeshHandle, additive: boolean) => selectMesh(app, select, selection, mesh, additive),
-    [app, select, selection],
+    (mesh: MeshHandle, additive: boolean) => selectMesh(doc, select, selection, mesh, additive),
+    [doc, select, selection],
   );
   return { downAt, onMissed, onPick };
 }
@@ -255,7 +250,6 @@ export function usePressTracker(track: { current: { x: number; y: number } | nul
  * ruler and query own the click and never select.
  */
 export function useMeshClick(params: {
-  app?: AppState;
   mesh: MeshHandle;
   scene: Scene | WorkerScene;
   tool: InspectTool | null;

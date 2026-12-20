@@ -8,7 +8,7 @@ import { createSceneStore, type SceneStore } from "fast-mesh-wasm/store";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AppState, type Item } from "../src/app/state/app-state";
+import type { Item } from "../src/editor-core/state/types";
 import { EditorProvider } from "../src/editor-core/react";
 import { SurfaceFieldControls } from "../src/features/inspect/ui/SurfaceFieldControls";
 import { createTestEditor } from "./helpers/editor-harness";
@@ -102,8 +102,8 @@ function createWorkerFieldHarness() {
     dispose: () => realStore.dispose(),
   } as unknown as SceneStore;
 
-  const app = new AppState();
-  const item: Item = app.addMesh(store, {
+  const { editor } = createTestEditor({ store, followStore: false, trackHistory: false });
+  const item: Item = editor.document.addMesh(store, {
     name: "WorkerMesh",
     positions: Float64Array.from([0, 0, 0, 1, 0, 0, 0, 1, 0]),
     indices: Uint32Array.from([0, 1, 2]),
@@ -115,7 +115,7 @@ function createWorkerFieldHarness() {
 
   return {
     store,
-    app,
+    editor,
     item,
     thicknessField,
     curvatureField,
@@ -139,8 +139,7 @@ function setInputValue(el: HTMLInputElement | HTMLSelectElement, value: string):
 
 describe("SurfaceFieldControls on WorkerScene", () => {
   it("updates inspect.setColoring for thickness and meanCurvature colormap/range/autoRange and clears coloring on switch/off", async () => {
-    const { store, app, item, thicknessField, curvatureField, spies } = createWorkerFieldHarness();
-    const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
+    const { store, editor, item, thicknessField, curvatureField, spies } = createWorkerFieldHarness();
 
     const container = document.createElement("div");
     document.body.appendChild(container);

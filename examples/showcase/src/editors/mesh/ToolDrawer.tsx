@@ -1,12 +1,8 @@
 // On-demand single-tool floating right drawer for the Mesh Editor.
 // Renders nothing when `activeTool === null` so the 3D viewport stays wide open.
 import { useScene, useSelection } from "fast-mesh-wasm/react";
-import {
-  type ActiveToolId,
-  type GizmoMode,
-  useViewState,
-  useWorkspaceState,
-} from "../../app/state/app-state";
+import { useView, useWorkspace } from "../../editor-core/react";
+import type { ActiveToolId, GizmoMode } from "../../editor-core/state/types";
 import {
   AlignPanel,
   BuildPlatePanel,
@@ -59,13 +55,13 @@ const TOOL_META: Record<ActiveToolId, { title: string; icon: IconName }> = {
 };
 
 export function ToolDrawer(props: EditorContextProps) {
-  const { app, editor, engine } = props;
+  const { editor, engine } = props;
   const store = useScene();
   const [selection] = useSelection();
-  const mode = useViewState(app.view, (s) => s.gizmoMode);
-  const onSetMode = (next: GizmoMode) => app.setGizmoMode(next);
-  const activeTool = useWorkspaceState(app.workspace, (s) => s.activeTool);
-  const rightVisible = useViewState(app.view, (s) => s.rightVisible);
+  const mode = useView((s) => s.gizmoMode);
+  const onSetMode = (next: GizmoMode) => editor.view.setGizmoMode(next);
+  const activeTool = useWorkspace((s) => s.activeTool);
+  const rightVisible = useView((s) => s.rightVisible);
   const drawerVisible = activeTool !== null && rightVisible;
 
   if (!drawerVisible) {
@@ -93,7 +89,7 @@ export function ToolDrawer(props: EditorContextProps) {
         </button>
       </header>
       <div className="tool-drawer-body">
-        {renderToolBody(activeTool, props, store, mode, onSetMode, selection, engine)}
+        {renderToolBody(activeTool, store, mode, onSetMode, selection, engine)}
       </div>
     </aside>
   );
@@ -101,7 +97,6 @@ export function ToolDrawer(props: EditorContextProps) {
 
 function renderToolBody(
   activeTool: ActiveToolId,
-  _props: EditorContextProps,
   store: ReturnType<typeof useScene>,
   mode: GizmoMode,
   onSetMode: (mode: GizmoMode) => void,

@@ -1,5 +1,5 @@
 // Composes headless modeling commands backed by `EditorDocument`, `ModelingStateStore`,
-// and `CommandRunner` (zero `AppState`, zero `#reconcileHandles`, zero `runInOneStep`).
+// and `CommandRunner` (zero `#reconcileHandles`, zero `runInOneStep`).
 import type {
   CutReport,
   ExtrudeBaseResult,

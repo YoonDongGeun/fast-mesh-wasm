@@ -1,5 +1,5 @@
 // Composes headless transform and alignment commands backed by `EditorDocument`
-// (`symmetry`, `alignPair`) and `TransformStateStore` (zero `AppState`, zero `#reconcileHandles`).
+// (`symmetry`, `alignPair`) and `TransformStateStore` (zero `#reconcileHandles`).
 import type { LandmarkAlignment, MeshHandle, PlacementInput, RegisterResult } from "fast-mesh-wasm";
 import type { MultistageAlignResult } from "../../../engine/workbench-ops";
 import type { SymmetryPlaneShown } from "../../../shared/domain/align-types";

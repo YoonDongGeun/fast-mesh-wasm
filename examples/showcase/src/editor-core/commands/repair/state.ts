@@ -1,5 +1,5 @@
 // Parameter state, option contracts, defaults, and internal deps for `RepairCommands`.
-// Zero React, Three.js, DOM, `AppState`, or `features/` imports.
+// Zero React, Three.js, DOM, or `features/` imports.
 import type { AutoRepairPreset, FillContinuity, Indices, MeshHandle, SelfIntersectionMode } from "fast-mesh-wasm";
 import type { RepairOptionsSnapshot } from "../../../shared/domain/repair-options";
 import { DEFAULT_REPAIR_OPTIONS } from "../../../shared/domain/repair-options";
@@ -8,7 +8,7 @@ import type { Item } from "../../document/editor-document";
 import { ExternalStore } from "../../state/external-store";
 import type { CommandContext } from "../define-command";
 
-/** Narrow structural host satisfied by `Editor` (zero `AppState`). */
+/** Narrow structural host satisfied by `Editor`. */
 export type RepairCommandHost = Pick<
   CommandContext,
   "store" | "document" | "view" | "runner" | "lifetime" | "selectedItem"

@@ -1,5 +1,5 @@
 // Renderer-owned THREE.MeshStandardMaterial cache keyed by MeshHandle (#308).
-// Keeps AppState 100% headless (zero Three.js imports) while managing material
+// Keeps `EditorDocument` 100% headless (zero Three.js imports) while managing material
 // creation, diagnostic shader setup, colour sync, clipping cleanup, and disposal.
 import type { MeshHandle } from "fast-mesh-wasm";
 import * as THREE from "three";
@@ -114,12 +114,12 @@ function unwrapCacheDoc(target: MaterialCacheTarget): MaterialCacheDoc {
 }
 
 /**
- * Returns the `MeshMaterialCache` bound to `target` (`AppState`, `Editor`, or
+ * Returns the `MeshMaterialCache` bound to `target` (`Editor` or
  * `EditorDocument`), lazily creating and subscribing it so removed/recoloured
  * items stay in sync automatically.
  */
-export function getMeshMaterialCache(app: MaterialCacheTarget): MeshMaterialCache {
-  const doc = unwrapCacheDoc(app);
+export function getMeshMaterialCache(target: MaterialCacheTarget): MeshMaterialCache {
+  const doc = unwrapCacheDoc(target);
   const existing = cacheByApp.get(doc);
   if (existing !== undefined) {
     return existing;

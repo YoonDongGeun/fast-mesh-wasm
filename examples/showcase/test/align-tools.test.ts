@@ -3,7 +3,7 @@
 // world and local frames, the quad drawn over the mesh, and the reports.
 import type { MeshHandle, Vec3 } from "fast-mesh-wasm";
 import { describe, expect, it } from "vitest";
-import type { Item } from "../src/app/state/app-state";
+import type { Item } from "../src/editor-core/state/types";
 import {
   ALIGN_COMMANDS,
   addLandmark,

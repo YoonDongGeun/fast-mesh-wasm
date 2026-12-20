@@ -2,8 +2,9 @@
 // `data-theme` on the root, for the light overrides) and the sidebars
 // (shown, widths, and the edges that drag to resize them).
 import { type CSSProperties, type PointerEvent, type RefObject, useEffect, useRef } from "react";
+import { useView } from "../../editor-core/react";
+import type { EditorView } from "../../editor-core/state/editor-view";
 import { DEFAULT_SIDEBAR_WIDTH } from "../../shared/ux/settings";
-import { type AppState, useViewState } from "../state/app-state";
 
 /**
  * Applies the theme and lays the sidebars out: `shellStyle` sets their
@@ -12,12 +13,12 @@ import { type AppState, useViewState } from "../state/app-state";
  * (their effects, like the volume view's linked MPR state, stay alive): it
  * just takes no room.
  */
-export function useDisplaySettings(app: AppState) {
-  const theme = useViewState(app.view, (s) => s.theme);
-  const leftVisible = useViewState(app.view, (s) => s.leftVisible);
-  const rightVisible = useViewState(app.view, (s) => s.rightVisible);
-  const leftWidth = useViewState(app.view, (s) => s.leftWidth);
-  const rightWidth = useViewState(app.view, (s) => s.rightWidth);
+export function useDisplaySettings() {
+  const theme = useView((s) => s.theme);
+  const leftVisible = useView((s) => s.leftVisible);
+  const rightVisible = useView((s) => s.rightVisible);
+  const leftWidth = useView((s) => s.leftWidth);
+  const rightWidth = useView((s) => s.rightWidth);
   const shellRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -38,9 +39,9 @@ export function useDisplaySettings(app: AppState) {
 export function sidebarResizeHandlers(
   side: "left" | "right",
   shell: RefObject<HTMLDivElement | null>,
-  app: AppState,
+  view: Pick<EditorView, "setLeftWidth" | "setRightWidth">,
 ) {
-  const setWidth = side === "left" ? (w: number) => app.setLeftWidth(w) : (w: number) => app.setRightWidth(w);
+  const setWidth = side === "left" ? (w: number) => view.setLeftWidth(w) : (w: number) => view.setRightWidth(w);
   return {
     onDoubleClick: () => setWidth(DEFAULT_SIDEBAR_WIDTH),
     onPointerDown: (e: PointerEvent<HTMLDivElement>) => e.currentTarget.setPointerCapture(e.pointerId),

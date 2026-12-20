@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // The surface cleanup section (#264): how its fields parse, the region, the
 // report lines and readouts; and the Denoise and Delaunay flips buttons of
-// the repair panel on a real Wasm Scene, SceneStore and AppState (one undo
+// the repair panel on a real Wasm Scene, SceneStore and Editor (one undo
 // step each, the selected faces only, and the readouts an undo clears), and
 // the ribbon and command palette entries that press them.
 import { readFileSync } from "node:fs";
@@ -13,7 +13,7 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { generatePrimitive, init, Scene } from "../../../packages/fast-mesh-wasm/dist/web.js";
-import { AppState, type Item } from "../src/app/state/app-state";
+import type { Item } from "../src/editor-core/state/types";
 import { RepairPanel } from "../src/features/mesh-repair/ui/RepairPanel";
 import {
   cleanupRegion,
@@ -129,7 +129,6 @@ function shearedGrid(n: number) {
 interface Mounted {
   scene: Scene;
   store: SceneStore;
-  app: AppState;
   editor: Editor;
   item: Item;
   panel: HTMLDivElement;
@@ -138,11 +137,10 @@ interface Mounted {
 function mountPanel(name: string, mesh: { positions: Float64Array; indices: Uint32Array }): Mounted {
   const scene = new Scene();
   const store = createSceneStore(scene);
-  const app = new AppState();
-  const item = app.addMesh(store, { name, ...mesh, center: [0, 0, 0], radius: 2, volumeId: null, preset: null });
+  const { editor } = createTestEditor({ store, followStore: false, trackHistory: false });
+  const item = editor.document.addMesh(store, { name, ...mesh, center: [0, 0, 0], radius: 2, volumeId: null, preset: null });
   store.select(item.mesh);
   store.commitFrame();
-  const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
   const panel = document.createElement("div");
   document.body.appendChild(panel);
   const root = createRoot(panel);
@@ -162,7 +160,7 @@ function mountPanel(name: string, mesh: { positions: Float64Array; indices: Uint
     store.dispose();
     scene.free();
   });
-  return { scene, store, app, editor, item, panel };
+  return { scene, store, editor, item, panel };
 }
 
 /** Lets the panel's async work settle. */
@@ -251,7 +249,7 @@ describe("Denoise and Delaunay flips in the repair panel", () => {
   });
 
   it("runs on the selected faces only, and not at all without any", async () => {
-    const { scene, app, item, panel } = mountPanel("Sheet", shearedGrid(6));
+    const { scene, editor, item, panel } = mountPanel("Sheet", shearedGrid(6));
     const start = indicesOf(scene, item.mesh);
     const button = (op: string) => panel.querySelector<HTMLButtonElement>(`[data-repair-op="${op}"]`)!;
     const box = panel.querySelector<HTMLInputElement>("[data-cleanup-selected]")!;
@@ -259,7 +257,7 @@ describe("Denoise and Delaunay flips in the repair panel", () => {
     expect([button("denoise").disabled, button("delaunayFlips").disabled]).toEqual([true, true]);
 
     // The first two rows of cells.
-    act(() => writeMeshFaceSelection(app, item.id, Uint32Array.from({ length: 24 }, (_, t) => t)));
+    act(() => writeMeshFaceSelection(editor.toolState, item.id, Uint32Array.from({ length: 24 }, (_, t) => t)));
     expect(box.parentElement?.textContent).toContain("(24)");
     await press(panel, "delaunayFlips");
     expect(report(panel)).toContain("Delaunay flips:");
@@ -269,12 +267,10 @@ describe("Denoise and Delaunay flips in the repair panel", () => {
   });
 
   it("is offered on the ribbon shelf's and the palette's lists", async () => {
-    const { app, editor, item } = mountPanel("Scan", noisyCube(2, 0));
+    const { editor, item } = mountPanel("Scan", noisyCube(2, 0));
     expect(SURFACE_CLEANUP_COMMANDS.map((c) => c.op)).toEqual(["denoise", "delaunayFlips"]);
     const noop = () => undefined;
-    const ctx = {
-      app,
-      editor,
+    const ctx = { editor,
       items: [item],
       selection: item.mesh,
       canUndo: false,
@@ -297,6 +293,6 @@ describe("Denoise and Delaunay flips in the repair panel", () => {
     expect(find(null).every((c) => c.disabled)).toBe(true);
     act(() => find(item.mesh)[1].run());
     await flush();
-    expect(app.getSnapshot().activeTab).toBe("repair");
+    expect(editor.workspace.getSnapshot().activeTab).toBe("repair");
   });
 });

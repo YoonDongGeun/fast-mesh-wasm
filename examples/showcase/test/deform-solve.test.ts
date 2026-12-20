@@ -6,7 +6,7 @@
 import type { FreeformReport, MeshHandle } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { describe, expect, it } from "vitest";
-import { createDefaultWave6State } from "../src/app/state/wave6-state";
+import { createDefaultWave6State } from "../src/editor-core/state/types";
 import { dragProtection } from "../src/features/sculpt/ux/deform-protection";
 import {
   anchorPins,

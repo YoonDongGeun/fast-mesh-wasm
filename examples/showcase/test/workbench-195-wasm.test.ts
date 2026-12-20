@@ -1,3 +1,5 @@
+import type { Editor } from "../src/editor-core";
+import { createTestEditor } from "./helpers/editor-harness";
 // Real-WASM integration tests for Issue #195 workbench operations:
 // Boolean CSG (+ keepOriginals), Destructive Plane Cut (+/-/cap), Offset/Shell,
 // Quadric Simplify + Loop Subdivide, Rigid ICP + 1 undo step, Distance/Thickness/Curvature fields
@@ -16,7 +18,7 @@ import {
 import { createSceneStore, type SceneStore } from "fast-mesh-wasm/store";
 import * as THREE from "three";
 import { afterEach, describe, expect, it } from "vitest";
-import { AppState, type CameraPreset, type Item } from "../src/app/state/app-state";
+import type { CameraPreset, Item } from "../src/editor-core/state/types";
 import { applyMeshScale, eulerDegToMat3, mat3ToEulerDeg } from "../src/features/transform/ux/transform-math";
 import {
   applySurfaceField,
@@ -76,7 +78,7 @@ function makeBoxGeometry(
 
 function addBoxItem(
   store: SceneStore,
-  app: AppState,
+  editor: Editor,
   name: string,
   opts: {
     hx?: number;
@@ -102,7 +104,7 @@ function addBoxItem(
   const uvs = opts.withAttributes
     ? Float32Array.from(Array.from({ length: vertCount * 2 }, (_, idx) => (idx % 2 === 0 ? 0.25 : 0.75)))
     : undefined;
-  const item = app.addMesh(store, {
+  const item = editor.document.addMesh(store, {
     name,
     positions,
     indices,
@@ -151,7 +153,7 @@ function signedVolume(positions: ArrayLike<number>, indices: ArrayLike<number>):
 function createWorkerHarness(): {
   syncScene: Scene;
   workerStore: SceneStore;
-  app: AppState;
+  editor: Editor;
   dispose: () => void;
 } {
   const syncScene = new Scene();
@@ -238,11 +240,11 @@ function createWorkerHarness(): {
     dispose: () => realStore.dispose(),
   } as unknown as SceneStore;
 
-  const app = new AppState();
+  const { editor } = createTestEditor();
   return {
     syncScene,
     workerStore,
-    app,
+    editor,
     dispose: () => {
       realStore.dispose();
       syncScene.free();
@@ -258,66 +260,66 @@ afterEach(() => {
   }
 });
 
-function createSyncSetup(): { scene: Scene; store: SceneStore; app: AppState } {
+function createSyncSetup(): { scene: Scene; store: SceneStore; editor: Editor } {
   const scene = new Scene();
   const store = createSceneStore(scene);
-  const app = new AppState();
+  const { editor } = createTestEditor();
   cleanups.push(() => {
     store.dispose();
     scene.free();
   });
-  return { scene, store, app };
+  return { scene, store, editor };
 }
 
 describe("Issue #195 Real-WASM Workbench Integration", () => {
   it("runs Boolean CSG with keepOriginals true and false cleanly tracking resulting meshes", async () => {
-    const { scene, store, app } = createSyncSetup();
-    const boxA = addBoxItem(store, app, "BoxA", { hx: 5, hy: 5, hz: 5, tx: 0 });
-    const boxB = addBoxItem(store, app, "BoxB", { hx: 5, hy: 5, hz: 5, tx: 4 });
+    const { scene, store, editor } = createSyncSetup();
+    const boxA = addBoxItem(store, editor, "BoxA", { hx: 5, hy: 5, hz: 5, tx: 0 });
+    const boxB = addBoxItem(store, editor, "BoxB", { hx: 5, hy: 5, hz: 5, tx: 4 });
 
     const unionRes = await runBooleanCsg({
       store,
-      app,
+      app: editor.document,
       target: boxA,
       source: boxB,
       op: "union",
       keepOriginals: true,
     });
     expect(unionRes.triangles).toBeGreaterThan(12);
-    expect(app.getSnapshot().items.length).toBe(3);
-    expect(app.getSnapshot().items.some((i) => i.mesh === boxA.mesh)).toBe(true);
-    expect(app.getSnapshot().items.some((i) => i.mesh === boxB.mesh)).toBe(true);
-    expect(app.getSnapshot().items.some((i) => i.mesh === unionRes.mesh)).toBe(true);
+    expect(editor.document.getSnapshot().items.length).toBe(3);
+    expect(editor.document.getSnapshot().items.some((i) => i.mesh === boxA.mesh)).toBe(true);
+    expect(editor.document.getSnapshot().items.some((i) => i.mesh === boxB.mesh)).toBe(true);
+    expect(editor.document.getSnapshot().items.some((i) => i.mesh === unionRes.mesh)).toBe(true);
     expect(liveTriangles(scene, unionRes.mesh)).toBe(unionRes.triangles);
 
     const diffRes = await runBooleanCsg({
       store,
-      app,
+      app: editor.document,
       target: boxA,
       source: boxB,
       op: "subtract",
       keepOriginals: false,
     });
     expect(diffRes.triangles).toBeGreaterThan(0);
-    expect(app.getSnapshot().items.some((i) => i.mesh === boxB.mesh)).toBe(false);
-    expect(app.getSnapshot().items.some((i) => i.mesh === diffRes.mesh)).toBe(true);
+    expect(editor.document.getSnapshot().items.some((i) => i.mesh === boxB.mesh)).toBe(false);
+    expect(editor.document.getSnapshot().items.some((i) => i.mesh === diffRes.mesh)).toBe(true);
   });
 
   it("runs Boolean CSG and destructive Plane Cut directly on WorkerScene", async () => {
-    const { workerStore, app, dispose } = createWorkerHarness();
+    const { workerStore, editor, dispose } = createWorkerHarness();
     cleanups.push(dispose);
-    const a = addBoxItem(workerStore, app, "WorkerA", { hx: 5, hy: 5, hz: 5, tx: 0 });
-    const b = addBoxItem(workerStore, app, "WorkerB", { hx: 5, hy: 5, hz: 5, tx: 4 });
+    const a = addBoxItem(workerStore, editor, "WorkerA", { hx: 5, hy: 5, hz: 5, tx: 0 });
+    const b = addBoxItem(workerStore, editor, "WorkerB", { hx: 5, hy: 5, hz: 5, tx: 4 });
 
     const res = await runBooleanCsg({
       store: workerStore,
-      app,
+      app: editor.document,
       target: a,
       source: b,
       op: "intersect",
       keepOriginals: true,
     });
-    expect(app.getSnapshot().items.length).toBe(3);
+    expect(editor.document.getSnapshot().items.length).toBe(3);
     expect(res.triangles).toBeGreaterThan(0);
 
     const cutReport = await runPlaneCut({
@@ -340,8 +342,8 @@ describe("Issue #195 Real-WASM Workbench Integration", () => {
   });
 
   it("cuts mesh destructively on + and - sides with capping", async () => {
-    const { scene, store, app } = createSyncSetup();
-    const boxPlus = addBoxItem(store, app, "CutPlus", { hx: 6, hy: 4, hz: 4 });
+    const { scene, store, editor } = createSyncSetup();
+    const boxPlus = addBoxItem(store, editor, "CutPlus", { hx: 6, hy: 4, hz: 4 });
     const rPlus = await runPlaneCut({ store, mesh: boxPlus.mesh, axis: "x", offset: 0, cap: true, keepSide: "+" });
     expect(rPlus.keptTriangles).toBeGreaterThan(0);
     expect(rPlus.capTriangles).toBeGreaterThan(0);
@@ -352,7 +354,7 @@ describe("Issue #195 Real-WASM Workbench Integration", () => {
       expect(posP[3 * idxP[k]]).toBeGreaterThanOrEqual(-1e-4);
     }
 
-    const boxMinus = addBoxItem(store, app, "CutMinus", { hx: 6, hy: 4, hz: 4 });
+    const boxMinus = addBoxItem(store, editor, "CutMinus", { hx: 6, hy: 4, hz: 4 });
     const rMinus = await runPlaneCut({ store, mesh: boxMinus.mesh, axis: "y", offset: 0, cap: true, keepSide: "-" });
     expect(rMinus.keptTriangles).toBeGreaterThan(0);
     const posM = scene.views(boxMinus.mesh).positions();
@@ -364,8 +366,8 @@ describe("Issue #195 Real-WASM Workbench Integration", () => {
   });
 
   it("runs Offset (auto/normal/bvhSdf/fhEdt), Shell, Loop Subdivide, and Quadric Simplify with undo", async () => {
-    const { scene, store, app } = createSyncSetup();
-    const item = addBoxItem(store, app, "ResampleBox", { hx: 5, hy: 5, hz: 5 });
+    const { scene, store, editor } = createSyncSetup();
+    const item = addBoxItem(store, editor, "ResampleBox", { hx: 5, hy: 5, hz: 5 });
 
     const offAuto = await runOffset({ store, mesh: item.mesh, distance: 1, algorithm: "auto" });
     expect(offAuto.moved).toBeGreaterThan(0);
@@ -396,11 +398,11 @@ describe("Issue #195 Real-WASM Workbench Integration", () => {
   });
 
   it("runs Rigid ICP alignment reducing RMSE and reverting in one undo step", async () => {
-    const { scene, store, app } = createSyncSetup();
-    const fixed = addBoxItem(store, app, "FixedBox", { hx: 8, hy: 5, hz: 3 });
+    const { scene, store, editor } = createSyncSetup();
+    const fixed = addBoxItem(store, editor, "FixedBox", { hx: 8, hy: 5, hz: 3 });
     await runSubdivide({ store, mesh: fixed.mesh, levels: 2 });
 
-    const moving = addBoxItem(store, app, "MovingBox", {
+    const moving = addBoxItem(store, editor, "MovingBox", {
       hx: 8,
       hy: 5,
       hz: 3,
@@ -430,15 +432,15 @@ describe("Issue #195 Real-WASM Workbench Integration", () => {
   });
 
   it("computes Distance, Thickness, Mean Curvature, and Gaussian Curvature on sync Scene and WorkerScene", async () => {
-    const { scene, store, app } = createSyncSetup();
-    const a = addBoxItem(store, app, "FieldA", { hx: 4, hy: 4, hz: 4 });
+    const { scene, store, editor } = createSyncSetup();
+    const a = addBoxItem(store, editor, "FieldA", { hx: 4, hy: 4, hz: 4 });
     await runSubdivide({ store, mesh: a.mesh, levels: 1 });
-    const b = addBoxItem(store, app, "FieldB", { hx: 4, hy: 4, hz: 4, tx: 6 });
+    const b = addBoxItem(store, editor, "FieldB", { hx: 4, hy: 4, hz: 4, tx: 6 });
 
     for (const mode of ["distance", "thickness", "meanCurvature", "gaussianCurvature"] as const) {
       const res = await applySurfaceField({
         store,
-        app,
+      app: editor.document,
         state: { mode, mesh: a.mesh, target: b.mesh, map: "viridis", min: 0, max: 10, maxDistance: 20 },
         autoRange: true,
       });
@@ -452,11 +454,11 @@ describe("Issue #195 Real-WASM Workbench Integration", () => {
     // WorkerScene path
     const w = createWorkerHarness();
     cleanups.push(w.dispose);
-    const wa = addBoxItem(w.workerStore, w.app, "WA", { hx: 4, hy: 4, hz: 4 });
-    const wb = addBoxItem(w.workerStore, w.app, "WB", { hx: 4, hy: 4, hz: 4, tx: 6 });
+    const wa = addBoxItem(w.workerStore, w.editor, "WA", { hx: 4, hy: 4, hz: 4 });
+    const wb = addBoxItem(w.workerStore, w.editor, "WB", { hx: 4, hy: 4, hz: 4, tx: 6 });
     const wThick = await applySurfaceField({
       store: w.workerStore,
-      app: w.app,
+      app: w.editor.document,
       state: { mode: "thickness", mesh: wa.mesh, target: wb.mesh, map: "grayscale", min: 0, max: 10, maxDistance: 20 },
       autoRange: true,
     });
@@ -465,7 +467,7 @@ describe("Issue #195 Real-WASM Workbench Integration", () => {
 
     const wCurv = await applySurfaceField({
       store: w.workerStore,
-      app: w.app,
+      app: w.editor.document,
       state: { mode: "meanCurvature", mesh: wa.mesh, target: null, map: "coolwarm", min: -1, max: 1, maxDistance: 10 },
       autoRange: true,
     });
@@ -474,10 +476,10 @@ describe("Issue #195 Real-WASM Workbench Integration", () => {
   });
 
   it("scales mesh local vertices, duplicates attributes/placement, mirrors with outward winding, and frames 6 camera presets", async () => {
-    const { scene, store, app } = createSyncSetup();
+    const { scene, store, editor } = createSyncSetup();
     const geom = makeBoxGeometry(3, 4, 5, 2, 0, 0);
     const uvs = Float32Array.from(Array.from({ length: 8 * 2 }, (_, idx) => (idx % 2 === 0 ? 0.25 : 0.75)));
-    const orig = app.addMesh(store, {
+    const orig = editor.document.addMesh(store, {
       name: "PartA",
       positions: geom.positions,
       indices: geom.indices,
@@ -503,11 +505,11 @@ describe("Issue #195 Real-WASM Workbench Integration", () => {
     expect(scaledBounds.max[0] - scaledBounds.min[0]).toBeCloseTo(12, 4);
     await store.undo();
 
-    const refMesh = addBoxItem(store, app, "RefBox", { hx: 2, hy: 2, hz: 2, tx: 18 });
+    const refMesh = addBoxItem(store, editor, "RefBox", { hx: 2, hy: 2, hz: 2, tx: 18 });
     store.setDisplay(orig.mesh, { coloring: { distanceTo: refMesh.mesh, maxDistance: 20, map: "viridis", range: [0, 20] } });
     await new Promise((r) => setTimeout(r, 30));
 
-    const copy = duplicateMesh(store, app, orig);
+    const copy = duplicateMesh(store, editor.document, orig);
     await new Promise((r) => setTimeout(r, 30));
     expect(copy.name).toBe("PartA copy");
     expect(scene.placement(copy.mesh).translation).toEqual([10, -2, 3]);
@@ -521,7 +523,7 @@ describe("Issue #195 Real-WASM Workbench Integration", () => {
     expect(mirBounds.max[0]).toBeCloseTo(1, 4);
     expect(signedVolume(scene.views(copy.mesh).positions(), scene.views(copy.mesh).indices())).toBeCloseTo(480, 3);
 
-    const bounds = computeSceneBounds(app.getSnapshot().items, scene, app);
+    const bounds = computeSceneBounds(editor.document.getSnapshot().items, scene);
     const persp = new THREE.PerspectiveCamera(45, 16 / 9, 0.1, 1000);
     const ortho = new THREE.OrthographicCamera(-10, 10, 10, -10, -100, 100);
     for (const preset of ["front", "back", "left", "right", "top", "bottom"] as CameraPreset[]) {

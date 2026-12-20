@@ -15,7 +15,7 @@ export interface WorkspaceTarget {
   readonly tool: ActiveToolId;
 }
 
-/** Minimal tool-state port satisfied by both `EditorTools` and legacy `AppState`. */
+/** Minimal tool-state port satisfied by `EditorTools`. */
 export interface InteractionToolsHost {
   getSnapshot(): EditorToolsSnapshot;
   setSculpt(sculpt: EditorToolsSnapshot["sculpt"]): void;
@@ -25,7 +25,7 @@ export interface InteractionToolsHost {
   patchSegmentCut(patch: Partial<EditorToolsSnapshot["segmentCut"]>): void;
 }
 
-/** Minimal workspace port satisfied by both `EditorWorkspace` and legacy `AppState`. */
+/** Minimal workspace port satisfied by `EditorWorkspace`. */
 export interface InteractionWorkspaceHost {
   setActiveEditor(editor: string): void;
   setActiveTab(tab: WorkbenchTab): void;

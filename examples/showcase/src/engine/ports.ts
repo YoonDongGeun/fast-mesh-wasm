@@ -1,4 +1,4 @@
-// Narrow structural ports decoupling `engine/ops/*` from `app/state/app-state.ts`.
+// Narrow structural ports decoupling `engine/ops/*` from `editor-core`.
 import type { MeshHandle } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import type { LoadedMesh } from "../io/protocol";
@@ -11,7 +11,7 @@ import type {
 } from "../shared/domain/view-types";
 import type { ImportScale } from "../shared/ux/units";
 
-/** Structural item metadata contract satisfied by `app/state/types.ts` `Item`. */
+/** Structural item metadata contract satisfied by `editor-core/state/types.ts` `Item`. */
 export interface MeshItemPort {
   readonly id: number;
   readonly mesh: MeshHandle;
@@ -27,7 +27,7 @@ export interface MeshItemPort {
   readonly shadingOverride: DiagnosticShadingMode | null;
 }
 
-/** Minimal `AppState` mesh lifecycle + selection port consumed by `engine/ops/*`. */
+/** Minimal `EditorDocument` mesh lifecycle + selection port consumed by `engine/ops/*`. */
 export interface MeshRegistrationPort extends SelectionStatePort {
   addMesh(store: SceneStore, loaded: LoadedMesh, options?: { undoable?: boolean }): MeshItemPort;
   removeMesh(store: SceneStore, item: MeshItemPort, options?: { undoable?: boolean }): void;
@@ -36,7 +36,7 @@ export interface MeshRegistrationPort extends SelectionStatePort {
   syncMeshes(store: SceneStore): void;
 }
 
-/** Minimal `AppState` surface-field overlay port consumed by `engine/ops/surface-field-ops.ts`. */
+/** Minimal `EditorDocument` surface-field overlay port consumed by `engine/ops/surface-field-ops.ts`. */
 export interface SurfaceFieldPort {
   setSurfaceField(patch: Partial<SurfaceFieldState>): void;
   setSurfaceFieldValues(values: SurfaceFieldOverlayData | null): void;

@@ -1,14 +1,17 @@
+import { createTestEditor } from "./helpers/editor-harness";
+import type { Editor } from "../src/editor-core";
 // @vitest-environment jsdom
 // Offset, Shell, and Voxel remesh report lines (`describeReport`) and
 // `ModelingPanel` controls (`[data-modeling-offset-*]`, `[data-modeling-shell-*]`).
 import type { Analysis, MeshHandle, OffsetReport, RepairOp, RepairReport, Scene, ShellReport } from "fast-mesh-wasm";
+import { SceneProvider } from "fast-mesh-wasm/react";
 import { createSceneStore, type SceneStore } from "fast-mesh-wasm/store";
 import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AppState } from "../src/app/state/app-state";
+import { EditorProvider } from "../src/editor-core/react";
 import { ModelingPanel } from "../src/features/mesh-edit/ui/ModelingPanel";
 import { describeReport } from "../src/features/mesh-repair/ux/repair-summary";
-import { renderWithEditor } from "./helpers/editor-harness";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -60,7 +63,7 @@ async function mountModelingPanel(options?: {
   onRepair?: (mesh: MeshHandle, op: RepairOp) => RepairReport;
 }): Promise<{
   container: HTMLElement;
-  app: AppState;
+  editor: Editor;
   store: SceneStore;
   mesh: MeshHandle;
   repairSpy: ReturnType<typeof vi.spyOn>;
@@ -108,11 +111,11 @@ async function mountModelingPanel(options?: {
 
   const scene = fakeScene as unknown as Scene;
   const store = createSceneStore(scene);
-  const app = new AppState();
+  const { editor } = createTestEditor({ store, followStore: false, trackHistory: false });
   if (options?.units !== undefined) {
-    app.setUnits(options.units);
+    editor.view.setUnits(options.units);
   }
-  const item = app.addMesh(store, {
+  const item = editor.document.addMesh(store, {
     name: "Tetra",
     positions: Float64Array.from([0, 0, 0, 10, 0, 0, 0, 10, 0, 0, 0, 10]),
     indices: Uint32Array.from([0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3]),
@@ -124,20 +127,23 @@ async function mountModelingPanel(options?: {
   store.select(item.mesh);
 
   const repairSpy = vi.spyOn(store, "repair");
-  const { container, unmount } = await renderWithEditor(createElement(ModelingPanel), {
-    store,
-    app,
-    followStore: false,
-    trackHistory: false,
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  let root!: Root;
+  await act(async () => {
+    root = createRoot(container);
+    root.render(createElement(SceneProvider, { store }, createElement(EditorProvider, { editor }, createElement(ModelingPanel))));
   });
 
   cleanups.push(async () => {
-    await unmount();
-    app.removeMesh(store, item);
+    await act(async () => root.unmount());
+    container.remove();
+    editor.document.removeMesh(store, item);
+    editor.dispose();
     store.dispose();
   });
 
-  return { container, app, store, mesh: item.mesh, repairSpy };
+  return { container, editor, store, mesh: item.mesh, repairSpy };
 }
 
 async function setInputValue(input: HTMLInputElement, value: string): Promise<void> {

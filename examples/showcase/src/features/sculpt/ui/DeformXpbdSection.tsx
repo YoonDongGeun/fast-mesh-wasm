@@ -1,6 +1,6 @@
 // XPBD cloth / soft-body deformation controls for the Deform panel.
 import type { MeshHandle } from "fast-mesh-wasm";
-import type { Wave6DeformState } from "../../../app/state/wave6-state";
+import type { Wave6DeformState } from "../../../editor-core/state/types";
 import type { Vec3Tuple } from "../ux/ffd-lattice";
 import { clampInt, parseFinite } from "../ux/use-deform-panel";
 

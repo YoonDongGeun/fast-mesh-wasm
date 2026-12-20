@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Item } from "../../../editor-core/document/types";
 import { useViewportRuntime, type ViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 import { topologyOf } from "./collision-math";
-import type { LiveProbe } from "../../../app/state/readouts";
+import type { LiveProbe } from "../../../editor-core/state/readouts";
 import { interaction } from "./interaction";
 
 /**

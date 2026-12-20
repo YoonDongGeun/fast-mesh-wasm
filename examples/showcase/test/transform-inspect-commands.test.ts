@@ -1,12 +1,12 @@
 // Integration tests for headless `TransformCommands` (`editor.commands.transform`)
 // and `InspectCommands` (`editor.commands.inspect`) backed by real WASM `Scene`,
-// `createSceneStore`, `AppState`, and `Editor`.
+// `createSceneStore`, `Editor`, and `Editor`.
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { init, type PlacementInput, Scene } from "fast-mesh-wasm";
 import { createSceneStore, type SceneStore } from "fast-mesh-wasm/store";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { AppState, type Item } from "../src/app/state/app-state";
+import type { Item } from "../src/editor-core/state/types";
 import { Editor } from "../src/editor-core";
 import {
   applyTransform as canonicalApplyTransform,
@@ -53,7 +53,7 @@ afterEach(() => {
 
 function addBox(
   store: SceneStore,
-  app: AppState,
+  editor: Editor,
   name: string,
   center: [number, number, number] = [0, 0, 0],
   half: [number, number, number] = [1, 2, 3],
@@ -78,7 +78,7 @@ function addBox(
     0, 4, 7, 0, 7, 3,
     1, 2, 6, 1, 6, 5,
   ]);
-  return app.addMesh(store, {
+  return editor.document.addMesh(store, {
     name,
     positions,
     indices,
@@ -89,7 +89,7 @@ function addBox(
   });
 }
 
-function addWedge(store: SceneStore, app: AppState, name: string): Item {
+function addWedge(store: SceneStore, editor: Editor, name: string): Item {
   const corners = [
     [0, 0, 0],
     [3, 0, 0],
@@ -109,7 +109,7 @@ function addWedge(store: SceneStore, app: AppState, name: string): Item {
     2, 3, 7, 2, 7, 6,
     3, 0, 4, 3, 4, 7,
   ]);
-  return app.addMesh(store, {
+  return editor.document.addMesh(store, {
     name,
     positions,
     indices,
@@ -120,7 +120,7 @@ function addWedge(store: SceneStore, app: AppState, name: string): Item {
   });
 }
 
-function addCylinder(store: SceneStore, app: AppState, name: string, radius = 2, height = 6, segments = 24): Item {
+function addCylinder(store: SceneStore, editor: Editor, name: string, radius = 2, height = 6, segments = 24): Item {
   const pos: number[] = [];
   const idx: number[] = [];
   for (let i = 0; i < segments; i++) {
@@ -144,7 +144,7 @@ function addCylinder(store: SceneStore, app: AppState, name: string, radius = 2,
     idx.push(bottomCenter, b1, b0);
     idx.push(topCenter, t0, t1);
   }
-  return app.addMesh(store, {
+  return editor.document.addMesh(store, {
     name,
     positions: Float64Array.from(pos),
     indices: Uint32Array.from(idx),
@@ -158,14 +158,13 @@ function addCylinder(store: SceneStore, app: AppState, name: string, radius = 2,
 function setup() {
   const scene = new Scene();
   const store = createSceneStore(scene);
-  const app = new AppState();
-  const editor = new Editor({ store, state: app });
+  const editor = new Editor({ store  });
   cleanups.push(() => {
     editor.dispose();
     store.dispose();
     scene.free();
   });
-  return { scene, store, app, editor };
+  return { scene, store, editor };
 }
 
 function bounds(scene: Scene, item: Item) {
@@ -189,8 +188,8 @@ describe("promoted pure modules re-exports", () => {
 
 describe("TransformCommands", () => {
   it("moveToOriginBottom moves an offset box synchronously so min[up] === 0 and X/Y centered at 0, and undo restores it", () => {
-    const { scene, store, app, editor } = setup();
-    const box = addBox(store, app, "Box", [10, 20, 30], [1, 2, 3]);
+    const { scene, store, editor } = setup();
+    const box = addBox(store, editor, "Box", [10, 20, 30], [1, 2, 3]);
     editor.select(box.mesh);
     scene.clearHistory();
 
@@ -202,9 +201,9 @@ describe("TransformCommands", () => {
     expect(scene.canUndo()).toBe(true);
 
     // Repeating is a no-op (no second undo entry).
-    const beforeNoOp = app.getSnapshot().historyStack.cursor;
+    const beforeNoOp = editor.workspace.getSnapshot().historyStack.cursor;
     expect(editor.commands.transform.moveToOriginBottom.execute()).toBeNull();
-    expect(app.getSnapshot().historyStack.cursor).toBe(beforeNoOp);
+    expect(editor.workspace.getSnapshot().historyStack.cursor).toBe(beforeNoOp);
 
     editor.undo();
     expect(scene.placement(box.mesh)).toEqual(original);
@@ -212,8 +211,8 @@ describe("TransformCommands", () => {
   });
 
   it("moveToOriginCenter centers an offset box at (0, 0, 0) and blocks locked meshes", () => {
-    const { scene, store, app, editor } = setup();
-    const box = addBox(store, app, "Box", [10, 20, 30], [1, 2, 3]);
+    const { scene, store, editor } = setup();
+    const box = addBox(store, editor, "Box", [10, 20, 30], [1, 2, 3]);
     editor.select(box.mesh);
     scene.clearHistory();
 
@@ -221,14 +220,14 @@ describe("TransformCommands", () => {
     expect(bounds(scene, box)).toEqual({ min: [-1, -2, -3], max: [1, 2, 3] });
     expect(editor.commands.transform.moveToOriginCenter.execute()).toBeNull();
 
-    app.setMeshLocked(box.mesh, true);
+    editor.document.setMeshLocked(box.mesh, true);
     expect(editor.commands.transform.moveToOriginCenter.canExecute()).toBe(false);
     expect(editor.commands.transform.moveToOriginBottom.canExecute()).toBe(false);
   });
 
   it("applyTransform bakes non-identity placement in 1 undo step, no-ops on identity, and blocks locked meshes", async () => {
-    const { scene, store, app, editor } = setup();
-    const box = addBox(store, app, "Box", [10, 20, 30], [1, 2, 3]);
+    const { scene, store, editor } = setup();
+    const box = addBox(store, editor, "Box", [10, 20, 30], [1, 2, 3]);
     editor.select(box.mesh);
     const placement: PlacementInput = {
       rotation: [0, -1, 0, 1, 0, 0, 0, 0, 1],
@@ -240,7 +239,7 @@ describe("TransformCommands", () => {
 
     const beforeBounds = bounds(scene, box);
     const beforePositions = Array.from(scene.views(box.mesh).positions());
-    const cursorBefore = app.getSnapshot().historyStack.cursor;
+    const cursorBefore = editor.workspace.getSnapshot().historyStack.cursor;
 
     const applied = await editor.commands.transform.applyTransform.execute();
     expect(applied).toBe(true);
@@ -250,14 +249,14 @@ describe("TransformCommands", () => {
       scale: [1, 1, 1],
     });
     expect(bounds(scene, box)).toEqual(beforeBounds);
-    const cursorAfter = app.getSnapshot().historyStack.cursor;
+    const cursorAfter = editor.workspace.getSnapshot().historyStack.cursor;
     expect(cursorAfter).toBe(cursorBefore + 1);
-    expect(app.getSnapshot().historyStack.steps[cursorAfter - 1]?.label).toBe("Apply Transform");
+    expect(editor.workspace.getSnapshot().historyStack.steps[cursorAfter - 1]?.label).toBe("Apply Transform");
 
     // Calling again on identity placement is a no-op with no history entry added.
     const second = await editor.commands.transform.applyTransform.execute();
     expect(second).toBe(false);
-    expect(app.getSnapshot().historyStack.cursor).toBe(cursorAfter);
+    expect(editor.workspace.getSnapshot().historyStack.cursor).toBe(cursorAfter);
 
     editor.undo();
     expect(scene.placement(box.mesh).translation).toEqual([5, -7, 2]);
@@ -265,19 +264,19 @@ describe("TransformCommands", () => {
     expect(scene.canUndo()).toBe(false);
 
     // Locked mesh guard
-    app.setMeshLocked(box.mesh, true);
+    editor.document.setMeshLocked(box.mesh, true);
     expect(editor.commands.transform.applyTransform.canExecute()).toBe(false);
     expect(await editor.commands.transform.applyTransform.execute()).toBeUndefined();
   });
 
   it("detectSymmetry populates state.symmetry without pushing history (even when locked) and clears on mesh removal", async () => {
-    const { scene, store, app, editor } = setup();
-    const box = addBox(store, app, "Box", [10, 20, 30], [2, 1, 0.5]);
+    const { scene, store, editor } = setup();
+    const box = addBox(store, editor, "Box", [10, 20, 30], [2, 1, 0.5]);
     store.setPlacement(box.mesh, { rotation: rotZ(Math.PI / 4), translation: [5, -3, 2] });
     editor.select(box.mesh);
     scene.clearHistory();
 
-    app.setMeshLocked(box.mesh, true);
+    editor.document.setMeshLocked(box.mesh, true);
     expect(editor.commands.transform.detectSymmetry.canExecute()).toBe(true);
 
     const detected = await editor.commands.transform.detectSymmetry.execute();
@@ -289,7 +288,7 @@ describe("TransformCommands", () => {
 
     // mirrorAcrossSymmetry requires unlocked target mesh and returns true when mirrored.
     expect(editor.commands.transform.mirrorAcrossSymmetry.canExecute()).toBe(false);
-    app.setMeshLocked(box.mesh, false);
+    editor.document.setMeshLocked(box.mesh, false);
     expect(editor.commands.transform.mirrorAcrossSymmetry.canExecute()).toBe(true);
     expect(await editor.commands.transform.mirrorAcrossSymmetry.execute()).toBe(true);
     expect(scene.canUndo()).toBe(true);
@@ -297,13 +296,13 @@ describe("TransformCommands", () => {
     expect(scene.canUndo()).toBe(false);
 
     // Removing the mesh clears symmetry automatically.
-    app.removeMesh(store, box);
+    editor.document.removeMesh(store, box);
     expect(editor.document.getSnapshot().symmetry).toBeNull();
   });
 
   it("mirrorAcrossSymmetry distinguishes mirrored (true), empty-mesh no-op (false), and busy skip (undefined)", async () => {
-    const { scene, store, app, editor } = setup();
-    const box = addBox(store, app, "Box", [0, 0, 0], [1, 1, 1]);
+    const { scene, store, editor } = setup();
+    const box = addBox(store, editor, "Box", [0, 0, 0], [1, 1, 1]);
     const plane = {
       mesh: box.mesh,
       point: [0, 0, 0] as [number, number, number],
@@ -331,7 +330,7 @@ describe("TransformCommands", () => {
     expect(scene.canUndo()).toBe(false);
 
     // Empty mesh (no live vertices) returns false and records no undo step.
-    const empty = app.addMesh(store, {
+    const empty = editor.document.addMesh(store, {
       name: "Empty",
       positions: new Float64Array(0),
       indices: new Uint32Array(0),
@@ -347,9 +346,9 @@ describe("TransformCommands", () => {
   });
 
   it("mirrorAcrossSymmetry transforms plane point and normal using matrix4(plane.mesh) when options.mesh !== plane.mesh", async () => {
-    const { scene, store, app, editor } = setup();
-    const planeOwner = addBox(store, app, "PlaneOwner", [0, 0, 0], [1, 1, 1]);
-    const target = addBox(store, app, "Target", [0, 0, 0], [1, 1, 1]);
+    const { scene, store, editor } = setup();
+    const planeOwner = addBox(store, editor, "PlaneOwner", [0, 0, 0], [1, 1, 1]);
+    const target = addBox(store, editor, "Target", [0, 0, 0], [1, 1, 1]);
     store.setPlacement(planeOwner.mesh, { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [10, 0, 0] });
     store.setPlacement(target.mesh, { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [0, 0, 0] });
     scene.clearHistory();
@@ -368,20 +367,20 @@ describe("TransformCommands", () => {
     expect(b.max[0]).toBeCloseTo(21, 6);
 
     // Removing planeOwner makes explicit plane.mesh stale even while target stays live.
-    app.removeMesh(store, planeOwner);
+    editor.document.removeMesh(store, planeOwner);
     expect(editor.commands.transform.mirrorAcrossSymmetry.canExecute({ mesh: target.mesh, plane })).toBe(false);
     expect(await editor.commands.transform.mirrorAcrossSymmetry.execute({ mesh: target.mesh, plane })).toBeUndefined();
   });
 
   it("icpAlign, multistageAlign, and landmarkAlign commit 1 undo step and respect moving lock", async () => {
-    const { scene, store, app, editor } = setup();
-    const fixed = addWedge(store, app, "Fixed");
-    const moving = addWedge(store, app, "Moving");
+    const { scene, store, editor } = setup();
+    const fixed = addWedge(store, editor, "Fixed");
+    const moving = addWedge(store, editor, "Moving");
     store.setPlacement(moving.mesh, { rotation: rotZ(0.25), translation: [0.4, -0.3, 0.2] });
     scene.clearHistory();
 
     editor.document.setAlignPair({ moving: moving.mesh, fixed: fixed.mesh });
-    app.setMeshLocked(moving.mesh, true);
+    editor.document.setMeshLocked(moving.mesh, true);
     expect(editor.commands.transform.icpAlign.canExecute()).toBe(false);
     expect(editor.commands.transform.multistageAlign.canExecute()).toBe(false);
     expect(
@@ -394,7 +393,7 @@ describe("TransformCommands", () => {
       }),
     ).toBe(false);
 
-    app.setMeshLocked(moving.mesh, false);
+    editor.document.setMeshLocked(moving.mesh, false);
     const icp = await editor.commands.transform.icpAlign.execute();
     expect(icp).toBeDefined();
     expect(editor.commands.transform.state.getSnapshot().icpResult).toEqual(icp);
@@ -435,10 +434,10 @@ describe("TransformCommands", () => {
 
 describe("InspectCommands", () => {
   it("applySurfaceField({ mode: 'thickness' }) and measureSelected update state with recordHistory: false", async () => {
-    const { scene, store, app, editor } = setup();
-    const box = addBox(store, app, "Box", [0, 0, 0], [2, 2, 2]);
+    const { scene, store, editor } = setup();
+    const box = addBox(store, editor, "Box", [0, 0, 0], [2, 2, 2]);
     editor.select(box.mesh);
-    app.setMeshLocked(box.mesh, true);
+    editor.document.setMeshLocked(box.mesh, true);
     scene.clearHistory();
 
     const applied = await editor.commands.inspect.applySurfaceField.execute({ mode: "thickness" });
@@ -453,7 +452,7 @@ describe("InspectCommands", () => {
     expect(await editor.commands.inspect.applySurfaceField.execute({ mode: "distance" })).toBeUndefined();
     expect(editor.commands.inspect.applySurfaceField.canExecute({ mode: "distance", target: box.mesh })).toBe(false);
     expect(await editor.commands.inspect.applySurfaceField.execute({ mode: "distance", target: box.mesh })).toBeUndefined();
-    expect(app.getSnapshot().surfaceField.mode).toBe("thickness");
+    expect(editor.document.getSnapshot().surfaceField.mode).toBe("thickness");
     expect(editor.document.getSnapshot().lastFieldSummary).toEqual(applied!.summary);
     expect(scene.canUndo()).toBe(false);
 
@@ -469,8 +468,8 @@ describe("InspectCommands", () => {
   });
 
   it("fitPrimitive, sliceContours run with recordHistory: false, and alignToFittedPrimitive records 1 undo step", async () => {
-    const { scene, store, app, editor } = setup();
-    const cyl = addCylinder(store, app, "Cyl", 2, 6, 24);
+    const { scene, store, editor } = setup();
+    const cyl = addCylinder(store, editor, "Cyl", 2, 6, 24);
     editor.select(cyl.mesh);
     scene.clearHistory();
 
@@ -486,9 +485,9 @@ describe("InspectCommands", () => {
     expect(editor.document.getSnapshot().metrology.contourSlices?.slices).toEqual(slices);
     expect(scene.canUndo()).toBe(false);
 
-    app.setMeshLocked(cyl.mesh, true);
+    editor.document.setMeshLocked(cyl.mesh, true);
     expect(editor.commands.inspect.alignToFittedPrimitive.canExecute()).toBe(false);
-    app.setMeshLocked(cyl.mesh, false);
+    editor.document.setMeshLocked(cyl.mesh, false);
     expect(editor.commands.inspect.alignToFittedPrimitive.canExecute()).toBe(true);
 
     const placement = await editor.commands.inspect.alignToFittedPrimitive.execute({ targetAxis: [0, 0, 1] });
@@ -499,26 +498,24 @@ describe("InspectCommands", () => {
   });
 
   it("clears wave6.metrology overlays on mesh removal and reconciles deleted distance-field targets", async () => {
-    const { store, app, editor } = setup();
-    const cyl = addCylinder(store, app, "CylOverlay", 2, 6, 24);
-    const target = addBox(store, app, "DistTarget", [5, 0, 0], [1, 1, 1]);
+    const { store, editor } = setup();
+    const cyl = addCylinder(store, editor, "CylOverlay", 2, 6, 24);
+    const target = addBox(store, editor, "DistTarget", [5, 0, 0], [1, 1, 1]);
     editor.select(cyl.mesh);
 
     await editor.commands.inspect.fitPrimitive.execute({ kind: "cylinder" });
     await editor.commands.inspect.sliceContours.execute({ normal: [0, 1, 0] });
-    expect(app.getSnapshot().wave6.metrology.fittedPrimitive).not.toBeNull();
-    expect(app.getSnapshot().wave6.metrology.contourSlices).not.toBeNull();
+    expect(editor.document.getSnapshot().metrology.fittedPrimitive).not.toBeNull();
+    expect(editor.document.getSnapshot().metrology.contourSlices).not.toBeNull();
 
-    // Removing the inspected mesh clears EditorDocument.metrology and wave6.metrology overlays atomically.
-    app.removeMesh(store, cyl);
+    // Removing the inspected mesh clears EditorDocument.metrology overlays atomically.
+    editor.document.removeMesh(store, cyl);
     expect(editor.document.getSnapshot().metrology.fittedPrimitive).toBeNull();
     expect(editor.document.getSnapshot().metrology.contourSlices).toBeNull();
-    expect(app.getSnapshot().wave6.metrology.fittedPrimitive).toBeNull();
-    expect(app.getSnapshot().wave6.metrology.contourSlices).toBeNull();
 
     // Distance surface field: deleting target while inspected mesh stays live clears lastFieldSummary
     // and prevents updateSurfaceFieldAppearance from forwarding a dead target handle to store.setDisplay.
-    const box = addBox(store, app, "DistSource", [0, 0, 0], [1, 1, 1]);
+    const box = addBox(store, editor, "DistSource", [0, 0, 0], [1, 1, 1]);
     const applied = await editor.commands.inspect.applySurfaceField.execute({
       mesh: box.mesh,
       mode: "distance",
@@ -529,14 +526,14 @@ describe("InspectCommands", () => {
 
     const setDisplaySpy = vi.spyOn(store, "setDisplay");
     try {
-      app.removeMesh(store, target);
+      editor.document.removeMesh(store, target);
       expect(editor.document.getSnapshot().lastFieldSummary).toBeNull();
-      expect(app.getSnapshot().surfaceField.mode).toBe("none");
-      expect(app.getSnapshot().surfaceField.target).toBeNull();
+      expect(editor.document.getSnapshot().surfaceField.mode).toBe("none");
+      expect(editor.document.getSnapshot().surfaceField.target).toBeNull();
 
       // Even if distance mode is set with a stale target handle, setDisplay must not receive the dead target.
       setDisplaySpy.mockClear();
-      app.setSurfaceField({ mode: "distance", mesh: box.mesh, target: target.mesh });
+      editor.document.setSurfaceField({ mode: "distance", mesh: box.mesh, target: target.mesh });
       editor.commands.inspect.updateSurfaceFieldAppearance({ map: "viridis", target: target.mesh });
       expect(setDisplaySpy).not.toHaveBeenCalled();
     } finally {

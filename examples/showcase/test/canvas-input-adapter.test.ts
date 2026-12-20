@@ -11,7 +11,6 @@ import { createSceneStore } from "fast-mesh-wasm/store";
 import * as THREE from "three";
 import type { TrackballControls } from "three/addons/controls/TrackballControls.js";
 import { describe, expect, it, vi } from "vitest";
-import { AppState } from "../src/app/state/app-state";
 import { Editor, type PointerDispatchContext, type PointerRay } from "../src/editor-core";
 import { CanvasInputAdapter } from "../src/viewport/ux/canvas-input-adapter";
 import { ThreeViewportAdapter } from "../src/viewport/ux/three-viewport-adapter";
@@ -80,16 +79,15 @@ function pointerEvent(
 function makeSetup() {
   const scene = createMockScene();
   const store = createSceneStore(scene);
-  const state = new AppState();
-  const editor = new Editor({ store, state });
+  const editor = new Editor({ store });
   const canvas = makeCanvas();
   const camera = new THREE.PerspectiveCamera(45, 400 / 300, 0.1, 100);
   camera.position.set(0, 0, 5);
   camera.lookAt(0, 0, 0);
   camera.updateMatrixWorld();
   const fakeOrbit = { enabled: true } as unknown as TrackballControls;
-  const adapter = new ThreeViewportAdapter({ app: state, editor });
-  return { scene, store, state, editor, canvas, camera, fakeOrbit, adapter };
+  const adapter = new ThreeViewportAdapter({ editor });
+  return { scene, store, state: editor.document, editor, canvas, camera, fakeOrbit, adapter };
 }
 
 describe("CanvasInputAdapter & ThreeViewportAdapter", () => {

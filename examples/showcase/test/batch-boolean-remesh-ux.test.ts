@@ -3,7 +3,7 @@
 // statistics behind the default target, the panel fields and the reports.
 import type { CsgNode, MeshHandle } from "fast-mesh-wasm";
 import { describe, expect, it } from "vitest";
-import type { Item } from "../src/app/state/app-state";
+import type { Item } from "../src/editor-core/state/types";
 import {
   batchBlocked,
   batchBooleanTree,

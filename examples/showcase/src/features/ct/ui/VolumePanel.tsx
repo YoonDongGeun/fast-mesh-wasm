@@ -10,7 +10,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { Loader } from "../../../io/loader";
 import type { VolumePayload } from "../../../io/protocol";
 import { useDocument, useEditor } from "../../../editor-core/react";
-import { inspect } from "../../../app/state/readouts";
+import { inspect } from "../../../editor-core/state/readouts";
 import { normalizeVolume, presetLut } from "../ux/volume-lut";
 import { VOLUME_PRESETS, WINDOW_PRESETS } from "../ux/volume-presets";
 import { crosshairLines, extractSlice, SLICE_AXES, slicePlaneImages, sliceCount, windowToGray, type SliceAxis } from "../ux/volume-slice";

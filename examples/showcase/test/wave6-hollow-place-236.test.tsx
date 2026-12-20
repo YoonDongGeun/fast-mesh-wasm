@@ -6,7 +6,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import { EditorProvider } from "../src/editor-core/react";
 import { ModelingPanel } from "../src/features/mesh-edit/ui/ModelingPanel";
 import { createTestEditor } from "./helpers/editor-harness";
-import { AppState } from "../src/app/state/app-state";
 import { selectMesh } from "../src/features/select/ux/selection";
 import { findCenterSurfaceHit } from "../src/features/mesh-edit/ui/HollowPlaceToolsLayer";
 import {
@@ -50,9 +49,9 @@ function boxMesh(cx = 0, cy = 0, cz = 0, hx = 10, hy = 10, hz = 10) {
 function createHarness() {
   const scene = new Scene();
   const store = new SceneStore(scene);
-  const app = new AppState();
+  const { editor } = createTestEditor();
   const targetData = boxMesh(0, 0, 0, 10, 10, 10);
-  const targetItem = app.addMesh(store, {
+  const targetItem = editor.document.addMesh(store, {
     name: "Target Box",
     positions: targetData.positions,
     indices: targetData.indices,
@@ -62,7 +61,7 @@ function createHarness() {
     preset: null,
   });
   const stampData = boxMesh(0, 0, 1, 1.5, 1.5, 1.5);
-  const stampItem = app.addMesh(store, {
+  const stampItem = editor.document.addMesh(store, {
     name: "Stamp Cube",
     positions: stampData.positions,
     indices: stampData.indices,
@@ -71,8 +70,8 @@ function createHarness() {
     volumeId: null,
     preset: null,
   });
-  selectMesh(app, (m) => store.select(m), null, targetItem.mesh, false);
-  return { scene, store, app, targetItem, stampItem };
+  selectMesh(editor.document, (m) => store.select(m), null, targetItem.mesh, false);
+  return { scene, store, editor, targetItem, stampItem };
 }
 
 const cleanups: Array<() => void> = [];
@@ -85,8 +84,7 @@ afterEach(() => {
 
 describe("Issue #236 Hollowing, Drain Holes & Place Mesh UI + Tools", () => {
   it("preserves all data-modeling-* selectors and renders Wave 6 Print Prep controls & state bindings", () => {
-    const { store, app, stampItem, targetItem } = createHarness();
-    const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
+    const { store, editor, stampItem, targetItem } = createHarness();
     cleanups.push(() => {
       editor.dispose();
       store.dispose();
@@ -172,8 +170,8 @@ describe("Issue #236 Hollowing, Drain Holes & Place Mesh UI + Tools", () => {
     expect(stampSelectMatch![1]).not.toContain(`value="${targetItem.id}"`);
 
     // Verify activeTool & Wave 6 Print Prep state reflection in rendered HTML
-    const prev = app.getSnapshot().wave6.printPrep;
-    app.updateWave6({
+    const prev = editor.toolState.getSnapshot().wave6.printPrep;
+    editor.toolState.updateWave6({
       printPrep: {
         ...prev,
         activeTool: "drainHole",
@@ -186,19 +184,19 @@ describe("Issue #236 Hollowing, Drain Holes & Place Mesh UI + Tools", () => {
     expect(armedDrainHtml).toMatch(/disabled[^>]*data-modeling-drain-depth|data-modeling-drain-depth[^>]*disabled/);
     expect(armedDrainHtml).toMatch(/data-modeling-drain-plug[^>]*checked|checked[^>]*data-modeling-drain-plug/);
 
-    app.updateWave6({
+    editor.toolState.updateWave6({
       printPrep: {
-        ...app.getSnapshot().wave6.printPrep,
+        ...editor.toolState.getSnapshot().wave6.printPrep,
         activeTool: "placeStamp",
       },
     });
     const armedPlaceHtml = renderHtml();
     expect(armedPlaceHtml).toMatch(/aria-pressed="true"[^>]*data-modeling-place-tool|data-modeling-place-tool[^>]*aria-pressed="true"/);
 
-    setPlaceAlignToNormal(app, false);
-    expect(getPlaceAlignToNormal(app)).toBe(false);
-    setPlaceAlignToNormal(app, true);
-    expect(getPlaceAlignToNormal(app)).toBe(true);
+    setPlaceAlignToNormal(editor, false);
+    expect(getPlaceAlignToNormal(editor)).toBe(false);
+    setPlaceAlignToNormal(editor, true);
+    expect(getPlaceAlignToNormal(editor)).toBe(true);
   });
 
   it("computes orientation from surface normal, world hit normal under scale, and valid builtin stamps", () => {
@@ -258,7 +256,7 @@ describe("Issue #236 Hollowing, Drain Holes & Place Mesh UI + Tools", () => {
   });
 
   it("executeDrainHoleAtHit punches drain hole at center hit and adopts plug mesh as visible in SceneStore", async () => {
-    const { store, app, targetItem } = createHarness();
+    const { store, editor, targetItem } = createHarness();
     cleanups.push(() => store.dispose());
 
     await runHollowMeshOp({
@@ -277,7 +275,7 @@ describe("Issue #236 Hollowing, Drain Holes & Place Mesh UI + Tools", () => {
 
     const drainRes = await executeDrainHoleAtHit({
       store,
-      app,
+      app: editor.document,
       target: targetItem.mesh,
       targetName: targetItem.name,
       hitPoint: centerHit!.point,
@@ -297,7 +295,7 @@ describe("Issue #236 Hollowing, Drain Holes & Place Mesh UI + Tools", () => {
     expect(drainRes.afterTriangles).toBeGreaterThan(0);
 
     const plugHandle: MeshHandle = drainRes.plugs[0];
-    const plugItem = app.getSnapshot().items.find((i) => i.mesh === plugHandle);
+    const plugItem = editor.document.getSnapshot().items.find((i) => i.mesh === plugHandle);
     expect(plugItem).toBeDefined();
     expect(plugItem!.name).toContain("plug");
 
@@ -311,15 +309,15 @@ describe("Issue #236 Hollowing, Drain Holes & Place Mesh UI + Tools", () => {
     const upAxes = ["negZ", "posZ", "posY", "negY"] as const;
 
     for (const upAxis of upAxes) {
-      const { store, app, targetItem, stampItem } = createHarness();
-      const basePlaceParams = app.getSnapshot().wave6.printPrep.placeParams;
+      const { store, editor, targetItem, stampItem } = createHarness();
+      const basePlaceParams = editor.toolState.getSnapshot().wave6.printPrep.placeParams;
 
       const hitPoint: Vec3 = [0, 0, 10];
       const hitNormal: Vec3 = [0, 0, 1];
 
       const unionRes = await executePlaceStampAtHit({
         store,
-        app,
+      app: editor.document,
         target: targetItem.mesh,
         targetName: targetItem.name,
         hitPoint,
@@ -344,7 +342,7 @@ describe("Issue #236 Hollowing, Drain Holes & Place Mesh UI + Tools", () => {
 
       const sepRes = await executePlaceStampAtHit({
         store,
-        app,
+      app: editor.document,
         target: targetItem.mesh,
         targetName: targetItem.name,
         hitPoint: [10, 0, 0],
@@ -367,7 +365,7 @@ describe("Issue #236 Hollowing, Drain Holes & Place Mesh UI + Tools", () => {
       const addedState = store.getSnapshot().meshes.get(addedHandle);
       expect(addedState).toBeDefined();
       expect(addedState!.desired.visible).toBe(true);
-      expect(app.getSnapshot().items.some((item) => item.mesh === addedHandle)).toBe(true);
+      expect(editor.document.getSnapshot().items.some((item) => item.mesh === addedHandle)).toBe(true);
 
       store.dispose();
     }

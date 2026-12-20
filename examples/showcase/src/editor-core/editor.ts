@@ -4,8 +4,8 @@
 import type { MeshHandle } from "fast-mesh-wasm";
 import { CommandRunner, type EditorCommand, type EditorCore, EditorScene, ToolManager } from "fast-mesh-wasm/editor";
 import type { SceneStore } from "fast-mesh-wasm/store";
-import { AppState } from "../app/state/app-state";
 import { selectMesh } from "../shared/domain/selection";
+import { defaultSettings } from "../shared/ux/settings";
 import { CommandBus } from "./command-bus";
 import { createShowcaseCommands, type ShowcaseCommands } from "./commands";
 import { EditorDocument, type Item } from "./document/editor-document";
@@ -24,21 +24,18 @@ export interface EditorOptions {
   readonly view?: EditorView;
   readonly workspace?: EditorWorkspace;
   readonly toolState?: EditorTools;
-  /** Temporary legacy bridge injection (removed in Task 10). */
-  readonly state?: AppState;
   readonly followStore?: boolean;
   readonly trackHistory?: boolean;
   readonly registerBuiltinTools?: boolean;
 }
 
-export class Editor implements EditorCore<AppState, ActiveToolId, InteractionKind, CameraPreset, CameraStep> {
+export class Editor implements EditorCore<EditorDocument, ActiveToolId, InteractionKind, CameraPreset, CameraStep> {
   readonly store: SceneStore;
   readonly document: EditorDocument;
+  readonly state: EditorDocument;
   readonly view: EditorView;
   readonly workspace: EditorWorkspace;
   readonly toolState: EditorTools;
-  /** Temporary strangler bridge alias (removed in Task 10). */
-  readonly state: AppState;
   readonly pointer: ShowcasePointerRouter;
   readonly scene = new EditorScene<CameraPreset, CameraStep>();
   readonly tools = new ToolManager<ActiveToolId, Editor>();
@@ -54,25 +51,14 @@ export class Editor implements EditorCore<AppState, ActiveToolId, InteractionKin
 
   constructor(options: EditorOptions) {
     this.store = options.store;
-    const state = options.state;
-    this.view = options.view ?? state?.view ?? new EditorView();
-    this.workspace = options.workspace ?? state?.workspace ?? new EditorWorkspace();
-    this.toolState = options.toolState ?? state?.tools ?? new EditorTools();
-    this.document = options.document ?? state?.document ?? new EditorDocument({
+    this.view = options.view ?? new EditorView();
+    this.workspace = options.workspace ?? new EditorWorkspace();
+    this.toolState = options.toolState ?? new EditorTools();
+    this.document = options.document ?? new EditorDocument({
       onHistoryNotice: (text) => this.workspace.setHistoryNotice(text),
       getCollisionMode: () => this.toolState.getSnapshot().collisionMode,
     });
-    const sharedMatch =
-      state !== undefined &&
-      state.document === this.document &&
-      state.view === this.view &&
-      state.workspace === this.workspace &&
-      state.tools === this.toolState;
-    this.state = sharedMatch
-      ? state
-      : AppState.fromStores({
-          document: this.document, view: this.view, workspace: this.workspace, tools: this.toolState,
-        });
+    this.state = this.document;
 
     this.pointer = new ShowcasePointerRouter(this.toolState, this.workspace);
     this.pointer.attachNavigationLock(this.scene.camera.navigationLock);
@@ -80,7 +66,7 @@ export class Editor implements EditorCore<AppState, ActiveToolId, InteractionKin
     this.runner = new CommandRunner({
       host: this.store,
       lifetime: this.lifetime,
-      onAfterCancel: () => this.state.syncMeshes(this.store),
+      onAfterCancel: () => this.document.syncMeshes(this.store),
       onError: (err, opts) => {
         const msg = err instanceof Error ? err.message : String(err);
         this.workspace.showToast(`${opts.label} failed: ${msg}`, "warn");
@@ -109,6 +95,7 @@ export class Editor implements EditorCore<AppState, ActiveToolId, InteractionKin
     let prevOwner = this.pointer.activeOwner;
     if (prevTool !== null) this.tools.syncActive(this, prevTool);
     this.#cleanups.push(
+      this.document.onItemRemoved((item) => this.toolState.dropItem(item, { skipDocumentFields: true })),
       this.document.subscribe(() => {
         const items = this.document.getSnapshot().items;
         if (items !== prevItems) { prevItems = items; this.scene.cleanup.syncLiveMeshes(items.map((i) => i.mesh)); }
@@ -125,8 +112,6 @@ export class Editor implements EditorCore<AppState, ActiveToolId, InteractionKin
     this.commands = createShowcaseCommands(this);
   }
 
-  /** Temporary alias for `document` (removed in Task 10). */
-  get sceneState(): EditorDocument { return this.document; }
   get lifetime(): AbortSignal { return this.#lifetime.signal; }
   get disposed(): boolean { return this.#disposed; }
   get busy(): boolean { return this.runner.busy; }
@@ -188,6 +173,11 @@ export class Editor implements EditorCore<AppState, ActiveToolId, InteractionKin
 
   undo(): void { if (!this.runner.busy) this.pointer.afterStroke(() => this.store.undo()); }
   redo(): void { if (!this.runner.busy) this.pointer.afterStroke(() => this.store.redo()); }
+  resetDisplaySettings(): void {
+    const defaults = defaultSettings();
+    this.view.applyDisplaySettings(defaults);
+    this.toolState.applyDisplaySettings(defaults);
+  }
   onDispose(cleanup: () => void): void { if (this.#disposed) cleanup(); else this.#cleanups.push(cleanup); }
 
   dispose(): void {

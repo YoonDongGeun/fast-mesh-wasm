@@ -10,7 +10,6 @@ import * as THREE from "three";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { init, Scene } from "../../../packages/fast-mesh-wasm/dist/web.js";
 import { DeformPanel, type DeformPanelProps } from "../src/features/sculpt/ui/DeformPanel";
-import { AppState } from "../src/app/state/app-state";
 import { EditorProvider } from "../src/editor-core/react";
 import { createTestEditor } from "./helpers/editor-harness";
 import { DeformHandlesLayer, type DeformHandlesLayerProps } from "../src/features/sculpt/ui/DeformHandlesLayer";
@@ -78,9 +77,9 @@ function createSubdividedGrid(cols = 4, rows = 4, width = 2, height = 2): {
 function createDeformSetup() {
   const scene = new Scene();
   const store = createSceneStore(scene);
-  const app = new AppState();
+  const { editor } = createTestEditor();
   const grid = createSubdividedGrid(4, 4, 2, 2);
-  const item = app.addMesh(store, {
+  const item = editor.document.addMesh(store, {
     name: "TestGrid",
     positions: grid.positions,
     indices: grid.indices,
@@ -90,7 +89,7 @@ function createDeformSetup() {
     preset: null,
   });
   store.select(item.mesh);
-  return { scene, store, app, item };
+  return { scene, store, editor, item };
 }
 
 function readPos(store: SceneStore, mesh: ReturnType<Scene["addMesh"]>, vertex: number): [number, number, number] {
@@ -338,8 +337,7 @@ describe("Issue #193 Deform UI & Viewport Helpers", () => {
   });
 
   it("drives DeformPanel DOM interactions across FFD, ARAP, Kelvinlets, XPBD, and mask protection", async () => {
-    const { scene, store, app, item } = createDeformSetup();
-    const { editor, dispose } = createTestEditor({ store, app, followStore: false, trackHistory: false });
+    const { scene, store, editor, item } = createDeformSetup();
     const container = document.createElement("div");
     document.body.appendChild(container);
     const root = createRoot(container);
@@ -348,7 +346,7 @@ describe("Issue #193 Deform UI & Viewport Helpers", () => {
         root.unmount();
       });
       container.remove();
-      dispose();
+      editor.dispose();
       store.dispose();
       scene.free();
     });
@@ -371,16 +369,16 @@ describe("Issue #193 Deform UI & Viewport Helpers", () => {
 
     // Toggle viewport tools safely.
     act(() => getBtn("FFD Cage").click());
-    expect(app.getSnapshot().wave6.deform.activeTool).toBe("ffdCage");
+    expect(editor.toolState.getSnapshot().wave6.deform.activeTool).toBe("ffdCage");
     act(() => getBtn("FFD Cage").click());
-    expect(app.getSnapshot().wave6.deform.activeTool).toBeNull();
+    expect(editor.toolState.getSnapshot().wave6.deform.activeTool).toBeNull();
     act(() => getBtn("Kelvinlet Drag").click());
-    expect(app.getSnapshot().wave6.deform.activeTool).toBe("kelvinletDrag");
+    expect(editor.toolState.getSnapshot().wave6.deform.activeTool).toBe("kelvinletDrag");
     act(() => getBtn("Off").click());
-    expect(app.getSnapshot().wave6.deform.activeTool).toBeNull();
+    expect(editor.toolState.getSnapshot().wave6.deform.activeTool).toBeNull();
 
     // Freeze vertex 0 via SculptMask (weight = 0 = frozen).
-    app.setSculptMask({
+    editor.toolState.setSculptMask({
       mesh: item.mesh,
       vertices: Uint32Array.from([0]),
       slots: 25,
@@ -390,10 +388,10 @@ describe("Issue #193 Deform UI & Viewport Helpers", () => {
 
     // Build FFD lattice, move default CP (1, 2, 1), and apply FFD via panel UI.
     await clickAndFlush(getBtn("Build Lattice"));
-    expect(app.getSnapshot().wave6.deform.ffdLattice).not.toBeNull();
+    expect(editor.toolState.getSnapshot().wave6.deform.ffdLattice).not.toBeNull();
 
     act(() => getBtn("Move Control Point").click());
-    const movedLattice = app.getSnapshot().wave6.deform.ffdLattice!;
+    const movedLattice = editor.toolState.getSnapshot().wave6.deform.ffdLattice!;
     const cpIdx = ffdControlPointIndex(movedLattice.dims, 1, 2, 1);
     expect(movedLattice.offsets[cpIdx * 3 + 1]).toBeCloseTo(0.25, 6);
 
@@ -407,36 +405,36 @@ describe("Issue #193 Deform UI & Viewport Helpers", () => {
 
     // Switch to Kelvinlets tab & apply.
     act(() => getBtn("Kelvinlets").click());
-    expect(app.getSnapshot().wave6.deform.algorithm).toBe("kelvinlet");
+    expect(editor.toolState.getSnapshot().wave6.deform.algorithm).toBe("kelvinlet");
     act(() => getBtn("Center").click());
     await clickAndFlush(getBtn("Apply Kelvinlet"));
-    expect(app.getSnapshot().wave6.deform.lastReport).toContain("Kelvinlet:");
+    expect(editor.toolState.getSnapshot().wave6.deform.lastReport).toContain("Kelvinlet:");
 
     // Switch to XPBD tab, toggle self-collision checkbox, and apply.
     act(() => getBtn("XPBD").click());
-    expect(app.getSnapshot().wave6.deform.algorithm).toBe("xpbd");
+    expect(editor.toolState.getSnapshot().wave6.deform.algorithm).toBe("xpbd");
     const selfColInput = container.querySelector('input[aria-label="Self-collision"]') as HTMLInputElement;
     expect(selfColInput.checked).toBe(true);
     act(() => {
       selfColInput.click();
     });
-    expect(app.getSnapshot().wave6.deform.xpbdSelfCollision).toBe(false);
+    expect(editor.toolState.getSnapshot().wave6.deform.xpbdSelfCollision).toBe(false);
     act(() => {
       selfColInput.click();
     });
-    expect(app.getSnapshot().wave6.deform.xpbdSelfCollision).toBe(true);
+    expect(editor.toolState.getSnapshot().wave6.deform.xpbdSelfCollision).toBe(true);
 
     await clickAndFlush(getBtn("Apply XPBD"));
-    expect(app.getSnapshot().wave6.deform.lastReport).toContain("XPBD:");
+    expect(editor.toolState.getSnapshot().wave6.deform.lastReport).toContain("XPBD:");
 
     // Switch to ARAP tab, pin base, add handle, and apply.
     act(() => getBtn("ARAP").click());
-    expect(app.getSnapshot().wave6.deform.algorithm).toBe("arap");
+    expect(editor.toolState.getSnapshot().wave6.deform.algorithm).toBe("arap");
     act(() => getBtn("Pin Base").click());
-    expect(app.getSnapshot().wave6.deform.arapAnchors.length).toBeGreaterThan(0);
+    expect(editor.toolState.getSnapshot().wave6.deform.arapAnchors.length).toBeGreaterThan(0);
     act(() => getBtn("Add Handle (+Delta)").click());
-    expect(app.getSnapshot().wave6.deform.arapHandles.length).toBeGreaterThan(0);
+    expect(editor.toolState.getSnapshot().wave6.deform.arapHandles.length).toBeGreaterThan(0);
     await clickAndFlush(getBtn("Apply ARAP"));
-    expect(app.getSnapshot().wave6.deform.lastReport).toContain("ARAP:");
+    expect(editor.toolState.getSnapshot().wave6.deform.lastReport).toContain("ARAP:");
   });
 });

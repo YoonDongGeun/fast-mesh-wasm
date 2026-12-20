@@ -6,7 +6,7 @@ import { resolve } from "node:path";
 import { init, type MeshHandle, Scene } from "fast-mesh-wasm";
 import { createSceneStore, type SceneStore } from "fast-mesh-wasm/store";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { AppState, type Item } from "../src/app/state/app-state";
+import type { Item } from "../src/editor-core/state/types";
 import { Editor } from "../src/editor-core";
 
 const cleanups: (() => void)[] = [];
@@ -29,17 +29,18 @@ afterEach(() => {
   }
 });
 
+import type { EditorDocument } from "../src/editor-core/document/editor-document";
+
 function setup() {
   const scene = new Scene();
   const store = createSceneStore(scene);
-  const state = new AppState();
-  const editor = new Editor({ store, state });
+  const editor = new Editor({ store });
   cleanups.push(() => {
     editor.dispose();
     store.dispose();
     scene.free();
   });
-  return { scene, store, state, editor };
+  return { scene, store, state: editor.document, editor };
 }
 
 /** Watertight, outward-wound UV sphere centered at (0, 0, 0) spanning [-radius, +radius] on Y. */
@@ -102,7 +103,7 @@ function makeSphereGeometry(radius = 5, latBands = 10, lonBands = 12): {
   };
 }
 
-function addSphere(store: SceneStore, state: AppState, name = "Sphere"): Item {
+function addSphere(store: SceneStore, state: EditorDocument, name = "Sphere"): Item {
   const { positions, indices } = makeSphereGeometry(5, 10, 12);
   return state.addMesh(store, {
     name,
@@ -127,7 +128,7 @@ function countLiveTriangles(scene: Scene, mesh: MeshHandle): number {
 }
 
 function itemOf(editor: Editor, mesh: MeshHandle): Item {
-  const found = editor.sceneState.getSnapshot().items.find((i) => i.mesh === mesh);
+  const found = editor.document.getSnapshot().items.find((i) => i.mesh === mesh);
   if (!found) {
     throw new Error("Expected mesh item to exist in sceneState");
   }

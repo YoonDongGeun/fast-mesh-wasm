@@ -1,8 +1,6 @@
 // Headless external store for ephemeral interactive tool session states:
 // sculpt & mask sessions, volume MPR, repair/healer overlays, inspect tool,
 // plane/segment cut, colorbar, wave6, and sidecar interaction claims.
-// Temporary Tasks 3-9 mirror fields (`collision`, `group`, `surfaceField`,
-// `surfaceFieldValues`) stay synchronized with `EditorDocument` via `AppState`.
 // Zero React, DOM, or Three.js imports.
 import type { DyntopoMode, MeshHandle } from "fast-mesh-wasm";
 import type { InteractionKind } from "../../shared/domain/interaction-kind";

@@ -4,13 +4,13 @@
 import type { MeshHandle, Scene } from "fast-mesh-wasm";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useEditor } from "../../editor-core/react";
 import { selectMesh } from "../../features/select/ux/selection";
 import { parseBigFileParams } from "../../io/big-file";
 import type { Loader } from "../../io/loader";
 import type { PhantomKind } from "../../io/phantom";
 import type { VolumePayload } from "../../io/protocol";
 import type { SampleKind } from "../../io/vtkjs";
-import type { AppState } from "../state/app-state";
 
 type Vec3 = readonly [number, number, number];
 
@@ -48,13 +48,13 @@ export function volumeLandingBox(
 }
 
 export function useSceneLoading(opts: {
-  app: AppState;
   scene: Scene | WorkerScene;
   loader: Loader;
   select: (mesh: MeshHandle | null) => void;
   focusOn: (mesh: MeshHandle, dir?: Vec3, box?: FrameBox) => void;
 }) {
-  const { app, scene, loader, select, focusOn } = opts;
+  const { scene, loader, select, focusOn } = opts;
+  const { document: doc, workspace } = useEditor();
 
   // `?big` loads the ~1M-triangle demo variants (see io/big-file.ts).
   const demoBig = useMemo(() => {
@@ -73,14 +73,14 @@ export function useSceneLoading(opts: {
         const last = added.at(-1);
         if (last !== undefined) {
           if (last.volumeId !== null) {
-            selectMesh(app, select, null, last.mesh, false);
-            app.setActiveEditor("voxel");
+            selectMesh(doc, select, null, last.mesh, false);
+            workspace.setActiveEditor("voxel");
           }
           focusOn(last.mesh);
         }
       });
     },
-    [app, loader, focusOn, select],
+    [doc, workspace, loader, focusOn, select],
   );
 
   // ---- Boot: clean Mesh Editor with demo meshes, unless ?voxel or ?sample is given ----
@@ -104,13 +104,13 @@ export function useSceneLoading(opts: {
     }
 
     if (wantVoxel) {
-      app.setActiveEditor("voxel");
+      workspace.setActiveEditor("voxel");
       void loader.loadSample(sampleKind).then((added) => {
         const last = added.at(-1);
         if (last === undefined || last.volumeId === null) {
           return;
         }
-        selectMesh(app, select, null, last.mesh, false);
+        selectMesh(doc, select, null, last.mesh, false);
         loader
           .fetchVolume(last.volumeId)
           .then((payload) => {
@@ -121,24 +121,24 @@ export function useSceneLoading(opts: {
           });
       });
     } else {
-      app.setActiveEditor("mesh");
+      workspace.setActiveEditor("mesh");
       void loader.loadDemo(demoBig).then((added) => {
         const first = added[0];
         if (first !== undefined) {
-          selectMesh(app, select, null, first.mesh, false);
+          selectMesh(doc, select, null, first.mesh, false);
           focusOn(first.mesh);
         }
       });
     }
-  }, [app, scene, loader, focusOn, select, demoBig]);
+  }, [doc, workspace, scene, loader, focusOn, select, demoBig]);
 
   const loadPhantom = (phantom: PhantomKind) => {
     void loader.loadDicomDemo(phantom).then((added) => {
       const last = added.at(-1);
       if (last !== undefined) {
-        selectMesh(app, select, null, last.mesh, false);
+        selectMesh(doc, select, null, last.mesh, false);
         if (last.volumeId !== null) {
-          app.setActiveEditor("voxel");
+          workspace.setActiveEditor("voxel");
         }
         focusOn(last.mesh);
       }
@@ -148,9 +148,9 @@ export function useSceneLoading(opts: {
     void loader.loadSample(sample).then((added) => {
       const last = added.at(-1);
       if (last !== undefined) {
-        selectMesh(app, select, null, last.mesh, false);
+        selectMesh(doc, select, null, last.mesh, false);
         if (last.volumeId !== null) {
-          app.setActiveEditor("voxel");
+          workspace.setActiveEditor("voxel");
         }
         focusOn(last.mesh);
       }
