@@ -1163,6 +1163,9 @@ export class WorkerScene implements SceneLike {
         // It never got to the history.
         this.#entries.tell(req.id, "drop");
       }
+      if (req.kind === "step" && req.phase === "end") {
+        this.#emitStepEnded({ rev: req.rev, committed: false });
+      }
       const key = keyOf(req);
       if (key !== undefined && this.#latest.get(key) === req.rev) {
         this.#setStatus(key, { status: "error", revision: req.rev, error });
@@ -1175,6 +1178,19 @@ export class WorkerScene implements SceneLike {
     }
     if (maxRev > 0) {
       this.#resolveRevWaiters(maxRev);
+    }
+  }
+
+  #emitStepEnded(entry: { rev: number; committed: boolean }): void {
+    if (this.#stepEndedListeners.size === 0) {
+      return;
+    }
+    for (const listener of [...this.#stepEndedListeners]) {
+      try {
+        listener(entry);
+      } catch (err) {
+        reportListenerError(err);
+      }
     }
   }
 
@@ -1303,6 +1319,9 @@ export class WorkerScene implements SceneLike {
       this.#applyReplies(r);
       // Any promise of the batch still pending fails the same way.
       for (const req of batch) {
+        if (req.kind === "step" && req.phase === "end") {
+          this.#emitStepEnded({ rev: req.rev, committed: false });
+        }
         const qid = (req as { qid?: number }).qid;
         if (qid !== undefined) {
           this.#replies.get(qid)?.reject(this.#poison);
@@ -1403,15 +1422,9 @@ export class WorkerScene implements SceneLike {
     this.#historyBytes = r.historyBytes ?? 0;
     this.#applyStatus(r);
     this.#applyEntries(r);
-    if (r.stepsEnded !== undefined && this.#stepEndedListeners.size > 0) {
+    if (r.stepsEnded !== undefined) {
       for (const entry of r.stepsEnded) {
-        for (const listener of [...this.#stepEndedListeners]) {
-          try {
-            listener(entry);
-          } catch (err) {
-            reportListenerError(err);
-          }
-        }
+        this.#emitStepEnded(entry);
       }
     }
     tellPermanent(this.#permanentListeners, permanent);
@@ -3663,12 +3676,22 @@ export class WorkerScene implements SceneLike {
       return Promise.resolve();
     }
     this.#flush();
-    if (
-      this.#terminated ||
-      this.#poison !== undefined ||
-      this.#lastAppliedRev >= targetRev ||
-      this.#inflight.length === 0
-    ) {
+    if (this.#terminated || this.#poison !== undefined || this.#lastAppliedRev >= targetRev) {
+      return Promise.resolve();
+    }
+    let hasTarget = false;
+    for (const batch of this.#inflight) {
+      for (const req of batch) {
+        if (req.rev >= targetRev) {
+          hasTarget = true;
+          break;
+        }
+      }
+      if (hasTarget) {
+        break;
+      }
+    }
+    if (!hasTarget) {
       return Promise.resolve();
     }
     return new Promise<void>((resolve) => {
