@@ -11,7 +11,6 @@ import {
   type InteractionHandler,
   type PointerDispatchContext,
   type PointerRay,
-  PointerRouter,
 } from "fast-mesh-wasm/editor";
 import { useScene, useSelection } from "fast-mesh-wasm/react";
 import { meshState } from "fast-mesh-wasm/store";
@@ -19,14 +18,12 @@ import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useEffect, useRef } from "react";
 import type * as THREE from "three";
 import { inspect } from "../../../app/state/readouts";
-import { type AppState, useSceneState, useToolState } from "../../../app/state/app-state";
+import { useDocument, useEditor, useToolState } from "../../../editor-core/react";
 import type { InteractionKind } from "../../../editor-core/pointer-router";
-import { useOptionalEditor } from "../../../editor-core/react";
 import { faceNormal, interpolateHit, reflectCenters, toSymmetry } from "./sculpt";
 import { easeNormal, placeBrushCursor } from "../ui/brush-cursor";
 import { applyMaskPaintStep, type MaskLiveTracker } from "./mask-protect";
 import { applyAltPinClick, shouldAllowStrokeHit } from "./brush-target";
-import { CanvasInputAdapter } from "../../../viewport/ux/canvas-input-adapter";
 import { HOVER_PERIOD_MS, raycastVisibleSurface, STROKE_PERIOD_MS } from "../../../viewport/ux/surface-raycast";
 import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 
@@ -39,20 +36,20 @@ import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
  * engine's BVH. `ball` is the paint cursor it places, owned by the caller.
  */
 export function useMaskPaint(params: {
-  app: AppState;
   scene: Scene | WorkerScene;
   maskTracker: MaskLiveTracker;
   ball: THREE.Group;
 }): void {
-  const { app, scene, maskTracker, ball } = params;
+  const { scene, maskTracker, ball } = params;
   const runtime = useViewportRuntime();
-  const editor = useOptionalEditor();
+  const editor = useEditor();
+  const { document, toolState } = editor;
   const store = useScene();
   const [selection, select] = useSelection();
   const camera = useThree((s) => s.camera);
   const gl = useThree((s) => s.gl);
-  const items = useSceneState(app.scene, (s) => s.items);
-  const pinToActive = useToolState(app.tools, (s) => s.sculptPinToActive);
+  const items = useDocument((s) => s.items);
+  const pinToActive = useToolState((s) => s.sculptPinToActive);
   // The selection, items, pin toggle and radius drive the paint live, outside React.
   const selRef = useRef(selection);
   selRef.current = selection;
@@ -62,7 +59,7 @@ export function useMaskPaint(params: {
   itemsRef.current = items;
   const pinRef = useRef(pinToActive);
   pinRef.current = pinToActive;
-  const radius = useToolState(app.tools, (s) => s.maskRadius);
+  const radius = useToolState((s) => s.maskRadius);
   const radiusRef = useRef(radius);
   radiusRef.current = radius;
 
@@ -139,7 +136,7 @@ export function useMaskPaint(params: {
     /** Accumulates one BVH-localized sphere pick (plus active symmetry mirrors) into the mask. */
     const paintAt = async (mesh: MeshHandle, point: readonly [number, number, number]): Promise<void> => {
       const r = radiusRef.current;
-      const sym = toSymmetry(app.getSnapshot().sculptSymmetry);
+      const sym = toSymmetry(toolState.getSnapshot().sculptSymmetry);
       const centers = reflectCenters(point, sym);
       await applyMaskPaintStep({
         mesh,
@@ -149,16 +146,16 @@ export function useMaskPaint(params: {
         views: (m) => scene.views(m),
         tracker: maskTracker,
         isAlive: () => alive,
-        getPrevMask: () => app.getSnapshot().sculptMask,
-        setMask: (next) => app.setSculptMask(next),
+        getPrevMask: () => toolState.getSnapshot().sculptMask,
+        setMask: (next) => toolState.setSculptMask(next),
         onStale: () => {
-          app.setSculptMask(null);
-          app.setSculptMaskNotice("The mask went stale after a topology edit and was cleared — repaint it.");
+          toolState.setSculptMask(null);
+          toolState.setSculptMaskNotice("The mask went stale after a topology edit and was cleared — repaint it.");
           inspect.sculpt.maskStale++;
         },
         clearNotice: () => {
-          if (app.getSnapshot().sculptMaskNotice !== null) {
-            app.setSculptMaskNotice(null);
+          if (toolState.getSnapshot().sculptMaskNotice !== null) {
+            toolState.setSculptMaskNotice(null);
           }
         },
       });
@@ -279,7 +276,8 @@ export function useMaskPaint(params: {
                   }
                   ctx.suppressTap();
                   applyAltPinClick({
-                    app,
+                    document,
+                    toolState,
                     select: selectRef.current,
                     selection: selRef.current,
                     hitMesh: hit.mesh,
@@ -343,33 +341,13 @@ export function useMaskPaint(params: {
       },
     };
 
-    if (editor !== null) {
-      const unregister = editor.pointer.register(handler);
-      return () => {
-        alive = false;
-        clearTimeout(timer);
-        unregister();
-        endPaint();
-        hideBall();
-      };
-    }
-
-    // Standalone fallback outside `<EditorProvider>`.
-    const localRouter = new PointerRouter<InteractionKind>(() => "maskPaint");
-    const adapter = new CanvasInputAdapter({
-      canvas: gl.domElement,
-      getCamera: () => camera,
-      router: localRouter,
-    });
-    const unregister = localRouter.register(handler);
+    const unregister = editor.pointer.register(handler);
     return () => {
       alive = false;
       clearTimeout(timer);
       unregister();
-      adapter.dispose();
-      localRouter.dispose();
       endPaint();
       hideBall();
     };
-  }, [scene, store, camera, gl, ball, app, maskTracker, runtime, editor]);
+  }, [scene, store, camera, gl, ball, document, toolState, maskTracker, runtime, editor]);
 }

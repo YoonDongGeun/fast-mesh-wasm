@@ -15,7 +15,9 @@ import { createRoot, type Root } from "react-dom/client";
 import { CollisionPanel } from "../src/features/collision/ui/CollisionPanel";
 import { GroupsBar } from "../src/features/collision/ui/GroupsBar";
 import { AppState, type Item } from "../src/app/state/app-state";
+import { EditorProvider } from "../src/editor-core/react";
 import { roundedBox } from "../src/io/demo";
+import { createTestEditor } from "./helpers/editor-harness";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -101,13 +103,16 @@ describe("Wave 6 Inter-Object Collision UI & Group Controls (#194)", () => {
   }
 
   function mountCollisionPanel(app: AppState, store: SceneStore, scene: Scene) {
+    const { editor, dispose } = createTestEditor({ store, app, followStore: false, trackHistory: false });
     const host = document.createElement("div");
     document.body.appendChild(host);
     const root: Root = createRoot(host);
     act(() => {
       root.render(
         <SceneProvider store={store}>
-          <CollisionPanel app={app} scene={scene} />
+          <EditorProvider editor={editor}>
+            <CollisionPanel scene={scene} />
+          </EditorProvider>
         </SceneProvider>,
       );
     });
@@ -116,18 +121,22 @@ describe("Wave 6 Inter-Object Collision UI & Group Controls (#194)", () => {
         root.unmount();
       });
       host.remove();
+      dispose();
     });
     return host;
   }
 
   function mountGroupsBar(app: AppState, store: SceneStore) {
+    const { editor, dispose } = createTestEditor({ store, app, followStore: false, trackHistory: false });
     const host = document.createElement("div");
     document.body.appendChild(host);
     const root: Root = createRoot(host);
     act(() => {
       root.render(
         <SceneProvider store={store}>
-          <GroupsBar app={app} />
+          <EditorProvider editor={editor}>
+            <GroupsBar />
+          </EditorProvider>
         </SceneProvider>,
       );
     });
@@ -136,6 +145,7 @@ describe("Wave 6 Inter-Object Collision UI & Group Controls (#194)", () => {
         root.unmount();
       });
       host.remove();
+      dispose();
     });
     return host;
   }

@@ -47,14 +47,13 @@ export function MeshViewportSceneLayers(ctx: ViewportSceneContext) {
   );
   const hasEligibleMesh = visMask.includes("1");
 
-  useMaskPaintDisarm({ app, maskPaint, selection, items, hasEligibleMesh });
+  useMaskPaintDisarm({ maskPaint, selection, items, hasEligibleMesh });
   const maskTracker = useMaskTracker(scene, store);
 
   return (
     <>
       {sculpt !== null ? (
         <SculptLayer
-          app={app}
           scene={scene}
           sculpt={sculpt}
           remesh={sculptRemesh}
@@ -63,12 +62,12 @@ export function MeshViewportSceneLayers(ctx: ViewportSceneContext) {
         />
       ) : null}
       {/* Mask paint owns the pointer while armed (like sculpt, it disarms the gizmo's claim); sculpt wins when both arm. */}
-      {maskPaint && sculpt === null ? <MaskLayer app={app} scene={scene} maskTracker={maskTracker} /> : null}
+      {maskPaint && sculpt === null ? <MaskLayer scene={scene} maskTracker={maskTracker} /> : null}
       <SceneSlices loader={loader} scene={scene} />
       <SceneVolume loader={loader} scene={scene} />
       <InspectLayers scene={scene} items={items} />
-      <FaceSelectionLayer app={app} store={store} />
-      <DeformHandlesLayer app={app} store={store} />
+      <FaceSelectionLayer store={store} />
+      <DeformHandlesLayer store={store} />
       <MetrologyOverlaysLayer store={store} />
       <HollowPlaceToolsLayer store={store} />
       <LatticePreviewLayer store={store} />
@@ -94,7 +93,7 @@ export function MeshViewportMeshOverlays(
   return (
     <>
       <RepairOverlays scene={scene} item={item} bound={binding} />
-      <SculptMaskOverlay app={app} item={item} bound={binding} />
+      <SculptMaskOverlay item={item} bound={binding} />
       <LatticeSeeThrough mesh={item.mesh} bound={binding} />
     </>
   );

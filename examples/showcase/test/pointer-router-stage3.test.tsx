@@ -199,7 +199,7 @@ describe("Stage 3 PointerRouter integration (handles, drags, and hover)", () => 
     app.updateWave6((prev) => ({ ...prev, select: { ...prev.select, activeTool: "box" } }));
 
     function Harness() {
-      useFaceSelectionTools(app, store, camera, gl, "box");
+      useFaceSelectionTools(store, camera, gl, "box");
       return null;
     }
 

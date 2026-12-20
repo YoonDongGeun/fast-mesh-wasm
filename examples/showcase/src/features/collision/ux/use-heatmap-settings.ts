@@ -4,7 +4,9 @@
 import type { MeshHandle } from "fast-mesh-wasm";
 import { contactHeatmap, type DistanceColoring } from "fast-mesh-wasm/store";
 import { useMemo } from "react";
-import { type AppState, type HeatmapParams, type Item, useViewState } from "../../../app/state/app-state";
+import type { Item } from "../../../editor-core/document/types";
+import { useEditor, useView } from "../../../editor-core/react";
+import type { HeatmapParams } from "../../../editor-core/state/types";
 import { heatmapLimits, meshScale } from "./collision-math";
 
 export type Heatmap = Omit<DistanceColoring, "distanceTo">;
@@ -28,19 +30,19 @@ export interface HeatmapSettings {
  * sliders convert). `set` writes a slider's value with the others as clamped.
  */
 export function useHeatmapSettings(
-  app: AppState,
   items: readonly Item[],
   shown: readonly (MeshHandle | null)[],
 ): HeatmapSettings {
+  const { view } = useEditor();
   const scale = meshScale(items, shown);
   // `null` until a slider moves: the defaults then follow the scale.
-  // In the app state (persisted: last-used), not local: the status bar's
+  // In the view state (persisted: last-used), not local: the status bar's
   // reset restores them with the rest of the display settings.
-  const params = useViewState(app.view, (s) => s.heatmapParams);
-  const fast = useViewState(app.view, (s) => s.heatmapFast);
-  const softness = useViewState(app.view, (s) => s.edgeSoftness);
+  const params = useView((s) => s.heatmapParams);
+  const fast = useView((s) => s.heatmapFast);
+  const softness = useView((s) => s.edgeSoftness);
   const { step, depth, gap, tolerance, toleranceMax } = heatmapLimits(params, scale);
-  const set = (patch: Partial<HeatmapParams>) => app.setHeatmapParams({ depth, gap, tolerance, ...patch });
+  const set = (patch: Partial<HeatmapParams>) => view.setHeatmapParams({ depth, gap, tolerance, ...patch });
 
   const heat = useMemo(
     () => contactHeatmap({ depth, gap, tolerance, exactDepth: !fast }),

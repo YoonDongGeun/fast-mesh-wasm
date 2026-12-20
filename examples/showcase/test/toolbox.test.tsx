@@ -5,6 +5,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { describeReport } from "../src/features/mesh-repair/ux/repair-summary";
 import { AppState } from "../src/app/state/app-state";
+import { EditorProvider } from "../src/editor-core/react";
+import { createTestEditor } from "./helpers/editor-harness";
 import { selectMesh } from "../src/features/select/ux/selection";
 import {
   applyAltPinClick,
@@ -29,7 +31,8 @@ function makeSelectedApp() {
     preset: null,
   });
   selectMesh(app, (m) => store.select(m), null, item.mesh, false);
-  return { scene, store, app, mesh: item.mesh };
+  const { editor, dispose } = createTestEditor({ store, app, followStore: false, trackHistory: false });
+  return { scene, store, app, editor, dispose, mesh: item.mesh };
 }
 
 describe("SculptToolbox UI controls (#177, #192)", () => {
@@ -49,11 +52,13 @@ describe("SculptToolbox UI controls (#177, #192)", () => {
   ];
 
   it("renders_all_12_tool_buttons_filter_picker_and_symmetry_toggles", () => {
-    const { store, app, mesh } = makeSelectedApp();
+    const { store, app, editor, dispose, mesh } = makeSelectedApp();
     app.setSculptSymmetry({ x: true, y: false, z: true });
     const html = renderToStaticMarkup(
       <SceneProvider store={store}>
-        <SculptToolbox app={app} selection={mesh} />
+        <EditorProvider editor={editor}>
+          <SculptToolbox selection={mesh} />
+        </EditorProvider>
       </SceneProvider>,
     );
     for (const tool of ALL_TOOLS) {
@@ -70,18 +75,21 @@ describe("SculptToolbox UI controls (#177, #192)", () => {
     expect(html).toMatch(/data-action="sculpt-sym-x"[^>]*aria-pressed="true"/);
     expect(html).toMatch(/data-action="sculpt-sym-y"[^>]*aria-pressed="false"/);
     expect(html).toMatch(/data-action="sculpt-sym-z"[^>]*aria-pressed="true"/);
+    dispose();
     store.dispose();
   });
 
   it("renders_per_brush_method_descriptions_poisson_slider_and_active_filter_controls", () => {
-    const { store, app, mesh } = makeSelectedApp();
+    const { store, app, editor, dispose, mesh } = makeSelectedApp();
 
     // Smooth -> method picker with 4 algorithms + one-line description
     app.setSculptMethods({ smooth: "cotangent" });
     app.setSculpt(sculptBrush("smooth", mesh, 0.25, 0.5, "smooth", { methods: app.getSnapshot().sculptMethods }));
     const smoothHtml = renderToStaticMarkup(
       <SceneProvider store={store}>
-        <SculptToolbox app={app} selection={mesh} />
+        <EditorProvider editor={editor}>
+          <SculptToolbox selection={mesh} />
+        </EditorProvider>
       </SceneProvider>,
     );
     expect(smoothHtml).toContain(`data-action="sculpt-method"`);
@@ -102,7 +110,9 @@ describe("SculptToolbox UI controls (#177, #192)", () => {
     );
     const grabHtml = renderToStaticMarkup(
       <SceneProvider store={store}>
-        <SculptToolbox app={app} selection={mesh} />
+        <EditorProvider editor={editor}>
+          <SculptToolbox selection={mesh} />
+        </EditorProvider>
       </SceneProvider>,
     );
     expect(grabHtml).toContain(`data-action="sculpt-grab-poisson"`);
@@ -111,7 +121,9 @@ describe("SculptToolbox UI controls (#177, #192)", () => {
     app.setSculpt(sculptBrush("twist", mesh, 0.25, 0.5, "smooth"));
     const twistHtml = renderToStaticMarkup(
       <SceneProvider store={store}>
-        <SculptToolbox app={app} selection={mesh} />
+        <EditorProvider editor={editor}>
+          <SculptToolbox selection={mesh} />
+        </EditorProvider>
       </SceneProvider>,
     );
     expect(twistHtml).toContain(`value="vortex"`);
@@ -122,7 +134,9 @@ describe("SculptToolbox UI controls (#177, #192)", () => {
     app.setSculpt(sculptBrush("flatten", mesh, 0.25, 0.5, "smooth", { filter: app.getSnapshot().sculptFilter }));
     const flattenHtml = renderToStaticMarkup(
       <SceneProvider store={store}>
-        <SculptToolbox app={app} selection={mesh} />
+        <EditorProvider editor={editor}>
+          <SculptToolbox selection={mesh} />
+        </EditorProvider>
       </SceneProvider>,
     );
     expect(flattenHtml).not.toContain(`data-action="sculpt-method"`);
@@ -133,11 +147,14 @@ describe("SculptToolbox UI controls (#177, #192)", () => {
     app.setSculptFilter({ kind: "normalAngle", maxAngleDeg: 30 });
     const angleHtml = renderToStaticMarkup(
       <SceneProvider store={store}>
-        <SculptToolbox app={app} selection={mesh} />
+        <EditorProvider editor={editor}>
+          <SculptToolbox selection={mesh} />
+        </EditorProvider>
       </SceneProvider>,
     );
     expect(angleHtml).toContain(`data-action="sculpt-filter-angle"`);
 
+    dispose();
     store.dispose();
   });
 });
@@ -173,10 +190,13 @@ describe("Hover-to-sculpt & stroke-start lock (#229)", () => {
 
   it("renders_sculpt_and_mask_controls_enabled_when_selection_is_null", () => {
     const { store, app } = makeTwoMeshApp();
+    const { editor, dispose } = createTestEditor({ store, app, followStore: false, trackHistory: false });
     expect(canArmSculpt(app.getSnapshot().items, store.getSnapshot(), null, false)).toBe(true);
     const html = renderToStaticMarkup(
       <SceneProvider store={store}>
-        <SculptToolbox app={app} selection={null} />
+        <EditorProvider editor={editor}>
+          <SculptToolbox selection={null} />
+        </EditorProvider>
       </SceneProvider>,
     );
     expect(html).toContain(`data-action="sculpt-tool-inflate"`);
@@ -185,6 +205,7 @@ describe("Hover-to-sculpt & stroke-start lock (#229)", () => {
     expect(html).not.toMatch(/data-action="sculpt-mask-paint"[^>]*disabled/);
     expect(html).toContain(`data-action="sculpt-pin-mesh"`);
     expect(store.getSnapshot().selection).toBeNull();
+    dispose();
     store.dispose();
   });
 
@@ -263,7 +284,8 @@ describe("Hover-to-sculpt & stroke-start lock (#229)", () => {
     // Alt+Click pins hit mesh as active selection and toggles off cleanly on repeat Alt+Click.
     let sel: typeof a.mesh | null = null;
     const pinned = applyAltPinClick({
-      app,
+      document: app.document,
+      toolState: app.tools,
       select: (m) => {
         sel = m;
         store.select(m);
@@ -276,7 +298,8 @@ describe("Hover-to-sculpt & stroke-start lock (#229)", () => {
     expect(sel).toBe(b.mesh);
     expect(app.getSnapshot().sculptPinToActive).toBe(true);
     const unpinned = applyAltPinClick({
-      app,
+      document: app.document,
+      toolState: app.tools,
       select: (m) => {
         sel = m;
         store.select(m);

@@ -196,6 +196,8 @@ describe("Showcase Wave 5 UI controls (#210 & #212)", () => {
     const store = createSceneStore(scene);
     cleanups.push(() => store.dispose());
     const app = new AppState();
+    const { editor, dispose } = createTestEditor({ store, app, followStore: false, trackHistory: false });
+    cleanups.push(dispose);
     const item = app.addMesh(store, {
       name: "sphere",
       positions: new Float64Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1]),
@@ -212,9 +214,13 @@ describe("Showcase Wave 5 UI controls (#210 & #212)", () => {
         SceneProvider,
         { store },
         createElement(
-          "div",
-          null,
-          createElement(SculptToolbox, { app, selection: item.mesh }),
+          EditorProvider,
+          { editor },
+          createElement(
+            "div",
+            null,
+            createElement(SculptToolbox, { selection: item.mesh }),
+          ),
         ),
       ),
     );

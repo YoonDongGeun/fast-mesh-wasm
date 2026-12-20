@@ -101,20 +101,19 @@ export function ToolDrawer(props: EditorContextProps) {
 
 function renderToolBody(
   activeTool: ActiveToolId,
-  props: EditorContextProps,
+  _props: EditorContextProps,
   store: ReturnType<typeof useScene>,
   mode: GizmoMode,
   onSetMode: (mode: GizmoMode) => void,
   selection: ReturnType<typeof useSelection>[0],
   engine: EditorContextProps["engine"],
 ) {
-  const { app } = props;
   switch (activeTool) {
     case "transform":
     case "placement":
       return <TransformPanel mode={mode} onMode={onSetMode} />;
     case "faceSelect":
-      return <SelectPanel app={app} store={store} inDrawer />;
+      return <SelectPanel store={store} inDrawer />;
     case "repair":
       return <RepairPanel scene={engine.scene} inDrawer />;
     case "segmentCut":
@@ -137,15 +136,15 @@ function renderToolBody(
     case "sculpt":
       return (
         <div className="sculpt-drawer-stack">
-          <SculptToolbox app={app} selection={selection} />
+          <SculptToolbox selection={selection} />
         </div>
       );
     case "deform":
-      return <DeformPanel app={app} store={store} />;
+      return <DeformPanel store={store} />;
     case "align":
       return <AlignPanel />;
     case "collision":
-      return <CollisionPanel app={app} scene={engine.scene} />;
+      return <CollisionPanel scene={engine.scene} />;
     case "points":
       return <PointsPanel store={store} />;
     case "inspect":

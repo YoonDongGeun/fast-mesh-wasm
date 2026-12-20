@@ -11,6 +11,8 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { init, Scene } from "../../../packages/fast-mesh-wasm/dist/web.js";
 import { DeformPanel, type DeformPanelProps } from "../src/features/sculpt/ui/DeformPanel";
 import { AppState } from "../src/app/state/app-state";
+import { EditorProvider } from "../src/editor-core/react";
+import { createTestEditor } from "./helpers/editor-harness";
 import { DeformHandlesLayer, type DeformHandlesLayerProps } from "../src/features/sculpt/ui/DeformHandlesLayer";
 import { buildFreeformProtectionFromMask, buildProtectionOption } from "../src/features/sculpt/ux/deform-protection";
 import {
@@ -337,13 +339,26 @@ describe("Issue #193 Deform UI & Viewport Helpers", () => {
 
   it("drives DeformPanel DOM interactions across FFD, ARAP, Kelvinlets, XPBD, and mask protection", async () => {
     const { scene, store, app, item } = createDeformSetup();
+    const { editor, dispose } = createTestEditor({ store, app, followStore: false, trackHistory: false });
     const container = document.createElement("div");
     document.body.appendChild(container);
     const root = createRoot(container);
-    track(scene, store, root, container);
+    cleanups.push(() => {
+      act(() => {
+        root.unmount();
+      });
+      container.remove();
+      dispose();
+      store.dispose();
+      scene.free();
+    });
 
     act(() => {
-      root.render(<DeformPanel app={app} store={store} />);
+      root.render(
+        <EditorProvider editor={editor}>
+          <DeformPanel store={store} />
+        </EditorProvider>,
+      );
     });
 
     const getBtn = (label: string): HTMLButtonElement => {

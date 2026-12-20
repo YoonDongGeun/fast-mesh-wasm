@@ -53,7 +53,7 @@ export function SceneTreePanel(props: {
   const ruler = useToolState(app.tools, (s) => s.ruler);
   const inspectSection = useToolState(app.tools, (s) => s.inspectSection);
   const clipBox = useToolState(app.tools, (s) => s.clipBox);
-  const named = useNamedGroups(app);
+  const named = useNamedGroups();
   const [addOpen, setAddOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");

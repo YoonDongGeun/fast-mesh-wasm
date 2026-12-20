@@ -145,7 +145,7 @@ describe("a mesh far from the world origin", () => {
     const b = addBox(app, store, "B", [FAR[0], FAR[1] + 8, FAR[2]]);
     store.commitFrame();
     // The first two meshes are the pair.
-    const host = mount(store, app, <CollisionPanel app={app} scene={scene} />);
+    const host = mount(store, app, <CollisionPanel scene={scene} />);
     await click(host, "[data-collision-nudge]");
     expectPoint(scene.placement(b.mesh).translation, [0, -4, 0]);
   });

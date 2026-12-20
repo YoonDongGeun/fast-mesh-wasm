@@ -21,7 +21,7 @@ export function ViewportSelectionBar(props: { app: AppState }) {
   const [busy, setBusy] = useState<string | null>(null);
   void storeSnap;
 
-  const activeItem = resolveActiveSelectItem(app, store);
+  const activeItem = resolveActiveSelectItem(app.document, store);
   if (activeItem === null) {
     return null;
   }
@@ -58,7 +58,7 @@ export function ViewportSelectionBar(props: { app: AppState }) {
     void runBarAction("Delete", async () => {
       if (!repair) return;
       await Promise.resolve(repair.deleteSelectedFaces(activeItem.mesh, selectedTris));
-      writeMeshFaceSelection(app, activeItem.id, EMPTY_U32);
+      writeMeshFaceSelection(app.tools, activeItem.id, EMPTY_U32);
       store.commitFrame();
       app.pushHistoryStep("Delete Selected Faces", activeItem.name);
       app.showToast(`Deleted ${selectedTris.length.toLocaleString()} faces (Ctrl+Z to undo)`, "success");
@@ -71,7 +71,7 @@ export function ViewportSelectionBar(props: { app: AppState }) {
       try {
         const res = await Promise.resolve(repair.splitSelectedFaces(activeItem.mesh, selectedTris));
         const adopted = app.adoptSceneMesh(store, res.detached, `${activeItem.name} (Detached)`);
-        writeMeshFaceSelection(app, activeItem.id, EMPTY_U32);
+        writeMeshFaceSelection(app.tools, activeItem.id, EMPTY_U32);
         store.commitFrame();
         app.pushHistoryStep("Detach Selected Faces", adopted.name);
         app.showToast(`Detached ${selectedTris.length.toLocaleString()} faces as "${adopted.name}"`, "success");
@@ -92,7 +92,7 @@ export function ViewportSelectionBar(props: { app: AppState }) {
           direction: "region",
         },
       });
-      writeMeshFaceSelection(app, activeItem.id, EMPTY_U32);
+      writeMeshFaceSelection(app.tools, activeItem.id, EMPTY_U32);
       store.commitFrame();
       app.pushHistoryStep("Extrude Selected Faces", activeItem.name);
       app.showToast(`Extruded ${selectedTris.length.toLocaleString()} faces by ${dist} mm`, "success");
@@ -102,12 +102,12 @@ export function ViewportSelectionBar(props: { app: AppState }) {
     void runBarAction("Smooth", async () => {
       if (!repair) return;
       const next = await Promise.resolve(repair.smoothSelectionBoundary(activeItem.mesh, selectedTris, 2));
-      writeMeshFaceSelection(app, activeItem.id, next);
+      writeMeshFaceSelection(app.tools, activeItem.id, next);
       app.showToast(`Smoothed selection boundary (${next.length.toLocaleString()} faces)`, "info");
     });
 
   const onClear = () => {
-    writeMeshFaceSelection(app, activeItem.id, EMPTY_U32);
+    writeMeshFaceSelection(app.tools, activeItem.id, EMPTY_U32);
   };
 
   return (

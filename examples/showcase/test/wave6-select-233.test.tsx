@@ -12,6 +12,8 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { init, Scene } from "../../../packages/fast-mesh-wasm/dist/web.js";
 import { SelectPanel } from "../src/features/select/ui/SelectPanel";
 import { AppState, type Item } from "../src/app/state/app-state";
+import { EditorProvider } from "../src/editor-core/react";
+import { createTestEditor } from "./helpers/editor-harness";
 import { buildSelectedFacesGeometry, FaceSelectionMarquee } from "../src/features/select/ui/FaceSelectionLayer";
 import { setFaceSelectionMarquee } from "../src/features/select/ux/face-selection-marquee";
 import {
@@ -109,18 +111,24 @@ function addBoxItem(
   return item;
 }
 
-function mountReact(element: React.ReactElement): { container: HTMLDivElement; root: Root } {
+function mountReact(
+  element: React.ReactElement,
+  store?: SceneStore,
+  app?: AppState,
+): { container: HTMLDivElement; root: Root } {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
+  const harness = store && app ? createTestEditor({ store, app, followStore: false, trackHistory: false }) : null;
   act(() => {
-    root.render(element);
+    root.render(harness ? <EditorProvider editor={harness.editor}>{element}</EditorProvider> : element);
   });
   cleanups.push(() => {
     act(() => {
       root.unmount();
     });
     container.remove();
+    harness?.dispose();
   });
   return { container, root };
 }
@@ -259,7 +267,7 @@ describe("Issue #233 Real-WASM SelectPanel & Viewport Selection Integration", ()
     const box = addBoxItem(store, app, "Cube", { hx: 1, hy: 1, hz: 1 });
     store.select(box.mesh);
 
-    const { container } = mountReact(<SelectPanel app={app} store={store} />);
+    const { container } = mountReact(<SelectPanel store={store} />, store, app);
 
     // Initial state: tool off, replace combine, 0 / 12 triangles.
     const readout = () => container.querySelector("[data-select-readout]");
@@ -290,7 +298,7 @@ describe("Issue #233 Real-WASM SelectPanel & Viewport Selection Integration", ()
 
     await act(async () => {
       const selected = await applyScreenFaceSelection({
-        app,
+        tools: app.tools,
         store,
         item: box,
         shape: { kind: "rect", minNdc: [-0.25, -0.25], maxNdc: [0.25, 0.25] },
@@ -380,7 +388,7 @@ describe("Issue #233 Real-WASM SelectPanel & Viewport Selection Integration", ()
     const box = addBoxItem(store, app, "SourceBox", { hx: 1, hy: 1, hz: 1 });
     store.select(box.mesh);
 
-    const { container } = mountReact(<SelectPanel app={app} store={store} />);
+    const { container } = mountReact(<SelectPanel store={store} />, store, app);
     const readout = () => container.querySelector("[data-select-readout]");
 
     // Select 2 triangles (+Z face) -> Extract creates a new visible adopted item.

@@ -179,17 +179,25 @@ describe("Shift-Select Right-Click Analyze Groups & Sculpt Topology Modes", () =
     const store = createSceneStore(mock.scene);
     const app = new AppState();
     const item = addSampleMesh(app, store, "SculptTarget.stl");
+    const { editor, dispose } = createTestEditor({ store, app, followStore: false, trackHistory: false });
     const container = document.createElement("div");
     document.body.appendChild(container);
     let root: Root;
 
     await act(async () => {
       root = createRoot(container);
-      root.render(createElement(SceneProvider, { store }, createElement(SculptToolbox, { app, selection: item.mesh })));
+      root.render(
+        createElement(
+          SceneProvider,
+          { store },
+          createElement(EditorProvider, { editor }, createElement(SculptToolbox, { selection: item.mesh })),
+        ),
+      );
     });
     cleanups.push(async () => {
       await act(async () => root.unmount());
       container.remove();
+      dispose();
       store.dispose();
     });
 
@@ -248,7 +256,7 @@ describe("Shift-Select Right-Click Analyze Groups & Sculpt Topology Modes", () =
           onFocus: vi.fn(),
         }),
         activeTool === "collision" && collisionMode === "group"
-          ? createElement(GroupMode, { app, scene: mock.scene, items, group, heat })
+          ? createElement(GroupMode, { scene: mock.scene, items, group, heat })
           : null,
       );
     }
@@ -338,6 +346,7 @@ describe("Shift-Select Right-Click Analyze Groups & Sculpt Topology Modes", () =
     const store = createSceneStore(mock.scene);
     const app = new AppState();
     const item = addSampleMesh(app, store, "Tooth.stl");
+    const { editor, dispose } = createTestEditor({ store, app, followStore: false, trackHistory: false });
 
     expect(app.getSnapshot().sculptLiveRemesh).toBe(false);
     expect(app.getSnapshot().sculptDyntopo).toBe(false);
@@ -349,11 +358,18 @@ describe("Shift-Select Right-Click Analyze Groups & Sculpt Topology Modes", () =
 
     await act(async () => {
       root = createRoot(container);
-      root.render(createElement(SceneProvider, { store }, createElement(SculptToolbox, { app, selection: item.mesh })));
+      root.render(
+        createElement(
+          SceneProvider,
+          { store },
+          createElement(EditorProvider, { editor }, createElement(SculptToolbox, { selection: item.mesh })),
+        ),
+      );
     });
     cleanups.push(async () => {
       await act(async () => root.unmount());
       container.remove();
+      dispose();
       store.dispose();
     });
 

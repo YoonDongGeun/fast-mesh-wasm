@@ -135,7 +135,7 @@ describe("the panels' mesh-making buttons", () => {
     const h = open();
     const box = addBox(h, "Box");
     h.store.select(box.mesh);
-    const host = mount(h, <SelectPanel app={h.app} store={h.store} />);
+    const host = mount(h, <SelectPanel store={h.store} />);
     for (const [action, name, left] of [
       ["extract", "Box (Extract)", 12],
       ["split", "Box (Split)", 10],
@@ -224,7 +224,7 @@ describe("collision rules of a mesh that leaves and comes back", () => {
   it("a pair override comes back with its mesh, as the panel has it by then", async () => {
     const h = open();
     const [a, b] = [addBox(h, "A"), addBox(h, "B", 3)];
-    const host = mount(h, <CollisionPanel app={h.app} scene={h.scene} />);
+    const host = mount(h, <CollisionPanel scene={h.scene} />);
     await frame(h);
     const select = () => host.querySelector<HTMLSelectElement>("[data-collision-pair-mode]");
     await pick(h, select(), "rigid");
@@ -250,7 +250,7 @@ describe("collision rules of a mesh that leaves and comes back", () => {
   it("a group's rule comes back with its meshes, removed one by one or with the group's button", async () => {
     const h = open();
     const [a, b] = [addBox(h, "A"), addBox(h, "B", 3)];
-    const host = mount(h, <GroupsBar app={h.app} />);
+    const host = mount(h, <GroupsBar />);
     act(() => {
       h.app.toggleCheck(a.mesh, true);
       h.app.toggleCheck(b.mesh, true);

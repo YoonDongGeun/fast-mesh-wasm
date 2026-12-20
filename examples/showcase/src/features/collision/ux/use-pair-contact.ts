@@ -6,7 +6,7 @@ import type { MeshHandle, Scene } from "fast-mesh-wasm";
 import { useScene } from "fast-mesh-wasm/react";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useEffect } from "react";
-import type { CollisionPair, Item } from "../../../app/state/app-state";
+import type { CollisionPair, Item } from "../../../editor-core/document/types";
 import { inspect, type Readouts } from "../../../app/state/readouts";
 import { deepestPenetration } from "./collision-math";
 import { meshesKey, useLiveReadouts, useTopologyWarnings } from "./live";
@@ -36,7 +36,7 @@ export function usePairContact(
   const ready = enabled && a !== null && b !== null && a !== b;
 
   // Colour both, each against the other. Picking another mesh (or removing
-  // one: AppState.removeMesh resets its picker) stops the old colouring.
+  // one: EditorDocument.removeMesh resets its picker) stops the old colouring.
   useEffect(() => {
     if (!enabled || a === null || b === null || a === b) {
       return;

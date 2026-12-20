@@ -130,7 +130,7 @@ describe("Workbench Tabs & Shell Slot Routing (#228)", () => {
               onSetMode,
               onResetView: () => {},
             }),
-              createElement(SculptToolbox, { app, selection: item.mesh }),
+              createElement(SculptToolbox, { selection: item.mesh }),
             ),
           ),
         ),

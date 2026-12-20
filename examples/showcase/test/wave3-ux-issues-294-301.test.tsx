@@ -348,7 +348,9 @@ describe("#295, #296, #297, #298, #299 — Mesh Editor UX Overhaul Panels & View
     const scene = new Scene();
     const store = createSceneStore(scene);
     const app = new AppState();
+    const { editor, dispose } = createTestEditor({ store, app, followStore: false, trackHistory: false });
     cleanups.push(() => {
+      dispose();
       store.dispose();
       scene.free();
     });
@@ -360,10 +362,14 @@ describe("#295, #296, #297, #298, #299 — Mesh Editor UX Overhaul Panels & View
         SceneProvider,
         { store },
         createElement(
-          "div",
-          null,
-          createElement(SelectPanel, { app, store, inDrawer: true }),
-          createElement(ViewportSelectionBar, { app }),
+          EditorProvider,
+          { editor },
+          createElement(
+            "div",
+            null,
+            createElement(SelectPanel, { store, inDrawer: true }),
+            createElement(ViewportSelectionBar, { app }),
+          ),
         ),
       ),
     );
@@ -463,7 +469,7 @@ describe("#295, #296, #297, #298, #299 — Mesh Editor UX Overhaul Panels & View
             "div",
             null,
             createElement(ModelingPanel),
-            createElement(DeformPanel, { app, store }),
+            createElement(DeformPanel, { store }),
           ),
         ),
       ),
@@ -514,8 +520,19 @@ describe("#295, #296, #297, #298, #299 — Mesh Editor UX Overhaul Panels & View
     expect(cbHost.querySelector('[data-viewport-colorbar="inspect"]')?.textContent).toContain("Deviation");
 
     // CollisionPanel preserves low-level selectors inside Advanced <details>
+    const { editor: colEditor, dispose: disposeCol } = createTestEditor({
+      store,
+      app,
+      followStore: false,
+      trackHistory: false,
+    });
+    cleanups.push(disposeCol);
     const colHost = await mount(
-      createElement(SceneProvider, { store }, createElement(CollisionPanel, { app, scene })),
+      createElement(
+        SceneProvider,
+        { store },
+        createElement(EditorProvider, { editor: colEditor }, createElement(CollisionPanel, { scene })),
+      ),
     );
     expect(colHost.querySelector("[data-collision-soft-solver]")).not.toBeNull();
     expect(colHost.querySelector("details.inspect-accordion summary")?.textContent).toBe("Advanced");

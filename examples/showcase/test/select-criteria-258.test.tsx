@@ -14,7 +14,9 @@ import * as THREE from "three";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { init, Scene } from "../../../packages/fast-mesh-wasm/dist/web.js";
 import { AppState, type Item } from "../src/app/state/app-state";
+import { EditorProvider } from "../src/editor-core/react";
 import { SelectPanel } from "../src/features/select/ui/SelectPanel";
+import { createTestEditor } from "./helpers/editor-harness";
 import { buildEdgeAdjacency, type Pause, selectInconsistentOrientation, selectOverhangs } from "../src/features/select/ux/face-criteria";
 import { writeMeshFaceSelection } from "../src/features/select/ux/face-selection-ops";
 import {
@@ -289,13 +291,21 @@ async function settle(until: () => boolean): Promise<void> {
 }
 
 function mount(app: AppState, store: SceneStore): HTMLDivElement {
+  const { editor, dispose } = createTestEditor({ store, app, followStore: false, trackHistory: false });
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
-  act(() => root.render(<SelectPanel app={app} store={store} />));
+  act(() =>
+    root.render(
+      <EditorProvider editor={editor}>
+        <SelectPanel store={store} />
+      </EditorProvider>,
+    ),
+  );
   cleanups.push(() => {
     act(() => root.unmount());
     container.remove();
+    dispose();
   });
   return container;
 }

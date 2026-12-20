@@ -9,7 +9,7 @@ import type { DyntopoMode, MeshHandle } from "fast-mesh-wasm";
 import { LengthInput } from "../../../shared/ui/LengthInput";
 import type { SculptFilterKind } from "../../../shared/ux/settings";
 import { formatLength } from "../../../shared/ux/units";
-import type { AppState } from "../../../app/state/app-state";
+import { useEditor } from "../../../editor-core/react";
 import {
   DYNTOPO_MODE_OPTIONS,
   FILTER_KIND_OPTIONS,
@@ -80,8 +80,8 @@ function BrushCardIcon({ tool }: { tool: SculptTool }) {
   }
 }
 
-export function SculptToolbox(props: { app: AppState; selection?: MeshHandle | null }) {
-  const { app } = props;
+export function SculptToolbox(props: { selection?: MeshHandle | null }) {
+  const { toolState } = useEditor();
   const {
     eligibleItems,
     targetItem,
@@ -108,7 +108,7 @@ export function SculptToolbox(props: { app: AppState; selection?: MeshHandle | n
     pickTool,
     resetDefaults,
     remeshRoi,
-  } = useSculptToolbox(app, props.selection);
+  } = useSculptToolbox(props.selection);
 
   if (eligibleItems.length === 0) {
     return null;
@@ -119,7 +119,7 @@ export function SculptToolbox(props: { app: AppState; selection?: MeshHandle | n
     ? `Stands down past ${REMESH_TRI_LIMIT.toLocaleString("en")} triangles: a remesh would stall the worker`
     : null;
   const strength = strengths[activeTool];
-  const methodUi = methodConfigFor(activeTool, methods, app);
+  const methodUi = methodConfigFor(activeTool, methods, toolState);
   const metaOf = (tool: SculptTool) => SCULPT_TOOLS.find((t) => t.tool === tool)!;
   const topologyMode: "vertex" | "split" | "dyntopo" = dyntopo
     ? "dyntopo"
@@ -129,14 +129,14 @@ export function SculptToolbox(props: { app: AppState; selection?: MeshHandle | n
 
   const applyTopology = (next: "vertex" | "split" | "dyntopo") => {
     if (next === "vertex") {
-      app.setSculptDyntopo(false);
-      app.setSculptLiveRemesh(false);
-      app.setSculptRemesh(false);
+      toolState.setSculptDyntopo(false);
+      toolState.setSculptLiveRemesh(false);
+      toolState.setSculptRemesh(false);
     } else if (next === "split") {
-      app.setSculptDyntopo(false);
-      app.setSculptLiveRemesh(true);
+      toolState.setSculptDyntopo(false);
+      toolState.setSculptLiveRemesh(true);
     } else {
-      app.setSculptDyntopo(true);
+      toolState.setSculptDyntopo(true);
     }
   };
 
@@ -304,7 +304,7 @@ export function SculptToolbox(props: { app: AppState; selection?: MeshHandle | n
               data-action="sculpt-codirected"
               checked={coDirectedOnly}
               onChange={(e) =>
-                app.setSculptFilter(
+                toolState.setSculptFilter(
                   e.currentTarget.checked
                     ? { kind: "normalAngle", maxAngleDeg: 65 }
                     : { kind: "none" },
@@ -343,7 +343,7 @@ export function SculptToolbox(props: { app: AppState; selection?: MeshHandle | n
                     max={0.5}
                     step={0.01}
                     value={grabPoisson}
-                    onChange={(e) => app.setSculptGrabPoisson(Number(e.currentTarget.value))}
+                    onChange={(e) => toolState.setSculptGrabPoisson(Number(e.currentTarget.value))}
                   />
                 </label>
               ) : null}
@@ -368,7 +368,7 @@ export function SculptToolbox(props: { app: AppState; selection?: MeshHandle | n
               <select
                 data-action="sculpt-filter"
                 value={filter.kind}
-                onChange={(e) => app.setSculptFilter({ kind: e.currentTarget.value as SculptFilterKind })}
+                onChange={(e) => toolState.setSculptFilter({ kind: e.currentTarget.value as SculptFilterKind })}
               >
                 {FILTER_KIND_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
@@ -388,7 +388,7 @@ export function SculptToolbox(props: { app: AppState; selection?: MeshHandle | n
                     max={1}
                     step={0.01}
                     value={filter.threshold}
-                    onChange={(e) => app.setSculptFilter({ threshold: Number(e.currentTarget.value) })}
+                    onChange={(e) => toolState.setSculptFilter({ threshold: Number(e.currentTarget.value) })}
                   />
                 </label>
                 <label className="slider" title="Sharpness of the filter ramp">
@@ -400,7 +400,7 @@ export function SculptToolbox(props: { app: AppState; selection?: MeshHandle | n
                     max={1}
                     step={0.01}
                     value={filter.contrast}
-                    onChange={(e) => app.setSculptFilter({ contrast: Number(e.currentTarget.value) })}
+                    onChange={(e) => toolState.setSculptFilter({ contrast: Number(e.currentTarget.value) })}
                   />
                 </label>
               </>
@@ -415,7 +415,7 @@ export function SculptToolbox(props: { app: AppState; selection?: MeshHandle | n
                   max={180}
                   step={1}
                   value={filter.maxAngleDeg}
-                  onChange={(e) => app.setSculptFilter({ maxAngleDeg: Number(e.currentTarget.value) })}
+                  onChange={(e) => toolState.setSculptFilter({ maxAngleDeg: Number(e.currentTarget.value) })}
                 />
               </label>
             ) : null}
@@ -427,7 +427,7 @@ export function SculptToolbox(props: { app: AppState; selection?: MeshHandle | n
               data-action="sculpt-sym-x"
               aria-pressed={symmetry.x}
               title="Mirror stroke across local X = 0 plane"
-              onClick={() => app.setSculptSymmetry({ x: !symmetry.x })}
+              onClick={() => toolState.setSculptSymmetry({ x: !symmetry.x })}
             >
               Sym X
             </button>
@@ -436,7 +436,7 @@ export function SculptToolbox(props: { app: AppState; selection?: MeshHandle | n
               data-action="sculpt-sym-y"
               aria-pressed={symmetry.y}
               title="Mirror stroke across local Y = 0 plane"
-              onClick={() => app.setSculptSymmetry({ y: !symmetry.y })}
+              onClick={() => toolState.setSculptSymmetry({ y: !symmetry.y })}
             >
               Sym Y
             </button>
@@ -445,7 +445,7 @@ export function SculptToolbox(props: { app: AppState; selection?: MeshHandle | n
               data-action="sculpt-sym-z"
               aria-pressed={symmetry.z}
               title="Mirror stroke across local Z = 0 plane"
-              onClick={() => app.setSculptSymmetry({ z: !symmetry.z })}
+              onClick={() => toolState.setSculptSymmetry({ z: !symmetry.z })}
             >
               Sym Z
             </button>
@@ -463,7 +463,7 @@ export function SculptToolbox(props: { app: AppState; selection?: MeshHandle | n
               data-action="sculpt-remesh"
               checked={remesh}
               disabled={tooBig}
-              onChange={(e) => app.setSculptRemesh(e.currentTarget.checked)}
+              onChange={(e) => toolState.setSculptRemesh(e.currentTarget.checked)}
             />
             even out after stroke
           </label>
@@ -475,7 +475,7 @@ export function SculptToolbox(props: { app: AppState; selection?: MeshHandle | n
               type="checkbox"
               data-action="sculpt-live-remesh"
               checked={liveRemesh}
-              onChange={(e) => app.setSculptLiveRemesh(e.currentTarget.checked)}
+              onChange={(e) => toolState.setSculptLiveRemesh(e.currentTarget.checked)}
             />
             split stretched triangles
           </label>
@@ -487,7 +487,7 @@ export function SculptToolbox(props: { app: AppState; selection?: MeshHandle | n
               type="checkbox"
               data-action="sculpt-pin-mesh"
               checked={pinToActive}
-              onChange={(e) => app.setSculptPinToActive(e.currentTarget.checked)}
+              onChange={(e) => toolState.setSculptPinToActive(e.currentTarget.checked)}
             />
             Pin to active mesh
           </label>
@@ -498,7 +498,7 @@ export function SculptToolbox(props: { app: AppState; selection?: MeshHandle | n
               data-action="sculpt-dyntopo"
               aria-pressed={dyntopo}
               title="Dynamic Topology: live edge splitting, collapsing, and valence equalization during sculpt strokes"
-              onClick={() => app.setSculptDyntopo(!dyntopo)}
+              onClick={() => toolState.setSculptDyntopo(!dyntopo)}
             >
               Dyntopo
             </button>
@@ -509,7 +509,7 @@ export function SculptToolbox(props: { app: AppState; selection?: MeshHandle | n
                   <select
                     data-action="sculpt-dyntopo-mode"
                     value={dyntopoMode}
-                    onChange={(e) => app.setSculptDyntopoMode(e.currentTarget.value as DyntopoMode)}
+                    onChange={(e) => toolState.setSculptDyntopoMode(e.currentTarget.value as DyntopoMode)}
                   >
                     {DYNTOPO_MODE_OPTIONS.map((opt) => (
                       <option key={opt.value} value={opt.value}>
@@ -532,7 +532,7 @@ export function SculptToolbox(props: { app: AppState; selection?: MeshHandle | n
                     max={0.8}
                     step={0.01}
                     value={Math.min(0.8, Math.max(0.04, dyntopoDetail))}
-                    onChange={(e) => app.setSculptDyntopoDetail(Number(e.currentTarget.value))}
+                    onChange={(e) => toolState.setSculptDyntopoDetail(Number(e.currentTarget.value))}
                   />
                 </label>
                 <button
@@ -547,7 +547,7 @@ export function SculptToolbox(props: { app: AppState; selection?: MeshHandle | n
               </>
             ) : null}
           </div>
-          <MaskTools app={app} targetMesh={targetMesh} radius={targetRadius} />
+          <MaskTools targetMesh={targetMesh} radius={targetRadius} />
         </div>
       </details>
 
@@ -563,10 +563,10 @@ export function SculptToolbox(props: { app: AppState; selection?: MeshHandle | n
   );
 }
 
-function MaskTools(props: { app: AppState; targetMesh: MeshHandle | null; radius: number }) {
-  const { app, targetMesh, radius } = props;
+function MaskTools(props: { targetMesh: MeshHandle | null; radius: number }) {
+  const { toolState } = useEditor();
+  const { targetMesh, radius } = props;
   const { mask, painting, maskRadius, notice, shown, units, onInvert, togglePaint } = useMaskTools(
-    app,
     targetMesh,
     radius,
   );
@@ -599,7 +599,7 @@ function MaskTools(props: { app: AppState; targetMesh: MeshHandle | null; radius
           data-action="sculpt-mask-clear"
           title="Drop the protected region"
           disabled={mask === null}
-          onClick={() => app.setSculptMask(null)}
+          onClick={() => toolState.setSculptMask(null)}
         >
           Clear
         </button>
@@ -608,7 +608,7 @@ function MaskTools(props: { app: AppState; targetMesh: MeshHandle | null; radius
           data-action="sculpt-mask-show"
           title="Show the mask's tint on the surface while a tool is armed"
           aria-pressed={shown}
-          onClick={() => app.setSculptMaskShown(!shown)}
+          onClick={() => toolState.setSculptMaskShown(!shown)}
         >
           Show
         </button>
@@ -625,7 +625,7 @@ function MaskTools(props: { app: AppState; targetMesh: MeshHandle | null; radius
           max={Math.max(radius, 0.02)}
           step={0.01}
           value={Math.min(maskRadius, Math.max(radius, 0.02))}
-          onChange={(e) => app.setMaskRadius(Number(e.currentTarget.value))}
+          onChange={(e) => toolState.setMaskRadius(Number(e.currentTarget.value))}
         />
       </label>
       {notice !== null ? (

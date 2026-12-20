@@ -8,8 +8,8 @@ import type { PointerRay, ViewportRect } from "fast-mesh-wasm/editor";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { useEffect, useRef } from "react";
 import type * as THREE from "three";
-import type { AppState, Item } from "../../../app/state/app-state";
-import type { Wave6SelectState } from "../../../app/state/wave6-state";
+import { useEditor } from "../../../editor-core/react";
+import type { Item, Wave6SelectState } from "../../../editor-core/state/types";
 import { useViewportInteraction } from "../../../viewport/ux/use-viewport-interaction";
 import { setFaceSelectionMarquee } from "./face-selection-marquee";
 import {
@@ -61,12 +61,12 @@ type DragState =
  * Disarming or losing capture clears the marquee and releases camera navigation.
  */
 export function useFaceSelectionTools(
-  app: AppState,
   store: SceneStore,
   camera: THREE.Camera,
   gl: THREE.WebGLRenderer,
   activeTool: Wave6SelectState["activeTool"],
 ): void {
+  const { document, toolState } = useEditor();
   const dragRef = useRef<DragState | null>(null);
   const brushBusyRef = useRef(false);
   const queuedBrushRef = useRef<{ clientX: number; clientY: number; ray: PointerRay | null } | null>(null);
@@ -113,11 +113,11 @@ export function useFaceSelectionTools(
       if (!repair) {
         return;
       }
-      const cfg = app.getSnapshot().wave6.select;
+      const cfg = toolState.getSnapshot().wave6.select;
       const r = resolveRay(clientX, clientY, ray);
       const picked = await raycastVisibleItem(
         store,
-        app.getSnapshot().items,
+        document.getSnapshot().items,
         r.origin,
         r.direction,
         cfg.backfaceCull,
@@ -130,7 +130,7 @@ export function useFaceSelectionTools(
       );
       let pre = brushDrag.preSelectionByItemId.get(picked.item.id);
       if (!pre) {
-        pre = app.getSnapshot().wave6.select.selectedByMesh[picked.item.id] ?? EMPTY_U32;
+        pre = toolState.getSnapshot().wave6.select.selectedByMesh[picked.item.id] ?? EMPTY_U32;
         brushDrag.preSelectionByItemId.set(picked.item.id, pre);
       }
       let touched = brushDrag.touchedByItemId.get(picked.item.id);
@@ -143,7 +143,7 @@ export function useFaceSelectionTools(
       }
       const strokeUnion = Uint32Array.from(touched);
       const combined = combineFaceSelection(pre, strokeUnion, cfg.combineMode);
-      writeMeshFaceSelection(app, picked.item.id, combined);
+      writeMeshFaceSelection(toolState, picked.item.id, combined);
       if (store.getSnapshot().selection !== picked.item.mesh) {
         store.select(picked.item.mesh);
       }
@@ -167,11 +167,11 @@ export function useFaceSelectionTools(
     if (!repair) {
       return;
     }
-    const cfg = app.getSnapshot().wave6.select;
+    const cfg = toolState.getSnapshot().wave6.select;
     const r = resolveRay(clientX, clientY, ray);
     const picked = await raycastVisibleItem(
       store,
-      app.getSnapshot().items,
+      document.getSnapshot().items,
       r.origin,
       r.direction,
       cfg.backfaceCull,
@@ -189,9 +189,9 @@ export function useFaceSelectionTools(
             ),
           )
         : await Promise.resolve(repair.selectConnectedShell(picked.item.mesh, picked.hit.triangle));
-    const pre = app.getSnapshot().wave6.select.selectedByMesh[picked.item.id] ?? EMPTY_U32;
+    const pre = toolState.getSnapshot().wave6.select.selectedByMesh[picked.item.id] ?? EMPTY_U32;
     const combined = combineFaceSelection(pre, incoming, cfg.combineMode);
-    writeMeshFaceSelection(app, picked.item.id, combined);
+    writeMeshFaceSelection(toolState, picked.item.id, combined);
     if (store.getSnapshot().selection !== picked.item.mesh) {
       store.select(picked.item.mesh);
     }
@@ -207,13 +207,13 @@ export function useFaceSelectionTools(
           if (sample.button !== 0 || sample.altKey || sample.isExtraFinger) {
             return "pass";
           }
-          const tool = app.getSnapshot().wave6.select.activeTool;
+          const tool = toolState.getSnapshot().wave6.select.activeTool;
           if (!tool) {
             return "pass";
           }
 
           if (tool === "box" || tool === "lasso") {
-            const target = resolveActiveSelectItem(app, store);
+            const target = resolveActiveSelectItem(document, store);
             if (!target) {
               return "pass";
             }
@@ -309,12 +309,12 @@ export function useFaceSelectionTools(
           if (sample.phase === "cancel" || completed === null) {
             return "consume";
           }
-          const cfg = app.getSnapshot().wave6.select;
+          const cfg = toolState.getSnapshot().wave6.select;
           const options = buildScreenSelectOptions(camera, cfg.visibleOnly, cfg.backfaceCull, true);
 
           if (completed.kind === "box") {
             void applyScreenFaceSelection({
-              app,
+              tools: toolState,
               store,
               item: completed.item,
               shape: boxShapeFromPixels(completed.x0, completed.y0, completed.x1, completed.y1, completed.rect),
@@ -323,7 +323,7 @@ export function useFaceSelectionTools(
             });
           } else if (completed.kind === "lasso") {
             void applyScreenFaceSelection({
-              app,
+              tools: toolState,
               store,
               item: completed.item,
               shape: lassoShapeFromPixels(completed.points, completed.rect),

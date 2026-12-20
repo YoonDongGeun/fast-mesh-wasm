@@ -156,7 +156,7 @@ describe("Stage 4 PointerRouter integration (useMaskPaint & useSculptStroke)", (
     const maskTracker = new MaskLiveTracker(scene, store);
 
     function Harness() {
-      useMaskPaint({ app, scene, maskTracker, ball });
+      useMaskPaint({ scene, maskTracker, ball });
       return null;
     }
 
@@ -213,7 +213,7 @@ describe("Stage 4 PointerRouter integration (useMaskPaint & useSculptStroke)", (
     const maskTracker = new MaskLiveTracker(scene, store);
 
     function Harness() {
-      useSculptStroke({ app, scene, sculpt: brush, remesh: false, liveRemesh: false, maskTracker, ball });
+      useSculptStroke({ scene, sculpt: brush, remesh: false, liveRemesh: false, maskTracker, ball });
       return null;
     }
 

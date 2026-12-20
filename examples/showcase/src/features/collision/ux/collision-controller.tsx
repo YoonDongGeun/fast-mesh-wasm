@@ -6,16 +6,9 @@
 import type { Scene } from "fast-mesh-wasm";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { createContext, type ReactNode, useContext } from "react";
-import {
-  type AppState,
-  type CollisionMode,
-  type CollisionPair,
-  type GroupSetup,
-  type Item,
-  useSceneState,
-  useToolState,
-  useViewState,
-} from "../../../app/state/app-state";
+import type { CollisionPair, GroupSetup, Item } from "../../../editor-core/document/types";
+import { useDocument, useToolState, useView } from "../../../editor-core/react";
+import type { CollisionMode } from "../../../editor-core/state/types";
 import type { LengthUnit } from "../../../shared/ux/units";
 import { useFieldInteraction } from "./interaction";
 import { type CollisionRulesState, useCollisionRules } from "./use-collision-rules";
@@ -43,21 +36,20 @@ const CollisionControllerMountedContext = createContext(false);
  * for a standalone CollisionPanel rendered outside CollisionControllerProvider).
  */
 export function useCollisionControllerState(
-  app: AppState,
   scene: Scene | WorkerScene,
 ): CollisionControllerState {
-  const items = useSceneState(app.scene, (s) => s.items);
-  const pair = useToolState(app.tools, (s) => s.collision);
-  const mode = useToolState(app.tools, (s) => s.collisionMode);
-  const group = useToolState(app.tools, (s) => s.group);
-  const units = useViewState(app.view, (s) => s.units);
+  const items = useDocument((s) => s.items);
+  const pair = useDocument((s) => s.collision);
+  const mode = useToolState((s) => s.collisionMode);
+  const group = useDocument((s) => s.group);
+  const units = useView((s) => s.units);
   const shown = mode === "pair" ? [pair.a, pair.b] : group.members;
 
-  useFieldInteraction(app, scene);
-  const heatmap = useHeatmapSettings(app, items, shown);
+  useFieldInteraction(scene);
+  const heatmap = useHeatmapSettings(items, shown);
   const pairContact = usePairContact(scene, items, pair, heatmap.heat, heatmap.tolerance, mode === "pair");
-  const groupContact = useGroupContact(app, scene, items, group, heatmap.heat, mode === "group");
-  const rules = useCollisionRules(app, scene, items, pair, units);
+  const groupContact = useGroupContact(scene, items, group, heatmap.heat, mode === "group");
+  const rules = useCollisionRules(scene, items, pair, units);
 
   return {
     items,
@@ -78,12 +70,11 @@ export function useCollisionControllerState(
  * state and actions.
  */
 export function CollisionControllerProvider(props: {
-  app: AppState;
   scene: Scene | WorkerScene;
   children?: ReactNode;
 }) {
-  const { app, scene, children } = props;
-  const state = useCollisionControllerState(app, scene);
+  const { scene, children } = props;
+  const state = useCollisionControllerState(scene);
   return (
     <CollisionControllerMountedContext.Provider value={true}>
       <CollisionControllerContext.Provider value={state}>{children}</CollisionControllerContext.Provider>

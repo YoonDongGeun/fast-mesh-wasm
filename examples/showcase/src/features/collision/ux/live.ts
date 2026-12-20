@@ -6,7 +6,7 @@ import { useScene } from "fast-mesh-wasm/react";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useEffect, useRef, useState } from "react";
-import type { Item } from "../../../app/state/app-state";
+import type { Item } from "../../../editor-core/document/types";
 import { useViewportRuntime, type ViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 import { topologyOf } from "./collision-math";
 import type { LiveProbe } from "../../../app/state/readouts";

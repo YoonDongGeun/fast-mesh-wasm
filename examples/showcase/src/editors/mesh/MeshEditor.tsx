@@ -227,7 +227,7 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
 
   return (
     <ViewportRuntimeProvider runtime={viewportRuntime}>
-    <CollisionControllerProvider app={app} scene={engine.scene}>
+    <CollisionControllerProvider scene={engine.scene}>
       <div className="mesh-editor" data-editor-workspace="mesh">
       <MeshToolStrip app={app} />
 
@@ -278,7 +278,7 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
           />
 
           <FaceSelectionMarquee />
-          {hoverEnabled ? <HoverTip app={app} scene={engine.scene} items={items} members={hoverMembers} /> : null}
+          {hoverEnabled ? <HoverTip scene={engine.scene} items={items} members={hoverMembers} /> : null}
           <VolumeOverlay />
           <ViewportQuickBar
             app={app}

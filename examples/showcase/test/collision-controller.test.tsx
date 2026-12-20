@@ -160,7 +160,7 @@ describe("Headless CollisionControllerProvider (#306)", () => {
             { editor: ctx.editor },
             createElement(
               CollisionControllerProvider,
-              { app, scene: mock.scene },
+              { scene: mock.scene },
               createElement(ToolDrawer, ctx),
             ),
           ),
@@ -273,7 +273,7 @@ describe("Headless CollisionControllerProvider (#306)", () => {
             { editor: ctx.editor },
             createElement(
               CollisionControllerProvider,
-              { app, scene: mock.scene },
+              { scene: mock.scene },
               createElement(ToolDrawer, ctx),
             ),
           ),
@@ -358,7 +358,7 @@ describe("Headless CollisionControllerProvider (#306)", () => {
             { editor: ctx.editor },
             createElement(
               CollisionControllerProvider,
-              { app, scene: mock.scene },
+              { scene: mock.scene },
               createElement(SceneTreePanel, {
                 app,
                 onLoad: vi.fn(),
@@ -421,6 +421,7 @@ describe("Headless CollisionControllerProvider (#306)", () => {
     const itemA = addSampleMesh(app, store, "PartA");
     const itemB = addSampleMesh(app, store, "PartB");
 
+    const ctx = makeCtx(app, mock.scene, store);
     const container = document.createElement("div");
     document.body.appendChild(container);
     let root!: Root;
@@ -431,13 +432,18 @@ describe("Headless CollisionControllerProvider (#306)", () => {
         createElement(
           SceneProvider,
           { store },
-          createElement(CollisionPanel, { app, scene: mock.scene }),
+          createElement(
+            EditorProvider,
+            { editor: ctx.editor },
+            createElement(CollisionPanel, { scene: mock.scene }),
+          ),
         ),
       );
     });
     cleanups.push(async () => {
       await act(async () => root.unmount());
       container.remove();
+      ctx.editor.dispose();
       store.dispose();
     });
 

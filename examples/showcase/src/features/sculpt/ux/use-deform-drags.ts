@@ -9,8 +9,8 @@ import type { FfdLatticeData, MeshHandle } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import * as THREE from "three";
-import type { AppState } from "../../../app/state/app-state";
-import type { Wave6DeformState } from "../../../app/state/wave6-state";
+import { useEditor } from "../../../editor-core/react";
+import type { Wave6DeformState } from "../../../editor-core/state/types";
 import { useViewportInteraction } from "../../../viewport/ux/use-viewport-interaction";
 import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 import { dragProtection } from "./deform-protection";
@@ -37,7 +37,6 @@ export type DeformDragThree = Pick<RootState, "camera" | "gl" | "raycaster" | "i
 
 /** What both drag hooks read: the layer's refs stay the layer's, read at event time. */
 export interface DeformDragInput {
-  app: AppState;
   store: SceneStore;
   activeTool: Wave6DeformState["activeTool"];
   activeMesh: MeshHandle | null;
@@ -84,7 +83,8 @@ export function useFfdCageDrag(
     cpMeshRefs: RefObject<Array<THREE.Mesh | null>>;
   },
 ): { hoveredCp: number | null; activeCp: number | null } {
-  const { app, store, activeTool, activeMesh, hasLattice, cpMeshRefs, deformRef, maskRef } = input;
+  const { store, activeTool, activeMesh, hasLattice, cpMeshRefs, deformRef, maskRef } = input;
+  const { toolState } = useEditor();
   const { camera, raycaster, invalidate } = input.three;
   const runtime = useViewportRuntime();
   const [hoveredCp, setHoveredCp] = useState<number | null>(null);
@@ -208,7 +208,7 @@ export function useFfdCageDrag(
               state.startLattice.offsets[baseIdx + 2] + dz,
             ];
             const nextLattice = applyDisplacementToLattice(state.startLattice, state.cpIndex, startOff, "set");
-            patchDeform(app, { ffdLattice: nextLattice });
+            patchDeform(toolState, { ffdLattice: nextLattice });
             invalidate();
             return "consume";
           }
@@ -253,11 +253,11 @@ export function useFfdCageDrag(
               });
               store.commitFrame();
               if (!disposedRef.current) {
-                patchDeform(app, { lastReport: formatFreeformReport("FFD Drag", report) });
+                patchDeform(toolState, { lastReport: formatFreeformReport("FFD Drag", report) });
               }
             } catch (err) {
               if (!disposedRef.current) {
-                patchDeform(app, { lastReport: `FFD Drag failed: ${formatError(err)}` });
+                patchDeform(toolState, { lastReport: `FFD Drag failed: ${formatError(err)}` });
               }
             }
           })();
@@ -286,7 +286,8 @@ export function useFfdCageDrag(
  * Returns the Kelvinlet pull while one is dragged.
  */
 export function useSurfaceDeformDrag(input: DeformDragInput): KelvinletPreview | null {
-  const { app, store, activeTool, activeMesh, deformRef, maskRef } = input;
+  const { store, activeTool, activeMesh, deformRef, maskRef } = input;
+  const { toolState } = useEditor();
   const { camera, raycaster, invalidate } = input.three;
   const runtime = useViewportRuntime();
   const [kelvinletPreview, setKelvinletPreview] = useState<KelvinletPreview | null>(null);
@@ -386,7 +387,7 @@ export function useSurfaceDeformDrag(input: DeformDragInput): KelvinletPreview |
             if (slot === null) {
               return "pass";
             }
-            updateDeform(app, (prev) => {
+            updateDeform(toolState, (prev) => {
               const exists = prev.arapAnchors.includes(slot);
               const nextAnchors = exists ? prev.arapAnchors.filter((v) => v !== slot) : [...prev.arapAnchors, slot];
               return { arapAnchors: nextAnchors };
@@ -411,7 +412,7 @@ export function useSurfaceDeformDrag(input: DeformDragInput): KelvinletPreview |
             }
             const b = slot * 3;
             const vPos: Vec3Tuple = [positions[b], positions[b + 1], positions[b + 2]];
-            updateDeform(app, (prev) => {
+            updateDeform(toolState, (prev) => {
               const rest = prev.arapHandles.filter((h) => h.vertex !== slot);
               return { arapHandles: [...rest, { vertex: slot, target: vPos }] };
             });
@@ -457,7 +458,7 @@ export function useSurfaceDeformDrag(input: DeformDragInput): KelvinletPreview |
           if (drag.kind === "arapHandle") {
             drag.lastTarget = target;
             const vertex = drag.vertex;
-            updateDeform(app, (prev) => ({
+            updateDeform(toolState, (prev) => ({
               arapHandles: prev.arapHandles.map((h) => (h.vertex === vertex ? { vertex, target } : h)),
             }));
           } else {
@@ -491,11 +492,11 @@ export function useSurfaceDeformDrag(input: DeformDragInput): KelvinletPreview |
                 const report = await domain.applyArap(targetMesh, arapOptions(cur, 15, protect));
                 store.commitFrame();
                 if (!disposedRef.current) {
-                  patchDeform(app, { lastReport: formatFreeformReport("ARAP Drag", report) });
+                  patchDeform(toolState, { lastReport: formatFreeformReport("ARAP Drag", report) });
                 }
               } catch (err) {
                 if (!disposedRef.current) {
-                  patchDeform(app, { lastReport: `ARAP Drag failed: ${formatError(err)}` });
+                  patchDeform(toolState, { lastReport: `ARAP Drag failed: ${formatError(err)}` });
                 }
               }
             })();
@@ -522,11 +523,11 @@ export function useSurfaceDeformDrag(input: DeformDragInput): KelvinletPreview |
               );
               store.commitFrame();
               if (!disposedRef.current) {
-                patchDeform(app, { lastReport: formatFreeformReport("Kelvinlet Drag", report) });
+                patchDeform(toolState, { lastReport: formatFreeformReport("Kelvinlet Drag", report) });
               }
             } catch (err) {
               if (!disposedRef.current) {
-                patchDeform(app, { lastReport: `Kelvinlet Drag failed: ${formatError(err)}` });
+                patchDeform(toolState, { lastReport: `Kelvinlet Drag failed: ${formatError(err)}` });
               }
             }
           })();
