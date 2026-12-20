@@ -209,7 +209,7 @@ describe("showcase architecture boundaries", () => {
       }
       const src = readFileSync(file, "utf8");
       for (const spec of collectImports(src)) {
-        if (/^(react|react-dom|three|@react-three\/)/.test(spec)) {
+        if (/^(react|react-dom|three|@react-three\/|fast-mesh-wasm\/(react|r3f|three))/.test(spec)) {
           violations.push(`${rel}: forbidden import "${spec}"`);
         }
       }
@@ -537,23 +537,8 @@ describe("showcase architecture boundaries", () => {
     expect(violations).toEqual([]);
   });
 
-  it("forbids app/state/, AppState, useApp, and useOptionalEditor across src/ and test/ and enforces size ceilings", () => {
+  it("forbids AppState, app/state, app-state, useApp, and useOptionalEditor across showcase src and test", () => {
     expect(existsSync(join(SHOWCASE_SRC, "app/state"))).toBe(false);
-
-    const editorLines = readFileSync(join(SHOWCASE_SRC, "editor-core/editor.ts"), "utf8").split(/\r?\n/).length;
-    expect(editorLines).toBeLessThanOrEqual(220);
-
-    const oversizedCommands: string[] = [];
-    for (const file of allFiles) {
-      const rel = relPath(file);
-      if (rel.startsWith("editor-core/commands/") && rel.endsWith(".ts")) {
-        const lineCount = readFileSync(file, "utf8").split(/\r?\n/).length;
-        if (lineCount > 250) {
-          oversizedCommands.push(`${rel}: ${lineCount} lines (> 250)`);
-        }
-      }
-    }
-    expect(oversizedCommands).toEqual([]);
 
     const legacyRe = /\bAppState\b|app\/state|app-state|\buseApp\b|\buseOptionalEditor\b/;
     const violations: string[] = [];
@@ -568,6 +553,56 @@ describe("showcase architecture boundaries", () => {
       const m = legacyRe.exec(clean);
       if (m !== null) {
         violations.push(`${relative(SHOWCASE_SRC, file).replace(/\\/g, "/")}: forbidden legacy ref "${m[0]}"`);
+      }
+    }
+    expect(violations).toEqual([]);
+  });
+
+  it("keeps editor-core/editor.ts thin (<= 220 lines)", () => {
+    const editorLines = readFileSync(join(SHOWCASE_SRC, "editor-core/editor.ts"), "utf8").split(/\r?\n/).length;
+    expect(editorLines).toBeLessThanOrEqual(220);
+  });
+
+  it("keeps every editor-core/commands/ module focused (<= 250 lines) and free of run-in-one-step", () => {
+    expect(existsSync(join(SHOWCASE_SRC, "editor-core/commands/run-in-one-step.ts"))).toBe(false);
+    expect(existsSync(join(SHOWCASE_SRC, "editor-core/run-in-one-step.ts"))).toBe(false);
+
+    const commandFiles = allFiles.filter((file) => {
+      const rel = relPath(file);
+      return rel.startsWith("editor-core/commands/") && rel.endsWith(".ts");
+    });
+    expect(commandFiles.length).toBeGreaterThan(0);
+
+    const oversizedCommands: string[] = [];
+    for (const file of commandFiles) {
+      const rel = relPath(file);
+      const lineCount = readFileSync(file, "utf8").split(/\r?\n/).length;
+      if (lineCount > 250) {
+        oversizedCommands.push(`${rel}: ${lineCount} lines (> 250)`);
+      }
+    }
+    expect(oversizedCommands).toEqual([]);
+
+    const violations: string[] = [];
+    for (const file of allFiles) {
+      const rel = relPath(file);
+      const clean = readFileSync(file, "utf8")
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .replace(/(^|\s)\/\/[^\n]*/g, "$1");
+      if (/\brunInOneStep\b|run-in-one-step/.test(clean)) {
+        violations.push(`${rel}: forbidden run-in-one-step reference`);
+      }
+    }
+    for (const file of walkTsFiles(SHOWCASE_TEST, true)) {
+      const normalized = file.replace(/\\/g, "/");
+      if (normalized.endsWith("/architecture-boundaries.test.ts")) {
+        continue;
+      }
+      const src = readFileSync(file, "utf8");
+      for (const spec of collectImports(src)) {
+        if (/run-in-one-step/.test(spec)) {
+          violations.push(`${relative(SHOWCASE_SRC, file).replace(/\\/g, "/")}: forbidden import "${spec}"`);
+        }
       }
     }
     expect(violations).toEqual([]);
