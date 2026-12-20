@@ -8,8 +8,8 @@
  */
 import type { Analysis, MeshHandle } from "fast-mesh-wasm";
 import { useMemo, useState } from "react";
-import type { AppState, HealerOverlayKind, RepairOverlayKind } from "../../../app/state/app-state";
-import { useToolState } from "../../../app/state/app-state";
+import { useEditor, useToolState } from "../../../editor-core/react";
+import type { HealerOverlayKind, RepairOverlayKind } from "../../../editor-core/state/types";
 import { HEALER_OVERLAY_KINDS } from "../ux/healer-defects";
 import {
   DEFAULT_SELECTIVE_HEAL,
@@ -38,7 +38,6 @@ function swatchHex(kind: RepairOverlayKind | HealerOverlayKind): string {
 }
 
 export function MeshHealerSection(props: {
-  app: AppState;
   scene: HealerMeshViews;
   mesh: MeshHandle;
   rawAnalysis: Analysis | null;
@@ -47,8 +46,9 @@ export function MeshHealerSection(props: {
   deltaLine: string | null;
   onRunSelective: (enabled: Record<SelectiveHealCategory, boolean>) => Promise<void>;
 }) {
-  const { app, scene, mesh, rawAnalysis, disabled, deltaLine, onRunSelective } = props;
-  const healerKinds = useToolState(app.tools, (s) => s.healerOverlays);
+  const { scene, mesh, rawAnalysis, disabled, deltaLine, onRunSelective } = props;
+  const editor = useEditor();
+  const healerKinds = useToolState((s) => s.healerOverlays);
 
   const [selectedCats, setSelectedCats] = useState<Record<SelectiveHealCategory, boolean>>(DEFAULT_SELECTIVE_HEAL);
 
@@ -73,7 +73,7 @@ export function MeshHealerSection(props: {
               type="checkbox"
               data-healer-overlay={kind}
               checked={healerKinds[kind]}
-              onChange={(e) => app.setHealerOverlay(kind, e.currentTarget.checked)}
+              onChange={(e) => editor.toolState.setHealerOverlay(kind, e.currentTarget.checked)}
             />
             <span
               aria-hidden="true"
@@ -100,7 +100,7 @@ export function MeshHealerSection(props: {
                   type="button"
                   className="healer-hotspot-btn"
                   data-healer-focus={spot.id}
-                  onClick={() => focusDefectHotspot(app, mesh, spot)}
+                  onClick={() => focusDefectHotspot(editor.toolState, mesh, spot)}
                   title={`Focus camera on ${spot.label}`}
                 >
                   <span

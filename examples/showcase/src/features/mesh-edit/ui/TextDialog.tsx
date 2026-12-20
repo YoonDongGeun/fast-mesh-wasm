@@ -5,7 +5,7 @@
 // the viewport like the Create dialog, whose look it shares, so the live
 // preview (TextPreviewLayer) stays in view. Opened from the Home and Mesh
 // Edit shelves and the command palette; Esc inside it, Cancel or × close it.
-import type { AppState } from "../../../app/state/app-state";
+import { useEditor } from "../../../editor-core/react";
 import { LengthInput } from "../../../shared/ui/LengthInput";
 import { useTextDialog } from "../ux/text-dialog-state";
 import { MAX_CURVE_SEGMENTS } from "../ux/text-mesh";
@@ -15,19 +15,19 @@ import "./text-dialog.css";
 
 const AXES = ["X", "Y", "Z"] as const;
 
-export function TextDialog(props: { app: AppState }) {
-  const { app } = props;
-  const open = useTextDialog(app, (s) => s.open);
-  const session = useTextDialog(app, (s) => s.session);
+export function TextDialog() {
+  const editor = useEditor();
+  const open = useTextDialog(editor, (s) => s.open);
+  const session = useTextDialog(editor, (s) => s.session);
   if (!open) {
     return null;
   }
   // A fresh form per opening.
-  return <TextForm key={session} app={app} />;
+  return <TextForm key={session} />;
 }
 
-function TextForm(props: { app: AppState }) {
-  const f = useTextTool(props.app);
+function TextForm() {
+  const f = useTextTool();
   const busy = f.busy || !f.ready;
   return (
     <section

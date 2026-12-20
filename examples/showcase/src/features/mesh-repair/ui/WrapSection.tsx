@@ -3,14 +3,13 @@
 // settings take, and the run on the selected meshes as one new mesh. What it
 // does lives in `ux/use-wrap.ts`.
 import type { SceneStore } from "fast-mesh-wasm/store";
-import type { AppState, Item } from "../../../app/state/app-state";
+import type { Item } from "../../../editor-core/state/types";
 import { LengthInput } from "../../../shared/ui/LengthInput";
 import type { LengthUnit } from "../../../shared/ux/units";
 import { useWrap } from "../ux/use-wrap";
 import { describeWrapPlan, MAX_WRAP_DETAIL, MIN_WRAP_DETAIL, wrapDetailInput, type WrapSizing } from "../ux/wrap";
 
 export function WrapSection(props: {
-  app: AppState;
   store: SceneStore;
   items: readonly Item[];
   /** The selected mesh. */
@@ -21,7 +20,7 @@ export function WrapSection(props: {
 }) {
   const { activeItem, units } = props;
   const w = useWrap(props);
-  const disabled = props.disabled || w.busy;
+  const disabled = props.disabled || w.anyBusy;
 
   return (
     <div className="op" data-wrap-section>
@@ -125,7 +124,7 @@ export function WrapSection(props: {
       <button
         type="button"
         data-wrap-run
-        disabled={disabled || w.blocked}
+        disabled={disabled || w.blocked || !w.canExecute}
         title="Build a closed, manifold envelope of the selected meshes as a new mesh (one undo step)"
         onClick={() => void w.run()}
       >

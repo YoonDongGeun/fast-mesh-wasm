@@ -4,7 +4,7 @@
 import { useThree } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo } from "react";
 import * as THREE from "three";
-import { type AppState, useViewState } from "../../../app/state/app-state";
+import { useView } from "../../../editor-core/react";
 import { type BuildPlate, plateHasSize } from "../ux/plate";
 import { plateGrid } from "../ux/plate-grid";
 
@@ -58,8 +58,8 @@ export function buildPlateObject(plate: Pick<BuildPlate, "width" | "depth" | "or
   };
 }
 
-export function BuildPlateLayer(props: { app: AppState }) {
-  const plate = useViewState(props.app.view, (s) => s.buildPlate);
+export function BuildPlateLayer() {
+  const plate = useView((s) => s.buildPlate);
   const invalidate = useThree((s) => s.invalidate);
   const shown = plate.visible && plateHasSize(plate);
   const { width, depth, up } = plate;

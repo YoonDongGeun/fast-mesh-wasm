@@ -5,7 +5,8 @@ import type { MeshHandle, Scene } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useEffect, useMemo, useRef } from "react";
-import type { AppState, Item } from "../../../app/state/app-state";
+import type { Item } from "../../../editor-core/document/types";
+import { useEditor } from "../../../editor-core/react";
 import { MaskLiveTracker } from "./mask-protect";
 
 /**
@@ -28,13 +29,13 @@ export function useMaskTracker(scene: Scene | WorkerScene, store: SceneStore): M
  * then follows the selection while it is not empty.
  */
 export function useMaskPaintDisarm(params: {
-  app: AppState;
   maskPaint: boolean;
   selection: MeshHandle | null;
   items: readonly Item[];
   hasEligibleMesh: boolean;
 }): void {
-  const { app, maskPaint, selection, items, hasEligibleMesh } = params;
+  const { toolState } = useEditor();
+  const { maskPaint, selection, items, hasEligibleMesh } = params;
   const maskArmedOnRef = useRef<MeshHandle | null>(null);
   const wasMaskPaintRef = useRef(false);
   useEffect(() => {
@@ -51,7 +52,7 @@ export function useMaskPaintDisarm(params: {
     }
     const armedMesh = maskArmedOnRef.current;
     if (!hasEligibleMesh || (armedMesh !== null && !items.some((i) => i.mesh === armedMesh))) {
-      app.setMaskPaint(false);
+      toolState.setMaskPaint(false);
     }
-  }, [app, maskPaint, selection, items, hasEligibleMesh]);
+  }, [toolState, maskPaint, selection, items, hasEligibleMesh]);
 }

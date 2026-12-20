@@ -1,3 +1,5 @@
+import { createTestEditor } from "./helpers/editor-harness";
+import type { Editor } from "../src/editor-core";
 // @vitest-environment jsdom
 // Offset, Shell, and Voxel remesh report lines (`describeReport`) and
 // `ModelingPanel` controls (`[data-modeling-offset-*]`, `[data-modeling-shell-*]`).
@@ -7,7 +9,7 @@ import { createSceneStore, type SceneStore } from "fast-mesh-wasm/store";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AppState } from "../src/app/state/app-state";
+import { EditorProvider } from "../src/editor-core/react";
 import { ModelingPanel } from "../src/features/mesh-edit/ui/ModelingPanel";
 import { describeReport } from "../src/features/mesh-repair/ux/repair-summary";
 
@@ -60,8 +62,8 @@ async function mountModelingPanel(options?: {
   units?: "mm" | "in";
   onRepair?: (mesh: MeshHandle, op: RepairOp) => RepairReport;
 }): Promise<{
-  container: HTMLDivElement;
-  app: AppState;
+  container: HTMLElement;
+  editor: Editor;
   store: SceneStore;
   mesh: MeshHandle;
   repairSpy: ReturnType<typeof vi.spyOn>;
@@ -73,6 +75,9 @@ async function mountModelingPanel(options?: {
     onChanges: () => () => {},
     canUndo: () => false,
     canRedo: () => false,
+    beginStep: () => {},
+    endStep: () => {},
+    cancelStep: () => {},
     analyze: vi.fn(() => emptyAnalysis()),
     repair: vi.fn((mesh: MeshHandle, op: RepairOp): RepairReport => {
       if (options?.onRepair !== undefined) {
@@ -106,11 +111,11 @@ async function mountModelingPanel(options?: {
 
   const scene = fakeScene as unknown as Scene;
   const store = createSceneStore(scene);
-  const app = new AppState();
+  const { editor } = createTestEditor({ store, followStore: false, trackHistory: false });
   if (options?.units !== undefined) {
-    app.setUnits(options.units);
+    editor.view.setUnits(options.units);
   }
-  const item = app.addMesh(store, {
+  const item = editor.document.addMesh(store, {
     name: "Tetra",
     positions: Float64Array.from([0, 0, 0, 10, 0, 0, 0, 10, 0, 0, 0, 10]),
     indices: Uint32Array.from([0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3]),
@@ -122,25 +127,23 @@ async function mountModelingPanel(options?: {
   store.select(item.mesh);
 
   const repairSpy = vi.spyOn(store, "repair");
-
   const container = document.createElement("div");
   document.body.appendChild(container);
-  let root: Root;
+  let root!: Root;
   await act(async () => {
     root = createRoot(container);
-    root.render(createElement(SceneProvider, { store }, createElement(ModelingPanel, { app })));
+    root.render(createElement(SceneProvider, { store }, createElement(EditorProvider, { editor }, createElement(ModelingPanel))));
   });
 
   cleanups.push(async () => {
-    await act(async () => {
-      root.unmount();
-    });
+    await act(async () => root.unmount());
     container.remove();
-    app.removeMesh(store, item);
+    editor.document.removeMesh(store, item);
+    editor.dispose();
     store.dispose();
   });
 
-  return { container, app, store, mesh: item.mesh, repairSpy };
+  return { container, editor, store, mesh: item.mesh, repairSpy };
 }
 
 async function setInputValue(input: HTMLInputElement, value: string): Promise<void> {
@@ -163,6 +166,9 @@ async function setSelectValue(select: HTMLSelectElement, value: string): Promise
 async function clickButton(button: HTMLButtonElement): Promise<void> {
   await act(async () => {
     button.click();
+    for (let i = 0; i < 10; i++) {
+      await Promise.resolve();
+    }
   });
 }
 

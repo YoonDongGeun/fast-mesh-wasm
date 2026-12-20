@@ -1,3 +1,4 @@
+import type { Editor } from "../src/editor-core";
 // Real-wasm tests for #253 on the demo meshes: a moved copy of a demo mesh
 // comes back by landmark pairs and by coarse + ICP, the rounded box's
 // symmetry plane is found and mirrored across, each one undo step, on the
@@ -7,7 +8,7 @@ import { Scene, type SceneLike } from "fast-mesh-wasm";
 import { createSceneStore, type SceneStore } from "fast-mesh-wasm/store";
 import { createWorkerScene, type WorkerLike } from "fast-mesh-wasm/worker";
 import { afterEach, describe, expect, it } from "vitest";
-import { AppState, type Item } from "../src/app/state/app-state";
+import type { Item } from "../src/editor-core/state/types";
 import {
   duplicateMesh,
   mirrorMesh,
@@ -27,6 +28,7 @@ import {
 import { demoMeshes } from "../src/io/demo";
 import { bounds } from "../src/io/mesh-data";
 import { localHitPoint } from "../src/viewport/ux/surface-raycast";
+import { createTestEditor } from "./helpers/editor-harness";
 
 const DEMO_TIMEOUT_MS = 60_000;
 const cleanups: (() => void)[] = [];
@@ -38,9 +40,9 @@ afterEach(() => {
 });
 
 /** The demo meshes as the loader lists them (origin at each bounding-box centre). */
-function addDemos(store: SceneStore, app: AppState): Item[] {
+function addDemos(store: SceneStore, editor: Editor): Item[] {
   return demoMeshes(false).map((d) =>
-    app.addMesh(store, { name: d.name, ...d.data, ...bounds(d.data.positions), volumeId: null, preset: null }),
+    editor.document.addMesh(store, { name: d.name, ...d.data, ...bounds(d.data.positions), volumeId: null, preset: null }),
   );
 }
 
@@ -67,8 +69,8 @@ function worstGap(scene: SceneLike, a: Item, b: Item): number {
 }
 
 /** A copy of `item`, turned and moved away. */
-function movedCopy(store: SceneStore, app: AppState, item: Item, rotation: number[], translation: [number, number, number]): Item {
-  const copy = duplicateMesh(store, app, item);
+function movedCopy(store: SceneStore, editor: Editor, item: Item, rotation: number[], translation: [number, number, number]): Item {
+  const copy = duplicateMesh(store, editor.document, item);
   store.setPlacement(copy.mesh, { rotation, translation });
   return copy;
 }
@@ -88,18 +90,18 @@ describe("align tools on the demo meshes (Scene)", () => {
   function setup() {
     const scene = new Scene();
     const store = createSceneStore(scene);
-    const app = new AppState();
+    const { editor } = createTestEditor();
     cleanups.push(() => {
       store.dispose();
       scene.free();
     });
-    const demos = addDemos(store, app);
-    return { scene, store, app, demos };
+    const demos = addDemos(store, editor);
+    return { scene, store, editor, demos };
   }
 
   it("brings a moved copy of the blobby sphere back by landmark pairs, one undo step", async () => {
-    const { scene, store, app, demos } = setup();
-    const copy = movedCopy(store, app, demos[0], rotZ(0.6), [3, -2, 1]);
+    const { scene, store, editor, demos } = setup();
+    const copy = movedCopy(store, editor, demos[0], rotZ(0.6), [3, -2, 1]);
     scene.clearHistory();
     const set = pairsAt(scene, copy, demos[0], [10, 4000, 9000, 15000]);
     const r = await runLandmarkAlign({
@@ -121,12 +123,12 @@ describe("align tools on the demo meshes (Scene)", () => {
   }, DEMO_TIMEOUT_MS);
 
   it("brings a turned copy of the rounded box and the open shell back by coarse + ICP, one undo step each", async () => {
-    const { scene, store, app, demos } = setup();
+    const { scene, store, editor, demos } = setup();
     for (const [source, rotation] of [
       [demos[1], rotX(0.5)],
       [demos[2], rotZ(Math.PI / 2)],
     ] as const) {
-      const copy = movedCopy(store, app, source, [...rotation], [2.5, 1.5, -1]);
+      const copy = movedCopy(store, editor, source, [...rotation], [2.5, 1.5, -1]);
       scene.clearHistory();
       const { coarse, fine } = await runMultistageAlign({
         store,
@@ -248,10 +250,10 @@ describe("align tools on the demo meshes (WorkerScene)", () => {
       scene.terminate();
     });
     expect(store.mode).toBe("worker");
-    const app = new AppState();
-    const demos = addDemos(store, app);
+    const { editor } = createTestEditor();
+    const demos = addDemos(store, editor);
     await settle(store);
-    const copy = movedCopy(store, app, demos[1], rotZ(0.8), [2, 0, 1]);
+    const copy = movedCopy(store, editor, demos[1], rotZ(0.8), [2, 0, 1]);
     await settle(store);
 
     const set = pairsAt(scene, copy, demos[1], [5, 3000, 7000, 11000]);

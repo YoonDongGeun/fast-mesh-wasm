@@ -11,7 +11,27 @@ import type { MeshChange, MeshHandle, Scene } from "fast-mesh-wasm";
 import { useScene } from "fast-mesh-wasm/react";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useEffect, useState } from "react";
-import type { AppState } from "../../../app/state/app-state";
+import type { EditorDocument } from "../../../editor-core/document/editor-document";
+import { useEditor } from "../../../editor-core/react";
+import type { EditorTools } from "../../../editor-core/state/editor-tools";
+import type { EditorView } from "../../../editor-core/state/editor-view";
+
+type ObjectInfoToolStatePort = Pick<EditorTools, "getSnapshot">;
+export type ObjectInfoReadHost =
+  | {
+      readonly document: Pick<EditorDocument, "getSnapshot">;
+      readonly view: Pick<EditorView, "getSnapshot">;
+      readonly toolState: ObjectInfoToolStatePort;
+    }
+  | {
+      readonly document: Pick<EditorDocument, "getSnapshot">;
+      readonly view: Pick<EditorView, "getSnapshot">;
+      readonly tools: ObjectInfoToolStatePort;
+    };
+
+function readToolState(host: ObjectInfoReadHost): ObjectInfoToolStatePort {
+  return "toolState" in host ? host.toolState : host.tools;
+}
 import type { Vec3 } from "../../../io/mesh-data";
 import { downloadReportText, reportFileName } from "../../../io/report";
 import { MAX_LISTED, summarize } from "../../../shared/domain/repair-metrics";
@@ -156,8 +176,8 @@ export function watchMesh(
 }
 
 /** Whether a sculpt or mask brush is armed. */
-function brushArmed(app: AppState): boolean {
-  const s = app.getSnapshot();
+function brushArmed(host: ObjectInfoReadHost): boolean {
+  const s = readToolState(host).getSnapshot();
   return s.sculpt !== null || s.maskPaint;
 }
 
@@ -172,11 +192,11 @@ function scaleKey(m: ArrayLike<number>): string {
  * the SDK's `measure` runs (the other numbers show meanwhile).
  */
 export function useObjectInfo(
-  app: AppState,
   scene: Scene | WorkerScene,
   mesh: MeshHandle | null,
   enabled: boolean,
 ): { info: MeshInfo | null; measuring: boolean } {
+  const editor = useEditor();
   const store = useScene();
   const runtime = useViewportRuntime();
   const [state, setState] = useState<{ mesh: MeshHandle; info: MeshInfo; measuring: boolean } | null>(null);
@@ -193,7 +213,7 @@ export function useObjectInfo(
     let measuredKey: string | null = null;
     let measureTimer: ReturnType<typeof setTimeout> | undefined;
     const large = () => topology !== null && topology.triangles > LARGE_MESH_TRIANGLES;
-    const hold = () => large() && brushArmed(app);
+    const hold = () => large() && brushArmed(editor);
 
     const refresh = (kind: MeshChangeKind) => {
       const n = ++seq;
@@ -227,7 +247,7 @@ export function useObjectInfo(
         if (!alive || n !== seq) {
           return;
         }
-        if (large() && (brushArmed(app) || runtime.stroking || runtime.dragging)) {
+        if (large() && (brushArmed(editor) || runtime.stroking || runtime.dragging)) {
           measureTimer = setTimeout(measure, LARGE_MEASURE_DELAY_MS);
           return;
         }
@@ -268,7 +288,7 @@ export function useObjectInfo(
       clearTimeout(measureTimer);
       stop();
     };
-  }, [app, store, scene, mesh, enabled, runtime]);
+  }, [editor, store, scene, mesh, enabled, runtime]);
 
   const current = state !== null && state.mesh === mesh ? state : null;
   return { info: current?.info ?? null, measuring: current?.measuring ?? false };
@@ -279,11 +299,11 @@ export function useObjectInfo(
  * panel's analysis when it is of this mesh (else a fresh one), and the
  * shown inspect map's readouts.
  */
-export async function readQualityReport(app: AppState, scene: Scene | WorkerScene, mesh: MeshHandle): Promise<QualityReportInput> {
-  const name = app.getSnapshot().items.find((i) => i.mesh === mesh)?.name ?? "mesh";
+export async function readQualityReport(host: ObjectInfoReadHost, scene: Scene | WorkerScene, mesh: MeshHandle): Promise<QualityReportInput> {
+  const name = host.document.getSnapshot().items.find((i) => i.mesh === mesh)?.name ?? "mesh";
   const info = await readMeshInfo(scene, mesh);
   let repair: QualityReportInput["repair"] = null;
-  const shared = app.getSnapshot().repairAnalysis;
+  const shared = readToolState(host).getSnapshot().repairAnalysis;
   if (shared !== null && shared.mesh === mesh) {
     repair = { summary: summarize(shared.analysis), selfIntersects: shared.analysis.selfIntersects };
   } else {
@@ -314,14 +334,14 @@ export function qualityReportFile(
 
 /** Reads the report for `mesh` and downloads it; returns the error message, `null` on success. */
 export async function exportQualityReport(
-  app: AppState,
+  host: ObjectInfoReadHost,
   scene: Scene | WorkerScene,
   mesh: MeshHandle,
   format: "html" | "csv",
 ): Promise<string | null> {
   try {
-    const input = await readQualityReport(app, scene, mesh);
-    const file = qualityReportFile(input, format, app.getSnapshot().units);
+    const input = await readQualityReport(host, scene, mesh);
+    const file = qualityReportFile(input, format, host.view.getSnapshot().units);
     downloadReportText(file.text, file.fileName, file.mime);
     objectInfoProbe.lastReport = { format, fileName: file.fileName, chars: file.text.length };
     return null;

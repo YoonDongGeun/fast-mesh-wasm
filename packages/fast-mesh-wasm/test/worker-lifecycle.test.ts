@@ -336,13 +336,28 @@ describe("chunked repair", () => {
       expect(Object.keys(r.replies[0].value as object)).toEqual(Object.keys(expected));
       // One transaction: not the list form's one operation per chunk.
       expect(ops.filter((k) => k === "repairOp")).toHaveLength(0);
-      expect(r.history).toEqual({ canUndo: ref.canUndo(), canRedo: ref.canRedo() });
+      expect(r.history).toEqual({
+        canUndo: ref.canUndo(),
+        canRedo: ref.canRedo(),
+        undoCount: ref.undoCount(),
+        redoCount: ref.redoCount(),
+      });
       const undone = await send([{ kind: "undo", rev: rev() }]);
       ref.undo();
-      expect(undone.history).toEqual({ canUndo: ref.canUndo(), canRedo: ref.canRedo() });
+      expect(undone.history).toEqual({
+        canUndo: ref.canUndo(),
+        canRedo: ref.canRedo(),
+        undoCount: ref.undoCount(),
+        redoCount: ref.redoCount(),
+      });
       const bad = await send([{ kind: "repair", rev: rev(), id: 1, qid: 2, payload: { kind: "auto", maxEdges: -1 } }]);
       expect(bad.replies[0]).toMatchObject({ ok: false, error: { code: "INVALID_ARGUMENT" } });
-      expect(bad.history).toEqual({ canUndo: ref.canUndo(), canRedo: ref.canRedo() });
+      expect(bad.history).toEqual({
+        canUndo: ref.canUndo(),
+        canRedo: ref.canRedo(),
+        undoCount: ref.undoCount(),
+        redoCount: ref.redoCount(),
+      });
     } finally {
       ref.free();
     }
@@ -380,7 +395,12 @@ describe("chunked repair", () => {
       expect(() => ref.repair(m, [{ op: "removeDegenerate", removeUnusedVertices: true }, { op: "fillHoles" }])).toThrow();
       expect(failing.replies[0]).toMatchObject({ ok: false, error: { code: "INVALID_ARGUMENT" } });
       expect(ops.filter((k) => k === "repairOp")).toHaveLength(1);
-      expect(failing.history).toEqual({ canUndo: ref.canUndo(), canRedo: ref.canRedo() });
+      expect(failing.history).toEqual({
+        canUndo: ref.canUndo(),
+        canRedo: ref.canRedo(),
+        undoCount: ref.undoCount(),
+        redoCount: ref.redoCount(),
+      });
       await same();
 
       // One operation per chunk; the same reports, and one undo step.
@@ -393,7 +413,12 @@ describe("chunked repair", () => {
       await same();
       const undone = await send([{ kind: "undo", rev: rev() }]);
       ref.undo();
-      expect(undone.history).toEqual({ canUndo: ref.canUndo(), canRedo: ref.canRedo() });
+      expect(undone.history).toEqual({
+        canUndo: ref.canUndo(),
+        canRedo: ref.canRedo(),
+        undoCount: ref.undoCount(),
+        redoCount: ref.redoCount(),
+      });
       await same();
     } finally {
       ref.free();

@@ -1,5 +1,5 @@
 // Print Prep — Drain Hole section of the Modeling & Resampling panel (#236).
-import type { Item } from "../../../app/state/app-state";
+import type { Item } from "../../../editor-core/state/types";
 import { LengthInput } from "../../../shared/ui/LengthInput";
 import { ScrubInput } from "../../../shared/ui/ScrubInput";
 import type { LengthUnit } from "../../../shared/ux/units";

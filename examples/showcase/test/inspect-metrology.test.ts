@@ -2,8 +2,12 @@
 // lines, the custom contour normal and the contour totals.
 import type { ContourSlice, FittedPrimitive } from "fast-mesh-wasm";
 import { describe, expect, it } from "vitest";
-import { contourSliceTotals, normalizeNormalVec } from "../src/features/inspect/ux/use-contour-slices";
-import { formatVec3Unitless, summarizePrimitiveGeometry } from "../src/features/inspect/ux/use-primitive-fit";
+import {
+  contourSliceTotals,
+  formatVec3Unitless,
+  normalizeNormalVec,
+  summarizePrimitiveGeometry,
+} from "../src/editor-core/commands/inspect";
 
 describe("formatVec3Unitless", () => {
   it("prints_three_decimals", () => {

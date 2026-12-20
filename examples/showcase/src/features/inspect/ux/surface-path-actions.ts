@@ -21,7 +21,7 @@
 // reported, and the picks stay.
 import type { EditOp, MeshHandle, RayHit, SceneLike, TrimReport, Vec3 } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
-import type { AppState, Item } from "../../../app/state/app-state";
+import type { EditorDocument, Item } from "../../../editor-core/document/editor-document";
 import { extractLiveMeshData } from "../../../engine/workbench-ops";
 import { liveTriangleIds } from "../../../engine/ops/batch-boolean-plan";
 import { countLiveTriangles } from "../../select/ux/face-sets";
@@ -36,54 +36,59 @@ import {
   pickFromHit,
   startPath,
   type SurfacePath,
+  type SurfacePathHost,
   surfacePathOf,
   type SurfacePick,
   traceLeg,
 } from "./surface-paths";
 
-/** The per-app queue of taps and Close loop presses. */
-const queues = new WeakMap<AppState, Promise<void>>();
+export type SurfacePathSplitHost = { readonly document: Pick<EditorDocument, "listMesh"> };
 
-/** Runs `task` after every earlier one on `app`'s queue; its failure does not stop the queue. */
-function enqueue(app: AppState, task: () => Promise<void>): Promise<void> {
-  const run = (queues.get(app) ?? Promise.resolve()).then(task);
+/** The per-document queue of taps and Close loop presses. */
+const queues = new WeakMap<object, Promise<void>>();
+
+/** Runs `task` after every earlier one on `host`'s queue; its failure does not stop the queue. */
+function enqueue(host: SurfacePathHost, task: () => Promise<void>): Promise<void> {
+  const key = host.document;
+  const run = (queues.get(key) ?? Promise.resolve()).then(task);
   queues.set(
-    app,
+    key,
     run.catch(() => undefined),
   );
   return run;
 }
 
-/** Waits for every queued tap and Close loop press on `app`. */
-export function surfacePathIdle(app: AppState): Promise<void> {
-  return queues.get(app) ?? Promise.resolve();
+/** Waits for every queued tap and Close loop press on `host`. */
+export function surfacePathIdle(host: SurfacePathHost): Promise<void> {
+  return queues.get(host.document) ?? Promise.resolve();
 }
 
-/** The leg being traced per app, if any. */
-const tracing = new WeakMap<AppState, AbortController>();
+/** The leg being traced per document, if any. */
+const tracing = new WeakMap<object, AbortController>();
 
 /** Cancels the leg being traced: the path stays as it is. Queued taps still land. */
-export function cancelSurfaceLeg(app: AppState): void {
-  tracing.get(app)?.abort();
+export function cancelSurfaceLeg(host: SurfacePathHost): void {
+  tracing.get(host.document)?.abort();
 }
 
 /** Traces the leg `from` → `to` and lands `next(leg)` unless the path or its mesh changed meanwhile. */
 async function traceAndLand(
-  app: AppState,
+  host: SurfacePathHost,
   scene: PathScene,
   mesh: MeshHandle,
   from: SurfacePick,
   to: SurfacePick,
   next: (path: SurfacePath, leg: Awaited<ReturnType<typeof traceLeg>>) => SurfacePath,
 ): Promise<void> {
-  const sp = surfacePathOf(app);
+  const key = host.document;
+  const sp = surfacePathOf(host);
   const start = sp.getSnapshot();
   const before = start.path;
   if (before === null) {
     return;
   }
   const run = new AbortController();
-  tracing.set(app, run);
+  tracing.set(key, run);
   sp.set({ tracing: start.tracing + 1 });
   try {
     const leg = await traceLeg(scene, mesh, from, to, start.method, run.signal);
@@ -97,8 +102,8 @@ async function traceAndLand(
       sp.set({ error: legErrorMessage(e) });
     }
   } finally {
-    if (tracing.get(app) === run) {
-      tracing.delete(app);
+    if (tracing.get(key) === run) {
+      tracing.delete(key);
     }
     const now = sp.getSnapshot();
     sp.set({ tracing: Math.max(0, now.tracing - 1) });
@@ -112,11 +117,11 @@ async function traceAndLand(
  * nothing.
  */
 export async function landSurfacePick(
-  app: AppState,
+  host: SurfacePathHost,
   scene: PathScene,
   hit: Pick<RayHit, "mesh" | "triangle" | "barycentric">,
 ): Promise<void> {
-  const sp = surfacePathOf(app);
+  const sp = surfacePathOf(host);
   const s = sp.getSnapshot();
   if (s.armed === null || s.mesh === null || hit.mesh !== s.mesh) {
     return;
@@ -146,39 +151,39 @@ export async function landSurfacePick(
       }
       return;
     case "extend":
-      await traceAndLand(app, scene, mesh, action.from, pick, (path, leg) => extendPath(path, pick, leg));
+      await traceAndLand(host, scene, mesh, action.from, pick, (path, leg) => extendPath(path, pick, leg));
       return;
     case "close":
-      await traceAndLand(app, scene, mesh, action.from, action.to, closePath);
+      await traceAndLand(host, scene, mesh, action.from, action.to, closePath);
       return;
   }
 }
 
 /** Queues a tap whose raycast is `hit` (started at once, so it sees the camera of the tap): it lands in tap order. */
 export function queueSurfaceTap(
-  app: AppState,
+  host: SurfacePathHost,
   scene: PathScene,
   hit: Promise<Pick<RayHit, "mesh" | "triangle" | "barycentric"> | null>,
 ): Promise<void> {
   // Settled here so a failed raycast (a mesh removed meanwhile) drops only this tap.
   const settled = hit.catch(() => null);
-  return enqueue(app, async () => {
+  return enqueue(host, async () => {
     const h = await settled;
     if (h !== null) {
-      await landSurfacePick(app, scene, h);
+      await landSurfacePick(host, scene, h);
     }
   });
 }
 
 /** Queues Close loop: the leg from the last point back to the first, once at least three points are down. */
-export function closeSurfaceLoop(app: AppState, scene: PathScene): Promise<void> {
-  return enqueue(app, async () => {
-    const s = surfacePathOf(app).getSnapshot();
+export function closeSurfaceLoop(host: SurfacePathHost, scene: PathScene): Promise<void> {
+  return enqueue(host, async () => {
+    const s = surfacePathOf(host).getSnapshot();
     const path = s.path;
     if (s.mesh === null || path === null || path.closed || path.points.length < 3) {
       return;
     }
-    await traceAndLand(app, scene, s.mesh, path.points[path.points.length - 1], path.points[0], closePath);
+    await traceAndLand(host, scene, s.mesh, path.points[path.points.length - 1], path.points[0], closePath);
   });
 }
 
@@ -350,7 +355,7 @@ export interface PathSplitResult {
  */
 export async function splitAlongPath(
   store: SceneStore,
-  app: AppState,
+  host: SurfacePathSplitHost,
   item: Item,
   path: SurfacePath | null,
 ): Promise<PathSplitResult> {
@@ -393,7 +398,7 @@ export async function splitAlongPath(
   store.endStep();
   const cut = extractLiveMeshData(scene, copy);
   const insideTriangles = cut.indices.length / 3;
-  const inside = app.listMesh(copy, {
+  const inside = host.document.listMesh(copy, {
     name: `${item.name} inside`,
     triangles: insideTriangles,
     center: origin,

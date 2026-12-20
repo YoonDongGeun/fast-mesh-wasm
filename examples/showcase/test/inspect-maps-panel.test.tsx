@@ -1,3 +1,4 @@
+import type { Editor } from "../src/editor-core";
 // @vitest-environment jsdom
 // The inspect maps section's wiring (#251) in the inspect panel, on the real
 // engine: each map colours the selected mesh through the surface field
@@ -18,8 +19,9 @@ import { SceneProvider } from "fast-mesh-wasm/react";
 import { createSceneStore, type SceneStore } from "fast-mesh-wasm/store";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { AppState } from "../src/app/state/app-state";
+import { EditorProvider } from "../src/editor-core/react";
 import { InspectPanel } from "../src/features/inspect/ui/InspectPanel";
+import { createTestEditor } from "./helpers/editor-harness";
 import { INSPECT_MAP_REFRESH_MS, inspectMapProbe } from "../src/features/inspect/ux/use-inspect-maps";
 import { formatArea, formatLength } from "../src/shared/ux/units";
 import { formatDistance } from "../src/features/collision/ux/collision-math";
@@ -75,10 +77,10 @@ function cube(h: number): { positions: Float64Array; indices: Uint32Array } {
 function setup() {
   const scene = new Scene();
   const store = createSceneStore(scene);
-  const app = new AppState();
+  const { editor } = createTestEditor({ store });
   const add = (name: string, h: number) => {
     const data = cube(h);
-    return app.addMesh(store, {
+    return editor.document.addMesh(store, {
       name,
       positions: data.positions,
       indices: data.indices,
@@ -95,17 +97,19 @@ function setup() {
   cleanups.push(() => {
     store.dispose();
   });
-  return { scene, store, app, a, b };
+  return { scene, store, editor, a, b };
 }
 
-function mount(app: AppState, store: SceneStore, scene: Scene): HTMLElement {
+function mount(editor: Editor, store: SceneStore, scene: Scene): HTMLElement {
   const host = document.createElement("div");
   document.body.appendChild(host);
   const root: Root = createRoot(host);
   act(() => {
     root.render(
       <SceneProvider store={store}>
-        <InspectPanel app={app} scene={scene} />
+        <EditorProvider editor={editor}>
+          <InspectPanel scene={scene} />
+        </EditorProvider>
       </SceneProvider>,
     );
   });
@@ -114,6 +118,7 @@ function mount(app: AppState, store: SceneStore, scene: Scene): HTMLElement {
       root.unmount();
     });
     host.remove();
+    editor.dispose();
   });
   return host;
 }
@@ -143,14 +148,14 @@ const readout = (host: HTMLElement) => host.querySelector("[data-inspect-map-rea
 
 describe("inspect maps section (#251)", () => {
   it("shows a deviation map with the SDK's readouts, a legend and a tolerance band", async () => {
-    const { scene, store, app, a, b } = setup();
-    const host = mount(app, store, scene);
+    const { scene, store, editor, a, b } = setup();
+    const host = mount(editor, store, scene);
     expect(q(host, '[data-inspect-map-kind="deviation"]').getAttribute("aria-pressed")).toBe("true");
 
     const runs = inspectMapProbe.runs;
     await click(q(host, '[data-action="inspect-map-show"]'));
     const sdk = scene.inspect.meshDeviation(a.mesh, b.mesh, { signed: false });
-    const overlay = app.getSnapshot().surfaceFieldValues;
+    const overlay = editor.document.getSnapshot().surfaceFieldValues;
     expect(overlay?.mesh).toBe(a.mesh);
     expect(Array.from(overlay?.values ?? [])).toEqual(Array.from(sdk.vertexDeviations));
     expect(overlay?.band ?? null).toBeNull();
@@ -164,13 +169,13 @@ describe("inspect maps section (#251)", () => {
 
     // The tolerance band restyles without a new query.
     await click(q(host, "[data-inspect-map-tolerance-on]"));
-    expect(app.getSnapshot().surfaceFieldValues?.band).toMatchObject({ lo: -0.1, hi: 0.1 });
-    expect(app.getSnapshot().surfaceFieldValues?.values).toBe(overlay?.values);
+    expect(editor.document.getSnapshot().surfaceFieldValues?.band).toMatchObject({ lo: -0.1, hi: 0.1 });
+    expect(editor.document.getSnapshot().surfaceFieldValues?.values).toBe(overlay?.values);
     expect(q(host, "[data-legend-band]").textContent).toContain("within 0.1 mm");
     expect(inspectMapProbe.runs).toBe(runs + 1);
 
     // Units follow the setting.
-    await act(async () => app.setUnits("in"));
+    await act(async () => editor.view.setUnits("in"));
     expect(readout(host)).toContain(`max ${formatLength(sdk.max, "in")}`);
     expect(q(host, "[data-legend-band]").textContent).toContain("in");
 
@@ -183,14 +188,14 @@ describe("inspect maps section (#251)", () => {
 
     // Clear removes it.
     await click(q(host, '[data-action="inspect-map-clear"]'));
-    expect(app.getSnapshot().surfaceFieldValues).toBeNull();
+    expect(editor.document.getSnapshot().surfaceFieldValues).toBeNull();
     expect(readout(host)).toBeNull();
     expect(inspectMapProbe.shown).toBeNull();
   });
 
   it("refreshes on an edit and its undo, and clears when the reference goes", async () => {
-    const { scene, store, app, a, b } = setup();
-    const host = mount(app, store, scene);
+    const { scene, store, editor, a, b } = setup();
+    const host = mount(editor, store, scene);
     await click(q(host, '[data-action="inspect-map-show"]'));
     const before = scene.inspect.meshDeviation(a.mesh, b.mesh).max;
     expect(readout(host)).toContain(`max ${formatLength(before, "mm")}`);
@@ -206,7 +211,7 @@ describe("inspect maps section (#251)", () => {
     expect(after).toBeGreaterThan(before);
     expect(inspectMapProbe.runs).toBe(runs + 1);
     expect(readout(host)).toContain(`max ${formatLength(after, "mm")}`);
-    expect(Array.from(app.getSnapshot().surfaceFieldValues?.values ?? [])).toEqual(
+    expect(Array.from(editor.document.getSnapshot().surfaceFieldValues?.values ?? [])).toEqual(
       Array.from(scene.inspect.meshDeviation(a.mesh, b.mesh).vertexDeviations),
     );
 
@@ -227,17 +232,17 @@ describe("inspect maps section (#251)", () => {
 
     // Removing the reference clears the map.
     await act(async () => {
-      app.removeMesh(store, b);
+      editor.document.removeMesh(store, b);
       store.commitFrame();
     });
     await settle(20);
-    expect(app.getSnapshot().surfaceFieldValues).toBeNull();
+    expect(editor.document.getSnapshot().surfaceFieldValues).toBeNull();
     expect(readout(host)).toBeNull();
   });
 
   it("waits for a held stroke to be released before refreshing", async () => {
-    const { scene, store, app, a } = setup();
-    const host = mount(app, store, scene);
+    const { scene, store, editor, a } = setup();
+    const host = mount(editor, store, scene);
     await click(q(host, '[data-inspect-map-kind="quality"]'));
     await click(q(host, '[data-action="inspect-map-show"]'));
     const runs = inspectMapProbe.runs;
@@ -259,15 +264,15 @@ describe("inspect maps section (#251)", () => {
   });
 
   it("overhang and quality maps, one at a time with the surface field", async () => {
-    const { scene, store, app, a } = setup();
-    const host = mount(app, store, scene);
+    const { scene, store, editor, a } = setup();
+    const host = mount(editor, store, scene);
 
     await click(q(host, '[data-inspect-map-kind="overhang"]'));
     await click(q(host, '[data-action="inspect-map-show"]'));
     const over = scene.inspect.overhangs(a.mesh, { buildDirection: [0, 0, 1], criticalAngleDeg: 45 });
     expect(readout(host)).toContain(`overhang area ${formatArea(over.totalSupportArea, "mm")} · ${over.overhangFaceCount} faces`);
     expect(over.overhangFaceCount).toBe(2);
-    expect(app.getSnapshot().surfaceFieldValues).toMatchObject({ mesh: a.mesh, min: 45, max: 90 });
+    expect(editor.document.getSnapshot().surfaceFieldValues).toMatchObject({ mesh: a.mesh, min: 45, max: 90 });
     expect(q(host, "[data-legend-band]").textContent).toContain("no support");
 
     // While shown, a parameter change runs it again on the same mesh.
@@ -289,21 +294,21 @@ describe("inspect maps section (#251)", () => {
 
     // A surface field mode takes the overlay: the map goes.
     await click(q(host, '[data-inspect-field-mode="meanCurvature"]'));
-    expect(app.getSnapshot().surfaceField.mode).toBe("meanCurvature");
+    expect(editor.document.getSnapshot().surfaceField.mode).toBe("meanCurvature");
     expect(readout(host)).toBeNull();
     expect(inspectMapProbe.shown).toBeNull();
 
     // Showing a map turns the surface field off.
     await click(q(host, '[data-action="inspect-map-show"]'));
-    expect(app.getSnapshot().surfaceField.mode).toBe("none");
-    expect(app.getSnapshot().surfaceFieldValues?.mesh).toBe(a.mesh);
+    expect(editor.document.getSnapshot().surfaceField.mode).toBe("none");
+    expect(editor.document.getSnapshot().surfaceFieldValues?.mesh).toBe(a.mesh);
     expect(readout(host)).toContain("triangles above 10");
     expect(scene.inspect.coloring(a.mesh)).toBeNull();
   });
 
   it("asks for a selection and a second mesh", async () => {
-    const { scene, store, app, b } = setup();
-    const host = mount(app, store, scene);
+    const { scene, store, editor, b } = setup();
+    const host = mount(editor, store, scene);
     await act(async () => {
       store.select(null);
       store.commitFrame();
@@ -312,14 +317,69 @@ describe("inspect maps section (#251)", () => {
     expect(host.textContent).toContain("Select a mesh to map.");
 
     await act(async () => {
-      app.removeMesh(store, b);
+      editor.document.removeMesh(store, b);
       store.commitFrame();
-      store.select(app.getSnapshot().items[0].mesh);
+      store.select(editor.document.getSnapshot().items[0].mesh);
       store.commitFrame();
     });
     expect(q<HTMLButtonElement>(host, '[data-action="inspect-map-show"]').disabled).toBe(true);
     expect(host.textContent).toContain("Load a second mesh");
     await click(q(host, '[data-inspect-map-kind="quality"]'));
     expect(q<HTMLButtonElement>(host, '[data-action="inspect-map-show"]').disabled).toBe(false);
+  });
+
+  it("keeps surfaceField.mode truthful when runner.busy prevents clearSurfaceField", async () => {
+    const { scene, store, editor, a } = setup();
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root: Root = createRoot(host);
+    cleanups.push(() => {
+      act(() => root.unmount());
+      host.remove();
+      editor.dispose();
+    });
+
+    await act(async () => {
+      root.render(
+        <SceneProvider store={store}>
+          <EditorProvider editor={editor}>
+            <InspectPanel scene={scene} />
+          </EditorProvider>
+        </SceneProvider>,
+      );
+    });
+
+    // Enable a surface field first so mode, activeField, and summary are populated.
+    await act(async () => {
+      await editor.commands.inspect.applySurfaceField.execute({ mesh: a.mesh, mode: "thickness" });
+    });
+    const beforeDoc = editor.document.getSnapshot();
+    expect(beforeDoc.surfaceField.mode).toBe("thickness");
+    expect(beforeDoc.lastFieldSummary).not.toBeNull();
+
+    // Hold runner.busy while triggering InspectMapControls "Show map".
+    let releaseBusy!: () => void;
+    const busyPromise = editor.runner.run(
+      { id: "test:hold-busy", label: "Hold Busy", recordHistory: false },
+      () => new Promise<void>((resolve) => {
+        releaseBusy = resolve;
+      }),
+    );
+    expect(editor.runner.busy).toBe(true);
+
+    await click(q(host, '[data-inspect-map-kind="quality"]'));
+    await click(q(host, '[data-action="inspect-map-show"]'));
+
+    const duringDoc = editor.document.getSnapshot();
+    expect(duringDoc.surfaceField.mode).toBe("thickness");
+    expect(duringDoc.activeField).toEqual(beforeDoc.activeField);
+    expect(duringDoc.lastFieldSummary).toEqual(beforeDoc.lastFieldSummary);
+    expect(duringDoc.surfaceFieldValues).toBeNull();
+
+    await act(async () => {
+      releaseBusy();
+      await busyPromise;
+    });
+    expect(editor.runner.busy).toBe(false);
   });
 });

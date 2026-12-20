@@ -2,8 +2,7 @@
 // mesh in a grid on the floor or in a line along an axis.
 import { useScene, useSelection } from "fast-mesh-wasm/react";
 import { useRef } from "react";
-import { type AppState, useSceneState } from "../../../app/state/app-state";
-import { useRegisterCommands } from "../../../editor-core/react";
+import { useDocument, useRegisterCommands } from "../../../editor-core/react";
 import { LengthInput } from "../../../shared/ui/LengthInput";
 import type { SignedAxis } from "../../transform/ux/placement-math";
 import { type CloneLayout, cloneColumns, MAX_COPIES } from "../ux/multi-clone";
@@ -11,13 +10,12 @@ import { useMultiClone } from "../ux/use-multi-clone";
 
 const AXES: readonly SignedAxis[] = ["+x", "-x", "+y", "-y", "+z", "-z"];
 
-export function MultiCloneSection(props: { app: AppState }) {
-  const { app } = props;
+export function MultiCloneSection() {
   const store = useScene();
   const [selection] = useSelection();
-  const items = useSceneState(app.scene, (s) => s.items);
+  const items = useDocument((s) => s.items);
   const selectedItem = selection === null ? null : (items.find((i) => i.mesh === selection) ?? null);
-  const c = useMultiClone(app, store, selectedItem);
+  const c = useMultiClone(store, selectedItem);
   const { layout } = c;
   const copiesRef = useRef<HTMLInputElement>(null);
   useRegisterCommands({

@@ -118,6 +118,13 @@ export class SceneStore {
   #stepDepth = 0;
   #stepOps: HistoryOperation[] = [];
   #stepMeta: HistoryStepMeta | undefined;
+  #stepSkipEmpty = false;
+  readonly #pendingStepCommits: Array<{
+    rev: number;
+    operations: readonly HistoryOperation[];
+    meta?: HistoryStepMeta;
+  }> = [];
+  readonly #stepWaiters = new Set<() => void>();
   #historyWasNonEmpty = false;
   #inHistoryJump = false;
   #clearInFlight = false;
@@ -200,7 +207,12 @@ export class SceneStore {
       }
       event();
     };
-    this.#unsubscribe = [scene.onChanges(changes), this.#host.onStatus(event), () => this.#host.stop()];
+    this.#unsubscribe = [
+      scene.onChanges(changes),
+      this.#host.onStatus(event),
+      this.#host.onStepEnded((e) => this.#handleStepEnded(e)),
+      () => this.#host.stop(),
+    ];
     this.#update();
   }
 
@@ -779,6 +791,7 @@ export class SceneStore {
     this.#stepDepth = 0;
     this.#stepOps = [];
     this.#stepMeta = undefined;
+    this.#stepSkipEmpty = false;
     this.#inHistoryJump = true;
     try {
       this.#host.undo();
@@ -799,6 +812,7 @@ export class SceneStore {
     this.#stepDepth = 0;
     this.#stepOps = [];
     this.#stepMeta = undefined;
+    this.#stepSkipEmpty = false;
     this.#inHistoryJump = true;
     try {
       this.#host.redo();
@@ -821,6 +835,9 @@ export class SceneStore {
     this.#alive();
     this.#host.beginStep();
     this.#clearInFlight = false;
+    if (this.#stepDepth === 0) {
+      this.#stepSkipEmpty = meta?.skipEmpty === true;
+    }
     this.#stepDepth += 1;
     const normalized = normalizeMeta(meta);
     if (normalized !== undefined && this.#stepMeta === undefined) {
@@ -832,16 +849,28 @@ export class SceneStore {
   /** Commits one level of the open step transaction. Throws `STEP_NOT_OPEN` when none is open. */
   endStep(): void {
     this.#alive();
-    this.#host.endStep();
+    const result = this.#host.endStep();
     let commit: { operations: readonly HistoryOperation[]; meta?: HistoryStepMeta } | undefined;
     if (this.#stepDepth > 0) {
       this.#stepDepth -= 1;
       if (this.#stepDepth === 0) {
         const ops = this.#stepOps;
         const meta = this.#stepMeta;
+        const skipEmpty = this.#stepSkipEmpty;
         this.#stepOps = [];
         this.#stepMeta = undefined;
-        if (ops.length > 0 || meta !== undefined) {
+        this.#stepSkipEmpty = false;
+        if (skipEmpty) {
+          if (result !== undefined && "pendingRev" in result) {
+            this.#pendingStepCommits.push({
+              rev: result.pendingRev,
+              operations: Object.freeze(ops),
+              ...(meta === undefined ? {} : { meta }),
+            });
+          } else if (result?.committed === true) {
+            commit = meta === undefined ? { operations: Object.freeze(ops) } : { operations: Object.freeze(ops), meta };
+          }
+        } else if (ops.length > 0 || meta !== undefined) {
           commit = meta === undefined ? { operations: Object.freeze(ops) } : { operations: Object.freeze(ops), meta };
         }
       }
@@ -852,6 +881,27 @@ export class SceneStore {
     }
   }
 
+  /**
+   * Resolves once pending worker `endStep` acknowledgements for `skipEmpty` steps
+   * have arrived and emitted (or dropped) their commits. Resolves immediately on
+   * local hosts or when no step commit is pending, and also resolves cleanly if
+   * `clearHistory()`, `restart()`, or `dispose()` runs while awaiting.
+   */
+  settleStep(): Promise<void> {
+    if (this.#disposed || this.mode !== "worker" || this.#pendingStepCommits.length === 0) {
+      return Promise.resolve();
+    }
+    const targetRev = this.#pendingStepCommits[this.#pendingStepCommits.length - 1].rev;
+    return new Promise<void>((resolve) => {
+      const done = (): void => {
+        this.#stepWaiters.delete(done);
+        resolve();
+      };
+      this.#stepWaiters.add(done);
+      void this.#host.flushStep(targetRev).then(done, done);
+    });
+  }
+
   /** Reverts and discards the active step transaction, however deeply nested. */
   cancelStep(): void {
     this.#alive();
@@ -859,6 +909,7 @@ export class SceneStore {
     this.#stepDepth = 0;
     this.#stepOps = [];
     this.#stepMeta = undefined;
+    this.#stepSkipEmpty = false;
     this.#followHistory();
     this.#update();
     this.#emitHistory({ type: "cancel" });
@@ -871,12 +922,44 @@ export class SceneStore {
     this.#stepDepth = 0;
     this.#stepOps = [];
     this.#stepMeta = undefined;
+    this.#stepSkipEmpty = false;
+    this.#pendingStepCommits.length = 0;
+    this.#resolveStepWaiters();
     this.#historyWasNonEmpty = false;
     this.#historyCleared = false;
     this.#clearInFlight = this.mode === "worker";
     this.#followHistory();
     this.#update();
     this.#emitHistory({ type: "clear" });
+  }
+
+  #handleStepEnded(event: { rev: number; committed: boolean }): void {
+    if (this.#disposed) {
+      return;
+    }
+    const idx = this.#pendingStepCommits.findIndex((p) => p.rev === event.rev);
+    if (idx === -1) {
+      return;
+    }
+    const [pending] = this.#pendingStepCommits.splice(idx, 1);
+    if (this.#pendingStepCommits.length === 0) {
+      this.#resolveStepWaiters();
+    }
+    if (!event.committed) {
+      return;
+    }
+    this.#update();
+    const commit =
+      pending.meta === undefined
+        ? { operations: pending.operations }
+        : { operations: pending.operations, meta: pending.meta };
+    this.#emitHistory({ type: "commit", ...commit });
+  }
+
+  #resolveStepWaiters(): void {
+    for (const done of [...this.#stepWaiters]) {
+      done();
+    }
   }
 
   /**
@@ -1321,6 +1404,8 @@ export class SceneStore {
     if (this.#disposed) {
       return Promise.reject(invalid("the store is disposed"));
     }
+    this.#pendingStepCommits.length = 0;
+    this.#resolveStepWaiters();
     const restarted = this.#host.restart();
     // The scene replays what it was sent (its fields, colourings and
     // sections), so nothing is sent again here. What was sent and not yet
@@ -1379,6 +1464,9 @@ export class SceneStore {
     this.#stepDepth = 0;
     this.#stepOps = [];
     this.#stepMeta = undefined;
+    this.#stepSkipEmpty = false;
+    this.#pendingStepCommits.length = 0;
+    this.#resolveStepWaiters();
     this.#historyCleared = false;
   }
 
@@ -1924,9 +2012,14 @@ export class SceneStore {
 
     const canUndo = this.#host.canUndo();
     const canRedo = this.#host.canRedo();
+    const undoCount = this.#host.undoCount();
+    const redoCount = this.#host.redoCount();
     let history = prev.history;
     if (history.canUndo !== canUndo || history.canRedo !== canRedo) {
       history = Object.freeze({ canUndo, canRedo });
+      changed = true;
+    }
+    if (prev.undoCount !== undoCount || prev.redoCount !== redoCount) {
       changed = true;
     }
     if (prev.selection !== this.#selection) {
@@ -1976,6 +2069,8 @@ export class SceneStore {
       revision,
       meshes: meshes === undefined ? prev.meshes : Object.freeze(meshes),
       history,
+      undoCount,
+      redoCount,
       sections: sections === undefined ? prev.sections : Object.freeze(sections),
       selection: this.#selection,
       status,

@@ -1,199 +1,199 @@
 // Headless showcase Editor implementing `EditorCore` from `fast-mesh-wasm/editor`.
-// Owns store, AppState, ShowcasePointerRouter, EditorScene, ToolManager, and a
-// single AbortSignal lifetime for deterministic cleanup. Zero React, DOM, or Three.js imports.
+// Owns `document`, `view`, `workspace`, `toolState`, `store`, `pointer`, `scene`,
+// `tools`, `runner`, `commandBus`, `commands`, and a single AbortSignal lifetime.
 import type { MeshHandle } from "fast-mesh-wasm";
-import { type EditorCore, EditorScene, ToolManager } from "fast-mesh-wasm/editor";
+import { CommandRunner, type EditorCommand, type EditorCore, EditorScene, ToolManager } from "fast-mesh-wasm/editor";
 import type { SceneStore } from "fast-mesh-wasm/store";
-import type {
-  ActiveToolId,
-  AppState,
-  SceneState,
-  ToolState,
-  ViewState,
-  WorkspaceState,
-} from "../app/state/app-state";
-import type { CameraPreset, CameraStep } from "../app/state/types";
+import { selectMesh } from "../shared/domain/selection";
+import { defaultSettings } from "../shared/ux/settings";
+import { CommandBus } from "./command-bus";
+import { createShowcaseCommands, type ShowcaseCommands } from "./commands";
+import { EditorDocument, type Item } from "./document/editor-document";
 import { installHistoryTracker } from "./history-stack";
 import type { InteractionKind } from "./interaction-controller";
-import { selectMesh } from "../shared/domain/selection";
-import { CommandBus } from "./command-bus";
 import { ShowcasePointerRouter } from "./pointer-router";
+import { EditorTools } from "./state/editor-tools";
+import { EditorView } from "./state/editor-view";
+import { EditorWorkspace } from "./state/editor-workspace";
+import type { ActiveToolId, CameraPreset, CameraStep } from "./state/types";
 import { registerBuiltinTools } from "./tool-manager";
 
 export interface EditorOptions {
   readonly store: SceneStore;
-  readonly state: AppState;
-  /** Automatically wire `state.follow(store)` (default: `true`). */
+  readonly document?: EditorDocument;
+  readonly view?: EditorView;
+  readonly workspace?: EditorWorkspace;
+  readonly toolState?: EditorTools;
   readonly followStore?: boolean;
-  /** Automatically wire `installHistoryTracker(store, state)` (default: `true`). */
   readonly trackHistory?: boolean;
-  /** Automatically register standard showcase tools (default: `true`). */
   readonly registerBuiltinTools?: boolean;
 }
 
-export class Editor implements EditorCore<AppState, ActiveToolId, InteractionKind, CameraPreset, CameraStep> {
+export class Editor implements EditorCore<EditorDocument, ActiveToolId, InteractionKind, CameraPreset, CameraStep> {
   readonly store: SceneStore;
-  readonly state: AppState;
+  readonly document: EditorDocument;
+  readonly state: EditorDocument;
+  readonly view: EditorView;
+  readonly workspace: EditorWorkspace;
+  readonly toolState: EditorTools;
   readonly pointer: ShowcasePointerRouter;
-  readonly scene: EditorScene<CameraPreset, CameraStep>;
-  readonly tools: ToolManager<ActiveToolId, Editor>;
-  readonly commands: CommandBus;
+  readonly scene = new EditorScene<CameraPreset, CameraStep>();
+  readonly tools = new ToolManager<ActiveToolId, Editor>();
+  readonly commandBus: CommandBus;
+  readonly runner: CommandRunner;
+  readonly commands: ShowcaseCommands;
 
   readonly #lifetime = new AbortController();
+  readonly #commands = new Map<string, EditorCommand<readonly unknown[], unknown>>();
+  readonly #commandUnregisters = new Set<() => void>();
   readonly #cleanups: (() => void)[] = [];
   #disposed = false;
 
   constructor(options: EditorOptions) {
     this.store = options.store;
-    this.state = options.state;
-    this.scene = new EditorScene<CameraPreset, CameraStep>();
-    this.pointer = new ShowcasePointerRouter(this.state);
-    this.pointer.attachNavigationLock(this.scene.camera.navigationLock);
-    this.tools = new ToolManager<ActiveToolId, Editor>();
-    this.commands = new CommandBus((tool) => this.openTool(tool));
+    this.view = options.view ?? new EditorView();
+    this.workspace = options.workspace ?? new EditorWorkspace();
+    this.toolState = options.toolState ?? new EditorTools();
+    this.document = options.document ?? new EditorDocument({
+      onHistoryNotice: (text) => this.workspace.setHistoryNotice(text),
+      getCollisionMode: () => this.toolState.getSnapshot().collisionMode,
+    });
+    this.state = this.document;
 
-    // Headless default camera port backed directly by AppState camera requests.
-    // A custom renderer or test can still override it via `editor.scene.camera.attach(...)`.
+    this.pointer = new ShowcasePointerRouter(this.toolState, this.workspace);
+    this.pointer.attachNavigationLock(this.scene.camera.navigationLock);
+    this.commandBus = new CommandBus((tool) => this.openTool(tool));
+    this.runner = new CommandRunner({
+      host: this.store,
+      lifetime: this.lifetime,
+      onAfterCancel: () => this.document.syncMeshes(this.store),
+      onError: (err, opts) => {
+        const msg = err instanceof Error ? err.message : String(err);
+        this.workspace.showToast(`${opts.label} failed: ${msg}`, "warn");
+      },
+    });
+
     this.#cleanups.push(
       this.scene.camera.attach({
-        focusOn: (mesh, dir) => this.state.requestFocus(mesh, dir),
-        focusBox: (box, dir) => this.state.requestFocus(null, dir, box),
-        resetView: () => this.state.requestResetView(),
-        requestPreset: (preset) => this.state.requestCameraPreset(preset),
-        requestDirection: (dir, up) => this.state.requestCameraDirection(dir, up),
-        requestStep: (step) => this.state.requestCameraStep(step),
+        focusOn: (mesh, dir) => this.view.requestFocus(mesh, dir),
+        focusBox: (box, dir) => this.view.requestFocus(null, dir, box),
+        resetView: () => this.view.requestResetView(),
+        requestPreset: (preset) => this.view.requestCameraPreset(preset),
+        requestDirection: (dir, up) => this.view.requestCameraDirection(dir, up),
+        requestStep: (step) => this.view.requestCameraStep(step),
       }),
     );
 
-    if (options.followStore !== false) {
-      this.#cleanups.push(this.state.follow(this.store));
-    }
+    if (options.followStore !== false) this.#cleanups.push(this.document.follow(this.store));
     if (options.trackHistory !== false) {
-      this.#cleanups.push(installHistoryTracker(this.store, this.state));
+      this.#cleanups.push(installHistoryTracker(this.store, { document: this.document, workspace: this.workspace }));
     }
-    if (options.registerBuiltinTools !== false) {
-      this.#cleanups.push(registerBuiltinTools(this));
-    }
+    if (options.registerBuiltinTools !== false) this.#cleanups.push(registerBuiltinTools(this));
 
-    let prevItems = this.state.getSnapshot().items;
-    let prevTool = this.state.getSnapshot().activeTool;
+    let prevItems = this.document.getSnapshot().items;
+    let prevTool = this.workspace.getSnapshot().activeTool;
     let prevOwner = this.pointer.activeOwner;
-    if (prevTool !== null) {
-      this.tools.syncActive(this, prevTool);
-    }
+    if (prevTool !== null) this.tools.syncActive(this, prevTool);
     this.#cleanups.push(
-      this.state.subscribe(() => {
-        const snap = this.state.getSnapshot();
-        if (snap.items !== prevItems) {
-          prevItems = snap.items;
-          this.scene.cleanup.syncLiveMeshes(snap.items.map((i) => i.mesh));
-        }
-        if (snap.activeTool !== prevTool) {
-          prevTool = snap.activeTool;
-          this.tools.syncActive(this, snap.activeTool);
-        }
+      this.document.onItemRemoved((item) => this.toolState.dropItem(item)),
+      this.document.subscribe(() => {
+        const items = this.document.getSnapshot().items;
+        if (items !== prevItems) { prevItems = items; this.scene.cleanup.syncLiveMeshes(items.map((i) => i.mesh)); }
+      }),
+      this.workspace.subscribe(() => {
+        const tool = this.workspace.getSnapshot().activeTool;
+        if (tool !== prevTool) { prevTool = tool; this.tools.syncActive(this, tool); }
+      }),
+      this.toolState.subscribe(() => {
         const nextOwner = this.pointer.activeOwner;
-        if (nextOwner !== prevOwner) {
-          prevOwner = nextOwner;
-          this.pointer.cancelActiveCapture("owner-changed");
-        }
+        if (nextOwner !== prevOwner) { prevOwner = nextOwner; this.pointer.cancelActiveCapture("owner-changed"); }
       }),
     );
+    this.commands = createShowcaseCommands(this);
   }
 
-  /** Scene/document metadata store (`items`, `meshGroups`, `multi`, `polylines`). */
-  get sceneState(): SceneState {
-    return this.state.scene;
+  get lifetime(): AbortSignal { return this.#lifetime.signal; }
+  get disposed(): boolean { return this.#disposed; }
+  get busy(): boolean { return this.runner.busy; }
+  get selectedMesh(): MeshHandle | null { return this.store.getSnapshot().selection; }
+  get selectedItem(): Item | null {
+    const mesh = this.selectedMesh;
+    return mesh === null ? null : (this.document.getSnapshot().items.find((i) => i.mesh === mesh) ?? null);
+  }
+  get selectedItems(): readonly Item[] {
+    const { items, multi } = this.document.getSnapshot();
+    const primary = this.selectedMesh;
+    if (primary === null) return [];
+    const byMesh = new Map(items.map((i) => [i.mesh, i]));
+    const unique = [...new Set(multi[0] !== primary ? [primary] : multi)];
+    return unique.flatMap((h) => { const item = byMesh.get(h); return item ? [item] : []; });
   }
 
-  /** Viewport & display preferences store (`theme`, `wireframe`, `gizmoMode`, camera requests, `units`). */
-  get view(): ViewState {
-    return this.state.view;
+  registerCommand(cmd: EditorCommand<readonly unknown[], unknown>, signal?: AbortSignal): () => void {
+    if (this.#disposed || signal?.aborted) return () => {};
+    this.#commands.set(cmd.id, cmd);
+    let active = true;
+    const unregister = () => {
+      if (!active) return;
+      active = false;
+      this.#commandUnregisters.delete(unregister);
+      signal?.removeEventListener("abort", unregister);
+      if (this.#commands.get(cmd.id) === cmd) this.#commands.delete(cmd.id);
+    };
+    this.#commandUnregisters.add(unregister);
+    if (signal !== undefined) signal.addEventListener("abort", unregister, { once: true });
+    return unregister;
   }
 
-  /** Workspace shell store (`activeEditor`, `activeTab`, `activeTool`, `toast`, `jobs`, `historyStack`). */
-  get workspace(): WorkspaceState {
-    return this.state.workspace;
-  }
+  getCommand(id: string): EditorCommand<readonly unknown[], unknown> | undefined { return this.#commands.get(id); }
 
-  /** Ephemeral interactive tool session store (`sculpt`, `wave6`, `segmentCut`, `inspect`, `align`, etc.). */
-  get toolState(): ToolState {
-    return this.state.tools;
-  }
-
-  /** Aborted when `dispose()` runs; bind timers, listeners, and async work to this signal. */
-  get lifetime(): AbortSignal {
-    return this.#lifetime.signal;
-  }
-
-  get disposed(): boolean {
-    return this.#disposed;
-  }
-
-  /** Selects a mesh (or clears with `null`), keeping `SceneStore.selection` and `AppState.multi` in sync. */
   select(mesh: MeshHandle | null, additive = false): void {
-    const primary = this.store.getSnapshot().selection;
-    selectMesh(this.state, (m) => this.store.select(m), primary, mesh, additive);
+    selectMesh(this.document, (m) => this.store.select(m), this.store.getSnapshot().selection, mesh, additive);
   }
 
-  clearSelection(): void {
-    this.select(null, false);
-  }
+  clearSelection(): void { this.select(null, false); }
 
   openTool(tool: ActiveToolId | null): void {
-    this.state.setActiveTool(tool);
+    const needReveal = tool !== null && !this.view.getSnapshot().rightVisible;
+    this.workspace.setActiveTool(tool);
+    if (needReveal) this.view.setRightVisible(true);
   }
 
   toggleTool(tool: ActiveToolId): void {
-    this.state.toggleActiveTool(tool);
+    const open = this.workspace.getSnapshot().activeTool === tool && this.view.getSnapshot().rightVisible;
+    this.openTool(open ? null : tool);
   }
 
-  closeTool(): void {
-    this.state.setActiveTool(null);
-  }
+  closeTool(): void { this.openTool(null); }
 
   cancelTool(): void {
     this.tools.cancel();
-    if (this.state.getSnapshot().activeTool !== null) {
-      this.state.setActiveTool(null);
-    }
+    if (this.workspace.getSnapshot().activeTool !== null) this.openTool(null);
   }
 
-  undo(): void {
-    this.pointer.afterStroke(() => this.store.undo());
+  undo(): void { if (!this.runner.busy) this.pointer.afterStroke(() => this.store.undo()); }
+  redo(): void { if (!this.runner.busy) this.pointer.afterStroke(() => this.store.redo()); }
+  resetDisplaySettings(): void {
+    const defaults = defaultSettings();
+    this.view.applyDisplaySettings(defaults);
+    this.toolState.applyDisplaySettings(defaults);
   }
-
-  redo(): void {
-    this.pointer.afterStroke(() => this.store.redo());
-  }
-
-  onDispose(cleanup: () => void): void {
-    if (this.#disposed) {
-      cleanup();
-      return;
-    }
-    this.#cleanups.push(cleanup);
-  }
+  onDispose(cleanup: () => void): void { if (this.#disposed) cleanup(); else this.#cleanups.push(cleanup); }
 
   dispose(): void {
-    if (this.#disposed) {
-      return;
-    }
+    if (this.#disposed) return;
     this.#disposed = true;
+    this.runner.dispose();
     this.tools.dispose();
-    if (!this.#lifetime.signal.aborted) {
-      this.#lifetime.abort();
+    this.commands.dispose();
+    if (!this.#lifetime.signal.aborted) this.#lifetime.abort();
+    for (const fn of this.#cleanups.splice(0).reverse()) {
+      try { fn(); } catch (err) { console.error("Editor cleanup failed:", err); }
     }
-    const cleanups = this.#cleanups.splice(0, this.#cleanups.length).reverse();
-    for (const fn of cleanups) {
-      try {
-        fn();
-      } catch (err) {
-        console.error("Editor cleanup failed:", err);
-      }
-    }
+    for (const unregister of [...this.#commandUnregisters]) unregister();
     this.scene.dispose();
     this.pointer.dispose();
-    this.commands.dispose();
+    this.commandBus.dispose();
+    this.#commands.clear();
   }
 }

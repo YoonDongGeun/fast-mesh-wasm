@@ -1,3 +1,4 @@
+import type { Editor } from "../src/editor-core";
 // Real-wasm tests for #254: the multi-mesh boolean over three or more inputs
 // (union all, primary minus others, intersect all; inputs kept or not) and
 // the isotropic remesh, each one undo step that restores the inputs, on the
@@ -8,13 +9,14 @@ import { type MeshHandle, Scene, type SceneLike } from "fast-mesh-wasm";
 import { createSceneStore, type SceneStore } from "fast-mesh-wasm/store";
 import { createWorkerScene, type WorkerLike } from "fast-mesh-wasm/worker";
 import { afterEach, describe, expect, it } from "vitest";
-import { AppState, type Item } from "../src/app/state/app-state";
+import type { Item } from "../src/editor-core/state/types";
 import { duplicateMesh, runBatchBoolean, runIsotropicRemesh } from "../src/engine/workbench-ops";
 import { selectMesh } from "../src/features/select/ux/selection";
 import { batchInputs } from "../src/features/mesh-edit/ux/batch-boolean";
 import { defaultTargetEdge, edgeStats } from "../src/features/mesh-edit/ux/isotropic-remesh";
 import { demoMeshes } from "../src/io/demo";
 import { bounds } from "../src/io/mesh-data";
+import { createTestEditor } from "./helpers/editor-harness";
 
 function boxGeometry(h: number, c: readonly [number, number, number]) {
   const [cx, cy, cz] = c;
@@ -27,13 +29,13 @@ function boxGeometry(h: number, c: readonly [number, number, number]) {
 
 function addBox(
   store: SceneStore,
-  app: AppState,
+  editor: Editor,
   name: string,
   center: readonly [number, number, number],
   translation?: readonly [number, number, number],
 ): Item {
   const g = boxGeometry(1, center);
-  const item = app.addMesh(store, { name, ...g, center: [...center], radius: Math.sqrt(3), volumeId: null, preset: null });
+  const item = editor.document.addMesh(store, { name, ...g, center: [...center], radius: Math.sqrt(3), volumeId: null, preset: null });
   if (translation !== undefined) {
     store.setPlacement(item.mesh, { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [...translation] });
   }
@@ -41,9 +43,9 @@ function addBox(
 }
 
 /** The demo meshes as the loader lists them (origin at each bounding-box centre). */
-function addDemos(store: SceneStore, app: AppState): Item[] {
+function addDemos(store: SceneStore, editor: Editor): Item[] {
   return demoMeshes(false).map((d) =>
-    app.addMesh(store, { name: d.name, ...d.data, ...bounds(d.data.positions), volumeId: null, preset: null }),
+    editor.document.addMesh(store, { name: d.name, ...d.data, ...bounds(d.data.positions), volumeId: null, preset: null }),
   );
 }
 
@@ -98,145 +100,145 @@ afterEach(async () => {
   }
 });
 
-function syncSetup(): { scene: Scene; store: SceneStore; app: AppState } {
+function syncSetup(): { scene: Scene; store: SceneStore; editor: Editor } {
   const scene = new Scene();
   const store = createSceneStore(scene);
-  const app = new AppState();
-  app.follow(store);
+  const { editor } = createTestEditor();
+  editor.document.follow(store);
   cleanups.push(() => {
     store.dispose();
     scene.free();
   });
-  return { scene, store, app };
+  return { scene, store, editor };
 }
 
 /**
  * A, B and C: unit-half boxes at the origin, at +x and (by placement) at +y.
  * Union 16, A minus the others 2, intersection 2.
  */
-function threeBoxes(store: SceneStore, app: AppState): Item[] {
+function threeBoxes(store: SceneStore, editor: Editor): Item[] {
   return [
-    addBox(store, app, "A", [0, 0, 0]),
-    addBox(store, app, "B", [1, 0, 0]),
-    addBox(store, app, "C", [0, 0, 0], [0, 1, 0]),
+    addBox(store, editor, "A", [0, 0, 0]),
+    addBox(store, editor, "B", [1, 0, 0]),
+    addBox(store, editor, "C", [0, 0, 0], [0, 1, 0]),
   ];
 }
 
 /** Shift-clicks `items` in order, so the first is the primary. */
-function shiftSelect(store: SceneStore, app: AppState, items: readonly Item[]): void {
-  items.forEach((it, i) => selectMesh(app, (m) => store.select(m), store.getSnapshot().selection, it.mesh, i > 0));
+function shiftSelect(store: SceneStore, editor: Editor, items: readonly Item[]): void {
+  items.forEach((it, i) => selectMesh(editor.document, (m) => store.select(m), store.getSnapshot().selection, it.mesh, i > 0));
 }
 
 describe("multi-mesh boolean (sync Scene)", () => {
   it("reads three shift-clicked meshes as its inputs, primary first", () => {
-    const { store, app } = syncSetup();
-    const [a, b, c] = threeBoxes(store, app);
-    shiftSelect(store, app, [b, c, a]);
-    expect(batchInputs(app.getSnapshot().multi, store.getSnapshot().selection, app.getSnapshot().items)).toEqual([b, c, a]);
+    const { store, editor } = syncSetup();
+    const [a, b, c] = threeBoxes(store, editor);
+    shiftSelect(store, editor, [b, c, a]);
+    expect(batchInputs(editor.document.getSnapshot().multi, store.getSnapshot().selection, editor.document.getSnapshot().items)).toEqual([b, c, a]);
   });
 
   it("keeps the inputs: the result fills a new mesh in one undo step", async () => {
-    const { scene, store, app } = syncSetup();
-    const inputs = threeBoxes(store, app);
+    const { scene, store, editor } = syncSetup();
+    const inputs = threeBoxes(store, editor);
     const before = shapes(scene, inputs);
     for (const [op, volume] of [
       ["union", 16],
       ["subtract", 2],
       ["intersect", 2],
     ] as const) {
-      const count = app.getSnapshot().items.length;
-      const r = await runBatchBoolean({ store, app, inputs, op, keepInputs: true });
-      expect(app.getSnapshot().items.length).toBe(count + 1);
-      expect(app.getSnapshot().items.at(-1)?.mesh).toBe(r.mesh);
+      const count = editor.document.getSnapshot().items.length;
+      const r = await runBatchBoolean({ store, app: editor.document, inputs, op, keepInputs: true });
+      expect(editor.document.getSnapshot().items.length).toBe(count + 1);
+      expect(editor.document.getSnapshot().items.at(-1)?.mesh).toBe(r.mesh);
       expect(r.name).toBe(`A ${op === "union" ? "union" : op === "subtract" ? "difference" : "intersection"} +2`);
       expect(store.getSnapshot().selection).toBe(r.mesh);
-      expect(app.getSnapshot().multi).toEqual([r.mesh]);
+      expect(editor.document.getSnapshot().multi).toEqual([r.mesh]);
       expect(worldVolume(scene, r.mesh)).toBeCloseTo(volume, 4);
       expect(liveTriangles(scene, r.mesh)).toBe(r.triangles);
       expect(shapes(scene, inputs)).toEqual(before);
     }
     // One undo removes the last result only (#269); redo brings it back.
-    const all = app.getSnapshot().items;
+    const all = editor.document.getSnapshot().items;
     const last = all.at(-1)!;
     store.undo();
-    expect(app.getSnapshot().items).toEqual(all.slice(0, -1));
+    expect(editor.document.getSnapshot().items).toEqual(all.slice(0, -1));
     expect(scene.has(last.mesh)).toBe(false);
-    expect(liveTriangles(scene, app.getSnapshot().items.at(-1)!.mesh)).toBeGreaterThan(0);
+    expect(liveTriangles(scene, editor.document.getSnapshot().items.at(-1)!.mesh)).toBeGreaterThan(0);
     store.redo();
-    expect(app.getSnapshot().items).toEqual(all);
+    expect(editor.document.getSnapshot().items).toEqual(all);
     expect(worldVolume(scene, last.mesh)).toBeCloseTo(2, 4);
     expect(shapes(scene, inputs)).toEqual(before);
   });
 
   it("removes the inputs: the primary takes the result, the others go, and one undo restores all three", async () => {
-    const { scene, store, app } = syncSetup();
+    const { scene, store, editor } = syncSetup();
     // The primary is placed, so the result maps into its local frame.
-    const a = addBox(store, app, "A", [5, 0, 0], [-5, 0, 0]);
-    const b = addBox(store, app, "B", [1, 0, 0]);
-    const c = addBox(store, app, "C", [0, 0, 0], [0, 1, 0]);
+    const a = addBox(store, editor, "A", [5, 0, 0], [-5, 0, 0]);
+    const b = addBox(store, editor, "B", [1, 0, 0]);
+    const c = addBox(store, editor, "C", [0, 0, 0], [0, 1, 0]);
     const inputs = [a, b, c];
     const before = shapes(scene, inputs);
     const placementBefore = scene.placement(a.mesh);
 
-    const r = await runBatchBoolean({ store, app, inputs, op: "subtract", keepInputs: false });
+    const r = await runBatchBoolean({ store, app: editor.document, inputs, op: "subtract", keepInputs: false });
     expect(r.mesh).toBe(a.mesh);
     expect(r.name).toBe("A");
-    expect(app.getSnapshot().items).toEqual([a]);
+    expect(editor.document.getSnapshot().items).toEqual([a]);
     expect(worldVolume(scene, a.mesh)).toBeCloseTo(2, 4);
     expect(scene.placement(a.mesh)).toEqual(placementBefore);
     expect([scene.has(b.mesh), scene.has(c.mesh)]).toEqual([false, false]);
     expect(store.getSnapshot().selection).toBe(a.mesh);
 
     store.undo();
-    expect(app.getSnapshot().items).toEqual(inputs);
+    expect(editor.document.getSnapshot().items).toEqual(inputs);
     expect(shapes(scene, inputs)).toEqual(before);
     // Only the boolean was undone: the placements before it still stand.
     expect(scene.placement(c.mesh).translation).toEqual([0, 1, 0]);
     store.redo();
     expect(worldVolume(scene, a.mesh)).toBeCloseTo(2, 4);
-    expect(app.getSnapshot().items).toEqual([a]);
+    expect(editor.document.getSnapshot().items).toEqual([a]);
   });
 
   it("changes nothing when the result is empty", async () => {
-    const { scene, store, app } = syncSetup();
-    const inputs = [addBox(store, app, "A", [0, 0, 0]), addBox(store, app, "B", [1, 0, 0]), addBox(store, app, "Far", [9, 0, 0])];
+    const { scene, store, editor } = syncSetup();
+    const inputs = [addBox(store, editor, "A", [0, 0, 0]), addBox(store, editor, "B", [1, 0, 0]), addBox(store, editor, "Far", [9, 0, 0])];
     const before = shapes(scene, inputs);
-    await expect(runBatchBoolean({ store, app, inputs, op: "intersect", keepInputs: false })).rejects.toThrow(/do not all overlap/);
+    await expect(runBatchBoolean({ store, app: editor.document, inputs, op: "intersect", keepInputs: false })).rejects.toThrow(/do not all overlap/);
     expect(shapes(scene, inputs)).toEqual(before);
-    expect(app.getSnapshot().items.length).toBe(3);
+    expect(editor.document.getSnapshot().items.length).toBe(3);
   });
 
   it("combines the demo meshes (A, B and a moved copy of A) and undo restores them", async () => {
-    const { scene, store, app } = syncSetup();
-    const [a, b] = addDemos(store, app);
-    const copy = duplicateMesh(store, app, a);
+    const { scene, store, editor } = syncSetup();
+    const [a, b] = addDemos(store, editor);
+    const copy = duplicateMesh(store, editor.document, a);
     store.setPlacement(copy.mesh, { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [0.6, 0.5, 0.3] });
     const inputs = [a, b, copy];
     const before = shapes(scene, inputs);
     const volumes = before.map(([v]) => v);
 
-    const union = await runBatchBoolean({ store, app, inputs, op: "union", keepInputs: false });
+    const union = await runBatchBoolean({ store, app: editor.document, inputs, op: "union", keepInputs: false });
     const unionVolume = worldVolume(scene, union.mesh);
     expect(unionVolume).toBeGreaterThan(Math.max(...volumes));
     expect(unionVolume).toBeLessThan(volumes.reduce((s, v) => s + v, 0));
     store.undo();
     expect(shapes(scene, inputs)).toEqual(before);
 
-    const diff = await runBatchBoolean({ store, app, inputs, op: "subtract", keepInputs: true });
+    const diff = await runBatchBoolean({ store, app: editor.document, inputs, op: "subtract", keepInputs: true });
     expect(worldVolume(scene, diff.mesh)).toBeLessThan(volumes[0]);
-    const inter = await runBatchBoolean({ store, app, inputs, op: "intersect", keepInputs: true });
+    const inter = await runBatchBoolean({ store, app: editor.document, inputs, op: "intersect", keepInputs: true });
     expect(worldVolume(scene, inter.mesh)).toBeGreaterThan(0);
     expect(worldVolume(scene, inter.mesh)).toBeLessThan(Math.min(...volumes));
     expect(shapes(scene, inputs)).toEqual(before);
   }, DEMO_TIMEOUT_MS);
 
   it("takes an open demo mesh through a voxel backend", async () => {
-    const { scene, store, app } = syncSetup();
-    const inputs = addDemos(store, app);
+    const { scene, store, editor } = syncSetup();
+    const inputs = addDemos(store, editor);
     // The exact boolean needs closed inputs; C is an open shell.
-    await expect(runBatchBoolean({ store, app, inputs, op: "union", keepInputs: true })).rejects.toThrow(/closed/);
-    expect(app.getSnapshot().items.length).toBe(3);
-    const r = await runBatchBoolean({ store, app, inputs, op: "union", keepInputs: true, method: "bvhSdf" });
+    await expect(runBatchBoolean({ store, app: editor.document, inputs, op: "union", keepInputs: true })).rejects.toThrow(/closed/);
+    expect(editor.document.getSnapshot().items.length).toBe(3);
+    const r = await runBatchBoolean({ store, app: editor.document, inputs, op: "union", keepInputs: true, method: "bvhSdf" });
     expect(r.triangles).toBeGreaterThan(0);
     expect(liveTriangles(scene, r.mesh)).toBe(r.triangles);
   }, DEMO_TIMEOUT_MS);
@@ -244,8 +246,8 @@ describe("multi-mesh boolean (sync Scene)", () => {
 
 describe("isotropic remesh (sync Scene)", () => {
   it("remeshes a demo mesh at its mean edge length in one undo step", async () => {
-    const { scene, store, app } = syncSetup();
-    const [, b] = addDemos(store, app);
+    const { scene, store, editor } = syncSetup();
+    const [, b] = addDemos(store, editor);
     const v = scene.views(b.mesh);
     const stats = edgeStats(v.positions(), v.indices());
     expect(stats.triangles).toBe(liveTriangles(scene, b.mesh));
@@ -325,42 +327,42 @@ async function settle(store: SceneStore): Promise<void> {
 }
 
 describe("multi-mesh boolean and isotropic remesh (WorkerScene)", () => {
-  async function workerSetup(): Promise<{ store: SceneStore; app: AppState }> {
+  async function workerSetup(): Promise<{ store: SceneStore; editor: Editor }> {
     const scene = await createWorkerScene({ createWorker: () => new NodeWorker() });
     const store = createSceneStore(scene);
-    const app = new AppState();
-    app.follow(store);
+    const { editor } = createTestEditor();
+    editor.document.follow(store);
     cleanups.push(() => {
       store.dispose();
       scene.terminate();
     });
-    return { store, app };
+    return { store, editor };
   }
 
   it("runs both off the main thread, each one undo step", async () => {
-    const { store, app } = await workerSetup();
+    const { store, editor } = await workerSetup();
     expect(store.mode).toBe("worker");
     const scene = store.scene;
-    const inputs = threeBoxes(store, app);
+    const inputs = threeBoxes(store, editor);
     await settle(store);
     const before = shapes(scene, inputs);
 
-    const kept = await runBatchBoolean({ store, app, inputs, op: "union", keepInputs: true });
+    const kept = await runBatchBoolean({ store, app: editor.document, inputs, op: "union", keepInputs: true });
     await settle(store);
     expect(worldVolume(scene, kept.mesh)).toBeCloseTo(16, 4);
-    expect(app.getSnapshot().items.find((i) => i.mesh === kept.mesh)?.triangles).toBe(kept.triangles);
+    expect(editor.document.getSnapshot().items.find((i) => i.mesh === kept.mesh)?.triangles).toBe(kept.triangles);
     store.undo();
     await settle(store);
     expect(store.getSnapshot().meshes.has(kept.mesh)).toBe(false);
-    expect(app.getSnapshot().items).toEqual(inputs);
+    expect(editor.document.getSnapshot().items).toEqual(inputs);
 
-    const r = await runBatchBoolean({ store, app, inputs, op: "intersect", keepInputs: false });
+    const r = await runBatchBoolean({ store, app: editor.document, inputs, op: "intersect", keepInputs: false });
     await settle(store);
     expect(worldVolume(scene, r.mesh)).toBeCloseTo(2, 4);
-    expect(app.getSnapshot().items).toEqual([inputs[0]]);
+    expect(editor.document.getSnapshot().items).toEqual([inputs[0]]);
     store.undo();
     await settle(store);
-    expect(app.getSnapshot().items).toEqual(inputs);
+    expect(editor.document.getSnapshot().items).toEqual(inputs);
     expect(shapes(scene, inputs)).toEqual(before);
 
     const remesh = await runIsotropicRemesh({ store, mesh: inputs[0].mesh, options: { targetEdgeLength: 0.5 } });

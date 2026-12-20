@@ -6,15 +6,14 @@
 import type { Scene } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
-import type { AppState } from "../../../app/state/app-state";
 import { raycastVisibleSurface } from "../../../viewport/ux/surface-raycast";
 import { useViewportInteraction } from "../../../viewport/ux/use-viewport-interaction";
 import { queueSurfaceTap } from "./surface-path-actions";
-import { surfacePathOf, useSurfacePath } from "./surface-paths";
+import { type SurfacePathHost, surfacePathOf, useSurfacePath } from "./surface-paths";
 
 /** Takes the canvas's taps while a geodesic or path pick is armed (via PointerRouter). */
-export function useSurfacePickPointer(app: AppState, store: SceneStore): void {
-  const armed = useSurfacePath(app, (s) => s.armed !== null);
+export function useSurfacePickPointer(host: SurfacePathHost, store: SceneStore): void {
+  const armed = useSurfacePath(host, (s) => s.armed !== null);
 
   useViewportInteraction(
     {
@@ -22,7 +21,7 @@ export function useSurfacePickPointer(app: AppState, store: SceneStore): void {
       layer: "modal",
       owner: "surfacePathPick",
       onTap(sample) {
-        const s = surfacePathOf(app).getSnapshot();
+        const s = surfacePathOf(host).getSnapshot();
         if (s.armed === null || s.mesh === null) {
           return false;
         }
@@ -37,7 +36,7 @@ export function useSurfacePickPointer(app: AppState, store: SceneStore): void {
           ray.direction,
           (mesh) => mesh === target && (store.getSnapshot().meshes.get(mesh)?.desired.visible ?? true),
         );
-        void queueSurfaceTap(app, store.scene, hit);
+        void queueSurfaceTap(host, store.scene, hit);
         return true;
       },
     },

@@ -10,7 +10,8 @@ import { useScene } from "fast-mesh-wasm/react";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
-import { type AppState, type Item, useToolState } from "../../../app/state/app-state";
+import { useEditor, useToolState } from "../../../editor-core/react";
+import type { Item } from "../../../editor-core/state/types";
 import { useViewportInteraction } from "../../../viewport/ux/use-viewport-interaction";
 import {
   computeScreenLineCutPlane,
@@ -21,13 +22,13 @@ import {
 const CLICK_SLOP_PX = 6;
 
 export function SegmentCutLayer(props: {
-  app: AppState;
   items: readonly Item[];
   scene: Scene | WorkerScene;
 }) {
-  const { app, items, scene } = props;
+  const { items, scene } = props;
+  const editor = useEditor();
   const store = useScene();
-  const seg = useToolState(app.tools, (s) => s.segmentCut);
+  const seg = useToolState((s) => s.segmentCut);
   const { camera } = useThree();
   const nextSeedIdRef = useRef(1);
 
@@ -49,7 +50,7 @@ export function SegmentCutLayer(props: {
         if (activeItem === null) {
           return false;
         }
-        const cur = app.getSnapshot().segmentCut;
+        const cur = editor.toolState.getSnapshot().segmentCut;
         if (!cur.armed) {
           return false;
         }
@@ -68,7 +69,7 @@ export function SegmentCutLayer(props: {
         void Promise.resolve()
           .then(() => scene.inspect.raycast(ray.origin, ray.direction, { cull: "none" }))
           .then((hit) => {
-            const latest = app.getSnapshot().segmentCut;
+            const latest = editor.toolState.getSnapshot().segmentCut;
             if (!latest.armed) return;
 
             if (latest.mode === "line") {
@@ -91,7 +92,7 @@ export function SegmentCutLayer(props: {
               }
               if (pt === null) return;
               const nextPts: Vec3[] = latest.linePoints.length >= 2 ? [pt] : [...latest.linePoints, pt];
-              app.patchSegmentCut({
+              editor.toolState.patchSegmentCut({
                 mesh: activeItem.mesh,
                 linePoints: nextPts,
                 lineViewDir: nextPts.length === 2 ? viewDir : null,
@@ -129,7 +130,7 @@ export function SegmentCutLayer(props: {
               colorCss: color.css,
               label: `Segment ${nextIdx + 1}`,
             };
-            app.patchSegmentCut({
+            editor.toolState.patchSegmentCut({
               mesh: targetMesh,
               seeds: [...latest.seeds, seed],
             });

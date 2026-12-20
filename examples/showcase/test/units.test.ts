@@ -21,7 +21,6 @@ import {
   toDisplayVolume,
 } from "../src/shared/ux/units";
 import { defaultSettings } from "../src/shared/ux/settings";
-import { AppState } from "../src/app/state/app-state";
 
 describe("conversion factors", () => {
   it("length: 1 in is 25.4 mm", () => {
@@ -135,47 +134,50 @@ describe("import scale", () => {
   });
 });
 
+import { EditorView } from "../src/editor-core/state/editor-view";
+import { createTestEditor } from "./helpers/editor-harness";
+
 describe("the per-project setting and the global default", () => {
   it("starts on the stored default", () => {
-    const snap = new AppState({ ...defaultSettings(), defaultUnits: "in" }).getSnapshot();
+    const snap = new EditorView({ ...defaultSettings(), defaultUnits: "in" }).getSnapshot();
     expect(snap.units).toBe("in");
     expect(snap.defaultUnits).toBe("in");
   });
 
   it("a pick by hand changes the project's units and the default", () => {
-    const app = new AppState();
-    expect(app.getSnapshot().units).toBe("mm");
-    app.setUnits("in");
-    expect(app.getSnapshot().units).toBe("in");
-    expect(app.getSnapshot().defaultUnits).toBe("in");
+    const { view } = createTestEditor();
+    expect(view.getSnapshot().units).toBe("mm");
+    view.setUnits("in");
+    expect(view.getSnapshot().units).toBe("in");
+    expect(view.getSnapshot().defaultUnits).toBe("in");
   });
 
   it("opening a project changes its units only, never the default", () => {
-    const app = new AppState();
-    app.setProjectUnits("in");
-    expect(app.getSnapshot().units).toBe("in");
-    expect(app.getSnapshot().defaultUnits).toBe("mm");
+    const { view } = createTestEditor();
+    view.setProjectUnits("in");
+    expect(view.getSnapshot().units).toBe("in");
+    expect(view.getSnapshot().defaultUnits).toBe("mm");
     // An older file names none: back to the default.
-    app.setProjectUnits(undefined);
-    expect(app.getSnapshot().units).toBe("mm");
+    view.setProjectUnits(undefined);
+    expect(view.getSnapshot().units).toBe("mm");
   });
 
   it("reset restores mm and the import scale", () => {
-    const app = new AppState();
-    app.setUnits("in");
-    app.setImportScale(importScaleOf("in"));
-    app.resetDisplaySettings();
-    const s = app.getSnapshot();
+    const { editor, view } = createTestEditor();
+    view.setUnits("in");
+    view.setImportScale(importScaleOf("in"));
+    editor.resetDisplaySettings();
+    const s = view.getSnapshot();
     expect([s.units, s.defaultUnits]).toEqual(["mm", "mm"]);
     expect(s.importScale).toEqual({ factor: 1, units: "mm" });
   });
 
   it("the display unit moves no canonical value", () => {
-    const app = new AppState();
-    app.setHeatmapParams({ depth: 25.4, gap: 12.7, tolerance: 1 });
-    app.setEdgeSoftness(0.5);
-    app.setUnits("in");
-    expect(app.getSnapshot().heatmapParams).toEqual({ depth: 25.4, gap: 12.7, tolerance: 1 });
-    expect(app.getSnapshot().edgeSoftness).toBe(0.5);
+    const { view } = createTestEditor();
+    view.setHeatmapParams({ depth: 25.4, gap: 12.7, tolerance: 1 });
+    view.setEdgeSoftness(0.5);
+    view.setUnits("in");
+    expect(view.getSnapshot().heatmapParams).toEqual({ depth: 25.4, gap: 12.7, tolerance: 1 });
+    expect(view.getSnapshot().edgeSoftness).toBe(0.5);
   });
 });

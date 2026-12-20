@@ -3,8 +3,9 @@ import type { Scene } from "fast-mesh-wasm";
 import type { useScene } from "fast-mesh-wasm/react";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useState } from "react";
-import type { AppState, InspectSection, Item } from "../../../app/state/app-state";
-import { useRegisterCommands } from "../../../editor-core/react";
+import type { Item } from "../../../editor-core/document/editor-document";
+import { useEditor, useRegisterCommands } from "../../../editor-core/react";
+import type { InspectSection } from "../../../editor-core/state/types";
 import { formatCoordLength, formatPoint, type LengthUnit } from "../../../shared/ux/units";
 import { keepSectionText } from "../../polylines/ux/polyline-actions";
 import { formatCoord } from "../ux/inspect-tools";
@@ -19,7 +20,6 @@ import {
 } from "../ux/section-clip";
 
 export function SectionControls(props: {
-  app: AppState;
   scene: Scene | WorkerScene;
   store: ReturnType<typeof useScene>;
   items: readonly Item[];
@@ -28,12 +28,13 @@ export function SectionControls(props: {
   active: boolean;
   unit: LengthUnit;
 }) {
-  const { app, scene, store, items, item, section, active, unit } = props;
+  const { scene, store, items, item, section, active, unit } = props;
+  const editor = useEditor();
   const [kept, setKept] = useState<{ text: string; error: boolean } | null>(null);
   useRegisterCommands({
     "polyline:section-keep": () => {
       if (section !== null) {
-        setKept(keepSectionText(app, store, scene, section as InspectSection));
+        setKept(keepSectionText(editor.document, store, scene, section as InspectSection));
       }
     },
   });
@@ -42,7 +43,7 @@ export function SectionControls(props: {
   }
   const readout = sectionReadout(scene, section, item);
   const { center, axis, range, offset } = readout;
-  const actions = sectionActions(app, store, items, section, readout);
+  const actions = sectionActions(editor, store, items, section, readout);
 
   return (
     <div className="readout" data-readout="section">
@@ -96,7 +97,7 @@ export function SectionControls(props: {
               type="button"
               data-action="section-keep"
               title="Keep the plane's contours as polyline objects of the scene"
-              onClick={() => setKept(keepSectionText(app, store, scene, section as InspectSection))}
+              onClick={() => setKept(keepSectionText(editor.document, store, scene, section as InspectSection))}
             >
               Keep contours
             </button>{" "}
@@ -120,14 +121,14 @@ export function SectionControls(props: {
 }
 
 export function ClipControls(props: {
-  app: AppState;
   scene: Scene | WorkerScene;
   items: readonly Item[];
   item: Item | null;
   clip: { min: [number, number, number]; max: [number, number, number] } | null;
   unit: LengthUnit;
 }) {
-  const { app, scene, items, item, clip, unit } = props;
+  const { scene, items, item, clip, unit } = props;
+  const editor = useEditor();
   if (clip === null) {
     return (
       <p>
@@ -138,7 +139,7 @@ export function ClipControls(props: {
           onClick={() => {
             const fit = item === null ? null : fitWorldBox(scene, item);
             if (fit !== null) {
-              app.setClipBox(fit);
+              editor.toolState.setClipBox(fit);
             }
           }}
           title="Keep the selected mesh's middle half"
@@ -151,7 +152,7 @@ export function ClipControls(props: {
   const { lo, hi } = clipSliderBounds(clip);
   void items;
   const set = (axis: number, end: 0 | 1, v: number) => {
-    app.setClipBox(clipBoxWithEnd(clip, axis, end, v));
+    editor.toolState.setClipBox(clipBoxWithEnd(clip, axis, end, v));
   };
   return (
     <div className="readout" data-readout="clip">
@@ -182,7 +183,7 @@ export function ClipControls(props: {
         </div>
       ))}
       <p>
-        <button type="button" data-action="clip-clear" onClick={() => app.setClipBox(null)}>
+        <button type="button" data-action="clip-clear" onClick={() => editor.toolState.setClipBox(null)}>
           Clear box
         </button>
       </p>

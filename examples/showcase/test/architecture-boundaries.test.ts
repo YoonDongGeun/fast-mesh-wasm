@@ -91,12 +91,11 @@ function isNamedListAllTypeOnly(clause: string): boolean {
 }
 
 function collectImportEdges(_filePath: string, source: string): { spec: string; runtime: boolean }[] {
-  const clean = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/[^\n]*/g, "");
+  const clean = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/[^\n]*/g, "$1");
   const edges: { spec: string; runtime: boolean }[] = [];
-  const fromRe = /(?:^|[;\n])\s*(?:import|export)\s+([\s\S]*?)\s+from\s+["']([^"']+)["']/g;
+  const fromRe = /(?:^|[;\n])\s*(?:import|export)\s+([^;"']+?)\s+from\s+["']([^"']+)["']/g;
   for (const m of clean.matchAll(fromRe)) {
     const rawClause = m[1].trim();
-    if (/["']/.test(rawClause)) continue;
     const spec = m[2];
     const runtime = !/^type\b/.test(rawClause) && !isNamedListAllTypeOnly(rawClause);
     edges.push({ spec, runtime });
@@ -154,8 +153,52 @@ function findTarjanSccs(adj: ReadonlyMap<string, ReadonlySet<string>>, minSize =
   return sccs;
 }
 
+const FORBIDDEN_DOM_GLOBAL =
+  /\b(?:globalThis\s*(?:\?\.|\.)\s*(?:window|document)|HTMLElement|HTMLCanvasElement|HTMLInputElement|SVGElement|Element|Document|Window|MouseEvent|PointerEvent|KeyboardEvent|WheelEvent|TouchEvent|ResizeObserver|MutationObserver|IntersectionObserver|requestAnimationFrame|cancelAnimationFrame|getComputedStyle|localStorage|sessionStorage|navigator|DOMParser|CanvasRenderingContext2D|WebGLRenderingContext|WebGL2RenderingContext|FileReader|CustomEvent)\b|(?<!\.)\b(?:window|document)\b/;
+
+function findForbiddenDomGlobal(
+  cleanSource: string,
+  options?: { readonly allowWindowProperty?: boolean },
+): string | null {
+  const withoutStrings = cleanSource.replace(/"[^"\\]*(?:\\.[^"\\]*)*"|'[^'\\]*(?:\\.[^'\\]*)*'/g, "\"\"");
+  // Mask only legitimate `document` property/type declarations (never ternary `? document :`
+  // even across newlines). `window` is only masked when explicitly opted in for CT
+  // volume Hounsfield window fields in `editor-core/state/`.
+  const propNames = options?.allowWindowProperty === true ? "document|window" : "document";
+  const propDeclAtBoundary = new RegExp(
+    `(^|[{,;])(\\s*(?:(?:readonly|public|private|protected)\\s+)?)(?:${propNames})(\\s*\\??:)`,
+    "g",
+  );
+  const propDeclWithModifier = new RegExp(
+    `\\b((?:readonly|public|private|protected)\\s+)(?:${propNames})(\\s*\\??:)`,
+    "g",
+  );
+  const masked = withoutStrings
+    .replace(propDeclAtBoundary, "$1$2__dom_prop__$3")
+    .replace(propDeclWithModifier, "$1__dom_prop__$2");
+  const match = FORBIDDEN_DOM_GLOBAL.exec(masked);
+  return match === null ? null : match[0];
+}
+
 describe("showcase architecture boundaries", () => {
   const allFiles = walkTsFiles(SHOWCASE_SRC);
+
+  it("detects DOM global bypasses while allowing typed document properties and host.document", () => {
+    expect(findForbiddenDomGlobal("const x = cond ? window : null;")).toBe("window");
+    expect(findForbiddenDomGlobal("const x = cond ? document : fallback;")).toBe("document");
+    expect(findForbiddenDomGlobal("const x = cond ?\n  document : fallback;")).toBe("document");
+    expect(findForbiddenDomGlobal("const x = globalThis?.window;")).toBe("globalThis?.window");
+    expect(findForbiddenDomGlobal("const x = globalThis?.document;")).toBe("globalThis?.document");
+    expect(findForbiddenDomGlobal("window.foo();")).toBe("window");
+    expect(findForbiddenDomGlobal("document.body;")).toBe("document");
+    expect(findForbiddenDomGlobal("const o = { window: 1 };")).toBe("window");
+    expect(findForbiddenDomGlobal("const o = { window: 1 };", { allowWindowProperty: true })).toBeNull();
+    expect(findForbiddenDomGlobal("const x = cond ? window : null;", { allowWindowProperty: true })).toBe("window");
+    expect(findForbiddenDomGlobal("interface Ctx { readonly document: EditorDocument; }")).toBeNull();
+    expect(findForbiddenDomGlobal("const x = host.document.getSnapshot();")).toBeNull();
+    expect(findForbiddenDomGlobal('type H = Pick<Ctx, "store" | "document">;')).toBeNull();
+    expect(findForbiddenDomGlobal('import type { Item } from "../document/editor-document";')).toBeNull();
+  });
 
   it("keeps editor-core (excluding react.tsx) free of React, Three.js, R3F, and DOM globals", () => {
     const violations: string[] = [];
@@ -166,12 +209,14 @@ describe("showcase architecture boundaries", () => {
       }
       const src = readFileSync(file, "utf8");
       for (const spec of collectImports(src)) {
-        if (/^(react|react-dom|three|@react-three\/)/.test(spec)) {
+        if (/^(react|react-dom|three|@react-three\/|fast-mesh-wasm\/(react|r3f|three))/.test(spec)) {
           violations.push(`${rel}: forbidden import "${spec}"`);
         }
       }
-      if (/\b(window|document)\./.test(src)) {
-        violations.push(`${rel}: forbidden DOM global reference`);
+      const clean = src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/[^\n]*/g, "$1");
+      const domMatch = findForbiddenDomGlobal(clean, { allowWindowProperty: true });
+      if (domMatch !== null) {
+        violations.push(`${rel}: forbidden DOM global reference "${domMatch}"`);
       }
     }
     expect(violations).toEqual([]);
@@ -441,7 +486,7 @@ describe("showcase architecture boundaries", () => {
     expect(details).toEqual([]);
   });
 
-  it("keeps app/state/ free of editor-core/, editor-core/ free of app/ux/, and app/ux/ free of viewport/", () => {
+  it("keeps editor-core/{document,state}/ free of app/, editor-core/ free of app/ux/, and app/ux/ free of viewport/", () => {
     const violations: string[] = [];
     for (const file of allFiles) {
       const rel = relPath(file);
@@ -449,14 +494,27 @@ describe("showcase architecture boundaries", () => {
       for (const spec of collectImports(src)) {
         const resolved = resolveShowcaseImport(file, spec);
         if (resolved === null) continue;
-        if (rel.startsWith("app/state/") && topLayerOf(resolved) === "editor-core") {
-          violations.push(`${rel}: forbidden app/state -> editor-core import "${spec}" (-> ${resolved})`);
+        // editor-core/document/* and editor-core/state/* must never import from app/.
+        if (
+          (rel.startsWith("editor-core/document/") || rel.startsWith("editor-core/state/")) &&
+          topLayerOf(resolved) === "app"
+        ) {
+          violations.push(`${rel}: forbidden editor-core -> app import "${spec}" (-> ${resolved})`);
         }
         if (rel.startsWith("editor-core/") && resolved.startsWith("app/ux/")) {
           violations.push(`${rel}: forbidden editor-core -> app/ux import "${spec}" (-> ${resolved})`);
         }
         if (rel.startsWith("app/ux/") && topLayerOf(resolved) === "viewport") {
           violations.push(`${rel}: forbidden app/ux -> viewport import "${spec}" (-> ${resolved})`);
+        }
+      }
+      if (rel.startsWith("editor-core/commands/")) {
+        for (const edge of collectImportEdges(file, src)) {
+          if (!edge.runtime) continue;
+          const resolved = resolveShowcaseImport(file, edge.spec);
+          if (resolved !== null && topLayerOf(resolved) === "app") {
+            violations.push(`${rel}: forbidden runtime command -> app import "${edge.spec}" (-> ${resolved})`);
+          }
         }
       }
     }
@@ -479,16 +537,71 @@ describe("showcase architecture boundaries", () => {
     expect(violations).toEqual([]);
   });
 
-  it("keeps app/state/ free of features/ imports (runtime or type)", () => {
+  it("forbids AppState, app/state, app-state, useApp, and useOptionalEditor across showcase src and test", () => {
+    expect(existsSync(join(SHOWCASE_SRC, "app/state"))).toBe(false);
+
+    const legacyRe = /\bAppState\b|app\/state|app-state|\buseApp\b|\buseOptionalEditor\b/;
+    const violations: string[] = [];
+    for (const file of [...allFiles, ...walkTsFiles(SHOWCASE_TEST, true)]) {
+      const normalized = file.replace(/\\/g, "/");
+      if (normalized.endsWith("/architecture-boundaries.test.ts")) {
+        continue;
+      }
+      const clean = readFileSync(file, "utf8")
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .replace(/(^|\s)\/\/[^\n]*/g, "$1");
+      const m = legacyRe.exec(clean);
+      if (m !== null) {
+        violations.push(`${relative(SHOWCASE_SRC, file).replace(/\\/g, "/")}: forbidden legacy ref "${m[0]}"`);
+      }
+    }
+    expect(violations).toEqual([]);
+  });
+
+  it("keeps editor-core/editor.ts thin (<= 220 lines)", () => {
+    const editorLines = readFileSync(join(SHOWCASE_SRC, "editor-core/editor.ts"), "utf8").split(/\r?\n/).length;
+    expect(editorLines).toBeLessThanOrEqual(220);
+  });
+
+  it("keeps every editor-core/commands/ module focused (<= 250 lines) and free of run-in-one-step", () => {
+    expect(existsSync(join(SHOWCASE_SRC, "editor-core/commands/run-in-one-step.ts"))).toBe(false);
+    expect(existsSync(join(SHOWCASE_SRC, "editor-core/run-in-one-step.ts"))).toBe(false);
+
+    const commandFiles = allFiles.filter((file) => {
+      const rel = relPath(file);
+      return rel.startsWith("editor-core/commands/") && rel.endsWith(".ts");
+    });
+    expect(commandFiles.length).toBeGreaterThan(0);
+
+    const oversizedCommands: string[] = [];
+    for (const file of commandFiles) {
+      const rel = relPath(file);
+      const lineCount = readFileSync(file, "utf8").split(/\r?\n/).length;
+      if (lineCount > 250) {
+        oversizedCommands.push(`${rel}: ${lineCount} lines (> 250)`);
+      }
+    }
+    expect(oversizedCommands).toEqual([]);
+
     const violations: string[] = [];
     for (const file of allFiles) {
       const rel = relPath(file);
-      if (!rel.startsWith("app/state/")) continue;
+      const clean = readFileSync(file, "utf8")
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .replace(/(^|\s)\/\/[^\n]*/g, "$1");
+      if (/\brunInOneStep\b|run-in-one-step/.test(clean)) {
+        violations.push(`${rel}: forbidden run-in-one-step reference`);
+      }
+    }
+    for (const file of walkTsFiles(SHOWCASE_TEST, true)) {
+      const normalized = file.replace(/\\/g, "/");
+      if (normalized.endsWith("/architecture-boundaries.test.ts")) {
+        continue;
+      }
       const src = readFileSync(file, "utf8");
       for (const spec of collectImports(src)) {
-        const resolved = resolveShowcaseImport(file, spec);
-        if (resolved !== null && topLayerOf(resolved) === "features") {
-          violations.push(`${rel}: forbidden app/state -> features import "${spec}" (-> ${resolved})`);
+        if (/run-in-one-step/.test(spec)) {
+          violations.push(`${relative(SHOWCASE_SRC, file).replace(/\\/g, "/")}: forbidden import "${spec}"`);
         }
       }
     }
@@ -522,5 +635,57 @@ describe("showcase architecture boundaries", () => {
     const largeTypeSccs = findTarjanSccs(allAdj, 5);
     expect(runtimeCycles).toEqual([]);
     expect(largeTypeSccs).toEqual([]);
+  });
+
+  it("forbids temporary new Scene() instances inside engine/ops/", () => {
+    const opsFiles = allFiles.filter((file) => {
+      const rel = relPath(file);
+      return rel.startsWith("engine/ops/") && rel.endsWith(".ts");
+    });
+    expect(opsFiles.length).toBeGreaterThan(0);
+
+    const violations: string[] = [];
+    for (const file of opsFiles) {
+      const rel = relPath(file);
+      const src = readFileSync(file, "utf8");
+      if (/\bnew\s+Scene\s*\(/.test(src)) {
+        violations.push(`${rel}: forbidden temporary new Scene() instance`);
+      }
+    }
+    expect(violations).toEqual([]);
+  });
+
+  it("keeps editor-core/commands/ free of React, Three.js, DOM globals, features/, viewport/, and shell/", () => {
+    const commandFiles = allFiles.filter((file) => relPath(file).startsWith("editor-core/commands/"));
+    expect(commandFiles.length).toBeGreaterThan(0);
+
+    const forbiddenLayers = new Set(["features", "viewport", "shell"]);
+
+    const violations: string[] = [];
+    for (const file of commandFiles) {
+      const rel = relPath(file);
+      const clean = readFileSync(file, "utf8")
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .replace(/(^|\s)\/\/[^\n]*/g, "$1");
+      for (const { spec } of collectImportEdges(file, clean)) {
+        if (/^(react|react-dom|three|@react-three\/|fast-mesh-wasm\/(react|r3f|three))/.test(spec)) {
+          violations.push(`${rel}: forbidden import "${spec}"`);
+          continue;
+        }
+        const resolved = resolveShowcaseImport(file, spec);
+        if (resolved !== null && forbiddenLayers.has(topLayerOf(resolved))) {
+          violations.push(`${rel}: forbidden layer import "${spec}" (-> ${resolved})`);
+          continue;
+        }
+        if (/(?:^|\/)(features|viewport|shell)(?:\/|$)/.test(spec)) {
+          violations.push(`${rel}: forbidden layer import "${spec}"`);
+        }
+      }
+      const domMatch = findForbiddenDomGlobal(clean);
+      if (domMatch !== null) {
+        violations.push(`${rel}: forbidden DOM global reference "${domMatch}"`);
+      }
+    }
+    expect(violations).toEqual([]);
   });
 });

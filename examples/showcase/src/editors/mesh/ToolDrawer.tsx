@@ -1,12 +1,8 @@
 // On-demand single-tool floating right drawer for the Mesh Editor.
 // Renders nothing when `activeTool === null` so the 3D viewport stays wide open.
 import { useScene, useSelection } from "fast-mesh-wasm/react";
-import {
-  type ActiveToolId,
-  type GizmoMode,
-  useViewState,
-  useWorkspaceState,
-} from "../../app/state/app-state";
+import { useView, useWorkspace } from "../../editor-core/react";
+import type { ActiveToolId, GizmoMode } from "../../editor-core/state/types";
 import {
   AlignPanel,
   BuildPlatePanel,
@@ -59,13 +55,13 @@ const TOOL_META: Record<ActiveToolId, { title: string; icon: IconName }> = {
 };
 
 export function ToolDrawer(props: EditorContextProps) {
-  const { app, editor, engine } = props;
+  const { editor, engine } = props;
   const store = useScene();
   const [selection] = useSelection();
-  const mode = useViewState(app.view, (s) => s.gizmoMode);
-  const onSetMode = (next: GizmoMode) => app.setGizmoMode(next);
-  const activeTool = useWorkspaceState(app.workspace, (s) => s.activeTool);
-  const rightVisible = useViewState(app.view, (s) => s.rightVisible);
+  const mode = useView((s) => s.gizmoMode);
+  const onSetMode = (next: GizmoMode) => editor.view.setGizmoMode(next);
+  const activeTool = useWorkspace((s) => s.activeTool);
+  const rightVisible = useView((s) => s.rightVisible);
   const drawerVisible = activeTool !== null && rightVisible;
 
   if (!drawerVisible) {
@@ -93,7 +89,7 @@ export function ToolDrawer(props: EditorContextProps) {
         </button>
       </header>
       <div className="tool-drawer-body">
-        {renderToolBody(activeTool, props, store, mode, onSetMode, selection, engine)}
+        {renderToolBody(activeTool, store, mode, onSetMode, selection, engine)}
       </div>
     </aside>
   );
@@ -101,24 +97,22 @@ export function ToolDrawer(props: EditorContextProps) {
 
 function renderToolBody(
   activeTool: ActiveToolId,
-  props: EditorContextProps,
   store: ReturnType<typeof useScene>,
   mode: GizmoMode,
   onSetMode: (mode: GizmoMode) => void,
   selection: ReturnType<typeof useSelection>[0],
   engine: EditorContextProps["engine"],
 ) {
-  const { app } = props;
   switch (activeTool) {
     case "transform":
     case "placement":
-      return <TransformPanel app={app} mode={mode} onMode={onSetMode} />;
+      return <TransformPanel mode={mode} onMode={onSetMode} />;
     case "faceSelect":
-      return <SelectPanel app={app} store={store} inDrawer />;
+      return <SelectPanel store={store} inDrawer />;
     case "repair":
-      return <RepairPanel app={app} scene={engine.scene} inDrawer />;
+      return <RepairPanel scene={engine.scene} inDrawer />;
     case "segmentCut":
-      return <SegmentCutPanel app={app} scene={engine.scene} />;
+      return <SegmentCutPanel scene={engine.scene} />;
     case "boolean":
     case "batchBoolean":
     case "planeCut":
@@ -131,34 +125,34 @@ function renderToolBody(
     case "lattice":
     case "drain":
     case "stamp":
-      return <ModelingPanel app={app} tool={activeTool} />;
+      return <ModelingPanel tool={activeTool} />;
     case "polylines":
-      return <PolylinePanel app={app} />;
+      return <PolylinePanel />;
     case "sculpt":
       return (
         <div className="sculpt-drawer-stack">
-          <SculptToolbox app={app} selection={selection} />
+          <SculptToolbox selection={selection} />
         </div>
       );
     case "deform":
-      return <DeformPanel app={app} store={store} />;
+      return <DeformPanel store={store} />;
     case "align":
-      return <AlignPanel app={app} />;
+      return <AlignPanel />;
     case "collision":
-      return <CollisionPanel app={app} scene={engine.scene} />;
+      return <CollisionPanel scene={engine.scene} />;
     case "points":
-      return <PointsPanel app={app} store={store} />;
+      return <PointsPanel store={store} />;
     case "inspect":
-      return <InspectPanel app={app} scene={engine.scene} focus="measure" />;
+      return <InspectPanel scene={engine.scene} focus="measure" />;
     case "inspectSection":
-      return <InspectPanel app={app} scene={engine.scene} focus="section" />;
+      return <InspectPanel scene={engine.scene} focus="section" />;
     case "inspectMaps":
-      return <InspectPanel app={app} scene={engine.scene} focus="maps" />;
+      return <InspectPanel scene={engine.scene} focus="maps" />;
     case "inspectMetrology":
-      return <InspectPanel app={app} scene={engine.scene} focus="metrology" />;
+      return <InspectPanel scene={engine.scene} focus="metrology" />;
     case "buildPlate":
-      return <BuildPlatePanel app={app} />;
+      return <BuildPlatePanel />;
     case "export":
-      return <ExportPanel app={app} scene={engine.scene} />;
+      return <ExportPanel scene={engine.scene} />;
   }
 }

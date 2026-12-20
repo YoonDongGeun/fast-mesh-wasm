@@ -4,7 +4,8 @@ import type { Scene } from "fast-mesh-wasm";
 import { useScene } from "fast-mesh-wasm/react";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useEffect, useRef, useState } from "react";
-import { type AppState, type Item, useSceneState, useViewState } from "../../../app/state/app-state";
+import type { Item } from "../../../editor-core/document/types";
+import { useDocument, useView } from "../../../editor-core/react";
 import { downloadBytes, downloadReportText } from "../../../io/report";
 import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 import {
@@ -26,11 +27,11 @@ function message(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
-export function useHeightMapExport(app: AppState, scene: Scene | WorkerScene, picked: Item | null) {
+export function useHeightMapExport(scene: Scene | WorkerScene, picked: Item | null) {
   const store = useScene();
   const runtime = useViewportRuntime();
-  const units = useViewState(app.view, (s) => s.units);
-  const items = useSceneState(app.scene, (s) => s.items);
+  const units = useView((s) => s.units);
+  const items = useDocument((s) => s.items);
   const [params, setParams] = useState<HeightMapParams>(DEFAULT_HEIGHT_MAP);
   const [source, setSource] = useState<HeightMapSource>("mesh");
   const [progress, setProgress] = useState<number | null>(null);

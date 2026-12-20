@@ -5,7 +5,7 @@ import type { RepairOp } from "fast-mesh-wasm";
 import { type ContactHeatmapOptions, contactHeatmap, type SceneStore } from "fast-mesh-wasm/store";
 import * as THREE from "three";
 import type { Engine } from "../../engine/types";
-import { inspect } from "../state/readouts";
+import { inspect } from "../../editor-core/state/readouts";
 import { drawModelPreview, drawRowPreview, meshPreviewStats, redrawMeshPreview } from "../../features/home/ui/mesh-preview";
 import { settingsFromSnapshot } from "../../shared/ux/settings";
 import { collectProject, parseProjectDoc, restoreProject } from "../../io/project";
@@ -13,8 +13,7 @@ import { type CollisionCsvRow, collisionRowsToCsv, contoursToDxf, contoursToSvg 
 import { parseBigFileParams } from "../../io/big-file";
 import { buildCollisionRows, readSectionContours } from "../../features/home/ux/export-actions";
 import { shadeProbe } from "./shade-probe";
-import type { AppState } from "../state/app-state";
-import type { Editor } from "../../editor-core";
+import { createProjectPort, type Editor } from "../../editor-core";
 import { getMeshMaterialCache } from "../../viewport/ux/mesh-material-cache";
 import { getEditorViewportRuntime } from "../../viewport/ux/three-viewport-adapter";
 import { getSliceQuads } from "../../features/ct/ux/slice-quads-slot";
@@ -39,19 +38,20 @@ import { placementToolOf } from "../../features/transform/ux/placement-picks";
 export function installTestHook(
   store: SceneStore,
   engine: Engine,
-  app: AppState,
+  editor: Editor,
   loader?: { cancelJob(id: number): void },
-  editor?: Editor | null,
 ): void {
+  const { document: doc, view, workspace, toolState } = editor;
   const runtime = () => getEditorViewportRuntime(editor);
-  const nameOf = (m: unknown) => app.getSnapshot().items.find((i) => i.mesh === m)?.name ?? null;
+  const nameOf = (m: unknown) => doc.getSnapshot().items.find((i) => i.mesh === m)?.name ?? null;
   const find = (name: string) => {
-    const item = app.getSnapshot().items.find((i) => i.name === name);
+    const item = doc.getSnapshot().items.find((i) => i.name === name);
     if (item === undefined) {
       throw new Error(`no mesh named ${name}`);
     }
     return item;
   };
+  const projectPort = createProjectPort(editor);
   const baseColors = new Map<unknown, THREE.Color>();
   const releases = new Map<"collision" | "group", () => void>();
   (globalThis as { __showcase?: unknown }).__showcase = {
@@ -62,7 +62,7 @@ export function installTestHook(
     /** The listed meshes: name, triangles as loaded, source volume, whether `<FastMesh>` has drawn geometry for it, and whether it shows. */
     items: () => {
       const rt = runtime();
-      return app.getSnapshot().items.map((i) => ({
+      return doc.getSnapshot().items.map((i) => ({
         name: i.name,
         triangles: i.triangles,
         volumeId: i.volumeId,
@@ -74,17 +74,17 @@ export function installTestHook(
     },
     /** The Create dialog: whether it is open, its shape, and the preview's triangles (0 with none). */
     createDialog: () => {
-      const d = createDialogOf(app).getSnapshot();
+      const d = createDialogOf(editor).getSnapshot();
       return { open: d.open, kind: d.kind, previewTriangles: (d.preview?.mesh.indices.length ?? 0) / 3 };
     },
     /** The Text dialog: whether it is open, and the preview's triangles (0 with none). */
     textDialog: () => {
-      const d = textDialogOf(app).getSnapshot();
+      const d = textDialogOf(editor).getSnapshot();
       return { open: d.open, previewTriangles: (d.preview?.mesh.indices.length ?? 0) / 3 };
     },
     /** The Image to Relief dialog: whether it is open, and the preview's triangles (0 with none). */
     reliefDialog: () => {
-      const d = reliefDialogOf(app).getSnapshot();
+      const d = reliefDialogOf(editor).getSnapshot();
       return { open: d.open, previewTriangles: (d.preview?.mesh.indices.length ?? 0) / 3 };
     },
     /** Exports a height map of the named mesh, without the downloads: the PNG's bytes, the JSON and the pixels that see a surface. */
@@ -100,27 +100,27 @@ export function installTestHook(
     /** The lattice preview: its triangles (0 with none), and the opacity mesh `name` is drawn with. */
     latticePreview: (name: string) => {
       const material = runtime().bindings.get(find(name).mesh)?.object.material as THREE.Material | undefined;
-      const shown = latticePreviewOf(app).getSnapshot();
+      const shown = latticePreviewOf(editor).getSnapshot();
       return { triangles: (shown?.walls.indices.length ?? 0) / 3, opacity: material?.opacity ?? null };
     },
     /** The status bar's notice that an action cannot be undone (#281), or null. */
-    historyNotice: () => app.getSnapshot().historyNotice?.text ?? null,
+    historyNotice: () => workspace.getSnapshot().historyNotice?.text ?? null,
     /** What the mesh's list picture cost, and how many were started and finished. */
     meshPreview: (name: string) => meshPreviewStats(find(name).mesh),
     /** Draws the mesh's list picture again now, as an edit would after its quiet time. */
     redrawMeshPreview: (name: string) => redrawMeshPreview(find(name).mesh),
     /** The items from `from` on as a built-in model's picture: a data URL, or null with nothing to draw. */
     modelPreview: (from: number, type = "image/png", quality?: number) =>
-      drawModelPreview(store.scene, app.getSnapshot().items.slice(from).map((i) => i.mesh))?.toDataURL(type, quality) ?? null,
+      drawModelPreview(store.scene, doc.getSnapshot().items.slice(from).map((i) => i.mesh))?.toDataURL(type, quality) ?? null,
     /** The item at `index` drawn as its row draws it, a PNG data URL (null with nothing to draw). */
     rowPreview: (index: number) => {
-      const item = app.getSnapshot().items[index];
+      const item = doc.getSnapshot().items[index];
       return drawRowPreview(store.scene, item.mesh, item.color)?.toDataURL() ?? null;
     },
     /** A mesh's stored positions, as the engine holds them. */
     positions: (name: string) => Array.from(store.scene.views(find(name).mesh).positions()),
     indices: (name: string) => Array.from(store.scene.views(find(name).mesh).indices()),
-    jobs: () => app.getSnapshot().jobs.map((j) => ({ ...j })),
+    jobs: () => workspace.getSnapshot().jobs.map((j) => ({ ...j })),
     /** The large-file UX state: the decimate toggle and the URL thresholds. */
     bigFile: () => {
       let params = { warnTriangles: 500_000, decimateTriangles: 1_000_000, decimateTarget: 200_000 };
@@ -130,7 +130,7 @@ export function installTestHook(
       } catch {
         // Defaults stand.
       }
-      return { decimateOnLoad: app.getSnapshot().decimateOnLoad, ...params };
+      return { decimateOnLoad: view.getSnapshot().decimateOnLoad, ...params };
     },
     /** Cancels a load by job id (no-op when finished or unknown). */
     ...(loader === undefined ? {} : { cancelLoad: (id: number) => loader.cancelJob(id) }),
@@ -140,19 +140,19 @@ export function installTestHook(
     },
     selected: () => {
       const sel = store.getSnapshot().selection;
-      return app.getSnapshot().items.find((i) => i.mesh === sel)?.name ?? null;
+      return doc.getSnapshot().items.find((i) => i.mesh === sel)?.name ?? null;
     },
     /** The shift-clicked meshes in click order (the primary first), by name. */
     multi: () => {
-      const items = app.getSnapshot().items;
-      return app
+      const items = doc.getSnapshot().items;
+      return doc
         .getSnapshot()
         .multi.map((m) => items.find((i) => i.mesh === m)?.name ?? null);
     },
     /** How the mesh's colouring is drawn (`<FastMesh shading>` as bound), and the edge softness. */
     shading: (name: string) => {
       const b = runtime().bindings.get(find(name).mesh) as { shading?: string } | undefined;
-      return { shading: b?.shading ?? null, edgeSoftness: app.getSnapshot().edgeSoftness };
+      return { shading: b?.shading ?? null, edgeSoftness: view.getSnapshot().edgeSoftness };
     },
     /** Fragment shading on the GPU, read back (see shade-probe.ts). */
     shadeProbe,
@@ -165,17 +165,17 @@ export function installTestHook(
     runRepair: (name: string, op: RepairOp) => store.repair(find(name).mesh, op),
     /** The painted mask's vertex slots, ascending; `null` without one. */
     sculptMask: () => {
-      const m = app.getSnapshot().sculptMask;
+      const m = toolState.getSnapshot().sculptMask;
       return m === null ? null : Array.from(m.vertices);
     },
     /** The mask's slots added by splits, not painted. */
-    sculptMaskInherited: () => Array.from(app.getSnapshot().sculptMask?.inherited ?? []),
+    sculptMaskInherited: () => Array.from(toolState.getSnapshot().sculptMask?.inherited ?? []),
     /** Why the mask was last cleared against its will, if it was. */
-    sculptMaskNotice: () => app.getSnapshot().sculptMaskNotice,
+    sculptMaskNotice: () => toolState.getSnapshot().sculptMaskNotice,
     /** Sets the mesh's base colour (`null` restores the one it had), like a project load does. */
     meshColor: (name: string, hex: number | null) => {
       const item = find(name);
-      const material = getMeshMaterialCache(app).ensure(item);
+      const material = getMeshMaterialCache(doc).ensure(item);
       if (hex === null) {
         material.color.copy(baseColors.get(item.mesh) ?? material.color);
         return;
@@ -190,12 +190,13 @@ export function installTestHook(
     /** The mesh's whole placement (rotation row-major), and the armed placement pick's kind and point count (#256). */
     placement: (name: string) => store.scene.placement(find(name).mesh),
     placementPick: () => {
-      const pick = placementToolOf(app).getSnapshot().pick;
+      const pick = placementToolOf(editor).getSnapshot().pick;
       return pick === null ? null : { kind: pick.kind, points: pick.points.length };
     },
     /** The align panel's landmark points per mesh and whether it is picking, and the symmetry plane's mesh (#253). */
     alignTool: () => {
-      const { landmarks, symmetry } = alignToolOf(app).getSnapshot();
+      const { landmarks } = alignToolOf(editor).getSnapshot();
+      const symmetry = doc.getSnapshot().symmetry ?? null;
       return {
         landmarks:
           landmarks === null
@@ -205,7 +206,7 @@ export function installTestHook(
       };
     },
     /** The build plate as set, and a mesh's world box around its geometry as placed (#266). */
-    buildPlate: () => ({ ...app.getSnapshot().buildPlate }),
+    buildPlate: () => ({ ...view.getSnapshot().buildPlate }),
     worldBox: async (name: string) => {
       const { mesh } = find(name);
       return (await readWorldBoxes(store.scene, [mesh])).get(mesh) ?? null;
@@ -221,7 +222,7 @@ export function installTestHook(
       if (g === null) {
         return null;
       }
-      const item = app.getSnapshot().items.find((i) => rt.bindings.get(i.mesh)?.object === g.object);
+      const item = doc.getSnapshot().items.find((i) => rt.bindings.get(i.mesh)?.object === g.object);
       return { mesh: item?.name ?? null, axis: g.axis };
     },
     /**
@@ -232,7 +233,7 @@ export function installTestHook(
      * are current.
      */
     collision: () => {
-      const { a, b } = app.getSnapshot().collision;
+      const { a, b } = doc.getSnapshot().collision;
       const shown = (m: typeof a) => {
         const st = m === null ? undefined : store.getSnapshot().meshes.get(m);
         const c = st?.display.coloring ?? null;
@@ -240,10 +241,10 @@ export function installTestHook(
         return st === undefined ? null : { status: st.status, to, range: c?.range ?? null };
       };
       return {
-        mode: app.getSnapshot().collisionMode,
+        mode: toolState.getSnapshot().collisionMode,
         a: nameOf(a),
         b: nameOf(b),
-        coloring: Object.fromEntries(app.getSnapshot().items.map((i) => [i.name, shown(i.mesh)])),
+        coloring: Object.fromEntries(doc.getSnapshot().items.map((i) => [i.name, shown(i.mesh)])),
         readouts: inspect.collision.readouts,
         updates: inspect.collision.updates,
         starts: inspect.collision.starts,
@@ -260,7 +261,7 @@ export function installTestHook(
      * and the hover tip (mesh, nearest partner, distance).
      */
     group: () => {
-      const { members, pairs } = app.getSnapshot().group;
+      const { members, pairs } = doc.getSnapshot().group;
       const r = inspect.group.readouts;
       const h = inspect.hover;
       return {
@@ -358,7 +359,7 @@ export function installTestHook(
       if (mesh === null) {
         return null;
       }
-      return qualityReportFile(await readQualityReport(app, engine.scene, mesh), format, app.getSnapshot().units).text;
+      return qualityReportFile(await readQualityReport(editor, engine.scene, mesh), format, view.getSnapshot().units).text;
     },
     /**
      * The geodesic map and surface path (#252): the picked mesh, the armed pick, the method, the source
@@ -366,7 +367,7 @@ export function installTestHook(
      * segments drawn, and the map shown with how many map queries landed.
      */
     surfacePath: () => {
-      const s = surfacePathOf(app).getSnapshot();
+      const s = surfacePathOf(editor).getSnapshot();
       const m = geodesicMapProbe.shown;
       return {
         mesh: nameOf(s.mesh),
@@ -386,7 +387,7 @@ export function installTestHook(
     },
     /** The kept polylines (#268): their names, points, lengths, whether closed and visible, and whether selected. */
     polylines: () => {
-      const { polylines, polylineSelection } = app.getSnapshot();
+      const { polylines, polylineSelection } = doc.getSnapshot();
       return polylines.map((p) => ({
         name: p.name,
         color: p.color,
@@ -407,7 +408,7 @@ export function installTestHook(
     sceneVolume: () => ({ ...inspect.sceneVolume }),
     /** The linked volume-view state: the series, slices, window, overlay, 3D preset and tab. */
     mpr: () => {
-      const m = app.getSnapshot().volumeMpr;
+      const m = toolState.getSnapshot().volumeMpr;
       return m === null
         ? null
         : {
@@ -455,16 +456,16 @@ export function installTestHook(
       return out;
     },
     /** Whether every mesh draws wireframed. */
-    wireframe: () => app.getSnapshot().wireframe,
+    wireframe: () => view.getSnapshot().wireframe,
     /** The persisted display settings, as stored (issue #144). */
-    settings: () => settingsFromSnapshot(app.getSnapshot()),
+    settings: () => settingsFromSnapshot({ ...view.getSnapshot(), ...toolState.getSnapshot() }),
     /** The display unit, its global default, and what loads are assumed to be in. */
     units: () => {
-      const { units, defaultUnits, importScale } = app.getSnapshot();
+      const { units, defaultUnits, importScale } = view.getSnapshot();
       return { units, defaultUnits, importScale };
     },
     /** Restores the display defaults (the status bar's reset). */
-    resetSettings: () => app.resetDisplaySettings(),
+    resetSettings: () => editor.resetDisplaySettings(),
     /** The wireframe overlays in the scene: meshes bound, overlays shown, and whether every solid stayed shaded. */
     wireOverlays: () => {
       const rt = runtime();
@@ -518,27 +519,27 @@ export function installTestHook(
       return out;
     },
     /** The project file JSON of the live session (issue #126). */
-    saveProject: () => JSON.stringify(collectProject(store, app)),
+    saveProject: () => JSON.stringify(collectProject(store, projectPort)),
     /** Replaces the session with the project file JSON. */
-    openProject: (json: string) => restoreProject(store, app, parseProjectDoc(json)),
+    openProject: (json: string) => restoreProject(store, projectPort, parseProjectDoc(json)),
     /**
      * The collision summary as CSV rows (issue #127): the pair row under the
      * pair as picked now, then the group rows. Empty until a readout lands.
      */
     exportRows: (): CollisionCsvRow[] =>
-      buildCollisionRows(app.getSnapshot().items, app.getSnapshot().collision, inspect.collision, inspect.group),
+      buildCollisionRows(doc.getSnapshot().items, doc.getSnapshot().collision, inspect.collision, inspect.group),
     /** The collision summary as CSV text. */
     exportCsv: (): string =>
       collisionRowsToCsv(
-        buildCollisionRows(app.getSnapshot().items, app.getSnapshot().collision, inspect.collision, inspect.group),
-        app.getSnapshot().units,
+        buildCollisionRows(doc.getSnapshot().items, doc.getSnapshot().collision, inspect.collision, inspect.group),
+        view.getSnapshot().units,
       ),
     /**
      * The inspect section's contours as DXF and SVG text (issue #127), `null`
      * without a section. Meshes removed meanwhile contribute nothing.
      */
     sectionFiles: (): { dxf: string; svg: string } | null => {
-      const section = app.getSnapshot().inspectSection;
+      const section = toolState.getSnapshot().inspectSection;
       if (section === null) {
         return null;
       }

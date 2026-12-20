@@ -1,11 +1,12 @@
 // Measure readouts (ruler, angle, and vertex query) for the Inspect panel.
 import type { MeshHandle } from "fast-mesh-wasm";
-import type { AppState, InspectTool, Item } from "../../../app/state/app-state";
+import type { Item } from "../../../editor-core/document/editor-document";
+import { useEditor } from "../../../editor-core/react";
+import type { InspectTool } from "../../../editor-core/state/types";
 import { formatArea, formatCoordLength, formatLength, formatPoint, formatVolume, type LengthUnit } from "../../../shared/ux/units";
 import { AngleReadout } from "./AngleReadout";
 
 export interface InspectMeasureSectionProps {
-  app: AppState;
   tool: InspectTool | null;
   ruler: { a: [number, number, number]; b: [number, number, number] | null } | null;
   distance: number | null;
@@ -17,7 +18,7 @@ export interface InspectMeasureSectionProps {
 }
 
 export function InspectMeasureSection(props: InspectMeasureSectionProps) {
-  const { app, tool, ruler, distance, query, items, queryValue, queryMeasure, unit } = props;
+  const { tool, ruler, distance, query, items, queryValue, queryMeasure, unit } = props;
   return (
     <>
       {tool === "ruler" ? (
@@ -29,20 +30,20 @@ export function InspectMeasureSection(props: InspectMeasureSectionProps) {
       {tool === "query" ? (
         <p className="muted small">Click any vertex on the mesh to inspect coordinates and map value.</p>
       ) : null}
-      <RulerReadout app={app} ruler={ruler} distance={distance} unit={unit} />
-      <AngleReadout app={app} tool={tool} />
+      <RulerReadout ruler={ruler} distance={distance} unit={unit} />
+      <AngleReadout tool={tool} />
       <QueryReadout query={query} items={items} value={queryValue} measure={queryMeasure} unit={unit} />
     </>
   );
 }
 
 export function RulerReadout(props: {
-  app: AppState;
   ruler: { a: [number, number, number]; b: [number, number, number] | null } | null;
   distance: number | null;
   unit: LengthUnit;
 }) {
-  const { app, ruler, distance, unit } = props;
+  const { ruler, distance, unit } = props;
+  const editor = useEditor();
   if (ruler === null) {
     return null;
   }
@@ -53,7 +54,7 @@ export function RulerReadout(props: {
       {distance === null ? null : (
         <strong>= {formatLength(distance, unit)}</strong>
       )}{" "}
-      <button type="button" data-action="ruler-clear" onClick={() => app.setRuler(null)} title="Clear the ruler">
+      <button type="button" data-action="ruler-clear" onClick={() => editor.toolState.setRuler(null)} title="Clear the ruler">
         Clear
       </button>
     </p>

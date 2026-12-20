@@ -2,19 +2,19 @@
 // - Left: Brand + Editor Switcher segmented control (driven by EditorRegistry)
 // - Center: Active editor's contextual TopTools
 // - Right: Undo/Redo, Command Search (Ctrl+K), Units, Theme, Help
-import { useViewState, useWorkspaceState } from "../../app/state/app-state";
 import { useUndoRedo } from "../../app/ux/use-undo-redo";
+import { useView, useWorkspace } from "../../editor-core/react";
 import { Icon } from "../../shared/ui/Icons";
 import { getEditor, useEditors, type EditorContextProps } from "../editors/registry";
 
 export function EditorTopBar(props: EditorContextProps) {
-  const { app, onOpenHelp } = props;
+  const { editor, onOpenHelp } = props;
   const { canUndo, canRedo, undo: onUndo, redo: onRedo } = useUndoRedo();
   const editors = useEditors();
-  const activeEditorId = useWorkspaceState(app.workspace, (s) => s.activeEditor);
-  const simpleMode = useViewState(app.view, (s) => s.simpleMode);
-  const units = useViewState(app.view, (s) => s.units);
-  const theme = useViewState(app.view, (s) => s.theme);
+  const activeEditorId = useWorkspace((s) => s.activeEditor);
+  const simpleMode = useView((s) => s.simpleMode);
+  const units = useView((s) => s.units);
+  const theme = useView((s) => s.theme);
   const activeEditor = getEditor(activeEditorId) ?? editors[0];
   const TopTools = activeEditor?.TopTools;
 
@@ -29,7 +29,7 @@ export function EditorTopBar(props: EditorContextProps) {
         <nav className="editor-switcher" role="tablist" aria-label="Editor switcher">
           {editors.map((ed) => {
             const selected = ed.id === activeEditorId;
-            const badge = ed.badgeCount ? ed.badgeCount(app) : 0;
+            const badge = ed.badgeCount ? ed.badgeCount(editor) : 0;
             return (
               <button
                 key={ed.id}
@@ -38,7 +38,7 @@ export function EditorTopBar(props: EditorContextProps) {
                 data-editor-switch={ed.id}
                 aria-selected={selected}
                 title={ed.description}
-                onClick={() => app.setActiveEditor(ed.id)}
+                onClick={() => editor.workspace.setActiveEditor(ed.id)}
               >
                 <Icon name={ed.icon} size={14} />
                 <span>{ed.shortLabel}</span>
@@ -60,7 +60,7 @@ export function EditorTopBar(props: EditorContextProps) {
             className={`topbar-mode-btn${simpleMode ? " is-simple" : ""}`}
             data-action="toggle-simple-mode"
             aria-pressed={simpleMode}
-            onClick={() => app.toggleSimpleMode()}
+            onClick={() => editor.view.toggleSimpleMode()}
             title={
               simpleMode
                 ? "Simple Mode active — click for Full Mode with all tool categories"
@@ -101,7 +101,7 @@ export function EditorTopBar(props: EditorContextProps) {
           type="button"
           className="topbar-search-btn"
           data-action="command-palette"
-          onClick={() => app.setCommandPaletteOpen(true)}
+          onClick={() => editor.workspace.setCommandPaletteOpen(true)}
           title="Search commands & tools (Ctrl+K)"
         >
           <Icon name="search" size={13} />
@@ -113,7 +113,7 @@ export function EditorTopBar(props: EditorContextProps) {
           type="button"
           className="topbar-pill-btn"
           data-action="ribbon-units"
-          onClick={() => app.setUnits(units === "mm" ? "in" : "mm")}
+          onClick={() => editor.view.setUnits(units === "mm" ? "in" : "mm")}
           title="Switch display unit (mm / in)"
         >
           {units}
@@ -123,7 +123,7 @@ export function EditorTopBar(props: EditorContextProps) {
           type="button"
           className="topbar-icon-btn"
           data-action="topbar-theme"
-          onClick={() => app.setTheme(theme === "dark" ? "light" : "dark")}
+          onClick={() => editor.view.setTheme(theme === "dark" ? "light" : "dark")}
           title={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
           aria-label="Toggle theme"
         >

@@ -1,6 +1,6 @@
 // Headless drawer-backed deferred CommandBus replacing DOM selector scraping.
 // Zero React, Three.js, or DOM globals (`document`/`window` never touched).
-import type { ActiveToolId } from "../app/state/types";
+import type { ActiveToolId } from "./state/types";
 
 /** Shared palette command item descriptor consumable by features without importing shell/. */
 export interface CommandPaletteItem {

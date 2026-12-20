@@ -2,32 +2,33 @@
 // of the 3D viewport (#297): instant 1-click mode switches for Select, Move,
 // Rotate, Scale, Brush (Sculpt), Segment, Measure, Wireframe, and Reset Camera.
 import { useSelection } from "fast-mesh-wasm/react";
-import { type AppState, useSceneState, useToolState, useWorkspaceState } from "../../app/state/app-state";
+import { useDocument, useEditor, useToolState, useWorkspace } from "../../editor-core/react";
 import { sculptBrush } from "../../features/sculpt/ux/sculpt";
 import { Icon } from "../../shared/ui/Icons";
 import type { GizmoMode } from "../../viewport/ui/Viewport";
 
 export function ViewportQuickBar(props: {
-  app: AppState;
   mode: GizmoMode;
   wireframe: boolean;
   onSetMode: (mode: GizmoMode) => void;
   onResetView: () => void;
 }) {
-  const { app, mode, wireframe, onSetMode, onResetView } = props;
+  const { mode, wireframe, onSetMode, onResetView } = props;
+  const editor = useEditor();
+  const { toolState } = editor;
   const [selection] = useSelection();
-  const items = useSceneState(app.scene, (s) => s.items);
-  const activeTool = useWorkspaceState(app.workspace, (s) => s.activeTool);
-  const sculpt = useToolState(app.tools, (s) => s.sculpt);
-  const maskPaint = useToolState(app.tools, (s) => s.maskPaint);
-  const segmentArmed = useToolState(app.tools, (s) => s.segmentCut.armed);
-  const wave6Select = useToolState(app.tools, (s) => s.wave6.select.activeTool);
+  const items = useDocument((s) => s.items);
+  const activeTool = useWorkspace((s) => s.activeTool);
+  const sculpt = useToolState((s) => s.sculpt);
+  const maskPaint = useToolState((s) => s.maskPaint);
+  const segmentArmed = useToolState((s) => s.segmentCut.armed);
+  const wave6Select = useToolState((s) => s.wave6.select.activeTool);
 
   const disarmInteractive = () => {
-    app.setSculpt(null);
-    app.setMaskPaint(false);
-    app.disarmWave6Tools();
-    app.patchSegmentCut({ armed: false });
+    toolState.setSculpt(null);
+    toolState.setMaskPaint(false);
+    toolState.disarmWave6Tools();
+    toolState.patchSegmentCut({ armed: false });
   };
 
   const isSelectIdle =
@@ -35,7 +36,7 @@ export function ViewportQuickBar(props: {
 
   const activateSelect = () => {
     disarmInteractive();
-    app.setActiveTool(null);
+    editor.closeTool();
   };
 
   const activateGizmo = (next: GizmoMode) => {
@@ -47,14 +48,14 @@ export function ViewportQuickBar(props: {
     const eligible = items.filter((i) => !i.locked);
     const target =
       (selection !== null ? eligible.find((i) => i.mesh === selection) : undefined) ?? eligible[0] ?? null;
-    app.disarmWave6Tools();
-    app.patchSegmentCut({ armed: false });
-    app.setActiveTab("sculpt");
-    app.setActiveTool("sculpt");
+    toolState.disarmWave6Tools();
+    toolState.patchSegmentCut({ armed: false });
+    editor.workspace.setActiveTab("sculpt");
+    editor.openTool("sculpt");
     if (target !== null && sculpt === null) {
-      const snap = app.getSnapshot();
+      const snap = toolState.getSnapshot();
       const radius = target.radius * 0.15;
-      app.setSculpt(
+      toolState.setSculpt(
         sculptBrush("inflate", target.mesh, radius, radius * 0.2, "smooth", {
           methods: snap.sculptMethods,
           grabPoisson: snap.sculptGrabPoisson,
@@ -66,17 +67,17 @@ export function ViewportQuickBar(props: {
   };
 
   const activateSegment = () => {
-    app.setSculpt(null);
-    app.setMaskPaint(false);
-    app.disarmWave6Tools();
-    app.setActiveTab("edit");
-    app.setActiveTool("segmentCut");
+    toolState.setSculpt(null);
+    toolState.setMaskPaint(false);
+    toolState.disarmWave6Tools();
+    editor.workspace.setActiveTab("edit");
+    editor.openTool("segmentCut");
   };
 
   const activateMeasure = () => {
     disarmInteractive();
-    app.setActiveTab("inspect");
-    app.setActiveTool("inspect");
+    editor.workspace.setActiveTab("inspect");
+    editor.openTool("inspect");
   };
 
   return (
@@ -175,7 +176,7 @@ export function ViewportQuickBar(props: {
         data-vqb-action="wireframe"
         aria-pressed={wireframe}
         title="Toggle Wireframe (W)"
-        onClick={() => app.setWireframe(!wireframe)}
+        onClick={() => editor.view.setWireframe(!wireframe)}
       >
         <Icon name="wireframe" size={14} />
       </button>

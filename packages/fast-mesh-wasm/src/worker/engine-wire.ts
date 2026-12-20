@@ -81,6 +81,7 @@ export class Batch {
   readonly status: Result["status"] = [];
   readonly replies: Result["replies"] = [];
   readonly colorings: Result["colorings"] = [];
+  readonly stepsEnded: { rev: number; committed: boolean }[] = [];
   readonly transfer: Transferable[] = [];
 
   ready(key: string | undefined, rev: number): void {

@@ -6,6 +6,12 @@ import { MeshHandle, Scene, SectionHandle } from "../src/scene.js";
 import type { DragSession, SectionPlane, SectionResult } from "../src/scene.js";
 import type { BufferAttribute, LineSegments } from "three";
 import { bindMesh, bindSection } from "../src/three/index.js";
+import type { WorkerScene } from "../src/worker/index.js";
+
+type _SceneMatchesSceneLike = Scene extends SceneLike ? true : never;
+type _WorkerMatchesSceneLike = WorkerScene extends SceneLike ? true : never;
+const _sceneOk: _SceneMatchesSceneLike = true;
+const _workerOk: _WorkerMatchesSceneLike = true;
 
 const IDENTITY = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 
@@ -81,8 +87,11 @@ class FakeScene implements SceneLike {
 }
 
 describe("SceneLike", () => {
-  it("Scene is assignable to SceneLike", () => {
+  it("Scene and WorkerScene are assignable to SceneLike", () => {
+    expect(_sceneOk).toBe(true);
+    expect(_workerOk).toBe(true);
     expectTypeOf<Scene>().toMatchTypeOf<SceneLike>();
+    expectTypeOf<WorkerScene>().toMatchTypeOf<SceneLike>();
   });
 
   it("adapters_accept_scene_like", () => {

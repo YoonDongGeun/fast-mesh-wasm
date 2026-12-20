@@ -1,10 +1,9 @@
 // Extensible Editor Registry: allows built-in and future editors ("mesh",
 // "voxel", or custom plugins) to register into the top switcher while sharing
-// one SceneStore + AppState.
+// one SceneStore + Editor.
 import { type ComponentType, useSyncExternalStore } from "react";
 import type { Editor } from "../../editor-core";
 import type { Engine } from "../../engine/types";
-import type { AppState } from "../../app/state/app-state";
 import type { Loader } from "../../io/loader";
 import type { PhantomKind } from "../../io/phantom";
 import type { SampleKind } from "../../io/vtkjs";
@@ -24,10 +23,10 @@ export interface EditorFileActions {
 /**
  * Slim host props passed to registered editor workspaces and top toolbars.
  * Scene selection, undo/redo, wireframe, gizmo mode, and camera focus/reset
- * are read directly from `useScene()`, `useEditor()`, and `useApp(app, ...)`.
+ * are read directly from `useScene()`, `useEditor()`, `useDocument()`, `useView()`,
+ * `useWorkspace()`, and `useToolState()`.
  */
 export interface EditorContextProps {
-  readonly app: AppState;
   readonly editor: Editor;
   readonly engine: Engine;
   readonly loader: Loader;
@@ -45,7 +44,7 @@ export interface EditorDefinition {
   Workspace: ComponentType<EditorContextProps>;
   TopTools?: ComponentType<EditorContextProps>;
   /** Optional badge count (e.g. number of volumes loaded in the scene). */
-  badgeCount?: (app: AppState) => number;
+  badgeCount?: (editor: Editor) => number;
 }
 
 const registry = new Map<EditorId, EditorDefinition>();

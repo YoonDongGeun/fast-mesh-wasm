@@ -200,15 +200,35 @@ export async function inOneStep<T>(
   app: Pick<MeshRegistrationPort, "syncMeshes"> | null,
   work: () => Promise<T>,
 ): Promise<T> {
-  store.beginStep();
+  let stepOpen = false;
+  let cancelled = false;
+  const unsub =
+    typeof store.onHistory === "function"
+      ? store.onHistory((event) => {
+          if (event.type === "cancel") {
+            cancelled = true;
+            stepOpen = false;
+          }
+        })
+      : () => {};
   try {
+    store.beginStep();
+    stepOpen = true;
     const value = await work();
-    store.endStep();
+    if (stepOpen && !cancelled) {
+      stepOpen = false;
+      store.endStep();
+    }
     return value;
   } catch (err) {
-    store.cancelStep();
-    app?.syncMeshes(store);
+    if (stepOpen && !cancelled) {
+      stepOpen = false;
+      store.cancelStep();
+      app?.syncMeshes(store);
+    }
     throw err;
+  } finally {
+    unsub();
   }
 }
 

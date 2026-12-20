@@ -6,10 +6,21 @@ import type { MeshHandle } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { useEffect, useState } from "react";
 import { BIG_FILE_DEFAULTS, estimateMeshBytes, parseBigFileParams } from "../../../io/big-file";
-import { type AppState, type Item, type Job, useViewState } from "../../../app/state/app-state";
-import { selectMesh } from "../../select/ux/selection";
+import type { EditorDocument } from "../../../editor-core/document/editor-document";
+import type { Item } from "../../../editor-core/document/types";
+import { useEditorStore } from "../../../editor-core/react";
+import type { EditorView } from "../../../editor-core/state/editor-view";
+import type { Job } from "../../../editor-core/state/types";
+import { selectMesh } from "../../../shared/domain/selection";
 import { duplicateMesh, type MirrorAxis, mirrorMesh } from "../../../engine/workbench-ops";
 import { type ImportScale, importScaleFromFactor, importScaleOf, isImportUnit, parseImportScale } from "../../../shared/ux/units";
+
+export type MeshRowSelectionPort = Pick<EditorDocument, "getSnapshot" | "setMulti">;
+export type MeshActionsDocumentPort = Pick<
+  EditorDocument,
+  "getSnapshot" | "addMesh" | "removeMesh" | "listMesh" | "adoptSceneMesh" | "syncMeshes" | "setMulti"
+>;
+export type ImportScaleViewPort = Pick<EditorView, "getSnapshot" | "subscribe" | "setImportScale">;
 
 /** A load's phase as the list shows it. */
 export const LOAD_PHASE: Record<Job["phase"], string> = {
@@ -98,7 +109,7 @@ export function useTriangleCount(store: SceneStore, item: Item): number {
  * selection toggles off); shift-clicks toggle.
  */
 export function clickRow(
-  app: AppState,
+  document: MeshRowSelectionPort,
   select: (mesh: MeshHandle | null) => void,
   selection: MeshHandle | null,
   mesh: MeshHandle,
@@ -106,7 +117,7 @@ export function clickRow(
   shift: boolean,
 ): void {
   const target = shift || selection !== mesh || multi.length > 1 ? mesh : null;
-  selectMesh(app, select, selection, target, shift && target !== null);
+  selectMesh(document, select, selection, target, shift && target !== null);
 }
 
 /**
@@ -115,7 +126,7 @@ export function clickRow(
  */
 export function useMeshActions(
   store: SceneStore,
-  app: AppState,
+  document: MeshActionsDocumentPort,
   selected: Item | null,
 ): {
   mirrorAxis: MirrorAxis;
@@ -132,7 +143,7 @@ export function useMeshActions(
     mirrorBusy,
     duplicate: () => {
       if (selected) {
-        duplicateMesh(store, app, selected);
+        duplicateMesh(store, document, selected);
       }
     },
     mirror: () => {
@@ -148,7 +159,7 @@ export function useMeshActions(
  * while the field has focus). An unusable factor is `invalid` and not
  * applied.
  */
-export function useImportScaleDraft(app: AppState): {
+export function useImportScaleDraft(view: ImportScaleViewPort): {
   scale: ImportScale;
   draft: string | null;
   invalid: boolean;
@@ -156,7 +167,7 @@ export function useImportScaleDraft(app: AppState): {
   typeFactor: (text: string) => void;
   endEdit: () => void;
 } {
-  const scale = useViewState(app.view, (s) => s.importScale);
+  const scale = useEditorStore(view, (s) => s.importScale);
   // The factor as typed: an unusable one shows as invalid and is not applied.
   const [draft, setDraft] = useState<string | null>(null);
   return {
@@ -166,14 +177,14 @@ export function useImportScaleDraft(app: AppState): {
     chooseUnits: (units) => {
       if (isImportUnit(units)) {
         setDraft(null);
-        app.setImportScale(importScaleOf(units));
+        view.setImportScale(importScaleOf(units));
       }
     },
     typeFactor: (text) => {
       setDraft(text);
       const factor = parseImportScale(text);
       if (factor !== null) {
-        app.setImportScale(importScaleFromFactor(factor));
+        view.setImportScale(importScaleFromFactor(factor));
       }
     },
     endEdit: () => setDraft(null),

@@ -18,7 +18,8 @@ import { SceneProvider } from "fast-mesh-wasm/react";
 import { createSceneStore } from "fast-mesh-wasm/store";
 import { bindMesh } from "fast-mesh-wasm/three";
 import * as THREE from "three";
-import { AppState } from "../src/app/state/app-state";
+import { Editor } from "../src/editor-core";
+import { EditorProvider } from "../src/editor-core/react";
 import {
   LatticePreviewLayer,
   LatticeSeeThrough,
@@ -61,8 +62,8 @@ function box(): { positions: Float64Array; indices: Uint32Array } {
 async function setup() {
   const scene = new Scene();
   const store = createSceneStore(scene);
-  const app = new AppState();
-  const item = app.addMesh(store, { name: "part", ...box(), center: [0, 0, 0], radius: 2, volumeId: null, preset: null });
+  const editor = new Editor({ store, followStore: false, trackHistory: false  });
+  const item = editor.document.addMesh(store, { name: "part", ...box(), center: [0, 0, 0], radius: 2, volumeId: null, preset: null });
   store.commitFrame();
   const material = new THREE.MeshStandardMaterial();
   const bound = bindMesh(scene, item.mesh, { material });
@@ -90,9 +91,11 @@ async function setup() {
   await act(async () => {
     const three = root.render(
       <SceneProvider store={store}>
-        <primitive object={bound.object} />
-        <LatticePreviewLayer app={app} store={store} />
-        <LatticeSeeThrough app={app} mesh={item.mesh} bound={bound} />
+        <EditorProvider editor={editor}>
+          <primitive object={bound.object} />
+          <LatticePreviewLayer store={store} />
+          <LatticeSeeThrough mesh={item.mesh} bound={bound} />
+        </EditorProvider>
       </SceneProvider>,
     );
     world = three.getState().scene;
@@ -107,15 +110,16 @@ async function setup() {
   cleanups.push(async () => {
     await act(async () => root.unmount());
     bound.dispose();
+    editor.dispose();
     store.dispose();
   });
   const walls = () => (world.getObjectByName("lattice-preview") ?? null) as THREE.Mesh | null;
-  return { scene, store, app, item, material, frame, walls, world };
+  return { scene, store, editor, item, material, frame, walls, world };
 }
 
 it("draws the walls in a see-through mesh, follows it, and puts it back", async () => {
-  const { scene, store, app, item, material, frame, walls } = await setup();
-  const preview = latticePreviewOf(app);
+  const { scene, store, editor, item, material, frame, walls } = await setup();
+  const preview = latticePreviewOf(editor);
   expect(walls()).toBeNull();
   const built = scene.latticePreview(item.mesh, { cellSize: 1, wallThickness: 0.25, voxelSize: 0.125 });
   expect(built.indices.length).toBeGreaterThan(1000);
@@ -169,8 +173,8 @@ it("draws the walls in a see-through mesh, follows it, and puts it back", async 
 });
 
 it("shows nothing for a lattice without walls, or a mesh that is gone", async () => {
-  const { scene, store, app, item, material, frame, walls } = await setup();
-  const preview = latticePreviewOf(app);
+  const { scene, store, editor, item, material, frame, walls } = await setup();
+  const preview = latticePreviewOf(editor);
   const empty = scene.latticePreview(item.mesh, { cellSize: 1, wallThickness: 0.25, shellThickness: 1.5 });
   expect(empty.indices).toHaveLength(0);
   await act(async () => preview.show({ mesh: item.mesh, walls: empty }));

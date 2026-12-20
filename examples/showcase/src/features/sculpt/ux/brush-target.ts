@@ -5,7 +5,9 @@
 // radius over in proportion.
 import type { MeshHandle } from "fast-mesh-wasm";
 import { meshState, type SceneSnapshot } from "fast-mesh-wasm/store";
-import type { AppState, Item } from "../../../app/state/app-state";
+import type { EditorDocument } from "../../../editor-core/document/editor-document";
+import type { Item } from "../../../editor-core/document/types";
+import type { EditorTools } from "../../../editor-core/state/editor-tools";
 import { selectMesh } from "../../select/ux/selection";
 
 /** Scales a brush radius proportionally when hover-retargeting from `fromItem` to `toItem` (#229). */
@@ -51,18 +53,19 @@ export function shouldAllowStrokeHit(params: {
 
 /** Handles Alt+Click quick pin/unpin on a hovered eligible mesh (#229). */
 export function applyAltPinClick(params: {
-  app: AppState;
+  document: Pick<EditorDocument, "getSnapshot" | "setMulti">;
+  toolState: Pick<EditorTools, "setSculptPinToActive">;
   select: (mesh: MeshHandle | null) => void;
   selection: MeshHandle | null;
   hitMesh: MeshHandle;
   pinToActive: boolean;
 }): boolean {
-  const { app, select, selection, hitMesh, pinToActive } = params;
+  const { document, toolState, select, selection, hitMesh, pinToActive } = params;
   if (pinToActive && selection === hitMesh) {
-    app.setSculptPinToActive(false);
+    toolState.setSculptPinToActive(false);
     return false;
   }
-  selectMesh(app, select, selection, hitMesh, false);
-  app.setSculptPinToActive(true);
+  selectMesh(document, select, selection, hitMesh, false);
+  toolState.setSculptPinToActive(true);
   return true;
 }

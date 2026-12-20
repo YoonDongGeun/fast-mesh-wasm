@@ -1,6 +1,5 @@
 // The command palette's Create entries (#259): one that opens the Create
 // dialog on its last shape, and one per shape that opens it on that shape.
-import type { AppState } from "../../../app/state/app-state";
 import type { CommandPaletteItem } from "../../../editor-core";
 import { createDialogOf } from "./create-dialog-state";
 import { CREATE_SHAPES } from "./create-shapes";
@@ -16,7 +15,7 @@ const SYNONYMS: Partial<Record<string, string>> = {
   arrow: "pointer direction",
 };
 
-export function createPrimitiveCommands(app: AppState): CommandPaletteItem[] {
+export function createPrimitiveCommands(app: object): CommandPaletteItem[] {
   const dialog = createDialogOf(app);
   const words = "create add new primitive shape mesh";
   return [

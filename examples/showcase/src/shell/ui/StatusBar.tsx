@@ -3,25 +3,26 @@
 // and whether the page is cross-origin isolated; on an error its message
 // and Restart (a new Worker that replays the scene).
 import { useSceneStatus } from "fast-mesh-wasm/react";
+import { useDocument, useEditor, useView, useWorkspace } from "../../editor-core/react";
 import type { Engine } from "../../engine/types";
-import { type AppState, useSceneState, useViewState, useWorkspaceState } from "../../app/state/app-state";
 import { useHistoryNotice } from "../ux/use-history-notice";
 import { useSceneRestart } from "../ux/use-scene-restart";
 
-export function StatusBar(props: { engine: Engine; app: AppState }) {
-  const { engine, app } = props;
+export function StatusBar(props: { engine: Engine }) {
+  const { engine } = props;
+  const editor = useEditor();
   const { status, error } = useSceneStatus();
-  const items = useSceneState(app.scene, (s) => s.items);
-  const loading = useWorkspaceState(app.workspace, (s) => s.jobs.filter((j) => j.phase !== "done" && j.phase !== "error").length);
+  const items = useDocument((s) => s.items);
+  const loading = useWorkspace((s) => s.jobs.filter((j) => j.phase !== "done" && j.phase !== "error").length);
   const { restarting, restart } = useSceneRestart();
-  const { notice, dismiss } = useHistoryNotice(app);
+  const { notice, dismiss } = useHistoryNotice();
   // The persisted display settings, and the reset that restores them.
-  const theme = useViewState(app.view, (s) => s.theme);
-  const leftVisible = useViewState(app.view, (s) => s.leftVisible);
-  const rightVisible = useViewState(app.view, (s) => s.rightVisible);
-  const units = useViewState(app.view, (s) => s.units);
-  const historyOpen = useWorkspaceState(app.workspace, (s) => s.historyOpen);
-  const historyStack = useWorkspaceState(app.workspace, (s) => s.historyStack);
+  const theme = useView((s) => s.theme);
+  const leftVisible = useView((s) => s.leftVisible);
+  const rightVisible = useView((s) => s.rightVisible);
+  const units = useView((s) => s.units);
+  const historyOpen = useWorkspace((s) => s.historyOpen);
+  const historyStack = useWorkspace((s) => s.historyStack);
   const activeStep = historyStack.cursor > 0 ? historyStack.steps[historyStack.cursor - 1] : null;
 
   const label = restarting ? "Restarting…" : status === "error" ? "Error" : status === "computing" ? "Computing…" : "Ready";
@@ -43,7 +44,7 @@ export function StatusBar(props: { engine: Engine; app: AppState }) {
         data-action="toggle-history"
         aria-expanded={historyOpen}
         aria-pressed={historyOpen}
-        onClick={() => app.setHistoryOpen(!historyOpen)}
+        onClick={() => editor.workspace.setHistoryOpen(!historyOpen)}
         title="Show or hide the step-by-step Undo/Redo history stack"
       >
         <span>History</span>
@@ -92,7 +93,7 @@ export function StatusBar(props: { engine: Engine; app: AppState }) {
           data-action="units"
           data-units={units}
           aria-pressed={units === "in"}
-          onClick={() => app.setUnits(units === "mm" ? "in" : "mm")}
+          onClick={() => editor.view.setUnits(units === "mm" ? "in" : "mm")}
           title={`Lengths show in ${units === "mm" ? "millimetres" : "inches"}: click to switch. Display only (no mesh changes), saved with the project, and the default from here on`}
         >
           {units}
@@ -101,7 +102,7 @@ export function StatusBar(props: { engine: Engine; app: AppState }) {
           type="button"
           data-action="theme"
           aria-pressed={theme === "light"}
-          onClick={() => app.setTheme(theme === "dark" ? "light" : "dark")}
+          onClick={() => editor.view.setTheme(theme === "dark" ? "light" : "dark")}
           title={theme === "dark" ? "Switch to the light theme" : "Switch to the dark theme"}
         >
           {theme === "dark" ? "Dark" : "Light"}
@@ -110,7 +111,7 @@ export function StatusBar(props: { engine: Engine; app: AppState }) {
           type="button"
           data-action="toggle-left"
           aria-pressed={leftVisible}
-          onClick={() => app.setLeftVisible(!leftVisible)}
+          onClick={() => editor.view.setLeftVisible(!leftVisible)}
           title={leftVisible ? "Hide the left panel" : "Show the left panel"}
         >
           Left
@@ -119,7 +120,7 @@ export function StatusBar(props: { engine: Engine; app: AppState }) {
           type="button"
           data-action="toggle-right"
           aria-pressed={rightVisible}
-          onClick={() => app.setRightVisible(!rightVisible)}
+          onClick={() => editor.view.setRightVisible(!rightVisible)}
           title={rightVisible ? "Hide the right panel" : "Show the right panel"}
         >
           Right
@@ -127,7 +128,7 @@ export function StatusBar(props: { engine: Engine; app: AppState }) {
         <button
           type="button"
           data-action="reset-settings"
-          onClick={() => app.resetDisplaySettings()}
+          onClick={() => editor.resetDisplaySettings()}
           title="Reset the display settings to their defaults (meshes stay)"
         >
           Reset settings

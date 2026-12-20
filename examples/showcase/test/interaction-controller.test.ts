@@ -2,9 +2,9 @@
 // verifies priority detection, per-kind and multi-flag capabilities,
 // Escape dismissal cascade, gizmo-mode disarming, workspace auto-switch
 // routing, and declarative tool-lifecycle teardown via `setActiveTool`.
-import { init, type MeshHandle, Scene } from "fast-mesh-wasm";
+import { init, type MeshHandle } from "fast-mesh-wasm";
 import { describe, expect, it } from "vitest";
-import { AppState } from "../src/app/state/app-state";
+import type { Editor } from "../src/editor-core";
 import {
   applyWorkspaceTarget,
   disarmForGizmoMode,
@@ -39,33 +39,34 @@ const SAMPLE_BRUSH: SculptBrush = {
   direction: [0, 0, 0],
 };
 
-function armKind(app: AppState, kind: InteractionKind): void {
+function armKind(editor: Editor, kind: InteractionKind): void {
+  const { toolState } = editor;
   switch (kind) {
     case "sculpt":
-      app.setSculpt(SAMPLE_BRUSH);
+      toolState.setSculpt(SAMPLE_BRUSH);
       break;
     case "maskPaint":
-      app.setMaskPaint(true);
+      toolState.setMaskPaint(true);
       break;
     case "wave6Select":
-      app.updateWave6((w) => ({ ...w, select: { ...w.select, activeTool: "lasso" } }));
+      toolState.updateWave6((w) => ({ ...w, select: { ...w.select, activeTool: "lasso" } }));
       break;
     case "wave6Deform":
-      app.updateWave6((w) => ({ ...w, deform: { ...w.deform, activeTool: "ffdCage" } }));
+      toolState.updateWave6((w) => ({ ...w, deform: { ...w.deform, activeTool: "ffdCage" } }));
       break;
     case "wave6PrintPrep":
-      app.updateWave6((w) => ({ ...w, printPrep: { ...w.printPrep, activeTool: "drainHole" } }));
+      toolState.updateWave6((w) => ({ ...w, printPrep: { ...w.printPrep, activeTool: "drainHole" } }));
       break;
     case "brushPick":
-      app.setBrushPick({ mesh: MESH_A, point: null });
+      toolState.setBrushPick({ mesh: MESH_A, point: null });
       break;
     case "placementPick":
-      placementToolOf(app).set({
+      placementToolOf(editor).set({
         pick: { kind: "layFlat", mesh: MESH_A, points: [], normal: null, up: "y", target: "+z" },
       });
       break;
     case "alignLandmarkPick":
-      alignToolOf(app).set({
+      alignToolOf(editor).set({
         landmarks: {
           moving: MESH_A,
           fixed: MESH_B,
@@ -76,13 +77,13 @@ function armKind(app: AppState, kind: InteractionKind): void {
       });
       break;
     case "surfacePathPick":
-      surfacePathOf(app).set({ armed: "path" });
+      surfacePathOf(editor).set({ armed: "path" });
       break;
     case "segmentCut":
-      app.patchSegmentCut({ armed: true, mode: "line", linePoints: [[0, 0, 0]] });
+      toolState.patchSegmentCut({ armed: true, mode: "line", linePoints: [[0, 0, 0]] });
       break;
     case "inspect":
-      app.setInspectTool("ruler");
+      toolState.setInspectTool("ruler");
       break;
   }
 }
@@ -103,8 +104,8 @@ const ALL_KINDS_IN_PRIORITY_ORDER: readonly InteractionKind[] = [
 
 describe("InteractionController (#307)", () => {
   it("reports idle state when no interaction is armed", () => {
-    const app = new AppState();
-    const snap = app.getSnapshot();
+    const { toolState } = createTestEditor();
+    const snap = toolState.getSnapshot();
     expect(getActiveInteraction(snap)).toBeNull();
     expect(getActiveInteractions(snap)).toEqual([]);
     expect(getInteractionMask(snap)).toBe(0);
@@ -116,7 +117,7 @@ describe("InteractionController (#307)", () => {
       showsPickCursor: false,
       preservesSelectionOnClick: false,
     });
-    expect(dismissActiveInteraction(app)).toBe(false);
+    expect(dismissActiveInteraction(toolState)).toBe(false);
   });
 
   it("declares all 11 interaction kinds in exact priority order", () => {
@@ -216,9 +217,9 @@ describe("InteractionController (#307)", () => {
     };
 
     for (const kind of ALL_KINDS_IN_PRIORITY_ORDER) {
-      const app = new AppState();
-      armKind(app, kind);
-      const snap = app.getSnapshot();
+      const { editor, toolState } = createTestEditor();
+      armKind(editor, kind);
+      const snap = toolState.getSnapshot();
       expect(getActiveInteraction(snap)).toBe(kind);
       expect(getActiveInteractions(snap)).toEqual([kind]);
       const mask = getInteractionMask(snap);
@@ -229,12 +230,12 @@ describe("InteractionController (#307)", () => {
   });
 
   it("orders overlapping interactions by priority and ORs boolean capabilities", () => {
-    const app = new AppState();
+    const { editor, toolState } = createTestEditor();
     // maskPaint (no pick cursor) + brushPick (pick cursor, no gizmo/click suppression)
-    armKind(app, "brushPick");
-    armKind(app, "maskPaint");
-    expect(getActiveInteractions(app.getSnapshot())).toEqual(["maskPaint", "brushPick"]);
-    expect(getInteractionCapabilities(app.getSnapshot())).toEqual({
+    armKind(editor, "brushPick");
+    armKind(editor, "maskPaint");
+    expect(getActiveInteractions(toolState.getSnapshot())).toEqual(["maskPaint", "brushPick"]);
+    expect(getInteractionCapabilities(toolState.getSnapshot())).toEqual({
       active: "maskPaint",
       ownsPointer: true,
       suppressesGizmo: true,
@@ -244,9 +245,9 @@ describe("InteractionController (#307)", () => {
     });
 
     // Adding inspect preserves selection on click alongside pointer ownership.
-    armKind(app, "inspect");
-    expect(getActiveInteractions(app.getSnapshot())).toEqual(["maskPaint", "brushPick", "inspect"]);
-    expect(getInteractionCapabilities(app.getSnapshot())).toEqual({
+    armKind(editor, "inspect");
+    expect(getActiveInteractions(toolState.getSnapshot())).toEqual(["maskPaint", "brushPick", "inspect"]);
+    expect(getInteractionCapabilities(toolState.getSnapshot())).toEqual({
       active: "maskPaint",
       ownsPointer: true,
       suppressesGizmo: true,
@@ -256,10 +257,10 @@ describe("InteractionController (#307)", () => {
     });
 
     // brushPick + inspect alone keep gizmo and mesh clicks enabled.
-    const app2 = new AppState();
-    armKind(app2, "brushPick");
-    armKind(app2, "inspect");
-    expect(getInteractionCapabilities(app2.getSnapshot())).toEqual({
+    const h2 = createTestEditor();
+    armKind(h2.editor, "brushPick");
+    armKind(h2.editor, "inspect");
+    expect(getInteractionCapabilities(h2.toolState.getSnapshot())).toEqual({
       active: "brushPick",
       ownsPointer: true,
       suppressesGizmo: false,
@@ -270,142 +271,142 @@ describe("InteractionController (#307)", () => {
   });
 
   it("dismisses armed tools in exact Escape cascade order without disarming inspect", () => {
-    const app = new AppState();
+    const { editor, toolState } = createTestEditor();
     for (const kind of ALL_KINDS_IN_PRIORITY_ORDER) {
-      armKind(app, kind);
+      armKind(editor, kind);
     }
-    expect(getActiveInteractions(app.getSnapshot())).toEqual(ALL_KINDS_IN_PRIORITY_ORDER);
+    expect(getActiveInteractions(toolState.getSnapshot())).toEqual(ALL_KINDS_IN_PRIORITY_ORDER);
 
     // 1. sculpt
-    expect(dismissActiveInteraction(app)).toBe(true);
-    expect(app.getSnapshot().sculpt).toBeNull();
-    expect(getActiveInteraction(app.getSnapshot())).toBe("maskPaint");
+    expect(dismissActiveInteraction(toolState)).toBe(true);
+    expect(toolState.getSnapshot().sculpt).toBeNull();
+    expect(getActiveInteraction(toolState.getSnapshot())).toBe("maskPaint");
 
     // 2. maskPaint
-    expect(dismissActiveInteraction(app)).toBe(true);
-    expect(app.getSnapshot().maskPaint).toBe(false);
-    expect(getActiveInteraction(app.getSnapshot())).toBe("wave6Select");
+    expect(dismissActiveInteraction(toolState)).toBe(true);
+    expect(toolState.getSnapshot().maskPaint).toBe(false);
+    expect(getActiveInteraction(toolState.getSnapshot())).toBe("wave6Select");
 
     // 3. wave6 (disarms select, deform, and printPrep together)
-    expect(dismissActiveInteraction(app)).toBe(true);
-    expect(app.getSnapshot().wave6.select.activeTool).toBeNull();
-    expect(app.getSnapshot().wave6.deform.activeTool).toBeNull();
-    expect(app.getSnapshot().wave6.printPrep.activeTool).toBeNull();
-    expect(getActiveInteraction(app.getSnapshot())).toBe("brushPick");
+    expect(dismissActiveInteraction(toolState)).toBe(true);
+    expect(toolState.getSnapshot().wave6.select.activeTool).toBeNull();
+    expect(toolState.getSnapshot().wave6.deform.activeTool).toBeNull();
+    expect(toolState.getSnapshot().wave6.printPrep.activeTool).toBeNull();
+    expect(getActiveInteraction(toolState.getSnapshot())).toBe("brushPick");
 
     // 4. brushPick
-    expect(dismissActiveInteraction(app)).toBe(true);
-    expect(app.getSnapshot().brushPick).toBeNull();
-    expect(getActiveInteraction(app.getSnapshot())).toBe("placementPick");
+    expect(dismissActiveInteraction(toolState)).toBe(true);
+    expect(toolState.getSnapshot().brushPick).toBeNull();
+    expect(getActiveInteraction(toolState.getSnapshot())).toBe("placementPick");
 
     // 5. placementPick
-    expect(dismissActiveInteraction(app)).toBe(true);
-    expect(placementToolOf(app).getSnapshot().pick).toBeNull();
-    expect(getActiveInteraction(app.getSnapshot())).toBe("alignLandmarkPick");
+    expect(dismissActiveInteraction(toolState)).toBe(true);
+    expect(placementToolOf(editor).getSnapshot().pick).toBeNull();
+    expect(getActiveInteraction(toolState.getSnapshot())).toBe("alignLandmarkPick");
 
     // 6. alignLandmarkPick (stops picking while preserving picked points)
-    expect(dismissActiveInteraction(app)).toBe(true);
-    expect(alignToolOf(app).getSnapshot().landmarks?.picking).toBe(false);
-    expect(alignToolOf(app).getSnapshot().landmarks?.movingPoints).toEqual([[1, 2, 3]]);
-    expect(alignToolOf(app).getSnapshot().landmarks?.fixedPoints).toEqual([[4, 5, 6]]);
-    expect(getActiveInteraction(app.getSnapshot())).toBe("surfacePathPick");
+    expect(dismissActiveInteraction(toolState)).toBe(true);
+    expect(alignToolOf(editor).getSnapshot().landmarks?.picking).toBe(false);
+    expect(alignToolOf(editor).getSnapshot().landmarks?.movingPoints).toEqual([[1, 2, 3]]);
+    expect(alignToolOf(editor).getSnapshot().landmarks?.fixedPoints).toEqual([[4, 5, 6]]);
+    expect(getActiveInteraction(toolState.getSnapshot())).toBe("surfacePathPick");
 
     // 7. surfacePathPick
-    expect(dismissActiveInteraction(app)).toBe(true);
-    expect(surfacePathOf(app).getSnapshot().armed).toBeNull();
-    expect(getActiveInteraction(app.getSnapshot())).toBe("segmentCut");
+    expect(dismissActiveInteraction(toolState)).toBe(true);
+    expect(surfacePathOf(editor).getSnapshot().armed).toBeNull();
+    expect(getActiveInteraction(toolState.getSnapshot())).toBe("segmentCut");
 
     // 8. segmentCut
-    expect(dismissActiveInteraction(app)).toBe(true);
-    expect(app.getSnapshot().segmentCut.armed).toBe(false);
-    expect(getActiveInteraction(app.getSnapshot())).toBe("inspect");
+    expect(dismissActiveInteraction(toolState)).toBe(true);
+    expect(toolState.getSnapshot().segmentCut.armed).toBe(false);
+    expect(getActiveInteraction(toolState.getSnapshot())).toBe("inspect");
 
     // 9. inspect is not dismissed by Escape (lets activeTool / selection fallback run)
-    expect(dismissActiveInteraction(app)).toBe(false);
-    expect(app.getSnapshot().inspectTool).toBe("ruler");
+    expect(dismissActiveInteraction(toolState)).toBe(false);
+    expect(toolState.getSnapshot().inspectTool).toBe("ruler");
   });
 
   it("disarms wave6Deform and wave6PrintPrep individually via dismissActiveInteraction and disarmForGizmoMode", () => {
-    const app = new AppState();
-    armKind(app, "wave6Deform");
-    expect(dismissActiveInteraction(app)).toBe(true);
-    expect(app.getSnapshot().wave6.deform.activeTool).toBeNull();
+    const { editor, toolState } = createTestEditor();
+    armKind(editor, "wave6Deform");
+    expect(dismissActiveInteraction(toolState)).toBe(true);
+    expect(toolState.getSnapshot().wave6.deform.activeTool).toBeNull();
 
-    armKind(app, "wave6PrintPrep");
-    expect(dismissActiveInteraction(app)).toBe(true);
-    expect(app.getSnapshot().wave6.printPrep.activeTool).toBeNull();
+    armKind(editor, "wave6PrintPrep");
+    expect(dismissActiveInteraction(toolState)).toBe(true);
+    expect(toolState.getSnapshot().wave6.printPrep.activeTool).toBeNull();
 
-    armKind(app, "wave6Select");
-    armKind(app, "wave6Deform");
-    armKind(app, "wave6PrintPrep");
-    disarmForGizmoMode(app);
-    expect(app.getSnapshot().wave6.select.activeTool).toBeNull();
-    expect(app.getSnapshot().wave6.deform.activeTool).toBeNull();
-    expect(app.getSnapshot().wave6.printPrep.activeTool).toBeNull();
+    armKind(editor, "wave6Select");
+    armKind(editor, "wave6Deform");
+    armKind(editor, "wave6PrintPrep");
+    disarmForGizmoMode(toolState);
+    expect(toolState.getSnapshot().wave6.select.activeTool).toBeNull();
+    expect(toolState.getSnapshot().wave6.deform.activeTool).toBeNull();
+    expect(toolState.getSnapshot().wave6.printPrep.activeTool).toBeNull();
   });
 
   it("resolves and applies contextual workspace auto-switch targets", () => {
-    const app = new AppState();
-    app.setActiveEditor("voxel");
-    app.setActiveTab("volume");
+    const { editor, workspace, toolState } = createTestEditor();
+    workspace.setActiveEditor("voxel");
+    workspace.setActiveTab("volume");
 
-    armKind(app, "sculpt");
-    const sculptTarget = getInteractionWorkspaceTarget(app.getSnapshot(), "sculpt");
+    armKind(editor, "sculpt");
+    const sculptTarget = getInteractionWorkspaceTarget(toolState.getSnapshot(), "sculpt");
     expect(sculptTarget).toEqual({ editor: "mesh", tab: "sculpt", tool: "sculpt" });
-    applyWorkspaceTarget(app, sculptTarget!);
-    expect(app.getSnapshot().activeEditor).toBe("mesh");
-    expect(app.getSnapshot().activeTab).toBe("sculpt");
-    expect(app.getSnapshot().activeTool).toBe("sculpt");
+    applyWorkspaceTarget(workspace, sculptTarget!);
+    expect(workspace.getSnapshot().activeEditor).toBe("mesh");
+    expect(workspace.getSnapshot().activeTab).toBe("sculpt");
+    expect(workspace.getSnapshot().activeTool).toBe("sculpt");
 
-    app.setSculpt(null);
-    app.setInspectTool("ruler");
-    expect(getInteractionWorkspaceTarget(app.getSnapshot(), "inspect")).toEqual({
+    toolState.setSculpt(null);
+    toolState.setInspectTool("ruler");
+    expect(getInteractionWorkspaceTarget(toolState.getSnapshot(), "inspect")).toEqual({
       editor: "mesh",
       tab: "inspect",
       tool: "inspect",
     });
 
-    app.setInspectTool("section");
-    expect(getInteractionWorkspaceTarget(app.getSnapshot(), "inspect")).toEqual({
+    toolState.setInspectTool("section");
+    expect(getInteractionWorkspaceTarget(toolState.getSnapshot(), "inspect")).toEqual({
       editor: "mesh",
       tab: "inspect",
       tool: "inspectSection",
     });
 
-    app.setInspectTool("clip");
-    expect(getInteractionWorkspaceTarget(app.getSnapshot())).toEqual({
+    toolState.setInspectTool("clip");
+    expect(getInteractionWorkspaceTarget(toolState.getSnapshot())).toEqual({
       editor: "mesh",
       tab: "inspect",
       tool: "inspectSection",
     });
 
-    expect(getInteractionWorkspaceTarget(app.getSnapshot(), "brushPick")).toBeNull();
+    expect(getInteractionWorkspaceTarget(toolState.getSnapshot(), "brushPick")).toBeNull();
   });
 
   it("disposes planeCutPreview and segmentCut.armed via Editor.tools / ToolManager when switching or closing tools", async () => {
     await init();
-    const { app, editor, store } = createTestEditor();
+    const { editor, toolState, store } = createTestEditor();
     const rawMesh = store.addMesh(new Float64Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), new Uint32Array([0, 1, 2]));
 
     editor.openTool("planeCut");
-    app.setPlaneCutPreview({ mesh: rawMesh, axis: "z", offset: 0.5, customNormal: [0, 0, 1] });
-    app.patchSegmentCut({ armed: true, mode: "seeds" });
+    toolState.setPlaneCutPreview({ mesh: rawMesh, axis: "z", offset: 0.5, customNormal: [0, 0, 1] });
+    toolState.patchSegmentCut({ armed: true, mode: "seeds" });
 
     // Switching to segmentCut clears planeCutPreview, while keeping segmentCut armed.
     editor.openTool("segmentCut");
-    expect(app.getSnapshot().planeCutPreview).toBeNull();
-    expect(app.getSnapshot().segmentCut.armed).toBe(true);
+    expect(toolState.getSnapshot().planeCutPreview).toBeNull();
+    expect(toolState.getSnapshot().segmentCut.armed).toBe(true);
 
     // Switching to boolean disarms segmentCut while preserving its mode.
     editor.openTool("boolean");
-    expect(app.getSnapshot().segmentCut.armed).toBe(false);
-    expect(app.getSnapshot().segmentCut.mode).toBe("seeds");
+    expect(toolState.getSnapshot().segmentCut.armed).toBe(false);
+    expect(toolState.getSnapshot().segmentCut.mode).toBe("seeds");
 
     // Re-arm planeCutPreview and close cleanly via closeTool().
     editor.openTool("planeCut");
-    app.setPlaneCutPreview({ mesh: rawMesh, axis: "x", offset: 0, customNormal: [1, 0, 0] });
+    toolState.setPlaneCutPreview({ mesh: rawMesh, axis: "x", offset: 0, customNormal: [1, 0, 0] });
     editor.closeTool();
-    expect(app.getSnapshot().planeCutPreview).toBeNull();
+    expect(toolState.getSnapshot().planeCutPreview).toBeNull();
     editor.dispose();
   });
 });

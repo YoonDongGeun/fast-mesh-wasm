@@ -1,12 +1,19 @@
 // The placement helpers' surface picks (#256): Lay flat takes a face, Align
 // to axis two points or a face, 3-2-1 six points (three on the primary
 // plane, two along the secondary direction, one for the origin). The armed
-// pick lives in a `WeakMap` sidecar beside `AppState` (`placementToolOf(app)`);
+// pick lives in a `WeakMap` sidecar beside `EditorDocument` (`placementToolOf(host)`);
 // each click on the mesh adds its world point (and, for a face, the face's
 // world normal), and the last one turns the picks into the new placement.
 import type { MeshHandle, PlacementInput, Vec3 } from "fast-mesh-wasm";
-import type { AppState } from "../../../app/state/app-state";
-import { ExternalStore, useStoreSlice } from "../../../app/state/external-store";
+import type { EditorDocument } from "../../../editor-core/document/editor-document";
+import { useEditorStore } from "../../../editor-core/react";
+import type { EditorTools } from "../../../editor-core/state/editor-tools";
+import { ExternalStore } from "../../../editor-core/state/external-store";
+
+type PlacementToolStatePort = Pick<EditorTools, "setInteractionClaim">;
+export type PlacementToolHost =
+  | { readonly document: Pick<EditorDocument, "onItemRemoved">; readonly toolState: PlacementToolStatePort }
+  | { readonly document: Pick<EditorDocument, "onItemRemoved">; readonly tools: PlacementToolStatePort };
 import {
   alignToAxis,
   datumAlign,
@@ -202,18 +209,22 @@ export const PLACEMENT_COMMANDS: readonly {
 ];
 
 export class PlacementToolStore extends ExternalStore<PlacementToolState> {
-  readonly #app: AppState;
+  readonly #host: PlacementToolHost;
   readonly #unsub: () => void;
 
-  constructor(app: AppState) {
+  constructor(host: PlacementToolHost) {
     super(DEFAULT_PLACEMENT_TOOL);
-    this.#app = app;
-    this.#unsub = app.onItemRemoved((item) => {
+    this.#host = host;
+    this.#unsub = host.document.onItemRemoved((item) => {
       const pick = this.getSnapshot().pick;
       if (pick !== null && pick.mesh === item.mesh) {
         this.set({ pick: null });
       }
     });
+  }
+
+  #toolState(): PlacementToolStatePort {
+    return "toolState" in this.#host ? this.#host.toolState : this.#host.tools;
   }
 
   readonly #dismiss = (): void => {
@@ -224,28 +235,29 @@ export class PlacementToolStore extends ExternalStore<PlacementToolState> {
   set(patch: Partial<PlacementToolState>): void {
     const next: PlacementToolState = { ...this.getSnapshot(), ...patch };
     this.patch(next);
-    this.#app.tools.setInteractionClaim("placementPick", next.pick !== null ? this.#dismiss : null);
+    this.#toolState().setInteractionClaim("placementPick", next.pick !== null ? this.#dismiss : null);
   }
 
   dispose(): void {
     this.#unsub();
-    this.#app.tools.setInteractionClaim("placementPick", null);
+    this.#toolState().setInteractionClaim("placementPick", null);
   }
 }
 
-const placementToolStores = new WeakMap<AppState, PlacementToolStore>();
+const placementToolStores = new WeakMap<object, PlacementToolStore>();
 
-/** The placement tool sidecar store for `app`, created on first use. */
-export function placementToolOf(app: AppState): PlacementToolStore {
-  let store = placementToolStores.get(app);
+/** The placement tool sidecar store for `host` (`Editor` or any compatible host), keyed on `host.document`. */
+export function placementToolOf(host: PlacementToolHost): PlacementToolStore {
+  const key = host.document;
+  let store = placementToolStores.get(key);
   if (store === undefined) {
-    store = new PlacementToolStore(app);
-    placementToolStores.set(app, store);
+    store = new PlacementToolStore(host);
+    placementToolStores.set(key, store);
   }
   return store;
 }
 
-/** Subscribes a React component to a slice of `app`'s placement tool state. */
-export function usePlacementTool<T>(app: AppState, select: (snap: PlacementToolState) => T): T {
-  return useStoreSlice(placementToolOf(app), select);
+/** Subscribes a React component to a slice of `host`'s placement tool state. */
+export function usePlacementTool<T>(host: PlacementToolHost, select: (snap: PlacementToolState) => T): T {
+  return useEditorStore(placementToolOf(host), select);
 }

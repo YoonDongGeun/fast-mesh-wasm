@@ -1,6 +1,5 @@
 // Free-Form Deformation & Self-Collision control panel for #193 (FFD, ARAP, Kelvinlets, XPBD).
 import type { SceneStore } from "fast-mesh-wasm/store";
-import type { AppState } from "../../../app/state/app-state";
 import { ALGORITHMS, useDeformPanel, VIEWPORT_TOOLS } from "../ux/use-deform-panel";
 import { DeformArapSection } from "./DeformArapSection";
 import { DeformFfdSection } from "./DeformFfdSection";
@@ -9,12 +8,11 @@ import { DeformProtectionSection } from "./DeformProtectionSection";
 import { DeformXpbdSection } from "./DeformXpbdSection";
 
 export interface DeformPanelProps {
-  app: AppState;
   store: SceneStore;
 }
 
 /** React control panel synced with `wave6.deform` for FFD, ARAP, Kelvinlets, and XPBD. */
-export function DeformPanel({ app, store }: DeformPanelProps) {
+export function DeformPanel({ store }: DeformPanelProps) {
   const {
     deform,
     activeMesh,
@@ -69,7 +67,7 @@ export function DeformPanel({ app, store }: DeformPanelProps) {
     handleCenterOnMesh,
     handleApplyKelvinlet,
     handleApplyXpbd,
-  } = useDeformPanel(app, store);
+  } = useDeformPanel(store);
 
   return (
     <div className="panel">

@@ -1,7 +1,7 @@
+import { createTestEditor } from "./helpers/editor-harness";
 // The pure large-file UX core (issue #113): URL thresholds, weight plans,
 // memory estimates and the post-load summary.
 import { describe, expect, it } from "vitest";
-import { AppState } from "../src/app/state/app-state";
 import {
   BIG_DECIMATE_TARGET,
   BIG_DECIMATE_TRIANGLES,
@@ -110,21 +110,21 @@ describe("load summary", () => {
   });
 });
 
-describe("app-state large-file jobs", () => {
+describe("EditorDocument large-file jobs", () => {
   it("decimate_defaults_on_and_toggles", () => {
-    const app = new AppState();
-    expect(app.getSnapshot().decimateOnLoad).toBe(true);
-    app.setDecimateOnLoad(false);
-    expect(app.getSnapshot().decimateOnLoad).toBe(false);
+    const { editor } = createTestEditor();
+    expect(editor.view.getSnapshot().decimateOnLoad).toBe(true);
+    editor.view.setDecimateOnLoad(false);
+    expect(editor.view.getSnapshot().decimateOnLoad).toBe(false);
   });
 
   it("job_progress_and_summary_round_trip", () => {
-    const app = new AppState();
-    app.setJob({ id: 7, name: "big.stl", phase: "parsing", progress: 0.5 });
-    expect(app.getSnapshot().jobs).toEqual([{ id: 7, name: "big.stl", phase: "parsing", progress: 0.5 }]);
-    app.setJob({ id: 7, name: "big.stl", phase: "decimating", progress: 0.8 });
-    expect(app.getSnapshot().jobs).toEqual([{ id: 7, name: "big.stl", phase: "decimating", progress: 0.8 }]);
-    app.setJob({ id: 7, name: "big.stl", phase: "done", progress: 1, summary: "big.stl: 1.00 M in 2.3 s" });
-    expect(app.getSnapshot().jobs[0]?.summary).toBe("big.stl: 1.00 M in 2.3 s");
+    const { editor } = createTestEditor();
+    editor.workspace.setJob({ id: 7, name: "big.stl", phase: "parsing", progress: 0.5 });
+    expect(editor.workspace.getSnapshot().jobs).toEqual([{ id: 7, name: "big.stl", phase: "parsing", progress: 0.5 }]);
+    editor.workspace.setJob({ id: 7, name: "big.stl", phase: "decimating", progress: 0.8 });
+    expect(editor.workspace.getSnapshot().jobs).toEqual([{ id: 7, name: "big.stl", phase: "decimating", progress: 0.8 }]);
+    editor.workspace.setJob({ id: 7, name: "big.stl", phase: "done", progress: 1, summary: "big.stl: 1.00 M in 2.3 s" });
+    expect(editor.workspace.getSnapshot().jobs[0]?.summary).toBe("big.stl: 1.00 M in 2.3 s");
   });
 });

@@ -1,9 +1,9 @@
 // Renderer-owned THREE.MeshStandardMaterial cache keyed by MeshHandle (#308).
-// Keeps AppState 100% headless (zero Three.js imports) while managing material
+// Keeps `EditorDocument` 100% headless (zero Three.js imports) while managing material
 // creation, diagnostic shader setup, colour sync, clipping cleanup, and disposal.
 import type { MeshHandle } from "fast-mesh-wasm";
 import * as THREE from "three";
-import type { AppState, Item } from "../../app/state/app-state";
+import type { EditorDocument, Item } from "../../editor-core/document/editor-document";
 import { installDiagnosticShader } from "./shading";
 import { clearClip } from "./clip-planes";
 
@@ -95,21 +95,39 @@ export class MeshMaterialCache {
   }
 }
 
-const cacheByApp = new WeakMap<AppState, MeshMaterialCache>();
+type MaterialCacheDoc = Pick<EditorDocument, "subscribe" | "getSnapshot">;
+export type MaterialCacheTarget =
+  | MaterialCacheDoc
+  | { readonly document: MaterialCacheDoc }
+  | { readonly scene: MaterialCacheDoc };
+
+const cacheByApp = new WeakMap<object, MeshMaterialCache>();
+
+function unwrapCacheDoc(target: MaterialCacheTarget): MaterialCacheDoc {
+  if ("document" in target) {
+    return target.document;
+  }
+  if ("scene" in target) {
+    return target.scene;
+  }
+  return target;
+}
 
 /**
- * Returns the `MeshMaterialCache` bound to `app`, lazily creating and subscribing
- * it to `app` so removed/recoloured items stay in sync automatically.
+ * Returns the `MeshMaterialCache` bound to `target` (`Editor` or
+ * `EditorDocument`), lazily creating and subscribing it so removed/recoloured
+ * items stay in sync automatically.
  */
-export function getMeshMaterialCache(app: AppState): MeshMaterialCache {
-  const existing = cacheByApp.get(app);
+export function getMeshMaterialCache(target: MaterialCacheTarget): MeshMaterialCache {
+  const doc = unwrapCacheDoc(target);
+  const existing = cacheByApp.get(doc);
   if (existing !== undefined) {
     return existing;
   }
   const cache = new MeshMaterialCache();
-  cacheByApp.set(app, cache);
-  app.scene.subscribe(() => {
-    cache.syncItems(app.scene.getSnapshot().items);
+  cacheByApp.set(doc, cache);
+  doc.subscribe(() => {
+    cache.syncItems(doc.getSnapshot().items);
   });
   return cache;
 }

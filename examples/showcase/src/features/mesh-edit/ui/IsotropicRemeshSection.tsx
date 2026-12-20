@@ -4,7 +4,7 @@
 // triangle count now and about how many the target gives, and the run.
 // What it does lives in `ux/use-isotropic-remesh.ts`.
 import type { SceneStore } from "fast-mesh-wasm/store";
-import type { Item } from "../../../app/state/app-state";
+import type { Item } from "../../../editor-core/state/types";
 import { LengthInput } from "../../../shared/ui/LengthInput";
 import { formatLength, type LengthUnit } from "../../../shared/ux/units";
 import { MAX_REMESH_ITERATIONS } from "../ux/isotropic-remesh";
@@ -18,7 +18,7 @@ export function IsotropicRemeshSection(props: {
 }) {
   const { units } = props;
   const r = useIsotropicRemesh(props);
-  const disabled = r.busy !== null || props.activeItem === null;
+  const disabled = r.anyBusy || props.activeItem === null;
 
   const applyDensityPreset = (factor: number) => {
     const base = r.stats.meanEdge > 0 ? r.stats.meanEdge : r.target > 0 ? r.target : 1;
@@ -142,7 +142,7 @@ export function IsotropicRemeshSection(props: {
         type="button"
         className="primary modeling-primary-cta"
         data-isotropic-run
-        disabled={disabled || r.blocked}
+        disabled={disabled || !r.canExecute}
         onClick={() => void r.run()}
       >
         Remesh (Isotropic)

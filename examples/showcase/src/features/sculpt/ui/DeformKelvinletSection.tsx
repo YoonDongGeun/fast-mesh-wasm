@@ -1,6 +1,6 @@
 // Kelvinlets deformation controls for the Deform panel.
 import type { KelvinletScale, MeshHandle } from "fast-mesh-wasm";
-import type { Wave6DeformState } from "../../../app/state/wave6-state";
+import type { Wave6DeformState } from "../../../editor-core/state/types";
 import type { Vec3Tuple } from "../ux/ffd-lattice";
 import { parseFinite } from "../ux/use-deform-panel";
 

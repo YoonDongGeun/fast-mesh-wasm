@@ -2,7 +2,6 @@
 // axis in the display unit, whether it shows, the spacing and options of
 // Arrange, its scope, and its report; then Multi-Clone.
 import { useScene } from "fast-mesh-wasm/react";
-import type { AppState } from "../../../app/state/app-state";
 import { useRegisterCommands } from "../../../editor-core/react";
 import { LengthInput } from "../../../shared/ui/LengthInput";
 import type { UpAxis } from "../../transform/ux/placement-math";
@@ -11,10 +10,9 @@ import { useBuildPlate } from "../ux/use-build-plate";
 import { MultiCloneSection } from "./MultiCloneSection";
 import "./build-plate.css";
 
-export function BuildPlatePanel(props: { app: AppState }) {
-  const { app } = props;
+export function BuildPlatePanel() {
   const store = useScene();
-  const p = useBuildPlate(app, store);
+  const p = useBuildPlate(store);
   const { plate, units } = p;
   useRegisterCommands({
     "action:build-plate-arrange": () => {
@@ -145,7 +143,7 @@ export function BuildPlatePanel(props: { app: AppState }) {
           ))}
         </div>
       ) : null}
-      <MultiCloneSection app={app} />
+      <MultiCloneSection />
     </section>
   );
 }

@@ -1,6 +1,6 @@
 // Interactive Face Selection viewport layer & 2D SVG marquee overlay (#233).
 //
-// Inside <Canvas>, <FaceSelectionLayer app={app} store={store} /> renders the
+// Inside <Canvas>, <FaceSelectionLayer store={store} /> renders the
 // selected-triangle overlay over visible meshes and handles box, lasso, brush,
 // crease-angle, and connected-shell selection gestures via `store.scene.repair`.
 // Outside <Canvas>, <FaceSelectionMarquee /> renders active box/lasso feedback.
@@ -14,8 +14,8 @@ import {
   useSyncExternalStore,
 } from "react";
 import * as THREE from "three";
-import { type AppState, type Item, useSceneState, useToolState } from "../../../app/state/app-state";
-import { useOptionalEditor } from "../../../editor-core/react";
+import type { Item } from "../../../editor-core/document/types";
+import { useDocument, useEditor, useToolState } from "../../../editor-core/react";
 import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 import { getFaceSelectionMarquee, subscribeFaceSelectionMarquee } from "../ux/face-selection-marquee";
 import { isLiveTriangleSlot } from "../ux/face-sets";
@@ -23,7 +23,6 @@ import { useFaceSelectionTools } from "../ux/use-face-selection-tools";
 import { useSceneRevision } from "../ux/use-scene-revision";
 
 export interface FaceSelectionLayerProps {
-  app: AppState;
   store: SceneStore;
 }
 
@@ -111,7 +110,7 @@ function SelectionHighlightMesh(props: {
     return buildSelectedFacesGeometry(positions, indices, selected);
   }, [item.mesh, selected, store, revision]);
 
-  const editor = useOptionalEditor();
+  const editor = useEditor();
   const runtime = useViewportRuntime();
   useEffect(() => {
     let disposed = false;
@@ -121,10 +120,7 @@ function SelectionHighlightMesh(props: {
         geometry.dispose();
       }
     };
-    if (editor !== null) {
-      return editor.scene.cleanup.trackOverlay(disposeGeom, { meshes: [item.mesh] });
-    }
-    return disposeGeom;
+    return editor.scene.cleanup.trackOverlay(disposeGeom, { meshes: [item.mesh] });
   }, [editor, geometry, item.mesh]);
 
   const syncTransform = () => {
@@ -183,13 +179,13 @@ function SelectionHighlightMesh(props: {
 }
 
 /** R3F viewport layer highlighting selected triangles and handling interactive face-selection tools. */
-export function FaceSelectionLayer({ app, store }: FaceSelectionLayerProps) {
+export function FaceSelectionLayer({ store }: FaceSelectionLayerProps) {
   const { camera, gl } = useThree();
-  const selectState = useToolState(app.tools, (s) => s.wave6.select);
-  const items = useSceneState(app.scene, (s) => s.items);
+  const selectState = useToolState((s) => s.wave6.select);
+  const items = useDocument((s) => s.items);
   const storeSnap = useSyncExternalStore(store.subscribe, () => store.getSnapshot());
   const [revision] = useSceneRevision(store);
-  useFaceSelectionTools(app, store, camera, gl, selectState.activeTool);
+  useFaceSelectionTools(store, camera, gl, selectState.activeTool);
 
   return (
     <group name="wave6-face-selection-layer">

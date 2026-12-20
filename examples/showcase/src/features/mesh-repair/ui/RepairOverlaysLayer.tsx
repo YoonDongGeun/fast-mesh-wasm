@@ -6,9 +6,9 @@ import type { Scene } from "fast-mesh-wasm";
 import type { MeshBinding } from "fast-mesh-wasm/three";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useLayoutEffect } from "react";
-import { type AppState, type Item, useToolState } from "../../../app/state/app-state";
-import { inspect } from "../../../app/state/readouts";
-import { useOptionalEditor } from "../../../editor-core/react";
+import { useEditor, useToolState } from "../../../editor-core/react";
+import { inspect } from "../../../editor-core/state/readouts";
+import type { Item } from "../../../editor-core/state/types";
 import { countRepairOverlays } from "../ux/repair-overlay-data";
 import { buildHealerOverlayGroup, disposeHealerOverlayGroup } from "./healer-overlays";
 
@@ -22,17 +22,16 @@ import { buildHealerOverlayGroup, disposeHealerOverlayGroup } from "./healer-ove
  * calls may move the buffers.
  */
 export function RepairOverlays(props: {
-  app: AppState;
   scene: Scene | WorkerScene;
   item: Item;
   /** The mesh's binding, once `<FastMesh onBind>` delivers it. */
   bound: MeshBinding | null;
 }) {
-  const { app, scene, item, bound } = props;
-  const editor = useOptionalEditor();
-  const analysis = useToolState(app.tools, (s) => s.repairAnalysis);
-  const kinds = useToolState(app.tools, (s) => s.repairOverlays);
-  const healerKinds = useToolState(app.tools, (s) => s.healerOverlays);
+  const { scene, item, bound } = props;
+  const editor = useEditor();
+  const analysis = useToolState((s) => s.repairAnalysis);
+  const kinds = useToolState((s) => s.repairOverlays);
+  const healerKinds = useToolState((s) => s.healerOverlays);
   useLayoutEffect(() => {
     const object = bound?.object ?? null;
     if (object === null) {
@@ -77,13 +76,9 @@ export function RepairOverlays(props: {
         disposeHealerOverlayGroup(group);
       }
     };
-    const untrack = editor !== null ? editor.scene.cleanup.trackOverlay(teardown, { meshes: [item.mesh] }) : null;
+    const untrack = editor.scene.cleanup.trackOverlay(teardown, { meshes: [item.mesh] });
     return () => {
-      if (untrack !== null) {
-        untrack();
-      } else {
-        teardown();
-      }
+      untrack();
     };
   }, [editor, scene, item.mesh, bound, analysis, kinds, healerKinds]);
   return null;

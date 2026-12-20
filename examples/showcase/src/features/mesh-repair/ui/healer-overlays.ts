@@ -6,7 +6,7 @@
  */
 import type { Analysis } from "fast-mesh-wasm";
 import * as THREE from "three";
-import type { HealerOverlayKind, RepairOverlayKind } from "../../../app/state/app-state";
+import type { HealerOverlayKind, RepairOverlayKind } from "../../../editor-core/state/types";
 import {
   detectInvertedClosedComponents,
   detectOrientationConflictEdges,

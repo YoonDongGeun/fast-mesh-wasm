@@ -1,7 +1,7 @@
 // The Text dialog's shared state (#260): whether it is open, a count of its
 // openings (each starts a fresh form), and the live preview the viewport
 // layer draws (the text mesh and where it would land). One per app, kept
-// beside the AppState as the Create dialog's is: the ribbon, the command
+// beside the editor workspace as the Create dialog's is: the ribbon, the command
 // palette, the dialog and the viewport layer reach it through
 // `textDialogOf(app)`. Opening it closes the Create dialog, which floats in
 // the same place.
@@ -71,12 +71,18 @@ export class TextDialogState {
 
 const states = new WeakMap<object, TextDialogState>();
 
-/** The Text dialog state of `app`, made on first use. */
+function dialogKey(target: object): object {
+  const ws = (target as { workspace?: unknown }).workspace;
+  return ws !== null && typeof ws === "object" ? ws : target;
+}
+
+/** The Text dialog state of `app` (or `editor` / `editor.workspace`), made on first use. */
 export function textDialogOf(app: object): TextDialogState {
-  let state = states.get(app);
+  const key = dialogKey(app);
+  let state = states.get(key);
   if (state === undefined) {
-    state = new TextDialogState(app);
-    states.set(app, state);
+    state = new TextDialogState(key);
+    states.set(key, state);
   }
   return state;
 }

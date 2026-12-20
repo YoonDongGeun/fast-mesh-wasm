@@ -9,8 +9,8 @@ import { useSelection } from "fast-mesh-wasm/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Loader } from "../../../io/loader";
 import type { VolumePayload } from "../../../io/protocol";
-import { type AppState, useSceneState } from "../../../app/state/app-state";
-import { inspect } from "../../../app/state/readouts";
+import { useDocument, useEditor } from "../../../editor-core/react";
+import { inspect } from "../../../editor-core/state/readouts";
 import { normalizeVolume, presetLut } from "../ux/volume-lut";
 import { VOLUME_PRESETS, WINDOW_PRESETS } from "../ux/volume-presets";
 import { crosshairLines, extractSlice, SLICE_AXES, slicePlaneImages, sliceCount, windowToGray, type SliceAxis } from "../ux/volume-slice";
@@ -18,10 +18,10 @@ import { useVolumeMpr } from "../ux/volume-mpr";
 import { sliceNavigation, usePanelVolume, useRevealTabs, useSliceViewsProbe, useVolumeSources } from "../ux/use-volume-panel";
 import { VolumeView3D } from "./volume-three";
 
-export function VolumePanel(props: { app: AppState; loader: Loader }) {
-  const { app, loader } = props;
+export function VolumePanel(props: { loader: Loader }) {
+  const { loader } = props;
   const [selection] = useSelection();
-  const items = useSceneState(app.scene, (s) => s.items);
+  const items = useDocument((s) => s.items);
   const item = items.find((i) => i.mesh === selection) ?? null;
   if (item === null || item.volumeId === null) {
     return null;
@@ -32,7 +32,6 @@ export function VolumePanel(props: { app: AppState; loader: Loader }) {
   return (
     <VolumeWork
       key={item.volumeId}
-      app={app}
       loader={loader}
       volumeId={item.volumeId}
       name={item.name}
@@ -41,8 +40,8 @@ export function VolumePanel(props: { app: AppState; loader: Loader }) {
   );
 }
 
-function VolumeWork(props: { app: AppState; loader: Loader; volumeId: string; name: string; initialPreset: number }) {
-  const { app, loader, volumeId, name, initialPreset } = props;
+function VolumeWork(props: { loader: Loader; volumeId: string; name: string; initialPreset: number }) {
+  const { loader, volumeId, name, initialPreset } = props;
   const { payload, failed } = usePanelVolume(loader, volumeId);
 
   if (failed) {
@@ -67,18 +66,18 @@ function VolumeWork(props: { app: AppState; loader: Loader; volumeId: string; na
       </section>
     );
   }
-  return <VolumeTabs app={app} payload={payload} volumeId={volumeId} name={name} initialPreset={initialPreset} />;
+  return <VolumeTabs payload={payload} volumeId={volumeId} name={name} initialPreset={initialPreset} />;
 }
 
-/** The tabs share the MPR state through the app, so the scene overlay stays linked too. */
+/** The tabs share the MPR state through the editor tool store, so the scene overlay stays linked too. */
 function VolumeTabs(props: {
-  app: AppState;
   payload: VolumePayload;
   volumeId: string;
   name: string;
   initialPreset: number;
 }) {
-  const { app, payload, volumeId, name, initialPreset } = props;
+  const { payload, volumeId, name, initialPreset } = props;
+  const { toolState } = useEditor();
   const tabsRef = useRef<HTMLDivElement>(null);
   useRevealTabs(tabsRef, volumeId);
   const {
@@ -94,8 +93,8 @@ function VolumeTabs(props: {
     setWindow,
     setInScene,
     setSlices,
-  } = useVolumeMpr(app, payload, volumeId, initialPreset);
-  const { sources, chooseSource } = useVolumeSources(app);
+  } = useVolumeMpr(toolState, payload, volumeId, initialPreset);
+  const { sources, chooseSource } = useVolumeSources();
 
   return (
     <section className="panel" aria-label="Volume">

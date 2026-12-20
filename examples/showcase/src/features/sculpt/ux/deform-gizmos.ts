@@ -2,7 +2,7 @@
 // control points, wireframe and sphere size, and the ARAP / XPBD anchor and
 // handle markers read from the live vertex positions, all in mesh-local space.
 import type { FfdLatticeData } from "fast-mesh-wasm";
-import type { Wave6DeformState } from "../../../app/state/wave6-state";
+import type { Wave6DeformState } from "../../../editor-core/state/types";
 import { buildLatticeEdgeSegments, computeLatticeControlPoints, type Vec3Tuple } from "./ffd-lattice";
 
 /** The FFD cage: control points, wireframe segments, and the control point sphere radius. */

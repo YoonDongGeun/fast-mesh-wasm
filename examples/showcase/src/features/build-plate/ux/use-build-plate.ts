@@ -5,7 +5,7 @@
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { useStoreSelector } from "fast-mesh-wasm/react";
 import { useState } from "react";
-import { type AppState, useSceneState, useViewState } from "../../../app/state/app-state";
+import { useDocument, useEditor, useView } from "../../../editor-core/react";
 import { arrangeMeshes, arrangeTargets, describeArrange, meshVisible } from "./arrange";
 import { type BuildPlate, plateProblem } from "./plate";
 
@@ -16,11 +16,12 @@ export interface PlateReport {
   error: boolean;
 }
 
-export function useBuildPlate(app: AppState, store: SceneStore) {
-  const plate = useViewState(app.view, (s) => s.buildPlate);
-  const units = useViewState(app.view, (s) => s.units);
-  const items = useSceneState(app.scene, (s) => s.items);
-  const multi = useSceneState(app.scene, (s) => s.multi);
+export function useBuildPlate(store: SceneStore) {
+  const { document, view, toolState } = useEditor();
+  const plate = useView((s) => s.buildPlate);
+  const units = useView((s) => s.units);
+  const items = useDocument((s) => s.items);
+  const multi = useDocument((s) => s.multi);
   const selection = useStoreSelector((s) => s.selection);
   // Which meshes show, as a string so that only a change of it renders again.
   useStoreSelector((s) => items.map((i) => (s.meshes.get(i.mesh)?.desired.visible ? "1" : "0")).join(""));
@@ -35,19 +36,19 @@ export function useBuildPlate(app: AppState, store: SceneStore) {
   const problem = plateProblem(plate);
   const ready = !busy && problem === null && (scope === "selected" ? selected : all) > 0;
 
-  const set = (patch: Partial<BuildPlate>) => app.setBuildPlate(patch);
+  const set = (patch: Partial<BuildPlate>) => view.setBuildPlate(patch);
 
   /** Arranges the scope's meshes (one undo step), and shows the plate. */
   const arrange = async () => {
     if (!ready) return;
     setBusy(true);
     setReport(null);
-    app.setBuildPlate({ visible: true });
+    view.setBuildPlate({ visible: true });
     // A placement pick in flight holds points of where its mesh was.
-    app.tools.getSnapshot().interactionClaims.placementPick?.();
+    toolState.getSnapshot().interactionClaims.placementPick?.();
     try {
       const targets = arrangeTargets(scope, items, multi, selection, (m) => meshVisible(store, m));
-      const done = await arrangeMeshes({ store, app, items: targets, plate: app.getSnapshot().buildPlate });
+      const done = await arrangeMeshes({ store, app: document, items: targets, plate: view.getSnapshot().buildPlate });
       setReport({ ...describeArrange(done), error: done.placed === 0 });
     } catch (e) {
       setReport({ text: e instanceof Error ? e.message : String(e), left: [], error: true });

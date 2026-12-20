@@ -4,7 +4,7 @@
 // in view while the fields change. Opened from the Home shelf and the
 // command palette; Esc inside it, Cancel or × close it.
 import type { PrimitiveShapeKind } from "fast-mesh-wasm";
-import type { AppState } from "../../../app/state/app-state";
+import { useEditor } from "../../../editor-core/react";
 import { LengthInput } from "../../../shared/ui/LengthInput";
 import { useCreateDialog } from "../ux/create-dialog-state";
 import { CREATE_SHAPES } from "../ux/create-primitive";
@@ -13,20 +13,20 @@ import "./create-dialog.css";
 
 const AXES = ["X", "Y", "Z"] as const;
 
-export function CreatePrimitiveDialog(props: { app: AppState }) {
-  const { app } = props;
-  const open = useCreateDialog(app, (s) => s.open);
-  const session = useCreateDialog(app, (s) => s.session);
-  const kind = useCreateDialog(app, (s) => s.kind);
+export function CreatePrimitiveDialog() {
+  const editor = useEditor();
+  const open = useCreateDialog(editor, (s) => s.open);
+  const session = useCreateDialog(editor, (s) => s.session);
+  const kind = useCreateDialog(editor, (s) => s.kind);
   if (!open) {
     return null;
   }
   // A fresh form per opening.
-  return <CreateForm key={session} app={app} initialKind={kind} />;
+  return <CreateForm key={session} initialKind={kind} />;
 }
 
-function CreateForm(props: { app: AppState; initialKind: PrimitiveShapeKind }) {
-  const f = useCreatePrimitive(props.app, props.initialKind);
+function CreateForm(props: { initialKind: PrimitiveShapeKind }) {
+  const f = useCreatePrimitive(props.initialKind);
   const status = f.problem ?? f.error;
   return (
     <section

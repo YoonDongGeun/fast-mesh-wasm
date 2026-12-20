@@ -22,8 +22,9 @@ import { createSceneStore } from "fast-mesh-wasm/store";
 import { attachTransformControls, bindMesh } from "fast-mesh-wasm/three";
 import { Activity } from "react";
 import * as THREE from "three";
-import { AppState } from "../src/app/state/app-state";
+import { EditorProvider } from "../src/editor-core/react";
 import { ObjectInfoLayers } from "../src/features/inspect/ui/ObjectInfoLayers";
+import { createTestEditor } from "./helpers/editor-harness";
 import { objectInfoOf, type ObjectInfoState } from "../src/features/inspect/ux/object-info-state";
 import { MAX_NORMAL_LINES } from "../src/features/inspect/ux/overlay-geometry";
 import { OBJECT_INFO_REFRESH_MS, objectInfoProbe } from "../src/features/inspect/ux/use-object-info";
@@ -99,9 +100,9 @@ function boxMesh(): { positions: Float64Array; indices: Uint32Array } {
 async function setup(patch: Partial<ObjectInfoState>) {
   const scene = new Scene();
   const store = createSceneStore(scene);
-  const app = new AppState();
+  const { editor } = createTestEditor();
   const data = boxMesh();
-  const item = app.addMesh(store, {
+  const item = editor.document.addMesh(store, {
     name: "part",
     positions: data.positions,
     indices: data.indices,
@@ -114,7 +115,7 @@ async function setup(patch: Partial<ObjectInfoState>) {
   store.commitFrame();
   const bound = bindMesh(scene, item.mesh);
   view.bindings = new Map([[item.mesh, bound]]);
-  objectInfoOf(app).set(patch);
+  objectInfoOf(editor).set(patch);
 
   const canvas = document.createElement("canvas");
   const gl = {
@@ -142,10 +143,12 @@ async function setup(patch: Partial<ObjectInfoState>) {
     await act(async () => {
       const three = root.render(
         <SceneProvider store={store}>
-          <primitive object={bound.object} />
-          <Activity mode={mode}>
-            <ObjectInfoLayers app={app} scene={scene} items={app.getSnapshot().items} />
-          </Activity>
+          <EditorProvider editor={editor}>
+            <primitive object={bound.object} />
+            <Activity mode={mode}>
+              <ObjectInfoLayers scene={scene} items={editor.document.getSnapshot().items} />
+            </Activity>
+          </EditorProvider>
         </SceneProvider>,
       );
       world = three.getState().scene;
@@ -163,13 +166,14 @@ async function setup(patch: Partial<ObjectInfoState>) {
   await frame();
   cleanups.push(async () => {
     await act(async () => root.unmount());
+    editor.dispose();
     view.bindings = new Map();
     setDragging(false);
     bound.dispose();
     store.dispose();
   });
   const find = (name: string): THREE.Object3D | null => world!.getObjectByName(name) ?? null;
-  return { scene, store, app, item, bound, frame, find, render, world: world! as THREE.Scene };
+  return { scene, store, editor, item, bound, frame, find, render, world: world! as THREE.Scene };
 }
 
 const settle = async (ms = OBJECT_INFO_REFRESH_MS + 100) => {
@@ -280,7 +284,7 @@ describe("object overlays in the viewport (#257)", () => {
   }
 
   it("the normals follow a drag and its undo without a rebuild, and an edit and its undo rebuild them once each", async () => {
-    const { scene, store, app, item, bound, frame, find } = await setup({ normals: "face", normalsScale: 0.1 });
+    const { scene, store, editor, item, bound, frame, find } = await setup({ normals: "face", normalsScale: 0.1 });
     const lines = () => find("object-info-normals") as THREE.LineSegments;
     expect(lines().parent).toBe(bound.object);
     expect(objectInfoProbe.normalLines).toBe(12);
@@ -322,10 +326,10 @@ describe("object overlays in the viewport (#257)", () => {
     expect(drawnBox(lines()).max[0]).toBeCloseTo(SIZE[0] + length, 4);
 
     // Vertex mode draws one per vertex; off removes them.
-    await act(async () => objectInfoOf(app).set({ normals: "vertex" }));
+    await act(async () => objectInfoOf(editor).set({ normals: "vertex" }));
     await frame();
     expect(objectInfoProbe.normalLines).toBe(8);
-    await act(async () => objectInfoOf(app).set({ normals: "off" }));
+    await act(async () => objectInfoOf(editor).set({ normals: "off" }));
     await frame();
     expect(find("object-info-normals")).toBeNull();
     expect(objectInfoProbe.normalLines).toBe(0);
@@ -333,7 +337,7 @@ describe("object overlays in the viewport (#257)", () => {
   });
 
   it("the box rebuilds after an edit and its undo, in both frames, and the probe says which is drawn", async () => {
-    const { scene, store, app, item, frame, find } = await setup({ showBox: true, space: "local" });
+    const { scene, store, editor, item, frame, find } = await setup({ showBox: true, space: "local" });
     expect(objectInfoProbe.box).toEqual({ space: "local", box: { min: [0, 0, 0], max: SIZE } });
     const edit = async (x: number) => {
       await act(async () => {
@@ -346,7 +350,7 @@ describe("object overlays in the viewport (#257)", () => {
     await edit(8);
     expect(drawnBox(find("object-info-box")).max[0]).toBeCloseTo(8, 4);
 
-    await act(async () => objectInfoOf(app).set({ space: "world" }));
+    await act(async () => objectInfoOf(editor).set({ space: "world" }));
     await frame();
     expect(objectInfoProbe.box?.space).toBe("world");
     expect(drawnBox(find("object-info-box")).max[0]).toBeCloseTo(8, 4);
@@ -362,24 +366,24 @@ describe("object overlays in the viewport (#257)", () => {
     expect(drawnBox(find("object-info-box")).max[0]).toBeCloseTo(8, 4);
 
     // Back to the local frame: its probe stands, the world box's reset does not wipe it.
-    await act(async () => objectInfoOf(app).set({ space: "local" }));
+    await act(async () => objectInfoOf(editor).set({ space: "local" }));
     await frame();
     expect(objectInfoProbe.box?.space).toBe("local");
-    await act(async () => objectInfoOf(app).set({ showBox: false }));
+    await act(async () => objectInfoOf(editor).set({ showBox: false }));
     await frame();
     expect(find("object-info-box")).toBeNull();
     expect(objectInfoProbe.box).toBeNull();
   });
 
   it("labels the box's dimensions in the unit setting", async () => {
-    const { app, frame, find } = await setup({ showBox: true, space: "world" });
+    const { editor, frame, find } = await setup({ showBox: true, space: "world" });
     expect(drawn).toEqual(expect.arrayContaining([`X ${formatLength(4, "mm")}`, `Y ${formatLength(2, "mm")}`, `Z ${formatLength(1, "mm")}`]));
     const count = drawn.length;
     // Frames without a change draw no text again.
     await frame();
     await frame();
     expect(drawn).toHaveLength(count);
-    await act(async () => app.setUnits("in"));
+    await act(async () => editor.view.setUnits("in"));
     await frame();
     expect(drawn.slice(count)).toEqual([4, 2, 1].map((x, i) => `${"XYZ"[i]} ${formatLength(x, "in")}`));
   });
@@ -402,7 +406,7 @@ describe("object overlays in the viewport (#257)", () => {
 
   for (const space of ["local", "world"] as const) {
     it(`comes back whole when its effects run again on the same objects (${space} box, normals, angle)`, async () => {
-      const { scene, store, app, item, bound, frame, find, render } = await setup({
+      const { scene, store, editor, item, bound, frame, find, render } = await setup({
         showBox: true,
         space,
         normals: "face",
@@ -438,12 +442,12 @@ describe("object overlays in the viewport (#257)", () => {
       await render("visible");
       await frame();
       whole();
-      expect(objectInfoOf(app).getSnapshot().showBox).toBe(true);
+      expect(objectInfoOf(editor).getSnapshot().showBox).toBe(true);
     });
   }
 
   it("hides the box with its mesh, and drops the overlays with the selection", async () => {
-    const { app, store, bound, frame, find } = await setup({ showBox: true, space: "world", normals: "vertex" });
+    const { editor, store, bound, frame, find } = await setup({ showBox: true, space: "world", normals: "vertex" });
     bound.object.visible = false;
     await frame();
     expect(find("object-info-box")!.visible).toBe(false);
@@ -457,18 +461,18 @@ describe("object overlays in the viewport (#257)", () => {
     await frame();
     expect(find("object-info-box")).toBeNull();
     expect(find("object-info-normals")).toBeNull();
-    expect(objectInfoOf(app).getSnapshot().showBox).toBe(true);
+    expect(objectInfoOf(editor).getSnapshot().showBox).toBe(true);
   });
 
   it("draws the angle in the world, where it was picked, through moves and undo", async () => {
-    const { scene, store, app, bound, frame, find } = await setup({});
+    const { scene, store, editor, bound, frame, find } = await setup({});
     const group = () => find("object-info-angle")!;
     expect(group().visible).toBe(false);
-    await act(async () => objectInfoOf(app).set({ angle: [[4, 0, 0], [0, 0, 0]] }));
+    await act(async () => objectInfoOf(editor).set({ angle: [[4, 0, 0], [0, 0, 0]] }));
     await frame();
     expect(group().visible).toBe(true);
     expect(drawn).toEqual([]);
-    await act(async () => objectInfoOf(app).set({ angle: [[4, 0, 0], [0, 0, 0], [0, 2, 0]] }));
+    await act(async () => objectInfoOf(editor).set({ angle: [[4, 0, 0], [0, 0, 0], [0, 2, 0]] }));
     await frame();
     expect(drawn).toEqual(["90.0°"]);
     expect(objectInfoProbe.angle).toEqual({ points: [[4, 0, 0], [0, 0, 0], [0, 2, 0]], degrees: 90 });
@@ -483,11 +487,11 @@ describe("object overlays in the viewport (#257)", () => {
     await frame();
     expect(label.getWorldPosition(new THREE.Vector3()).toArray()).toEqual(at);
     // A degenerate arm has no angle, and no label.
-    await act(async () => objectInfoOf(app).set({ angle: [[1, 1, 1], [1, 1, 1], [0, 2, 0]] }));
+    await act(async () => objectInfoOf(editor).set({ angle: [[1, 1, 1], [1, 1, 1], [0, 2, 0]] }));
     await frame();
     expect(label.visible).toBe(false);
     expect(objectInfoProbe.angle.degrees).toBeNull();
-    await act(async () => objectInfoOf(app).set({ angle: [] }));
+    await act(async () => objectInfoOf(editor).set({ angle: [] }));
     await frame();
     expect(group().visible).toBe(false);
   });

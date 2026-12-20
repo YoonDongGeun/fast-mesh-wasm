@@ -3,12 +3,14 @@
 // mesh, and the run, one undo step, with its report.
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { useState } from "react";
-import { type AppState, type Item, useViewState } from "../../../app/state/app-state";
+import type { Item } from "../../../editor-core/document/types";
+import { useEditor, useView } from "../../../editor-core/react";
 import { type CloneLayout, cloneMesh, cloneProblem, DEFAULT_CLONE_LAYOUT } from "./multi-clone";
 
-export function useMultiClone(app: AppState, store: SceneStore, selectedItem: Item | null) {
-  const units = useViewState(app.view, (s) => s.units);
-  const up = useViewState(app.view, (s) => s.buildPlate.up);
+export function useMultiClone(store: SceneStore, selectedItem: Item | null) {
+  const { document } = useEditor();
+  const units = useView((s) => s.units);
+  const up = useView((s) => s.buildPlate.up);
   const [layout, setLayout] = useState<CloneLayout>(DEFAULT_CLONE_LAYOUT);
   const [busy, setBusy] = useState(false);
   const [report, setReport] = useState<{ text: string; error: boolean } | null>(null);
@@ -22,7 +24,7 @@ export function useMultiClone(app: AppState, store: SceneStore, selectedItem: It
     setBusy(true);
     setReport(null);
     try {
-      const copies = await cloneMesh({ store, app, item: selectedItem, layout, up });
+      const copies = await cloneMesh({ store, app: document, item: selectedItem, layout, up });
       const made = `${copies.length} ${copies.length === 1 ? "copy" : "copies"}`;
       setReport({ text: `Added ${made} of ${selectedItem.name}, selected with it`, error: false });
     } catch (e) {

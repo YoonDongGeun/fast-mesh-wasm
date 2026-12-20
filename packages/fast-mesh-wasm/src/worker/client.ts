@@ -133,6 +133,7 @@ import type {
   ColorRule,
   Contact,
   CsgNode,
+  CurvatureFieldDesc,
   CutOptions,
   CutReport,
   DeviationOptions,
@@ -184,6 +185,7 @@ import type {
   SurfacePathOptions,
   SurfacePathPoint,
   SymmetryPlaneReport,
+  ThicknessFieldDesc,
   TriangleQualityOptions,
   TrimCurveOptions,
   TrimReport,
@@ -252,9 +254,11 @@ import {
 import {
   type ClientId,
   type ColorRuleWire,
+  type CurvatureFieldDescWire,
   type DrainHoleReportWire,
   type ErrorWire,
   type FieldDescWire,
+  type FieldKindWire,
   type InitMessage,
   isLastWins,
   keyOf,
@@ -267,6 +271,7 @@ import {
   type SectionDescWire,
   type SplitFacesReportWire,
   supersedes,
+  type ThicknessFieldDescWire,
   type WorkerMessage,
 } from "./protocol.js";
 
@@ -503,6 +508,12 @@ let fieldTargetsOf: (scene: WorkerScene, field: FieldHandle) => readonly MeshHan
 let sectionMeshesOf: (scene: WorkerScene, section: SectionHandle) => readonly MeshHandle[];
 /** Set by `WorkerScene`'s static block: the internal {@link presenceVersion}. */
 let presenceVersionOf: (scene: WorkerScene) => number;
+/** Set by `WorkerScene`'s static block: the internal {@link endStepWithRev}. */
+let endStepWithRevOf: (scene: WorkerScene) => { rev: number; outermost: boolean };
+/** Set by `WorkerScene`'s static block: the internal {@link onStepEnded}. */
+let onStepEndedOf: (scene: WorkerScene, listener: (event: { rev: number; committed: boolean }) => void) => () => void;
+/** Set by `WorkerScene`'s static block: the internal {@link flushStep}. */
+let flushStepOf: (scene: WorkerScene, targetRev: number) => Promise<void>;
 
 /**
  * A scene whose engine runs in a Worker, from {@link createWorkerScene}. It
@@ -598,10 +609,16 @@ export class WorkerScene implements SceneLike {
   readonly #status = new Map<string, KeyStatus>();
   /** Called with each key whose status is set or forgotten, at once (see {@link watchStatusKeys}). */
   readonly #statusSinks = new Set<(key: string) => void>();
+  /** Internal listeners notified for every outermost `stepsEnded` entry in a result. */
+  readonly #stepEndedListeners = new Set<(event: { rev: number; committed: boolean }) => void>();
+  /** Waiters awaiting completion of a specific revision (see {@link flushStep}). */
+  readonly #revWaiters = new Set<{ rev: number; resolve: () => void }>();
+  /** Highest batch revision applied (or failed) so far. */
+  #lastAppliedRev = 0;
   /** The latest revision requested per key. */
   readonly #latest = new Map<string, number>();
   #statusScheduled = false;
-  #history = { canUndo: false, canRedo: false };
+  #history = { canUndo: false, canRedo: false, undoCount: 0, redoCount: 0 };
   #historyBytes = 0;
   /** The application's entries in the history, or on their way to it. */
   readonly #entries = new EntryBook();
@@ -748,6 +765,8 @@ export class WorkerScene implements SceneLike {
     shortestSurfacePath: (mesh, sources, targetVertex, options) =>
       this.shortestSurfacePath(mesh, sources, targetVertex, options),
     addDistanceField: (desc) => this.addDistanceField(desc),
+    addThicknessField: (desc) => this.addThicknessField(desc),
+    addCurvatureField: (desc) => this.addCurvatureField(desc),
     removeField: (field) => this.removeField(field),
     fieldValues: (field) => this.fetchFieldValues(field),
     fieldNearest: (field) => this.fetchFieldNearest(field),
@@ -1134,13 +1153,18 @@ export class WorkerScene implements SceneLike {
 
   /** Marks requests failed with `error`: their statuses and promises (logged for `restart()` when `log`). */
   #fail(batch: Request[], error: FastMeshError, log = true): void {
+    let maxRev = 0;
     for (const req of batch) {
+      maxRev = Math.max(maxRev, req.rev);
       if (log) {
         this.#logFailed(req);
       }
       if (req.kind === "entry") {
         // It never got to the history.
         this.#entries.tell(req.id, "drop");
+      }
+      if (req.kind === "step" && req.phase === "end") {
+        this.#emitStepEnded({ rev: req.rev, committed: false });
       }
       const key = keyOf(req);
       if (key !== undefined && this.#latest.get(key) === req.rev) {
@@ -1150,6 +1174,31 @@ export class WorkerScene implements SceneLike {
       if (qid !== undefined) {
         this.#replies.get(qid)?.reject(error);
         this.#replies.delete(qid);
+      }
+    }
+    if (maxRev > 0) {
+      this.#resolveRevWaiters(maxRev);
+    }
+  }
+
+  #emitStepEnded(entry: { rev: number; committed: boolean }): void {
+    if (this.#stepEndedListeners.size === 0) {
+      return;
+    }
+    for (const listener of [...this.#stepEndedListeners]) {
+      try {
+        listener(entry);
+      } catch (err) {
+        reportListenerError(err);
+      }
+    }
+  }
+
+  #resolveRevWaiters(upToRev: number): void {
+    for (const waiter of [...this.#revWaiters]) {
+      if (waiter.rev <= upToRev) {
+        this.#revWaiters.delete(waiter);
+        waiter.resolve();
       }
     }
   }
@@ -1204,6 +1253,7 @@ export class WorkerScene implements SceneLike {
     }
     this.#releaseHolds();
     this.#entries.dropAll();
+    this.#resolveRevWaiters(Number.POSITIVE_INFINITY);
     this.#statusChanged();
   }
 
@@ -1240,6 +1290,8 @@ export class WorkerScene implements SceneLike {
     const batch = this.#inflight.shift() ?? [];
     this.#apply(msg, batch);
     this.#runPrunes(msg.rev);
+    this.#lastAppliedRev = Math.max(this.#lastAppliedRev, msg.rev);
+    this.#resolveRevWaiters(msg.rev);
     const done = this.#batchDone.get(batch);
     if (done !== undefined) {
       this.#batchDone.delete(batch);
@@ -1267,6 +1319,9 @@ export class WorkerScene implements SceneLike {
       this.#applyReplies(r);
       // Any promise of the batch still pending fails the same way.
       for (const req of batch) {
+        if (req.kind === "step" && req.phase === "end") {
+          this.#emitStepEnded({ rev: req.rev, committed: false });
+        }
         const qid = (req as { qid?: number }).qid;
         if (qid !== undefined) {
           this.#replies.get(qid)?.reject(this.#poison);
@@ -1348,13 +1403,30 @@ export class WorkerScene implements SceneLike {
         }
       }
     }
-    if (r.history.canUndo !== this.#history.canUndo || r.history.canRedo !== this.#history.canRedo) {
-      this.#history = { ...r.history };
+    const nextUndoCount = r.history.undoCount ?? this.#history.undoCount;
+    const nextRedoCount = r.history.redoCount ?? this.#history.redoCount;
+    if (
+      r.history.canUndo !== this.#history.canUndo ||
+      r.history.canRedo !== this.#history.canRedo ||
+      nextUndoCount !== this.#history.undoCount ||
+      nextRedoCount !== this.#history.redoCount
+    ) {
+      this.#history = {
+        canUndo: r.history.canUndo,
+        canRedo: r.history.canRedo,
+        undoCount: nextUndoCount,
+        redoCount: nextRedoCount,
+      };
       this.#statusChanged();
     }
     this.#historyBytes = r.historyBytes ?? 0;
     this.#applyStatus(r);
     this.#applyEntries(r);
+    if (r.stepsEnded !== undefined) {
+      for (const entry of r.stepsEnded) {
+        this.#emitStepEnded(entry);
+      }
+    }
     tellPermanent(this.#permanentListeners, permanent);
     this.#applyReplies(r);
   }
@@ -1535,7 +1607,7 @@ export class WorkerScene implements SceneLike {
       }
       if (to === null) {
         this.#fieldRemoved(f, r.rev);
-      } else {
+      } else if ("to" in f.desc) {
         // A new object: sent requests keep theirs.
         f.desc = { ...f.desc, to };
       }
@@ -1928,12 +2000,13 @@ export class WorkerScene implements SceneLike {
       if (f.removed) {
         continue;
       }
-      if (f.desc.on === st.id || (f.desc.to.length === 1 && f.desc.to[0] === st.id)) {
+      const to = "to" in f.desc ? f.desc.to : undefined;
+      if (f.desc.on === st.id || (to !== undefined && to.length === 1 && to[0] === st.id)) {
         // The engine drops the field, and colourings by it, with the mesh.
         this.#fieldRemoved(f, rev);
-      } else if (f.desc.to.includes(st.id)) {
+      } else if (to !== undefined && to.includes(st.id)) {
         // It keeps its other targets (a new object: sent requests keep theirs).
-        f.desc = { ...f.desc, to: f.desc.to.filter((m) => m !== st.id) };
+        f.desc = { ...(f.desc as FieldDescWire), to: to.filter((m) => m !== st.id) };
       }
     }
   }
@@ -3493,8 +3566,10 @@ export class WorkerScene implements SceneLike {
     this.#alive();
     this.#drag?.end();
     this.#stepDepth = 0;
+    this.#history = { canUndo: false, canRedo: false, undoCount: 0, redoCount: 0 };
     this.#forgetRequested();
     this.#push({ kind: "clearHistory", rev: ++this.#rev });
+    this.#statusChanged();
     this.#scheduleFlush();
   }
 
@@ -3578,6 +3653,10 @@ export class WorkerScene implements SceneLike {
 
   /** Ends one nesting level of the open step. Throws `STEP_NOT_OPEN` when none is open. */
   endStep(): void {
+    this.#endStepWithRev();
+  }
+
+  #endStepWithRev(): { rev: number; outermost: boolean } {
     this.#alive();
     if (this.#stepDepth === 0) {
       throw new FastMeshError("STEP_NOT_OPEN", "no history step is open");
@@ -3589,6 +3668,35 @@ export class WorkerScene implements SceneLike {
       this.#drag.abandon(rev, false);
     }
     this.#scheduleFlush();
+    return { rev, outermost: this.#stepDepth === 0 };
+  }
+
+  #flushStep(targetRev: number): Promise<void> {
+    if (this.#terminated || this.#poison !== undefined || this.#lastAppliedRev >= targetRev) {
+      return Promise.resolve();
+    }
+    this.#flush();
+    if (this.#terminated || this.#poison !== undefined || this.#lastAppliedRev >= targetRev) {
+      return Promise.resolve();
+    }
+    let hasTarget = false;
+    for (const batch of this.#inflight) {
+      for (const req of batch) {
+        if (req.rev >= targetRev) {
+          hasTarget = true;
+          break;
+        }
+      }
+      if (hasTarget) {
+        break;
+      }
+    }
+    if (!hasTarget) {
+      return Promise.resolve();
+    }
+    return new Promise<void>((resolve) => {
+      this.#revWaiters.add({ rev: targetRev, resolve });
+    });
   }
 
   /** Reverts and discards the open step, however deeply nested. Throws `STEP_NOT_OPEN` when none is open. */
@@ -3641,6 +3749,16 @@ export class WorkerScene implements SceneLike {
     return this.#history.canRedo;
   }
 
+  /** Number of steps available to undo, as of the latest result. */
+  get undoCount(): number {
+    return this.#history.undoCount;
+  }
+
+  /** Number of steps available to redo, as of the latest result. */
+  get redoCount(): number {
+    return this.#history.redoCount;
+  }
+
   // ---- Primitives ----
 
   /**
@@ -3679,6 +3797,35 @@ export class WorkerScene implements SceneLike {
     return this.#addField(desc, undefined);
   }
 
+  /**
+   * Adds a per-vertex wall-thickness field; see `Scene.addThicknessField`.
+   *
+   * @deprecated Use `workerScene.inspect.addThicknessField()` instead.
+   */
+  addThicknessField(desc: ThicknessFieldDesc): FieldHandle {
+    this.#alive();
+    const desc2: ThicknessFieldDescWire = {
+      name: desc.name,
+      on: this.#live(desc.on).id,
+      ...(desc.maxDistance === undefined ? {} : { maxDistance: desc.maxDistance }),
+    };
+    return this.#registerField("thickness", desc2, undefined);
+  }
+
+  /**
+   * Adds a per-vertex curvature field; see `Scene.addCurvatureField`.
+   *
+   * @deprecated Use `workerScene.inspect.addCurvatureField()` instead.
+   */
+  addCurvatureField(desc: CurvatureFieldDesc): FieldHandle {
+    this.#alive();
+    const desc2: CurvatureFieldDescWire = {
+      name: desc.name,
+      on: this.#live(desc.on).id,
+    };
+    return this.#registerField("curvature", desc2, undefined);
+  }
+
   /** A field add, under `key` when given (see {@link addFieldKeyed}). */
   #addField(desc: DistanceFieldDesc, key: string | undefined): FieldHandle {
     this.#alive();
@@ -3689,15 +3836,38 @@ export class WorkerScene implements SceneLike {
       maxDistance: desc.maxDistance,
       sign: desc.sign,
     };
+    return this.#registerField("distance", desc2, key);
+  }
+
+  #registerField(
+    fieldKind: FieldKindWire,
+    desc: FieldDescWire | ThicknessFieldDescWire | CurvatureFieldDescWire,
+    key: string | undefined,
+  ): FieldHandle {
     const id = ++this.#nextField;
     const handle = new FieldHandle();
-    const st: FieldState = { id, handle, desc: desc2, removed: false };
+    const st: FieldState = { id, handle, fieldKind, desc, removed: false };
     this.#fields.set(id, st);
     this.#byField.set(handle, st);
     this.#push(
       key === undefined
-        ? { kind: "field", rev: ++this.#rev, field: id, op: "add", desc: desc2 }
-        : { kind: "field", rev: ++this.#rev, field: id, op: "add", desc: desc2, key },
+        ? {
+            kind: "field",
+            rev: ++this.#rev,
+            field: id,
+            op: "add",
+            ...(fieldKind === "distance" ? {} : { fieldKind }),
+            desc,
+          }
+        : {
+            kind: "field",
+            rev: ++this.#rev,
+            field: id,
+            op: "add",
+            ...(fieldKind === "distance" ? {} : { fieldKind }),
+            desc,
+            key,
+          },
     );
     return handle;
   }
@@ -4379,9 +4549,10 @@ export class WorkerScene implements SceneLike {
     this.#poison = undefined;
     this.#failed.length = 0;
     this.#failedDropped = 0;
-    this.#history = { canUndo: false, canRedo: false };
+    this.#history = { canUndo: false, canRedo: false, undoCount: 0, redoCount: 0 };
     this.#historyBytes = 0;
     this.#entries.dropAll();
+    this.#resolveRevWaiters(Number.POSITIVE_INFINITY);
     this.#statusChanged();
 
     // The replay, in dependency order: meshes, placements, fields,
@@ -4462,9 +4633,20 @@ export class WorkerScene implements SceneLike {
     }
     const fields = new Set<ClientId>();
     for (const f of this.#fields.values()) {
-      if (!f.removed && replayed.has(f.desc.on) && f.desc.to.every((m) => replayed.has(m))) {
+      if (
+        !f.removed &&
+        replayed.has(f.desc.on) &&
+        ("to" in f.desc ? f.desc.to.every((m) => replayed.has(m)) : true)
+      ) {
         fields.add(f.id);
-        this.#push({ kind: "field", rev: ++this.#rev, field: f.id, op: "add", desc: f.desc });
+        this.#push({
+          kind: "field",
+          rev: ++this.#rev,
+          field: f.id,
+          op: "add",
+          ...(f.fieldKind === "distance" ? {} : { fieldKind: f.fieldKind }),
+          desc: f.desc,
+        });
       }
     }
     // Colourings whose field cannot be replayed are dropped, as errors.
@@ -4594,6 +4776,8 @@ export class WorkerScene implements SceneLike {
     }
     this.#replies.clear();
     this.#batchDone.clear();
+    this.#resolveRevWaiters(Number.POSITIVE_INFINITY);
+    this.#stepEndedListeners.clear();
     this.#queue = [];
     this.#inflight.length = 0;
     this.#entries.dropAll();
@@ -4628,10 +4812,18 @@ export class WorkerScene implements SceneLike {
       if (st === undefined || st.removed) {
         return null;
       }
-      return st.desc.to.flatMap((id) => scene.#meshes.get(id)?.handle ?? []);
+      return "to" in st.desc ? st.desc.to.flatMap((id) => scene.#meshes.get(id)?.handle ?? []) : [];
     };
     sectionMeshesOf = (scene, section) => scene.#bySection.get(section)?.meshes.map((m) => m.handle) ?? [];
     presenceVersionOf = (scene) => scene.#presenceVersion;
+    endStepWithRevOf = (scene) => scene.#endStepWithRev();
+    onStepEndedOf = (scene, listener) => {
+      scene.#stepEndedListeners.add(listener);
+      return () => {
+        scene.#stepEndedListeners.delete(listener);
+      };
+    };
+    flushStepOf = (scene, targetRev) => scene.#flushStep(targetRev);
     debugDumpOf = (scene, mesh) =>
       scene.#query(
         "debugDump",
@@ -4691,6 +4883,33 @@ export function sectionMeshes(scene: WorkerScene, section: SectionHandle): reado
  */
 export function presenceVersion(scene: WorkerScene): number {
   return presenceVersionOf(scene);
+}
+
+/**
+ * Internal, not exported from `fast-mesh-wasm/worker`: ends one open history
+ * step and returns its queued revision and whether it closed the outermost step.
+ */
+export function endStepWithRev(scene: WorkerScene): { rev: number; outermost: boolean } {
+  return endStepWithRevOf(scene);
+}
+
+/**
+ * Internal, not exported from `fast-mesh-wasm/worker`: subscribes to every
+ * outermost `stepsEnded` entry in batch results, regardless of whether `canUndo` flipped.
+ */
+export function onStepEnded(
+  scene: WorkerScene,
+  listener: (event: { rev: number; committed: boolean }) => void,
+): () => void {
+  return onStepEndedOf(scene, listener);
+}
+
+/**
+ * Internal, not exported from `fast-mesh-wasm/worker`: flushes queued requests
+ * and resolves once `targetRev` has been applied (or the scene restarts/terminates/poisons).
+ */
+export function flushStep(scene: WorkerScene, targetRev: number): Promise<void> {
+  return flushStepOf(scene, targetRev);
 }
 
 /** Test-only, not exported from `fast-mesh-wasm/worker`: the sizes of the scene's internal maps. */

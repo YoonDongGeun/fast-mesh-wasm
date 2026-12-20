@@ -11,7 +11,7 @@ import type {
   XpbdPinInput,
 } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
-import type { Wave6DeformState } from "../../../app/state/wave6-state";
+import type { Wave6DeformState } from "../../../editor-core/state/types";
 import type { Vec3Tuple } from "./ffd-lattice";
 
 type DeformDomain = NonNullable<SceneStore["scene"]["deform"]>;

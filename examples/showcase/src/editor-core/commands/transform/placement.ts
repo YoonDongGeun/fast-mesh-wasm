@@ -1,0 +1,112 @@
+// Placement commands (`moveToOriginCenter`, `moveToOriginBottom`, `applyTransform`).
+// Relies on `CommandRunner` (`skipEmpty: true`) and op-level identity checks for no-ops.
+import type { MeshHandle, PlacementInput } from "fast-mesh-wasm";
+import { applyTransform as applyTransformOp, placeMesh } from "../../../engine/ops/placement-ops";
+import { moveToOrigin, type UpAxis } from "../../../shared/domain/placement-math";
+import {
+  type AsyncEditorCommand,
+  defineAsyncCommand,
+  defineSyncCommand,
+  type SyncEditorCommand,
+} from "../define-command";
+import { errorMessage, type TransformCommandDeps } from "./state";
+
+export interface TransformPlacementCommands {
+  readonly moveToOriginCenter: SyncEditorCommand<[mesh?: MeshHandle], PlacementInput | null | undefined>;
+  readonly moveToOriginBottom: SyncEditorCommand<[mesh?: MeshHandle, upAxis?: UpAxis], PlacementInput | null | undefined>;
+  readonly applyTransform: AsyncEditorCommand<[mesh?: MeshHandle], boolean | undefined>;
+}
+
+export function createTransformPlacementCommands(deps: TransformCommandDeps): TransformPlacementCommands {
+  const { host, state, isDisposed, resolveMutableTarget } = deps;
+
+  const onError = (err: unknown) => {
+    if (!isDisposed()) {
+      state.update({ error: errorMessage(err) });
+    }
+  };
+
+  return {
+    moveToOriginCenter: defineSyncCommand({
+      id: "transform:move-to-origin-center",
+      label: "Move to Origin (Center)",
+      canExecute: (mesh) => resolveMutableTarget(mesh) !== null,
+      execute: (mesh) => {
+        const target = resolveMutableTarget(mesh);
+        if (target === null) {
+          return undefined;
+        }
+        return host.runner.runSync(
+          {
+            id: "transform:move-to-origin-center",
+            label: "Move to Origin (Center)",
+            detail: target.name,
+            onError,
+          },
+          () => {
+            state.update({ error: null });
+            return placeMesh(host.store, target.mesh, (m) =>
+              moveToOrigin(m, "center", state.getSnapshot().upAxis),
+            );
+          },
+        );
+      },
+    }),
+
+    moveToOriginBottom: defineSyncCommand({
+      id: "transform:move-to-origin-bottom",
+      label: "Move to Origin (Bottom)",
+      canExecute: (mesh) => resolveMutableTarget(mesh) !== null,
+      execute: (mesh, upAxis) => {
+        const target = resolveMutableTarget(mesh);
+        if (target === null) {
+          return undefined;
+        }
+        const up = upAxis ?? state.getSnapshot().upAxis;
+        return host.runner.runSync(
+          {
+            id: "transform:move-to-origin-bottom",
+            label: "Move to Origin (Bottom)",
+            detail: target.name,
+            onError,
+          },
+          () => {
+            state.update({ error: null });
+            return placeMesh(host.store, target.mesh, (m) => moveToOrigin(m, "bottom", up));
+          },
+        );
+      },
+    }),
+
+    applyTransform: defineAsyncCommand({
+      id: "transform:apply-transform",
+      label: "Apply Transform",
+      canExecute: (mesh) => resolveMutableTarget(mesh) !== null,
+      execute: async (mesh) => {
+        const target = resolveMutableTarget(mesh);
+        if (target === null) {
+          return undefined;
+        }
+        return host.runner.run(
+          {
+            id: "transform:apply-transform",
+            label: "Apply Transform",
+            detail: target.name,
+            onError,
+          },
+          async (ctx) => {
+            state.update({ error: null });
+            const applied = await applyTransformOp(host.store, target.mesh);
+            if (ctx.signal.aborted || isDisposed()) {
+              return undefined;
+            }
+            if (applied) {
+              state.update({ error: null });
+            }
+            return applied;
+          },
+        );
+      },
+    }),
+  };
+}

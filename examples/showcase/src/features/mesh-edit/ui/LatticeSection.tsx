@@ -5,14 +5,13 @@
 // in `ux/use-lattice.ts`.
 import type { LatticeRegion } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
-import type { AppState, Item } from "../../../app/state/app-state";
+import type { Item } from "../../../editor-core/state/types";
 import { LengthInput } from "../../../shared/ui/LengthInput";
 import type { LengthUnit } from "../../../shared/ux/units";
 import { describeLatticePlan, LATTICE_KINDS } from "../ux/lattice";
 import { useLattice } from "../ux/use-lattice";
 
 export function LatticeSection(props: {
-  app: AppState;
   store: SceneStore;
   /** The selected mesh, else the first one. */
   activeItem: Item | null;

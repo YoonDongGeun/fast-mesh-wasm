@@ -11,7 +11,6 @@ import { createRoot } from "react-dom/client";
 import * as THREE from "three";
 import type { TrackballControls } from "three/addons/controls/TrackballControls.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AppState } from "../src/app/state/app-state";
 import { Editor } from "../src/editor-core";
 import { EditorProvider } from "../src/editor-core/react";
 import { ThreeViewportAdapter } from "../src/viewport/ux/three-viewport-adapter";
@@ -103,15 +102,14 @@ describe("Stage 2 PointerRouter integration (selection tap & context menu)", () 
     let nextHit: RayHit | null = null;
     const scene = createMockSceneWithRaycast(() => nextHit);
     const store = createSceneStore(scene);
-    const app = new AppState();
-    const editor = new Editor({ store, state: app });
+    const editor = new Editor({ store  });
     const canvas = makeCanvas();
     const camera = new THREE.PerspectiveCamera(45, 400 / 300, 0.1, 100);
     camera.position.set(0, 0, 5);
     camera.lookAt(0, 0, 0);
     camera.updateMatrixWorld();
     const fakeOrbit = { enabled: true } as unknown as TrackballControls;
-    const adapter = new ThreeViewportAdapter({ app, editor });
+    const adapter = new ThreeViewportAdapter({ editor });
     const detach = editor.scene.attach(adapter);
     const unbind = adapter.bindViewport({ canvas, getCamera: () => camera, orbit: fakeOrbit });
     cleanups.push(() => {
@@ -122,14 +120,13 @@ describe("Stage 2 PointerRouter integration (selection tap & context menu)", () 
 
     const m1 = store.addMesh(new Float64Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), new Uint32Array([0, 1, 2]));
     const m2 = store.addMesh(new Float64Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), new Uint32Array([0, 1, 2]));
-    app.listMesh(m1, { name: "MeshA", triangles: 1, center: [0, 0, 0], radius: 1 });
-    app.listMesh(m2, { name: "MeshB", triangles: 1, center: [0, 0, 0], radius: 1 });
+    editor.document.listMesh(m1, { name: "MeshA", triangles: 1, center: [0, 0, 0], radius: 1 });
+    editor.document.listMesh(m2, { name: "MeshB", triangles: 1, center: [0, 0, 0], radius: 1 });
 
     let ownsPointer = false;
     let preservesSelectionOnClick = false;
     function Harness() {
       useViewportSelectionTap({
-        app,
         store,
         scene,
         select: (m) => store.select(m),
@@ -169,7 +166,7 @@ describe("Stage 2 PointerRouter integration (selection tap & context menu)", () 
     canvas.dispatchEvent(pointerEvent("pointerup", { clientX: 210, clientY: 150, pointerId: 2, shiftKey: true }));
     await flushMicrotasks();
     expect(store.getSnapshot().selection).toBe(m1);
-    expect(app.getSnapshot().multi).toEqual([m1, m2]);
+    expect(editor.document.getSnapshot().multi).toEqual([m1, m2]);
 
     // 3. When preservesSelectionOnClick (inspect section/clip) is active, empty tap preserves selection
     preservesSelectionOnClick = true;
@@ -189,7 +186,7 @@ describe("Stage 2 PointerRouter integration (selection tap & context menu)", () 
     expect(store.getSnapshot().selection).toBeNull();
 
     // 5. Armed brushPick (modal layer) intercepts tap and lands local hit point without selecting
-    app.setBrushPick({ mesh: m1, point: null });
+    editor.toolState.setBrushPick({ mesh: m1, point: null });
     ownsPointer = true;
     await rerender();
     nextHit = { mesh: m1, triangle: 0, distance: 5, point: [0.2, 0.3, 0], barycentric: [0.5, 0.2, 0.3] };
@@ -197,23 +194,22 @@ describe("Stage 2 PointerRouter integration (selection tap & context menu)", () 
     canvas.dispatchEvent(pointerEvent("pointerup", { clientX: 200, clientY: 150, pointerId: 5 }));
     await flushMicrotasks();
     expect(store.getSnapshot().selection).toBeNull();
-    expect(app.getSnapshot().brushPick?.point?.[0]).toBeCloseTo(0.2, 5);
-    expect(app.getSnapshot().brushPick?.point?.[1]).toBeCloseTo(0.3, 5);
+    expect(editor.toolState.getSnapshot().brushPick?.point?.[0]).toBeCloseTo(0.2, 5);
+    expect(editor.toolState.getSnapshot().brushPick?.point?.[1]).toBeCloseTo(0.3, 5);
   });
 
   it("routes viewport right-click context menu via PointerRouter and suppresses right-drag pan", async () => {
     let nextHit: RayHit | null = null;
     const scene = createMockSceneWithRaycast(() => nextHit);
     const store = createSceneStore(scene);
-    const app = new AppState();
-    const editor = new Editor({ store, state: app });
+    const editor = new Editor({ store  });
     const canvas = makeCanvas();
     const camera = new THREE.PerspectiveCamera(45, 400 / 300, 0.1, 100);
     camera.position.set(0, 0, 5);
     camera.lookAt(0, 0, 0);
     camera.updateMatrixWorld();
     const fakeOrbit = { enabled: true } as unknown as TrackballControls;
-    const adapter = new ThreeViewportAdapter({ app, editor });
+    const adapter = new ThreeViewportAdapter({ editor });
     const detach = editor.scene.attach(adapter);
     const unbind = adapter.bindViewport({ canvas, getCamera: () => camera, orbit: fakeOrbit });
     cleanups.push(() => {
@@ -223,12 +219,11 @@ describe("Stage 2 PointerRouter integration (selection tap & context menu)", () 
     });
 
     const m1 = store.addMesh(new Float64Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), new Uint32Array([0, 1, 2]));
-    const item1 = app.listMesh(m1, { name: "Tooth", triangles: 1, center: [0, 0, 0], radius: 1 });
+    const item1 = editor.document.listMesh(m1, { name: "Tooth", triangles: 1, center: [0, 0, 0], radius: 1 });
 
     const opened: ContextMenuHit[] = [];
     function MenuHarness() {
       useContextMenuRaycast({
-        app,
         scene,
         itemCount: 1,
         selection: store.getSnapshot().selection,

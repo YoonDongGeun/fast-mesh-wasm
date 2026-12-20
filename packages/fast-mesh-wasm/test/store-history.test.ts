@@ -25,15 +25,21 @@ class NodeWorker implements WorkerLike {
   readonly worker: Worker;
   readonly #message: ((e: { data: unknown }) => void)[] = [];
   readonly #error: ((e: unknown) => void)[] = [];
+  hold = false;
+  throwNextPost: Error | null = null;
+  lastPostedRev = 0;
+  readonly held: unknown[] = [];
 
   constructor() {
     this.worker = new Worker(new URL("./harness/node-worker.mjs", import.meta.url), {
       workerData: { serve: true },
     });
     this.worker.on("message", (data: unknown) => {
-      for (const cb of this.#message) {
-        cb({ data });
+      if (this.hold && typeof data === "object" && data !== null && !("kind" in data)) {
+        this.held.push(data);
+        return;
       }
+      this.#deliver(data);
     });
     this.worker.on("error", (e) => {
       for (const cb of this.#error) {
@@ -42,7 +48,32 @@ class NodeWorker implements WorkerLike {
     });
   }
 
+  #deliver(data: unknown): void {
+    for (const cb of this.#message) {
+      cb({ data });
+    }
+  }
+
+  releaseAll(transform?: (data: unknown) => unknown): void {
+    this.hold = false;
+    for (const data of this.held.splice(0)) {
+      this.#deliver(transform ? transform(data) : data);
+    }
+  }
+
   postMessage(msg: unknown, transfer?: Transferable[]): void {
+    if (Array.isArray(msg)) {
+      for (const req of msg) {
+        if (typeof req === "object" && req !== null && "rev" in req && typeof req.rev === "number") {
+          this.lastPostedRev = Math.max(this.lastPostedRev, req.rev);
+        }
+      }
+    }
+    if (this.throwNextPost !== null) {
+      const err = this.throwNextPost;
+      this.throwNextPost = null;
+      throw err;
+    }
     this.worker.postMessage(msg, transfer as never);
   }
 
@@ -400,5 +431,179 @@ describe.each([
   it("exports typed HistoryOperation union", () => {
     const op: HistoryOperation = { kind: "entry" };
     expect(op.kind).toBe("entry");
+  });
+
+  it("suppresses commit for 0-change steps when skipEmpty is true (direct scene call and store.repair)", async () => {
+    const { store, events } = await start();
+    const a = store.addMesh(tetra().positions, tetra().indices);
+    await settle(store);
+    events.length = 0;
+
+    // Direct store.scene.* 0-change call inside skipEmpty step
+    store.beginStep({ label: "NoOp", skipEmpty: true });
+    await store.scene.remesh!.simplify(a, { targetTriangles: 100 });
+    store.endStep();
+    await store.settleStep();
+    expect(events).toEqual([]);
+    expect(store.getSnapshot().undoCount).toBe(0);
+    expect(store.getSnapshot().redoCount).toBe(0);
+
+    // store.repair 0-change call (ops.length > 0 internally, yet engine drops empty step)
+    store.beginStep({ label: "NoOpRepair", skipEmpty: true });
+    await store.repair(a, { op: "simplify", targetTriangles: 100 });
+    store.endStep();
+    await store.settleStep();
+    expect(events).toEqual([]);
+    expect(store.getSnapshot().undoCount).toBe(0);
+    expect(store.getSnapshot().redoCount).toBe(0);
+  });
+
+  it("emits exactly one commit for real mutations when skipEmpty is true, tracks undoCount/redoCount, and orders commit strictly before undo", async () => {
+    const { store, events } = await start();
+    const a = store.addMesh(tetra().positions, tetra().indices);
+    await settle(store);
+    events.length = 0;
+
+    store.beginStep({ label: "Real", skipEmpty: true });
+    store.setPlacement(a, { rotation: IDENTITY, translation: [1, 0, 0] });
+    store.endStep();
+    await store.settleStep();
+
+    expect(events).toEqual([
+      {
+        type: "commit",
+        operations: [{ kind: "setPlacement", mesh: a }],
+        meta: { label: "Real" },
+      },
+    ]);
+    expect(store.getSnapshot().undoCount).toBe(1);
+    expect(store.getSnapshot().redoCount).toBe(0);
+
+    store.undo();
+    await settle(store);
+    expect(events.map((e) => e.type)).toEqual(["commit", "undo"]);
+    expect(store.getSnapshot().undoCount).toBe(0);
+    expect(store.getSnapshot().redoCount).toBe(1);
+
+    // cancelStep only cancels the currently open step, never an already-closed pending step
+    events.length = 0;
+    store.beginStep({ label: "ClosedPending", skipEmpty: true });
+    store.setPlacement(a, { rotation: IDENTITY, translation: [2, 0, 0] });
+    store.endStep();
+    store.beginStep({ label: "OpenCancelled", skipEmpty: true });
+    store.cancelStep();
+    await store.settleStep();
+    expect(events.map((e) => e.type)).toEqual(store.mode === "local" ? ["commit", "cancel"] : ["cancel", "commit"]);
+    expect(store.getSnapshot().undoCount).toBe(1);
+    expect(store.getSnapshot().redoCount).toBe(0);
+  });
+
+  it("resolves settleStep cleanly if clearHistory or dispose runs while awaiting", async () => {
+    const { store } = await start();
+    const a = store.addMesh(tetra().positions, tetra().indices);
+    await settle(store);
+
+    store.beginStep({ label: "Cleared", skipEmpty: true });
+    store.setPlacement(a, { rotation: IDENTITY, translation: [1, 0, 0] });
+    store.endStep();
+    const pClear = store.settleStep();
+    store.clearHistory();
+    await expect(pClear).resolves.toBeUndefined();
+
+    store.beginStep({ label: "Disposed", skipEmpty: true });
+    store.setPlacement(a, { rotation: IDENTITY, translation: [2, 0, 0] });
+    store.endStep();
+    const pDispose = store.settleStep();
+    store.dispose();
+    await expect(pDispose).resolves.toBeUndefined();
+  });
+});
+
+describe("SceneStore.settleStep (worker postMessage failure)", () => {
+  it("resolves immediately and drops pending step commits when postMessage throws while an earlier batch is in flight or idle", async () => {
+    const worker = new NodeWorker();
+    const scene = await createWorkerScene({ createWorker: () => worker });
+    cleanup.push(() => scene.terminate());
+    const store = createSceneStore(scene);
+    cleanup.unshift(() => store.dispose());
+    const events: HistoryEvent[] = [];
+    store.onHistory((e) => events.push(e));
+
+    const a = store.addMesh(tetra().positions, tetra().indices);
+    await settle(store);
+    events.length = 0;
+
+    // Put Batch 1 in #inflight and hold its response so #lastAppliedRev stays below Batch 2's rev.
+    worker.hold = true;
+    store.setPlacement(a, { rotation: IDENTITY, translation: [1, 0, 0] });
+    store.commitFrame();
+    const batch1MaxRev = worker.lastPostedRev;
+    // Wait until the worker actually replied (held in worker.held) so we know Batch 1 is in #inflight.
+    await vi.waitFor(() => expect(worker.held.length).toBeGreaterThan(0));
+    events.length = 0;
+
+    // Queue Batch 2 with a skipEmpty: true step end and force postMessage to throw (DataCloneError).
+    store.beginStep({ label: "FailedPost", skipEmpty: true });
+    store.setPlacement(a, { rotation: IDENTITY, translation: [2, 0, 0] });
+    store.endStep();
+    worker.throwNextPost = new Error("DataCloneError: detached buffer");
+
+    // Must resolve right away instead of hanging on Batch 1's rev or a future rev.
+    let timedOut = false;
+    await Promise.race([
+      store.settleStep(),
+      new Promise<void>((resolve) => {
+        setTimeout(() => {
+          timedOut = true;
+          resolve();
+        }, 500);
+      }),
+    ]);
+    const failedStepRev = worker.lastPostedRev;
+    expect(timedOut).toBe(false);
+    expect(failedStepRev).toBeGreaterThan(batch1MaxRev);
+    expect(events).toEqual([]);
+
+    // Release Batch 1 with a synthetic stepsEnded for failedStepRev: must NOT emit a phantom commit
+    // because #pendingStepCommits dropped failedStepRev when postMessage threw.
+    worker.releaseAll((data) => ({
+      ...(data as Record<string, unknown>),
+      stepsEnded: [{ rev: failedStepRev, committed: true }],
+    }));
+    await settle(store);
+    expect(events).toEqual([]);
+
+    // Idle postMessage failure (#inflight.length === 0) also drops the pending step commit immediately.
+    store.beginStep({ label: "FailedPostIdle", skipEmpty: true });
+    store.setPlacement(a, { rotation: IDENTITY, translation: [3, 0, 0] });
+    store.endStep();
+    worker.throwNextPost = new Error("DataCloneError: idle failure");
+    await store.settleStep();
+    const failedIdleRev = worker.lastPostedRev;
+    expect(events).toEqual([]);
+
+    // A follow-up valid step commits normally and does not resurrect failedIdleRev either.
+    worker.hold = true;
+    store.beginStep({ label: "AfterFail", skipEmpty: true });
+    store.setPlacement(a, { rotation: IDENTITY, translation: [4, 0, 0] });
+    store.endStep();
+    const afterFailPromise = store.settleStep();
+    await vi.waitFor(() => expect(worker.held.length).toBeGreaterThan(0));
+    worker.releaseAll((data) => {
+      const r = data as { stepsEnded?: { rev: number; committed: boolean }[] };
+      return {
+        ...r,
+        stepsEnded: [{ rev: failedIdleRev, committed: true }, ...(r.stepsEnded ?? [])],
+      };
+    });
+    await afterFailPromise;
+
+    expect(events).toEqual([
+      {
+        type: "commit",
+        operations: [{ kind: "setPlacement", mesh: a }],
+        meta: { label: "AfterFail" },
+      },
+    ]);
   });
 });

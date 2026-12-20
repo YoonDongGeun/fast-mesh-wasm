@@ -1,3 +1,6 @@
+import type { Editor } from "../src/editor-core";
+import { createProjectPort } from "../src/editor-core";
+import { createTestEditor } from "./helpers/editor-harness";
 // The project save/reopen format (issue #126): the base64 geometry codec is
 // bit-exact, a built doc survives JSON and the tolerant loader, and the
 // loader drops bad entries instead of failing the file.
@@ -5,7 +8,7 @@ import type { SceneStore } from "fast-mesh-wasm/store";
 import { describe, expect, it } from "vitest";
 import { bounds } from "../src/io/mesh-data";
 import { importScaleOf, scalePositions } from "../src/shared/ux/units";
-import { AppState, type Item } from "../src/app/state/app-state";
+import type { Item } from "../src/editor-core/state/types";
 import {
   buildProjectDoc,
   collectProject,
@@ -173,9 +176,9 @@ describe("project units (issue #145)", () => {
   }
 
   /** A 1-inch-edge triangle as a file would hold it, imported as inches. */
-  function importInches(app: AppState, store: SceneStore): Item {
+  function importInches(editor: Editor, store: SceneStore): Item {
     const positions = scalePositions(Float64Array.from([0, 0, 0, 1, 0, 0, 0, 1, 0]), importScaleOf("in").factor);
-    return app.addMesh(store, {
+    return editor.document.addMesh(store, {
       name: "part",
       positions,
       indices: Uint32Array.from([0, 1, 2]),
@@ -226,12 +229,11 @@ describe("project units (issue #145)", () => {
 
   it("restoring an older file keeps its geometry, and shows the global default", () => {
     const { store, meshes } = fakeStore();
-    const app = new AppState();
-    app.setUnits("in");
-    restoreProject(store, app, parseProjectDoc(JSON.stringify(doc())));
-    const s = app.getSnapshot();
-    expect(s.units).toBe("in");
-    expect(s.items[0].importScale).toEqual({ factor: 1, units: "mm" });
+    const { editor } = createTestEditor();
+    editor.view.setUnits("in");
+    restoreProject(store, createProjectPort(editor), parseProjectDoc(JSON.stringify(doc())));
+    expect(editor.view.getSnapshot().units).toBe("in");
+    expect(editor.document.getSnapshot().items[0].importScale).toEqual({ factor: 1, units: "mm" });
     expect([...meshes.values()][0].positions).toEqual(POSITIONS);
   });
 
@@ -248,23 +250,23 @@ describe("project units (issue #145)", () => {
 
   it("a mesh is not scaled twice on reload: repeated round trips keep the geometry bit-exact", () => {
     const first = fakeStore();
-    const app = new AppState();
-    const item = importInches(app, first.store);
+    const { editor } = createTestEditor();
+    const item = importInches(editor, first.store);
     const stored = Float64Array.from(first.meshes.get(item.mesh as unknown as object)!.positions);
     // Written out: the 1 in edge is 25.4 in the world, once.
     expect([...stored]).toEqual([0, 0, 0, 25.4, 0, 0, 0, 25.4, 0]);
 
-    let json = JSON.stringify(collectProject(first.store, app));
+    let json = JSON.stringify(collectProject(first.store, createProjectPort(editor)));
     for (let trip = 0; trip < 3; trip++) {
       const next = fakeStore();
-      const reopened = new AppState();
-      restoreProject(next.store, reopened, parseProjectDoc(json));
-      const [restored] = reopened.getSnapshot().items;
+      const reopened = createTestEditor();
+      restoreProject(next.store, createProjectPort(reopened.editor), parseProjectDoc(json));
+      const [restored] = reopened.document.getSnapshot().items;
       expect(next.meshes.get(restored.mesh as unknown as object)!.positions).toEqual(stored);
       // The provenance rides along; the size follows the stored geometry.
       expect(restored.importScale).toEqual({ factor: 25.4, units: "in" });
       expect(restored.radius).toBeCloseTo((25.4 * Math.SQRT2) / 2, 12);
-      const again = JSON.stringify(collectProject(next.store, reopened));
+      const again = JSON.stringify(collectProject(next.store, createProjectPort(reopened.editor)));
       expect(again).toBe(json);
       json = again;
     }
@@ -272,11 +274,11 @@ describe("project units (issue #145)", () => {
 
   it("the display unit changes no stored value in the file", () => {
     const { store } = fakeStore();
-    const app = new AppState();
-    importInches(app, store);
-    const inMm = collectProject(store, app);
-    app.setUnits("in");
-    const inIn = collectProject(store, app);
+    const { editor } = createTestEditor();
+    importInches(editor, store);
+    const inMm = collectProject(store, createProjectPort(editor));
+    editor.view.setUnits("in");
+    const inIn = collectProject(store, createProjectPort(editor));
     expect(inMm.units).toBe("mm");
     expect(inIn.units).toBe("in");
     expect(inIn.meshes).toEqual(inMm.meshes);
@@ -285,14 +287,14 @@ describe("project units (issue #145)", () => {
 
   it("opening a project in inches leaves the global default alone", () => {
     const { store } = fakeStore();
-    const saved = new AppState();
-    importInches(saved, store);
-    saved.setUnits("in");
-    const json = JSON.stringify(collectProject(store, saved));
+    const saved = createTestEditor();
+    importInches(saved.editor, store);
+    saved.view.setUnits("in");
+    const json = JSON.stringify(collectProject(store, createProjectPort(saved.editor)));
     const other = fakeStore();
-    const app = new AppState();
-    restoreProject(other.store, app, parseProjectDoc(json));
-    expect(app.getSnapshot().units).toBe("in");
-    expect(app.getSnapshot().defaultUnits).toBe("mm");
+    const { editor } = createTestEditor();
+    restoreProject(other.store, createProjectPort(editor), parseProjectDoc(json));
+    expect(editor.view.getSnapshot().units).toBe("in");
+    expect(editor.view.getSnapshot().defaultUnits).toBe("mm");
   });
 });

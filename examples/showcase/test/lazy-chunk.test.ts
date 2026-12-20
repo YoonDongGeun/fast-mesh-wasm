@@ -4,9 +4,9 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AppState } from "../src/app/state/app-state";
 import { whenFetched } from "../src/app/ux/feature-chunks";
 import { LazyChunk, loadWaitingParts, partsArriving, waitForChunk } from "../src/shared/ux/lazy-chunk";
+import { createTestEditor } from "./helpers/editor-harness";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -102,44 +102,44 @@ describe("whenFetched", () => {
 
   it("runs at once with nothing on its way", () => {
     const run = vi.fn();
-    whenFetched(new AppState(), run);
+    whenFetched(createTestEditor().workspace, run);
     expect(run).toHaveBeenCalledTimes(1);
   });
 
   it("waits for the mesh that is being fetched, not for its parsing", () => {
-    const app = new AppState();
-    app.setJob(job({}));
+    const { editor } = createTestEditor();
+    editor.workspace.setJob(job({}));
     const run = vi.fn();
-    whenFetched(app, run);
-    app.setJob(job({ phase: "parsing" }));
+    whenFetched(editor.workspace, run);
+    editor.workspace.setJob(job({ phase: "parsing" }));
     expect(run).not.toHaveBeenCalled();
-    app.setJob(job({ phase: "parsing", progress: 0.4 }));
+    editor.workspace.setJob(job({ phase: "parsing", progress: 0.4 }));
     expect(run).toHaveBeenCalledTimes(1);
-    app.setJob(job({ phase: "done", progress: 1 }));
+    editor.workspace.setJob(job({ phase: "done", progress: 1 }));
     expect(run).toHaveBeenCalledTimes(1);
   });
 
   it("does not wait for what was asked for after it", () => {
-    const app = new AppState();
-    app.setJob(job({}));
+    const { editor } = createTestEditor();
+    editor.workspace.setJob(job({}));
     const run = vi.fn();
-    whenFetched(app, run);
+    whenFetched(editor.workspace, run);
     // Queued behind the first in the parser's Worker.
-    app.setJob(job({ id: 2, name: "demo" }));
+    editor.workspace.setJob(job({ id: 2, name: "demo" }));
     expect(run).not.toHaveBeenCalled();
-    app.setJob(job({ phase: "parsing", progress: 0.4 }));
+    editor.workspace.setJob(job({ phase: "parsing", progress: 0.4 }));
     expect(run).toHaveBeenCalledTimes(1);
   });
 
   it("does not wait for a failed or finished load, nor for ever", () => {
     vi.useFakeTimers();
-    const app = new AppState();
-    app.setJob(job({ phase: "error" }));
+    const { editor } = createTestEditor();
+    editor.workspace.setJob(job({ phase: "error" }));
     const now = vi.fn();
-    whenFetched(app, now);
+    whenFetched(editor.workspace, now);
     expect(now).toHaveBeenCalledTimes(1);
 
-    const slow = new AppState();
+    const slow = createTestEditor().workspace;
     slow.setJob(job({ id: 2 }));
     const later = vi.fn();
     whenFetched(slow, later);
@@ -151,11 +151,11 @@ describe("whenFetched", () => {
 
   it("can be cancelled", () => {
     vi.useFakeTimers();
-    const app = new AppState();
-    app.setJob(job({}));
+    const { editor } = createTestEditor();
+    editor.workspace.setJob(job({}));
     const run = vi.fn();
-    whenFetched(app, run)();
-    app.setJob(job({ progress: 0.5 }));
+    whenFetched(editor.workspace, run)();
+    editor.workspace.setJob(job({ progress: 0.5 }));
     vi.advanceTimersByTime(10_000);
     expect(run).not.toHaveBeenCalled();
   });

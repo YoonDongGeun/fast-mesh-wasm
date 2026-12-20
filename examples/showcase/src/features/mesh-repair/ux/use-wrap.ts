@@ -1,23 +1,14 @@
-// The wrap section's behaviour (#263): its settings, the grid the engine
-// plans for them (replanned once the settings, the selection or the selected
-// meshes rest), and the run as one new mesh, with a one-line report. The
-// engine calls are `engine/workbench-ops.ts`'s `planWrap` and `runWrap`: on
-// the Worker when the scene is there, so the page stays live.
+// The wrap section's behaviour (#263): thin React view over
+// `editor.commands.repair.wrap` and its shared parameters, plus the debounced
+// grid plan preview.
 import type { WrapPlan } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
-import { useEffect, useRef, useState } from "react";
-import { type AppState, type Item, useSceneState } from "../../../app/state/app-state";
-import { planWrap, runWrap } from "../../../engine/workbench-ops";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useCommandRunner, useDocument, useEditor, useEditorStore } from "../../../editor-core/react";
+import type { Item } from "../../../editor-core/state/types";
+import { planWrap } from "../../../engine/workbench-ops";
 import { hullSources, worldExtent } from "../../../shared/domain/repair-metrics";
-import {
-  DEFAULT_WRAP_SETTINGS,
-  defaultWrapGap,
-  describeWrap,
-  detailVoxelSize,
-  wrapMeshName,
-  wrapOptions,
-  type WrapSettings,
-} from "./wrap";
+import { defaultWrapGap, detailVoxelSize, wrapMeshName, wrapOptions, type WrapSettings } from "./wrap";
 
 /** How long the settings and meshes must rest before the grid is planned again, in ms. */
 export const WRAP_PLAN_DELAY_MS = 150;
@@ -27,17 +18,32 @@ export interface WrapReport {
   error: boolean;
 }
 
-export function useWrap(args: { app: AppState; store: SceneStore; items: readonly Item[]; activeItem: Item | null }) {
-  const { app, store, items, activeItem } = args;
-  const multi = useSceneState(app.scene, (s) => s.multi);
+const WRAP_SUCCESS_RE = /\(grid \d+ × \d+ × \d+, /;
+
+export function useWrap(args: { store: SceneStore; items: readonly Item[]; activeItem: Item | null }) {
+  const { store, items, activeItem } = args;
+  const editor = useEditor();
+  const cmd = editor.commands.repair;
+  const rState = useEditorStore(cmd.state, (s) => s);
+  const runner = useCommandRunner(editor);
+  const multi = useDocument((s) => s.multi);
   // The multi-selection while it starts at the active mesh, else the active mesh.
   const sources = hullSources(items, multi, activeItem);
   const key = sources.map((i) => i.id).join(",");
-  const [settings, setSettings] = useState<WrapSettings>(DEFAULT_WRAP_SETTINGS);
+
+  const settings: WrapSettings = useMemo(
+    () => ({
+      gap: rState.wrapGap,
+      sizing: rState.wrapSizing,
+      detail: rState.wrapDetail,
+      voxelSize: rState.wrapVoxelSize,
+      project: rState.wrapProject,
+    }),
+    [rState.wrapGap, rState.wrapSizing, rState.wrapDetail, rState.wrapVoxelSize, rState.wrapProject],
+  );
+
   const [extent, setExtent] = useState(0);
   const [plan, setPlan] = useState<{ plan: WrapPlan | null; error: string | null }>({ plan: null, error: null });
-  const [busy, setBusy] = useState(false);
-  const [report, setReport] = useState<WrapReport | null>(null);
   const [revision, setRevision] = useState(0);
   const planned = useRef(0);
 
@@ -84,31 +90,32 @@ export function useWrap(args: { app: AppState; store: SceneStore; items: readonl
     return () => clearTimeout(timer);
   }, [store, key, settings, revision]);
 
-  const update = (patch: Partial<WrapSettings>) => setSettings((s) => ({ ...s, ...patch }));
+  const update = (patch: Partial<WrapSettings>) => {
+    cmd.patch({
+      ...(patch.gap !== undefined ? { wrapGap: patch.gap } : {}),
+      ...(patch.sizing !== undefined ? { wrapSizing: patch.sizing } : {}),
+      ...(patch.detail !== undefined ? { wrapDetail: patch.detail } : {}),
+      ...(patch.voxelSize !== undefined ? { wrapVoxelSize: patch.voxelSize } : {}),
+      ...(patch.project !== undefined ? { wrapProject: patch.project } : {}),
+    });
+  };
   const autoGap = defaultWrapGap(extent);
+  const busy = runner.busy && runner.activeId === "repair:wrap";
+  const canExecute = cmd.wrap.canExecute({ sources: sources.map((i) => i.mesh) });
+  const report: WrapReport | null =
+    rState.report !== null && (rState.report.line.startsWith("Wrap failed:") || WRAP_SUCCESS_RE.test(rState.report.line))
+      ? { text: rState.report.line, error: rState.report.failed }
+      : null;
 
   const run = async () => {
     const targets = sourcesRef.current;
-    if (busy || targets.length === 0) {
+    if (targets.length === 0 || !cmd.wrap.canExecute({ sources: targets.map((i) => i.mesh) })) {
       return;
     }
-    setBusy(true);
-    setReport(null);
-    try {
-      const gap = defaultWrapGap(worldExtent(store.scene, targets));
-      const r = await runWrap({
-        store,
-        app,
-        name: wrapMeshName(targets),
-        sources: targets,
-        options: wrapOptions(settings, gap),
-      });
-      setReport({ text: describeWrap({ ...r, name: r.item.name }), error: false });
-    } catch (e) {
-      setReport({ text: `Wrap failed: ${e instanceof Error ? e.message : String(e)}`, error: true });
-    } finally {
-      setBusy(false);
-    }
+    await cmd.wrap.execute({
+      sources: targets.map((i) => i.mesh),
+      name: wrapMeshName(targets),
+    });
   };
 
   return {
@@ -125,6 +132,8 @@ export function useWrap(args: { app: AppState; store: SceneStore; items: readonl
     /** Nothing to wrap, a plan that failed, or a grid over the limit. */
     blocked: sources.length === 0 || plan.error !== null || (plan.plan !== null && !plan.plan.fits),
     busy,
+    anyBusy: runner.busy,
+    canExecute,
     report,
     run,
   };

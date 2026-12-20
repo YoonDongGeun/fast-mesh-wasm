@@ -8,7 +8,7 @@
 // triangles past the quality threshold. No React and no three, so vitest
 // covers it; `use-inspect-maps.ts` wires it to the panel.
 import type { MeshChange, MeshHandle, SceneLike } from "fast-mesh-wasm";
-import type { OverlayBand, SurfaceColormap, SurfaceFieldOverlayData } from "../../../app/state/app-state";
+import type { OverlayBand, SurfaceColormap, SurfaceFieldOverlayData } from "../../../editor-core/state/types";
 import type { Vec3 } from "../../../io/mesh-data";
 import { formatDistance } from "../../collision/ux/collision-math";
 import { formatArea, formatLength, type LengthUnit } from "../../../shared/ux/units";

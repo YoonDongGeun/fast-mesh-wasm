@@ -1,6 +1,6 @@
 // The modular editor shell:
 // - EditorTopBar with extensible EditorRegistry switcher (Mesh / Voxel / future editors)
-// - Active editor workspace sharing one SceneStore & AppState
+// - Active editor workspace sharing one SceneStore & Editor
 // - Slim StatusBar, CommandPalette, Help/Tour, and global file drop target
 import type { MeshHandle } from "fast-mesh-wasm";
 import { useScene, useSelection } from "fast-mesh-wasm/react";
@@ -9,7 +9,8 @@ import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { Engine } from "../engine/types";
 import type { Loader } from "../io/loader";
 import { Editor } from "../editor-core";
-import { EditorProvider, useOptionalEditor } from "../editor-core/react";
+import { EditorProvider, useDocument, useToolState, useView, useWorkspace } from "../editor-core/react";
+import type { FocusRequest, GizmoMode } from "../editor-core/state/types";
 import { MESH_EXTENSIONS } from "../io/mesh-extensions";
 import { getEditor, useEditors, type EditorContextProps } from "../shell/editors/registry";
 import { CommandPalette } from "../shell/ui/CommandPalette";
@@ -19,15 +20,6 @@ import { HistoryBar } from "../shell/ui/HistoryBar";
 import { StatusBar } from "../shell/ui/StatusBar";
 import { useHelpAndTour } from "../shell/ux/use-help-tour";
 import { useReliefDrop } from "../features/mesh-edit/ux/use-relief-drop";
-import {
-  type AppState,
-  type FocusRequest,
-  type GizmoMode,
-  useSceneState,
-  useToolState,
-  useViewState,
-  useWorkspaceState,
-} from "./state/app-state";
 import { useDisplaySettings } from "./ux/use-display-settings";
 import { useFeatureChunks } from "./ux/feature-chunks";
 import { useFileDrop } from "./ux/use-file-drop";
@@ -38,42 +30,29 @@ import { useWorkspaceAutoSwitch } from "./ux/use-workspace-auto-switch";
 
 export type { Engine, FocusRequest };
 
-export function App(props: { engine: Engine; app: AppState; loader: Loader; editor?: Editor }) {
-  const { engine, app, loader, editor: propEditor } = props;
-  const ctxEditor = useOptionalEditor();
-  const store = useScene();
-  // Ensure an Editor always exists even when `<App />` is mounted standalone in tests.
-  const ownedEditorRef = useRef<Editor | null>(null);
-  const externalEditor = propEditor ?? ctxEditor;
-  if (externalEditor === null && ownedEditorRef.current === null) {
-    ownedEditorRef.current = new Editor({ store, state: app });
-  }
-  const editorCore = externalEditor ?? ownedEditorRef.current!;
-  useEffect(() => {
-    return () => {
-      ownedEditorRef.current?.dispose();
-      ownedEditorRef.current = null;
-    };
-  }, []);
-
-  const inner = <AppShellContent engine={engine} app={app} loader={loader} editorCore={editorCore} />;
-  return ctxEditor === editorCore ? inner : <EditorProvider editor={editorCore}>{inner}</EditorProvider>;
+export function App(props: { engine: Engine; loader: Loader; editor: Editor }) {
+  const { engine, loader, editor } = props;
+  return (
+    <EditorProvider editor={editor}>
+      <AppShellContent engine={engine} loader={loader} editorCore={editor} />
+    </EditorProvider>
+  );
 }
 
-function AppShellContent(props: { engine: Engine; app: AppState; loader: Loader; editorCore: Editor }) {
-  const { engine, app, loader, editorCore } = props;
-  const items = useSceneState(app.scene, (s) => s.items);
-  const activeEditorId = useWorkspaceState(app.workspace, (s) => s.activeEditor);
+function AppShellContent(props: { engine: Engine; loader: Loader; editorCore: Editor }) {
+  const { engine, loader, editorCore } = props;
+  const items = useDocument((s) => s.items);
+  const activeEditorId = useWorkspace((s) => s.activeEditor);
   const editors = useEditors();
   const store = useScene();
   const [selection, select] = useSelection();
   const { canUndo, canRedo, undo, redo } = useUndoRedo();
   const setMode = useCallback(
     (next: GizmoMode | ((prev: GizmoMode) => GizmoMode)) => {
-      const resolved = typeof next === "function" ? next(app.getSnapshot().gizmoMode) : next;
-      app.setGizmoMode(resolved);
+      const resolved = typeof next === "function" ? next(editorCore.view.getSnapshot().gizmoMode) : next;
+      editorCore.view.setGizmoMode(resolved);
     },
-    [app],
+    [editorCore],
   );
   const focusOn = useCallback(
     (
@@ -86,23 +65,22 @@ function AppShellContent(props: { engine: Engine; app: AppState; loader: Loader;
       } else if (mesh !== null) {
         editorCore.scene.camera.focusOn(mesh, dir);
       } else {
-        app.requestFocus(null, dir);
+        editorCore.view.requestFocus(null, dir);
       }
     },
-    [app, editorCore],
+    [editorCore],
   );
   const requestResetView = useCallback(() => editorCore.scene.camera.resetView(), [editorCore]);
-  const ortho = useViewState(app.view, (s) => s.cameraProjection === "orthographic");
-  const units = useViewState(app.view, (s) => s.units);
+  const ortho = useView((s) => s.cameraProjection === "orthographic");
+  const units = useView((s) => s.units);
   const selectedItem = selection === null ? null : (items.find((i) => i.mesh === selection) ?? null);
   const selectedIsVolume = selectedItem !== null && selectedItem.volumeId !== null;
-  const { shellRef, shellStyle } = useDisplaySettings(app);
+  const { shellRef, shellStyle } = useDisplaySettings();
 
-  const sculpt = useToolState(app.tools, (s) => s.sculpt);
-  const maskPaint = useToolState(app.tools, (s) => s.maskPaint);
+  const sculpt = useToolState((s) => s.sculpt);
+  const maskPaint = useToolState((s) => s.maskPaint);
 
   const { load, cancelLoad, loadPhantom, loadSample, loadDemo } = useSceneLoading({
-    app,
     scene: engine.scene,
     loader,
     select,
@@ -110,7 +88,7 @@ function AppShellContent(props: { engine: Engine; app: AppState; loader: Loader;
   });
   const fileInputRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    return editorCore.commands.register("file:open", () => {
+    return editorCore.commandBus.register("file:open", () => {
       fileInputRef.current?.click();
     });
   }, [editorCore]);
@@ -123,11 +101,9 @@ function AppShellContent(props: { engine: Engine; app: AppState; loader: Loader;
     store.setDisplay(selection, { visible: !vis });
   }, [store, selection]);
 
-  useWorkspaceAutoSwitch(app, { selection, selectedIsVolume, sculpt, maskPaint });
-  useFeatureChunks(app);
+  useWorkspaceAutoSwitch({ selection, selectedIsVolume, sculpt, maskPaint });
+  useFeatureChunks();
   useKeyboardShortcuts({
-    app,
-    select,
     selection,
     undo,
     redo,
@@ -139,7 +115,7 @@ function AppShellContent(props: { engine: Engine; app: AppState; loader: Loader;
     tourStep,
     endTour,
   });
-  const dropping = useFileDrop(useReliefDrop(app, load));
+  const dropping = useFileDrop(useReliefDrop(editorCore, load));
 
   const files = useMemo(
     () => ({
@@ -153,7 +129,6 @@ function AppShellContent(props: { engine: Engine; app: AppState; loader: Loader;
   );
 
   const ctx: EditorContextProps = {
-    app,
     editor: editorCore,
     engine,
     loader,
@@ -171,11 +146,10 @@ function AppShellContent(props: { engine: Engine; app: AppState; loader: Loader;
         {Workspace ? <Workspace {...ctx} /> : null}
       </div>
       <div className="bottom-dock">
-        <HistoryBar app={app} />
-        <StatusBar engine={engine} app={app} />
+        <HistoryBar />
+        <StatusBar engine={engine} />
       </div>
       <CommandPalette
-        app={app}
         editor={editorCore}
         items={items}
         selection={selection}

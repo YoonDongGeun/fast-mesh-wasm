@@ -7,8 +7,9 @@ import { createSceneStore } from "fast-mesh-wasm/store";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { EditorProvider } from "../src/editor-core/react";
 import { RepairPanel } from "../src/features/mesh-repair/ui/RepairPanel";
-import { AppState } from "../src/app/state/app-state";
+import { createTestEditor } from "./helpers/editor-harness";
 import { selectMesh } from "../src/features/select/ux/selection";
 import { SculptToolbox } from "../src/features/sculpt/ui/Toolbox";
 
@@ -156,6 +157,7 @@ function createMockScene() {
     beginStep,
     endStep,
     cancelStep,
+    commitFrame: () => [],
   } as unknown as Scene;
 
   return {
@@ -192,8 +194,9 @@ describe("Showcase Wave 5 UI controls (#210 & #212)", () => {
     const { scene, spies } = createMockScene();
     const store = createSceneStore(scene);
     cleanups.push(() => store.dispose());
-    const app = new AppState();
-    const item = app.addMesh(store, {
+    const { editor, dispose } = createTestEditor({ store, followStore: false, trackHistory: false  });
+    cleanups.push(dispose);
+    const item = editor.document.addMesh(store, {
       name: "sphere",
       positions: new Float64Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1]),
       indices: new Uint32Array([0, 1, 2, 0, 2, 3]),
@@ -202,16 +205,20 @@ describe("Showcase Wave 5 UI controls (#210 & #212)", () => {
       volumeId: null,
       preset: null,
     });
-    selectMesh(app, (m) => store.select(m), null, item.mesh, false);
+    selectMesh(editor.document, (m) => store.select(m), null, item.mesh, false);
 
     const { host } = mount(
       createElement(
         SceneProvider,
         { store },
         createElement(
-          "div",
-          null,
-          createElement(SculptToolbox, { app, selection: item.mesh }),
+          EditorProvider,
+          { editor },
+          createElement(
+            "div",
+            null,
+            createElement(SculptToolbox, { selection: item.mesh }),
+          ),
         ),
       ),
     );
@@ -224,7 +231,7 @@ describe("Showcase Wave 5 UI controls (#210 & #212)", () => {
       toggle.click();
     });
     expect(toggle.getAttribute("aria-pressed")).toBe("true");
-    expect(app.getSnapshot().sculptDyntopo).toBe(true);
+    expect(editor.toolState.getSnapshot().sculptDyntopo).toBe(true);
 
     const modeSelect = host.querySelector<HTMLSelectElement>('[data-action="sculpt-dyntopo-mode"]')!;
     expect(Array.from(modeSelect.options).map((o) => o.textContent)).toEqual([
@@ -237,7 +244,7 @@ describe("Showcase Wave 5 UI controls (#210 & #212)", () => {
     await act(async () => {
       setNativeValue(modeSelect, "constant-detail");
     });
-    expect(app.getSnapshot().sculptDyntopoMode).toBe("constant-detail");
+    expect(editor.toolState.getSnapshot().sculptDyntopoMode).toBe("constant-detail");
 
     const applyBtn = host.querySelector<HTMLButtonElement>('[data-action="sculpt-dyntopo-apply"]')!;
     await act(async () => {
@@ -253,8 +260,8 @@ describe("Showcase Wave 5 UI controls (#210 & #212)", () => {
     const { scene, spies } = createMockScene();
     const store = createSceneStore(scene);
     cleanups.push(() => store.dispose());
-    const app = new AppState();
-    const item = app.addMesh(store, {
+    const { editor } = createTestEditor({ store, followStore: false, trackHistory: false });
+    const item = editor.document.addMesh(store, {
       name: "defective",
       positions: new Float64Array(60),
       indices: new Uint32Array([0, 1, 2]),
@@ -263,13 +270,14 @@ describe("Showcase Wave 5 UI controls (#210 & #212)", () => {
       volumeId: null,
       preset: null,
     });
-    selectMesh(app, (m) => store.select(m), null, item.mesh, false);
+    selectMesh(editor.document, (m) => store.select(m), null, item.mesh, false);
 
+    cleanups.push(() => editor.dispose());
     const { host } = mount(
       createElement(
         SceneProvider,
         { store },
-        createElement(RepairPanel, { app, scene }),
+        createElement(EditorProvider, { editor }, createElement(RepairPanel, { scene })),
       ),
     );
     await act(async () => {
@@ -293,7 +301,7 @@ describe("Showcase Wave 5 UI controls (#210 & #212)", () => {
     // Fill all holes with G2 Curvature continuity
     await act(async () => {
       host.querySelector<HTMLButtonElement>('[data-repair-op="fillContinuity"]')!.click();
-      await Promise.resolve();
+      for (let i = 0; i < 8; i++) await Promise.resolve();
     });
     expect(spies.fillAllHolesContinuity).toHaveBeenCalledWith(item.mesh, {
       continuity: "curvature",
@@ -313,7 +321,7 @@ describe("Showcase Wave 5 UI controls (#210 & #212)", () => {
     });
     await act(async () => {
       host.querySelector<HTMLButtonElement>('[data-repair-op="fillContinuity"]')!.click();
-      await Promise.resolve();
+      for (let i = 0; i < 8; i++) await Promise.resolve();
     });
     expect(spies.fillHoleContinuity).toHaveBeenCalledWith(item.mesh, 1, {
       continuity: "tangent",
@@ -337,7 +345,7 @@ describe("Showcase Wave 5 UI controls (#210 & #212)", () => {
     });
     await act(async () => {
       host.querySelector<HTMLButtonElement>('[data-repair-op="bridgePartialArcs"]')!.click();
-      await Promise.resolve();
+      for (let i = 0; i < 8; i++) await Promise.resolve();
     });
     expect(spies.bridgePartialArcs).toHaveBeenCalledTimes(1);
     const [, loopAVerts, loopBVerts, partialOpts] = spies.bridgePartialArcs.mock.calls[0]!;

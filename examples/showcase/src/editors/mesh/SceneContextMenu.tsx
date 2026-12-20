@@ -5,13 +5,14 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { MeshHandle } from "fast-mesh-wasm";
-import type { ActiveToolId, DiagnosticShadingMode, Item } from "../../app/state/app-state";
+import type { ActiveToolId, DiagnosticShadingMode, Item } from "../../editor-core/state/types";
 import type { NamedGroup } from "../../features/collision/ux/groups";
 import { Icon } from "../../shared/ui/Icons";
 
 export interface SceneContextMenuProps {
   anchor: { x: number; y: number };
   targets: readonly Item[];
+  busy?: boolean;
   singleVisible?: boolean;
   singleOpacity?: number;
   groups: readonly NamedGroup<MeshHandle>[];
@@ -36,6 +37,7 @@ export function SceneContextMenu(props: SceneContextMenuProps) {
   const {
     anchor,
     targets,
+    busy = false,
     singleVisible = true,
     singleOpacity = 1,
     groups,
@@ -227,6 +229,7 @@ export function SceneContextMenu(props: SceneContextMenuProps) {
           className="scene-context-item"
           role="menuitem"
           data-action="ctx-isolate"
+          disabled={busy}
           onClick={() => {
             onIsolate(targets);
             onClose();
@@ -288,6 +291,7 @@ export function SceneContextMenu(props: SceneContextMenuProps) {
         className="scene-context-item"
         role="menuitem"
         data-action="ctx-toggle-locked"
+        disabled={busy}
         onClick={() => {
           onToggleLocked(targets, anyUnlocked);
           onClose();
@@ -320,6 +324,7 @@ export function SceneContextMenu(props: SceneContextMenuProps) {
                 <span>Shading</span>
                 <select
                   value={single.shadingOverride ?? ""}
+                  disabled={busy}
                   onChange={(e) => {
                     const v = e.currentTarget.value;
                     onSetShading(single, v === "" ? null : (v as DiagnosticShadingMode));
@@ -348,6 +353,7 @@ export function SceneContextMenu(props: SceneContextMenuProps) {
               className="scene-context-item"
               role="menuitem"
               data-action="ctx-rename"
+              disabled={busy}
               onClick={() => {
                 onStartRename(single);
                 onClose();
@@ -363,6 +369,7 @@ export function SceneContextMenu(props: SceneContextMenuProps) {
               className="scene-context-item"
               role="menuitem"
               data-action="ctx-duplicate"
+              disabled={busy}
               onClick={() => {
                 onDuplicate(single);
                 onClose();
@@ -378,6 +385,7 @@ export function SceneContextMenu(props: SceneContextMenuProps) {
               className="scene-context-item"
               role="menuitem"
               data-action="ctx-mirror"
+              disabled={busy || single.locked}
               onClick={() => {
                 onMirror(single);
                 onClose();
@@ -412,6 +420,7 @@ export function SceneContextMenu(props: SceneContextMenuProps) {
         className="scene-context-item is-danger"
         role="menuitem"
         data-action="ctx-remove"
+        disabled={busy || !anyUnlocked}
         onClick={() => {
           const list = targets.filter((t) => targetMeshes.has(t.mesh));
           onRemove(list);

@@ -2,7 +2,6 @@
 // polylines' name and colour, and the tools that work on them. What the
 // tools do is in `ux/use-polyline-ops.ts` and `ux/polyline-actions.ts`.
 import { useRef } from "react";
-import type { AppState } from "../../../app/state/app-state";
 import { useRegisterCommands } from "../../../editor-core/react";
 import { LengthInput } from "../../../shared/ui/LengthInput";
 import type { ExtrudeSide } from "../ux/extrude-curves";
@@ -13,8 +12,8 @@ import { TUBE_SIDES } from "../ux/tube";
 import { type PolylineLengths, usePolylineOps } from "../ux/use-polyline-ops";
 import "./polylines.css";
 
-export function PolylinePanel(props: { app: AppState }) {
-  const ops = usePolylineOps(props.app);
+export function PolylinePanel() {
+  const ops = usePolylineOps();
   const { polylines, active, unit } = ops;
   const none = active.length === 0;
   const panelRef = useRef<HTMLElement>(null);

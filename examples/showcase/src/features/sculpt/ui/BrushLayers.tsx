@@ -7,8 +7,9 @@ import type { MeshBinding } from "fast-mesh-wasm/three";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import type * as THREE from "three";
-import { type AppState, type Item, useToolState } from "../../../app/state/app-state";
-import { inspect } from "../../../app/state/readouts";
+import { inspect } from "../../../editor-core/state/readouts";
+import type { Item } from "../../../editor-core/document/types";
+import { useToolState } from "../../../editor-core/react";
 import { useMaskPaint } from "../ux/use-mask-paint";
 import { useSculptStroke } from "../ux/use-sculpt-stroke";
 import type { MaskLiveTracker } from "../ux/mask-protect";
@@ -22,11 +23,11 @@ import { MaskOverlay } from "./mask-overlay";
  * the bound mesh, so it hides with it; the frame loop follows the mask and
  * the mesh's triangles (a remesh, an undo), at most one build per frame.
  */
-export function SculptMaskOverlay(props: { app: AppState; item: Item; bound: MeshBinding | null }) {
-  const { app, item, bound } = props;
-  const masked = useToolState(app.tools, (s) => (s.sculptMask?.mesh === item.mesh ? s.sculptMask.vertices : null));
-  const armed = useToolState(app.tools, (s) => s.sculpt !== null || s.maskPaint);
-  const shown = useToolState(app.tools, (s) => s.sculptMaskShown);
+export function SculptMaskOverlay(props: { item: Item; bound: MeshBinding | null }) {
+  const { item, bound } = props;
+  const masked = useToolState((s) => (s.sculptMask?.mesh === item.mesh ? s.sculptMask.vertices : null));
+  const armed = useToolState((s) => s.sculpt !== null || s.maskPaint);
+  const shown = useToolState((s) => s.sculptMaskShown);
   const on = armed && shown && masked !== null;
   const object = bound?.object ?? null;
   const overlayRef = useRef<MaskOverlay | null>(null);
@@ -65,14 +66,13 @@ export function SculptMaskOverlay(props: { app: AppState; item: Item; bound: Mes
  * paints the stroke's dabs.
  */
 export function SculptLayer(props: {
-  app: AppState;
   scene: Scene | WorkerScene;
   sculpt: SculptBrush;
   remesh: boolean;
   liveRemesh: boolean;
   maskTracker: MaskLiveTracker;
 }) {
-  const { app, scene, sculpt, remesh, liveRemesh, maskTracker } = props;
+  const { scene, sculpt, remesh, liveRemesh, maskTracker } = props;
   const ball = useMemo(() => makeBrushCursor(0xffd166), []);
   useEffect(() => {
     return () => {
@@ -84,7 +84,7 @@ export function SculptLayer(props: {
       }
     };
   }, [ball]);
-  useSculptStroke({ app, scene, sculpt, remesh, liveRemesh, maskTracker, ball });
+  useSculptStroke({ scene, sculpt, remesh, liveRemesh, maskTracker, ball });
   return null;
 }
 
@@ -93,8 +93,8 @@ export function SculptLayer(props: {
  * amber), which `useMaskPaint` lays on the surface under the pointer while it
  * paints the mask.
  */
-export function MaskLayer(props: { app: AppState; scene: Scene | WorkerScene; maskTracker: MaskLiveTracker }) {
-  const { app, scene, maskTracker } = props;
+export function MaskLayer(props: { scene: Scene | WorkerScene; maskTracker: MaskLiveTracker }) {
+  const { scene, maskTracker } = props;
   const ball = useMemo(() => makeBrushCursor(0x6ea8d9), []);
   useEffect(() => {
     return () => {
@@ -106,6 +106,6 @@ export function MaskLayer(props: { app: AppState; scene: Scene | WorkerScene; ma
       }
     };
   }, [ball]);
-  useMaskPaint({ app, scene, maskTracker, ball });
+  useMaskPaint({ scene, maskTracker, ball });
   return null;
 }

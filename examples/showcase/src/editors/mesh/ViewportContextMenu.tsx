@@ -6,23 +6,19 @@
 //   Projection, quick Shading pills, Show All Hidden, Open Files, Create Shape, Command Search.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import {
-  type ActiveToolId,
-  type AppState,
-  type CameraPreset,
-  type DiagnosticShadingMode,
-  type Item,
-  useSceneState,
-  useToolState,
-} from "../../app/state/app-state";
-import { useOptionalEditor } from "../../editor-core/react";
+import { useCommandRunner, useDocument, useEditor, useToolState } from "../../editor-core/react";
+import type {
+  ActiveToolId,
+  CameraPreset,
+  DiagnosticShadingMode,
+  GizmoMode,
+  Item,
+} from "../../editor-core/state/types";
 import { sculptBrush, type SculptTool } from "../../features/sculpt/ux/sculpt";
 import { createDialogOf } from "../../features/home/ux/create-dialog-state";
 import { Icon } from "../../shared/ui/Icons";
-import type { GizmoMode } from "../../app/state/app-state";
 
 export interface ViewportContextMenuProps {
-  app: AppState;
   anchor: { x: number; y: number };
   /** Target mesh(es) when right-clicking a mesh, or empty array when clicking empty viewport space. */
   targets: readonly Item[];
@@ -71,9 +67,9 @@ const QUICK_RADIUS_PRESETS: readonly { id: string; label: string; factor: number
 ];
 
 export function ViewportContextMenu(props: ViewportContextMenuProps) {
-  const editor = useOptionalEditor();
+  const editor = useEditor();
+  const runner = useCommandRunner(editor);
   const {
-    app,
     anchor,
     targets,
     mode,
@@ -98,11 +94,12 @@ export function ViewportContextMenu(props: ViewportContextMenuProps) {
     onClose,
   } = props;
 
-  const sculpt = useToolState(app.tools, (s) => s.sculpt);
-  const sculptDyntopo = useToolState(app.tools, (s) => s.sculptDyntopo);
-  const sculptLiveRemesh = useToolState(app.tools, (s) => s.sculptLiveRemesh);
-  const sculptRemesh = useToolState(app.tools, (s) => s.sculptRemesh);
-  const items = useSceneState(app.scene, (s) => s.items);
+  const { toolState } = editor;
+  const sculpt = useToolState((s) => s.sculpt);
+  const sculptDyntopo = useToolState((s) => s.sculptDyntopo);
+  const sculptLiveRemesh = useToolState((s) => s.sculptLiveRemesh);
+  const sculptRemesh = useToolState((s) => s.sculptRemesh);
+  const items = useDocument((s) => s.items);
 
   const menuRef = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number }>({ left: anchor.x, top: anchor.y });
@@ -154,19 +151,19 @@ export function ViewportContextMenu(props: ViewportContextMenuProps) {
 
   const applySculptTopology = (next: "vertex" | "split" | "dyntopo") => {
     if (next === "vertex") {
-      app.setSculptDyntopo(false);
-      app.setSculptLiveRemesh(false);
-      app.setSculptRemesh(false);
+      toolState.setSculptDyntopo(false);
+      toolState.setSculptLiveRemesh(false);
+      toolState.setSculptRemesh(false);
     } else if (next === "split") {
-      app.setSculptDyntopo(false);
-      app.setSculptLiveRemesh(true);
+      toolState.setSculptDyntopo(false);
+      toolState.setSculptLiveRemesh(true);
     } else {
-      app.setSculptDyntopo(true);
+      toolState.setSculptDyntopo(true);
     }
   };
 
   const pickPreset = (preset: CameraPreset) => {
-    app.requestCameraPreset(preset);
+    editor.scene.camera.requestPreset(preset);
     onClose();
   };
 
@@ -197,8 +194,8 @@ export function ViewportContextMenu(props: ViewportContextMenuProps) {
                 className={`ctx-pill-btn${sculpt.tool === b.tool ? " is-active" : ""}`}
                 data-action={`vp-ctx-sculpt-brush-${b.tool}`}
                 onClick={() => {
-                  const snap = app.getSnapshot();
-                  app.setSculpt(
+                  const snap = toolState.getSnapshot();
+                  toolState.setSculpt(
                     sculptBrush(b.tool, sculpt.mesh, sculpt.radius, Math.abs(sculpt.strength), sculpt.falloff, {
                       methods: snap.sculptMethods,
                       grabPoisson: snap.sculptGrabPoisson,
@@ -225,7 +222,7 @@ export function ViewportContextMenu(props: ViewportContextMenuProps) {
                   className={`ctx-pill-btn${active ? " is-active" : ""}`}
                   data-action={`vp-ctx-sculpt-radius-${p.id}`}
                   onClick={() => {
-                    app.setSculpt({ ...sculpt, radius: rVal });
+                    toolState.setSculpt({ ...sculpt, radius: rVal });
                     onClose();
                   }}
                 >
@@ -293,8 +290,8 @@ export function ViewportContextMenu(props: ViewportContextMenuProps) {
             role="menuitem"
             data-action="vp-ctx-sculpt-exit"
             onClick={() => {
-              app.setSculpt(null);
-              app.showToast("Exited Sculpt mode", "info");
+              toolState.setSculpt(null);
+              editor.workspace.showToast("Exited Sculpt mode", "info");
               onClose();
             }}
           >
@@ -333,9 +330,9 @@ export function ViewportContextMenu(props: ViewportContextMenuProps) {
                 data-action={`vp-ctx-mode-${m}`}
                 title={`${label} (${key})`}
                 onClick={() => {
-                  app.setSculpt(null);
-                  app.setMaskPaint(false);
-                  app.disarmWave6Tools();
+                  toolState.setSculpt(null);
+                  toolState.setMaskPaint(false);
+                  toolState.disarmWave6Tools();
                   onSetMode(m);
                   onClose();
                 }}
@@ -481,6 +478,7 @@ export function ViewportContextMenu(props: ViewportContextMenuProps) {
             className="scene-context-item"
             role="menuitem"
             data-action="vp-ctx-isolate"
+            disabled={runner.busy}
             onClick={() => {
               if (isIsolated) {
                 onShowAll();
@@ -512,6 +510,7 @@ export function ViewportContextMenu(props: ViewportContextMenuProps) {
             className="scene-context-item"
             role="menuitem"
             data-action="vp-ctx-lock"
+            disabled={runner.busy}
             onClick={() => {
               onToggleLocked(targets, anyUnlocked);
               onClose();
@@ -529,6 +528,7 @@ export function ViewportContextMenu(props: ViewportContextMenuProps) {
                 className="scene-context-item"
                 role="menuitem"
                 data-action="vp-ctx-duplicate"
+                disabled={runner.busy}
                 onClick={() => {
                   onDuplicate(primary);
                   onClose();
@@ -542,6 +542,7 @@ export function ViewportContextMenu(props: ViewportContextMenuProps) {
                 className="scene-context-item"
                 role="menuitem"
                 data-action="vp-ctx-mirror"
+                disabled={runner.busy || primary.locked}
                 onClick={() => {
                   onMirror(primary);
                   onClose();
@@ -572,6 +573,7 @@ export function ViewportContextMenu(props: ViewportContextMenuProps) {
             className="scene-context-item is-danger"
             role="menuitem"
             data-action="vp-ctx-remove"
+            disabled={runner.busy || !anyUnlocked}
             onClick={() => {
               onRemove(targets);
               onClose();
@@ -621,7 +623,7 @@ export function ViewportContextMenu(props: ViewportContextMenuProps) {
                 className={`ctx-pill-btn${shadingMode === s.mode ? " is-active" : ""}`}
                 data-action={`vp-ctx-shading-${s.mode}`}
                 onClick={() => {
-                  app.setShadingMode(s.mode);
+                  editor.view.setShadingMode(s.mode);
                   onClose();
                 }}
               >
@@ -636,7 +638,7 @@ export function ViewportContextMenu(props: ViewportContextMenuProps) {
             role="menuitem"
             data-action="vp-ctx-wireframe"
             onClick={() => {
-              app.setWireframe(!wireframe);
+              editor.view.setWireframe(!wireframe);
               onClose();
             }}
           >
@@ -650,7 +652,7 @@ export function ViewportContextMenu(props: ViewportContextMenuProps) {
             role="menuitem"
             data-action="vp-ctx-projection"
             onClick={() => {
-              app.toggleCameraProjection();
+              editor.view.toggleCameraProjection();
               onClose();
             }}
           >
@@ -666,6 +668,7 @@ export function ViewportContextMenu(props: ViewportContextMenuProps) {
                 className="scene-context-item is-primary"
                 role="menuitem"
                 data-action="vp-ctx-show-all"
+                disabled={runner.busy}
                 onClick={() => {
                   onShowAll();
                   onClose();
@@ -685,7 +688,7 @@ export function ViewportContextMenu(props: ViewportContextMenuProps) {
             data-action="vp-ctx-open-files"
             onClick={() => {
               onClose();
-              editor?.commands.dispatch("file:open");
+              editor.commandBus.dispatch("file:open");
             }}
           >
             <Icon name="upload" size={13} />
@@ -698,7 +701,7 @@ export function ViewportContextMenu(props: ViewportContextMenuProps) {
             data-action="vp-ctx-create-shape"
             onClick={() => {
               onClose();
-              createDialogOf(app).open();
+              createDialogOf(editor).open();
             }}
           >
             <Icon name="cube" size={13} />
@@ -711,7 +714,7 @@ export function ViewportContextMenu(props: ViewportContextMenuProps) {
             data-action="vp-ctx-search"
             onClick={() => {
               onClose();
-              app.setCommandPaletteOpen(true);
+              editor.workspace.setCommandPaletteOpen(true);
             }}
           >
             <Icon name="search" size={13} />

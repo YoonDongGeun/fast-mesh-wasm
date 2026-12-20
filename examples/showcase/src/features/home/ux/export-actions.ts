@@ -12,14 +12,9 @@ import { useScene, useSelection } from "fast-mesh-wasm/react";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useState } from "react";
-import {
-  type AppState,
-  type InspectSection,
-  type Item,
-  useSceneState,
-  useToolState,
-  useViewState,
-} from "../../../app/state/app-state";
+import type { Item } from "../../../editor-core/document/types";
+import { useDocument, useToolState, useView } from "../../../editor-core/react";
+import type { InspectSection } from "../../../editor-core/state/types";
 import { downloadMesh, type MeshExportFormat } from "../../../io/export";
 import {
   type CollisionCsvRow,
@@ -30,7 +25,7 @@ import {
   reportFileName,
 } from "../../../io/report";
 import { readSectionContours } from "../../../engine/ops/create-mesh";
-import { type GroupReadouts, inspect, type Readouts } from "../../../app/state/readouts";
+import { type GroupReadouts, inspect, type Readouts } from "../../../editor-core/state/readouts";
 
 export { readSectionContours };
 
@@ -81,7 +76,6 @@ export function buildCollisionRows(
  * `message` holds the last action's error, cleared by a success.
  */
 export function useExportActions(
-  app: AppState,
   scene: Scene | WorkerScene,
 ): {
   items: readonly Item[];
@@ -96,10 +90,10 @@ export function useExportActions(
   exportReport: () => void;
 } {
   const store = useScene();
-  const items = useSceneState(app.scene, (s) => s.items);
-  const section = useToolState(app.tools, (s) => s.inspectSection);
-  const pair = useToolState(app.tools, (s) => s.collision);
-  const units = useViewState(app.view, (s) => s.units);
+  const items = useDocument((s) => s.items);
+  const section = useToolState((s) => s.inspectSection);
+  const pair = useDocument((s) => s.collision);
+  const units = useView((s) => s.units);
   const [selection] = useSelection();
   const [format, setFormat] = useState<MeshExportFormat>("stl");
   const [meshId, setMeshId] = useState<string | null>(null);

@@ -6,7 +6,7 @@
 // `ux/use-geodesic-map.ts`, the math and wording in `ux/surface-paths.ts`
 // and `ux/geodesic-map.ts`.
 import type { MeshHandle } from "fast-mesh-wasm";
-import type { AppState, Item } from "../../../app/state/app-state";
+import type { Item } from "../../../editor-core/document/editor-document";
 import { useRegisterCommands } from "../../../editor-core/react";
 import { LengthInput } from "../../../shared/ui/LengthInput";
 import type { LengthUnit } from "../../../shared/ux/units";
@@ -17,16 +17,15 @@ import { useSurfacePaths } from "../ux/use-surface-paths";
 import { FieldLegend } from "./FieldLegend";
 
 export function SurfacePathControls(props: {
-  app: AppState;
   items: readonly Item[];
   selection: MeshHandle | null;
   unit: LengthUnit;
   /** Turns the surface field off before the geodesic map takes the overlay. */
   onTakeOverlay: () => void;
 }) {
-  const { app, items, selection, unit, onTakeOverlay } = props;
-  const paths = useSurfacePaths(app, items, selection);
-  const map = useGeodesicMap(app, items, onTakeOverlay);
+  const { items, selection, unit, onTakeOverlay } = props;
+  const paths = useSurfacePaths(items, selection);
+  const map = useGeodesicMap(items, onTakeOverlay);
   const { target, armed, method, sources, path, tracing, error, busy, status, locked } = paths;
   const report = map.report;
 

@@ -19,8 +19,9 @@ import type {
 import { useScene } from "fast-mesh-wasm/react";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { type AppState, type CollisionPair, type Item, useToolState } from "../../../app/state/app-state";
-import { createDefaultWave6State, type Wave6CollisionState } from "../../../app/state/wave6-state";
+import type { CollisionPair, Item } from "../../../editor-core/document/types";
+import { useEditor, useToolState } from "../../../editor-core/react";
+import { createDefaultWave6State, type Wave6CollisionState } from "../../../editor-core/state/types";
 import { worldCenter } from "../../../shared/ux/mesh-center";
 import { fromDisplayLength, type LengthUnit } from "../../../shared/ux/units";
 import {
@@ -112,17 +113,18 @@ export interface CollisionRulesState {
  * `apply*` setters clamp their input and sync the scene at once; the
  * contact margin is entered in the display `unit`. `nudgeBTowardA` moves B
  * one step toward A with collision, its report landing in `lastReport` and
- * the app state's `lastStepSummary`.
+ * `nudgeBTowardA` moves B one step toward A with collision, its report
+ * landing in `lastReport` and the tool state's `lastStepSummary`.
  */
 export function useCollisionRules(
-  app: AppState,
   scene: Scene | WorkerScene,
   items: readonly Item[],
   pair: CollisionPair,
   unit: LengthUnit,
 ): CollisionRulesState {
+  const { toolState } = useEditor();
   const store = useScene();
-  const collision = useToolState(app.tools, (s) => s.wave6.collision);
+  const collision = useToolState((s) => s.wave6.collision);
   const [stiffness, setStiffness] = useState(DEFAULT_COLLISION_STIFFNESS);
   const [contactMargin, setContactMargin] = useState(DEFAULT_CONTACT_MARGIN);
   const [pairOverrides, setPairOverrides] = useState<Record<string, PairOverrideEntry>>({});
@@ -211,7 +213,7 @@ export function useCollisionRules(
 
   function applyCollisionPatch(patch: Partial<Wave6CollisionState>) {
     const nextState: Wave6CollisionState = { ...collision, ...patch };
-    app.updateWave6((prev) => ({
+    toolState.updateWave6((prev) => ({
       ...prev,
       collision: { ...prev.collision, ...patch },
     }));
@@ -291,7 +293,7 @@ export function useCollisionRules(
       }
       const summary = summarizeCollisionStepReport(report);
       setLastReport(report);
-      app.updateWave6((prev) => ({
+      toolState.updateWave6((prev) => ({
         ...prev,
         collision: { ...prev.collision, lastStepSummary: summary },
       }));

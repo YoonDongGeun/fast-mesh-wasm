@@ -6,8 +6,8 @@
 import type { FfdOutsideMode, FreeformProtection, MeshHandle } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { useEffect, useState } from "react";
-import type { AppState } from "../../../app/state/app-state";
-import type { Wave6DeformState } from "../../../app/state/wave6-state";
+import { useEditor } from "../../../editor-core/react";
+import type { Wave6DeformState } from "../../../editor-core/state/types";
 import { buildProtectionOption } from "./deform-protection";
 import {
   anchorPins,
@@ -59,8 +59,9 @@ export function parseFinite(raw: string, fallback: number): number {
 }
 
 /** The deform panel's state, synced with `wave6.deform`, and its actions. */
-export function useDeformPanel(app: AppState, store: SceneStore) {
-  const { deform, items, sculptMask, activeMesh } = useDeformState(app, store);
+export function useDeformPanel(store: SceneStore) {
+  const { toolState } = useEditor();
+  const { deform, items, sculptMask, activeMesh } = useDeformState(store);
   const activeItem = items.find((i) => i.mesh === activeMesh) ?? null;
 
   const [busy, setBusy] = useState(false);
@@ -103,7 +104,7 @@ export function useDeformPanel(app: AppState, store: SceneStore) {
   const [xpbdDamping, setXpbdDamping] = useState(0.02);
   const [xpbdGravity, setXpbdGravity] = useState<Vec3Tuple>([0, -0.25, 0]);
 
-  const patch = (next: Partial<Wave6DeformState>) => patchDeform(app, next);
+  const patch = (next: Partial<Wave6DeformState>) => patchDeform(toolState, next);
 
   const buildCurrentProtection = (mesh: MeshHandle): FreeformProtection | undefined => {
     let positions: Float32Array | undefined;

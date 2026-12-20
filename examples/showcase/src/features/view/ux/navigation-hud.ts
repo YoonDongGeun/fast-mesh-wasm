@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import type { LengthUnit } from "../../../shared/ux/units";
 import type { ScaleIndicator } from "../../../shared/ux/settings";
-import type { CameraPreset } from "../../../app/state/app-state";
+import type { CameraPreset } from "../../../editor-core/state/types";
 
 export interface ViewCubeTarget {
   id: string;

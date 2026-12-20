@@ -1,3 +1,4 @@
+import type { Editor } from "../src/editor-core";
 // @vitest-environment jsdom
 // React + JSDOM component and workflow tests for Issue #195:
 // ModelingPanel, AlignPanel, InspectPanel surface fields, TransformPanel,
@@ -28,12 +29,14 @@ import { createSceneStore, type SceneStore } from "fast-mesh-wasm/store";
 import { act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AppState, type CameraPreset, type Item } from "../src/app/state/app-state";
+import type { CameraPreset, Item } from "../src/editor-core/state/types";
 import { HelpOverlay } from "../src/shell/ui/Help";
 import { AlignPanel } from "../src/features/transform/ui/AlignPanel";
 import { InspectPanel } from "../src/features/inspect/ui/InspectPanel";
 import { MeshList } from "../src/features/home/ui/MeshList";
+import { EditorProvider } from "../src/editor-core/react";
 import { ModelingPanel } from "../src/features/mesh-edit/ui/ModelingPanel";
+import { createTestEditor } from "./helpers/editor-harness";
 import { TransformPanel } from "../src/features/transform/ui/TransformPanel";
 import { WorkbenchDomains } from "../src/shell/ui/WorkbenchDomains";
 import { domainMatchesPanel } from "../src/shell/ux/workbench-domains";
@@ -434,13 +437,14 @@ afterEach(async () => {
   }
 });
 
-async function mountComponent(store: SceneStore, element: ReactNode): Promise<HTMLDivElement> {
+async function mountComponent(store: SceneStore, element: ReactNode, editor?: Editor): Promise<HTMLDivElement> {
   const container = document.createElement("div");
   document.body.appendChild(container);
   let root!: Root;
   await act(async () => {
     root = createRoot(container);
-    root.render(createElement(SceneProvider, { store }, element));
+    const content = editor ? createElement(EditorProvider, { editor }, element) : element;
+    root.render(createElement(SceneProvider, { store }, content));
   });
   cleanups.push(async () => {
     await act(async () => {
@@ -483,10 +487,10 @@ async function clickElement(el: HTMLElement): Promise<void> {
   });
 }
 
-function addTestItem(store: SceneStore, app: AppState, name: string, hx = 5): Item {
+function addTestItem(store: SceneStore, editor: Editor, name: string, hx = 5): Item {
   const { positions, indices } = makeBox(hx, hx, hx);
   const uvs = Float32Array.from({ length: 16 }, (_, i) => (i % 2 === 0 ? 0.25 : 0.75));
-  return app.addMesh(store, {
+  return editor.document.addMesh(store, {
     name,
     positions,
     indices,
@@ -502,14 +506,14 @@ describe("Issue #195 Panel UI & Component Tests (JSDOM)", () => {
   it("ModelingPanel drives Boolean CSG (+ keepOriginals), Plane Cut, Offset (auto/bvhSdf), Shell, Simplify (+ Lock boundaries), and Subdivide", async () => {
     const { scene, spies } = createFakeSyncScene();
     const store = createSceneStore(scene);
-    const app = new AppState();
-    cleanups.push(() => store.dispose());
+    const { editor, dispose } = createTestEditor({ store, followStore: false, trackHistory: false });
+    cleanups.push(() => { dispose(); store.dispose(); });
 
-    const a = addTestItem(store, app, "TargetA");
-    const b = addTestItem(store, app, "SourceB");
+    const a = addTestItem(store, editor, "TargetA");
+    const b = addTestItem(store, editor, "SourceB");
     store.select(a.mesh);
 
-    const container = await mountComponent(store, createElement(ModelingPanel, { app }));
+    const container = await mountComponent(store, createElement(ModelingPanel), editor);
 
     // 1. Boolean CSG with keepOriginals = true -> adds 3rd item
     expect(container.querySelector<HTMLInputElement>("[data-modeling-keep-originals]")!.checked).toBe(true);
@@ -517,7 +521,7 @@ describe("Issue #195 Panel UI & Component Tests (JSDOM)", () => {
     await clickElement(container.querySelector<HTMLButtonElement>("[data-modeling-boolean-run]")!);
     await act(async () => Promise.resolve());
     expect(spies.booleanCall).toHaveBeenCalledTimes(1);
-    expect(app.getSnapshot().items.length).toBe(3);
+    expect(editor.document.getSnapshot().items.length).toBe(3);
 
     // keepOriginals = false -> removes source item
     await setCheckboxValue(container.querySelector<HTMLInputElement>("[data-modeling-keep-originals]")!, false);
@@ -526,7 +530,7 @@ describe("Issue #195 Panel UI & Component Tests (JSDOM)", () => {
     await clickElement(container.querySelector<HTMLButtonElement>('[data-modeling-boolean-op="subtract"]')!);
     await clickElement(container.querySelector<HTMLButtonElement>("[data-modeling-boolean-run]")!);
     await act(async () => Promise.resolve());
-    expect(app.getSnapshot().items.some((i) => i.mesh === b.mesh)).toBe(false);
+    expect(editor.document.getSnapshot().items.some((i) => i.mesh === b.mesh)).toBe(false);
 
     // 2. Plane cut: X axis, keep "-", Cap holes unchecked
     await clickElement(container.querySelector<HTMLButtonElement>('[data-modeling-cut-axis="x"]')!);
@@ -576,15 +580,15 @@ describe("Issue #195 Panel UI & Component Tests (JSDOM)", () => {
   it("AlignPanel runs ICP, renders RMSE/status/iterations, and reverts in one undo step", async () => {
     const { scene, spies } = createFakeSyncScene();
     const store = createSceneStore(scene);
-    const app = new AppState();
-    cleanups.push(() => store.dispose());
+    const { editor, dispose } = createTestEditor({ store, followStore: false, trackHistory: false });
+    cleanups.push(() => { dispose(); store.dispose(); });
 
-    const m0 = addTestItem(store, app, "Fixed");
-    const m1 = addTestItem(store, app, "Moving");
+    const m0 = addTestItem(store, editor, "Fixed");
+    const m1 = addTestItem(store, editor, "Moving");
     store.setPlacement(m1.mesh, { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [5, 0, 0] });
     store.select(m1.mesh);
 
-    const container = await mountComponent(store, createElement(AlignPanel, { app }));
+    const container = await mountComponent(store, createElement(AlignPanel), editor);
     await setInputValue(container.querySelector<HTMLInputElement>("[data-align-iterations]")!, "35");
     await setInputValue(container.querySelector<HTMLInputElement>("[data-align-overlap]")!, "0.8");
     await clickElement(container.querySelector<HTMLButtonElement>("[data-align-run]")!);
@@ -607,54 +611,55 @@ describe("Issue #195 Panel UI & Component Tests (JSDOM)", () => {
   it("InspectPanel switches surface field modes (distance, thickness, meanCurvature, gaussianCurvature, none) and colormap/range", async () => {
     const { scene } = createFakeSyncScene();
     const store = createSceneStore(scene);
-    const app = new AppState();
-    cleanups.push(() => store.dispose());
+    const { editor, dispose } = createTestEditor({ store, followStore: false, trackHistory: false });
+    cleanups.push(() => { dispose(); store.dispose(); });
 
-    const m0 = addTestItem(store, app, "ShellA");
-    addTestItem(store, app, "ShellB");
+    const m0 = addTestItem(store, editor, "ShellA");
+    addTestItem(store, editor, "ShellB");
     store.select(m0.mesh);
 
-    const container = await mountComponent(store, createElement(InspectPanel, { app, scene }));
+    const container = await mountComponent(store, createElement(InspectPanel, { scene }), editor);
 
     for (const mode of ["distance", "thickness", "meanCurvature", "gaussianCurvature"] as const) {
       await clickElement(container.querySelector<HTMLButtonElement>(`[data-inspect-field-mode="${mode}"]`)!);
       await act(async () => Promise.resolve());
-      expect(app.getSnapshot().surfaceField.mode).toBe(mode);
+      expect(editor.document.getSnapshot().surfaceField.mode).toBe(mode);
       expect(container.querySelector("[data-inspect-field-stats]")?.textContent).toContain("min ");
     }
 
     await setSelectValue(container.querySelector<HTMLSelectElement>("[data-inspect-field-map]")!, "coolwarm");
     await setInputValue(container.querySelector<HTMLInputElement>("[data-inspect-field-min]")!, "-2");
     await setInputValue(container.querySelector<HTMLInputElement>("[data-inspect-field-max]")!, "8");
-    expect(app.getSnapshot().surfaceField.map).toBe("coolwarm");
-    expect(app.getSnapshot().surfaceField.min).toBe(-2);
-    expect(app.getSnapshot().surfaceField.max).toBe(8);
+    expect(editor.document.getSnapshot().surfaceField.map).toBe("coolwarm");
+    expect(editor.document.getSnapshot().surfaceField.min).toBe(-2);
+    expect(editor.document.getSnapshot().surfaceField.max).toBe(8);
 
     await clickElement(container.querySelector<HTMLButtonElement>('[data-inspect-field-mode="none"]')!);
-    expect(app.getSnapshot().surfaceField.mode).toBe("none");
-    expect(app.getSnapshot().surfaceFieldValues).toBeNull();
+    expect(editor.document.getSnapshot().surfaceField.mode).toBe("none");
+    expect(editor.document.getSnapshot().surfaceFieldValues).toBeNull();
   });
 
   it("TransformPanel updates unit-aware Position, Euler Rotation, uniform/non-uniform Scale, and Scale mode", async () => {
     const { scene } = createFakeSyncScene();
     const store = createSceneStore(scene);
-    const app = new AppState();
-    cleanups.push(() => store.dispose());
+    const { editor, dispose } = createTestEditor({ store, followStore: false, trackHistory: false });
+    cleanups.push(() => { dispose(); store.dispose(); });
 
-    const box = addTestItem(store, app, "TBox", 5);
+    const box = addTestItem(store, editor, "TBox", 5);
     store.select(box.mesh);
 
     let mode: "translate" | "rotate" | "scale" = "translate";
     const container = await mountComponent(
       store,
-      createElement(TransformPanel, { app, mode, onMode: (m) => (mode = m) }),
+      createElement(TransformPanel, { mode, onMode: (m) => (mode = m) }),
+      editor,
     );
 
     await setInputValue(container.querySelector<HTMLInputElement>('[data-transform-pos="x"]')!, "25.4");
     expect(scene.placement(box.mesh).translation[0]).toBeCloseTo(25.4, 4);
 
     await act(async () => {
-      app.setUnits("in");
+      editor.view.setUnits("in");
     });
     expect(Number(container.querySelector<HTMLInputElement>('[data-transform-pos="x"]')!.value)).toBeCloseTo(1, 3);
 
@@ -676,17 +681,16 @@ describe("Issue #195 Panel UI & Component Tests (JSDOM)", () => {
   it("MeshList Duplicate clones geometry/UVs/placement and Mirror flips axis with reversed triangle winding", async () => {
     const { scene } = createFakeSyncScene();
     const store = createSceneStore(scene);
-    const app = new AppState();
-    cleanups.push(() => store.dispose());
+    const { editor, dispose } = createTestEditor({ store, followStore: false, trackHistory: false });
+    cleanups.push(() => { dispose(); store.dispose(); });
 
-    const item = addTestItem(store, app, "Widget");
+    const item = addTestItem(store, editor, "Widget");
     store.setPlacement(item.mesh, { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [4, 5, 6] });
     store.select(item.mesh);
 
     const container = await mountComponent(
       store,
       createElement(MeshList, {
-        app,
         onLoad: () => {},
         onCancelLoad: () => {},
         onLoadPhantom: () => {},
@@ -694,10 +698,11 @@ describe("Issue #195 Panel UI & Component Tests (JSDOM)", () => {
         onLoadDemo: () => {},
         onFocus: () => {},
       }),
+      editor,
     );
 
     await clickElement(container.querySelector<HTMLButtonElement>('[data-action="mesh-duplicate"]')!);
-    const items = app.getSnapshot().items;
+    const items = editor.document.getSnapshot().items;
     expect(items.length).toBe(2);
     expect(items[1].name).toBe("Widget copy");
     expect(scene.placement(items[1].mesh).translation).toEqual([4, 5, 6]);
@@ -712,13 +717,14 @@ describe("Issue #195 Panel UI & Component Tests (JSDOM)", () => {
   });
 
   it("updates Camera projection/presets state, WorkbenchDomains mapping, and Help shortcut table", async () => {
-    const app = new AppState();
-    expect(app.getSnapshot().cameraProjection).toBe("perspective");
-    app.toggleCameraProjection();
-    expect(app.getSnapshot().cameraProjection).toBe("orthographic");
+    const { editor, dispose } = createTestEditor();
+    cleanups.push(dispose);
+    expect(editor.view.getSnapshot().cameraProjection).toBe("perspective");
+    editor.view.toggleCameraProjection();
+    expect(editor.view.getSnapshot().cameraProjection).toBe("orthographic");
     for (const preset of ["front", "back", "left", "right", "top", "bottom"] as CameraPreset[]) {
-      app.requestCameraPreset(preset);
-      expect(app.getSnapshot().cameraPresetRequest?.preset).toBe(preset);
+      editor.view.requestCameraPreset(preset);
+      expect(editor.view.getSnapshot().cameraPresetRequest?.preset).toBe(preset);
     }
 
     expect(domainMatchesPanel("boolean", "modeling")).toBe(true);
