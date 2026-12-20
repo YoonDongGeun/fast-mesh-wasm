@@ -260,7 +260,7 @@ export function useSymmetryPlane(_app: AppState, store: SceneStore, items: reado
   const [error, setError] = useState<string | null>(null);
   const [mirrored, setMirrored] = useState(false);
   const busy = running !== null || runner.busy;
-  const shown = useEditorStore(editor.commands.transform.state, (s) => s.symmetry);
+  const shown = useEditorStore(editor.document, (s) => s.symmetry);
   const mesh = resolveMesh(items, meshPick, selection);
 
   /** Detects the plane on the chosen mesh and shows it. */
@@ -286,7 +286,7 @@ export function useSymmetryPlane(_app: AppState, store: SceneStore, items: reado
 
   /** Mirrors the plane's mesh across the plane where it is now (one undo step). */
   const mirror = async () => {
-    const plane = editor.commands.transform.state.getSnapshot().symmetry;
+    const plane = editor.document.getSnapshot().symmetry;
     if (plane === null || busy || !editor.commands.transform.mirrorAcrossSymmetry.canExecute({ plane })) return;
     setRunning("mirror");
     setError(null);
@@ -320,7 +320,7 @@ export function useSymmetryPlane(_app: AppState, store: SceneStore, items: reado
     try {
       worldNormal = planeToWorld(store.scene.matrix4(shown.mesh), shown.point, shown.normal).normal;
     } catch {
-      // Removed meanwhile: TransformCommands reconciles and clears the plane.
+      // Removed meanwhile: EditorDocument clears the plane atomically.
     }
   }
 

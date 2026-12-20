@@ -282,7 +282,7 @@ describe("TransformCommands", () => {
 
     const detected = await editor.commands.transform.detectSymmetry.execute();
     expect(detected).toBeDefined();
-    expect(editor.commands.transform.state.getSnapshot().symmetry).toEqual(detected);
+    expect(editor.document.getSnapshot().symmetry).toEqual(detected);
     expect(detected!.mesh).toBe(box.mesh);
     expect(detected!.score).toBeGreaterThan(0.99);
     expect(scene.canUndo()).toBe(false);
@@ -298,7 +298,7 @@ describe("TransformCommands", () => {
 
     // Removing the mesh clears symmetry automatically.
     app.removeMesh(store, box);
-    expect(editor.commands.transform.state.getSnapshot().symmetry).toBeNull();
+    expect(editor.document.getSnapshot().symmetry).toBeNull();
   });
 
   it("mirrorAcrossSymmetry distinguishes mirrored (true), empty-mesh no-op (false), and busy skip (undefined)", async () => {
@@ -311,7 +311,7 @@ describe("TransformCommands", () => {
       errorRms: 0,
       score: 1,
     };
-    editor.commands.transform.patch({ symmetry: plane });
+    editor.document.setSymmetry(plane);
     scene.clearHistory();
 
     // Busy skip returns undefined and does not clear or run while another command is active.
@@ -346,6 +346,28 @@ describe("TransformCommands", () => {
     expect(scene.canUndo()).toBe(false);
   });
 
+  it("mirrorAcrossSymmetry transforms plane point and normal using matrix4(plane.mesh) when options.mesh !== plane.mesh", async () => {
+    const { scene, store, app, editor } = setup();
+    const planeOwner = addBox(store, app, "PlaneOwner", [0, 0, 0], [1, 1, 1]);
+    const target = addBox(store, app, "Target", [0, 0, 0], [1, 1, 1]);
+    store.setPlacement(planeOwner.mesh, { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [10, 0, 0] });
+    store.setPlacement(target.mesh, { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [0, 0, 0] });
+    scene.clearHistory();
+
+    // Local plane x = 0 on planeOwner sits at world x = 10; mirroring Target ([-1, 1]) yields [19, 21].
+    const plane = {
+      mesh: planeOwner.mesh,
+      point: [0, 0, 0] as [number, number, number],
+      normal: [1, 0, 0] as [number, number, number],
+      errorRms: 0,
+      score: 1,
+    };
+    expect(await editor.commands.transform.mirrorAcrossSymmetry.execute({ mesh: target.mesh, plane })).toBe(true);
+    const b = bounds(scene, target);
+    expect(b.min[0]).toBeCloseTo(19, 6);
+    expect(b.max[0]).toBeCloseTo(21, 6);
+  });
+
   it("icpAlign, multistageAlign, and landmarkAlign commit 1 undo step and respect moving lock", async () => {
     const { scene, store, app, editor } = setup();
     const fixed = addWedge(store, app, "Fixed");
@@ -353,7 +375,7 @@ describe("TransformCommands", () => {
     store.setPlacement(moving.mesh, { rotation: rotZ(0.25), translation: [0.4, -0.3, 0.2] });
     scene.clearHistory();
 
-    editor.commands.transform.patch({ moving: moving.mesh, fixed: fixed.mesh });
+    editor.document.setAlignPair({ moving: moving.mesh, fixed: fixed.mesh });
     app.setMeshLocked(moving.mesh, true);
     expect(editor.commands.transform.icpAlign.canExecute()).toBe(false);
     expect(editor.commands.transform.multistageAlign.canExecute()).toBe(false);
@@ -417,8 +439,8 @@ describe("InspectCommands", () => {
     const applied = await editor.commands.inspect.applySurfaceField.execute({ mode: "thickness" });
     expect(applied).toBeDefined();
     expect(applied!.summary).not.toBeNull();
-    expect(editor.commands.inspect.state.getSnapshot().lastFieldSummary).toEqual(applied!.summary);
-    expect(editor.commands.inspect.state.getSnapshot().lastFieldSummary!.count).toBeGreaterThan(0);
+    expect(editor.document.getSnapshot().lastFieldSummary).toEqual(applied!.summary);
+    expect(editor.document.getSnapshot().lastFieldSummary!.count).toBeGreaterThan(0);
     expect(scene.canUndo()).toBe(false);
 
     // Missing or self target for mode: "distance" is rejected before entering runner, leaving prior field/summary intact.
@@ -427,16 +449,16 @@ describe("InspectCommands", () => {
     expect(editor.commands.inspect.applySurfaceField.canExecute({ mode: "distance", target: box.mesh })).toBe(false);
     expect(await editor.commands.inspect.applySurfaceField.execute({ mode: "distance", target: box.mesh })).toBeUndefined();
     expect(app.getSnapshot().surfaceField.mode).toBe("thickness");
-    expect(editor.commands.inspect.state.getSnapshot().lastFieldSummary).toEqual(applied!.summary);
+    expect(editor.document.getSnapshot().lastFieldSummary).toEqual(applied!.summary);
     expect(scene.canUndo()).toBe(false);
 
     editor.commands.inspect.clearSurfaceField.execute();
-    expect(editor.commands.inspect.state.getSnapshot().lastFieldSummary).toBeNull();
+    expect(editor.document.getSnapshot().lastFieldSummary).toBeNull();
     expect(scene.canUndo()).toBe(false);
 
     const measured = await editor.commands.inspect.measureSelected.execute();
     expect(measured).toBeDefined();
-    expect(editor.commands.inspect.state.getSnapshot().lastMeasure).toEqual(measured);
+    expect(editor.document.getSnapshot().metrology.measure?.result).toEqual(measured);
     expect(measured!.volume).toBeCloseTo(64, 4);
     expect(scene.canUndo()).toBe(false);
   });
@@ -450,13 +472,13 @@ describe("InspectCommands", () => {
     const fit = await editor.commands.inspect.fitPrimitive.execute({ kind: "cylinder" });
     expect(fit).toBeDefined();
     expect(fit!.primitive.kind).toBe("cylinder");
-    expect(editor.commands.inspect.state.getSnapshot().fittedPrimitive).toEqual(fit);
+    expect(editor.document.getSnapshot().metrology.fittedPrimitive?.report).toEqual(fit);
     expect(scene.canUndo()).toBe(false);
 
     const slices = await editor.commands.inspect.sliceContours.execute({ normal: [0, 1, 0] });
     expect(slices).toBeDefined();
     expect(slices!.length).toBe(1);
-    expect(editor.commands.inspect.state.getSnapshot().lastContours).toEqual(slices);
+    expect(editor.document.getSnapshot().metrology.contourSlices?.slices).toEqual(slices);
     expect(scene.canUndo()).toBe(false);
 
     app.setMeshLocked(cyl.mesh, true);
@@ -482,10 +504,10 @@ describe("InspectCommands", () => {
     expect(app.getSnapshot().wave6.metrology.fittedPrimitive).not.toBeNull();
     expect(app.getSnapshot().wave6.metrology.contourSlices).not.toBeNull();
 
-    // Removing the inspected mesh clears both InspectCommands.state and wave6.metrology overlays.
+    // Removing the inspected mesh clears EditorDocument.metrology and wave6.metrology overlays atomically.
     app.removeMesh(store, cyl);
-    expect(editor.commands.inspect.state.getSnapshot().fittedPrimitive).toBeNull();
-    expect(editor.commands.inspect.state.getSnapshot().lastContours).toBeNull();
+    expect(editor.document.getSnapshot().metrology.fittedPrimitive).toBeNull();
+    expect(editor.document.getSnapshot().metrology.contourSlices).toBeNull();
     expect(app.getSnapshot().wave6.metrology.fittedPrimitive).toBeNull();
     expect(app.getSnapshot().wave6.metrology.contourSlices).toBeNull();
 
@@ -498,12 +520,12 @@ describe("InspectCommands", () => {
       target: target.mesh,
     });
     expect(applied?.summary).not.toBeNull();
-    expect(editor.commands.inspect.state.getSnapshot().lastFieldSummary).not.toBeNull();
+    expect(editor.document.getSnapshot().lastFieldSummary).not.toBeNull();
 
     const setDisplaySpy = vi.spyOn(store, "setDisplay");
     try {
       app.removeMesh(store, target);
-      expect(editor.commands.inspect.state.getSnapshot().lastFieldSummary).toBeNull();
+      expect(editor.document.getSnapshot().lastFieldSummary).toBeNull();
       expect(app.getSnapshot().surfaceField.mode).toBe("none");
       expect(app.getSnapshot().surfaceField.target).toBeNull();
 

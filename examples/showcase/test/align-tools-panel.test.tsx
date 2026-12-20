@@ -386,7 +386,7 @@ describe("symmetry plane (#253)", () => {
 
     await click(host.querySelector('[data-align-action="symmetry-detect"]'));
     expect(host.querySelector("[data-align-symmetry-error]")).toBeNull();
-    const shown = editor.commands.transform.state.getSnapshot().symmetry!;
+    const shown = editor.document.getSnapshot().symmetry!;
     expect(shown.mesh).toBe(box.mesh);
     expect(shown.score).toBeGreaterThan(0.99);
     // In the box's own frame the plane is one of its three mid planes.
@@ -405,7 +405,7 @@ describe("symmetry plane (#253)", () => {
     expect(scene.canUndo()).toBe(false);
 
     await click(host.querySelector('[data-align-action="symmetry-clear"]'));
-    expect(editor.commands.transform.state.getSnapshot().symmetry).toBeNull();
+    expect(editor.document.getSnapshot().symmetry).toBeNull();
   });
 
   it("mirrors a mesh across a world plane, keeping it closed and outward", async () => {
@@ -549,8 +549,8 @@ describe("align commands (#253)", () => {
 
     // Headless CommandPalette multistage execution receives the exact persisted state.
     const spy = vi.spyOn(editor.commands.transform.multistageAlign, "execute").mockResolvedValue(undefined);
+    expect(editor.document.getSnapshot().alignPair.moving).toBe(fixed.mesh);
     expect(editor.commands.transform.state.getSnapshot()).toMatchObject({
-      moving: fixed.mesh,
       maxIterations: 25,
       overlap: 0.65,
       coarseMethod: "pcaCentroid",

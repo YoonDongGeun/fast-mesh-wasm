@@ -565,4 +565,23 @@ describe("RepairCommands", () => {
     expect(presetDelta).toContain("Slivers:");
     expect(presetDelta).toContain("Self-intersect tris:");
   });
+
+  it("formats autoRepair general+auto stage reports using view.units", async () => {
+    const { editor } = makeSceneEditor();
+    const repair = editor.commands.repair;
+    const box = addMesh(editor, "UnitBox", makeBoxGeometry(5, 5, 5));
+    editor.select(box.mesh);
+    editor.view.setUnits("in");
+
+    const repairSpy = vi.spyOn(editor.store, "repair").mockResolvedValueOnce({
+      smooth: { moved: 3, maxDisplacement: 25.4 },
+    } as unknown as Awaited<ReturnType<typeof editor.store.repair>>);
+    try {
+      await repair.autoRepair.execute({ preset: "general", selfIntersectionMode: "auto" });
+    } finally {
+      repairSpy.mockRestore();
+    }
+
+    expect(repair.state.getSnapshot().report?.line).toContain("Smooth: moved 3 vertices (max 1 in)");
+  });
 });

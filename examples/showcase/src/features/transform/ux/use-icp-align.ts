@@ -1,6 +1,6 @@
-// Rigid ICP registration from the align panel (#195): delegates execution and
-// reads/writes picks & options directly from `editor.commands.transform.state`
-// (single source of truth shared with CommandPalette).
+// Rigid ICP registration from the align panel (#195): delegates execution to
+// `editor.commands.transform`, reads/writes picks on `editor.document.alignPair`,
+// and options on `editor.commands.transform.state` (single source of truth).
 import type { MeshHandle, RegisterResult } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { useState } from "react";
@@ -19,8 +19,8 @@ export function pickDistinctMesh(items: readonly Item[], exclude: MeshHandle | n
 export function useIcpAlign(_store: SceneStore, items: readonly Item[], selection: MeshHandle | null) {
   const editor = useEditor();
   const runner = useCommandRunner(editor);
-  const movingPick = useEditorStore(editor.commands.transform.state, (s) => s.moving);
-  const fixedPick = useEditorStore(editor.commands.transform.state, (s) => s.fixed);
+  const movingPick = useEditorStore(editor.document, (s) => s.alignPair.moving);
+  const fixedPick = useEditorStore(editor.document, (s) => s.alignPair.fixed);
   const maxIterations = useEditorStore(editor.commands.transform.state, (s) => s.maxIterations);
   const overlap = useEditorStore(editor.commands.transform.state, (s) => s.overlap);
   const maxDistance = useEditorStore(editor.commands.transform.state, (s) => s.maxDistance);
@@ -86,11 +86,11 @@ export function useIcpAlign(_store: SceneStore, items: readonly Item[], selectio
     result,
     /** Picks the moving mesh by its index in `items`. */
     chooseMoving: (index: number) => {
-      editor.commands.transform.patch({ moving: items[index]?.mesh ?? null });
+      editor.document.setAlignPair({ moving: items[index]?.mesh ?? null });
     },
     /** Picks the fixed mesh by its index in `items`. */
     chooseFixed: (index: number) => {
-      editor.commands.transform.patch({ fixed: items[index]?.mesh ?? null });
+      editor.document.setAlignPair({ fixed: items[index]?.mesh ?? null });
     },
     /** Sets the iteration cap from a typed number (a whole number, at least 1). */
     setMaxIterations: (n: number) => {

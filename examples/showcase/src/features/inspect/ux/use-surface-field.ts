@@ -45,7 +45,7 @@ export function useSurfaceField(app: AppState, items: readonly Item[], selection
   const editor = useEditor();
   const runner = useCommandRunner(editor);
   const sf = useToolState(app.tools, (s) => s.surfaceField);
-  const summary = useEditorStore(editor.commands.inspect.state, (s) => s.lastFieldSummary);
+  const summary = useEditorStore(editor.document, (s) => s.lastFieldSummary);
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

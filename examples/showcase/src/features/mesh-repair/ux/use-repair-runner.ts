@@ -6,7 +6,7 @@
 import type { MeshHandle } from "fast-mesh-wasm";
 import { useCallback, useEffect, useRef } from "react";
 import { inspect } from "../../../app/state/readouts";
-import type { HealerDeltaLine, RepairReportLine } from "../../../editor-core/commands/repair-commands";
+import type { HealerDeltaLine, RepairReportLine } from "../../../editor-core/commands";
 import { useCommandRunner, useEditor, useEditorStore } from "../../../editor-core/react";
 
 export type { HealerDeltaLine, RepairReportLine };

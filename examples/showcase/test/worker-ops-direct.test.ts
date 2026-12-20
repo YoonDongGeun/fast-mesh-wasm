@@ -374,4 +374,31 @@ describe("Direct WorkerScene execution in engine/ops", () => {
     expect(app.getSnapshot().items).toEqual([target, source]);
     expect(store.getSnapshot().meshes.size).toBe(2);
   });
+
+  it("applySurfaceField removes native field handle if inspect.fieldValues rejects", async () => {
+    const { store, app, spies, handles } = createSpyWorkerHarness();
+    const target = addBox(store, app, "FieldMesh");
+    spies.fieldValuesSpy.mockRejectedValueOnce(new Error("fieldValues failed"));
+
+    await expect(
+      applySurfaceField({
+        store,
+        app,
+        state: {
+          mode: "thickness",
+          mesh: target.mesh,
+          target: null,
+          map: "turbo",
+          min: 0,
+          max: 10,
+          maxDistance: 20,
+        },
+      }),
+    ).rejects.toThrow("fieldValues failed");
+
+    expect(spies.addThicknessFieldSpy).toHaveBeenCalledTimes(1);
+    expect(spies.removeFieldSpy).toHaveBeenCalledTimes(1);
+    expect(spies.removeFieldSpy).toHaveBeenCalledWith(handles.thicknessFieldHandle);
+    expect(spies.setColoringSpy).not.toHaveBeenCalled();
+  });
 });

@@ -69,11 +69,11 @@ export function AlignToolsLayer(props: { app: AppState; store: SceneStore }) {
   const landmarks = useAlignTool(app, (s) => s.landmarks);
   const symmetry = useSyncExternalStore(
     useCallback(
-      (listener: () => void) => (editor ? editor.commands.transform.state.subscribe(listener) : () => {}),
+      (listener: () => void) => (editor ? editor.document.subscribe(listener) : () => {}),
       [editor],
     ),
     useCallback(
-      () => (editor ? editor.commands.transform.state.getSnapshot().symmetry : null),
+      () => (editor ? editor.document.getSnapshot().symmetry : null),
       [editor],
     ),
   );

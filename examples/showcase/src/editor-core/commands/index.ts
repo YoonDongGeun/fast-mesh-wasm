@@ -1,17 +1,14 @@
 // Container wiring headless domain command modules onto `Editor` without
-// creating runtime or type import cycles back to `../editor`.
-import type { AppState } from "../../app/state/app-state";
+// creating runtime or type import cycles back to `../editor`. Zero `AppState`.
 import type { CommandContext } from "./define-command";
-import { InspectCommands } from "./inspect-commands";
+import { InspectCommands } from "./inspect";
 import { ModelingCommands } from "./modeling";
-import { RepairCommands } from "./repair-commands";
+import { RepairCommands } from "./repair";
 import { SceneCommands } from "./scene";
-import { TransformCommands } from "./transform-commands";
+import { TransformCommands } from "./transform";
 
-/** Narrow editor contract consumed by domain command modules (`state` temporary until Task 5). */
-export interface CommandEditorContext extends CommandContext {
-  readonly state: AppState;
-}
+/** Narrow editor contract consumed by domain command modules (alias of `CommandContext`). */
+export type CommandEditorContext = CommandContext;
 
 /** Typed collection of domain command modules attached as `editor.commands`. */
 export interface ShowcaseCommands {
@@ -54,6 +51,16 @@ export {
   type SyncEditorCommand,
 } from "./define-command";
 export {
+  type AlignToFittedPrimitiveCommandOptions,
+  type ApplySurfaceFieldCommandOptions,
+  type FieldSummary,
+  type FitPrimitiveCommandOptions,
+  type InspectCommandHost,
+  InspectCommands,
+  type SliceContoursCommandOptions,
+  type SurfaceFieldAppearancePatch,
+} from "./inspect";
+export {
   type BatchBooleanCommandOptions,
   type BooleanCommandOptions,
   type ConvexHullCommandOptions,
@@ -94,18 +101,7 @@ export {
   type RepairReportLine,
   type WrapCommandOptions,
   type WrapSizing,
-} from "./repair-commands";
-export {
-  type AlignToFittedPrimitiveCommandOptions,
-  type ApplySurfaceFieldCommandOptions,
-  createInitialInspectState,
-  type FieldSummary,
-  type FitPrimitiveCommandOptions,
-  type InspectCommandHost,
-  InspectCommands,
-  type InspectCommandState,
-  type SliceContoursCommandOptions,
-} from "./inspect-commands";
+} from "./repair";
 export { SceneCommands, type SceneCommandHost } from "./scene";
 export {
   createInitialTransformState,
@@ -116,4 +112,4 @@ export {
   type TransformCommandHost,
   TransformCommands,
   type TransformCommandState,
-} from "./transform-commands";
+} from "./transform";
