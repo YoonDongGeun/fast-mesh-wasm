@@ -6,7 +6,7 @@
 // the Mesh Edit shelf, the command palette or by dropping an image; Esc inside
 // it, Cancel or × close it.
 import { useEffect, useRef } from "react";
-import type { AppState } from "../../../app/state/app-state";
+import { useEditor } from "../../../editor-core/react";
 import { IMAGE_ACCEPT } from "../../../io/height-image";
 import { LengthInput } from "../../../shared/ui/LengthInput";
 import { useReliefDialog } from "../ux/relief-dialog-state";
@@ -16,15 +16,15 @@ import "./relief-dialog.css";
 
 const AXES = ["X", "Y", "Z"] as const;
 
-export function ReliefDialog(props: { app: AppState }) {
-  const { app } = props;
-  const open = useReliefDialog(app, (s) => s.open);
-  const session = useReliefDialog(app, (s) => s.session);
+export function ReliefDialog() {
+  const editor = useEditor();
+  const open = useReliefDialog(editor, (s) => s.open);
+  const session = useReliefDialog(editor, (s) => s.session);
   if (!open) {
     return null;
   }
   // A fresh form per opening.
-  return <ReliefForm key={session} app={app} />;
+  return <ReliefForm key={session} />;
 }
 
 /** The image's brightness, small. */
@@ -46,8 +46,8 @@ function Thumbnail(props: { grey: Float32Array; width: number; height: number })
   return <canvas ref={canvas} className="relief-thumbnail" width={width} height={height} aria-hidden="true" />;
 }
 
-function ReliefForm(props: { app: AppState }) {
-  const f = useReliefTool(props.app);
+function ReliefForm() {
+  const f = useReliefTool();
   const { image, params } = f;
   return (
     <section

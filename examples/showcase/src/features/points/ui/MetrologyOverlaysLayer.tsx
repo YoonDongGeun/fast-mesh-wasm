@@ -12,25 +12,13 @@ import type {
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { useEffect, useLayoutEffect, useMemo } from "react";
 import * as THREE from "three";
-import { type AppState, useToolState } from "../../../app/state/app-state";
+import { useDocument } from "../../../editor-core/react";
 import { unpackPointCloudLocal } from "../../../engine/wave6-wasm-lazy";
-import { type Wave6MetrologyState } from "../../../app/state/wave6-state";
 import { drawOrigin } from "../../../shared/ux/draw-origin";
 
 export interface MetrologyOverlaysLayerProps {
-  app: AppState;
-  store: SceneStore;
+  store?: SceneStore;
 }
-
-const INITIAL_METROLOGY: Wave6MetrologyState = {
-  fittedPrimitive: null,
-  showPrimitiveOverlay: true,
-  contourSlices: null,
-  showContoursOverlay: true,
-  pointCloud: null,
-  showPointCloudOverlay: true,
-  pointCloudReport: null,
-};
 const RING_SEGMENTS = 32;
 const WORLD_ORIGIN: Vec3 = [0, 0, 0];
 
@@ -255,9 +243,11 @@ export function buildPrimitiveGuideSegments(
 }
 
 /** R3F viewport overlay layer for Wave 6 point clouds, contour slices, and fitted datum guides. */
-export function MetrologyOverlaysLayer({ app, store }: MetrologyOverlaysLayerProps) {
+export function MetrologyOverlaysLayer({ store }: MetrologyOverlaysLayerProps) {
   void store;
-  const metrology = useToolState(app.tools, (s) => s.wave6?.metrology ?? INITIAL_METROLOGY);
+  const metrology = useDocument((s) => s.metrology);
+  const contourSlices = metrology.contourSlices?.slices ?? null;
+  const fittedPrimitive = metrology.fittedPrimitive?.report ?? null;
 
   const pointsObj = useMemo(
     () =>
@@ -316,25 +306,25 @@ export function MetrologyOverlaysLayer({ app, store }: MetrologyOverlaysLayerPro
   }, [pointsObj, metrology.pointCloud, metrology.showPointCloudOverlay]);
 
   useLayoutEffect(() => {
-    const around = contourDrawOrigin(metrology.contourSlices);
-    const nextGeo = buildContourSegmentsGeometry(metrology.contourSlices, around);
+    const around = contourDrawOrigin(contourSlices);
+    const nextGeo = buildContourSegmentsGeometry(contourSlices, around);
     const prevGeo = contourLinesObj.geometry;
     contourLinesObj.geometry = nextGeo;
     contourLinesObj.position.set(...around);
     prevGeo.dispose();
     contourLinesObj.visible =
-      metrology.showContoursOverlay && metrology.contourSlices !== null && metrology.contourSlices.length > 0;
-  }, [contourLinesObj, metrology.contourSlices, metrology.showContoursOverlay]);
+      metrology.showContoursOverlay && contourSlices !== null && contourSlices.length > 0;
+  }, [contourLinesObj, contourSlices, metrology.showContoursOverlay]);
 
   useLayoutEffect(() => {
-    const around = primitiveDrawOrigin(metrology.fittedPrimitive);
-    const nextGeo = buildPrimitiveGuideSegments(metrology.fittedPrimitive, around);
+    const around = primitiveDrawOrigin(fittedPrimitive);
+    const nextGeo = buildPrimitiveGuideSegments(fittedPrimitive, around);
     const prevGeo = primitiveLinesObj.geometry;
     primitiveLinesObj.geometry = nextGeo;
     primitiveLinesObj.position.set(...around);
     prevGeo.dispose();
-    primitiveLinesObj.visible = metrology.showPrimitiveOverlay && metrology.fittedPrimitive !== null;
-  }, [primitiveLinesObj, metrology.fittedPrimitive, metrology.showPrimitiveOverlay]);
+    primitiveLinesObj.visible = metrology.showPrimitiveOverlay && fittedPrimitive !== null;
+  }, [primitiveLinesObj, fittedPrimitive, metrology.showPrimitiveOverlay]);
 
   return (
     <group name="metrology-overlays">

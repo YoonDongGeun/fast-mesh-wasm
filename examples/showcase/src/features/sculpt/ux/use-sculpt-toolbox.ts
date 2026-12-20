@@ -7,8 +7,9 @@ import type { GrabMethod, InflateMethod, MeshHandle, SmoothMethod, TwistMethod }
 import { useScene, useSelection, useStoreSelector } from "fast-mesh-wasm/react";
 import { meshState } from "fast-mesh-wasm/store";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { type AppState, useSceneState, useToolState, useViewState } from "../../../app/state/app-state";
-import { inspect } from "../../../app/state/readouts";
+import { inspect } from "../../../editor-core/state/readouts";
+import { useDocument, useEditor, useToolState, useView } from "../../../editor-core/react";
+import type { EditorTools } from "../../../editor-core/state/editor-tools";
 import type { SculptFilterSettings, SculptMethods, SculptSymmetrySettings } from "../../../shared/ux/settings";
 import {
   applyDyntopoRoi,
@@ -47,7 +48,7 @@ export const formatReadout = (v: number): string => String(Number(v.toPrecision(
 export function methodConfigFor(
   tool: SculptTool,
   methods: SculptMethods,
-  app: AppState,
+  toolState: Pick<EditorTools, "setSculptMethods">,
 ): {
   value: string;
   options: readonly { value: string; label: string; description: string }[];
@@ -60,7 +61,7 @@ export function methodConfigFor(
       value: methods.inflate,
       options: INFLATE_METHOD_OPTIONS,
       description: desc,
-      onChange: (next) => app.setSculptMethods({ inflate: next as InflateMethod }),
+      onChange: (next) => toolState.setSculptMethods({ inflate: next as InflateMethod }),
     };
   }
   if (tool === "smooth") {
@@ -69,7 +70,7 @@ export function methodConfigFor(
       value: methods.smooth,
       options: SMOOTH_METHOD_OPTIONS,
       description: desc,
-      onChange: (next) => app.setSculptMethods({ smooth: next as SmoothMethod }),
+      onChange: (next) => toolState.setSculptMethods({ smooth: next as SmoothMethod }),
     };
   }
   if (tool === "grab") {
@@ -78,7 +79,7 @@ export function methodConfigFor(
       value: methods.grab,
       options: GRAB_METHOD_OPTIONS,
       description: desc,
-      onChange: (next) => app.setSculptMethods({ grab: next as GrabMethod }),
+      onChange: (next) => toolState.setSculptMethods({ grab: next as GrabMethod }),
     };
   }
   if (tool === "twist") {
@@ -87,7 +88,7 @@ export function methodConfigFor(
       value: methods.twist,
       options: TWIST_METHOD_OPTIONS,
       description: desc,
-      onChange: (next) => app.setSculptMethods({ twist: next as TwistMethod }),
+      onChange: (next) => toolState.setSculptMethods({ twist: next as TwistMethod }),
     };
   }
   return null;
@@ -95,7 +96,7 @@ export function methodConfigFor(
 
 /** Arms (or steers) the sculpt brush for `tool` (see `sculptBrush`). */
 export function armSculptBrush(
-  app: AppState,
+  toolState: Pick<EditorTools, "setSculpt">,
   mesh: MeshHandle,
   tool: SculptTool,
   radius: number,
@@ -108,32 +109,33 @@ export function armSculptBrush(
     symmetry: SculptSymmetrySettings;
   },
 ): void {
-  app.setSculpt(sculptBrush(tool, mesh, radius, strength, falloff, extras));
+  toolState.setSculpt(sculptBrush(tool, mesh, radius, strength, falloff, extras));
 }
 
 /**
  * The toolbox's state and actions. `selectionProp` overrides the store's
  * selection when given. `eligibleItems` is empty when nothing can be sculpted.
  */
-export function useSculptToolbox(app: AppState, selectionProp: MeshHandle | null | undefined) {
+export function useSculptToolbox(selectionProp: MeshHandle | null | undefined) {
+  const { toolState } = useEditor();
   const store = useScene();
   const [storeSelection] = useSelection();
   const selection = selectionProp !== undefined ? selectionProp : storeSelection;
-  const items = useSceneState(app.scene, (s) => s.items);
-  const sculpt = useToolState(app.tools, (s) => s.sculpt);
-  const mask = useToolState(app.tools, (s) => s.sculptMask);
-  const brushPick = useToolState(app.tools, (s) => s.brushPick);
-  const pinToActive = useToolState(app.tools, (s) => s.sculptPinToActive);
-  const remesh = useToolState(app.tools, (s) => s.sculptRemesh);
-  const liveRemesh = useToolState(app.tools, (s) => s.sculptLiveRemesh);
-  const dyntopo = useToolState(app.tools, (s) => s.sculptDyntopo);
-  const dyntopoMode = useToolState(app.tools, (s) => s.sculptDyntopoMode);
-  const dyntopoDetail = useToolState(app.tools, (s) => s.sculptDyntopoDetail);
-  const methods = useToolState(app.tools, (s) => s.sculptMethods);
-  const grabPoisson = useToolState(app.tools, (s) => s.sculptGrabPoisson);
-  const filter = useToolState(app.tools, (s) => s.sculptFilter);
-  const symmetry = useToolState(app.tools, (s) => s.sculptSymmetry);
-  const units = useViewState(app.view, (s) => s.units);
+  const items = useDocument((s) => s.items);
+  const sculpt = useToolState((s) => s.sculpt);
+  const mask = useToolState((s) => s.sculptMask);
+  const brushPick = useToolState((s) => s.brushPick);
+  const pinToActive = useToolState((s) => s.sculptPinToActive);
+  const remesh = useToolState((s) => s.sculptRemesh);
+  const liveRemesh = useToolState((s) => s.sculptLiveRemesh);
+  const dyntopo = useToolState((s) => s.sculptDyntopo);
+  const dyntopoMode = useToolState((s) => s.sculptDyntopoMode);
+  const dyntopoDetail = useToolState((s) => s.sculptDyntopoDetail);
+  const methods = useToolState((s) => s.sculptMethods);
+  const grabPoisson = useToolState((s) => s.sculptGrabPoisson);
+  const filter = useToolState((s) => s.sculptFilter);
+  const symmetry = useToolState((s) => s.sculptSymmetry);
+  const units = useView((s) => s.units);
   const visMask = useStoreSelector((s) =>
     items.map((i) => (!i.locked && meshState(s, i.mesh).desired.visible ? "1" : "0")).join(""),
   );
@@ -173,9 +175,9 @@ export function useSculptToolbox(app: AppState, selectionProp: MeshHandle | null
   // If all eligible meshes disappear (hidden/locked/removed), disarm sculpting.
   useEffect(() => {
     if (targetMesh === null && sculpt !== null) {
-      app.setSculpt(null);
+      toolState.setSculpt(null);
     }
-  }, [app, targetMesh, sculpt]);
+  }, [toolState, targetMesh, sculpt]);
 
   // The radius follows the target mesh (adopting hover-scaled radius if already armed there).
   useEffect(() => {
@@ -201,19 +203,19 @@ export function useSculptToolbox(app: AppState, selectionProp: MeshHandle | null
   useEffect(() => {
     if (armed && targetMesh !== null) {
       pushedRadiusRef.current = radius;
-      armSculptBrush(app, targetMesh, activeTool, radius, strengths[activeTool], falloff, {
+      armSculptBrush(toolState, targetMesh, activeTool, radius, strengths[activeTool], falloff, {
         methods,
         grabPoisson,
         filter,
         symmetry,
       });
     }
-  }, [app, armed, targetMesh, activeTool, radius, strengths, falloff, methods, grabPoisson, filter, symmetry]);
+  }, [toolState, armed, targetMesh, activeTool, radius, strengths, falloff, methods, grabPoisson, filter, symmetry]);
 
   /** Arms `next` on the target, or disarms it when it is the armed tool. */
   const pickTool = (next: SculptTool) => {
     if (armed && activeTool === next) {
-      app.setSculpt(null);
+      toolState.setSculpt(null);
       return;
     }
     if (targetMesh === null) {
@@ -221,9 +223,9 @@ export function useSculptToolbox(app: AppState, selectionProp: MeshHandle | null
     }
     setTool(next);
     // One pointer owner: sculpting disarms the mask paint.
-    app.setMaskPaint(false);
+    toolState.setMaskPaint(false);
     pushedRadiusRef.current = radius;
-    armSculptBrush(app, targetMesh, next, radius, strengths[next], falloff, {
+    armSculptBrush(toolState, targetMesh, next, radius, strengths[next], falloff, {
       methods,
       grabPoisson,
       filter,
@@ -238,12 +240,12 @@ export function useSculptToolbox(app: AppState, selectionProp: MeshHandle | null
     setRadius(defaultR);
     setStrengths({ ...DEFAULT_STRENGTHS });
     setFalloff("smooth");
-    app.setSculptDyntopo(false);
-    app.setSculptLiveRemesh(false);
-    app.setSculptRemesh(false);
-    app.setSculptMethods({ inflate: "averageNormal" });
-    app.setSculptFilter({ kind: "none", threshold: 0.05, contrast: 0.5, maxAngleDeg: 45 });
-    app.setSculptSymmetry({ x: false, y: false, z: false });
+    toolState.setSculptDyntopo(false);
+    toolState.setSculptLiveRemesh(false);
+    toolState.setSculptRemesh(false);
+    toolState.setSculptMethods({ inflate: "averageNormal" });
+    toolState.setSculptFilter({ kind: "none", threshold: 0.05, contrast: 0.5, maxAngleDeg: 45 });
+    toolState.setSculptSymmetry({ x: false, y: false, z: false });
   };
 
   /** Sets the active tool's strength. */
@@ -299,23 +301,24 @@ export function useSculptToolbox(app: AppState, selectionProp: MeshHandle | null
  * The mask group's state and actions on `targetMesh`; the paint radius
  * follows `radius`, the target mesh's, like the sculpt radius.
  */
-export function useMaskTools(app: AppState, targetMesh: MeshHandle | null, radius: number) {
+export function useMaskTools(targetMesh: MeshHandle | null, radius: number) {
+  const { toolState } = useEditor();
   const store = useScene();
-  const mask = useToolState(app.tools, (s) => s.sculptMask);
-  const painting = useToolState(app.tools, (s) => s.maskPaint);
-  const maskRadius = useToolState(app.tools, (s) => s.maskRadius);
-  const notice = useToolState(app.tools, (s) => s.sculptMaskNotice);
-  const shown = useToolState(app.tools, (s) => s.sculptMaskShown);
-  const units = useViewState(app.view, (s) => s.units);
+  const mask = useToolState((s) => s.sculptMask);
+  const painting = useToolState((s) => s.maskPaint);
+  const maskRadius = useToolState((s) => s.maskRadius);
+  const notice = useToolState((s) => s.sculptMaskNotice);
+  const shown = useToolState((s) => s.sculptMaskShown);
+  const units = useView((s) => s.units);
   // The paint radius follows the mesh, like the sculpt radius.
   useEffect(() => {
-    app.setMaskRadius(radius / 4);
-  }, [app, radius]);
+    toolState.setMaskRadius(radius / 4);
+  }, [toolState, radius]);
 
   /** Clears a mask its mesh outlived: loud, with the notice, never silent. */
   const staleClear = () => {
-    app.setSculptMask(null);
-    app.setSculptMaskNotice("The mask went stale after a topology edit and was cleared — repaint it.");
+    toolState.setSculptMask(null);
+    toolState.setSculptMaskNotice("The mask went stale after a topology edit and was cleared — repaint it.");
     inspect.sculpt.maskStale++;
   };
 
@@ -328,7 +331,7 @@ export function useMaskTools(app: AppState, targetMesh: MeshHandle | null, radiu
       const v = store.scene.views(targetMesh);
       const slots = v.positions().length / 3;
       checkMask(mask, targetMesh, v.indices(), slots);
-      app.setSculptMask({ mesh: targetMesh, vertices: invertMaskIds(mask.vertices, v.indices(), slots), slots });
+      toolState.setSculptMask({ mesh: targetMesh, vertices: invertMaskIds(mask.vertices, v.indices(), slots), slots });
     } catch {
       // Removed meanwhile, or stale: a stale mask never silently reinterprets.
       staleClear();
@@ -343,9 +346,9 @@ export function useMaskTools(app: AppState, targetMesh: MeshHandle | null, radiu
     const on = !painting;
     if (on) {
       // One pointer owner: mask painting disarms the sculpt brush.
-      app.setSculpt(null);
+      toolState.setSculpt(null);
     }
-    app.setMaskPaint(on);
+    toolState.setMaskPaint(on);
   };
 
   return { mask, painting, maskRadius, notice, shown, units, onInvert, togglePaint };

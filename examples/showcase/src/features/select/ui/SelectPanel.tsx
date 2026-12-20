@@ -4,7 +4,7 @@
 // `smoothSelectionBoundary`, `selectSmallFaceIslands`, expand to components,
 // mask conversion), and selection-driven mesh operations (`extract`, `split`, `delete`).
 import type { SceneStore } from "fast-mesh-wasm/store";
-import { type AppState, useViewState } from "../../../app/state/app-state";
+import { useView } from "../../../editor-core/react";
 import { Icon, type IconName } from "../../../shared/ui/Icons";
 import {
   ADJACENCY_OPTIONS,
@@ -24,13 +24,12 @@ const TOOL_CARD_META: Record<string, { label: string; icon: IconName }> = {
 };
 
 export interface SelectPanelProps {
-  app: AppState;
   store: SceneStore;
   inDrawer?: boolean;
 }
 
 /** Control panel for Wave 6 interactive face selection and face-set mesh editing. */
-export function SelectPanel({ app, store, inDrawer = false }: SelectPanelProps) {
+export function SelectPanel({ store, inDrawer = false }: SelectPanelProps) {
   const {
     select,
     items,
@@ -57,9 +56,9 @@ export function SelectPanel({ app, store, inDrawer = false }: SelectPanelProps) 
     onSplit,
     onDelete,
     onFillMeshHoles,
-  } = useFaceSelectionActions(app, store);
-  const criteria = useSelectCriteria(app, store, { activeItem, runAction });
-  const units = useViewState(app.view, (s) => s.units);
+  } = useFaceSelectionActions(store);
+  const criteria = useSelectCriteria(store, { activeItem, runAction });
+  const units = useView((s) => s.units);
 
   return (
     <section className="panel select-panel select-panel-modern" aria-label="Face Selection" data-panel="select">

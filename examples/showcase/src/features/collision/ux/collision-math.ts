@@ -9,8 +9,7 @@ import type {
   CollisionStepReport,
   MeshHandle,
 } from "fast-mesh-wasm";
-import type { HeatmapParams } from "../../../app/state/app-state";
-import type { Wave6CollisionState } from "../../../app/state/wave6-state";
+import type { HeatmapParams, Wave6CollisionState } from "../../../editor-core/state/types";
 import { formatDistance } from "../../../shared/ux/format";
 export { formatDistance };
 

@@ -1,8 +1,8 @@
 // The colormap legend of the inspect panel's colourings: the surface field's
 // and the inspect maps'. A gradient bar with its two end labels, and for a
 // map with a band of values in one colour, that colour's swatch and meaning.
-import type { SurfaceColormap } from "../../../app/state/app-state";
-import { COLORMAPS } from "../ux/use-surface-field";
+import { COLORMAPS } from "../../../editor-core/commands/inspect";
+import type { SurfaceColormap } from "../../../editor-core/state/types";
 
 export function FieldLegend(props: {
   map: SurfaceColormap;

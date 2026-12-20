@@ -15,17 +15,15 @@ import {
   type InteractionHandler,
   type PointerDispatchContext,
   type PointerRay,
-  PointerRouter,
 } from "fast-mesh-wasm/editor";
 import { useScene, useSelection } from "fast-mesh-wasm/react";
 import { meshState } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
-import { inspect } from "../../../app/state/readouts";
-import { type AppState, useSceneState, useToolState } from "../../../app/state/app-state";
+import { inspect } from "../../../editor-core/state/readouts";
+import { useDocument, useEditor, useToolState } from "../../../editor-core/react";
 import type { InteractionKind } from "../../../editor-core/pointer-router";
-import { useOptionalEditor } from "../../../editor-core/react";
 import {
   buildDyntopoOptions,
   dabOperation,
@@ -61,7 +59,6 @@ import {
   protectMaskedDab,
 } from "./mask-protect";
 import { applyAltPinClick, scaleBrushRadiusForTarget, shouldAllowStrokeHit } from "./brush-target";
-import { CanvasInputAdapter } from "../../../viewport/ux/canvas-input-adapter";
 import { HOVER_PERIOD_MS, raycastVisibleSurface, STROKE_PERIOD_MS } from "../../../viewport/ux/surface-raycast";
 import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 
@@ -84,7 +81,6 @@ const BUILDUP_FULL_MS = 240;
  * `Mesh.raycast`. `ball` is the brush cursor it places, owned by the caller.
  */
 export function useSculptStroke(params: {
-  app: AppState;
   scene: Scene | WorkerScene;
   sculpt: SculptBrush;
   remesh: boolean;
@@ -92,15 +88,16 @@ export function useSculptStroke(params: {
   maskTracker: MaskLiveTracker;
   ball: THREE.Group;
 }): void {
-  const { app, scene, sculpt, remesh, liveRemesh, maskTracker, ball } = params;
+  const { scene, sculpt, remesh, liveRemesh, maskTracker, ball } = params;
   const runtime = useViewportRuntime();
-  const editor = useOptionalEditor();
+  const editor = useEditor();
+  const { document, toolState, workspace } = editor;
   const store = useScene();
   const [selection, select] = useSelection();
   const camera = useThree((s) => s.camera);
   const gl = useThree((s) => s.gl);
-  const items = useSceneState(app.scene, (s) => s.items);
-  const pinToActive = useToolState(app.tools, (s) => s.sculptPinToActive);
+  const items = useDocument((s) => s.items);
+  const pinToActive = useToolState((s) => s.sculptPinToActive);
   // The brush inputs drive the armed brush live; the stroke survives them.
   const brushRef = useRef(sculpt);
   brushRef.current = sculpt;
@@ -108,9 +105,9 @@ export function useSculptStroke(params: {
   remeshRef.current = remesh;
   const liveRef = useRef(liveRemesh);
   liveRef.current = liveRemesh;
-  const dyntopo = useToolState(app.tools, (s) => s.sculptDyntopo);
-  const dyntopoMode = useToolState(app.tools, (s) => s.sculptDyntopoMode);
-  const dyntopoDetail = useToolState(app.tools, (s) => s.sculptDyntopoDetail);
+  const dyntopo = useToolState((s) => s.sculptDyntopo);
+  const dyntopoMode = useToolState((s) => s.sculptDyntopoMode);
+  const dyntopoDetail = useToolState((s) => s.sculptDyntopoDetail);
   const dyntopoRef = useRef(dyntopo);
   dyntopoRef.current = dyntopo;
   const dyntopoModeRef = useRef(dyntopoMode);
@@ -129,7 +126,7 @@ export function useSculptStroke(params: {
   selectRef.current = select;
   // The mask reads live (paint can accumulate between strokes); the layer
   // never re-renders for it.
-  const mask = useToolState(app.tools, (s) => s.sculptMask);
+  const mask = useToolState((s) => s.sculptMask);
   const maskRef = useRef<SculptMask | null>(mask);
   maskRef.current = mask;
   // The grab drag vector (local frame), refreshed per raycast while a grab
@@ -202,8 +199,8 @@ export function useSculptStroke(params: {
       const staleMesh = maskRef.current?.mesh;
       maskRef.current = null;
       maskTracker.invalidate(staleMesh);
-      app.setSculptMask(null);
-      app.setSculptMaskNotice("The mask went stale after a topology edit and was cleared — repaint it.");
+      toolState.setSculptMask(null);
+      toolState.setSculptMaskNotice("The mask went stale after a topology edit and was cleared — repaint it.");
       inspect.sculpt.maskStale++;
     };
 
@@ -226,7 +223,7 @@ export function useSculptStroke(params: {
         maskTracker.trustSplits(mesh, m.vertices, next.vertices, slots);
       }
       maskRef.current = next;
-      app.setSculptMask(next);
+      toolState.setSculptMask(next);
     };
 
     /** The one place a dab meets the mask: `op` with engine-localized soft-band protection in O(|masked|). */
@@ -390,7 +387,7 @@ export function useSculptStroke(params: {
       brushRef.current = updated;
       hoverLocal = null;
       cursorNormal = null;
-      app.setSculpt(updated);
+      toolState.setSculpt(updated);
     };
 
     const castRay = (ray: PointerRay) => raycastVisibleSurface(scene, ray.origin, ray.direction, isVisibleMesh);
@@ -488,12 +485,12 @@ export function useSculptStroke(params: {
           if (runtime.strokeLanding === landing) {
             runtime.strokeLanding = null;
           }
-          if (editor !== null && editor.pointer.strokeLanding === landing) {
+          if (editor.pointer.strokeLanding === landing) {
             editor.pointer.setStroking(false, null);
           }
         });
         runtime.strokeLanding = landing;
-        editor?.pointer.setStroking(false, landing);
+        editor.pointer.setStroking(false, landing);
         // The last dabs since the live pass get their splits before the step
         // closes: one undo step for the stroke and its splits (on the sync
         // scene). `pass` keeps them in order, and the stroke open until they land.
@@ -546,7 +543,7 @@ export function useSculptStroke(params: {
         }
         s.end();
       } else {
-        editor?.pointer.setStroking(false);
+        editor.pointer.setStroking(false);
       }
       ctx?.releaseCapture();
     };
@@ -728,7 +725,7 @@ export function useSculptStroke(params: {
         if (nextRadius !== cur.radius) {
           const updated = { ...cur, radius: nextRadius };
           brushRef.current = updated;
-          app.setSculpt(updated);
+          toolState.setSculpt(updated);
           if (hoverLocal !== null) {
             showBall(hoverLocal, cur.mesh);
           }
@@ -782,7 +779,8 @@ export function useSculptStroke(params: {
                   }
                   ctx.suppressTap();
                   const nowPinned = applyAltPinClick({
-                    app,
+                    document,
+                    toolState,
                     select: selectRef.current,
                     selection: selectionRef.current,
                     hitMesh: hit.mesh,
@@ -859,7 +857,7 @@ export function useSculptStroke(params: {
                       ? "Split"
                       : "Vertex";
                   const targetName = itemsRef.current.find((i) => i.mesh === mesh)?.name;
-                  app.setPendingHistoryLabel?.(`Sculpt · ${prettyOp} (${modeTag})`, targetName);
+                  workspace.setPendingHistoryLabel(`Sculpt · ${prettyOp} (${modeTag})`, targetName);
                   if (dyntopoRef.current) {
                     const opts = buildDyntopoOptions(
                       dyntopoModeRef.current,
@@ -907,7 +905,7 @@ export function useSculptStroke(params: {
             activeCtx = stillDown ? ctx : null;
             stroke = s;
             runtime.stroking = true;
-            editor?.pointer.setStroking(true, null);
+            editor.pointer.setStroking(true, null);
             counted = 0;
             const needsStrokeState =
               brush.op === "grab" || (brush.op === "inflate" && brush.methods?.inflate === "strokeNormal");
@@ -977,33 +975,13 @@ export function useSculptStroke(params: {
       },
     };
 
-    if (editor !== null) {
-      const unregister = editor.pointer.register(handler);
-      return () => {
-        alive = false;
-        clearTimeout(timer);
-        unregister();
-        endStroke();
-        hideBall();
-      };
-    }
-
-    // Standalone fallback outside `<EditorProvider>`.
-    const localRouter = new PointerRouter<InteractionKind>(() => "sculpt");
-    const adapter = new CanvasInputAdapter({
-      canvas,
-      getCamera: () => camera,
-      router: localRouter,
-    });
-    const unregister = localRouter.register(handler);
+    const unregister = editor.pointer.register(handler);
     return () => {
       alive = false;
       clearTimeout(timer);
       unregister();
-      adapter.dispose();
-      localRouter.dispose();
       endStroke();
       hideBall();
     };
-  }, [scene, camera, gl, store, ball, app, maskTracker, runtime, editor]);
+  }, [scene, camera, gl, store, ball, document, toolState, workspace, maskTracker, runtime, editor]);
 }

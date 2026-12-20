@@ -10,10 +10,11 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { init, Scene } from "../../../packages/fast-mesh-wasm/dist/web.js";
 import type { Engine } from "../src/app/App";
-import { AppState } from "../src/app/state/app-state";
+import { EditorProvider } from "../src/editor-core/react";
 import { HISTORY_NOTICE_MS } from "../src/app/ux/history-notice";
 import { MeshList } from "../src/features/home/ui/MeshList";
 import { StatusBar } from "../src/shell/ui/StatusBar";
+import { createTestEditor } from "./helpers/editor-harness";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -34,13 +35,13 @@ describe("the permanent action notice", () => {
     cleanups.push(() => vi.useRealTimers());
     const scene = new Scene({ historyBudget: 64 });
     const store = createSceneStore(scene);
-    const app = new AppState();
-    cleanups.push(app.follow(store), () => {
+    const { editor } = createTestEditor();
+    cleanups.push(editor.document.follow(store), () => {
       store.dispose();
       scene.free();
     });
     for (const name of ["A", "B"]) {
-      app.addMesh(store, {
+      editor.document.addMesh(store, {
         name,
         positions: Float64Array.from([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1]),
         indices: Uint32Array.from([0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3]),
@@ -58,6 +59,7 @@ describe("the permanent action notice", () => {
       act(() => react.unmount());
       root.remove();
     });
+    cleanups.push(() => editor.dispose());
     const none = () => {};
     const props = { onLoad: none, onCancelLoad: none, onLoadPhantom: none, onLoadSample: none, onLoadDemo: none, onFocus: none };
     act(() =>
@@ -65,8 +67,12 @@ describe("the permanent action notice", () => {
         createElement(
           SceneProvider,
           { store },
-          createElement(MeshList, { app, ...props }),
-          createElement(StatusBar, { engine, app }),
+          createElement(
+            EditorProvider,
+            { editor },
+            createElement(MeshList, props),
+            createElement(StatusBar, { engine}),
+          ),
         ),
       ),
     );

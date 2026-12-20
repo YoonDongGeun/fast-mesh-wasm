@@ -4,7 +4,6 @@
 import { init, Scene } from "fast-mesh-wasm";
 import { createSceneStore } from "fast-mesh-wasm/store";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { AppState } from "../src/app/state/app-state";
 import { Editor } from "../src/editor-core";
 import { getSliceQuads, setSliceQuads, SLICE_QUADS_SLOT } from "../src/features/ct/ux/slice-quads-slot";
 import { ThreeViewportAdapter } from "../src/viewport/ux/three-viewport-adapter";
@@ -19,11 +18,10 @@ beforeAll(async () => {
 function createInstance() {
   const rawScene = new Scene();
   const store = createSceneStore(rawScene);
-  const state = new AppState();
-  const editor = new Editor({ store, state });
-  const adapter = new ThreeViewportAdapter({ app: state, editor, ownMaterials: true });
+  const editor = new Editor({ store });
+  const adapter = new ThreeViewportAdapter({ editor, ownMaterials: true });
   editor.scene.attach(adapter);
-  return { rawScene, store, state, editor, adapter };
+  return { rawScene, store, state: editor.document, editor, adapter };
 }
 
 describe("Multi-viewport isolation", () => {

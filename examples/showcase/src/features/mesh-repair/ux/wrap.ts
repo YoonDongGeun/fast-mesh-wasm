@@ -2,7 +2,7 @@
 // gap a selection starts with, the engine options they make, the new mesh's
 // name, and the lines for the planned grid and the finished wrap.
 import type { WrapOptions, WrapPlan } from "fast-mesh-wasm";
-import type { Item } from "../../../app/state/app-state";
+import type { Item } from "../../../editor-core/state/types";
 import { worldExtent } from "../../../shared/domain/repair-metrics";
 import { formatBytes } from "../../../shared/ux/format";
 import { formatLength, type LengthUnit } from "../../../shared/ux/units";

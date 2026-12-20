@@ -8,8 +8,9 @@ import { useScene } from "fast-mesh-wasm/react";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useEffect, useMemo } from "react";
-import type { AppState, GroupSetup, Item } from "../../../app/state/app-state";
-import { type GroupReadouts, inspect } from "../../../app/state/readouts";
+import type { GroupSetup, Item } from "../../../editor-core/document/types";
+import { useEditor } from "../../../editor-core/react";
+import { type GroupReadouts, inspect } from "../../../editor-core/state/readouts";
 import { mayBeDeeper } from "./collision-math";
 import { groupPairs, type MemberValues, pairDepths, togglePair } from "./group-math";
 import { liveMembers } from "./groups";
@@ -71,13 +72,13 @@ export interface GroupContactState {
  * untick some), and `togglePair` ticks or unticks one.
  */
 export function useGroupContact(
-  app: AppState,
   scene: Scene | WorkerScene,
   items: readonly Item[],
   group: GroupSetup,
   heat: Heatmap,
   enabled = true,
 ): GroupContactState {
+  const { document } = useEditor();
   const store = useScene();
   // Members still listed (a removal updates the group in the same tick).
   const members = useMemo(() => liveMembers(group.members, items), [group.members, items]);
@@ -95,7 +96,7 @@ export function useGroupContact(
     }
     if (members.length >= 2) {
       const memberSet = new Set(members);
-      for (const g of app.getSnapshot().meshGroups) {
+      for (const g of document.getSnapshot().meshGroups) {
         if (g.members.some((m) => memberSet.has(m))) {
           store.setContactGroup(`showcase-named-${g.id}`, null);
         }
@@ -106,7 +107,7 @@ export function useGroupContact(
       members.length < 2 ? null : { meshes: members, pairs: group.pairs === "all" ? "all" : pairs, coloring: heat },
     );
     // `key` and `pairsKey` stand for `members` and `pairs` (new arrays on every list change).
-  }, [app, store, enabled, key, pairsKey, heat]);
+  }, [document, store, enabled, key, pairsKey, heat]);
   // Leaving Group mode uncolours the members and drops their fields.
   useEffect(() => {
     if (!enabled) {
@@ -160,7 +161,7 @@ export function useGroupContact(
     readouts,
     warnings,
     nameOf,
-    setAllPairs: (on) => app.setGroupPairs(on ? "all" : groupPairs(members, "all")),
-    togglePair: (a, b) => app.setGroupPairs(togglePair(group.pairs === "all" ? [] : group.pairs, a, b)),
+    setAllPairs: (on) => document.setGroupPairs(on ? "all" : groupPairs(members, "all")),
+    togglePair: (a, b) => document.setGroupPairs(togglePair(group.pairs === "all" ? [] : group.pairs, a, b)),
   };
 }

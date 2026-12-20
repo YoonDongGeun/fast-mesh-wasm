@@ -1,22 +1,15 @@
 // Shared React bridge for registering layered viewport interactions on
 // `editor.pointer` (PointerRouter).
-// Inside `<EditorProvider>` (production & full editor tests), handlers attach
-// directly to the central `PointerRouter` with zero extra DOM listeners.
-// When a hook is mounted standalone in an isolated component test without
-// `<EditorProvider>`, a lightweight local `PointerRouter` + `CanvasInputAdapter`
-// is spun up for the hook's lifetime so the exact same handler runs identically.
-import { useThree } from "@react-three/fiber";
-import { type InteractionHandler, PointerRouter } from "fast-mesh-wasm/editor";
+import { type InteractionHandler } from "fast-mesh-wasm/editor";
 import { useEffect, useRef } from "react";
 import type { InteractionKind } from "../../editor-core/pointer-router";
-import { useOptionalEditor } from "../../editor-core/react";
-import { CanvasInputAdapter } from "./canvas-input-adapter";
+import { useEditor } from "../../editor-core/react";
 import { useViewportRuntime } from "./viewport-runtime";
 
 export interface UseViewportInteractionOptions {
   /** Only register while active (default: `true`). */
   readonly active?: boolean;
-  /** Mouse tap slop override for standalone fallback adapters. */
+  /** Mouse tap slop override (retained for API compatibility). */
   readonly tapSlopPx?: number;
   /**
    * When `true`, do not suppress dispatch while `runtime.dragging` is `true`
@@ -29,22 +22,18 @@ export interface UseViewportInteractionOptions {
 
 /**
  * Registers an `InteractionHandler<InteractionKind>` on the active `Editor`'s
- * `PointerRouter` (or a standalone local `CanvasInputAdapter` outside `<EditorProvider>`).
- * Handler callbacks always read the latest closure without re-registering listeners.
+ * `PointerRouter`. Handler callbacks always read the latest closure without
+ * re-registering listeners.
  */
 export function useViewportInteraction(
   handler: InteractionHandler<InteractionKind>,
   options: UseViewportInteractionOptions = {},
 ): void {
-  const { active = true, tapSlopPx, ignoreDragGuard = false } = options;
-  const editor = useOptionalEditor();
+  const { active = true, ignoreDragGuard = false } = options;
+  const editor = useEditor();
   const runtime = useViewportRuntime();
-  const { camera, gl } = useThree();
   const handlerRef = useRef(handler);
   handlerRef.current = handler;
-
-  const cameraRef = useRef(camera);
-  cameraRef.current = camera;
 
   useEffect(() => {
     if (!active) {
@@ -74,24 +63,6 @@ export function useViewportInteraction(
         : {}),
     };
 
-    if (editor !== null) {
-      return editor.pointer.register(proxy);
-    }
-
-    // Standalone fallback (isolated hook tests outside `<EditorProvider>`):
-    // ignore `owner` gating because there is no AppState-backed owner provider.
-    const localRouter = new PointerRouter<InteractionKind>(() => handler.owner ?? null);
-    const adapter = new CanvasInputAdapter({
-      canvas: gl.domElement,
-      getCamera: () => cameraRef.current,
-      router: localRouter,
-      tapSlopPx,
-    });
-    const unreg = localRouter.register(proxy);
-    return () => {
-      unreg();
-      adapter.dispose();
-      localRouter.dispose();
-    };
-  }, [active, editor, gl, handler.id, handler.layer, handler.locksNavigation, handler.owner, handler.priority, ignoreDragGuard, runtime, tapSlopPx]);
+    return editor.pointer.register(proxy);
+  }, [active, editor, handler.id, handler.layer, handler.locksNavigation, handler.owner, handler.priority, ignoreDragGuard, runtime]);
 }

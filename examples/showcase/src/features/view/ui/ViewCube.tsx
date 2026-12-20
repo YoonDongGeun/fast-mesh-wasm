@@ -5,7 +5,9 @@
 // shading picker below. Bottom left (top left on a phone): the synced XYZ basis
 // triad and the live metric/imperial scale bar, or a screen grid of the same step.
 import { useRef } from "react";
-import { type AppState, type DiagnosticShadingMode, useViewState } from "../../../app/state/app-state";
+import { useEditor, useView } from "../../../editor-core/react";
+import type { EditorView } from "../../../editor-core/state/editor-view";
+import type { DiagnosticShadingMode } from "../../../editor-core/state/types";
 import {
   nextScaleIndicator,
   PRESET_SHORTCUTS,
@@ -73,8 +75,8 @@ function CubeIcon() {
 }
 
 /** An orbit arrow: a quarter turn the way it points, 15° with Shift held. */
-function OrbitButton(props: { app: AppState; direction: OrbitDirection }) {
-  const { app, direction } = props;
+function OrbitButton(props: { view: EditorView; direction: OrbitDirection }) {
+  const { view, direction } = props;
   const { label, rotate } = ORBIT_ARROWS[direction];
   const title = `${label} ${ORBIT_STEP_DEG}° (Shift: ${ORBIT_FINE_STEP_DEG}°)`;
   return (
@@ -84,7 +86,7 @@ function OrbitButton(props: { app: AppState; direction: OrbitDirection }) {
       data-view-orbit={direction}
       title={title}
       aria-label={title}
-      onClick={(e) => orbitView(app, direction, e.shiftKey)}
+      onClick={(e) => orbitView(view, direction, e.shiftKey)}
     >
       <OrbitArrowIcon rotate={rotate} />
     </button>
@@ -92,8 +94,8 @@ function OrbitButton(props: { app: AppState; direction: OrbitDirection }) {
 }
 
 /** A roll arrow: a quarter turn of the picture about the view direction. */
-function RollButton(props: { app: AppState; direction: RollDirection }) {
-  const { app, direction } = props;
+function RollButton(props: { view: EditorView; direction: RollDirection }) {
+  const { view, direction } = props;
   return (
     <button
       type="button"
@@ -101,7 +103,7 @@ function RollButton(props: { app: AppState; direction: RollDirection }) {
       data-view-roll={direction}
       title={ROLL_LABELS[direction]}
       aria-label={ROLL_LABELS[direction]}
-      onClick={() => rollView(app, direction)}
+      onClick={() => rollView(view, direction)}
     >
       <RollArrowIcon direction={direction} />
     </button>
@@ -113,14 +115,14 @@ function RollButton(props: { app: AppState; direction: RollDirection }) {
  * arrows, display toggles) + shading picker, and the bottom-left XYZ triad
  * and scale indicator (#232, #255).
  */
-export function ViewportNavigationHud(props: { app: AppState }) {
-  const { app } = props;
-  const projection = useViewState(app.view, (s) => s.cameraProjection);
-  const units = useViewState(app.view, (s) => s.units);
-  const shadingMode = useViewState(app.view, (s) => s.shadingMode);
-  const creaseAngleDeg = useViewState(app.view, (s) => s.creaseAngleDeg);
-  const scaleIndicator = useViewState(app.view, (s) => s.scaleIndicator);
-  const showAxisBasis = useViewState(app.view, (s) => s.showAxisBasis);
+export function ViewportNavigationHud() {
+  const { view } = useEditor();
+  const projection = useView((s) => s.cameraProjection);
+  const units = useView((s) => s.units);
+  const shadingMode = useView((s) => s.shadingMode);
+  const creaseAngleDeg = useView((s) => s.creaseAngleDeg);
+  const scaleIndicator = useView((s) => s.scaleIndicator);
+  const showAxisBasis = useView((s) => s.showAxisBasis);
   const cubeRef = useRef<HTMLDivElement>(null);
   const [open, toggleOpen] = useViewCubeOpen();
 
@@ -147,7 +149,7 @@ export function ViewportNavigationHud(props: { app: AppState }) {
                   className="view-cube-chip"
                   data-viewcube-corner={corner.id}
                   title={corner.title}
-                  onClick={() => snapView(app, corner)}
+                  onClick={() => snapView(view, corner)}
                 >
                   {corner.label}
                 </button>
@@ -159,17 +161,17 @@ export function ViewportNavigationHud(props: { app: AppState }) {
                   className="view-cube-chip edge"
                   data-viewcube-edge={edge.id}
                   title={edge.title}
-                  onClick={() => snapView(app, edge)}
+                  onClick={() => snapView(view, edge)}
                 >
                   {edge.label.replace("-", "/")}
                 </button>
               ))}
             </div>
             <div className="view-nav" role="group" aria-label="Orbit and roll the view">
-              <RollButton app={app} direction="ccw" />
-              <OrbitButton app={app} direction="up" />
-              <RollButton app={app} direction="cw" />
-              <OrbitButton app={app} direction="left" />
+              <RollButton view={view} direction="ccw" />
+              <OrbitButton view={view} direction="up" />
+              <RollButton view={view} direction="cw" />
+              <OrbitButton view={view} direction="left" />
               <div className="view-cube-stage">
                 <div className="view-cube-box" ref={cubeRef}>
                   {VIEW_CUBE_FACES.map((face) => (
@@ -180,15 +182,15 @@ export function ViewportNavigationHud(props: { app: AppState }) {
                       data-viewcube-face={face.id}
                       data-camera-preset={face.preset}
                       title={face.preset === undefined ? face.title : `${face.title} (${PRESET_SHORTCUTS[face.preset]})`}
-                      onClick={() => snapView(app, face)}
+                      onClick={() => snapView(view, face)}
                     >
                       {face.label}
                     </button>
                   ))}
                 </div>
               </div>
-              <OrbitButton app={app} direction="right" />
-              <OrbitButton app={app} direction="down" />
+              <OrbitButton view={view} direction="right" />
+              <OrbitButton view={view} direction="down" />
             </div>
           </div>
           <div className="view-toggles" role="toolbar" aria-label="View display">
@@ -199,7 +201,7 @@ export function ViewportNavigationHud(props: { app: AppState }) {
                 data-scale-indicator={scaleIndicator}
                 aria-pressed={scaleIndicator !== "off"}
                 title={SCALE_TITLES[scaleIndicator]}
-                onClick={() => app.setScaleIndicator(nextScaleIndicator(scaleIndicator))}
+                onClick={() => view.setScaleIndicator(nextScaleIndicator(scaleIndicator))}
               >
                 {SCALE_LABELS[scaleIndicator]}
               </button>
@@ -208,7 +210,7 @@ export function ViewportNavigationHud(props: { app: AppState }) {
                 data-action="view-axes"
                 aria-pressed={showAxisBasis}
                 title={showAxisBasis ? "Hide the XYZ axis basis" : "Show the XYZ axis basis"}
-                onClick={() => app.setShowAxisBasis(!showAxisBasis)}
+                onClick={() => view.setShowAxisBasis(!showAxisBasis)}
               >
                 XYZ
               </button>
@@ -216,7 +218,7 @@ export function ViewportNavigationHud(props: { app: AppState }) {
                 type="button"
                 data-action="camera-projection"
                 aria-pressed={projection === "orthographic"}
-                onClick={() => app.toggleCameraProjection()}
+                onClick={() => view.toggleCameraProjection()}
                 title="Toggle Perspective / Orthographic projection"
               >
                 {projection === "perspective" ? "Persp" : "Ortho"}
@@ -242,7 +244,7 @@ export function ViewportNavigationHud(props: { app: AppState }) {
                 data-action="shading-mode"
                 value={shadingMode}
                 aria-label="Diagnostic shading mode"
-                onChange={(e) => app.setShadingMode(e.currentTarget.value as DiagnosticShadingMode)}
+                onChange={(e) => view.setShadingMode(e.currentTarget.value as DiagnosticShadingMode)}
               >
                 {DIAGNOSTIC_SHADING_OPTIONS.map((opt) => (
                   <option key={opt.mode} value={opt.mode}>
@@ -262,7 +264,7 @@ export function ViewportNavigationHud(props: { app: AppState }) {
                 max={90}
                 step={1}
                 value={creaseAngleDeg}
-                onChange={(e) => app.setCreaseAngleDeg(Number(e.currentTarget.value))}
+                onChange={(e) => view.setCreaseAngleDeg(Number(e.currentTarget.value))}
               />
             </label>
           ) : null}

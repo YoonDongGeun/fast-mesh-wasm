@@ -4,16 +4,16 @@
 import type { Scene } from "fast-mesh-wasm";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useRef } from "react";
-import type { AppState, Item } from "../../../app/state/app-state";
+import type { Item } from "../../../editor-core/document/types";
 import { useRegisterCommands } from "../../../editor-core/react";
 import { LengthInput } from "../../../shared/ui/LengthInput";
 import { HEIGHT_MAP_VIEWS, type HeightMapView, MAX_RESOLUTION, MIN_RESOLUTION } from "../ux/height-map-export";
 import { type HeightMapSource, useHeightMapExport } from "../ux/use-height-map-export";
 import "./height-map.css";
 
-export function HeightMapSection(props: { app: AppState; scene: Scene | WorkerScene; picked: Item | null }) {
+export function HeightMapSection(props: { scene: Scene | WorkerScene; picked: Item | null }) {
   const { picked } = props;
-  const h = useHeightMapExport(props.app, props.scene, picked);
+  const h = useHeightMapExport(props.scene, picked);
   const { params, units } = h;
   const busy = h.progress !== null;
   const status = h.problem !== null ? { text: h.problem, problem: true } : h.report;

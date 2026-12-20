@@ -1,9 +1,8 @@
 // Integration tests for headless `SceneCommands` (`editor.commands.scene`)
-// backed by real WASM `Scene`, `createSceneStore`, `AppState`, and `Editor`.
+// backed by real WASM `Scene`, `createSceneStore`, and `Editor`.
 import { init, type MeshHandle, Scene } from "fast-mesh-wasm";
 import { createSceneStore } from "fast-mesh-wasm/store";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { AppState } from "../src/app/state/app-state";
 import { Editor } from "../src/editor-core";
 
 // Asymmetric tetrahedron so X-mirror changes coordinates and reverses winding clearly.
@@ -35,14 +34,13 @@ afterEach(() => {
 function makeSceneEditor() {
   const scene = new Scene();
   const store = createSceneStore(scene);
-  const state = new AppState();
-  const editor = new Editor({ store, state });
+  const editor = new Editor({ store });
   editors.push(editor);
-  return { scene, store, state, editor };
+  return { scene, store, state: editor.document, editor };
 }
 
 function addTet(editor: Editor, name: string) {
-  return editor.state.addMesh(editor.store, {
+  return editor.document.addMesh(editor.store, {
     name,
     positions: new Float64Array(TET_POS),
     indices: new Uint32Array(TET_IDX),
@@ -67,7 +65,7 @@ describe("SceneCommands", () => {
 
     expect(editor.commands.scene.rename.canExecute("Crown")).toBe(true);
     editor.commands.scene.rename.execute("Crown");
-    expect(editor.sceneState.getSnapshot().items[0].name).toBe("Crown");
+    expect(editor.document.getSnapshot().items[0].name).toBe("Crown");
     expect(historySnapshot(editor).steps).toHaveLength(1);
     expect(historySnapshot(editor).cursor).toBe(1);
 
@@ -80,24 +78,24 @@ describe("SceneCommands", () => {
 
     // Undo / redo round-trip.
     editor.undo();
-    expect(editor.sceneState.getSnapshot().items[0].name).toBe("Molar");
+    expect(editor.document.getSnapshot().items[0].name).toBe("Molar");
     expect(historySnapshot(editor).cursor).toBe(0);
 
     editor.redo();
-    expect(editor.sceneState.getSnapshot().items[0].name).toBe("Crown");
+    expect(editor.document.getSnapshot().items[0].name).toBe("Crown");
     expect(historySnapshot(editor).cursor).toBe(1);
 
     // Consecutive synchronous commands + immediate undo (Review Focus #1).
     editor.commands.scene.rename.execute("Bridge");
     editor.commands.scene.setLocked.execute(true);
     expect(editor.busy).toBe(false);
-    expect(editor.sceneState.getSnapshot().items[0].name).toBe("Bridge");
-    expect(editor.sceneState.getSnapshot().items[0].locked).toBe(true);
+    expect(editor.document.getSnapshot().items[0].name).toBe("Bridge");
+    expect(editor.document.getSnapshot().items[0].locked).toBe(true);
     expect(historySnapshot(editor).steps).toHaveLength(3);
 
     editor.undo();
-    expect(editor.sceneState.getSnapshot().items[0].name).toBe("Bridge");
-    expect(editor.sceneState.getSnapshot().items[0].locked).toBe(false);
+    expect(editor.document.getSnapshot().items[0].name).toBe("Bridge");
+    expect(editor.document.getSnapshot().items[0].locked).toBe(false);
   });
 
   it("locks/unlocks mesh, blocks mirror when locked, and allows unlock + mirror undo/redo", async () => {
@@ -109,7 +107,7 @@ describe("SceneCommands", () => {
     const beforeIdx = Uint32Array.from(store.scene.views(item.mesh).indices());
 
     editor.commands.scene.setLocked.execute(true);
-    expect(editor.sceneState.getSnapshot().items[0].locked).toBe(true);
+    expect(editor.document.getSnapshot().items[0].locked).toBe(true);
     expect(editor.commands.scene.mirror.canExecute("x")).toBe(false);
 
     const stepsAfterLock = historySnapshot(editor).steps.length;
@@ -121,7 +119,7 @@ describe("SceneCommands", () => {
     // Unlock remains permitted on locked mesh and is undoable (Review Focus #3).
     expect(editor.commands.scene.setLocked.canExecute(false)).toBe(true);
     editor.commands.scene.setLocked.execute(false);
-    expect(editor.sceneState.getSnapshot().items[0].locked).toBe(false);
+    expect(editor.document.getSnapshot().items[0].locked).toBe(false);
 
     expect(editor.commands.scene.mirror.canExecute("x")).toBe(true);
     expect(await editor.commands.scene.mirror.execute("x")).toBe(true);
@@ -132,17 +130,17 @@ describe("SceneCommands", () => {
     editor.undo();
     expect(store.scene.views(item.mesh).positions()).toEqual(beforePos);
     editor.undo();
-    expect(editor.sceneState.getSnapshot().items[0].locked).toBe(true);
+    expect(editor.document.getSnapshot().items[0].locked).toBe(true);
     editor.redo();
-    expect(editor.sceneState.getSnapshot().items[0].locked).toBe(false);
+    expect(editor.document.getSnapshot().items[0].locked).toBe(false);
 
     // Rename remains allowed and undoable on a locked mesh.
     editor.commands.scene.setLocked.execute(true);
     expect(editor.commands.scene.rename.canExecute("LockedIncisor")).toBe(true);
     editor.commands.scene.rename.execute("LockedIncisor");
-    expect(editor.sceneState.getSnapshot().items[0].name).toBe("LockedIncisor");
+    expect(editor.document.getSnapshot().items[0].name).toBe("LockedIncisor");
     editor.undo();
-    expect(editor.sceneState.getSnapshot().items[0].name).toBe("Incisor");
+    expect(editor.document.getSnapshot().items[0].name).toBe("Incisor");
   });
 
   it("no-ops mirror without pushing a history step when all triangle slots are dead [0, 0, 0]", async () => {
@@ -190,28 +188,28 @@ describe("SceneCommands", () => {
 
     const initialColor = item.color;
     editor.commands.scene.setColor.execute(0x112233);
-    expect(editor.sceneState.getSnapshot().items[0].color).toBe(0x112233);
+    expect(editor.document.getSnapshot().items[0].color).toBe(0x112233);
 
     // Setting same color is a no-op.
     editor.commands.scene.setColor.execute(0x112233);
     expect(historySnapshot(editor).steps).toHaveLength(1);
 
     editor.commands.scene.setShadingOverride.execute("flat");
-    expect(editor.sceneState.getSnapshot().items[0].shadingOverride).toBe("flat");
+    expect(editor.document.getSnapshot().items[0].shadingOverride).toBe("flat");
     expect(historySnapshot(editor).steps).toHaveLength(2);
 
     editor.commands.scene.setShadingOverride.execute("flat");
     expect(historySnapshot(editor).steps).toHaveLength(2);
 
     editor.undo();
-    expect(editor.sceneState.getSnapshot().items[0].shadingOverride).toBeNull();
+    expect(editor.document.getSnapshot().items[0].shadingOverride).toBeNull();
     editor.undo();
-    expect(editor.sceneState.getSnapshot().items[0].color).toBe(initialColor);
+    expect(editor.document.getSnapshot().items[0].color).toBe(initialColor);
 
     editor.redo();
-    expect(editor.sceneState.getSnapshot().items[0].color).toBe(0x112233);
+    expect(editor.document.getSnapshot().items[0].color).toBe(0x112233);
     editor.redo();
-    expect(editor.sceneState.getSnapshot().items[0].shadingOverride).toBe("flat");
+    expect(editor.document.getSnapshot().items[0].shadingOverride).toBe("flat");
   });
 
   it("duplicates in 1 undo step and removes unlocked selections in 1 undo step", () => {
@@ -221,16 +219,16 @@ describe("SceneCommands", () => {
 
     const copy = editor.commands.scene.duplicate.execute();
     expect(copy).toBeDefined();
-    expect(editor.sceneState.getSnapshot().items).toHaveLength(2);
+    expect(editor.document.getSnapshot().items).toHaveLength(2);
     expect(copy!.name).toBe("ArchA copy");
     expect(historySnapshot(editor).steps).toHaveLength(1);
 
     editor.undo();
-    expect(editor.sceneState.getSnapshot().items).toHaveLength(1);
+    expect(editor.document.getSnapshot().items).toHaveLength(1);
     expect(store.getSnapshot().meshes.has(copy!.mesh)).toBe(false);
 
     editor.redo();
-    expect(editor.sceneState.getSnapshot().items).toHaveLength(2);
+    expect(editor.document.getSnapshot().items).toHaveLength(2);
     expect(store.getSnapshot().meshes.has(copy!.mesh)).toBe(true);
 
     // Add a locked third item; remove on all 3 skips locked item and removes the 2 unlocked in 1 step.
@@ -243,16 +241,16 @@ describe("SceneCommands", () => {
     expect(editor.commands.scene.remove.canExecute([itemC.mesh])).toBe(false);
     const stepsBeforeAllLocked = historySnapshot(editor).steps.length;
     editor.commands.scene.remove.execute([itemC.mesh]);
-    expect(editor.sceneState.getSnapshot().items).toHaveLength(3);
+    expect(editor.document.getSnapshot().items).toHaveLength(3);
     expect(historySnapshot(editor).steps).toHaveLength(stepsBeforeAllLocked);
 
     expect(editor.commands.scene.remove.canExecute()).toBe(true);
     editor.commands.scene.remove.execute();
-    expect(editor.sceneState.getSnapshot().items.map((i) => i.mesh)).toEqual([itemC.mesh]);
+    expect(editor.document.getSnapshot().items.map((i) => i.mesh)).toEqual([itemC.mesh]);
     expect(historySnapshot(editor).steps).toHaveLength(stepsBeforeAllLocked + 1);
 
     editor.undo();
-    expect(editor.sceneState.getSnapshot().items).toHaveLength(3);
+    expect(editor.document.getSnapshot().items).toHaveLength(3);
     expect(store.getSnapshot().meshes.has(itemA.mesh)).toBe(true);
     expect(store.getSnapshot().meshes.has(copy!.mesh)).toBe(true);
   });
@@ -266,10 +264,10 @@ describe("SceneCommands", () => {
     // createGroup with explicit members
     editor.commands.scene.createGroup.execute("Upper", [a.mesh, b.mesh]);
     // createGroup defaulting to checks
-    editor.sceneState.toggleCheck(c.mesh, true);
+    editor.document.toggleCheck(c.mesh, true);
     editor.commands.scene.createGroup.execute("Lower");
 
-    const groupsAfterCreate = editor.sceneState.getSnapshot().meshGroups;
+    const groupsAfterCreate = editor.document.getSnapshot().meshGroups;
     expect(groupsAfterCreate).toHaveLength(2);
     expect(groupsAfterCreate.map((g) => g.name)).toEqual(["Upper", "Lower"]);
     expect(groupsAfterCreate[0].members).toEqual([a.mesh, b.mesh]);
@@ -278,7 +276,7 @@ describe("SceneCommands", () => {
 
     const upperId = groupsAfterCreate[0].id;
     editor.commands.scene.renameGroup.execute(upperId, "Maxilla");
-    expect(editor.sceneState.getSnapshot().meshGroups[0].name).toBe("Maxilla");
+    expect(editor.document.getSnapshot().meshGroups[0].name).toBe("Maxilla");
 
     // Same name, blank name, and unknown id no-op.
     const stepsAfterRename = historySnapshot(editor).steps.length;
@@ -288,11 +286,11 @@ describe("SceneCommands", () => {
     expect(historySnapshot(editor).steps).toHaveLength(stepsAfterRename);
 
     editor.commands.scene.removeGroup.execute(upperId);
-    expect(editor.sceneState.getSnapshot().meshGroups.map((g) => g.name)).toEqual(["Lower"]);
+    expect(editor.document.getSnapshot().meshGroups.map((g) => g.name)).toEqual(["Lower"]);
 
     // Undo removeGroup -> exact ordering & members restored.
     editor.undo();
-    const restoredAfterRemove = editor.sceneState.getSnapshot().meshGroups;
+    const restoredAfterRemove = editor.document.getSnapshot().meshGroups;
     expect(restoredAfterRemove.map((g) => [g.id, g.name, g.members])).toEqual([
       [upperId, "Maxilla", [a.mesh, b.mesh]],
       [groupsAfterCreate[1].id, "Lower", [c.mesh]],
@@ -300,21 +298,21 @@ describe("SceneCommands", () => {
 
     // Undo renameGroup -> back to "Upper".
     editor.undo();
-    expect(editor.sceneState.getSnapshot().meshGroups[0].name).toBe("Upper");
+    expect(editor.document.getSnapshot().meshGroups[0].name).toBe("Upper");
 
     // Undo both createGroups -> empty.
     editor.undo();
-    expect(editor.sceneState.getSnapshot().meshGroups.map((g) => g.name)).toEqual(["Upper"]);
+    expect(editor.document.getSnapshot().meshGroups.map((g) => g.name)).toEqual(["Upper"]);
     editor.undo();
-    expect(editor.sceneState.getSnapshot().meshGroups).toEqual([]);
+    expect(editor.document.getSnapshot().meshGroups).toEqual([]);
 
     // Redo forward restores everything.
     editor.redo();
     editor.redo();
     editor.redo();
-    expect(editor.sceneState.getSnapshot().meshGroups.map((g) => g.name)).toEqual(["Maxilla", "Lower"]);
+    expect(editor.document.getSnapshot().meshGroups.map((g) => g.name)).toEqual(["Maxilla", "Lower"]);
     editor.redo();
-    expect(editor.sceneState.getSnapshot().meshGroups.map((g) => g.name)).toEqual(["Lower"]);
+    expect(editor.document.getSnapshot().meshGroups.map((g) => g.name)).toEqual(["Lower"]);
   });
 
   it("changes visibility via toggleVisible, isolate, and showAll without adding history steps", () => {

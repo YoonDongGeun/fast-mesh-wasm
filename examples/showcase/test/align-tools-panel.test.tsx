@@ -1,3 +1,4 @@
+import type { Editor } from "../src/editor-core";
 // @vitest-environment jsdom
 // The align panel's landmark pairs, coarse + ICP and symmetry plane (#253) on
 // the real engine: picks land on the moving and fixed meshes in turn and an
@@ -17,7 +18,7 @@ import { SceneProvider } from "fast-mesh-wasm/react";
 import { createSceneStore, type SceneStore } from "fast-mesh-wasm/store";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { AppState, type Item } from "../src/app/state/app-state";
+import type { Item } from "../src/editor-core/state/types";
 import { useKeyboardShortcuts } from "../src/app/ux/use-keyboard-shortcuts";
 import { viewportHint } from "../src/app/ux/viewport-hint";
 import { mirrorMesh } from "../src/engine/workbench-ops";
@@ -55,7 +56,7 @@ afterEach(() => {
 });
 
 /** A closed wedge with no symmetry (distinct widths, a sloped top), offset by `at`. */
-function addWedge(store: SceneStore, app: AppState, name: string, at: [number, number, number] = [0, 0, 0]): Item {
+function addWedge(store: SceneStore, editor: Editor, name: string, at: [number, number, number] = [0, 0, 0]): Item {
   const corners = [
     [0, 0, 0],
     [3, 0, 0],
@@ -75,7 +76,7 @@ function addWedge(store: SceneStore, app: AppState, name: string, at: [number, n
     2, 3, 7, 2, 7, 6,
     3, 0, 4, 3, 4, 7,
   ]);
-  return app.addMesh(store, {
+  return editor.document.addMesh(store, {
     name,
     positions,
     indices,
@@ -87,7 +88,7 @@ function addWedge(store: SceneStore, app: AppState, name: string, at: [number, n
 }
 
 /** A box of half extents (2, 1, 0.5) centred on (10, 20, 30). */
-function addBox(store: SceneStore, app: AppState, name: string): Item {
+function addBox(store: SceneStore, editor: Editor, name: string): Item {
   const [hx, hy, hz] = [2, 1, 0.5];
   const [cx, cy, cz] = [10, 20, 30];
   const positions = Float64Array.from([
@@ -108,7 +109,7 @@ function addBox(store: SceneStore, app: AppState, name: string): Item {
     0, 4, 7, 0, 7, 3,
     1, 2, 6, 1, 6, 5,
   ]);
-  return app.addMesh(store, {
+  return editor.document.addMesh(store, {
     name,
     positions,
     indices,
@@ -124,22 +125,22 @@ const rotZ = (a: number): number[] => [Math.cos(a), -Math.sin(a), 0, Math.sin(a)
 /** A fixed wedge and a moved copy of it (the selection), with no history. */
 function setup(moved: PlacementInput) {
   const scene = new Scene();
-  const { store, app, editor } = createTestEditor({ store: createSceneStore(scene), followStore: false, trackHistory: false });
-  const fixed = addWedge(store, app, "Fixed");
-  const moving = addWedge(store, app, "Moving");
+  const { store, editor } = createTestEditor({ store: createSceneStore(scene), followStore: false, trackHistory: false });
+  const fixed = addWedge(store, editor, "Fixed");
+  const moving = addWedge(store, editor, "Moving");
   store.setPlacement(moving.mesh, moved);
   store.select(moving.mesh);
   scene.clearHistory();
-  const host = mount(store, app, editor);
+  const host = mount(store, editor);
   cleanups.push(() => {
     editor.dispose();
     store.dispose();
     scene.free();
   });
-  return { scene, store, app, editor, fixed, moving, host };
+  return { scene, store, editor, fixed, moving, host };
 }
 
-function mount(store: SceneStore, app: AppState, editor: ReturnType<typeof createTestEditor>["editor"]): HTMLDivElement {
+function mount(store: SceneStore, editor: Editor): HTMLDivElement {
   const host = document.createElement("div");
   document.body.appendChild(host);
   const root = createRoot(host);
@@ -147,7 +148,7 @@ function mount(store: SceneStore, app: AppState, editor: ReturnType<typeof creat
     root.render(
       <SceneProvider store={store}>
         <EditorProvider editor={editor}>
-          <AlignPanel app={app} />
+          <AlignPanel />
         </EditorProvider>
       </SceneProvider>,
     );
@@ -184,11 +185,11 @@ const MOVED = { rotation: rotZ(0.75), translation: [4.5, -2, 1.25] as [number, n
 
 describe("landmark alignment (#253)", () => {
   it("picks pairs on the moving then the fixed mesh, aligns the copy back and undoes in one step", async () => {
-    const { scene, store, app, fixed, moving, host } = setup(MOVED);
+    const { scene, store, editor, fixed, moving, host } = setup(MOVED);
     const before: Placement = scene.placement(moving.mesh);
 
     await click(host.querySelector("[data-align-pick]"));
-    expect(alignToolOf(app).getSnapshot().landmarks?.picking).toBe(true);
+    expect(alignToolOf(editor).getSnapshot().landmarks?.picking).toBe(true);
     expect(host.querySelector("[data-align-landmark-prompt]")?.textContent).toContain("moving mesh (Moving)");
     expect(
       viewportHint({
@@ -206,22 +207,22 @@ describe("landmark alignment (#253)", () => {
 
     // A hit on the fixed mesh first is not the point asked for.
     const third = [1 / 3, 1 / 3, 1 / 3] as [number, number, number];
-    act(() => landLandmarkHit(app, store, { mesh: fixed.mesh, triangle: 0, barycentric: third }));
-    expect(alignToolOf(app).getSnapshot().landmarks?.fixedPoints).toHaveLength(0);
+    act(() => landLandmarkHit(editor, store, { mesh: fixed.mesh, triangle: 0, barycentric: third }));
+    expect(alignToolOf(editor).getSnapshot().landmarks?.fixedPoints).toHaveLength(0);
 
     // The same spots on both: triangle centroids of the bottom, top, right and back faces.
     for (const triangle of [0, 2, 6, 8]) {
-      act(() => landLandmarkHit(app, store, { mesh: moving.mesh, triangle, barycentric: third }));
-      act(() => landLandmarkHit(app, store, { mesh: fixed.mesh, triangle, barycentric: third }));
+      act(() => landLandmarkHit(editor, store, { mesh: moving.mesh, triangle, barycentric: third }));
+      act(() => landLandmarkHit(editor, store, { mesh: fixed.mesh, triangle, barycentric: third }));
     }
-    act(() => landLandmarkHit(app, store, { mesh: moving.mesh, triangle: 4, barycentric: third }));
+    act(() => landLandmarkHit(editor, store, { mesh: moving.mesh, triangle: 4, barycentric: third }));
     expect(host.querySelector("[data-align-landmark-count]")?.textContent).toBe("4 pairs + 1 point");
     await click(host.querySelector('[data-align-action="landmarks-undo"]'));
     expect(host.querySelector("[data-align-landmark-count]")?.textContent).toBe("4 pairs");
 
     await click(host.querySelector('[data-align-action="landmarks-run"]'));
     expect(host.querySelector("[data-align-landmark-error]")).toBeNull();
-    expect(alignToolOf(app).getSnapshot().landmarks?.picking).toBe(false);
+    expect(alignToolOf(editor).getSnapshot().landmarks?.picking).toBe(false);
     expectClose(worldVertices(scene, moving), worldVertices(scene, fixed), 1e-6);
     expect(host.querySelector("[data-align-landmark-rmse]")?.textContent).toMatch(/ mm$/);
     const residuals = [...host.querySelectorAll("[data-align-landmark-residuals] li")];
@@ -237,25 +238,25 @@ describe("landmark alignment (#253)", () => {
   });
 
   it("stops picking when another tool arms, keeps the points, and clears them with other meshes", async () => {
-    const { store, app, fixed, moving, host } = setup(MOVED);
-    placementToolOf(app).set({ pick: { kind: "layFlat", mesh: moving.mesh, points: [], normal: null, up: "z", target: "+z" } });
+    const { store, editor, fixed, moving, host } = setup(MOVED);
+    placementToolOf(editor).set({ pick: { kind: "layFlat", mesh: moving.mesh, points: [], normal: null, up: "z", target: "+z" } });
     await click(host.querySelector("[data-align-pick]"));
-    expect(placementToolOf(app).getSnapshot().pick).toBeNull();
-    act(() => landLandmarkHit(app, store, { mesh: moving.mesh, triangle: 0, barycentric: [1, 0, 0] }));
+    expect(placementToolOf(editor).getSnapshot().pick).toBeNull();
+    act(() => landLandmarkHit(editor, store, { mesh: moving.mesh, triangle: 0, barycentric: [1, 0, 0] }));
 
-    await act(async () => app.setInspectTool("ruler"));
-    const set = alignToolOf(app).getSnapshot().landmarks;
+    await act(async () => editor.toolState.setInspectTool("ruler"));
+    const set = alignToolOf(editor).getSnapshot().landmarks;
     expect(set?.picking).toBe(false);
     expect(set?.movingPoints).toHaveLength(1);
     // Not picking: taps do nothing.
-    act(() => landLandmarkHit(app, store, { mesh: fixed.mesh, triangle: 0, barycentric: [1, 0, 0] }));
-    expect(alignToolOf(app).getSnapshot().landmarks?.fixedPoints).toHaveLength(0);
+    act(() => landLandmarkHit(editor, store, { mesh: fixed.mesh, triangle: 0, barycentric: [1, 0, 0] }));
+    expect(alignToolOf(editor).getSnapshot().landmarks?.fixedPoints).toHaveLength(0);
 
     // Resuming keeps the points; the selection moving away does not drop them.
     await click(host.querySelector("[data-align-pick]"));
-    expect(alignToolOf(app).getSnapshot().landmarks?.movingPoints).toHaveLength(1);
+    expect(alignToolOf(editor).getSnapshot().landmarks?.movingPoints).toHaveLength(1);
     await act(async () => store.select(fixed.mesh));
-    expect(alignToolOf(app).getSnapshot().landmarks?.movingPoints).toHaveLength(1);
+    expect(alignToolOf(editor).getSnapshot().landmarks?.movingPoints).toHaveLength(1);
 
     // Swapping the moving mesh drops them.
     const movingSelect = host.querySelector<HTMLSelectElement>("[data-align-moving]")!;
@@ -263,7 +264,7 @@ describe("landmark alignment (#253)", () => {
       Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")?.set?.call(movingSelect, "0");
       movingSelect.dispatchEvent(new Event("change", { bubbles: true }));
     });
-    expect(alignToolOf(app).getSnapshot().landmarks).toBeNull();
+    expect(alignToolOf(editor).getSnapshot().landmarks).toBeNull();
   });
 });
 
@@ -289,11 +290,9 @@ describe("coarse + ICP (#253)", () => {
 });
 
 /** The app's shortcuts alone, recording their selection calls. */
-function Keys(props: { app: AppState; onSelect: (mesh: unknown) => void }) {
+function Keys(props: { editor: Editor }) {
   const noop = () => {};
   useKeyboardShortcuts({
-    app: props.app,
-    select: props.onSelect,
     selection: null,
     undo: noop,
     redo: noop,
@@ -309,28 +308,28 @@ function Keys(props: { app: AppState; onSelect: (mesh: unknown) => void }) {
 
 describe("Esc while picking pairs (#253)", () => {
   it("stops picking and keeps the points, and only then deselects", async () => {
-    const { app, store, moving, host } = setup(MOVED);
-    const selected: unknown[] = [];
+    const { editor, store, moving, host } = setup(MOVED);
     const keys = document.createElement("div");
     const root = createRoot(keys);
-    act(() => root.render(<Keys app={app} onSelect={(m) => selected.push(m)} />));
+    act(() => root.render(<EditorProvider editor={editor}><Keys editor={editor} /></EditorProvider>));
     cleanups.push(() => act(() => root.unmount()));
+    const clearSpy = vi.spyOn(editor, "clearSelection");
     const esc = () => act(async () => void window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
 
     await click(host.querySelector("[data-align-pick]"));
-    act(() => landLandmarkHit(app, store, { mesh: moving.mesh, triangle: 0, barycentric: [1, 0, 0] }));
+    act(() => landLandmarkHit(editor, store, { mesh: moving.mesh, triangle: 0, barycentric: [1, 0, 0] }));
     await esc();
-    expect(alignToolOf(app).getSnapshot().landmarks?.picking).toBe(false);
-    expect(alignToolOf(app).getSnapshot().landmarks?.movingPoints).toHaveLength(1);
-    expect(selected).toEqual([]);
+    expect(alignToolOf(editor).getSnapshot().landmarks?.picking).toBe(false);
+    expect(alignToolOf(editor).getSnapshot().landmarks?.movingPoints).toHaveLength(1);
+    expect(clearSpy).not.toHaveBeenCalled();
     await esc();
-    expect(selected).toEqual([null]);
+    expect(clearSpy).toHaveBeenCalledTimes(1);
   });
 });
 
 describe("alignment guards (#253)", () => {
   it("refuses landmarks on a line, which a fit with an RMSE of 0 would leave free to turn", async () => {
-    const { scene, store, app, fixed, moving, host } = setup(MOVED);
+    const { scene, store, editor, fixed, moving, host } = setup(MOVED);
     await click(host.querySelector("[data-align-pick]"));
     // Corners 0, 3 and 0-3's midpoint: the bottom edge along Y.
     const onEdge: [number, [number, number, number]][] = [
@@ -339,8 +338,8 @@ describe("alignment guards (#253)", () => {
       [1, [0.5, 0.5, 0]],
     ];
     for (const [triangle, barycentric] of onEdge) {
-      act(() => landLandmarkHit(app, store, { mesh: moving.mesh, triangle, barycentric }));
-      act(() => landLandmarkHit(app, store, { mesh: fixed.mesh, triangle, barycentric }));
+      act(() => landLandmarkHit(editor, store, { mesh: moving.mesh, triangle, barycentric }));
+      act(() => landLandmarkHit(editor, store, { mesh: fixed.mesh, triangle, barycentric }));
     }
     const run = () => host.querySelector<HTMLButtonElement>('[data-align-action="landmarks-run"]')!;
     expect(host.querySelector("[data-align-landmark-problem]")?.textContent).toContain("lie on a line");
@@ -349,20 +348,20 @@ describe("alignment guards (#253)", () => {
 
     // One pair off the line settles it.
     for (const item of [moving, fixed]) {
-      act(() => landLandmarkHit(app, store, { mesh: item.mesh, triangle: 2, barycentric: [0, 0, 1] }));
+      act(() => landLandmarkHit(editor, store, { mesh: item.mesh, triangle: 2, barycentric: [0, 0, 1] }));
     }
     expect(host.querySelector("[data-align-landmark-problem]")).toBeNull();
     expect(run().disabled).toBe(false);
   });
 
   it("leaves a locked moving mesh alone", async () => {
-    const { app, moving, host } = setup(MOVED);
-    await act(async () => app.setMeshLocked(moving.mesh, true));
+    const { editor, moving, host } = setup(MOVED);
+    await act(async () => editor.document.setMeshLocked(moving.mesh, true));
     expect(host.querySelector("[data-align-locked]")).not.toBeNull();
     for (const action of ["landmarks-pick", "landmarks-run", "multistage-run"]) {
       expect(host.querySelector<HTMLButtonElement>(`[data-align-action="${action}"]`)?.disabled).toBe(true);
     }
-    await act(async () => app.setMeshLocked(moving.mesh, false));
+    await act(async () => editor.document.setMeshLocked(moving.mesh, false));
     expect(host.querySelector("[data-align-locked]")).toBeNull();
     expect(host.querySelector<HTMLButtonElement>('[data-align-action="multistage-run"]')?.disabled).toBe(false);
   });
@@ -371,22 +370,22 @@ describe("alignment guards (#253)", () => {
 describe("symmetry plane (#253)", () => {
   it("detects a box's plane, reports its fit, mirrors across it in one undo step and hides it", async () => {
     const scene = new Scene();
-    const { store, app, editor } = createTestEditor({ store: createSceneStore(scene), followStore: false, trackHistory: false });
+    const { store, editor } = createTestEditor({ store: createSceneStore(scene), followStore: false, trackHistory: false });
     cleanups.push(() => {
       editor.dispose();
       store.dispose();
       scene.free();
     });
-    const box = addBox(store, app, "Box");
+    const box = addBox(store, editor, "Box");
     store.setPlacement(box.mesh, { rotation: rotZ(Math.PI / 4), translation: [5, -3, 2] });
     scene.clearHistory();
-    const host = mount(store, app, editor);
+    const host = mount(store, editor);
     // One mesh is enough for the plane, not for the pairs.
     expect(host.querySelector("[data-align-pick]")).toBeNull();
 
     await click(host.querySelector('[data-align-action="symmetry-detect"]'));
     expect(host.querySelector("[data-align-symmetry-error]")).toBeNull();
-    const shown = editor.commands.transform.state.getSnapshot().symmetry!;
+    const shown = editor.document.getSnapshot().symmetry!;
     expect(shown.mesh).toBe(box.mesh);
     expect(shown.score).toBeGreaterThan(0.99);
     // In the box's own frame the plane is one of its three mid planes.
@@ -405,18 +404,18 @@ describe("symmetry plane (#253)", () => {
     expect(scene.canUndo()).toBe(false);
 
     await click(host.querySelector('[data-align-action="symmetry-clear"]'));
-    expect(editor.commands.transform.state.getSnapshot().symmetry).toBeNull();
+    expect(editor.document.getSnapshot().symmetry).toBeNull();
   });
 
   it("mirrors a mesh across a world plane, keeping it closed and outward", async () => {
     const scene = new Scene();
     const store = createSceneStore(scene);
-    const app = new AppState();
+    const { editor } = createTestEditor();
     cleanups.push(() => {
       store.dispose();
       scene.free();
     });
-    const wedge = addWedge(store, app, "Wedge", [2, 0, 0]);
+    const wedge = addWedge(store, editor, "Wedge", [2, 0, 0]);
     store.setPlacement(wedge.mesh, { rotation: rotZ(0.3), translation: [1, 2, 3] });
     const volume = () => scene.inspect.measure(wedge.mesh).volume ?? Number.NaN;
     const v0 = volume();
@@ -443,12 +442,10 @@ describe("symmetry plane (#253)", () => {
 
 describe("align commands (#253)", () => {
   it("offers the tools in the command palette, pressing the panel's buttons", async () => {
-    const { app, editor, moving, host } = setup(MOVED);
+    const { editor, moving, host } = setup(MOVED);
     void host;
-    const ctx = {
-      app,
-      editor,
-      items: app.getSnapshot().items,
+    const ctx = { editor,
+      items: editor.document.getSnapshot().items,
       selection: moving.mesh,
       canUndo: false,
       canRedo: false,
@@ -464,8 +461,8 @@ describe("align commands (#253)", () => {
     const cmds = buildCommandPaletteItems(ctx).filter((c) => c.id.startsWith("align:"));
     expect(cmds.map((c) => c.id)).toEqual(["align:landmarks-pick", "align:multistage-run", "align:symmetry-detect"]);
     await act(async () => cmds[0].run());
-    expect(app.getSnapshot().activeTab).toBe("align");
-    expect(alignToolOf(app).getSnapshot().landmarks?.picking).toBe(true);
+    expect(editor.workspace.getSnapshot().activeTab).toBe("align");
+    expect(alignToolOf(editor).getSnapshot().landmarks?.picking).toBe(true);
     const one = buildCommandPaletteItems({ ...ctx, items: ctx.items.slice(0, 1) });
     expect(one.find((c) => c.id === "align:landmarks-pick")?.disabled).toBe(true);
     expect(one.find((c) => c.id === "align:symmetry-detect")?.disabled).toBe(false);
@@ -473,9 +470,9 @@ describe("align commands (#253)", () => {
 
   it("persists ICP, multistage, and landmark options across AlignPanel unmount/remount and matches CommandPalette execution", async () => {
     const scene = new Scene();
-    const { store, app, editor } = createTestEditor({ store: createSceneStore(scene), followStore: false, trackHistory: false });
-    const fixed = addWedge(store, app, "Fixed");
-    const moving = addWedge(store, app, "Moving");
+    const { store, editor } = createTestEditor({ store: createSceneStore(scene), followStore: false, trackHistory: false });
+    const fixed = addWedge(store, editor, "Fixed");
+    const moving = addWedge(store, editor, "Moving");
     store.setPlacement(moving.mesh, MOVED);
     store.select(moving.mesh);
     scene.clearHistory();
@@ -493,7 +490,7 @@ describe("align commands (#253)", () => {
         root.render(
           <SceneProvider store={store}>
             <EditorProvider editor={editor}>
-              <AlignPanel app={app} />
+              <AlignPanel />
             </EditorProvider>
           </SceneProvider>,
         );
@@ -549,18 +546,16 @@ describe("align commands (#253)", () => {
 
     // Headless CommandPalette multistage execution receives the exact persisted state.
     const spy = vi.spyOn(editor.commands.transform.multistageAlign, "execute").mockResolvedValue(undefined);
+    expect(editor.document.getSnapshot().alignPair.moving).toBe(fixed.mesh);
     expect(editor.commands.transform.state.getSnapshot()).toMatchObject({
-      moving: fixed.mesh,
       maxIterations: 25,
       overlap: 0.65,
       coarseMethod: "pcaCentroid",
       objective: "pointToPoint",
       allowScaling: true,
     });
-    const multistageCmd = buildCommandPaletteItems({
-      app,
-      editor,
-      items: app.getSnapshot().items,
+    const multistageCmd = buildCommandPaletteItems({ editor,
+      items: editor.document.getSnapshot().items,
       selection: moving.mesh,
       canUndo: false,
       canRedo: false,

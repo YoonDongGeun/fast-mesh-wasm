@@ -6,7 +6,6 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/app/App";
-import { AppState } from "../src/app/state/app-state";
 import { registerBuiltinEditors } from "../src/editors/register-builtin";
 import type { Engine } from "../src/engine/types";
 import type { Loader } from "../src/io/loader";
@@ -76,7 +75,7 @@ function createMockScene(): Scene {
   } as unknown as Scene;
 }
 
-describe("EditorRegistry & AppState editor switching", () => {
+describe("EditorRegistry & Editor switching", () => {
   it("registers, sorts by order, looks up, and unregisters editors", () => {
     registerEditor(makeDef("voxel", 20));
     registerEditor(makeDef("mesh", 10));
@@ -91,28 +90,28 @@ describe("EditorRegistry & AppState editor switching", () => {
   });
 
   it("tracks activeEditor, activeTool toggle, and clears planeCutPreview when leaving planeCut via Editor", () => {
-    const { app, editor } = createTestEditor();
-    expect(app.getSnapshot().activeEditor).toBe("mesh");
-    expect(app.getSnapshot().activeTool).toBeNull();
+    const { editor } = createTestEditor();
+    expect(editor.workspace.getSnapshot().activeEditor).toBe("mesh");
+    expect(editor.workspace.getSnapshot().activeTool).toBeNull();
 
-    app.setActiveEditor("voxel");
-    expect(app.getSnapshot().activeEditor).toBe("voxel");
+    editor.workspace.setActiveEditor("voxel");
+    expect(editor.workspace.getSnapshot().activeEditor).toBe("voxel");
 
     editor.toggleTool("planeCut");
-    expect(app.getSnapshot().activeTool).toBe("planeCut");
+    expect(editor.workspace.getSnapshot().activeTool).toBe("planeCut");
 
-    app.setPlaneCutPreview({
+    editor.toolState.setPlaneCutPreview({
       mesh: {} as never,
       axis: "z",
       offset: 4,
       customNormal: [0, 0, 1],
     });
-    expect(app.getSnapshot().planeCutPreview?.offset).toBe(4);
+    expect(editor.toolState.getSnapshot().planeCutPreview?.offset).toBe(4);
 
     // Toggling the same tool closes it and clears planeCutPreview via ToolManager
     editor.toggleTool("planeCut");
-    expect(app.getSnapshot().activeTool).toBeNull();
-    expect(app.getSnapshot().planeCutPreview).toBeNull();
+    expect(editor.workspace.getSnapshot().activeTool).toBeNull();
+    expect(editor.toolState.getSnapshot().planeCutPreview).toBeNull();
     editor.dispose();
   });
 
@@ -124,7 +123,6 @@ describe("EditorRegistry & AppState editor switching", () => {
 
     const scene = createMockScene();
     const store = createSceneStore(scene);
-    const app = new AppState();
     const engine: Engine = { mode: "local", scene, threads: () => 1, isolated: false };
     const loader = {
       loadFiles: async () => [],
@@ -138,19 +136,21 @@ describe("EditorRegistry & AppState editor switching", () => {
     document.body.appendChild(container);
     let root: Root;
 
+    const { editor, dispose } = createTestEditor({ store, followStore: false, trackHistory: false });
     await act(async () => {
       root = createRoot(container);
       root.render(
         createElement(
           SceneProvider,
           { store },
-          createElement(App, { engine, app, loader }),
+          createElement(App, { engine, loader, editor }),
         ),
       );
     });
     cleanups.push(async () => {
       await act(async () => root.unmount());
       container.remove();
+      dispose();
       store.dispose();
     });
 
@@ -160,7 +160,7 @@ describe("EditorRegistry & AppState editor switching", () => {
 
     // Switching to Voxel workspace renders VoxelEditorWorkspace
     await act(async () => {
-      app.setActiveEditor("voxel");
+      editor.workspace.setActiveEditor("voxel");
     });
     expect(container.querySelector('[data-editor-workspace="voxel"]')).not.toBeNull();
   });

@@ -9,12 +9,9 @@
 import type { MeshHandle } from "fast-mesh-wasm";
 import { useScene } from "fast-mesh-wasm/react";
 import { useEffect, useRef, useState } from "react";
-import {
-  type AppState,
-  type Item,
-  type SurfaceFieldOverlayData,
-  useToolState,
-} from "../../../app/state/app-state";
+import type { Item } from "../../../editor-core/document/editor-document";
+import { useDocument, useEditor } from "../../../editor-core/react";
+import type { SurfaceFieldOverlayData } from "../../../editor-core/state/types";
 import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 import {
   buildInspectMapRequest,
@@ -59,15 +56,15 @@ export const inspectMapProbe: {
 const RESTYLE_ONLY: readonly (keyof InspectMapSettings)[] = ["toleranceOn", "tolerance"];
 
 export function useInspectMaps(
-  app: AppState,
   items: readonly Item[],
   selection: MeshHandle | null,
   /** Turns the surface field off before a map takes the overlay (stable or not: read at call time). */
   onTakeOverlay: () => void,
 ) {
+  const editor = useEditor();
   const store = useScene();
   const runtime = useViewportRuntime();
-  const overlay = useToolState(app.tools, (s) => s.surfaceFieldValues);
+  const overlay = useDocument((s) => s.surfaceFieldValues);
   const [settings, setSettings] = useState<InspectMapSettings>(DEFAULT_INSPECT_MAP_SETTINGS);
   const [report, setReport] = useState<InspectMapReport | null>(null);
   const [busy, setBusy] = useState(false);
@@ -87,18 +84,18 @@ export function useInspectMaps(
   // Something else took the overlay (a surface field, the mesh's removal): the
   // map is gone. Read live: a render can see a new report before the overlay.
   useEffect(() => {
-    if (report !== null && app.getSnapshot().surfaceFieldValues !== shownRef.current) {
+    if (report !== null && editor.document.getSnapshot().surfaceFieldValues !== shownRef.current) {
       seq.current++;
       shownRef.current = null;
       setReport(null);
       setBusy(false);
     }
-  }, [app, report, overlay]);
+  }, [editor, report, overlay]);
 
   /** Runs `request` and shows its report, unless a newer run, a clear or another overlay came first. */
   const run = async (request: InspectMapRequest) => {
     const n = ++seq.current;
-    const snap = app.getSnapshot();
+    const snap = editor.document.getSnapshot();
     const mine = shownRef.current !== null && snap.surfaceFieldValues === shownRef.current;
     if (!mine) {
       onTakeOverlay();
@@ -111,7 +108,7 @@ export function useInspectMaps(
       if (n !== seq.current) {
         return;
       }
-      const now = app.getSnapshot();
+      const now = editor.document.getSnapshot();
       if (
         now.surfaceFieldValues !== before ||
         now.surfaceField.mode !== "none" ||
@@ -121,7 +118,7 @@ export function useInspectMaps(
       }
       const data = inspectMapOverlay(next, styleInspectMap(next, settingsRef.current));
       shownRef.current = data;
-      app.setSurfaceFieldValues(data);
+      editor.document.setSurfaceFieldValues(data);
       setReport(next);
       inspectMapProbe.runs++;
     } catch (e) {
@@ -161,8 +158,8 @@ export function useInspectMaps(
   /** Removes the map from its mesh. */
   const clear = () => {
     seq.current++;
-    if (shownRef.current !== null && app.getSnapshot().surfaceFieldValues === shownRef.current) {
-      app.setSurfaceFieldValues(null);
+    if (shownRef.current !== null && editor.document.getSnapshot().surfaceFieldValues === shownRef.current) {
+      editor.document.setSurfaceFieldValues(null);
     }
     shownRef.current = null;
     setReport(null);
@@ -188,7 +185,7 @@ export function useInspectMaps(
     if (keys.every((k) => RESTYLE_ONLY.includes(k))) {
       const data = inspectMapOverlay(report, styleInspectMap(report, next));
       shownRef.current = data;
-      app.setSurfaceFieldValues(data);
+      editor.document.setSurfaceFieldValues(data);
       return;
     }
     const request = requestFor(next, report.request.mesh);

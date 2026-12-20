@@ -1,3 +1,4 @@
+import type { Editor } from "../src/editor-core";
 // @vitest-environment jsdom
 // Comprehensive unit + integration + UI tests for Showcase Issues #294–#301:
 // - #294: 2-Point Screen-Line Cut & Multi-Point Curvature-Aware / Geodesic Seed Segmentation
@@ -16,7 +17,6 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { init, Scene } from "../../../packages/fast-mesh-wasm/dist/web.js";
-import { AppState } from "../src/app/state/app-state";
 import { viewportHint } from "../src/app/ux/viewport-hint";
 import { ViewportColorbar } from "../src/editors/mesh/ViewportColorbar";
 import { ViewportQuickBar } from "../src/editors/mesh/ViewportQuickBar";
@@ -82,7 +82,7 @@ async function mount(node: React.ReactElement): Promise<HTMLDivElement> {
   return container;
 }
 
-function addBoxItem(scene: Scene, store: ReturnType<typeof createSceneStore>, app: AppState, name: string) {
+function addBoxItem(scene: Scene, store: ReturnType<typeof createSceneStore>, editor: Editor, name: string) {
   const s = 2;
   const positions = Float64Array.from([
     -s, -s, -s,  s, -s, -s,  s,  s, -s, -s,  s, -s,
@@ -96,7 +96,7 @@ function addBoxItem(scene: Scene, store: ReturnType<typeof createSceneStore>, ap
     0, 4, 7, 0, 7, 3,
     1, 2, 6, 1, 6, 5,
   ]);
-  const item = app.addMesh(store, {
+  const item = editor.document.addMesh(store, {
     name,
     positions,
     indices,
@@ -125,13 +125,13 @@ describe("#294 — 2-Point Segment & Cut (Line Split & Multi-Point Curvature / G
   it("executes 2-Point Line Cut split into 2 meshes in 1 atomic Undo step on real WASM Scene", async () => {
     const scene = new Scene();
     const store = createSceneStore(scene);
-    const app = new AppState();
+    const { editor } = createTestEditor();
     cleanups.push(() => {
       store.dispose();
       scene.free();
     });
 
-    const item = addBoxItem(scene, store, app, "Block.stl");
+    const item = addBoxItem(scene, store, editor, "Block.stl");
     const countLive = (idx: Uint32Array) => {
       let n = 0;
       for (let i = 0; i + 2 < idx.length; i += 3) {
@@ -144,7 +144,7 @@ describe("#294 — 2-Point Segment & Cut (Line Split & Multi-Point Curvature / G
 
     const { report, addedItem } = await executeLineCut({
       store,
-      app,
+      app: segPort(editor),
       item,
       plane,
       mode: "split",
@@ -153,7 +153,7 @@ describe("#294 — 2-Point Segment & Cut (Line Split & Multi-Point Curvature / G
     expect(report.keptTriangles).toBeGreaterThan(0);
     expect(report.removedTriangles).toBeGreaterThan(0);
     expect(addedItem).not.toBeNull();
-    expect(app.getSnapshot().items.length).toBe(2);
+    expect(editor.document.getSnapshot().items.length).toBe(2);
 
     // 1 atomic Undo restores original mesh and removes Part B
     store.undo();
@@ -165,13 +165,13 @@ describe("#294 — 2-Point Segment & Cut (Line Split & Multi-Point Curvature / G
   it("partitions a mesh cleanly with 2+ seed points (3 seeds) using curvature-aware watershed AND WASM geodesic", async () => {
     const scene = new Scene();
     const store = createSceneStore(scene);
-    const app = new AppState();
+    const { editor } = createTestEditor();
     cleanups.push(() => {
       store.dispose();
       scene.free();
     });
 
-    const item = addBoxItem(scene, store, app, "MultiPart.stl");
+    const item = addBoxItem(scene, store, editor, "MultiPart.stl");
     const views = scene.views(item.mesh);
     const pos = views.positions();
     const idx = views.indices();
@@ -214,14 +214,14 @@ describe("#294 — 2-Point Segment & Cut (Line Split & Multi-Point Curvature / G
     // Split into 3 individual meshes in 1 atomic Undo step
     const created = await executeSeedSplit({
       store,
-      app,
+      app: segPort(editor),
       item,
       seeds,
       labels: curvRes.labels,
       keepOriginal: false,
     });
     expect(created.length).toBe(3);
-    expect(app.getSnapshot().items.length).toBe(3);
+    expect(editor.document.getSnapshot().items.length).toBe(3);
 
     // 1 single undo restores the original unsplit mesh
     store.undo();
@@ -279,15 +279,20 @@ describe("#294 — 2-Point Segment & Cut (Line Split & Multi-Point Curvature / G
   it("renders SegmentCutPanel UI and switches between Line Cut and Multi-Point Smart Segment", async () => {
     const scene = new Scene();
     const store = createSceneStore(scene);
-    const app = new AppState();
+    const { editor } = createTestEditor({ store, followStore: false, trackHistory: false  });
     cleanups.push(() => {
+      editor.dispose();
       store.dispose();
       scene.free();
     });
-    addBoxItem(scene, store, app, "Jaw.stl");
+    addBoxItem(scene, store, editor, "Jaw.stl");
 
     const host = await mount(
-      createElement(SceneProvider, { store }, createElement(SegmentCutPanel, { app, scene })),
+      createElement(
+        SceneProvider,
+        { store },
+        createElement(EditorProvider, { editor }, createElement(SegmentCutPanel, { scene })),
+      ),
     );
     expect(host.querySelector("[data-segment-line-section]")).not.toBeNull();
     const seedTab = host.querySelector('[data-segment-mode="seeds"]') as HTMLButtonElement;
@@ -296,7 +301,7 @@ describe("#294 — 2-Point Segment & Cut (Line Split & Multi-Point Curvature / G
     expect(host.querySelector('[data-segment-algorithm="curvature"]')?.getAttribute("aria-pressed")).toBe("true");
     const geoBtn = host.querySelector('[data-segment-algorithm="geodesic"]') as HTMLButtonElement;
     await act(async () => geoBtn.click());
-    expect(app.getSnapshot().segmentCut.algorithm).toBe("geodesic");
+    expect(editor.toolState.getSnapshot().segmentCut.algorithm).toBe("geodesic");
   });
 });
 
@@ -304,21 +309,20 @@ describe("#295, #296, #297, #298, #299 — Mesh Editor UX Overhaul Panels & View
   it("#295: renders interactive visual health badges with 1-click overlay toggles and Auto Heal Mesh CTA", async () => {
     const scene = new Scene();
     const store = createSceneStore(scene);
-    const app = new AppState();
-    const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
+    const { editor } = createTestEditor({ store, followStore: false, trackHistory: false  });
     cleanups.push(() => {
       editor.dispose();
       store.dispose();
       scene.free();
     });
-    const item = addBoxItem(scene, store, app, "TestMesh.stl");
+    const item = addBoxItem(scene, store, editor, "TestMesh.stl");
     store.select(item.mesh);
 
     const host = await mount(
       createElement(
         SceneProvider,
         { store },
-        createElement(EditorProvider, { editor }, createElement(RepairPanel, { app, scene, inDrawer: true })),
+        createElement(EditorProvider, { editor }, createElement(RepairPanel, { scene, inDrawer: true })),
       ),
     );
     await act(async () => {
@@ -333,20 +337,21 @@ describe("#295, #296, #297, #298, #299 — Mesh Editor UX Overhaul Panels & View
 
     const holesBadge = host.querySelector('[data-repair-health-badge="holes"]') as HTMLButtonElement | null;
     expect(holesBadge).not.toBeNull();
-    const before = app.getSnapshot().repairOverlays.holes;
+    const before = editor.toolState.getSnapshot().repairOverlays.holes;
     await act(async () => holesBadge!.click());
-    expect(app.getSnapshot().repairOverlays.holes).toBe(!before);
+    expect(editor.toolState.getSnapshot().repairOverlays.holes).toBe(!before);
   });
 
   it("#296: renders SelectPanel visual icon cards and shows ViewportSelectionBar when faces are selected", async () => {
     const scene = new Scene();
     const store = createSceneStore(scene);
-    const app = new AppState();
+    const { editor, dispose } = createTestEditor({ store, followStore: false, trackHistory: false  });
     cleanups.push(() => {
+      dispose();
       store.dispose();
       scene.free();
     });
-    const item = addBoxItem(scene, store, app, "Part.stl");
+    const item = addBoxItem(scene, store, editor, "Part.stl");
     store.select(item.mesh);
 
     const host = await mount(
@@ -354,10 +359,14 @@ describe("#295, #296, #297, #298, #299 — Mesh Editor UX Overhaul Panels & View
         SceneProvider,
         { store },
         createElement(
-          "div",
-          null,
-          createElement(SelectPanel, { app, store, inDrawer: true }),
-          createElement(ViewportSelectionBar, { app }),
+          EditorProvider,
+          { editor },
+          createElement(
+            "div",
+            null,
+            createElement(SelectPanel, { store, inDrawer: true }),
+            createElement(ViewportSelectionBar, {}),
+          ),
         ),
       ),
     );
@@ -366,7 +375,7 @@ describe("#295, #296, #297, #298, #299 — Mesh Editor UX Overhaul Panels & View
     expect(host.querySelector("[data-viewport-selection-bar]")).toBeNull();
 
     await act(async () => {
-      writeMeshFaceSelection(app, item.id, Uint32Array.from([0, 1, 2, 3]));
+      writeMeshFaceSelection(editor.toolState, item.id, Uint32Array.from([0, 1, 2, 3]));
     });
     const bar = host.querySelector("[data-viewport-selection-bar]");
     expect(bar).not.toBeNull();
@@ -384,15 +393,14 @@ describe("#295, #296, #297, #298, #299 — Mesh Editor UX Overhaul Panels & View
   it("#297: ViewportQuickBar switches modes/tools and TransformPanel/AlignPanel expose visual cards", async () => {
     const scene = new Scene();
     const store = createSceneStore(scene);
-    const app = new AppState();
-    const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
+    const { editor } = createTestEditor({ store, followStore: false, trackHistory: false  });
     cleanups.push(() => {
       editor.dispose();
       store.dispose();
       scene.free();
     });
-    const a = addBoxItem(scene, store, app, "A.stl");
-    addBoxItem(scene, store, app, "B.stl");
+    const a = addBoxItem(scene, store, editor, "A.stl");
+    addBoxItem(scene, store, editor, "B.stl");
     store.select(a.mesh);
 
     const onSetMode = vi.fn();
@@ -407,9 +415,9 @@ describe("#295, #296, #297, #298, #299 — Mesh Editor UX Overhaul Panels & View
           createElement(
             "div",
             null,
-            createElement(ViewportQuickBar, { app, mode: "translate", wireframe: false, onSetMode, onResetView }),
-            createElement(TransformPanel, { app, mode: "translate", onMode: onSetMode }),
-            createElement(AlignPanel, { app }),
+            createElement(ViewportQuickBar, {mode: "translate", wireframe: false, onSetMode, onResetView }),
+            createElement(TransformPanel, { mode: "translate", onMode: onSetMode }),
+            createElement(AlignPanel),
           ),
         ),
       ),
@@ -423,7 +431,7 @@ describe("#295, #296, #297, #298, #299 — Mesh Editor UX Overhaul Panels & View
     await act(async () => {
       (host.querySelector('[data-vqb-action="segment"]') as HTMLButtonElement).click();
     });
-    expect(app.getSnapshot().activeTool).toBe("segmentCut");
+    expect(editor.workspace.getSnapshot().activeTool).toBe("segmentCut");
 
     expect(host.querySelector('[data-transform-card="center"]')).not.toBeNull();
     expect(host.querySelector('[data-transform-card="lay-flat"]')).not.toBeNull();
@@ -435,15 +443,14 @@ describe("#295, #296, #297, #298, #299 — Mesh Editor UX Overhaul Panels & View
   it("#298: ModelingPanel & DeformPanel render visual cards, presets, and Advanced disclosures", async () => {
     const scene = new Scene();
     const store = createSceneStore(scene);
-    const app = new AppState();
-    const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
+    const { editor } = createTestEditor({ store, followStore: false, trackHistory: false  });
     cleanups.push(() => {
       editor.dispose();
       store.dispose();
       scene.free();
     });
-    const a = addBoxItem(scene, store, app, "A.stl");
-    addBoxItem(scene, store, app, "B.stl");
+    const a = addBoxItem(scene, store, editor, "A.stl");
+    addBoxItem(scene, store, editor, "B.stl");
     store.select(a.mesh);
 
     const host = await mount(
@@ -456,8 +463,8 @@ describe("#295, #296, #297, #298, #299 — Mesh Editor UX Overhaul Panels & View
           createElement(
             "div",
             null,
-            createElement(ModelingPanel, { app }),
-            createElement(DeformPanel, { app, store }),
+            createElement(ModelingPanel),
+            createElement(DeformPanel, { store }),
           ),
         ),
       ),
@@ -475,21 +482,21 @@ describe("#295, #296, #297, #298, #299 — Mesh Editor UX Overhaul Panels & View
   it("#299: ViewportColorbar displays calibrated ticks for Analyze Groups & Inspect Maps, and CollisionPanel collapses Advanced", async () => {
     const scene = new Scene();
     const store = createSceneStore(scene);
-    const app = new AppState();
+    const { editor } = createTestEditor({ store });
     cleanups.push(() => {
       store.dispose();
       scene.free();
     });
-    const a = addBoxItem(scene, store, app, "Upper.stl");
-    const b = addBoxItem(scene, store, app, "Lower.stl");
+    const a = addBoxItem(scene, store, editor, "Upper.stl");
+    const b = addBoxItem(scene, store, editor, "Lower.stl");
 
     const cbHost = await mount(
-      createElement(SceneProvider, { store }, createElement(ViewportColorbar, { app })),
+      createElement(SceneProvider, { store }, createElement(EditorProvider, { editor }, createElement(ViewportColorbar, {}))),
     );
     expect(cbHost.querySelector("[data-viewport-colorbar]")).toBeNull();
 
     await act(async () => {
-      app.createAnalyzeGroup([a.mesh, b.mesh], "Upper ↔ Lower");
+      editor.document.createAnalyzeGroup([a.mesh, b.mesh], "Upper ↔ Lower");
     });
     const bar = cbHost.querySelector('[data-viewport-colorbar="distance"]');
     expect(bar).not.toBeNull();
@@ -498,7 +505,7 @@ describe("#295, #296, #297, #298, #299 — Mesh Editor UX Overhaul Panels & View
 
     // Inspect Color Map colorbar takes priority when active
     await act(async () => {
-      app.setActiveColorbar({
+      editor.toolState.setActiveColorbar({
         title: "Deviation",
         unit: "mm",
         gradient: "linear-gradient(to top, blue, red)",
@@ -508,8 +515,17 @@ describe("#295, #296, #297, #298, #299 — Mesh Editor UX Overhaul Panels & View
     expect(cbHost.querySelector('[data-viewport-colorbar="inspect"]')?.textContent).toContain("Deviation");
 
     // CollisionPanel preserves low-level selectors inside Advanced <details>
+    const { editor: colEditor, dispose: disposeCol } = createTestEditor({ store,
+      followStore: false,
+      trackHistory: false,
+     });
+    cleanups.push(disposeCol);
     const colHost = await mount(
-      createElement(SceneProvider, { store }, createElement(CollisionPanel, { app, scene })),
+      createElement(
+        SceneProvider,
+        { store },
+        createElement(EditorProvider, { editor: colEditor }, createElement(CollisionPanel, { scene })),
+      ),
     );
     expect(colHost.querySelector("[data-collision-soft-solver]")).not.toBeNull();
     expect(colHost.querySelector("details.inspect-accordion summary")?.textContent).toBe("Advanced");
@@ -520,14 +536,14 @@ describe("#300 & #301 — Voxel HU Presets / Crosshair Readouts & Quick Tool Sea
   it("#300: VoxelEditor renders crosshair HU badges, 5 anatomical HU preset cards, and live isosurface stats", async () => {
     const scene = new Scene();
     const store = createSceneStore(scene);
-    const app = new AppState();
-    app.setActiveEditor("voxel");
+    const { editor } = createTestEditor({ store });
+    editor.workspace.setActiveEditor("voxel");
     cleanups.push(() => {
       store.dispose();
       scene.free();
     });
 
-    app.addMesh(store, {
+    editor.document.addMesh(store, {
       name: "Dental CBCT",
       positions: Float64Array.from([0, 0, 0, 1, 0, 0, 0, 1, 0]),
       indices: Uint32Array.from([0, 1, 2]),
@@ -554,10 +570,7 @@ describe("#300 & #301 — Voxel HU Presets / Crosshair Readouts & Quick Tool Sea
       extractVolumeMesh: vi.fn(),
     } as unknown as Loader;
 
-    const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
-    const ctx = {
-      app,
-      editor,
+    const ctx = { editor,
       engine: { mode: "local", scene, threads: () => 1, isolated: false } as unknown as Engine,
       loader,
       files: {
@@ -571,7 +584,7 @@ describe("#300 & #301 — Voxel HU Presets / Crosshair Readouts & Quick Tool Sea
     };
 
     const host = await mount(
-      createElement(SceneProvider, { store }, createElement(VoxelEditorWorkspace, ctx)),
+      createElement(SceneProvider, { store }, createElement(EditorProvider, { editor }, createElement(VoxelEditorWorkspace, ctx))),
     );
     await act(async () => {
       await Promise.resolve();
@@ -588,15 +601,15 @@ describe("#300 & #301 — Voxel HU Presets / Crosshair Readouts & Quick Tool Sea
     await act(async () => {
       (host.querySelector('[data-hu-preset="teeth"]') as HTMLButtonElement).click();
     });
-    const mpr = app.getSnapshot().volumeMpr!;
+    const mpr = editor.toolState.getSnapshot().volumeMpr!;
     expect(mpr.isoThreshold).toBe(1200);
     expect(mpr.showIsoPreview).toBe(true);
   });
 
   it("#301: Ctrl+K Quick Tool Search jumps directly to tools/editors, HelpOverlay shows categorized HUD, and viewportHint is contextual", async () => {
-    const app = new AppState();
+    const { editor } = createTestEditor();
     const cmds = buildCommandPaletteItems({
-      app,
+      editor,
       items: [],
       selection: null,
       canUndo: false,
@@ -614,12 +627,12 @@ describe("#300 & #301 — Voxel HU Presets / Crosshair Readouts & Quick Tool Sea
     const segMatches = filterCommands(cmds, "segment");
     expect(segMatches[0]?.id).toBe("tool:segment-cut");
     segMatches[0].run();
-    expect(app.getSnapshot().activeTool).toBe("segmentCut");
+    expect(editor.workspace.getSnapshot().activeTool).toBe("segmentCut");
 
     const voxelMatches = filterCommands(cmds, "voxel");
     expect(voxelMatches.some((c) => c.id === "editor:voxel")).toBe(true);
     voxelMatches.find((c) => c.id === "editor:voxel")!.run();
-    expect(app.getSnapshot().activeEditor).toBe("voxel");
+    expect(editor.workspace.getSnapshot().activeEditor).toBe("voxel");
 
     const hollowMatches = filterCommands(cmds, "hollow");
     expect(hollowMatches.some((c) => c.id === "tool:hollow-mesh")).toBe(true);
@@ -644,3 +657,15 @@ describe("#300 & #301 — Voxel HU Presets / Crosshair Readouts & Quick Tool Sea
     expect(helpHost.querySelectorAll(".help-group").length).toBe(3);
   });
 });
+
+function segPort(editor: Editor) {
+  const doc = editor.document;
+  const ws = editor.workspace;
+  return {
+    adoptSceneMesh: (...a: Parameters<typeof doc.adoptSceneMesh>) => doc.adoptSceneMesh(...a),
+    setItemColor: (...a: Parameters<typeof doc.setItemColor>) => doc.setItemColor(...a),
+    removeMesh: (...a: Parameters<typeof doc.removeMesh>) => doc.removeMesh(...a),
+    getSnapshot: () => doc.getSnapshot(),
+    pushHistoryStep: (...a: Parameters<typeof ws.pushHistoryStep>) => ws.pushHistoryStep(...a),
+  };
+}

@@ -1,12 +1,12 @@
 // The one-line hint over the viewport: what the pointer does now. An armed
 // tool speaks first (sculpt, mask paint, a Wave 6 tool, the brush centre
 // pick), else selecting or moving, in touch words on a coarse pointer.
-import type { ActiveToolId, AppSnapshot } from "../state/app-state";
+import type { ActiveToolId, Wave6State } from "../../editor-core/state/types";
 
 /** A finger is the main pointer here: the hints speak of tapping and pinching. */
 export const coarsePointer = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
 
-type Wave6 = AppSnapshot["wave6"];
+type Wave6 = Wave6State;
 
 export interface HintState {
   sculpting: boolean;

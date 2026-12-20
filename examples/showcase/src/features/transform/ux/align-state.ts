@@ -1,11 +1,18 @@
 // The align tools' part of the app state (#253), and the commands that press
 // the align panel's buttons, apart from the math in align-tools.ts: kept beside
-// `AppState` in a `WeakMap` sidecar (`alignToolOf(app)`) that claims
-// `"alignLandmarkPick"` on `ToolState` while picking and drops stale handles
+// `EditorDocument` in a `WeakMap` sidecar (`alignToolOf(host)`) that claims
+// `"alignLandmarkPick"` on `EditorTools` while picking and drops stale handles
 // when a mesh leaves the scene.
-import type { AppState } from "../../../app/state/app-state";
-import { ExternalStore, useStoreSlice } from "../../../app/state/external-store";
+import type { EditorDocument } from "../../../editor-core/document/editor-document";
+import { useEditorStore } from "../../../editor-core/react";
+import type { EditorTools } from "../../../editor-core/state/editor-tools";
+import { ExternalStore } from "../../../editor-core/state/external-store";
 import type { LandmarkSet, LandmarkSide, SymmetryPlaneShown } from "../../../shared/domain/align-types";
+
+type AlignToolStatePort = Pick<EditorTools, "setInteractionClaim">;
+export type AlignToolHost =
+  | { readonly document: Pick<EditorDocument, "onItemRemoved">; readonly toolState: AlignToolStatePort }
+  | { readonly document: Pick<EditorDocument, "onItemRemoved">; readonly tools: AlignToolStatePort };
 
 export type { LandmarkSet, LandmarkSide, SymmetryPlaneShown };
 
@@ -39,13 +46,13 @@ export const ALIGN_COMMANDS: readonly { action: string; label: string; keywords:
 ];
 
 export class AlignToolStore extends ExternalStore<AlignToolState> {
-  readonly #app: AppState;
+  readonly #host: AlignToolHost;
   readonly #unsub: () => void;
 
-  constructor(app: AppState) {
+  constructor(host: AlignToolHost) {
     super(DEFAULT_ALIGN_TOOL);
-    this.#app = app;
-    this.#unsub = app.onItemRemoved((item) => {
+    this.#host = host;
+    this.#unsub = host.document.onItemRemoved((item) => {
       const snap = this.getSnapshot();
       const next: Partial<AlignToolState> = {};
       if (snap.landmarks !== null && (snap.landmarks.moving === item.mesh || snap.landmarks.fixed === item.mesh)) {
@@ -55,6 +62,10 @@ export class AlignToolStore extends ExternalStore<AlignToolState> {
         this.set(next);
       }
     });
+  }
+
+  #toolState(): AlignToolStatePort {
+    return "toolState" in this.#host ? this.#host.toolState : this.#host.tools;
   }
 
   readonly #dismiss = (): void => {
@@ -69,7 +80,7 @@ export class AlignToolStore extends ExternalStore<AlignToolState> {
   set(patch: Partial<AlignToolState>): void {
     const next: AlignToolState = { ...this.getSnapshot(), ...patch };
     this.patch(next);
-    this.#app.tools.setInteractionClaim(
+    this.#toolState().setInteractionClaim(
       "alignLandmarkPick",
       next.landmarks?.picking === true ? this.#dismiss : null,
     );
@@ -77,23 +88,24 @@ export class AlignToolStore extends ExternalStore<AlignToolState> {
 
   dispose(): void {
     this.#unsub();
-    this.#app.tools.setInteractionClaim("alignLandmarkPick", null);
+    this.#toolState().setInteractionClaim("alignLandmarkPick", null);
   }
 }
 
-const alignToolStores = new WeakMap<AppState, AlignToolStore>();
+const alignToolStores = new WeakMap<object, AlignToolStore>();
 
-/** The align tool sidecar store for `app`, created on first use. */
-export function alignToolOf(app: AppState): AlignToolStore {
-  let store = alignToolStores.get(app);
+/** The align tool sidecar store for `host` (`Editor` or any compatible host), keyed on `host.document`. */
+export function alignToolOf(host: AlignToolHost): AlignToolStore {
+  const key = host.document;
+  let store = alignToolStores.get(key);
   if (store === undefined) {
-    store = new AlignToolStore(app);
-    alignToolStores.set(app, store);
+    store = new AlignToolStore(host);
+    alignToolStores.set(key, store);
   }
   return store;
 }
 
-/** Subscribes a React component to a slice of `app`'s align tool state. */
-export function useAlignTool<T>(app: AppState, select: (snap: AlignToolState) => T): T {
-  return useStoreSlice(alignToolOf(app), select);
+/** Subscribes a React component to a slice of `host`'s align tool state. */
+export function useAlignTool<T>(host: AlignToolHost, select: (snap: AlignToolState) => T): T {
+  return useEditorStore(alignToolOf(host), select);
 }

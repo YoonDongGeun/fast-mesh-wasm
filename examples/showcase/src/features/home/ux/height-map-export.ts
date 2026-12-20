@@ -4,7 +4,7 @@
 // makes: a 16-bit PNG and a JSON with the image's scale and place.
 import type { HeightMap, HeightMapFrame, HeightMapOptions, MeshHandle, Scene } from "fast-mesh-wasm";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
-import type { CameraPreset } from "../../../app/state/app-state";
+import type { CameraPreset } from "../../../editor-core/state/types";
 import { heightMapFile } from "../../../io/height-image";
 import { encodeHeightPng } from "../../../io/height-image-client";
 import { formatLength, type LengthUnit } from "../../../shared/ux/units";

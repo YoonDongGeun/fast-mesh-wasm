@@ -1,23 +1,34 @@
-// Individual repair operations: weld, remove degenerate, orient, remove small
-// components, fill holes, continuity fill, make manifold, cleanup slivers, and
-// self-intersection resolution.
-import type { FillContinuity, SelfIntersectionMode } from "fast-mesh-wasm";
+// Individual repair operations bound directly to `editor.commands.repair`.
+import type { FillContinuity, MeshHandle, SelfIntersectionMode } from "fast-mesh-wasm";
+import { useEditor, useEditorStore } from "../../../editor-core/react";
+import { AUTO_REPAIR_ANY_SIZE, voxelSizeField, wholeAtLeast } from "../../../shared/domain/repair-options";
 import { LengthInput } from "../../../shared/ui/LengthInput";
 import type { LengthUnit } from "../../../shared/ux/units";
-import type { repairActions } from "../ux/repair-actions";
 import { SELF_INTERSECTION_MODE_LABELS } from "../ux/repair-summary";
 import type { HoleTarget, RepairLoopPicks } from "../ux/use-repair-loop-picks";
-import { type RepairOptions, wholeAtLeast } from "../ux/use-repair-options";
 
 export function RepairOperationsSection(props: {
+  mesh: MeshHandle;
   units: LengthUnit;
-  options: RepairOptions;
   picks: RepairLoopPicks;
   holeTargets: readonly HoleTarget[];
-  actions: ReturnType<typeof repairActions>;
+  onAfterFillContinuity: () => void;
   disabled: boolean;
 }) {
-  const { units, options, picks, holeTargets, actions, disabled } = props;
+  const { mesh, units, picks, holeTargets, onAfterFillContinuity, disabled } = props;
+  const editor = useEditor();
+  const cmd = editor.commands.repair;
+  const options = useEditorStore(cmd.state, (snap) => snap);
+
+  const fillContinuity = async () => {
+    if (picks.continuityLoop === "all") {
+      await cmd.fillAllHoles.execute({ mesh });
+    } else {
+      await cmd.fillHole.execute({ mesh, loopIndex: Number(picks.continuityLoop) });
+    }
+    onAfterFillContinuity();
+  };
+
   return (
     <div className="ops">
       <div className="op">
@@ -25,7 +36,7 @@ export function RepairOperationsSection(props: {
           type="button"
           data-repair-op="weld"
           disabled={disabled}
-          onClick={() => void actions.weld()}
+          onClick={() => void cmd.runOp.execute({ op: "weld", tolerance: options.weldTolerance }, mesh)}
         >
           Weld
         </button>
@@ -35,7 +46,7 @@ export function RepairOperationsSection(props: {
             min={0}
             mm={options.weldTolerance}
             unit={units}
-            onMm={(mm) => options.setWeldTolerance(Math.max(0, mm))}
+            onMm={(mm) => cmd.patch({ weldTolerance: Math.max(0, mm) })}
           />
         </label>
       </div>
@@ -44,7 +55,7 @@ export function RepairOperationsSection(props: {
           type="button"
           data-repair-op="removeDegenerate"
           disabled={disabled}
-          onClick={() => void actions.removeDegenerate()}
+          onClick={() => void cmd.runOp.execute({ op: "removeDegenerate" }, mesh)}
         >
           Remove degenerate
         </button>
@@ -52,7 +63,7 @@ export function RepairOperationsSection(props: {
           type="button"
           data-repair-op="orient"
           disabled={disabled}
-          onClick={() => void actions.orient()}
+          onClick={() => void cmd.runOp.execute({ op: "orient" }, mesh)}
         >
           Orient
         </button>
@@ -62,7 +73,9 @@ export function RepairOperationsSection(props: {
           type="button"
           data-repair-op="removeSmallComponents"
           disabled={disabled}
-          onClick={() => void actions.removeSmallComponents()}
+          onClick={() =>
+            void cmd.runOp.execute({ op: "removeSmallComponents", minTriangles: options.minTriangles }, mesh)
+          }
         >
           Remove small components
         </button>
@@ -73,7 +86,7 @@ export function RepairOperationsSection(props: {
             min={1}
             step={1}
             value={options.minTriangles}
-            onChange={(e) => options.setMinTriangles(wholeAtLeast(e.currentTarget.value, 1))}
+            onChange={(e) => cmd.patch({ minTriangles: wholeAtLeast(e.currentTarget.value, 1) })}
           />
           tris
         </label>
@@ -83,7 +96,16 @@ export function RepairOperationsSection(props: {
           type="button"
           data-repair-op="fillHoles"
           disabled={disabled}
-          onClick={() => void actions.fillHoles()}
+          onClick={() =>
+            void cmd.runOp.execute(
+              {
+                op: "fillHoles",
+                fair: options.fair,
+                maxEdges: options.maxEdges > 0 ? options.maxEdges : AUTO_REPAIR_ANY_SIZE,
+              },
+              mesh,
+            )
+          }
         >
           Fill holes
         </button>
@@ -98,12 +120,16 @@ export function RepairOperationsSection(props: {
             step={1}
             placeholder="any"
             value={options.maxEdges === 0 ? "" : options.maxEdges}
-            onChange={(e) => options.setMaxEdges(wholeAtLeast(e.currentTarget.value, 0))}
+            onChange={(e) => cmd.patch({ maxEdges: wholeAtLeast(e.currentTarget.value, 0) })}
           />
           edges
         </label>
         <label className="check" title="Refine and fair the patch so it follows the surrounding curvature">
-          <input type="checkbox" checked={options.fair} onChange={(e) => options.setFair(e.currentTarget.checked)} />
+          <input
+            type="checkbox"
+            checked={options.fair}
+            onChange={(e) => cmd.patch({ fair: e.currentTarget.checked })}
+          />
           Fair (follow curvature)
         </label>
       </div>
@@ -113,7 +139,7 @@ export function RepairOperationsSection(props: {
           data-repair-op="fillContinuity"
           disabled={disabled}
           title="Fill holes using selectable G0/G1/G2 boundary continuity (#210)"
-          onClick={() => void actions.fillContinuity()}
+          onClick={() => void fillContinuity()}
         >
           Fill continuity
         </button>
@@ -122,7 +148,7 @@ export function RepairOperationsSection(props: {
           <select
             data-continuity-mode="true"
             value={options.continuity}
-            onChange={(e) => options.setContinuity(e.currentTarget.value as FillContinuity)}
+            onChange={(e) => cmd.patch({ continuity: e.currentTarget.value as FillContinuity })}
           >
             <option value="flat">Flat (G0)</option>
             <option value="tangent">Tangent (G1)</option>
@@ -149,7 +175,7 @@ export function RepairOperationsSection(props: {
             type="checkbox"
             data-continuity-refine="true"
             checked={options.refinePatch}
-            onChange={(e) => options.setRefinePatch(e.currentTarget.checked)}
+            onChange={(e) => cmd.patch({ refinePatch: e.currentTarget.checked })}
           />
           Refine Patch
         </label>
@@ -158,7 +184,7 @@ export function RepairOperationsSection(props: {
             type="checkbox"
             data-continuity-islands="true"
             checked={options.detectIslands}
-            onChange={(e) => options.setDetectIslands(e.currentTarget.checked)}
+            onChange={(e) => cmd.patch({ detectIslands: e.currentTarget.checked })}
           />
           Detect Islands
         </label>
@@ -169,7 +195,7 @@ export function RepairOperationsSection(props: {
           type="button"
           data-repair-op="makeManifold"
           disabled={disabled}
-          onClick={() => void actions.makeManifold()}
+          onClick={() => void cmd.runOp.execute({ op: "makeManifold" }, mesh)}
         >
           Make manifold
         </button>
@@ -177,7 +203,7 @@ export function RepairOperationsSection(props: {
           type="button"
           data-repair-op="cleanupSlivers"
           disabled={disabled}
-          onClick={() => void actions.cleanupSlivers()}
+          onClick={() => void cmd.runOp.execute({ op: "cleanupSlivers" }, mesh)}
         >
           Cleanup slivers
         </button>
@@ -187,7 +213,16 @@ export function RepairOperationsSection(props: {
           type="button"
           data-repair-op="resolveSelfIntersections"
           disabled={disabled}
-          onClick={() => void actions.resolveSelfIntersections()}
+          onClick={() =>
+            void cmd.runOp.execute(
+              {
+                op: "resolveSelfIntersections",
+                mode: options.healSiMode,
+                ...(options.healSiMode === "voxelHeal" ? voxelSizeField(options.siVoxelSize) : {}),
+              },
+              mesh,
+            )
+          }
         >
           Resolve self-intersections
         </button>
@@ -196,7 +231,7 @@ export function RepairOperationsSection(props: {
           <select
             data-si-mode
             value={options.healSiMode}
-            onChange={(e) => options.setHealSiMode(e.currentTarget.value as SelfIntersectionMode)}
+            onChange={(e) => cmd.patch({ healSiMode: e.currentTarget.value as SelfIntersectionMode })}
           >
             {(Object.keys(SELF_INTERSECTION_MODE_LABELS) as SelfIntersectionMode[]).map((mode) => (
               <option key={mode} value={mode}>
@@ -215,7 +250,7 @@ export function RepairOperationsSection(props: {
               placeholder="auto"
               data-si-voxel
               value={options.siVoxelSize}
-              onChange={(e) => options.setSiVoxelSize(e.currentTarget.value)}
+              onChange={(e) => cmd.patch({ siVoxelSize: e.currentTarget.value })}
             />
           </label>
         ) : null}

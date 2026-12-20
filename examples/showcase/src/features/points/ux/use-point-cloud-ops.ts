@@ -7,12 +7,18 @@
 import type { MeshHandle, PackedPointCloud, SurfaceReconstructMethod } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { useState } from "react";
-import type { AppState, Item } from "../../../app/state/app-state";
+import type { EditorDocument } from "../../../editor-core/document/editor-document";
+import type { Item } from "../../../editor-core/document/types";
 import { ensureWave6Wasm } from "../../../engine/wave6-wasm-lazy";
 import { runConvexHull } from "../../../engine/workbench-ops";
-import { describeHull } from "../../mesh-edit/ux/use-convex-hull";
-import { selectMesh } from "../../select/ux/selection";
+import { describeHull } from "../../../editor-core/commands";
+import { selectMesh } from "../../../shared/domain/selection";
 import { createSyntheticSphereCloud, parsePointCloudFileContent, sampleMeshToPointCloud } from "./point-cloud";
+
+export type PointCloudDocumentPort = Pick<
+  EditorDocument,
+  "getSnapshot" | "setMulti" | "setMetrology" | "adoptSceneMesh" | "addMesh" | "removeMesh" | "listMesh" | "syncMeshes"
+>;
 
 export type ReconstructUiMethod = "poisson" | "bpa";
 
@@ -27,7 +33,7 @@ const RECONSTRUCT_METHOD_MAP: Record<ReconstructUiMethod, SurfaceReconstructMeth
  * lengths stay positive) the way the inputs always have.
  */
 export function usePointCloudOps(
-  app: AppState,
+  document: PointCloudDocumentPort,
   store: SceneStore,
   activeItem: Item | null,
   cloud: PackedPointCloud | null,
@@ -50,14 +56,11 @@ export function usePointCloudOps(
   const canHull = typeof (store?.scene as { convexHullOfPoints?: unknown } | undefined)?.convexHullOfPoints === "function";
 
   const commitCloud = (nextCloud: PackedPointCloud | null, report: string | null) => {
-    app.updateWave6((prev) => ({
+    document.setMetrology((prev) => ({
       ...prev,
-      metrology: {
-        ...prev.metrology,
-        pointCloud: nextCloud,
-        showPointCloudOverlay: nextCloud !== null ? true : prev.metrology.showPointCloudOverlay,
-        pointCloudReport: report,
-      },
+      pointCloud: nextCloud,
+      showPointCloudOverlay: nextCloud !== null ? true : prev.showPointCloudOverlay,
+      pointCloudReport: report,
     }));
   };
 
@@ -202,8 +205,8 @@ export function usePointCloudOps(
         }),
       );
       const label = reconstructName.trim() || `Reconstructed (${reconstructMethod})`;
-      const item = app.adoptSceneMesh(store, handle, label);
-      selectMesh(app, (m) => store.select(m), store.getSnapshot().selection, item.mesh, false);
+      const item = document.adoptSceneMesh(store, handle, label);
+      selectMesh(document, (m) => store.select(m), store.getSnapshot().selection, item.mesh, false);
       store.commitFrame();
       commitCloud(
         workingCloud,
@@ -224,7 +227,7 @@ export function usePointCloudOps(
     setBusy(true);
     setError(null);
     try {
-      const r = await runConvexHull({ store, app, name: "Point cloud hull", points: cloud });
+      const r = await runConvexHull({ store, app: document, name: "Point cloud hull", points: cloud });
       commitCloud(cloud, `Convex hull ${describeHull({ ...r, name: r.item.name })}`);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -237,10 +240,7 @@ export function usePointCloudOps(
   const onClear = () => commitCloud(null, null);
 
   const setShowOverlay = (checked: boolean) => {
-    app.updateWave6((prev) => ({
-      ...prev,
-      metrology: { ...prev.metrology, showPointCloudOverlay: checked },
-    }));
+    document.setMetrology({ showPointCloudOverlay: checked });
   };
 
   return {

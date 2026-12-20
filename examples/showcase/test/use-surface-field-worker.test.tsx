@@ -1,16 +1,16 @@
 // @vitest-environment jsdom
-// Regression test: changing colormap, range, or auto-range in `useSurfaceField`
+// Regression test: changing colormap, range, or auto-range in `SurfaceFieldControls`
 // updates native `WorkerScene` thickness / meanCurvature fields via `inspect.setColoring`,
-// and `clearAppliedSurfaceField` clears coloring consistently on both hosts.
+// and `clearSurfaceField` clears coloring consistently on both hosts.
 import type { FieldHandle, MeshHandle, Scene, SceneLike } from "fast-mesh-wasm";
 import { SceneProvider } from "fast-mesh-wasm/react";
 import { createSceneStore, type SceneStore } from "fast-mesh-wasm/store";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AppState, type Item } from "../src/app/state/app-state";
+import type { Item } from "../src/editor-core/state/types";
 import { EditorProvider } from "../src/editor-core/react";
-import { useSurfaceField } from "../src/features/inspect/ux/use-surface-field";
+import { SurfaceFieldControls } from "../src/features/inspect/ui/SurfaceFieldControls";
 import { createTestEditor } from "./helpers/editor-harness";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -102,8 +102,8 @@ function createWorkerFieldHarness() {
     dispose: () => realStore.dispose(),
   } as unknown as SceneStore;
 
-  const app = new AppState();
-  const item: Item = app.addMesh(store, {
+  const { editor } = createTestEditor({ store, followStore: false, trackHistory: false });
+  const item: Item = editor.document.addMesh(store, {
     name: "WorkerMesh",
     positions: Float64Array.from([0, 0, 0, 1, 0, 0, 0, 1, 0]),
     indices: Uint32Array.from([0, 1, 2]),
@@ -115,7 +115,7 @@ function createWorkerFieldHarness() {
 
   return {
     store,
-    app,
+    editor,
     item,
     thicknessField,
     curvatureField,
@@ -129,16 +129,17 @@ function createWorkerFieldHarness() {
   };
 }
 
-describe("useSurfaceField on WorkerScene", () => {
-  it("updates inspect.setColoring for thickness and meanCurvature colormap/range/autoRange and clears coloring on switch/off", async () => {
-    const { store, app, item, thicknessField, curvatureField, spies } = createWorkerFieldHarness();
-    const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
-    let api!: ReturnType<typeof useSurfaceField>;
+function setInputValue(el: HTMLInputElement | HTMLSelectElement, value: string): void {
+  const proto = el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+  const setter = Object.getOwnPropertyDescriptor(proto, "value")!.set!;
+  setter.call(el, value);
+  el.dispatchEvent(new Event(el instanceof HTMLSelectElement ? "change" : "input", { bubbles: true }));
+  el.dispatchEvent(new Event("change", { bubbles: true }));
+}
 
-    function Harness() {
-      api = useSurfaceField(app, [item], item.mesh);
-      return null;
-    }
+describe("SurfaceFieldControls on WorkerScene", () => {
+  it("updates inspect.setColoring for thickness and meanCurvature colormap/range/autoRange and clears coloring on switch/off", async () => {
+    const { store, editor, item, thicknessField, curvatureField, spies } = createWorkerFieldHarness();
 
     const container = document.createElement("div");
     document.body.appendChild(container);
@@ -153,7 +154,7 @@ describe("useSurfaceField on WorkerScene", () => {
       root.render(
         <SceneProvider store={store}>
           <EditorProvider editor={editor}>
-            <Harness />
+            <SurfaceFieldControls items={[item]} selection={item.mesh} unit="mm" />
           </EditorProvider>
         </SceneProvider>,
       );
@@ -161,7 +162,7 @@ describe("useSurfaceField on WorkerScene", () => {
 
     // Thickness: initial apply -> auto-range [1.0, 4.0]
     await act(async () => {
-      api.switchMode("thickness");
+      container.querySelector<HTMLButtonElement>('[data-inspect-field-mode="thickness"]')!.click();
       await Promise.resolve();
       await Promise.resolve();
     });
@@ -174,7 +175,13 @@ describe("useSurfaceField on WorkerScene", () => {
 
     // Changing colormap and range updates native Worker field coloring directly.
     await act(async () => {
-      api.updateAppearance({ map: "viridis", min: 0.5, max: 5.0 });
+      setInputValue(container.querySelector<HTMLSelectElement>("[data-inspect-field-map]")!, "viridis");
+    });
+    await act(async () => {
+      setInputValue(container.querySelector<HTMLInputElement>("[data-inspect-field-min]")!, "0.5");
+    });
+    await act(async () => {
+      setInputValue(container.querySelector<HTMLInputElement>("[data-inspect-field-max]")!, "5");
     });
     expect(spies.setColoringSpy).toHaveBeenLastCalledWith(item.mesh, {
       field: thicknessField,
@@ -184,7 +191,7 @@ describe("useSurfaceField on WorkerScene", () => {
 
     // Auto range restores [1.0, 4.0] while preserving chosen colormap.
     await act(async () => {
-      api.autoRange();
+      container.querySelector<HTMLButtonElement>("[data-inspect-field-auto]")!.click();
     });
     expect(spies.setColoringSpy).toHaveBeenLastCalledWith(item.mesh, {
       field: thicknessField,
@@ -194,7 +201,7 @@ describe("useSurfaceField on WorkerScene", () => {
 
     // Switching to meanCurvature clears previous thickness field AND coloring on WorkerScene.
     await act(async () => {
-      api.switchMode("meanCurvature");
+      container.querySelector<HTMLButtonElement>('[data-inspect-field-mode="meanCurvature"]')!.click();
       await Promise.resolve();
       await Promise.resolve();
     });
@@ -209,7 +216,13 @@ describe("useSurfaceField on WorkerScene", () => {
 
     // Changing colormap/range on meanCurvature updates native Worker field coloring directly.
     await act(async () => {
-      api.updateAppearance({ map: "coolwarm", min: -2, max: 3 });
+      setInputValue(container.querySelector<HTMLSelectElement>("[data-inspect-field-map]")!, "coolwarm");
+    });
+    await act(async () => {
+      setInputValue(container.querySelector<HTMLInputElement>("[data-inspect-field-min]")!, "-2");
+    });
+    await act(async () => {
+      setInputValue(container.querySelector<HTMLInputElement>("[data-inspect-field-max]")!, "3");
     });
     expect(spies.setColoringSpy).toHaveBeenLastCalledWith(item.mesh, {
       field: curvatureField,
@@ -220,7 +233,7 @@ describe("useSurfaceField on WorkerScene", () => {
     // Switching off clears curvature field and coloring.
     spies.setColoringSpy.mockClear();
     await act(async () => {
-      api.switchMode("none");
+      container.querySelector<HTMLButtonElement>('[data-inspect-field-mode="none"]')!.click();
     });
     expect(spies.removeFieldSpy).toHaveBeenCalledWith(curvatureField);
     expect(spies.setColoringSpy).toHaveBeenCalledWith(item.mesh, null);

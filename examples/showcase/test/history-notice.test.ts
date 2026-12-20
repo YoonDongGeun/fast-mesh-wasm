@@ -1,3 +1,4 @@
+import type { Editor } from "../src/editor-core";
 // Saying that an action is permanent (#281): removals, joins and undone adds
 // larger than the undo memory, on the sync `Scene` and on a Worker, with a
 // small undo memory instead of huge meshes. The status bar: history-notice-bar.test.tsx.
@@ -6,11 +7,12 @@ import { type MeshHandle, Scene } from "fast-mesh-wasm";
 import { createSceneStore, type SceneStore } from "fast-mesh-wasm/store";
 import { createWorkerScene, type WorkerLike, type WorkerScene } from "fast-mesh-wasm/worker";
 import { afterEach, describe, expect, it } from "vitest";
-import { AppState, type Item } from "../src/app/state/app-state";
+import type { Item } from "../src/editor-core/state/types";
 import { describePermanent, historyBudgetParam } from "../src/app/ux/history-notice";
 import { duplicateMesh } from "../src/engine/workbench-ops";
 import { joinMeshes } from "../src/features/mesh-repair/ux/join";
 import { blobbySphere } from "../src/io/demo";
+import { createTestEditor } from "./helpers/editor-harness";
 
 const cleanups: (() => void | Promise<void>)[] = [];
 afterEach(async () => {
@@ -41,15 +43,15 @@ class NodeWorker implements WorkerLike {
 interface Harness {
   scene: Scene | WorkerScene;
   store: SceneStore;
-  app: AppState;
+  editor: Editor;
   /** Frames until every result is in; `p` settles meanwhile. */
   settle: <T>(p?: Promise<T>) => Promise<T | undefined>;
 }
 
 function harness(scene: Scene | WorkerScene, free: () => void): Harness {
   const store = createSceneStore(scene);
-  const app = new AppState();
-  cleanups.push(app.follow(store));
+  const { editor } = createTestEditor();
+  cleanups.push(editor.document.follow(store));
   cleanups.push(() => {
     store.dispose();
     free();
@@ -57,7 +59,7 @@ function harness(scene: Scene | WorkerScene, free: () => void): Harness {
   return {
     scene,
     store,
-    app,
+    editor,
     settle: async (p) => {
       for (let k = 0; k < 2; k++) {
         const barrier = scene.raycast([0, 0, 1e6], [0, 0, 1]);
@@ -84,11 +86,11 @@ const worker = async (historyBudget?: number): Promise<Harness> => {
 
 function addBall(h: Harness, name: string, x = 0): Item {
   const d = blobbySphere([x, 0, 0], 1, 48, 32, 0);
-  return h.app.addMesh(h.store, { name, ...d, center: [x, 0, 0], radius: 1, volumeId: null, preset: null });
+  return h.editor.document.addMesh(h.store, { name, ...d, center: [x, 0, 0], radius: 1, volumeId: null, preset: null });
 }
 
-const notice = (h: Harness) => h.app.getSnapshot().historyNotice?.text ?? null;
-const items = (h: Harness) => h.app.getSnapshot().items.map((i) => i.name);
+const notice = (h: Harness) => h.editor.workspace.getSnapshot().historyNotice?.text ?? null;
+const items = (h: Harness) => h.editor.document.getSnapshot().items.map((i) => i.name);
 
 describe("the words", () => {
   const [a, b, c, d, scratch] = [0, 1, 2, 3, 4].map(() => ({}) as MeshHandle);
@@ -133,7 +135,7 @@ describe.each([
     const h = await make(1_000_000);
     const [a, b] = [addBall(h, "Small"), addBall(h, "Big", 5)];
     await h.settle();
-    h.app.removeMesh(h.store, a);
+    h.editor.document.removeMesh(h.store, a);
     await h.settle();
     expect(notice(h)).toBeNull();
     h.store.undo();
@@ -141,7 +143,7 @@ describe.each([
     expect(items(h)).toEqual(["Small", "Big"]);
 
     h.store.setHistoryBudget(10_000);
-    h.app.removeMesh(h.store, b);
+    h.editor.document.removeMesh(h.store, b);
     await h.settle();
     expect(notice(h)).toMatch(/^Removing "Big" cannot be undone: it takes 1 MB of undo memory/);
     expect(h.store.isRestorable(b.mesh)).toBe(false);
@@ -152,16 +154,16 @@ describe.each([
     expect(items(h)).toEqual(["Small"]);
 
     // Dismissed, and said again for the next.
-    h.app.setHistoryNotice(null);
+    h.editor.workspace.setHistoryNotice(null);
     expect(notice(h)).toBeNull();
-    h.app.removeMesh(h.store, a);
+    h.editor.document.removeMesh(h.store, a);
     await h.settle();
     expect(notice(h)).toContain('Removing "Small" cannot be undone');
     // Opening a project or file removes for good on purpose.
-    h.app.setHistoryNotice(null);
+    h.editor.workspace.setHistoryNotice(null);
     const c = addBall(h, "Third");
     await h.settle();
-    h.app.removeMesh(h.store, c, { undoable: false });
+    h.editor.document.removeMesh(h.store, c, { undoable: false });
     await h.settle();
     expect(notice(h)).toBeNull();
   });
@@ -172,7 +174,7 @@ describe.each([
     await h.settle();
     h.store.beginStep();
     for (const ball of balls) {
-      h.app.removeMesh(h.store, ball);
+      h.editor.document.removeMesh(h.store, ball);
     }
     h.store.endStep();
     await h.settle();
@@ -183,7 +185,7 @@ describe.each([
     const run = async (budget?: number) => {
       const h = await make(budget);
       const quad = (name: string, z: number, indices: number[]) =>
-        h.app.addMesh(h.store, {
+        h.editor.document.addMesh(h.store, {
           name,
           positions: Float64Array.from([0, 0, z, 1, 0, z, 1, 1, z, 0, 1, z]),
           indices: Uint32Array.from(indices),
@@ -196,7 +198,15 @@ describe.each([
       const b = quad("B", 1, [0, 1, 2, 0, 2, 3]);
       await h.settle();
       const loops = await Promise.all([a, b].map((i) => h.settle(Promise.resolve(h.scene.analyze(i.mesh)))));
-      await h.settle(joinMeshes(h.store, h.app, a.mesh, b, { loopA: loops[0]!.loops[0].id, loopB: loops[1]!.loops[0].id }));
+      await h.settle(
+        joinMeshes(
+          h.store,
+          { document: h.editor.document, toolState: h.editor.toolState },
+          a.mesh,
+          b,
+          { loopA: loops[0]!.loops[0].id, loopB: loops[1]!.loops[0].id },
+        ),
+      );
       await h.settle();
       expect(items(h)).toEqual(["A"]);
       return { h, b };
@@ -212,7 +222,7 @@ describe.each([
     const h = await make(1000);
     const a = addBall(h, "Ball");
     await h.settle();
-    duplicateMesh(h.store, h.app, a);
+    duplicateMesh(h.store, h.editor.document, a);
     await h.settle();
     expect([items(h), notice(h)]).toEqual([["Ball", "Ball copy"], null]);
     h.store.undo();

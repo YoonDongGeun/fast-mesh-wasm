@@ -8,7 +8,7 @@ import { meshState, type SceneStore } from "fast-mesh-wasm/store";
 import type { BoundMesh, MeshBinding } from "fast-mesh-wasm/three";
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
-import type { AppState } from "../../../app/state/app-state";
+import { useEditor } from "../../../editor-core/react";
 import { DISPLAY_CLAIM_PRIORITY, getMeshDisplayRegistry } from "../../../viewport/ux/mesh-display";
 import { useLatticePreview } from "../ux/lattice-preview-state";
 
@@ -47,9 +47,10 @@ export function placeLatticePreview(root: THREE.Object3D, store: SceneStore, mes
   }
 }
 
-export function LatticePreviewLayer(props: { app: AppState; store: SceneStore }) {
-  const { app, store } = props;
-  const shown = useLatticePreview(app);
+export function LatticePreviewLayer(props: { store: SceneStore }) {
+  const { store } = props;
+  const editor = useEditor();
+  const shown = useLatticePreview(editor);
   const built = useMemo(
     () => (shown === null || shown.walls.indices.length === 0 ? null : buildLatticePreview(shown.walls)),
     [shown],
@@ -65,16 +66,17 @@ export function LatticePreviewLayer(props: { app: AppState; store: SceneStore })
 }
 
 /** Draws a mesh see-through while its lattice is previewed, and as it was after. */
-export function LatticeSeeThrough(props: { app: AppState; mesh: MeshHandle; bound: MeshBinding | null }): null {
-  const { app, mesh, bound } = props;
+export function LatticeSeeThrough(props: { mesh: MeshHandle; bound: MeshBinding | null }): null {
+  const { mesh, bound } = props;
+  const editor = useEditor();
   const store = useScene();
-  const shown = useLatticePreview(app);
+  const shown = useLatticePreview(editor);
   const on = shown !== null && shown.mesh === mesh && shown.walls.indices.length > 0;
   useEffect(() => {
     if (!on) {
       return;
     }
-    const registry = getMeshDisplayRegistry(app);
+    const registry = getMeshDisplayRegistry(editor);
     const release = registry.claim(mesh, {
       presenter: "lattice-see-through",
       priority: DISPLAY_CLAIM_PRIORITY.latticeSeeThrough,
@@ -94,6 +96,6 @@ export function LatticeSeeThrough(props: { app: AppState; mesh: MeshHandle; boun
         }
       }
     };
-  }, [app, on, bound, store, mesh]);
+  }, [editor, on, bound, store, mesh]);
   return null;
 }

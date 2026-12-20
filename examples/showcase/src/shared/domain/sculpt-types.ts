@@ -19,7 +19,7 @@ export type SculptTool =
   | "clayStrips"
   | "twist";
 
-/** A sculpt brush armed on a mesh (app-state `sculpt`). */
+/** A sculpt brush armed on a mesh (`EditorTools.sculpt`). */
 export interface SculptBrush {
   mesh: MeshHandle;
   tool?: SculptTool;

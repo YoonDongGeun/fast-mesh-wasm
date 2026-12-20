@@ -3,7 +3,7 @@
 // values (the path the viewport's camera controller takes).
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import type { CameraPreset } from "../src/app/state/app-state";
+import type { CameraPreset } from "../src/editor-core/state/types";
 import { applyCameraPose, presetFrame, presetPose } from "../src/features/view/ux/camera";
 import {
   applyTweenEnd,

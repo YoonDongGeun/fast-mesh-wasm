@@ -1,9 +1,16 @@
 // The command palette's polyline entries (#268): each presses its button in
 // the polyline panel (or the Inspect panel's Keep buttons), so the panel's
 // fields and reports are the one path.
-import type { AppState, WorkbenchTab } from "../../../app/state/app-state";
 import type { CommandPaletteItem, Editor } from "../../../editor-core";
+import type { EditorDocument } from "../../../editor-core/document/editor-document";
+import type { EditorWorkspace } from "../../../editor-core/state/editor-workspace";
+import type { WorkbenchTab } from "../../../editor-core/state/types";
 import { activePolylines } from "./polyline-list";
+
+export interface PolylineCommandHost {
+  readonly document: Pick<EditorDocument, "getSnapshot">;
+  readonly workspace: Pick<EditorWorkspace, "getSnapshot" | "setActiveTab">;
+}
 
 /** A tool's palette entry: the button it presses, and what it works on. */
 interface PolylineCommand {
@@ -32,13 +39,13 @@ const KEEP_COMMANDS: readonly PolylineCommand[] = [
 
 const WORDS = "polyline curve line";
 
-export function polylineCommands(app: AppState, editor?: Editor): CommandPaletteItem[] {
-  const s = app.getSnapshot();
+export function polylineCommands(host: PolylineCommandHost, editor?: Editor): CommandPaletteItem[] {
+  const s = host.document.getSnapshot();
   const none = activePolylines(s).length === 0;
   const show = (tab: WorkbenchTab) => {
     // The panel shows on both tabs: stay on the one that is open.
-    const now = app.getSnapshot().activeTab;
-    app.setActiveTab(tab === "edit" && now === "inspect" ? now : tab);
+    const now = host.workspace.getSnapshot().activeTab;
+    host.workspace.setActiveTab(tab === "edit" && now === "inspect" ? now : tab);
   };
   return [
     {

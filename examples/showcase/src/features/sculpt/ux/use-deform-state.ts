@@ -4,8 +4,10 @@
 import type { MeshHandle } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { type AppState, type Item, useSceneState, useToolState } from "../../../app/state/app-state";
-import type { Wave6DeformState } from "../../../app/state/wave6-state";
+import type { Item } from "../../../editor-core/document/types";
+import { useDocument, useToolState } from "../../../editor-core/react";
+import type { EditorTools } from "../../../editor-core/state/editor-tools";
+import type { Wave6DeformState } from "../../../editor-core/state/types";
 
 /** Resolves the active mesh from SceneStore selection (falling back to the first loaded item). */
 export function resolveActiveDeformMesh(store: SceneStore, items: readonly Item[]): MeshHandle | null {
@@ -17,8 +19,8 @@ export function resolveActiveDeformMesh(store: SceneStore, items: readonly Item[
 }
 
 /** Merges `patch` into `wave6.deform`. */
-export function patchDeform(app: AppState, patch: Partial<Wave6DeformState>): void {
-  app.updateWave6((prev) => ({
+export function patchDeform(tools: Pick<EditorTools, "updateWave6">, patch: Partial<Wave6DeformState>): void {
+  tools.updateWave6((prev) => ({
     ...prev,
     deform: { ...prev.deform, ...patch },
   }));
@@ -26,20 +28,20 @@ export function patchDeform(app: AppState, patch: Partial<Wave6DeformState>): vo
 
 /** Merges what `update` derives from the current `wave6.deform` into it. */
 export function updateDeform(
-  app: AppState,
+  tools: Pick<EditorTools, "updateWave6">,
   update: (prev: Wave6DeformState) => Partial<Wave6DeformState>,
 ): void {
-  app.updateWave6((prev) => ({
+  tools.updateWave6((prev) => ({
     ...prev,
     deform: { ...prev.deform, ...update(prev.deform) },
   }));
 }
 
 /** The `wave6.deform` slice, the items, the sculpt mask, and the active mesh: the selection, else the first item. */
-export function useDeformState(app: AppState, store: SceneStore) {
-  const deform = useToolState(app.tools, (s) => s.wave6.deform);
-  const items = useSceneState(app.scene, (s) => s.items);
-  const sculptMask = useToolState(app.tools, (s) => s.sculptMask);
+export function useDeformState(store: SceneStore) {
+  const deform = useToolState((s) => s.wave6.deform);
+  const items = useDocument((s) => s.items);
+  const sculptMask = useToolState((s) => s.sculptMask);
 
   const selection = useSyncExternalStore(
     store.subscribe,

@@ -1,9 +1,8 @@
 // Integration tests for headless `ModelingCommands` (`editor.commands.modeling`)
-// backed by real WASM `Scene`, `createSceneStore`, `AppState`, and `Editor`.
+// backed by real WASM `Scene`, `createSceneStore`, and `Editor`.
 import { init, type MeshHandle, Scene } from "fast-mesh-wasm";
 import { createSceneStore } from "fast-mesh-wasm/store";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { AppState } from "../src/app/state/app-state";
 import {
   Editor,
   isVoxelOffset,
@@ -11,6 +10,7 @@ import {
   pickOtherMesh,
   simplifyTargetFor,
 } from "../src/editor-core";
+import { inOneStep } from "../src/engine/ops/mesh-snapshot";
 
 function makeBoxGeometry(
   hx: number,
@@ -78,10 +78,9 @@ afterEach(() => {
 function makeSceneEditor() {
   const scene = new Scene();
   const store = createSceneStore(scene);
-  const state = new AppState();
-  const editor = new Editor({ store, state });
+  const editor = new Editor({ store });
   editors.push(editor);
-  return { scene, store, state, editor };
+  return { scene, store, state: editor.document, editor };
 }
 
 function addBox(
@@ -96,7 +95,7 @@ function addBox(
   const cy = opts.cy ?? 0;
   const cz = opts.cz ?? 0;
   const { positions, indices } = makeBoxGeometry(hx, hy, hz, cx, cy, cz, opts.omitBottomZ ?? false);
-  return editor.state.addMesh(editor.store, {
+  return editor.document.addMesh(editor.store, {
     name,
     positions,
     indices,
@@ -179,34 +178,35 @@ describe("ModelingCommands", () => {
     const b = addBox(editor, "BoxB", { cx: 3, cy: 0, cz: 0 });
     editor.select(a.mesh);
 
-    modeling.patch({ boolTarget: a.mesh, boolSource: b.mesh, boolOp: "union", keepOriginals: true });
+    editor.document.setBoolPair({ target: a.mesh, source: b.mesh });
+    modeling.patch({ boolOp: "union", keepOriginals: true });
     expect(modeling.boolean.canExecute()).toBe(true);
 
     const stepsBefore = historySnapshot(editor).steps.length;
     await modeling.boolean.execute();
 
-    expect(editor.sceneState.getSnapshot().items).toHaveLength(3);
+    expect(editor.document.getSnapshot().items).toHaveLength(3);
     expect(historySnapshot(editor).steps).toHaveLength(stepsBefore + 1);
     expect(modeling.state.getSnapshot().report?.label).toBe("Boolean");
     expect(modeling.state.getSnapshot().report?.error).toBeUndefined();
 
     // Undo removes the boolean result mesh cleanly.
     editor.undo();
-    expect(editor.sceneState.getSnapshot().items).toHaveLength(2);
+    expect(editor.document.getSnapshot().items).toHaveLength(2);
     expect(historySnapshot(editor).cursor).toBe(stepsBefore);
 
-    // Removing boolSource clears the stale handle immediately.
-    modeling.patch({ boolTarget: a.mesh, boolSource: b.mesh });
-    editor.state.removeMesh(store, b, { undoable: false });
-    expect(modeling.state.getSnapshot().boolSource).toBeNull();
+    // Removing boolSource clears the stale handle immediately via EditorDocument.
+    editor.document.setBoolPair({ target: a.mesh, source: b.mesh });
+    editor.document.removeMesh(store, b, { undoable: false });
+    expect(editor.document.getSnapshot().boolPair.source).toBeNull();
     expect(modeling.boolean.canExecute()).toBe(false);
     await expect(modeling.boolean.execute()).resolves.toBeUndefined();
 
     // Removing boolTarget via store.removeMesh clears stale handle immediately without UNKNOWN_MESH.
     const c = addBox(editor, "BoxC", { cx: 6, cy: 0, cz: 0 });
-    modeling.patch({ boolTarget: a.mesh, boolSource: c.mesh });
+    editor.document.setBoolPair({ target: a.mesh, source: c.mesh });
     store.removeMesh(a.mesh);
-    expect(modeling.state.getSnapshot().boolTarget).toBeNull();
+    expect(editor.document.getSnapshot().boolPair.target).toBeNull();
     expect(modeling.boolean.canExecute()).toBe(false);
     await expect(modeling.boolean.execute()).resolves.toBeUndefined();
   });
@@ -254,13 +254,13 @@ describe("ModelingCommands", () => {
     expect(historySnapshot(editor).cursor).toBe(remeshCursorBefore);
     expect(countLiveTriangles(editor, box.mesh)).toBe(beforeOffsetTris);
 
-    const itemsBeforeHull = editor.sceneState.getSnapshot().items.length;
+    const itemsBeforeHull = editor.document.getSnapshot().items.length;
     await modeling.convexHull.execute();
     expect(modeling.state.getSnapshot().report?.label).toBe("Convex hull");
     expect(modeling.state.getSnapshot().report?.error).toBeUndefined();
-    expect(editor.sceneState.getSnapshot().items).toHaveLength(itemsBeforeHull + 1);
+    expect(editor.document.getSnapshot().items).toHaveLength(itemsBeforeHull + 1);
     editor.undo();
-    expect(editor.sceneState.getSnapshot().items).toHaveLength(itemsBeforeHull);
+    expect(editor.document.getSnapshot().items).toHaveLength(itemsBeforeHull);
 
     // Open box (missing -Z cap) for extrudeBase.
     const open = addBox(editor, "OpenTray", { cx: 20, omitBottomZ: true });
@@ -277,16 +277,16 @@ describe("ModelingCommands", () => {
     const other = addBox(editor, "Overlap", { cx: 3, cy: 0, cz: 0 });
     editor.select(box.mesh, false);
     editor.select(other.mesh, true);
-    const itemsBeforeBatch = editor.sceneState.getSnapshot().items.length;
+    const itemsBeforeBatch = editor.document.getSnapshot().items.length;
     const cursorBeforeBatch = historySnapshot(editor).cursor;
     await modeling.batchBoolean.execute({ op: "union", keepInputs: true, method: "manifold" });
     expect(modeling.state.getSnapshot().report?.label).toBe("Multi-mesh boolean");
     expect(modeling.state.getSnapshot().report?.error).toBeUndefined();
-    expect(editor.sceneState.getSnapshot().items).toHaveLength(itemsBeforeBatch + 1);
+    expect(editor.document.getSnapshot().items).toHaveLength(itemsBeforeBatch + 1);
     expect(historySnapshot(editor).steps).toHaveLength(cursorBeforeBatch + 1);
     expect(historySnapshot(editor).cursor).toBe(cursorBeforeBatch + 1);
     editor.undo();
-    expect(editor.sceneState.getSnapshot().items).toHaveLength(itemsBeforeBatch);
+    expect(editor.document.getSnapshot().items).toHaveLength(itemsBeforeBatch);
     expect(historySnapshot(editor).cursor).toBe(cursorBeforeBatch);
   });
 
@@ -305,7 +305,7 @@ describe("ModelingCommands", () => {
     expect(editor.busy).toBe(false);
     expect(modeling.state.getSnapshot().report?.error).toBe(true);
     expect(historySnapshot(editor).steps).toHaveLength(stepsBefore);
-    expect(editor.sceneState.getSnapshot().items).toHaveLength(2);
+    expect(editor.document.getSnapshot().items).toHaveLength(2);
 
     // Busy lock blocks all commands.
     let release!: () => void;
@@ -361,7 +361,7 @@ describe("ModelingCommands", () => {
     const { editor, store } = makeSceneEditor();
     const a = addBox(editor, "HelperA", { cx: 0 });
     const b = addBox(editor, "HelperB", { cx: 10 });
-    const items = editor.sceneState.getSnapshot().items;
+    const items = editor.document.getSnapshot().items;
 
     expect(pickOtherMesh(items, a.mesh, null)).toBe(b.mesh);
     expect(pickOtherMesh(items, a.mesh, a.mesh)).toBe(b.mesh);
@@ -379,14 +379,15 @@ describe("ModelingCommands", () => {
     expect(offsetBlocked("bvhSdf", 0, "")).toBe(false);
     expect(offsetBlocked("fhEdt", 0.5, "0")).toBe(true);
 
-    // After dispose(), patch() is ignored and listeners no longer mutate state.
+    // After dispose(), patch() is ignored cleanly.
     const modeling = editor.commands.modeling;
-    modeling.patch({ boolTarget: a.mesh, boolSource: b.mesh });
     modeling.dispose();
     modeling.patch({ boolOp: "subtract" });
     expect(modeling.state.getSnapshot().boolOp).toBe("union");
+    // Document remains the single owner of boolPair across mesh removal.
+    editor.document.setBoolPair({ target: a.mesh, source: b.mesh });
     store.removeMesh(b.mesh);
-    expect(modeling.state.getSnapshot().boolSource).toBe(b.mesh);
+    expect(editor.document.getSnapshot().boolPair.source).toBeNull();
   });
 
   it("allows locked inputs for read-only modeling ops and blocks destructive writes on locked meshes", async () => {
@@ -407,38 +408,38 @@ describe("ModelingCommands", () => {
 
     const stepsBeforeBlockedBool = historySnapshot(editor).steps.length;
     await modeling.boolean.execute({ target: a.mesh, source: b.mesh, keepOriginals: false });
-    expect(editor.sceneState.getSnapshot().items).toHaveLength(2);
+    expect(editor.document.getSnapshot().items).toHaveLength(2);
     expect(historySnapshot(editor).steps).toHaveLength(stepsBeforeBlockedBool);
 
     await modeling.boolean.execute({ target: a.mesh, source: b.mesh, keepOriginals: true });
-    expect(editor.sceneState.getSnapshot().items).toHaveLength(3);
+    expect(editor.document.getSnapshot().items).toHaveLength(3);
     expect(modeling.state.getSnapshot().report?.error).toBeUndefined();
     editor.undo();
-    expect(editor.sceneState.getSnapshot().items).toHaveLength(2);
+    expect(editor.document.getSnapshot().items).toHaveLength(2);
 
     // batchBoolean: keepInputs=true allowed with locked primary/input; keepInputs=false blocked.
     expect(modeling.batchBoolean.canExecute({ inputs: [a.mesh, b.mesh], keepInputs: true })).toBe(true);
     expect(modeling.batchBoolean.canExecute({ inputs: [a.mesh, b.mesh], keepInputs: false })).toBe(false);
     const cursorBeforeBlockedBatch = historySnapshot(editor).cursor;
     await modeling.batchBoolean.execute({ inputs: [a.mesh, b.mesh], keepInputs: false });
-    expect(editor.sceneState.getSnapshot().items).toHaveLength(2);
+    expect(editor.document.getSnapshot().items).toHaveLength(2);
     expect(historySnapshot(editor).cursor).toBe(cursorBeforeBlockedBatch);
 
     await modeling.batchBoolean.execute({ inputs: [a.mesh, b.mesh], keepInputs: true });
-    expect(editor.sceneState.getSnapshot().items).toHaveLength(3);
+    expect(editor.document.getSnapshot().items).toHaveLength(3);
     expect(modeling.state.getSnapshot().report?.error).toBeUndefined();
     editor.undo();
-    expect(editor.sceneState.getSnapshot().items).toHaveLength(2);
+    expect(editor.document.getSnapshot().items).toHaveLength(2);
 
     // convexHull never mutates source meshes -> allowed even when sources are locked.
     editor.commands.scene.setLocked.execute(true, b.mesh);
     expect(modeling.convexHull.canExecute({ sources: [a.mesh, b.mesh] })).toBe(true);
     await modeling.convexHull.execute({ sources: [a.mesh, b.mesh] });
-    expect(editor.sceneState.getSnapshot().items).toHaveLength(3);
+    expect(editor.document.getSnapshot().items).toHaveLength(3);
     expect(modeling.state.getSnapshot().report?.label).toBe("Convex hull");
     expect(modeling.state.getSnapshot().report?.error).toBeUndefined();
     editor.undo();
-    expect(editor.sceneState.getSnapshot().items).toHaveLength(2);
+    expect(editor.document.getSnapshot().items).toHaveLength(2);
   });
 
   it("unsubscribes onHistory when store.beginStep throws inside runInOneStep", async () => {
@@ -515,6 +516,197 @@ describe("ModelingCommands", () => {
     } finally {
       store.scene.boolean!.cut = origCut;
       cancelSpy.mockRestore();
+    }
+  });
+
+  it("extrudes selected faces headlessly via modeling.extrudeFaces in 1 undo step and blocks when locked or empty", async () => {
+    const { editor } = makeSceneEditor();
+    const modeling = editor.commands.modeling;
+    const box = addBox(editor, "ExtrudeFaceBox");
+    editor.select(box.mesh);
+
+    // No faces selected -> blocked.
+    expect(modeling.extrudeFaces.canExecute()).toBe(false);
+    const stepsEmpty = historySnapshot(editor).steps.length;
+    expect(await modeling.extrudeFaces.execute()).toBeUndefined();
+    expect(historySnapshot(editor).steps).toHaveLength(stepsEmpty);
+
+    // Select two faces on the box.
+    editor.toolState.updateWave6((w) => ({
+      ...w,
+      select: { ...w.select, selectedByMesh: { ...w.select.selectedByMesh, [box.id]: new Uint32Array([0, 1]) } },
+    }));
+    const beforeTris = countLiveTriangles(editor, box.mesh);
+
+    // Locked mesh -> blocked.
+    editor.commands.scene.setLocked.execute(true);
+    expect(modeling.extrudeFaces.canExecute()).toBe(false);
+    const stepsLocked = historySnapshot(editor).steps.length;
+    expect(await modeling.extrudeFaces.execute({ distance: 1, direction: "region" })).toBeUndefined();
+    expect(countLiveTriangles(editor, box.mesh)).toBe(beforeTris);
+    expect(historySnapshot(editor).steps).toHaveLength(stepsLocked);
+
+    // Unlocked mesh with selected faces -> executes in 1 undo step.
+    editor.commands.scene.setLocked.execute(false);
+    expect(modeling.extrudeFaces.canExecute()).toBe(true);
+    const cursorBefore = historySnapshot(editor).cursor;
+    const result = await modeling.extrudeFaces.execute({ distance: 1, direction: "region" });
+    expect(result).toBeDefined();
+    expect(countLiveTriangles(editor, box.mesh)).toBeGreaterThan(beforeTris);
+    expect(modeling.state.getSnapshot().report?.label).toBe("Extrude faces");
+    expect(modeling.state.getSnapshot().report?.error).toBeUndefined();
+    expect(historySnapshot(editor).steps).toHaveLength(cursorBefore + 1);
+    expect(historySnapshot(editor).cursor).toBe(cursorBefore + 1);
+
+    editor.undo();
+    expect(countLiveTriangles(editor, box.mesh)).toBe(beforeTris);
+    expect(historySnapshot(editor).cursor).toBe(cursorBefore);
+  });
+
+  it("inOneStep does not call store.cancelStep when store.beginStep throws", async () => {
+    const { store } = makeSceneEditor();
+    const cancelSpy = vi.spyOn(store, "cancelStep");
+    const beginSpy = vi.spyOn(store, "beginStep").mockImplementationOnce(() => {
+      throw new Error("beginStep exploded");
+    });
+
+    try {
+      await expect(inOneStep(store, null, async () => 42)).rejects.toThrow("beginStep exploded");
+      expect(cancelSpy).toHaveBeenCalledTimes(0);
+    } finally {
+      beginSpy.mockRestore();
+      cancelSpy.mockRestore();
+    }
+  });
+
+  it("cancels boolean, batchBoolean, and planeCut cleanly on editor.dispose() without double-cancelling", async () => {
+    // 1. boolean
+    {
+      const { editor, store } = makeSceneEditor();
+      const a = addBox(editor, "BoolA", { cx: 0 });
+      const b = addBox(editor, "BoolB", { cx: 3 });
+      editor.select(a.mesh);
+      const cancelSpy = vi.spyOn(store, "cancelStep");
+      const origBoolDesc = Object.getOwnPropertyDescriptor(store.scene, "boolean");
+      const origBool = store.scene.boolean!;
+      let resolveBool!: (m: MeshHandle) => void;
+      let started!: () => void;
+      const startedP = new Promise<void>((res) => {
+        started = res;
+      });
+      const stubBool = Object.assign(
+        () => {
+          started();
+          return new Promise<MeshHandle>((res) => {
+            resolveBool = res;
+          });
+        },
+        { cut: origBool.cut, booleanBatch: origBool.booleanBatch },
+      );
+      Object.defineProperty(store.scene, "boolean", {
+        value: stubBool,
+        configurable: true,
+        writable: true,
+      });
+      try {
+        const pending = editor.commands.modeling.boolean.execute({
+          target: a.mesh,
+          source: b.mesh,
+          op: "union",
+          keepOriginals: true,
+        });
+        await startedP;
+        editor.dispose();
+        expect(cancelSpy).toHaveBeenCalledTimes(1);
+        resolveBool(a.mesh);
+        expect(await pending).toBeUndefined();
+        expect(cancelSpy).toHaveBeenCalledTimes(1);
+      } finally {
+        if (origBoolDesc) {
+          Object.defineProperty(store.scene, "boolean", origBoolDesc);
+        } else {
+          delete (store.scene as { boolean?: unknown }).boolean;
+        }
+        cancelSpy.mockRestore();
+      }
+    }
+
+    // 2. batchBoolean
+    {
+      const { editor, store } = makeSceneEditor();
+      const a = addBox(editor, "BatchA", { cx: 0 });
+      const b = addBox(editor, "BatchB", { cx: 3 });
+      const scratch = addBox(editor, "Scratch", { cx: 99 });
+      editor.select(a.mesh, false);
+      editor.select(b.mesh, true);
+      const cancelSpy = vi.spyOn(store, "cancelStep");
+      const origBool = store.scene.boolean!;
+      const origBatch = origBool.booleanBatch;
+      let resolveBatch!: (m: MeshHandle) => void;
+      let started!: () => void;
+      const startedP = new Promise<void>((res) => {
+        started = res;
+      });
+      origBool.booleanBatch = (() => {
+        started();
+        return new Promise<MeshHandle>((res) => {
+          resolveBatch = res;
+        });
+      }) as typeof origBatch;
+      try {
+        const pending = editor.commands.modeling.batchBoolean.execute({
+          inputs: [a.mesh, b.mesh],
+          op: "union",
+          keepInputs: true,
+        });
+        await startedP;
+        editor.dispose();
+        expect(cancelSpy).toHaveBeenCalledTimes(1);
+        resolveBatch(scratch.mesh);
+        expect(await pending).toBeUndefined();
+        expect(cancelSpy).toHaveBeenCalledTimes(1);
+      } finally {
+        origBool.booleanBatch = origBatch;
+        cancelSpy.mockRestore();
+      }
+    }
+
+    // 3. planeCut
+    {
+      const { editor, store } = makeSceneEditor();
+      const box = addBox(editor, "PlaneCutDispose");
+      editor.select(box.mesh);
+      const cancelSpy = vi.spyOn(store, "cancelStep");
+      const origCut = store.scene.boolean!.cut;
+      let resolveCut!: (value: Awaited<ReturnType<typeof origCut>>) => void;
+      let started!: () => void;
+      const startedP = new Promise<void>((res) => {
+        started = res;
+      });
+      store.scene.boolean!.cut = (() => {
+        started();
+        return new Promise((res) => {
+          resolveCut = res;
+        });
+      }) as typeof origCut;
+      try {
+        const pending = editor.commands.modeling.planeCut.execute({ axis: "y", offset: 0 });
+        await startedP;
+        editor.dispose();
+        expect(cancelSpy).toHaveBeenCalledTimes(1);
+        resolveCut({
+          kept: box.mesh,
+          removed: box.mesh,
+          keptTriangles: 12,
+          removedTriangles: 0,
+          capTriangles: 0,
+        });
+        expect(await pending).toBeUndefined();
+        expect(cancelSpy).toHaveBeenCalledTimes(1);
+      } finally {
+        store.scene.boolean!.cut = origCut;
+        cancelSpy.mockRestore();
+      }
     }
   });
 });

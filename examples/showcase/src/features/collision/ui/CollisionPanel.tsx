@@ -7,8 +7,9 @@
 import type { MeshHandle, Scene } from "fast-mesh-wasm";
 import { useMeshDisplay } from "fast-mesh-wasm/react";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
-import type { AppState, CollisionPair, Item } from "../../../app/state/app-state";
-import type { Readouts } from "../../../app/state/readouts";
+import type { Readouts } from "../../../editor-core/state/readouts";
+import type { CollisionPair, Item } from "../../../editor-core/document/types";
+import { useEditor } from "../../../editor-core/react";
 import { formatLength, formatLengthValue, fromDisplayLength, type LengthUnit, rangeToDisplay, toDisplayLength } from "../../../shared/ux/units";
 import {
   type CollisionControllerState,
@@ -29,25 +30,25 @@ import {
 import type { PairContactState } from "../ux/use-pair-contact";
 import { GroupMode } from "./GroupMode";
 
-export function CollisionPanel(props: { app: AppState; scene: Scene | WorkerScene }) {
+export function CollisionPanel(props: { scene: Scene | WorkerScene }) {
   const controller = useOptionalCollisionController();
   if (controller !== null) {
-    return <CollisionPanelView app={props.app} scene={props.scene} controller={controller} />;
+    return <CollisionPanelView scene={props.scene} controller={controller} />;
   }
-  return <StandaloneCollisionPanel app={props.app} scene={props.scene} />;
+  return <StandaloneCollisionPanel scene={props.scene} />;
 }
 
-function StandaloneCollisionPanel(props: { app: AppState; scene: Scene | WorkerScene }) {
-  const controller = useCollisionControllerState(props.app, props.scene);
-  return <CollisionPanelView app={props.app} scene={props.scene} controller={controller} />;
+function StandaloneCollisionPanel(props: { scene: Scene | WorkerScene }) {
+  const controller = useCollisionControllerState(props.scene);
+  return <CollisionPanelView scene={props.scene} controller={controller} />;
 }
 
 function CollisionPanelView(props: {
-  app: AppState;
   scene: Scene | WorkerScene;
   controller: CollisionControllerState;
 }) {
-  const { app, scene, controller } = props;
+  const { scene, controller } = props;
+  const { toolState, view } = useEditor();
   const { items, pair, mode, group, units, heatmap, pairContact, groupContact, rules } = controller;
   const { scale, step, depth, gap, tolerance, toleranceMax: tolMax, fast, softness, heat, set } = heatmap;
 
@@ -55,14 +56,14 @@ function CollisionPanelView(props: {
     <section className="panel" aria-label="Collision" data-tour="collision">
       <h2>Collision</h2>
       <div className="modes" role="group" aria-label="Collision mode">
-        <button type="button" data-mode="pair" aria-pressed={mode === "pair"} onClick={() => app.setCollisionMode("pair")}>
+        <button type="button" data-mode="pair" aria-pressed={mode === "pair"} onClick={() => toolState.setCollisionMode("pair")}>
           Pair
         </button>
         <button
           type="button"
           data-mode="group"
           aria-pressed={mode === "group"}
-          onClick={() => app.setCollisionMode("group")}
+          onClick={() => toolState.setCollisionMode("group")}
         >
           Group
         </button>
@@ -114,7 +115,7 @@ function CollisionPanelView(props: {
         max={scale / 10}
         step={step}
         value={Math.min(softness, scale / 10)}
-        onChange={(v) => app.setEdgeSoftness(v)}
+        onChange={(v) => view.setEdgeSoftness(v)}
         title="The width of the blend where colours meet: the coloured area's edge and the contact band's. 0 is a hard edge"
       />
       <Legend depth={depth} gap={gap} tolerance={tolerance} unit={units} />
@@ -126,14 +127,14 @@ function CollisionPanelView(props: {
           type="checkbox"
           data-control="fast"
           checked={fast}
-          onChange={(e) => app.setHeatmapFast(e.currentTarget.checked)}
+          onChange={(e) => view.setHeatmapFast(e.currentTarget.checked)}
         />
         Fast mode (large meshes)
       </label>
       {mode === "pair" ? (
-        <PairMode app={app} items={items} pair={pair} pairContact={pairContact} bound={heat.maxDistance} unit={units} />
+        <PairMode items={items} pair={pair} pairContact={pairContact} bound={heat.maxDistance} unit={units} />
       ) : (
-        <GroupMode app={app} scene={scene} items={items} group={group} heat={heat} groupContact={groupContact} />
+        <GroupMode scene={scene} items={items} group={group} heat={heat} groupContact={groupContact} />
       )}
       <InterObjectRulesSection rules={rules} unit={units} />
     </section>
@@ -391,21 +392,20 @@ function InterObjectRulesSection(props: {
 
 /** Two picked meshes, each coloured against the other, and their readouts. */
 function PairMode(props: {
-  app: AppState;
   items: readonly Item[];
   pair: CollisionPair;
   pairContact: PairContactState;
   bound: number;
   unit: LengthUnit;
 }) {
-  const { app, items, pair, pairContact, bound, unit } = props;
+  const { items, pair, pairContact, bound, unit } = props;
   const { a, b } = pair;
   const { active, readouts, warnings } = pairContact;
 
   return (
     <div className="pair">
-      <Picker label="A" side="a" app={app} items={items} value={a} />
-      <Picker label="B" side="b" app={app} items={items} value={b} />
+      <Picker label="A" side="a" items={items} value={a} />
+      <Picker label="B" side="b" items={items} value={b} />
       {active === null ? (
         <p className="muted small">
           {a !== null && a === b ? "Pick two different meshes." : "Pick two meshes to colour."}
@@ -428,11 +428,11 @@ function PairMode(props: {
 function Picker(props: {
   label: string;
   side: keyof CollisionPair;
-  app: AppState;
   items: readonly Item[];
   value: MeshHandle | null;
 }) {
-  const { label, side, app, items, value } = props;
+  const { document } = useEditor();
+  const { label, side, items, value } = props;
   const id = items.find((i) => i.mesh === value)?.id;
   return (
     <label className="picker">
@@ -442,7 +442,7 @@ function Picker(props: {
         value={id === undefined ? "" : String(id)}
         onChange={(e) => {
           const v = e.currentTarget.value;
-          app.pick(side, items.find((i) => String(i.id) === v)?.mesh ?? null);
+          document.pick(side, items.find((i) => String(i.id) === v)?.mesh ?? null);
         }}
       >
         <option value="">—</option>

@@ -571,9 +571,15 @@ export interface Result {
    * removed (one entry per section that cut it).
    */
   sections: { section: ClientId; mesh: ClientId; result: SectionResultWire | null }[];
-  history: { canUndo: boolean; canRedo: boolean };
+  history: { canUndo: boolean; canRedo: boolean; undoCount?: number; redoCount?: number };
   /** The bytes the history holds. Omitted by poisoned results. */
   historyBytes?: number;
+  /**
+   * Outermost `step` `phase: "end"` RPCs that closed in this batch, in order,
+   * with whether the scene committed changes (`true`) or dropped an empty step
+   * (`false`). Omitted when none closed.
+   */
+  stepsEnded?: { rev: number; committed: boolean }[];
   /**
    * What happened to the application's entries in this batch, in order: each
    * was undone, redone or dropped, by the request of revision `rev`. Omitted

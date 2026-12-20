@@ -7,8 +7,10 @@
 // is mounted as before (hidden ones too). A tab's chunks load at once when it is
 // hovered, focused or opened.
 import { useEffect } from "react";
+import { useEditor, useWorkspace } from "../../editor-core/react";
+import type { EditorWorkspace } from "../../editor-core/state/editor-workspace";
+import type { WorkbenchTab } from "../../editor-core/state/types";
 import { LazyChunk } from "../../shared/ux/lazy-chunk";
-import { type AppState, useWorkspaceState, type WorkbenchTab } from "../state/app-state";
 
 /** The chunks, in the order they load while the page is idle: the first screen's, then what a loaded mesh is for. */
 export const featureChunks = {
@@ -80,10 +82,10 @@ const FETCH_TIMEOUT_MS = 5000;
  * its way over the network, or after a while: while its bytes are still to
  * come, it has made no progress. Returns the function that cancels it.
  */
-export function whenFetched(app: Pick<AppState, "getSnapshot" | "subscribe">, run: () => void): () => void {
-  const boot = app.getSnapshot().jobs[0]?.id;
+export function whenFetched(workspace: Pick<EditorWorkspace, "getSnapshot" | "subscribe">, run: () => void): () => void {
+  const boot = workspace.getSnapshot().jobs[0]?.id;
   const fetching = () =>
-    app
+    workspace
       .getSnapshot()
       .jobs.some((j) => j.id === boot && j.phase !== "done" && j.phase !== "error" && (j.progress ?? 0) === 0);
   if (!fetching()) {
@@ -98,7 +100,7 @@ export function whenFetched(app: Pick<AppState, "getSnapshot" | "subscribe">, ru
     stop();
     run();
   };
-  const off = app.subscribe(() => {
+  const off = workspace.subscribe(() => {
     if (!fetching()) {
       go();
     }
@@ -112,18 +114,19 @@ export function whenFetched(app: Pick<AppState, "getSnapshot" | "subscribe">, ru
  * idle and the mesh it boots onto is here; failed ones again when the network
  * is back.
  */
-export function useFeatureChunks(app: AppState): void {
-  const tab = useWorkspaceState(app.workspace, (s) => s.activeTab);
+export function useFeatureChunks(): void {
+  const { workspace } = useEditor();
+  const tab = useWorkspace((s) => s.activeTab);
   useEffect(() => preloadTab(tab), [tab]);
   useEffect(() => {
     const load = () => void loadAll();
     let cancel = whenIdle(() => {
-      cancel = whenFetched(app, load);
+      cancel = whenFetched(workspace, load);
     });
     window.addEventListener("online", load);
     return () => {
       cancel();
       window.removeEventListener("online", load);
     };
-  }, [app]);
+  }, [workspace]);
 }

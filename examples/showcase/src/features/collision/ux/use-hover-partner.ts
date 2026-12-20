@@ -8,7 +8,7 @@ import type { MeshHandle, Scene } from "fast-mesh-wasm";
 import { useScene } from "fast-mesh-wasm/react";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useCallback, useEffect, useReducer, useRef, useSyncExternalStore } from "react";
-import { inspect } from "../../../app/state/readouts";
+import { inspect } from "../../../editor-core/state/readouts";
 import { type Hover, useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 import { type MemberValues, nearestPartner } from "./group-math";
 import { readMember } from "./use-group-contact";

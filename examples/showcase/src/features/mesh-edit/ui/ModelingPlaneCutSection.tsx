@@ -1,19 +1,31 @@
 // Destructive Plane Cut section of the Modeling & Resampling panel: axis
-// selection, custom normal scrub inputs, offset, cap toggle, and keep side.
-import type { Item } from "../../../app/state/app-state";
+// selection, custom normal scrub inputs, offset, cap toggle, and keep side,
+// bound directly to `editor.commands.modeling.planeCut`.
+import { useEditor, useEditorStore } from "../../../editor-core/react";
+import type { Item } from "../../../editor-core/state/types";
 import { LengthInput } from "../../../shared/ui/LengthInput";
 import { ScrubInput } from "../../../shared/ui/ScrubInput";
 import type { LengthUnit } from "../../../shared/ux/units";
-import type { useModelingOps } from "../ux/use-modeling-ops";
 
 export function ModelingPlaneCutSection(props: {
   activeItem: Item | null;
   units: LengthUnit;
-  ops: ReturnType<typeof useModelingOps>;
+  cutBounds: [number, number];
   disabled: boolean;
   showHeading: boolean;
 }) {
-  const { activeItem, units, ops, disabled, showHeading } = props;
+  const { activeItem, units, cutBounds, disabled, showHeading } = props;
+  const editor = useEditor();
+  const cmd = editor.commands.modeling;
+  const m = useEditorStore(cmd.state, (s) => s);
+  const canCut = activeItem !== null && cmd.planeCut.canExecute({ mesh: activeItem.mesh });
+
+  const setCutNormalComponent = (idx: number, text: string) => {
+    const next: [number, number, number] = [...m.cutCustomNormal];
+    next[idx] = Number(text) || 0;
+    cmd.patch({ cutCustomNormal: next });
+  };
+
   return (
     <div className="op">
       {showHeading ? <h3>Plane Cut (Destructive)</h3> : null}
@@ -24,15 +36,15 @@ export function ModelingPlaneCutSection(props: {
             key={ax}
             type="button"
             data-modeling-cut-axis={ax}
-            aria-pressed={ops.cutAxis === ax}
+            aria-pressed={m.cutAxis === ax}
             disabled={disabled}
-            onClick={() => ops.setCutAxis(ax)}
+            onClick={() => cmd.patch({ cutAxis: ax })}
           >
             {ax === "custom" ? "Custom" : ax.toUpperCase()}
           </button>
         ))}
       </div>
-      {ops.cutAxis === "custom" ? (
+      {m.cutAxis === "custom" ? (
         <div className="op-row">
           {(["nx", "ny", "nz"] as const).map((label, idx) => (
             <ScrubInput
@@ -40,8 +52,8 @@ export function ModelingPlaneCutSection(props: {
               label={label}
               step={0.05}
               aria-label={`Custom cut normal ${label}`}
-              value={ops.cutCustomNormal[idx]}
-              onChange={(v) => ops.setCutNormalComponent(idx, String(v))}
+              value={m.cutCustomNormal[idx]}
+              onChange={(v) => setCutNormalComponent(idx, String(v))}
             />
           ))}
         </div>
@@ -50,21 +62,21 @@ export function ModelingPlaneCutSection(props: {
         label="Offset"
         aria-label="Cut plane offset"
         data-modeling-cut-offset
-        min={ops.cutBounds[0]}
-        max={ops.cutBounds[1]}
-        mm={ops.cutOffset}
+        min={cutBounds[0]}
+        max={cutBounds[1]}
+        mm={m.cutOffset}
         unit={units}
-        presetsMm={[{ label: "Center", value: (ops.cutBounds[0] + ops.cutBounds[1]) / 2 }]}
-        onMm={ops.setCutOffset}
+        presetsMm={[{ label: "Center", value: (cutBounds[0] + cutBounds[1]) / 2 }]}
+        onMm={(cutOffset) => cmd.patch({ cutOffset })}
       />
       <div className="op-row cut-options-row">
         <label className="check">
           <input
             type="checkbox"
             data-modeling-cut-cap
-            checked={ops.cutCap}
+            checked={m.cutCap}
             disabled={disabled}
-            onChange={(e) => ops.setCutCap(e.currentTarget.checked)}
+            onChange={(e) => cmd.patch({ cutCap: e.currentTarget.checked })}
           />
           Cap holes
         </label>
@@ -74,9 +86,9 @@ export function ModelingPlaneCutSection(props: {
               key={side}
               type="button"
               data-modeling-cut-side={side}
-              aria-pressed={ops.cutKeepSide === side}
+              aria-pressed={m.cutKeepSide === side}
               disabled={disabled}
-              onClick={() => ops.setCutKeepSide(side)}
+              onClick={() => cmd.patch({ cutKeepSide: side })}
             >
               Keep {side}
             </button>
@@ -87,8 +99,12 @@ export function ModelingPlaneCutSection(props: {
         type="button"
         className="primary cut-run-btn"
         data-modeling-cut-run
-        disabled={disabled || !ops.canCut}
-        onClick={() => ops.runCut()}
+        disabled={disabled || !canCut}
+        onClick={() => {
+          if (activeItem !== null) {
+            void cmd.planeCut.execute({ mesh: activeItem.mesh });
+          }
+        }}
       >
         Cut Mesh
       </button>

@@ -5,7 +5,8 @@
 // go through the panel's one-action-at-a-time runner.
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { useState } from "react";
-import type { AppState, Item } from "../../../app/state/app-state";
+import type { Item } from "../../../editor-core/document/types";
+import { useEditor } from "../../../editor-core/react";
 import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 import { commitFaceSelection, isItemVisible } from "./face-selection-ops";
 import { EMPTY_U32, sanitizeSelectedTriangles } from "./face-sets";
@@ -22,10 +23,10 @@ import {
 type RunAction = (label: string, fn: () => Promise<string> | string) => Promise<void>;
 
 export function useSelectCriteria(
-  app: AppState,
   store: SceneStore,
   actions: { activeItem: Item | null; runAction: RunAction },
 ) {
+  const { document, toolState } = useEditor();
   const runtime = useViewportRuntime();
   const [criterion, setCriterion] = useState<FaceCriterion>("area");
   const [params, setParams] = useState<CriteriaParams>(DEFAULT_CRITERIA_PARAMS);
@@ -37,8 +38,8 @@ export function useSelectCriteria(
     if (!activeItem) return;
     const label = criterionLabel(criterion);
     // The mode and settings as clicked; the selection it combines with as it lands.
-    const { combineMode, adjacency } = app.getSnapshot().wave6.select;
-    const others = app
+    const { combineMode, adjacency } = toolState.getSnapshot().wave6.select;
+    const others = document
       .getSnapshot()
       .items.filter((it) => it.id !== activeItem.id && isItemVisible(store, it.mesh))
       .map((it) => it.mesh);
@@ -51,7 +52,7 @@ export function useSelectCriteria(
         camera,
         adjacency,
       });
-      const combined = commitFaceSelection(app, store, activeItem, incoming, combineMode);
+      const combined = commitFaceSelection(toolState, store, activeItem, incoming, combineMode);
       return `${label}: ${incoming.length} faces matched (${combined.length} selected).`;
     });
   };
@@ -62,13 +63,13 @@ export function useSelectCriteria(
       const indices = store.scene.views(activeItem.mesh).indices();
       const current = sanitizeSelectedTriangles(
         indices,
-        app.getSnapshot().wave6.select.selectedByMesh[activeItem.id] ?? EMPTY_U32,
+        toolState.getSnapshot().wave6.select.selectedByMesh[activeItem.id] ?? EMPTY_U32,
       );
       if (current.length === 0) {
         return "Nothing selected to expand.";
       }
       const grown = await expandSelectionToComponents(store.scene, activeItem.mesh, current);
-      const combined = commitFaceSelection(app, store, activeItem, grown, "replace");
+      const combined = commitFaceSelection(toolState, store, activeItem, grown, "replace");
       return `Expanded to components (${combined.length} faces).`;
     });
   };

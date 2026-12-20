@@ -107,6 +107,8 @@ export interface SceneSnapshot {
   revision: number;
   meshes: ReadonlyMap<MeshHandle, MeshState>;
   history: { canUndo: boolean; canRedo: boolean };
+  readonly undoCount: number;
+  readonly redoCount: number;
   sections: ReadonlyMap<SectionHandle, SectionState>;
   selection: MeshHandle | null;
   /** `"error"` when any mesh, section or the history has an error, else `"computing"` while any is pending. */
@@ -176,6 +178,8 @@ export const EMPTY_SNAPSHOT: SceneSnapshot = Object.freeze({
   revision: 0,
   meshes: Object.freeze(new Map<MeshHandle, MeshState>()),
   history: Object.freeze({ canUndo: false, canRedo: false }),
+  undoCount: 0,
+  redoCount: 0,
   sections: Object.freeze(new Map<SectionHandle, SectionState>()),
   selection: null,
   status: "idle",

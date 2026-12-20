@@ -30,6 +30,8 @@ export type SectionPatch = Partial<SectionParts>;
 export interface HistoryStepMeta {
   readonly label?: string;
   readonly detail?: string;
+  /** When `true`, suppress `{ type: "commit" }` if the engine dropped an empty step. */
+  readonly skipEmpty?: boolean;
 }
 
 /** An undoable mutation recorded through {@link SceneStore}. */

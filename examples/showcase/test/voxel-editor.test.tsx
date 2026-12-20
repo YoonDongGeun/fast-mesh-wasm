@@ -1,3 +1,5 @@
+import type { Editor } from "../src/editor-core";
+import { EditorProvider } from "../src/editor-core/react";
 // @vitest-environment jsdom
 import type { MeshHandle, Scene } from "fast-mesh-wasm";
 import { SceneProvider } from "fast-mesh-wasm/react";
@@ -5,7 +7,6 @@ import { createSceneStore } from "fast-mesh-wasm/store";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AppState } from "../src/app/state/app-state";
 import type { Engine } from "../src/app/App";
 import type { Loader } from "../src/io/loader";
 import type { VolumePayload } from "../src/io/protocol";
@@ -50,11 +51,9 @@ function makePayload(volumeId: string): VolumePayload {
 
 import { createTestEditor } from "./helpers/editor-harness";
 
-function makeContext(app: AppState, store: ReturnType<typeof createSceneStore>, loader: Loader) {
-  const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
+function makeContext(editor: Editor, store: ReturnType<typeof createSceneStore>, loader: Loader) {
   cleanups.push(() => editor.dispose());
   return {
-    app,
     editor,
     engine: { mode: "local", scene: store.scene, threads: () => 1, isolated: false } as unknown as Engine,
     loader,
@@ -72,9 +71,9 @@ function makeContext(app: AppState, store: ReturnType<typeof createSceneStore>, 
 describe("VoxelEditorWorkspace", () => {
   it("shows quick-load cards when empty and loads sample CT on click", async () => {
     const store = createSceneStore(createMockScene());
-    const app = new AppState();
+    const { editor } = createTestEditor();
     const loader = { fetchVolume: vi.fn(), extractVolumeMesh: vi.fn() } as unknown as Loader;
-    const ctx = makeContext(app, store, loader);
+    const ctx = makeContext(editor, store, loader);
 
     const container = document.createElement("div");
     document.body.appendChild(container);
@@ -82,7 +81,7 @@ describe("VoxelEditorWorkspace", () => {
 
     await act(async () => {
       root = createRoot(container);
-      root.render(createElement(SceneProvider, { store }, createElement(VoxelEditorWorkspace, ctx)));
+      root.render(createElement(SceneProvider, { store }, createElement(EditorProvider, { editor }, createElement(VoxelEditorWorkspace, ctx))));
     });
     cleanups.push(async () => {
       await act(async () => root.unmount());
@@ -100,10 +99,10 @@ describe("VoxelEditorWorkspace", () => {
 
   it("renders 2x2 MPR layout, switches layouts, steps slices by wheel, and extracts mesh to Mesh Editor", async () => {
     const store = createSceneStore(createMockScene());
-    const app = new AppState();
-    app.setActiveEditor("voxel");
+    const { editor } = createTestEditor();
+    editor.workspace.setActiveEditor("voxel");
 
-    const volItem = app.addMesh(store, {
+    const volItem = editor.document.addMesh(store, {
       name: "Head CT",
       positions: Float64Array.from([0, 0, 0, 1, 0, 0, 0, 1, 0]),
       indices: Uint32Array.from([0, 1, 2]),
@@ -113,7 +112,7 @@ describe("VoxelEditorWorkspace", () => {
       preset: "Bone",
     });
 
-    const extractedItem = app.addMesh(store, {
+    const extractedItem = editor.document.addMesh(store, {
       name: "Head CT · ISO 300",
       positions: Float64Array.from([0, 0, 0, 1, 0, 0, 0, 1, 0]),
       indices: Uint32Array.from([0, 1, 2]),
@@ -129,7 +128,7 @@ describe("VoxelEditorWorkspace", () => {
       extractVolumeMesh: vi.fn().mockResolvedValue([extractedItem]),
     } as unknown as Loader;
 
-    const ctx = makeContext(app, store, loader);
+    const ctx = makeContext(editor, store, loader);
     const container = document.createElement("div");
     document.body.appendChild(container);
     let root: Root;
@@ -140,7 +139,11 @@ describe("VoxelEditorWorkspace", () => {
         createElement(
           SceneProvider,
           { store },
-          createElement("div", null, createElement(VoxelTopTools, ctx), createElement(VoxelEditorWorkspace, ctx)),
+          createElement(
+            EditorProvider,
+            { editor },
+            createElement("div", null, createElement(VoxelTopTools, ctx), createElement(VoxelEditorWorkspace, ctx)),
+          ),
         ),
       );
     });
@@ -167,11 +170,11 @@ describe("VoxelEditorWorkspace", () => {
 
     // Wheel event on axial slice steps slice index
     const axialCanvas = container.querySelector('[data-slice="axial"] canvas') as HTMLCanvasElement;
-    const beforeSlice = app.getSnapshot().volumeMpr?.slices.axial ?? 0;
+    const beforeSlice = editor.toolState.getSnapshot().volumeMpr?.slices.axial ?? 0;
     await act(async () => {
       axialCanvas.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: 100 }));
     });
-    expect(app.getSnapshot().volumeMpr?.slices.axial).toBe(beforeSlice + 1);
+    expect(editor.toolState.getSnapshot().volumeMpr?.slices.axial).toBe(beforeSlice + 1);
 
     // Extract Mesh to Scene -> adds mesh and shows "Open in Mesh →" CTA
     const extractBtn = container.querySelector('[data-action="voxel-extract-mesh"]') as HTMLButtonElement;
@@ -185,6 +188,6 @@ describe("VoxelEditorWorkspace", () => {
     await act(async () => {
       goMeshBtn.click();
     });
-    expect(app.getSnapshot().activeEditor).toBe("mesh");
+    expect(editor.workspace.getSnapshot().activeEditor).toBe("mesh");
   });
 });

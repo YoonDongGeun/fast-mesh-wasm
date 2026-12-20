@@ -3,7 +3,7 @@
 // selection.
 import type { MeshHandle } from "fast-mesh-wasm";
 import { meshState, type SceneSnapshot } from "fast-mesh-wasm/store";
-import type { Item } from "../../../app/state/app-state";
+import type { Item } from "../../../editor-core/document/types";
 
 /** Filters `items` down to visible, unlocked meshes that sculpt/mask tools can target (#229). */
 export function eligibleSculptItems(items: readonly Item[], storeSnapshot: SceneSnapshot): Item[] {

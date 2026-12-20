@@ -1,3 +1,4 @@
+import type { Editor } from "../src/editor-core";
 // @vitest-environment jsdom
 // The geodesic map and surface path wiring (#252), on the real engine: the
 // inspect panel's two sections (arming, the map with its readouts, iso-lines,
@@ -30,7 +31,7 @@ import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import * as THREE from "three";
 import type { LineSegments2 } from "three/addons/lines/LineSegments2.js";
-import { AppState, type Item } from "../src/app/state/app-state";
+import type { Item } from "../src/editor-core/state/types";
 import { useKeyboardShortcuts } from "../src/app/ux/use-keyboard-shortcuts";
 import { viewportHint } from "../src/app/ux/viewport-hint";
 import { EditorProvider } from "../src/editor-core/react";
@@ -49,6 +50,7 @@ import { geodesicMapProbe } from "../src/features/inspect/ux/use-geodesic-map";
 import { useSurfacePickPointer } from "../src/features/inspect/ux/use-surface-pick";
 import { blobbySphere } from "../src/io/demo";
 import { formatLength } from "../src/shared/ux/units";
+import { CanvasInputAdapter } from "../src/viewport/ux/canvas-input-adapter";
 import { view } from "../src/viewport/ux/view";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -88,19 +90,19 @@ function liveTriangleCount(indices: ArrayLike<number>): number {
   return n;
 }
 
-function addMesh(store: SceneStore, app: AppState, name: string, positions: Float64Array, indices: Uint32Array): Item {
-  return app.addMesh(store, { name, positions, indices, center: [0, 0, 0], radius: 1, volumeId: null, preset: null });
+function addMesh(store: SceneStore, editor: Editor, name: string, positions: Float64Array, indices: Uint32Array): Item {
+  return editor.document.addMesh(store, { name, positions, indices, center: [0, 0, 0], radius: 1, volumeId: null, preset: null });
 }
 
 /** A scene with the unit sphere "Ball" selected, and a second ball "Other" beside it. */
 function setup() {
   const scene = new Scene();
   const store = createSceneStore(scene);
-  const app = new AppState();
+  const { editor } = createTestEditor({ store });
   const d = blobbySphere([0, 0, 0], 1, 32, 16, 0);
-  const item = addMesh(store, app, "Ball", d.positions, d.indices);
+  const item = addMesh(store, editor, "Ball", d.positions, d.indices);
   const e = blobbySphere([4, 0, 0], 1, 32, 16, 0);
-  const other = addMesh(store, app, "Other", e.positions, e.indices);
+  const other = addMesh(store, editor, "Other", e.positions, e.indices);
   store.select(item.mesh);
   store.commitFrame();
   scene.clearHistory();
@@ -108,11 +110,10 @@ function setup() {
     store.dispose();
     scene.free();
   });
-  return { scene, store, app, item, other };
+  return { scene, store, editor, item, other };
 }
 
-function mount(app: AppState, store: SceneStore, scene: Scene): HTMLElement {
-  const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
+function mount(editor: Editor, store: SceneStore, scene: Scene): HTMLElement {
   const host = document.createElement("div");
   document.body.appendChild(host);
   const root: Root = createRoot(host);
@@ -120,7 +121,7 @@ function mount(app: AppState, store: SceneStore, scene: Scene): HTMLElement {
     root.render(
       <SceneProvider store={store}>
         <EditorProvider editor={editor}>
-          <InspectPanel app={app} scene={scene} />
+          <InspectPanel scene={scene} />
         </EditorProvider>
       </SceneProvider>,
     );
@@ -184,12 +185,12 @@ const CAP: V3[] = [0, 1, 2, 3].map((k) => {
   return [Math.sin(0.7) * Math.cos(phi), Math.cos(0.7), Math.sin(0.7) * Math.sin(phi)];
 });
 
-async function tap(app: AppState, scene: Scene, dirs: readonly V3[]): Promise<void> {
+async function tap(editor: Editor, scene: Scene, dirs: readonly V3[]): Promise<void> {
   await act(async () => {
     for (const d of dirs) {
-      void queueSurfaceTap(app, scene, Promise.resolve(hitToward(scene, d)));
+      void queueSurfaceTap(editor, scene, Promise.resolve(hitToward(scene, d)));
     }
-    await surfacePathIdle(app);
+    await surfacePathIdle(editor);
     await new Promise((r) => setTimeout(r, 0));
   });
 }
@@ -253,31 +254,31 @@ class NodeWorker implements WorkerLike {
 
 describe("geodesic distance section (#252)", () => {
   it("arms on the selected mesh only, and disarms the other pointer tools", async () => {
-    const { scene, store, app, item } = setup();
-    const host = mount(app, store, scene);
+    const { scene, store, editor, item } = setup();
+    const host = mount(editor, store, scene);
     const pick = action(host, "geodesic-pick");
     expect(pick.disabled).toBe(false);
     act(() => {
-      app.setInspectTool("ruler");
-      app.setMaskPaint(true);
+      editor.toolState.setInspectTool("ruler");
+      editor.toolState.setMaskPaint(true);
     });
     await click(pick);
-    expect(surfacePathOf(app).getSnapshot()).toMatchObject({ armed: "sources", mesh: item.mesh });
-    expect(app.getSnapshot().inspectTool).toBeNull();
-    expect(app.getSnapshot().maskPaint).toBe(false);
+    expect(surfacePathOf(editor).getSnapshot()).toMatchObject({ armed: "sources", mesh: item.mesh });
+    expect(editor.toolState.getSnapshot().inspectTool).toBeNull();
+    expect(editor.toolState.getSnapshot().maskPaint).toBe(false);
     expect(pick.getAttribute("aria-pressed")).toBe("true");
     // One pick at a time.
     await click(action(host, "path-pick"));
-    expect(surfacePathOf(app).getSnapshot().armed).toBe("path");
+    expect(surfacePathOf(editor).getSnapshot().armed).toBe("path");
     expect(pick.getAttribute("aria-pressed")).toBe("false");
     // Pressing the armed one disarms it; another tool arming stands it down and keeps the picks.
     await click(action(host, "path-pick"));
-    expect(surfacePathOf(app).getSnapshot().armed).toBeNull();
+    expect(surfacePathOf(editor).getSnapshot().armed).toBeNull();
     await click(pick);
-    await tap(app, scene, [[0, 1, 0]]);
-    await act(async () => app.setInspectTool("query"));
-    expect(surfacePathOf(app).getSnapshot().armed).toBeNull();
-    expect(surfacePathOf(app).getSnapshot().sources).toHaveLength(1);
+    await tap(editor, scene, [[0, 1, 0]]);
+    await act(async () => editor.toolState.setInspectTool("query"));
+    expect(surfacePathOf(editor).getSnapshot().armed).toBeNull();
+    expect(surfacePathOf(editor).getSnapshot().sources).toHaveLength(1);
 
     // Nothing selected: nothing to arm.
     await act(async () => {
@@ -289,14 +290,14 @@ describe("geodesic distance section (#252)", () => {
   });
 
   it("maps the distance from every source, in the chosen method and unit", async () => {
-    const { scene, store, app, item } = setup();
-    const host = mount(app, store, scene);
+    const { scene, store, editor, item } = setup();
+    const host = mount(editor, store, scene);
     const runs = geodesicMapProbe.runs;
     await click(action(host, "geodesic-pick"));
-    await tap(app, scene, [[0, 1, 0]]);
+    await tap(editor, scene, [[0, 1, 0]]);
     await frame(store);
     const one = scene.inspect.geodesicDistances(item.mesh, [0]);
-    let overlay = app.getSnapshot().surfaceFieldValues;
+    let overlay = editor.document.getSnapshot().surfaceFieldValues;
     expect(overlay?.mesh).toBe(item.mesh);
     expect(Array.from(overlay?.values ?? [])).toEqual(Array.from(one));
     const max = Math.max(...one);
@@ -308,7 +309,7 @@ describe("geodesic distance section (#252)", () => {
     expect(geodesicMapProbe.runs).toBe(runs + 1);
 
     // A second source brings the farthest vertex closer.
-    await tap(app, scene, [[0, -1, 0]]);
+    await tap(editor, scene, [[0, -1, 0]]);
     await frame(store);
     expect(readoutOf(host)).toContain("2 sources");
     const two = Math.max(...scene.inspect.geodesicDistances(item.mesh, [0, 481]));
@@ -319,10 +320,10 @@ describe("geodesic distance section (#252)", () => {
     await click(q(host, '[data-geodesic-method="heatMethod"]'));
     await frame(store);
     const heat = scene.inspect.geodesicDistances(item.mesh, [0, 481], { method: "heatMethod" });
-    overlay = app.getSnapshot().surfaceFieldValues;
+    overlay = editor.document.getSnapshot().surfaceFieldValues;
     expect(Array.from(overlay?.values ?? [])).toEqual(Array.from(heat));
     expect(readoutOf(host)).toContain("heat method");
-    await act(async () => app.setUnits("in"));
+    await act(async () => editor.view.setUnits("in"));
     expect(readoutOf(host)).toContain(`farthest ${formatLength(Math.max(...heat), "in")}`);
 
     // Undo source, then Clear.
@@ -331,14 +332,14 @@ describe("geodesic distance section (#252)", () => {
     expect(readoutOf(host)).toContain("1 source");
     await click(action(host, "geodesic-clear"));
     await frame(store);
-    expect(app.getSnapshot().surfaceFieldValues).toBeNull();
+    expect(editor.document.getSnapshot().surfaceFieldValues).toBeNull();
     expect(readoutOf(host)).toBeNull();
     expect(geodesicMapProbe.shown).toBeNull();
   });
 
   it("while a query runs, only the latest sources are asked for next, and a cleared map does not come back", async () => {
-    const { scene, store, app } = setup();
-    const host = mount(app, store, scene);
+    const { scene, store, editor } = setup();
+    const host = mount(editor, store, scene);
     const real = scene.inspect.geodesicDistances;
     const asks: { sources: readonly number[]; answer: () => void; fail: (e: Error) => void }[] = [];
     (scene.inspect as { geodesicDistances: unknown }).geodesicDistances = (m: MeshHandle, src: readonly number[], o: never) =>
@@ -354,16 +355,16 @@ describe("geodesic distance section (#252)", () => {
       });
     };
     await click(action(host, "geodesic-pick"));
-    await tap(app, scene, [[0, 1, 0]]);
+    await tap(editor, scene, [[0, 1, 0]]);
     expect(asks.map((a) => a.sources.length)).toEqual([1]);
     expect(host.textContent).toContain("Computing surface distances");
     // Two more sources while it runs: the first answer is stale, and the next ask is for all three.
-    await tap(app, scene, [[1, 0, 0]]);
-    await tap(app, scene, [[0, 0, 1]]);
+    await tap(editor, scene, [[1, 0, 0]]);
+    await tap(editor, scene, [[0, 0, 1]]);
     expect(asks).toHaveLength(1);
     await answer(0);
     expect(asks.map((a) => a.sources.length)).toEqual([1, 3]);
-    expect(app.getSnapshot().surfaceFieldValues).toBeNull();
+    expect(editor.document.getSnapshot().surfaceFieldValues).toBeNull();
     expect(geodesicMapProbe.runs).toBe(runs);
     await answer(1);
     expect(geodesicMapProbe.runs).toBe(runs + 1);
@@ -371,25 +372,25 @@ describe("geodesic distance section (#252)", () => {
     expect(host.textContent).not.toContain("Computing surface distances");
 
     // Cleared while a query runs: nothing shows when it answers.
-    await tap(app, scene, [[0, -1, 0]]);
+    await tap(editor, scene, [[0, -1, 0]]);
     await click(action(host, "geodesic-clear"));
     await answer(2);
-    expect(app.getSnapshot().surfaceFieldValues).toBeNull();
+    expect(editor.document.getSnapshot().surfaceFieldValues).toBeNull();
     expect(readoutOf(host)).toBeNull();
 
     // Cleared in the same tick as the answer, before anything re-renders: it is not shown for a moment either.
     const landed = geodesicMapProbe.runs;
-    await tap(app, scene, [[0, 1, 0]]);
+    await tap(editor, scene, [[0, 1, 0]]);
     await act(async () => {
-      surfacePathOf(app).set({ sources: [] });
+      surfacePathOf(editor).set({ sources: [] });
       asks[3].answer();
       await new Promise((r) => setTimeout(r, 0));
     });
     expect(geodesicMapProbe.runs).toBe(landed);
-    expect(app.getSnapshot().surfaceFieldValues).toBeNull();
+    expect(editor.document.getSnapshot().surfaceFieldValues).toBeNull();
 
     // A failing query says why, and asks nothing more.
-    await tap(app, scene, [[0, 1, 0]]);
+    await tap(editor, scene, [[0, 1, 0]]);
     await act(async () => {
       asks[4].fail(new Error("out of memory"));
       await new Promise((r) => setTimeout(r, 0));
@@ -399,8 +400,8 @@ describe("geodesic distance section (#252)", () => {
   });
 
   it("the surface taking another colouring while a query runs is not overridden", async () => {
-    const { scene, store, app } = setup();
-    const host = mount(app, store, scene);
+    const { scene, store, editor } = setup();
+    const host = mount(editor, store, scene);
     const real = scene.inspect.geodesicDistances;
     let answer = () => {};
     (scene.inspect as { geodesicDistances: unknown }).geodesicDistances = (m: MeshHandle, src: readonly number[], o: never) =>
@@ -408,7 +409,7 @@ describe("geodesic distance section (#252)", () => {
         answer = () => res(real(m, src, o));
       });
     await click(action(host, "geodesic-pick"));
-    await tap(app, scene, [[0, 1, 0]]);
+    await tap(editor, scene, [[0, 1, 0]]);
     // The user shows an inspect map meanwhile: the later action wins.
     await click(q(host, '[data-inspect-map-kind="quality"]'));
     await click(action(host, "inspect-map-show"));
@@ -422,41 +423,41 @@ describe("geodesic distance section (#252)", () => {
   });
 
   it("draws iso-lines at a spacing in the display unit", async () => {
-    const { scene, store, app, item } = setup();
-    const host = mount(app, store, scene);
+    const { scene, store, editor, item } = setup();
+    const host = mount(editor, store, scene);
     await click(action(host, "geodesic-pick"));
-    await tap(app, scene, [[0, 1, 0]]);
+    await tap(editor, scene, [[0, 1, 0]]);
     await frame(store);
-    expect(surfacePathOf(app).getSnapshot().isoLines).toBeNull();
+    expect(surfacePathOf(editor).getSnapshot().isoLines).toBeNull();
     const spacingInput = () => q<HTMLInputElement>(host, "[data-geodesic-iso-spacing]");
     expect(spacingInput().disabled).toBe(true);
     await click(q(host, "[data-geodesic-iso]"));
     const auto = autoIsoSpacing(Math.max(...scene.inspect.geodesicDistances(item.mesh, [0])));
     expect(Number(spacingInput().value)).toBeCloseTo(auto, 6);
-    const isoAuto = surfacePathOf(app).getSnapshot().isoLines!.length;
+    const isoAuto = surfacePathOf(editor).getSnapshot().isoLines!.length;
     expect(isoAuto).toBeGreaterThan(0);
     expect(geodesicMapProbe.shown?.isoSpacing).toBeCloseTo(auto, 9);
 
     // Half the spacing draws more; an empty field goes back to the automatic spacing.
     await type(spacingInput(), String(auto / 2));
-    expect(surfacePathOf(app).getSnapshot().isoLines!.length).toBeGreaterThan(isoAuto * 1.5);
+    expect(surfacePathOf(editor).getSnapshot().isoLines!.length).toBeGreaterThan(isoAuto * 1.5);
     await type(spacingInput(), "0");
-    expect(surfacePathOf(app).getSnapshot().isoLines!.length).toBe(isoAuto);
+    expect(surfacePathOf(editor).getSnapshot().isoLines!.length).toBe(isoAuto);
     // In inches the same spacing shows as its inch value, and typing takes inches.
-    await act(async () => app.setUnits("in"));
+    await act(async () => editor.view.setUnits("in"));
     expect(Number(spacingInput().value)).toBeCloseTo(auto / 25.4, 5);
     await type(spacingInput(), String(auto / 25.4 / 2));
     expect(geodesicMapProbe.shown?.isoSpacing).toBeCloseTo(auto / 2, 5);
 
     await click(q(host, "[data-geodesic-iso]"));
-    expect(surfacePathOf(app).getSnapshot().isoLines).toBeNull();
+    expect(surfacePathOf(editor).getSnapshot().isoLines).toBeNull();
   });
 
   it("shares the overlay: the surface field and the inspect maps take it, and it takes it back", async () => {
-    const { scene, store, app } = setup();
-    const host = mount(app, store, scene);
+    const { scene, store, editor } = setup();
+    const host = mount(editor, store, scene);
     await click(action(host, "geodesic-pick"));
-    await tap(app, scene, [[0, 1, 0]]);
+    await tap(editor, scene, [[0, 1, 0]]);
     await frame(store);
     expect(geodesicMapProbe.shown).not.toBeNull();
 
@@ -470,7 +471,7 @@ describe("geodesic distance section (#252)", () => {
     expect(geodesicMapProbe.shown).toBeNull();
     expect(readoutOf(host)).toBeNull();
     // The sources stay: Show map brings the map back over it.
-    expect(surfacePathOf(app).getSnapshot().sources).toHaveLength(1);
+    expect(surfacePathOf(editor).getSnapshot().sources).toHaveLength(1);
     await click(action(host, "geodesic-show"));
     await frame(store);
     expect(geodesicMapProbe.shown).not.toBeNull();
@@ -479,25 +480,25 @@ describe("geodesic distance section (#252)", () => {
     // A surface field mode takes it, and adding a source turns the field off.
     await click(q(host, '[data-inspect-field-mode="meanCurvature"]'));
     await frame(store);
-    expect(app.getSnapshot().surfaceField.mode).toBe("meanCurvature");
+    expect(editor.document.getSnapshot().surfaceField.mode).toBe("meanCurvature");
     expect(geodesicMapProbe.shown).toBeNull();
-    await tap(app, scene, [[1, 0, 0]]);
+    await tap(editor, scene, [[1, 0, 0]]);
     await frame(store);
-    expect(app.getSnapshot().surfaceField.mode).toBe("none");
+    expect(editor.document.getSnapshot().surfaceField.mode).toBe("none");
     expect(geodesicMapProbe.shown?.sources).toHaveLength(2);
   });
 });
 
 describe("surface path section (#252)", () => {
   it("draws, undoes and closes a path with its length", async () => {
-    const { scene, store, app } = setup();
-    const host = mount(app, store, scene);
+    const { scene, store, editor } = setup();
+    const host = mount(editor, store, scene);
     expect(action(host, "path-close").disabled).toBe(true);
     await click(action(host, "path-pick"));
-    await tap(app, scene, [CAP[0]]);
+    await tap(editor, scene, [CAP[0]]);
     expect(pathOf(host)).toBe("1 point · click the next point");
-    await tap(app, scene, CAP.slice(1, 3));
-    const path = () => surfacePathOf(app).getSnapshot().path!;
+    await tap(editor, scene, CAP.slice(1, 3));
+    const path = () => surfacePathOf(editor).getSnapshot().path!;
     expect(pathOf(host)).toBe(`3 points · ${formatLength(pathLength(path()), "mm")}`);
     expect(action(host, "path-close").disabled).toBe(false);
     for (const cut of ["path-trim-inside", "path-trim-outside", "path-split"]) {
@@ -508,15 +509,15 @@ describe("surface path section (#252)", () => {
     expect(path().points).toHaveLength(2);
     expect(path().legs).toHaveLength(1);
     expect(action(host, "path-close").disabled).toBe(true);
-    await tap(app, scene, CAP.slice(2));
+    await tap(editor, scene, CAP.slice(2));
     await click(action(host, "path-close"));
     await act(async () => {
-      await surfacePathIdle(app);
+      await surfacePathIdle(editor);
     });
     expect(path()).toMatchObject({ closed: true });
     expect(path().legs).toHaveLength(4);
     expect(pathOf(host)).toBe(`4 points · ${formatLength(pathLength(path()), "mm")} · closed loop`);
-    await act(async () => app.setUnits("in"));
+    await act(async () => editor.view.setUnits("in"));
     expect(pathOf(host)).toBe(`4 points · ${formatLength(pathLength(path()), "in")} · closed loop`);
     for (const cut of ["path-trim-inside", "path-trim-outside", "path-split"]) {
       expect(action(host, cut).disabled).toBe(false);
@@ -527,29 +528,29 @@ describe("surface path section (#252)", () => {
     expect(path()).toMatchObject({ closed: false });
     expect(action(host, "path-split").disabled).toBe(true);
     await click(action(host, "path-clear"));
-    expect(surfacePathOf(app).getSnapshot().path).toBeNull();
+    expect(surfacePathOf(editor).getSnapshot().path).toBeNull();
     expect(pathOf(host)).toBeNull();
   });
 
   it("trims the selected mesh along the loop, one undo step, and clears the picks", async () => {
-    const { scene, store, app, item } = setup();
-    const host = mount(app, store, scene);
+    const { scene, store, editor, item } = setup();
+    const host = mount(editor, store, scene);
     const whole = tri(scene, item.mesh);
     for (const [button, side] of [
       ["path-trim-inside", "inside"],
       ["path-trim-outside", "outside"],
     ] as const) {
       await click(action(host, "path-pick"));
-      await tap(app, scene, [...CAP, CAP[0]]);
+      await tap(editor, scene, [...CAP, CAP[0]]);
       await click(action(host, button));
       // At once, before the frame that would deliver the change: the loop cannot be cut along twice.
-      expect(surfacePathOf(app).getSnapshot().path).toBeNull();
+      expect(surfacePathOf(editor).getSnapshot().path).toBeNull();
       expect(action(host, "path-split").disabled).toBe(true);
       await frame(store);
       expect(tri(scene, item.mesh)).not.toBe(whole);
       expect(host.querySelector("[data-path-status]")?.textContent).toContain(`kept the ${side} (${tri(scene, item.mesh)} triangles)`);
       // The picks belonged to the shape that was cut.
-      expect(surfacePathOf(app).getSnapshot()).toMatchObject({ path: null, armed: null });
+      expect(surfacePathOf(editor).getSnapshot()).toMatchObject({ path: null, armed: null });
       await act(async () => {
         store.undo();
         store.commitFrame();
@@ -560,15 +561,15 @@ describe("surface path section (#252)", () => {
   });
 
   it("splits the mesh into two, one undo step, and says what went where", async () => {
-    const { scene, store, app, item } = setup();
-    const host = mount(app, store, scene);
+    const { scene, store, editor, item } = setup();
+    const host = mount(editor, store, scene);
     const whole = tri(scene, item.mesh);
     await click(action(host, "path-pick"));
-    await tap(app, scene, [...CAP, CAP[0]]);
+    await tap(editor, scene, [...CAP, CAP[0]]);
     await click(action(host, "path-split"));
     await frame(store);
-    expect(app.getSnapshot().items.map((i) => i.name)).toEqual(["Ball", "Other", "Ball inside"]);
-    const inside = app.getSnapshot().items[2];
+    expect(editor.document.getSnapshot().items.map((i) => i.name)).toEqual(["Ball", "Other", "Ball inside"]);
+    const inside = editor.document.getSnapshot().items[2];
     const status = host.querySelector("[data-path-status]")?.textContent ?? "";
     expect(status).toContain(`"Ball" keeps the outside (${tri(scene, item.mesh)} triangles)`);
     expect(status).toContain(`"Ball inside" holds the inside (${tri(scene, inside.mesh)})`);
@@ -585,17 +586,17 @@ describe("surface path section (#252)", () => {
   it("a loop that separates nothing says so and keeps the path and the map", async () => {
     const scene = new Scene();
     const store = createSceneStore(scene);
-    const app = new AppState();
+    const { editor } = createTestEditor({ store });
     cleanups.push(() => {
       store.dispose();
       scene.free();
     });
     const prim = generatePrimitive({ kind: "torus", majorRadius: 1, minorRadius: 0.35 });
-    const ring = addMesh(store, app, "Ring", Float64Array.from(prim.positions), prim.indices);
+    const ring = addMesh(store, editor, "Ring", Float64Array.from(prim.positions), prim.indices);
     store.select(ring.mesh);
     store.commitFrame();
     scene.clearHistory();
-    const host = mount(app, store, scene);
+    const host = mount(editor, store, scene);
     // Once around the tube, off the mesh lines.
     const dirs = [0, 0.3, 0, -0.3, 0.2].map((a, k): { at: V3; toward: V3 } => {
       const t = (k * 2 * Math.PI) / 5;
@@ -606,8 +607,8 @@ describe("surface path section (#252)", () => {
     await click(action(host, "geodesic-pick"));
     const shoot = (d: { at: V3; toward: V3 }) => scene.raycast(d.at, d.toward)!;
     await act(async () => {
-      void queueSurfaceTap(app, scene, Promise.resolve(shoot(dirs[0])));
-      await surfacePathIdle(app);
+      void queueSurfaceTap(editor, scene, Promise.resolve(shoot(dirs[0])));
+      await surfacePathIdle(editor);
     });
     await frame(store);
     expect(geodesicMapProbe.shown).not.toBeNull();
@@ -616,13 +617,13 @@ describe("surface path section (#252)", () => {
     await click(action(host, "path-pick"));
     await act(async () => {
       for (const d of [...dirs, dirs[0]]) {
-        void queueSurfaceTap(app, scene, Promise.resolve(shoot(d)));
+        void queueSurfaceTap(editor, scene, Promise.resolve(shoot(d)));
       }
-      await surfacePathIdle(app);
+      await surfacePathIdle(editor);
     });
     await frame(store);
     const before = surface(scene, ring.mesh);
-    const path = surfacePathOf(app).getSnapshot().path;
+    const path = surfacePathOf(editor).getSnapshot().path;
     expect(path?.closed).toBe(true);
     const shown = geodesicMapProbe.shown;
     for (const cut of ["path-trim-inside", "path-trim-outside", "path-split"]) {
@@ -632,10 +633,10 @@ describe("surface path section (#252)", () => {
       expect(host.querySelector("[data-path-error]")?.textContent).toBe(NO_CUT_MESSAGE);
       // Nothing changed, and nothing is lost: the same path, the sources and the map.
       expect(surface(scene, ring.mesh)).toEqual(before);
-      expect(surfacePathOf(app).getSnapshot().path).toBe(path);
-      expect(surfacePathOf(app).getSnapshot().sources).toHaveLength(1);
+      expect(surfacePathOf(editor).getSnapshot().path).toBe(path);
+      expect(surfacePathOf(editor).getSnapshot().sources).toHaveLength(1);
       expect(geodesicMapProbe.shown).toEqual(shown);
-      expect(app.getSnapshot().items.map((i) => i.name)).toEqual(["Ring"]);
+      expect(editor.document.getSnapshot().items.map((i) => i.name)).toEqual(["Ring"]);
       expect(scene.canUndo()).toBe(false);
     }
     // After that the watcher is back: an edit clears the picks.
@@ -643,19 +644,19 @@ describe("surface path section (#252)", () => {
       scene.edit(ring.mesh, [{ op: "setPositions", vertices: [0], positions: Float64Array.from([2, 2, 2]) }]);
       store.commitFrame();
     });
-    expect(surfacePathOf(app).getSnapshot().path).toBeNull();
+    expect(surfacePathOf(editor).getSnapshot().path).toBeNull();
   });
 
   it("a failed cut on a Worker scene, whose taken-back changes arrive later, keeps the picks too", async () => {
     const scene: WorkerScene = await createWorkerScene({ createWorker: () => new NodeWorker() });
     const store = createSceneStore(scene);
-    const app = new AppState();
+    const { editor } = createTestEditor({ store });
     cleanups.push(() => {
       store.dispose();
       scene.terminate();
     });
     const prim = generatePrimitive({ kind: "torus", majorRadius: 1, minorRadius: 0.35 });
-    const ring = addMesh(store, app, "Ring", Float64Array.from(prim.positions), prim.indices);
+    const ring = addMesh(store, editor, "Ring", Float64Array.from(prim.positions), prim.indices);
     const settle = async () => {
       for (let k = 0; k < 500; k++) {
         await frame(store, 2);
@@ -667,7 +668,6 @@ describe("surface path section (#252)", () => {
     };
     await settle();
     act(() => store.select(ring.mesh));
-    const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
     const host = document.createElement("div");
     document.body.appendChild(host);
     const root = createRoot(host);
@@ -675,7 +675,7 @@ describe("surface path section (#252)", () => {
       root.render(
         <SceneProvider store={store}>
           <EditorProvider editor={editor}>
-            <InspectPanel app={app} scene={scene} />
+            <InspectPanel scene={scene} />
           </EditorProvider>
         </SceneProvider>,
       );
@@ -705,11 +705,11 @@ describe("surface path section (#252)", () => {
     })();
     await act(async () => {
       for (const shot of shots) {
-        void queueSurfaceTap(app, scene, shot as Promise<RayHit | null>);
+        void queueSurfaceTap(editor, scene, shot as Promise<RayHit | null>);
       }
-      await surfacePathIdle(app);
+      await surfacePathIdle(editor);
     });
-    const path = surfacePathOf(app).getSnapshot().path;
+    const path = surfacePathOf(editor).getSnapshot().path;
     expect(path?.closed).toBe(true);
     const before = surface(scene, ring.mesh);
     for (const cut of ["path-trim-inside", "path-split"]) {
@@ -723,36 +723,36 @@ describe("surface path section (#252)", () => {
       for (let k = 0; k < 5; k++) {
         await frame(store, 5);
       }
-      expect(surfacePathOf(app).getSnapshot().path).toBe(path);
+      expect(surfacePathOf(editor).getSnapshot().path).toBe(path);
       expect(surface(scene, ring.mesh)).toEqual(before);
       expect(store.getSnapshot().history.canUndo).toBe(false);
-      expect(app.getSnapshot().items.map((i) => i.name)).toEqual(["Ring"]);
+      expect(editor.document.getSnapshot().items.map((i) => i.name)).toEqual(["Ring"]);
     }
     looping = false;
     await loop;
   }, 60_000);
 
   it("says when the accurate method is slow on the selected mesh", async () => {
-    const { scene, store, app, item } = setup();
-    const host = mount(app, store, scene);
+    const { scene, store, editor, item } = setup();
+    const host = mount(editor, store, scene);
     expect(host.querySelector("[data-geodesic-slow]")).toBeNull();
     await click(q(host, '[data-geodesic-method="heatMethod"]'));
     expect(host.querySelector("[data-geodesic-slow]")).toBeNull();
     // The list's triangle count is the one it was loaded with.
     (item as { triangles: number }).triangles = 1_046_528;
-    await act(async () => app.setUnits("in"));
+    await act(async () => editor.view.setUnits("in"));
     expect(host.querySelector("[data-geodesic-slow]")?.textContent).toContain("1046528");
     await click(q(host, '[data-geodesic-method="dijkstra"]'));
     expect(host.querySelector("[data-geodesic-slow]")).toBeNull();
   });
 
   it("a locked mesh can be measured but not cut", async () => {
-    const { scene, store, app, item } = setup();
-    const host = mount(app, store, scene);
+    const { scene, store, editor, item } = setup();
+    const host = mount(editor, store, scene);
     await click(action(host, "path-pick"));
-    await tap(app, scene, [...CAP, CAP[0]]);
+    await tap(editor, scene, [...CAP, CAP[0]]);
     expect(action(host, "path-split").disabled).toBe(false);
-    await act(async () => app.setMeshLocked(item.mesh, true));
+    await act(async () => editor.document.setMeshLocked(item.mesh, true));
     expect(action(host, "path-split").disabled).toBe(true);
     expect(host.textContent).toContain("The mesh is locked");
   });
@@ -764,23 +764,23 @@ describe("the picks belong to their mesh", () => {
     const ctx = setup();
     earlier?.(ctx);
     ctx.store.commitFrame();
-    const host = mount(ctx.app, ctx.store, ctx.scene);
+    const host = mount(ctx.editor, ctx.store, ctx.scene);
     await click(action(host, "geodesic-pick"));
-    await tap(ctx.app, ctx.scene, [[0, 1, 0]]);
+    await tap(ctx.editor, ctx.scene, [[0, 1, 0]]);
     await frame(ctx.store);
     await click(action(host, "path-pick"));
-    await tap(ctx.app, ctx.scene, CAP.slice(0, 3));
-    expect(surfacePathOf(ctx.app).getSnapshot().path?.points).toHaveLength(3);
-    expect(surfacePathOf(ctx.app).getSnapshot().sources).toHaveLength(1);
+    await tap(ctx.editor, ctx.scene, CAP.slice(0, 3));
+    expect(surfacePathOf(ctx.editor).getSnapshot().path?.points).toHaveLength(3);
+    expect(surfacePathOf(ctx.editor).getSnapshot().sources).toHaveLength(1);
     return { ...ctx, host };
   }
-  const kept = (app: AppState) => {
-    const s = surfacePathOf(app).getSnapshot();
+  const kept = (editor: Editor) => {
+    const s = surfacePathOf(editor).getSnapshot();
     expect(s.path?.points).toHaveLength(3);
     expect(s.sources).toHaveLength(1);
   };
-  const gone = (app: AppState) => {
-    const s = surfacePathOf(app).getSnapshot();
+  const gone = (editor: Editor) => {
+    const s = surfacePathOf(editor).getSnapshot();
     expect(s.path).toBeNull();
     expect(s.sources).toHaveLength(0);
     expect(s.isoLines).toBeNull();
@@ -788,7 +788,7 @@ describe("the picks belong to their mesh", () => {
 
   it("an edit, a move, its undo and a removal clear them, and the map with them", async () => {
     for (const change of ["edit", "move", "undo", "remove"] as const) {
-      const { scene, store, app, item } = await picked(({ scene: s, item: i }) => {
+      const { scene, store, editor, item } = await picked(({ scene: s, item: i }) => {
         if (change === "undo") {
           s.edit(i.mesh, [{ op: "setPositions", vertices: [0], positions: Float64Array.from([0, 1.1, 0]) }]);
         }
@@ -802,13 +802,13 @@ describe("the picks belong to their mesh", () => {
           expect(scene.canUndo()).toBe(true);
           store.undo();
         } else {
-          app.removeMesh(store, item);
+          editor.document.removeMesh(store, item);
         }
         store.commitFrame();
       });
       await frame(store);
-      gone(app);
-      expect(app.getSnapshot().surfaceFieldValues).toBeNull();
+      gone(editor);
+      expect(editor.document.getSnapshot().surfaceFieldValues).toBeNull();
       expect(geodesicMapProbe.shown).toBeNull();
       for (const fn of cleanups.splice(0).reverse()) {
         fn();
@@ -817,17 +817,17 @@ describe("the picks belong to their mesh", () => {
   });
 
   it("selecting another mesh clears them and disarms the pick", async () => {
-    const { store, app, other } = await picked();
+    const { store, editor, other } = await picked();
     await act(async () => {
       store.select(other.mesh);
       store.commitFrame();
     });
-    gone(app);
-    expect(surfacePathOf(app).getSnapshot()).toMatchObject({ mesh: null, armed: null });
+    gone(editor);
+    expect(surfacePathOf(editor).getSnapshot()).toMatchObject({ mesh: null, armed: null });
   });
 
   it("camera drags, colours and frames without a change keep them", async () => {
-    const { store, app, item } = await picked();
+    const { store, editor, item } = await picked();
     // Camera drags: the gesture is the orbit's, and nothing of the scene changes.
     view.dragging = true;
     for (const l of view.dragListeners) {
@@ -843,19 +843,19 @@ describe("the picks belong to their mesh", () => {
       store.commitFrame();
     });
     await frame(store);
-    kept(app);
-    expect(surfacePathOf(app).getSnapshot().armed).toBe("path");
+    kept(editor);
+    expect(surfacePathOf(editor).getSnapshot().armed).toBe("path");
   });
 
   it("another mesh's changes keep them", async () => {
-    const { scene, store, app, other } = await picked();
+    const { scene, store, editor, other } = await picked();
     await act(async () => {
       scene.edit(other.mesh, [{ op: "setPositions", vertices: [0], positions: Float64Array.from([4, 1.2, 0]) }]);
       store.setPlacement(other.mesh, { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [0, 1, 0] });
       store.commitFrame();
     });
     await frame(store);
-    kept(app);
+    kept(editor);
   });
 });
 
@@ -885,43 +885,53 @@ describe("canvas taps (#252)", () => {
     }
     el.dispatchEvent(e);
   }
-  function Pointer(props: { app: AppState; store: SceneStore }) {
-    useSurfacePickPointer(props.app, props.store);
+  function Pointer(props: { editor: Editor; store: SceneStore }) {
+    useSurfacePickPointer(props.editor, props.store);
     return null;
   }
-  async function pointer(app: AppState, store: SceneStore) {
+  async function pointer(editor: Editor, store: SceneStore) {
+    const el = three.current!.gl.domElement as HTMLCanvasElement;
+    const adapter = new CanvasInputAdapter({
+      canvas: el,
+      getCamera: () => three.current?.camera as THREE.Camera | null,
+      router: editor.pointer,
+      tapSlopPx: 4,
+    });
     const host = document.createElement("div");
     const root = createRoot(host);
     await act(async () => {
-      root.render(<Pointer app={app} store={store} />);
+      root.render(<EditorProvider editor={editor}><Pointer editor={editor} store={store} /></EditorProvider>);
     });
-    cleanups.push(() => act(() => root.unmount()));
+    cleanups.push(() => {
+      act(() => root.unmount());
+      adapter.dispose();
+    });
   }
-  async function settleTaps(app: AppState) {
+  async function settleTaps(editor: Editor) {
     await act(async () => {
       await new Promise((r) => setTimeout(r, 0));
-      await surfacePathIdle(app);
+      await surfacePathIdle(editor);
     });
   }
 
   it("a tap on the picked mesh lands; a drag, another button, a pinch and a miss do not", async () => {
-    const { store, app, item } = setup();
+    const { store, editor, item } = setup();
     const el = canvas(camera());
-    await pointer(app, store);
+    await pointer(editor, store);
     // Nothing armed: no listener takes the tap.
     fire(el, "pointerdown", 100, 100);
     fire(el, "pointerup", 100, 100);
-    await settleTaps(app);
-    expect(surfacePathOf(app).getSnapshot().sources).toHaveLength(0);
+    await settleTaps(editor);
+    expect(surfacePathOf(editor).getSnapshot().sources).toHaveLength(0);
 
-    await act(async () => surfacePathOf(app).set({ mesh: item.mesh, armed: "sources" }));
+    await act(async () => surfacePathOf(editor).set({ mesh: item.mesh, armed: "sources" }));
     const tapAt = async (x: number, y: number, up: [number, number] = [x, y], extra: Record<string, unknown> = {}) => {
       fire(el, "pointerdown", x, y, extra);
       fire(el, "pointerup", up[0], up[1], extra);
-      await settleTaps(app);
+      await settleTaps(editor);
     };
     await tapAt(100, 100);
-    expect(surfacePathOf(app).getSnapshot().sources).toHaveLength(1);
+    expect(surfacePathOf(editor).getSnapshot().sources).toHaveLength(1);
     // The camera orbit's drag, the other buttons, a two-finger gesture and empty space.
     await tapAt(100, 100, [140, 100]);
     await tapAt(110, 110, [110, 110], { button: 2 });
@@ -929,13 +939,13 @@ describe("canvas taps (#252)", () => {
     await tapAt(120, 100);
     view.multiTouch = false;
     await tapAt(2, 2);
-    expect(surfacePathOf(app).getSnapshot().sources).toHaveLength(1);
+    expect(surfacePathOf(editor).getSnapshot().sources).toHaveLength(1);
     await tapAt(120, 100);
-    expect(surfacePathOf(app).getSnapshot().sources).toHaveLength(2);
+    expect(surfacePathOf(editor).getSnapshot().sources).toHaveLength(2);
   });
 
   it("looks past a mesh in front of the picked one, and stays put while the camera moves", async () => {
-    const { scene, store, app, item, other } = setup();
+    const { scene, store, editor, item, other } = setup();
     // "Other" between the camera and the ball.
     await act(async () => {
       store.setPlacement(other.mesh, { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [-4, 0, 2] });
@@ -943,13 +953,13 @@ describe("canvas taps (#252)", () => {
     });
     const cam = camera();
     const el = canvas(cam);
-    await pointer(app, store);
-    await act(async () => surfacePathOf(app).set({ mesh: item.mesh, armed: "path" }));
+    await pointer(editor, store);
+    await act(async () => surfacePathOf(editor).set({ mesh: item.mesh, armed: "path" }));
     expect(scene.raycast([0, 0, 4], [0, 0, -1])?.mesh).toBe(other.mesh);
     fire(el, "pointerdown", 100, 100);
     fire(el, "pointerup", 100, 100);
-    await settleTaps(app);
-    let path = surfacePathOf(app).getSnapshot().path;
+    await settleTaps(editor);
+    let path = surfacePathOf(editor).getSnapshot().path;
     expect(path?.points).toHaveLength(1);
     const first = path!.points[0].point;
     expect(first[2]).toBeCloseTo(1, 1);
@@ -962,8 +972,8 @@ describe("canvas taps (#252)", () => {
     cam.updateMatrixWorld();
     fire(el, "pointerdown", 100, 100);
     fire(el, "pointerup", 100, 100);
-    await settleTaps(app);
-    path = surfacePathOf(app).getSnapshot().path;
+    await settleTaps(editor);
+    path = surfacePathOf(editor).getSnapshot().path;
     expect(path?.points).toHaveLength(2);
     expect(path!.points[0].point).toEqual(first);
     expect(path!.points[1].point[0]).toBeCloseTo(1, 1);
@@ -972,7 +982,7 @@ describe("canvas taps (#252)", () => {
 
 describe("what the viewport draws (#252)", () => {
   it("markers, the path over the surface and through it, its label, and the iso-lines", async () => {
-    const { scene, store, app, item } = setup();
+    const { scene, store, editor, item } = setup();
     const el = document.createElement("canvas");
     three.current = { camera: new THREE.PerspectiveCamera(), gl: { domElement: el }, raycaster: new THREE.Raycaster() };
     const added = vi.spyOn(THREE.Object3D.prototype, "add");
@@ -980,11 +990,16 @@ describe("what the viewport draws (#252)", () => {
     const root = createRoot(host);
     const layer = () => (
       <SceneProvider store={store}>
-        <SurfacePathLayer app={app} store={store} />
+        <EditorProvider editor={editor}>
+          <SurfacePathLayer store={store} />
+        </EditorProvider>
       </SceneProvider>
     );
     await act(async () => root.render(layer()));
-    cleanups.push(() => act(() => root.unmount()));
+    cleanups.push(() => {
+      act(() => root.unmount());
+      editor.dispose();
+    });
     // The group's own add call (the layer's six parts) is on `added`.
     const group = added.mock.contexts[added.mock.calls.findIndex((c) => c.length === 6)] as THREE.Group;
     added.mockRestore();
@@ -1003,9 +1018,9 @@ describe("what the viewport draws (#252)", () => {
     expect(drawn()).toEqual([0, 0, 0, 0, 0]);
     expect(label.visible).toBe(false);
 
-    await act(async () => surfacePathOf(app).set({ mesh: item.mesh, armed: "path" }));
-    await tap(app, scene, CAP.slice(0, 3));
-    const path = surfacePathOf(app).getSnapshot().path!;
+    await act(async () => surfacePathOf(editor).set({ mesh: item.mesh, armed: "path" }));
+    await tap(editor, scene, CAP.slice(0, 3));
+    const path = surfacePathOf(editor).getSnapshot().path!;
     const segments = path.legs.reduce((n, l) => n + l.positions.length / 3 - 1, 0);
     // Drawn just off the surface on both sides, with a wider dark edge under it, and once, faintly, through the mesh.
     expect(segmentsOf(line)).toBe(2 * segments);
@@ -1024,11 +1039,11 @@ describe("what the viewport draws (#252)", () => {
 
     // Iso-lines and sources draw too, and clearing empties it all.
     await act(async () =>
-      surfacePathOf(app).set({ isoLines: Float32Array.from([0, 0, 0, 1, 0, 0]), sources: [{ slot: 0, point: [0, 1, 0] }] }),
+      surfacePathOf(editor).set({ isoLines: Float32Array.from([0, 0, 0, 1, 0, 0]), sources: [{ slot: 0, point: [0, 1, 0] }] }),
     );
     expect(isoPoints()).toBe(2);
     expect(markers.children).toHaveLength(2 * 4);
-    await act(async () => surfacePathOf(app).set({ sources: [], path: null, isoLines: null }));
+    await act(async () => surfacePathOf(editor).set({ sources: [], path: null, isoLines: null }));
     expect(drawn()).toEqual([0, 0, 0, 0, 0]);
     expect(label.visible).toBe(false);
 
@@ -1036,20 +1051,18 @@ describe("what the viewport draws (#252)", () => {
     const freed = vi.fn();
     iso.geometry.addEventListener("dispose", freed);
     line.geometry.addEventListener("dispose", freed);
-    await act(async () => surfacePathOf(app).set({ isoLines: Float32Array.from([0, 0, 0, 1, 0, 0]) }));
-    await tap(app, scene, CAP.slice(0, 2));
+    await act(async () => surfacePathOf(editor).set({ isoLines: Float32Array.from([0, 0, 0, 1, 0, 0]) }));
+    await tap(editor, scene, CAP.slice(0, 2));
     expect(freed.mock.calls.length).toBeGreaterThanOrEqual(3);
   });
 });
 
 describe("the Esc key and the hint (#252)", () => {
   it("Esc stops the pick before it deselects", async () => {
-    const { store, app, item } = setup();
+    const { store, editor, item } = setup();
     function Keys() {
       const [, setMode] = useState<"translate" | "rotate" | "scale">("translate");
       useKeyboardShortcuts({
-        app,
-        select: (m) => store.select(m),
         selection: item.mesh,
         undo: () => {},
         redo: () => {},
@@ -1064,12 +1077,12 @@ describe("the Esc key and the hint (#252)", () => {
     }
     const host = document.createElement("div");
     const root = createRoot(host);
-    await act(async () => root.render(<Keys />));
+    await act(async () => root.render(<EditorProvider editor={editor}><Keys /></EditorProvider>));
     cleanups.push(() => act(() => root.unmount()));
-    await act(async () => surfacePathOf(app).set({ mesh: item.mesh, armed: "path" }));
+    await act(async () => surfacePathOf(editor).set({ mesh: item.mesh, armed: "path" }));
     const esc = () => act(async () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
     await esc();
-    expect(surfacePathOf(app).getSnapshot().armed).toBeNull();
+    expect(surfacePathOf(editor).getSnapshot().armed).toBeNull();
     expect(store.getSnapshot().selection).toBe(item.mesh);
     await esc();
     expect(store.getSnapshot().selection).toBeNull();

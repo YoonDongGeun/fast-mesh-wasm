@@ -1,14 +1,35 @@
 // Boolean CSG section of the Modeling & Resampling panel: target/source mesh
-// pickers, visual Venn operation cards, Keep originals toggle, and Run CTA.
-import type { Item } from "../../../app/state/app-state";
-import { BOOLEAN_OPERATIONS, type useModelingOps } from "../ux/use-modeling-ops";
+// pickers, visual Venn operation cards, Keep originals toggle, and direct
+// binding to `editor.commands.modeling.boolean`.
+import { BOOLEAN_OPERATIONS, pickOtherMesh } from "../../../editor-core/commands";
+import { useCommandRunner, useDocument, useEditor, useEditorStore } from "../../../editor-core/react";
+import type { Item } from "../../../editor-core/state/types";
 
 export function ModelingBooleanSection(props: {
   items: readonly Item[];
-  ops: ReturnType<typeof useModelingOps>;
+  activeItem: Item | null;
   showHeading: boolean;
 }) {
-  const { items, ops, showHeading } = props;
+  const { items, activeItem, showHeading } = props;
+  const editor = useEditor();
+  const cmd = editor.commands.modeling;
+  const m = useEditorStore(cmd.state, (s) => s);
+  const boolPair = useDocument((s) => s.boolPair);
+  const runner = useCommandRunner(editor);
+  const busy = runner.busy;
+
+  const resolvedTarget =
+    (boolPair.target !== null && items.some((i) => i.mesh === boolPair.target) ? boolPair.target : null) ??
+    activeItem?.mesh ??
+    null;
+  const resolvedSource = pickOtherMesh(items, resolvedTarget, boolPair.source);
+  const targetItem = resolvedTarget === null ? null : (items.find((i) => i.mesh === resolvedTarget) ?? null);
+  const sourceItem = resolvedSource === null ? null : (items.find((i) => i.mesh === resolvedSource) ?? null);
+  const canBoolean =
+    targetItem !== null &&
+    sourceItem !== null &&
+    cmd.boolean.canExecute({ target: targetItem.mesh, source: sourceItem.mesh });
+
   return (
     <div className="op modeling-card">
       {showHeading ? <h3>Boolean CSG</h3> : null}
@@ -17,11 +38,11 @@ export function ModelingBooleanSection(props: {
         <select
           aria-label="Boolean target mesh"
           data-modeling-boolean-target
-          value={ops.resolvedTarget === null ? "" : String(items.findIndex((i) => i.mesh === ops.resolvedTarget))}
-          disabled={ops.busy !== null}
+          value={resolvedTarget === null ? "" : String(items.findIndex((i) => i.mesh === resolvedTarget))}
+          disabled={busy}
           onChange={(e) => {
             const idx = Number(e.currentTarget.value);
-            ops.setBoolTarget(items[idx]?.mesh ?? null);
+            editor.document.setBoolPair({ target: items[idx]?.mesh ?? null });
           }}
         >
           {items.map((it, idx) => (
@@ -36,11 +57,11 @@ export function ModelingBooleanSection(props: {
         <select
           aria-label="Boolean source mesh"
           data-modeling-boolean-source
-          value={ops.resolvedSource === null ? "" : String(items.findIndex((i) => i.mesh === ops.resolvedSource))}
-          disabled={ops.busy !== null}
+          value={resolvedSource === null ? "" : String(items.findIndex((i) => i.mesh === resolvedSource))}
+          disabled={busy}
           onChange={(e) => {
             const idx = Number(e.currentTarget.value);
-            ops.setBoolSource(items[idx]?.mesh ?? null);
+            editor.document.setBoolPair({ source: items[idx]?.mesh ?? null });
           }}
         >
           {items.map((it, idx) => (
@@ -59,9 +80,9 @@ export function ModelingBooleanSection(props: {
               type="button"
               className="visual-action-card bool-op-card"
               data-modeling-boolean-op={op}
-              aria-pressed={ops.boolOp === op}
-              disabled={ops.busy !== null}
-              onClick={() => ops.setBoolOp(op)}
+              aria-pressed={m.boolOp === op}
+              disabled={busy}
+              onClick={() => cmd.patch({ boolOp: op })}
             >
               <svg viewBox="0 0 28 20" width="26" height="18" aria-hidden="true" className="bool-venn-icon">
                 {op === "union" ? (
@@ -92,9 +113,9 @@ export function ModelingBooleanSection(props: {
         <input
           type="checkbox"
           data-modeling-keep-originals
-          checked={ops.keepOriginals}
-          disabled={ops.busy !== null}
-          onChange={(e) => ops.setKeepOriginals(e.currentTarget.checked)}
+          checked={m.keepOriginals}
+          disabled={busy}
+          onChange={(e) => cmd.patch({ keepOriginals: e.currentTarget.checked })}
         />
         Keep originals
       </label>
@@ -102,8 +123,12 @@ export function ModelingBooleanSection(props: {
         type="button"
         className="primary modeling-primary-cta"
         data-modeling-boolean-run
-        disabled={ops.busy !== null || !ops.canBoolean || items.length < 2}
-        onClick={() => ops.runBoolean()}
+        disabled={busy || !canBoolean || items.length < 2}
+        onClick={() => {
+          if (targetItem !== null && sourceItem !== null) {
+            void cmd.boolean.execute({ target: targetItem.mesh, source: sourceItem.mesh });
+          }
+        }}
       >
         Run Boolean
       </button>

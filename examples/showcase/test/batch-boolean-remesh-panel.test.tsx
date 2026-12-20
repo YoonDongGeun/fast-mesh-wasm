@@ -1,3 +1,4 @@
+import type { Editor } from "../src/editor-core";
 // @vitest-environment jsdom
 // The Modeling panel's #254 sections wired to a real wasm Scene: the
 // multi-mesh boolean lists the shift-clicked meshes and runs on three of
@@ -14,7 +15,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { init, Scene } from "../../../packages/fast-mesh-wasm/dist/web.js";
 import type { Engine } from "../src/app/App";
-import { AppState, type Item } from "../src/app/state/app-state";
+import type { Item } from "../src/editor-core/state/types";
 import { MeshTopTools, MeshToolStrip } from "../src/editors/mesh/MeshToolStrip";
 import { ModelingPanel } from "../src/features/mesh-edit/ui/ModelingPanel";
 import { STATS_DELAY_MS } from "../src/features/mesh-edit/ux/use-isotropic-remesh";
@@ -39,10 +40,10 @@ afterEach(() => {
   }
 });
 
-function addBox(store: SceneStore, app: AppState, name: string, c: readonly [number, number, number]): Item {
+function addBox(store: SceneStore, editor: Editor, name: string, c: readonly [number, number, number]): Item {
   const [cx, cy, cz] = c;
   const [x0, x1, y0, y1, z0, z1] = [cx - 1, cx + 1, cy - 1, cy + 1, cz - 1, cz + 1];
-  return app.addMesh(store, {
+  return editor.document.addMesh(store, {
     name,
     positions: Float64Array.from([x0, y0, z0, x1, y0, z0, x1, y1, z0, x0, y1, z0, x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1]),
     indices: Uint32Array.from([0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 2, 3, 7, 2, 7, 6, 0, 4, 7, 0, 7, 3, 1, 2, 6, 1, 6, 5]),
@@ -67,9 +68,8 @@ function liveTriangles(scene: SceneLike, mesh: MeshHandle): number {
 function setup() {
   const scene = new Scene();
   const store = createSceneStore(scene);
-  const app = new AppState();
-  app.follow(store);
-  const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
+  const { editor } = createTestEditor({ store, followStore: false, trackHistory: false });
+  editor.document.follow(store);
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
@@ -86,11 +86,11 @@ function setup() {
         createElement(
           SceneProvider,
           { store },
-          createElement(EditorProvider, { editor }, createElement(ModelingPanel, { app })),
+          createElement(EditorProvider, { editor }, createElement(ModelingPanel)),
         ),
       );
     });
-  return { scene, store, app, editor, container, mount };
+  return { scene, store, editor, container, mount };
 }
 
 async function click(el: Element | null): Promise<void> {
@@ -120,11 +120,11 @@ async function typeInto(el: HTMLInputElement | null, value: string): Promise<voi
 
 describe("Modeling panel: multi-mesh boolean", () => {
   it("lists the shift-clicked meshes and runs on three of them, one undo restoring them", async () => {
-    const { scene, store, app, container, mount } = setup();
-    const a = addBox(store, app, "A", [0, 0, 0]);
-    const b = addBox(store, app, "B", [1, 0, 0]);
-    const c = addBox(store, app, "C", [0, 1, 0]);
-    selectMesh(app, (m) => store.select(m), null, a.mesh, false);
+    const { scene, store, editor, container, mount } = setup();
+    const a = addBox(store, editor, "A", [0, 0, 0]);
+    const b = addBox(store, editor, "B", [1, 0, 0]);
+    const c = addBox(store, editor, "C", [0, 1, 0]);
+    selectMesh(editor.document, (m) => store.select(m), null, a.mesh, false);
     mount();
 
     const run = () => container.querySelector<HTMLButtonElement>("[data-batch-boolean-run]");
@@ -132,8 +132,8 @@ describe("Modeling panel: multi-mesh boolean", () => {
     expect(run()?.disabled).toBe(true);
 
     act(() => {
-      selectMesh(app, (m) => store.select(m), store.getSnapshot().selection, b.mesh, true);
-      selectMesh(app, (m) => store.select(m), store.getSnapshot().selection, c.mesh, true);
+      selectMesh(editor.document, (m) => store.select(m), store.getSnapshot().selection, b.mesh, true);
+      selectMesh(editor.document, (m) => store.select(m), store.getSnapshot().selection, c.mesh, true);
     });
     const listed = Array.from(container.querySelectorAll("[data-batch-boolean-inputs] li")).map((li) => li.textContent);
     expect(listed).toEqual(["A (primary)", "B", "C"]);
@@ -149,32 +149,32 @@ describe("Modeling panel: multi-mesh boolean", () => {
     const report = container.querySelector("[data-batch-boolean-report]");
     expect(report?.classList.contains("error")).toBe(false);
     expect(report?.textContent).toMatch(/^Multi-mesh boolean: Difference of 3 meshes → A: \d+ triangles/);
-    expect(app.getSnapshot().items).toEqual([a]);
+    expect(editor.document.getSnapshot().items).toEqual([a]);
     expect(store.getSnapshot().selection).toBe(a.mesh);
 
     act(() => store.undo());
-    expect(app.getSnapshot().items).toEqual([a, b, c]);
+    expect(editor.document.getSnapshot().items).toEqual([a, b, c]);
     expect([a, b, c].map((i) => liveTriangles(scene, i.mesh))).toEqual([12, 12, 12]);
   });
 
   it("keeps the inputs by default and adds the result as a new mesh", async () => {
-    const { store, app, container, mount } = setup();
-    const inputs = [addBox(store, app, "A", [0, 0, 0]), addBox(store, app, "B", [1, 0, 0]), addBox(store, app, "C", [0, 1, 0])];
-    inputs.forEach((it, i) => selectMesh(app, (m) => store.select(m), store.getSnapshot().selection, it.mesh, i > 0));
+    const { store, editor, container, mount } = setup();
+    const inputs = [addBox(store, editor, "A", [0, 0, 0]), addBox(store, editor, "B", [1, 0, 0]), addBox(store, editor, "C", [0, 1, 0])];
+    inputs.forEach((it, i) => selectMesh(editor.document, (m) => store.select(m), store.getSnapshot().selection, it.mesh, i > 0));
     mount();
 
     expect(container.querySelector<HTMLInputElement>("[data-batch-boolean-keep]")?.checked).toBe(true);
     expect(container.querySelector<HTMLSelectElement>("[data-batch-boolean-method]")?.value).toBe("manifold");
     await click(container.querySelector("[data-batch-boolean-run]"));
-    expect(app.getSnapshot().items.map((i) => i.name)).toEqual(["A", "B", "C", "A union +2"]);
+    expect(editor.document.getSnapshot().items.map((i) => i.name)).toEqual(["A", "B", "C", "A union +2"]);
     expect(container.querySelector("[data-batch-boolean-report]")?.textContent).toContain("inputs kept");
   });
 });
 
 describe("Mesh Edit tool strip", () => {
   it("opens each #254 tool section cleanly", async () => {
-    const { scene, store, app } = setup();
-    const a = addBox(store, app, "A", [0, 0, 0]);
+    const { scene, store, editor } = setup();
+    const a = addBox(store, editor, "A", [0, 0, 0]);
     store.select(a.mesh);
     const host = document.createElement("div");
     document.body.appendChild(host);
@@ -188,7 +188,6 @@ describe("Mesh Edit tool strip", () => {
       loadSample: () => {},
       loadDemo: () => {},
     };
-    const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
     cleanups.push(() => {
       act(() => root.unmount());
       host.remove();
@@ -202,9 +201,9 @@ describe("Mesh Edit tool strip", () => {
           createElement(
             EditorProvider,
             { editor },
-            createElement(MeshTopTools, { app, editor, engine, loader, files, onOpenHelp: () => {} }),
-            createElement(MeshToolStrip, { app }),
-            createElement(ModelingPanel, { app }),
+            createElement(MeshTopTools, { editor, engine, loader, files, onOpenHelp: () => {} }),
+            createElement(MeshToolStrip, {}),
+            createElement(ModelingPanel),
           ),
         ),
       );
@@ -215,7 +214,7 @@ describe("Mesh Edit tool strip", () => {
       ["remesh", "[data-isotropic-section]"],
     ] as const) {
       await click(host.querySelector(`[data-tool-btn="${tool}"]`));
-      expect(app.getSnapshot().activeTool).toBe(tool);
+      expect(editor.workspace.getSnapshot().activeTool).toBe(tool);
       expect(host.querySelector<HTMLElement>(section)).not.toBeNull();
     }
   });
@@ -224,8 +223,8 @@ describe("Mesh Edit tool strip", () => {
 describe("Modeling panel: isotropic remesh", () => {
   it("defaults the target to the mean edge length and reports the triangle counts", async () => {
     vi.useFakeTimers();
-    const { scene, store, app, container, mount } = setup();
-    const a = addBox(store, app, "A", [0, 0, 0]);
+    const { scene, store, editor, container, mount } = setup();
+    const a = addBox(store, editor, "A", [0, 0, 0]);
     store.select(a.mesh);
     mount();
 

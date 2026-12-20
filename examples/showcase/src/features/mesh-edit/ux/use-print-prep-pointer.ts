@@ -8,8 +8,8 @@ import type { PointerRay } from "fast-mesh-wasm/editor";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useEffect, useRef } from "react";
-import { type AppState, useSceneState } from "../../../app/state/app-state";
-import type { Wave6PrintPrepState } from "../../../app/state/wave6-state";
+import { useDocument, useEditor } from "../../../editor-core/react";
+import type { Wave6PrintPrepState } from "../../../editor-core/state/types";
 import { useViewportInteraction } from "../../../viewport/ux/use-viewport-interaction";
 import { executeDrainHoleAtHit, executePlaceStampAtHit, getPlaceAlignToNormal } from "./print-prep-ops";
 import { computeHitPointAndWorldNormal, orientationFromSurfaceNormal } from "./surface-orientation";
@@ -89,7 +89,6 @@ export function printPrepPreviewPose(
 }
 
 export function usePrintPrepPointerTool(args: {
-  app: AppState;
   store: SceneStore;
   printPrep: Wave6PrintPrepState;
   /** Whether a viewport tool (drain hole, place stamp) is armed. */
@@ -98,8 +97,9 @@ export function usePrintPrepPointerTool(args: {
   preview: PrintPrepPreviewTarget;
   raycast: SurfaceRaycast;
 }): void {
-  const { app, store, printPrep, active, preview, raycast } = args;
-  const items = useSceneState(app.scene, (s) => s.items);
+  const { store, printPrep, active, preview, raycast } = args;
+  const editor = useEditor();
+  const items = useDocument((s) => s.items);
   const busyRef = useRef(false);
   const printPrepRef = useRef(printPrep);
   printPrepRef.current = printPrep;
@@ -174,7 +174,7 @@ export function usePrintPrepPointerTool(args: {
               preview.hide();
               return;
             }
-            preview.show(printPrepPreviewPose(printPrepRef.current, res.point, res.normal, getPlaceAlignToNormal(app)));
+            preview.show(printPrepPreviewPose(printPrepRef.current, res.point, res.normal, getPlaceAlignToNormal(editor)));
           });
         }
         return "pass";
@@ -198,7 +198,7 @@ export function usePrintPrepPointerTool(args: {
             if (prep.activeTool === "drainHole") {
               await executeDrainHoleAtHit({
                 store,
-                app,
+                app: editor.document,
                 target: res.mesh,
                 targetName: res.item?.name,
                 hitPoint: res.point,
@@ -209,13 +209,13 @@ export function usePrintPrepPointerTool(args: {
             } else if (prep.activeTool === "placeStamp") {
               await executePlaceStampAtHit({
                 store,
-                app,
+                app: editor.document,
                 target: res.mesh,
                 targetName: res.item?.name,
                 hitPoint: res.point,
                 hitNormal: res.normal,
                 placeParams: prep.placeParams,
-                alignToNormal: getPlaceAlignToNormal(app),
+                alignToNormal: getPlaceAlignToNormal(editor),
               });
             }
           } catch (err) {

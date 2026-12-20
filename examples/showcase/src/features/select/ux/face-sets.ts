@@ -2,7 +2,7 @@
 // hold live triangles, and the replace/add/subtract/intersect, sanitize and
 // invert operations the selection tools and modifiers combine them with.
 // Pure, for tests.
-import type { Wave6SelectState } from "../../../app/state/wave6-state";
+import type { Wave6SelectState } from "../../../editor-core/state/types";
 
 /** The empty selection. */
 export const EMPTY_U32 = new Uint32Array(0);

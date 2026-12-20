@@ -2199,6 +2199,18 @@ export class Scene implements SceneLike {
     return call(() => s.can_redo());
   }
 
+  /** Number of steps available to undo. */
+  undoCount(): number {
+    const s = this.#peek();
+    return call(() => s.undo_count());
+  }
+
+  /** Number of steps available to redo. */
+  redoCount(): number {
+    const s = this.#peek();
+    return call(() => s.redo_count());
+  }
+
   /** Closes an open step, then drops every undo and redo step. */
   clearHistory(): void {
     const s = this.#scene();
@@ -2324,8 +2336,12 @@ export class Scene implements SceneLike {
     this.#stepDepth++;
   }
 
-  /** Ends one nesting level of the open step. Throws `STEP_NOT_OPEN` when none is open. */
-  endStep(): void {
+  /**
+   * Ends one nesting level of the open step. Returns `true` iff an outermost
+   * non-empty step was committed onto the undo stack; returns `false` while
+   * nested or if an empty step was dropped. Throws `STEP_NOT_OPEN` when none is open.
+   */
+  endStep(): boolean {
     const s = this.#scene();
     const drag = this.#drag;
     if (drag !== undefined && this.#stepDepth > 0 && this.#stepDepth <= drag.depth) {
@@ -2333,13 +2349,14 @@ export class Scene implements SceneLike {
       // pending: land it in the closing step, as a non-coalesced move would.
       drag.applyPending();
     }
-    call(() => s.end_step());
+    const committed = call(() => s.end_step());
     this.#stepDepth--;
     // The caller closed the drag's step themselves.
     if (this.#drag !== undefined && this.#stepDepth < this.#drag.depth) {
       this.#drag.abandon();
     }
     this.#settleHistory();
+    return committed;
   }
 
   /**

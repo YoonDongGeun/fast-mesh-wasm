@@ -4,15 +4,15 @@
 // meshes (one undo step). A colouring needs two live members.
 import type { CollisionMode } from "fast-mesh-wasm";
 import { useState } from "react";
-import { type AppState, useSceneState } from "../../../app/state/app-state";
+import { useDocument, useEditor } from "../../../editor-core/react";
 import { liveMembers } from "../ux/groups";
 import { useNamedGroups } from "../ux/use-named-groups";
 
-export function GroupsBar(props: { app: AppState }) {
-  const { app } = props;
+export function GroupsBar() {
+  const { document } = useEditor();
   const { items, groups, collision, groupRules, setGroupCollisionMode, setVisible, ungroup, removeGroupMeshes } =
-    useNamedGroups(app);
-  const checks = useSceneState(app.scene, (s) => s.checks);
+    useNamedGroups();
+  const checks = useDocument((s) => s.checks);
   const [name, setName] = useState("");
 
   return (
@@ -34,7 +34,7 @@ export function GroupsBar(props: { app: AppState }) {
           disabled={checks.length === 0}
           title={checks.length === 0 ? "Tick meshes in the list first" : `Group ${checks.length} ticked meshes`}
           onClick={() => {
-            app.createGroup(name);
+            document.createGroup(name);
             setName("");
           }}
         >
@@ -66,7 +66,7 @@ export function GroupsBar(props: { app: AppState }) {
                       data-group-color={g.name}
                       checked={g.colored}
                       disabled={live.length < 2}
-                      onChange={(e) => app.setGroupColored(g.id, e.currentTarget.checked)}
+                      onChange={(e) => document.setGroupColored(g.id, e.currentTarget.checked)}
                     />
                     Color
                   </label>

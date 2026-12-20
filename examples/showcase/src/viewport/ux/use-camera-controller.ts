@@ -10,14 +10,8 @@ import { useScene } from "fast-mesh-wasm/react";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { TrackballControls } from "three/addons/controls/TrackballControls.js";
-import {
-  type AppState,
-  type CameraProjection,
-  type FocusRequest,
-  type Item,
-  useToolState,
-  useViewState,
-} from "../../app/state/app-state";
+import { useToolState, useView } from "../../editor-core/react";
+import type { CameraProjection, FocusRequest, Item } from "../../editor-core/state/types";
 import {
   applyCameraPose,
   type CameraPresetPose,
@@ -195,7 +189,6 @@ const projectionOf = (camera: THREE.Camera): CameraProjection =>
  * the move lands, so quick presses still add up to exact steps.
  */
 export function useCameraRequests(params: {
-  app: AppState;
   items: readonly Item[];
   orbit: TrackballControls | null;
   orbitTargetRef: RefObject<THREE.Vector3>;
@@ -204,14 +197,14 @@ export function useCameraRequests(params: {
   resetView: number;
   radiusOf: (mesh: MeshHandle) => number;
 }): void {
-  const { app, items, orbit, orbitTargetRef, cameraProjection, focus, resetView, radiusOf } = params;
+  const { items, orbit, orbitTargetRef, cameraProjection, focus, resetView, radiusOf } = params;
   const store = useScene();
   const camera = useThree((s) => s.camera);
   const size = useThree((s) => s.size);
-  const cameraPresetRequest = useViewState(app.view, (s) => s.cameraPresetRequest);
-  const cameraDirectionRequest = useViewState(app.view, (s) => s.cameraDirectionRequest);
-  const cameraStepRequest = useViewState(app.view, (s) => s.cameraStepRequest);
-  const healerFocusRequest = useToolState(app.tools, (s) => s.healerFocusRequest);
+  const cameraPresetRequest = useView((s) => s.cameraPresetRequest);
+  const cameraDirectionRequest = useView((s) => s.cameraDirectionRequest);
+  const cameraStepRequest = useView((s) => s.cameraStepRequest);
+  const healerFocusRequest = useToolState((s) => s.healerFocusRequest);
   // Read when a focus/preset request arrives: a new list of items is not a new request.
   const radiusRef = useRef(radiusOf);
   radiusRef.current = radiusOf;
@@ -326,9 +319,9 @@ export function useCameraRequests(params: {
       return;
     }
     lastPresetSeqRef.current = cameraPresetRequest.n;
-    const bounds = computeSceneBounds(itemsRef.current, store.scene, app);
+    const bounds = computeSceneBounds(itemsRef.current, store.scene);
     moveTo(presetPose(cameraPresetRequest.preset, bounds), presetFrame(cameraPresetRequest.preset));
-  }, [orbit, cameraPresetRequest, cameraProjection, store, app, camera, size.width, size.height]);
+  }, [orbit, cameraPresetRequest, cameraProjection, store, camera, size.width, size.height]);
 
   // Arbitrary ViewCube edge/corner direction snapping (#232).
   useEffect(() => {
@@ -336,10 +329,10 @@ export function useCameraRequests(params: {
       return;
     }
     lastDirSeqRef.current = cameraDirectionRequest.n;
-    const bounds = computeSceneBounds(itemsRef.current, store.scene, app);
+    const bounds = computeSceneBounds(itemsRef.current, store.scene);
     const { dir, up } = cameraDirectionRequest;
     moveTo(directionPose(dir, up, bounds), snapFrame({ dir, up }));
-  }, [orbit, cameraDirectionRequest, cameraProjection, store, app, camera, size.width, size.height]);
+  }, [orbit, cameraDirectionRequest, cameraProjection, store, camera, size.width, size.height]);
 
   // Navigation cube arrows (#255): orbit about the screen's axes or roll
   // about the view direction, about the orbit target at the same distance.

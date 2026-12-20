@@ -4,7 +4,7 @@
 // and Clear Selection without switching panels.
 import { useScene } from "fast-mesh-wasm/react";
 import { useState, useSyncExternalStore } from "react";
-import { type AppState, useToolState } from "../../app/state/app-state";
+import { useEditor, useToolState } from "../../editor-core/react";
 import { runExtrudeFaces } from "../../engine/workbench-ops";
 import {
   resolveActiveSelectItem,
@@ -13,15 +13,15 @@ import {
 import { EMPTY_U32, sanitizeSelectedTriangles } from "../../features/select/ux/face-sets";
 import { Icon } from "../../shared/ui/Icons";
 
-export function ViewportSelectionBar(props: { app: AppState }) {
-  const { app } = props;
+export function ViewportSelectionBar() {
+  const { document: doc, workspace, toolState } = useEditor();
   const store = useScene();
-  const selectState = useToolState(app.tools, (s) => s.wave6.select);
+  const selectState = useToolState((s) => s.wave6.select);
   const storeSnap = useSyncExternalStore(store.subscribe, () => store.getSnapshot());
   const [busy, setBusy] = useState<string | null>(null);
   void storeSnap;
 
-  const activeItem = resolveActiveSelectItem(app, store);
+  const activeItem = resolveActiveSelectItem(doc, store);
   if (activeItem === null) {
     return null;
   }
@@ -48,7 +48,7 @@ export function ViewportSelectionBar(props: { app: AppState }) {
     try {
       await fn();
     } catch (err) {
-      app.showToast(`${key} failed: ${err instanceof Error ? err.message : String(err)}`, "warn");
+      workspace.showToast(`${key} failed: ${err instanceof Error ? err.message : String(err)}`, "warn");
     } finally {
       setBusy(null);
     }
@@ -58,10 +58,10 @@ export function ViewportSelectionBar(props: { app: AppState }) {
     void runBarAction("Delete", async () => {
       if (!repair) return;
       await Promise.resolve(repair.deleteSelectedFaces(activeItem.mesh, selectedTris));
-      writeMeshFaceSelection(app, activeItem.id, EMPTY_U32);
+      writeMeshFaceSelection(toolState, activeItem.id, EMPTY_U32);
       store.commitFrame();
-      app.pushHistoryStep("Delete Selected Faces", activeItem.name);
-      app.showToast(`Deleted ${selectedTris.length.toLocaleString()} faces (Ctrl+Z to undo)`, "success");
+      workspace.pushHistoryStep("Delete Selected Faces", activeItem.name);
+      workspace.showToast(`Deleted ${selectedTris.length.toLocaleString()} faces (Ctrl+Z to undo)`, "success");
     });
 
   const onDetach = () =>
@@ -70,11 +70,11 @@ export function ViewportSelectionBar(props: { app: AppState }) {
       store.beginStep();
       try {
         const res = await Promise.resolve(repair.splitSelectedFaces(activeItem.mesh, selectedTris));
-        const adopted = app.adoptSceneMesh(store, res.detached, `${activeItem.name} (Detached)`);
-        writeMeshFaceSelection(app, activeItem.id, EMPTY_U32);
+        const adopted = doc.adoptSceneMesh(store, res.detached, `${activeItem.name} (Detached)`);
+        writeMeshFaceSelection(toolState, activeItem.id, EMPTY_U32);
         store.commitFrame();
-        app.pushHistoryStep("Detach Selected Faces", adopted.name);
-        app.showToast(`Detached ${selectedTris.length.toLocaleString()} faces as "${adopted.name}"`, "success");
+        workspace.pushHistoryStep("Detach Selected Faces", adopted.name);
+        workspace.showToast(`Detached ${selectedTris.length.toLocaleString()} faces as "${adopted.name}"`, "success");
       } finally {
         store.endStep();
       }
@@ -92,22 +92,22 @@ export function ViewportSelectionBar(props: { app: AppState }) {
           direction: "region",
         },
       });
-      writeMeshFaceSelection(app, activeItem.id, EMPTY_U32);
+      writeMeshFaceSelection(toolState, activeItem.id, EMPTY_U32);
       store.commitFrame();
-      app.pushHistoryStep("Extrude Selected Faces", activeItem.name);
-      app.showToast(`Extruded ${selectedTris.length.toLocaleString()} faces by ${dist} mm`, "success");
+      workspace.pushHistoryStep("Extrude Selected Faces", activeItem.name);
+      workspace.showToast(`Extruded ${selectedTris.length.toLocaleString()} faces by ${dist} mm`, "success");
     });
 
   const onSmooth = () =>
     void runBarAction("Smooth", async () => {
       if (!repair) return;
       const next = await Promise.resolve(repair.smoothSelectionBoundary(activeItem.mesh, selectedTris, 2));
-      writeMeshFaceSelection(app, activeItem.id, next);
-      app.showToast(`Smoothed selection boundary (${next.length.toLocaleString()} faces)`, "info");
+      writeMeshFaceSelection(toolState, activeItem.id, next);
+      workspace.showToast(`Smoothed selection boundary (${next.length.toLocaleString()} faces)`, "info");
     });
 
   const onClear = () => {
-    writeMeshFaceSelection(app, activeItem.id, EMPTY_U32);
+    writeMeshFaceSelection(toolState, activeItem.id, EMPTY_U32);
   };
 
   return (

@@ -2,7 +2,7 @@
 // screen's axes and the view direction, so the view lands on axis views.
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import type { CameraPreset } from "../src/app/state/app-state";
+import type { CameraPreset } from "../src/editor-core/state/types";
 import { presetFrame } from "../src/features/view/ux/camera";
 import { VIEW_CUBE_CORNERS } from "../src/features/view/ux/navigation-hud";
 import {

@@ -14,7 +14,6 @@ import type { LineSegments2 } from "three/addons/lines/LineSegments2.js";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { init, Scene } from "../../../packages/fast-mesh-wasm/dist/web.js";
 import type { Engine } from "../src/app/App";
-import { AppState } from "../src/app/state/app-state";
 import { MeshTopTools, MeshToolStrip } from "../src/editors/mesh/MeshToolStrip";
 import { MeshList } from "../src/features/home/ui/MeshList";
 import { InspectPanel } from "../src/features/inspect/ui/InspectPanel";
@@ -57,10 +56,10 @@ const LINE = { points: [0, 0, 0, 50.8, 0, 0], closed: false };
 async function mount() {
   const scene = new Scene();
   const store = createSceneStore(scene);
-  const app = new AppState();
-  app.follow(store);
+  const { editor } = createTestEditor({ store, followStore: false });
+  editor.document.follow(store);
   const d = blobbySphere([0, 0, 0], 1, 48, 32, 0);
-  const item = app.addMesh(store, { name: "Ball", ...d, center: [0, 0, 0], radius: 1, volumeId: null, preset: null });
+  const item = editor.document.addMesh(store, { name: "Ball", ...d, center: [0, 0, 0], radius: 1, volumeId: null, preset: null });
   store.select(item.mesh);
   store.commitFrame();
   scene.clearHistory();
@@ -78,7 +77,6 @@ async function mount() {
     loadSample: nothing,
     loadDemo: nothing,
   };
-  const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
   await act(async () => {
     root = createRoot(container);
     root.render(
@@ -88,10 +86,9 @@ async function mount() {
         createElement(
           EditorProvider,
           { editor },
-          createElement(MeshTopTools, { app, editor, engine, loader, files, onOpenHelp: nothing }),
-          createElement(MeshToolStrip, { app }),
+          createElement(MeshTopTools, { editor, engine, loader, files, onOpenHelp: nothing }),
+          createElement(MeshToolStrip, {}),
           createElement(MeshList, {
-            app,
             onLoad: nothing,
             onCancelLoad: nothing,
             onLoadPhantom: nothing,
@@ -99,10 +96,10 @@ async function mount() {
             onLoadDemo: nothing,
             onFocus: nothing,
             onFocusBox: (box) => void focused.push(box),
-            polylineList: createElement(PolylineList, { app, onFocusBox: (box) => void focused.push(box) }),
+            polylineList: createElement(PolylineList, { onFocusBox: (box) => void focused.push(box) }),
           }),
-          createElement(InspectPanel, { app, scene: scene as never }),
-          createElement(PolylinePanel, { app }),
+          createElement(InspectPanel, { scene: scene as never }),
+          createElement(PolylinePanel),
         ),
       ),
     );
@@ -114,7 +111,7 @@ async function mount() {
     store.dispose();
     scene.free();
   });
-  return { app, editor, store, scene, container, item, focused };
+  return { editor, store, scene, container, item, focused };
 }
 
 const q = <T extends Element = HTMLElement>(root: ParentNode, sel: string): T => {
@@ -148,7 +145,7 @@ const undo = (store: SceneStore) => act(async () => store.undo());
 
 describe("keeping from the Inspect panel", () => {
   it("keeps section contours, the section plane's contours and a surface path", async () => {
-    const { app, scene, store, container } = await mount();
+    const { editor, scene, store, container } = await mount();
     expect(container.querySelector("[data-polyline-list]")).toBeNull();
     expect(container.querySelector("[data-panel=polylines]")!.textContent).toContain("Keep section contours");
 
@@ -157,21 +154,21 @@ describe("keeping from the Inspect panel", () => {
     await type(q<HTMLInputElement>(container, "[data-inspect-contour-step]"), "0.3");
     await click(q(container, '[data-action="inspect-slice-contours"]'));
     await click(q(container, '[data-action="inspect-keep-contours"]'));
-    expect(app.getSnapshot().polylines.map((p) => p.name)).toEqual(["Ball contour 1", "Ball contour 2"]);
+    expect(editor.document.getSnapshot().polylines.map((p) => p.name)).toEqual(["Ball contour 1", "Ball contour 2"]);
     expect(q(container, "[data-inspect-contours-kept]").textContent).toContain("Kept 2 polylines");
     expect(container.querySelectorAll("[data-polyline]")).toHaveLength(2);
     // Clearing the tool's slices leaves what was kept.
     await click(q(container, '[data-action="inspect-contours-clear"]'));
-    expect(app.getSnapshot().polylines).toHaveLength(2);
+    expect(editor.document.getSnapshot().polylines).toHaveLength(2);
 
     // The section plane.
-    await act(async () => app.setInspectTool("section"));
+    await act(async () => editor.toolState.setInspectTool("section"));
     await click(q(container, '[data-action="section-enable"]'));
     await act(async () => void store.commitFrame());
     await click(q(container, '[data-action="section-keep"]'));
     expect(q(container, "[data-section-kept]").textContent).toBe('Kept as "Section".');
     await click(q(container, '[data-action="section-disable"]'));
-    expect(app.getSnapshot().polylines.map((p) => p.name)).toContain("Section");
+    expect(editor.document.getSnapshot().polylines.map((p) => p.name)).toContain("Section");
 
     // A surface path, once it has a leg.
     const keep = () => q<HTMLButtonElement>(container, '[data-action="path-keep"]');
@@ -182,24 +179,24 @@ describe("keeping from the Inspect panel", () => {
         const n = Math.hypot(...dir);
         const u = dir.map((x) => x / n) as [number, number, number];
         const hit = scene.raycast([2 * u[0], 2 * u[1], 2 * u[2]], [-u[0], -u[1], -u[2]])!;
-        void queueSurfaceTap(app, scene as never, Promise.resolve(hit));
+        void queueSurfaceTap(editor, scene as never, Promise.resolve(hit));
       }
-      await surfacePathIdle(app);
+      await surfacePathIdle(editor);
     });
     expect(keep().disabled).toBe(false);
     await click(keep());
     expect(q(container, "[data-path-status]").textContent).toBe('Kept as "Ball path".');
-    const path = app.getSnapshot().polylines.find((p) => p.name === "Ball path")!;
+    const path = editor.document.getSnapshot().polylines.find((p) => p.name === "Ball path")!;
     expect(path.closed).toBe(false);
     await click(q(container, '[data-action="path-close"]'));
-    await act(async () => void (await surfacePathIdle(app)));
+    await act(async () => void (await surfacePathIdle(editor)));
     await click(keep());
-    expect(app.getSnapshot().polylines.find((p) => p.name === "Ball path 2")!.closed).toBe(true);
+    expect(editor.document.getSnapshot().polylines.find((p) => p.name === "Ball path 2")!.closed).toBe(true);
     // The path itself is still there, and each Keep is an undo step.
-    expect(surfacePathOf(app).getSnapshot().path).not.toBeNull();
+    expect(surfacePathOf(editor).getSnapshot().path).not.toBeNull();
     await undo(store);
     await undo(store);
-    expect(app.getSnapshot().polylines.map((p) => p.name)).toEqual(["Ball contour 1", "Ball contour 2", "Section"]);
+    expect(editor.document.getSnapshot().polylines.map((p) => p.name)).toEqual(["Ball contour 1", "Ball contour 2", "Section"]);
     await undo(store);
     await undo(store);
     expect(container.querySelector("[data-polyline-list]")).toBeNull();
@@ -208,28 +205,28 @@ describe("keeping from the Inspect panel", () => {
 
 describe("the rows in the mesh list", () => {
   it("show, hide, select, focus and remove, with lengths in the display unit", async () => {
-    const { app, store, container, focused } = await mount();
-    await act(async () => void keepCurves(app, store, [SQUARE, LINE], "Cut"));
+    const { editor, store, container, focused } = await mount();
+    await act(async () => void keepCurves(editor.document, store, [SQUARE, LINE], "Cut"));
     const row = (name: string) => q(container, `[data-polyline="${name}"]`);
     expect(q(row("Cut 1"), "[data-polyline-length]").textContent).toBe(formatLength(4 * 25.4, "mm"));
-    await act(async () => app.setUnits("in"));
+    await act(async () => editor.view.setUnits("in"));
     expect(q(row("Cut 1"), "[data-polyline-length]").textContent).toBe("4 in");
     expect(q(row("Cut 2"), "[data-polyline-length]").textContent).toBe("2 in");
     expect(row("Cut 1").textContent).toContain("Closed");
     expect(row("Cut 2").textContent).toContain("Open");
 
     await click(q(row("Cut 2"), ".mesh-name"));
-    expect(app.getSnapshot().polylineSelection).toEqual([2]);
+    expect(editor.document.getSnapshot().polylineSelection).toEqual([2]);
     expect(row("Cut 2").classList.contains("selected")).toBe(true);
     await click(q(row("Cut 1"), ".mesh-name"), true);
-    expect(app.getSnapshot().polylineSelection).toEqual([2, 1]);
+    expect(editor.document.getSnapshot().polylineSelection).toEqual([2, 1]);
 
     await click(q(row("Cut 1"), "[data-polyline-show]"));
-    expect(app.getSnapshot().polylines[0].visible).toBe(false);
+    expect(editor.document.getSnapshot().polylines[0].visible).toBe(false);
     const all = q<HTMLInputElement>(container, "[data-polyline-show-all]");
     expect(all.checked).toBe(false);
     await click(all);
-    expect(app.getSnapshot().polylines.every((p) => p.visible)).toBe(true);
+    expect(editor.document.getSnapshot().polylines.every((p) => p.visible)).toBe(true);
 
     await click(q(row("Cut 1"), "[data-polyline-focus]"));
     expect(focused).toHaveLength(1);
@@ -237,21 +234,21 @@ describe("the rows in the mesh list", () => {
     expect(focused[0].radius).toBeCloseTo(12.7 * Math.SQRT2, 9);
 
     await click(q(row("Cut 1"), "[data-polyline-remove]"));
-    expect(app.getSnapshot().polylines.map((p) => p.name)).toEqual(["Cut 2"]);
+    expect(editor.document.getSnapshot().polylines.map((p) => p.name)).toEqual(["Cut 2"]);
     await undo(store);
-    expect(app.getSnapshot().polylines.map((p) => p.name)).toEqual(["Cut 1", "Cut 2"]);
+    expect(editor.document.getSnapshot().polylines.map((p) => p.name)).toEqual(["Cut 1", "Cut 2"]);
   });
 });
 
 describe("the polyline panel", () => {
   it("works on the selection, in the display unit, with a report for each tool", async () => {
-    const { app, store, container } = await mount();
-    await act(async () => void keepCurves(app, store, [SQUARE, LINE], "Cut"));
+    const { editor, store, container } = await mount();
+    await act(async () => void keepCurves(editor.document, store, [SQUARE, LINE], "Cut"));
     const panel = q(container, "[data-panel=polylines]");
     expect(q(panel, "[data-polyline-readout]").textContent).toContain("2 polylines");
     await click(q(container, '[data-polyline="Cut 1"] .mesh-name'));
     expect(q(panel, "[data-polyline-readout]").textContent).toContain("planar");
-    await act(async () => app.setUnits("in"));
+    await act(async () => editor.view.setUnits("in"));
     expect(q(panel, "[data-polyline-readout]").textContent).toContain("4 in · 4 points · closed");
 
     // A tube of a tenth of an inch.
@@ -259,7 +256,7 @@ describe("the polyline panel", () => {
     await type(q<HTMLInputElement>(panel, "[data-polyline-sides]"), "8");
     await click(polylineAction(panel, "tube"));
     expect(report(panel)).toBe("1 tube, 64 triangles.");
-    const tube = app.getSnapshot().items.find((i) => i.name === "Cut 1 tube")!;
+    const tube = editor.document.getSnapshot().items.find((i) => i.name === "Cut 1 tube")!;
     const pos = store.scene.views(tube.mesh).positions();
     let z = 0;
     for (let i = 2; i < pos.length; i += 3) {
@@ -267,14 +264,14 @@ describe("the polyline panel", () => {
     }
     expect(z).toBeCloseTo(2.54, 5);
     await undo(store);
-    expect(app.getSnapshot().items.map((i) => i.name)).toEqual(["Ball"]);
+    expect(editor.document.getSnapshot().items.map((i) => i.name)).toEqual(["Ball"]);
 
     // An extrusion, its depth typed.
     await type(q<HTMLInputElement>(panel, '[data-polyline-length-input="depth"]'), "-0.5");
     await click(polylineAction(panel, "extrude"));
     expect(report(panel)).toBe("1 solid, 12 triangles.");
-    expect(app.getSnapshot().items.map((i) => i.name)).toEqual(["Ball", "Cut 1 extrusion"]);
-    const solid = app.getSnapshot().items[1];
+    expect(editor.document.getSnapshot().items.map((i) => i.name)).toEqual(["Ball", "Cut 1 extrusion"]);
+    const solid = editor.document.getSnapshot().items[1];
     expect(solid.center[2]).toBeCloseTo(-6.35, 5);
 
     // An offset with sharp corners, then its points.
@@ -282,9 +279,9 @@ describe("the polyline panel", () => {
     await type(q<HTMLSelectElement>(panel, "[data-polyline-corners]"), "sharp");
     await click(polylineAction(panel, "offset"));
     expect(report(panel)).toBe("Offset by 1 in: 1 polyline.");
-    const offset = app.getSnapshot().polylines[2];
+    const offset = editor.document.getSnapshot().polylines[2];
     expect(curveLength(offset)).toBeCloseTo(12 * 25.4, 6);
-    expect(app.getSnapshot().polylineSelection).toEqual([offset.id]);
+    expect(editor.document.getSnapshot().polylineSelection).toEqual([offset.id]);
     await type(q<HTMLInputElement>(panel, '[data-polyline-length-input="spacing"]'), "0.5");
     await click(polylineAction(panel, "resample"));
     expect(report(panel)).toContain("Resample: 4 points →");
@@ -294,9 +291,9 @@ describe("the polyline panel", () => {
 
     // Its name and colour.
     await type(q<HTMLInputElement>(panel, "[data-polyline-name]"), "Rim");
-    expect(app.getSnapshot().polylines[2].name).toBe("Rim");
+    expect(editor.document.getSnapshot().polylines[2].name).toBe("Rim");
     await type(q<HTMLInputElement>(panel, "[data-polyline-color]"), "#00ff00");
-    expect(app.getSnapshot().polylines[2].color).toBe(0x00ff00);
+    expect(editor.document.getSnapshot().polylines[2].color).toBe(0x00ff00);
 
     // What cannot be done is said.
     await click(q(container, '[data-polyline="Cut 2"] .mesh-name'));
@@ -306,30 +303,30 @@ describe("the polyline panel", () => {
     await click(polylineAction(panel, "remove"));
     expect(report(panel)).toBe("Removed 1 polyline.");
     await click(polylineAction(panel, "select-all"));
-    expect(app.getSnapshot().polylineSelection).toHaveLength(2);
+    expect(editor.document.getSnapshot().polylineSelection).toHaveLength(2);
   });
 
   it("exports the selected polylines, or every visible one", async () => {
-    const { app, store, container } = await mount();
+    const { editor, store, container } = await mount();
     const files: { name: string; text: string }[] = [];
     const blobs: Blob[] = [];
     vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: (b: Blob) => `blob:${blobs.push(b)}`, revokeObjectURL: () => {} }));
     vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
       files.push({ name: this.download, text: "" });
     });
-    await act(async () => void keepCurves(app, store, [SQUARE, { points: [0, 0, 9, 5, 0, 9], closed: false }], "Cut"));
+    await act(async () => void keepCurves(editor.document, store, [SQUARE, { points: [0, 0, 9, 5, 0, 9], closed: false }], "Cut"));
     const panel = q(container, "[data-panel=polylines]");
     await click(q(container, '[data-polyline="Cut 1"] .mesh-name'));
     await click(polylineAction(panel, "export-svg"));
     expect(files[0].name).toBe("Cut 1.svg");
     expect(report(panel)).toBe("Exported 1 polyline to Cut 1.svg (mm).");
     // None selected: both, flattened onto the plane asked for.
-    await act(async () => app.selectPolylines([]));
+    await act(async () => editor.document.selectPolylines([]));
     await type(q<HTMLSelectElement>(panel, "[data-polyline-plane]"), "z");
     await click(polylineAction(panel, "export-dxf"));
     expect(files[1].name).toBe("polylines.dxf");
     expect(report(panel)).toBe("Exported 2 polylines to polylines.dxf (mm). Flattened: they span 9 mm across the plane.");
-    await act(async () => app.setPolylineDisplay([app.getSnapshot().polylines[1].id], { visible: false }));
+    await act(async () => editor.document.setPolylineDisplay([editor.document.getSnapshot().polylines[1].id], { visible: false }));
     await click(polylineAction(panel, "export-dxf"));
     expect(report(panel)).toBe("Exported 1 polyline to Cut 1.dxf (mm).");
     expect(blobs).toHaveLength(3);
@@ -337,16 +334,15 @@ describe("the polyline panel", () => {
   });
 
   it("is on the Mesh Edit and Inspect tabs, with toolstrip buttons and palette entries", async () => {
-    const { app, editor, store, container, item } = await mount();
+    const { editor, store, container, item } = await mount();
     expect(tabMatchesSlot("edit", "polylines") && tabMatchesSlot("inspect", "polylines")).toBe(true);
     expect(tabMatchesSlot("sculpt", "polylines")).toBe(false);
-    await act(async () => app.setActiveTab("edit"));
+    await act(async () => editor.workspace.setActiveTab("edit"));
     q(container, '[data-tool-btn="polylines"]');
-    await act(async () => app.setActiveTab("inspect"));
+    await act(async () => editor.workspace.setActiveTab("inspect"));
     q(container, '[data-tool-btn="inspectMetrology"]');
     const commands = () =>
       buildCommandPaletteItems({
-        app,
         editor,
         items: [item],
         selection: null,
@@ -363,16 +359,16 @@ describe("the polyline panel", () => {
       });
     const command = (id: string) => commands().find((c) => c.id === `polyline:${id}`)!;
     expect(command("tube").disabled).toBe(true);
-    await act(async () => void keepCurves(app, store, [SQUARE], "Cut"));
+    await act(async () => void keepCurves(editor.document, store, [SQUARE], "Cut"));
     expect(command("tube").disabled).toBe(false);
-    await act(async () => app.setActiveTab("inspect"));
+    await act(async () => editor.workspace.setActiveTab("inspect"));
     await act(async () => command("offset").run());
     // It shows on the tab that was open.
-    expect(app.getSnapshot().activeTab).toBe("inspect");
-    expect(app.getSnapshot().polylines).toHaveLength(2);
-    await act(async () => app.setActiveTab("home"));
+    expect(editor.workspace.getSnapshot().activeTab).toBe("inspect");
+    expect(editor.document.getSnapshot().polylines).toHaveLength(2);
+    await act(async () => editor.workspace.setActiveTab("home"));
     await act(async () => command("simplify").run());
-    expect(app.getSnapshot().activeTab).toBe("edit");
+    expect(editor.workspace.getSnapshot().activeTab).toBe("edit");
     expect(report(container)).toContain("Simplify: ");
     const ids = commands().map((c) => c.id);
     expect(new Set(ids).size).toBe(ids.length);
@@ -381,7 +377,7 @@ describe("the polyline panel", () => {
 
 describe("the viewport lines", () => {
   it("draw each polyline in place and colour, and let rays through", () => {
-    const app = new AppState();
+    const { editor } = createTestEditor();
     const lines = new PolylineLines();
     const a = { id: 1, name: "A", color: 0xff0000, visible: true, closed: true, points: Float64Array.from(SQUARE.points) };
     const b = { id: 2, name: "B", color: 0x00ff00, visible: false, closed: false, points: Float64Array.from(LINE.points) };
@@ -416,6 +412,6 @@ describe("the viewport lines", () => {
     expect(lineOf(1).geometry.instanceCount).toBe(1);
     lines.dispose();
     expect(lines.size).toBe(0);
-    void app;
+    void editor;
   });
 });

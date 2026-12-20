@@ -8,7 +8,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Engine } from "../src/engine/types";
 import { Editor } from "../src/editor-core";
 import { EditorProvider } from "../src/editor-core/react";
-import { AppState } from "../src/app/state/app-state";
 import { MeshToolStrip } from "../src/editors/mesh/MeshToolStrip";
 import { ToolDrawer } from "../src/editors/mesh/ToolDrawer";
 import type { Loader } from "../src/io/loader";
@@ -50,11 +49,8 @@ function createMockScene(): Scene {
   } as unknown as Scene;
 }
 
-function makeCtx(app: AppState, store = createSceneStore(createMockScene())): EditorContextProps {
-  const editor = new Editor({ store, state: app, followStore: false, trackHistory: false });
-  cleanups.push(() => editor.dispose());
+function makeCtx(editor: Editor, store = createSceneStore(createMockScene())): EditorContextProps {
   return {
-    app,
     editor,
     engine: { mode: "local", scene: store.scene, threads: () => 1, isolated: false } as unknown as Engine,
     loader: {} as Loader,
@@ -100,8 +96,9 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
     });
 
     const store = createSceneStore(createMockScene());
-    const app = new AppState();
-    app.addMesh(store, {
+    const { editor, dispose } = createTestEditor({ store, followStore: false, trackHistory: false });
+    cleanups.push(dispose);
+    editor.document.addMesh(store, {
       name: "PartA",
       positions: Float64Array.from([0, 0, 0, 1, 0, 0, 0, 1, 0]),
       indices: Uint32Array.from([0, 1, 2]),
@@ -111,7 +108,7 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
       preset: null,
     });
 
-    const ctx = makeCtx(app, store);
+    const ctx = makeCtx(editor, store);
     const container = document.createElement("div");
     document.body.appendChild(container);
     let root: Root;
@@ -129,7 +126,7 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
               "div",
               null,
               createElement(EditorTopBar, ctx),
-              createElement(MeshToolStrip, { app }),
+              createElement(MeshToolStrip, {}),
               createElement(ToolDrawer, ctx),
             ),
           ),
@@ -181,14 +178,13 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
     await act(async () => {
       voxelSwitch.click();
     });
-    expect(app.getSnapshot().activeEditor).toBe("voxel");
+    expect(editor.workspace.getSnapshot().activeEditor).toBe("voxel");
   });
 
   it("renders AddMenuPopover via Portal into document.body so Scene Tree overflow never clips it", async () => {
     const { SceneTreePanel } = await import("../src/editors/mesh/SceneTreePanel");
     const store = createSceneStore(createMockScene());
-    const app = new AppState();
-    const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
+    const { editor } = createTestEditor({ store, followStore: false, trackHistory: false  });
     const container = document.createElement("div");
     document.body.appendChild(container);
     let root: Root;
@@ -202,9 +198,7 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
           createElement(
             EditorProvider,
             { editor },
-            createElement(SceneTreePanel, {
-              app,
-              onLoad: vi.fn(),
+            createElement(SceneTreePanel, {onLoad: vi.fn(),
               onCancelLoad: vi.fn(),
               onLoadPhantom: vi.fn(),
               onLoadSample: vi.fn(),
@@ -248,9 +242,8 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
       clipBox: () => null,
     } as unknown as Scene;
     const store = createSceneStore(mockScene);
-    const app = new AppState();
-    const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
-    app.setActiveTab("inspect");
+    const { editor } = createTestEditor({ store, followStore: false, trackHistory: false  });
+    editor.workspace.setActiveTab("inspect");
 
     const container = document.createElement("div");
     document.body.appendChild(container);
@@ -268,8 +261,8 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
             createElement(
               "div",
               null,
-              createElement(MeshToolStrip, { app }),
-              createElement(InspectPanel, { app, scene: mockScene, focus: "measure" }),
+              createElement(MeshToolStrip, {}),
+              createElement(InspectPanel, { scene: mockScene, focus: "measure" }),
             ),
           ),
         ),
@@ -293,7 +286,7 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
     await act(async () => {
       secBtn.click();
     });
-    expect(app.getSnapshot().activeTool).toBe("inspectSection");
+    expect(editor.workspace.getSnapshot().activeTool).toBe("inspectSection");
 
     // Focused Measure view shows ruler/angle/query cards without Primitive Fit or Contour Slices clutter
     expect(container.querySelector('[data-action="inspect-ruler"]')).not.toBeNull();
@@ -321,8 +314,9 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
     });
 
     const store = createSceneStore(createMockScene());
-    const app = new AppState();
-    app.addMesh(store, {
+    const { editor, dispose } = createTestEditor({ store, followStore: false, trackHistory: false });
+    cleanups.push(dispose);
+    editor.document.addMesh(store, {
       name: "PartA",
       positions: Float64Array.from([0, 0, 0, 1, 0, 0, 0, 1, 0]),
       indices: Uint32Array.from([0, 1, 2]),
@@ -332,7 +326,7 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
       preset: null,
     });
 
-    const ctx = makeCtx(app, store);
+    const ctx = makeCtx(editor, store);
     const container = document.createElement("div");
     document.body.appendChild(container);
     let root: Root;
@@ -346,7 +340,7 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
           createElement(
             EditorProvider,
             { editor: ctx.editor },
-            createElement("div", null, createElement(EditorTopBar, ctx), createElement(MeshToolStrip, { app })),
+            createElement("div", null, createElement(EditorTopBar, ctx), createElement(MeshToolStrip, {})),
           ),
         ),
       );
@@ -372,7 +366,7 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
     await act(async () => {
       simpleBtn.click();
     });
-    expect(app.getSnapshot().simpleMode).toBe(true);
+    expect(editor.view.getSnapshot().simpleMode).toBe(true);
     expect(container.querySelector('[data-simple-banner]')).not.toBeNull();
     expect(container.querySelector('[data-mesh-toolstrip="simple"]')).not.toBeNull();
     expect(container.querySelector('[data-tool-btn="planeCut"]')).not.toBeNull();
@@ -383,16 +377,15 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
     await act(async () => {
       simpleBtn.click();
     });
-    expect(app.getSnapshot().simpleMode).toBe(false);
+    expect(editor.view.getSnapshot().simpleMode).toBe(false);
     expect(container.querySelector('[data-ribbon-tab="edit"]')).not.toBeNull();
   });
 
   it("supports ViewportContextMenu for mesh and empty viewport and blocks Escape bubbling", async () => {
     const { ViewportContextMenu } = await import("../src/editors/mesh/ViewportContextMenu");
     const store = createSceneStore(createMockScene());
-    const app = new AppState();
-    const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
-    const item = app.addMesh(store, {
+    const { editor } = createTestEditor({ store, followStore: false, trackHistory: false  });
+    const item = editor.document.addMesh(store, {
       name: "Crown.stl",
       positions: Float64Array.from([0, 0, 0, 1, 0, 0, 0, 1, 0]),
       indices: Uint32Array.from([0, 1, 2]),
@@ -421,9 +414,7 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
           createElement(
             EditorProvider,
             { editor },
-            createElement(ViewportContextMenu, {
-              app,
-              anchor: { x: 200, y: 200 },
+            createElement(ViewportContextMenu, {anchor: { x: 200, y: 200 },
               targets: [item],
               mode: "translate",
               wireframe: false,
@@ -478,9 +469,8 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
   it("renames a mesh inline via SceneTreePanel right-click menu and isolates/restores hidden meshes", async () => {
     const { SceneTreePanel } = await import("../src/editors/mesh/SceneTreePanel");
     const store = createSceneStore(createMockScene());
-    const app = new AppState();
-    const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
-    app.addMesh(store, {
+    const { editor } = createTestEditor({ store, followStore: false, trackHistory: false  });
+    editor.document.addMesh(store, {
       name: "MeshA",
       positions: Float64Array.from([0, 0, 0, 1, 0, 0, 0, 1, 0]),
       indices: Uint32Array.from([0, 1, 2]),
@@ -489,7 +479,7 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
       volumeId: null,
       preset: null,
     });
-    app.addMesh(store, {
+    editor.document.addMesh(store, {
       name: "MeshB",
       positions: Float64Array.from([0, 0, 0, 1, 0, 0, 0, 1, 0]),
       indices: Uint32Array.from([0, 1, 2]),
@@ -512,9 +502,7 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
           createElement(
             EditorProvider,
             { editor },
-            createElement(SceneTreePanel, {
-              app,
-              onLoad: vi.fn(),
+            createElement(SceneTreePanel, {onLoad: vi.fn(),
               onCancelLoad: vi.fn(),
               onLoadPhantom: vi.fn(),
               onLoadSample: vi.fn(),
@@ -566,16 +554,15 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
       input.dispatchEvent(new Event("input", { bubbles: true }));
       input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     });
-    expect(app.getSnapshot().items[0].name).toBe("UpperArch");
+    expect(editor.document.getSnapshot().items[0].name).toBe("UpperArch");
   });
 
   it("shows Sculpt Quick Controls in ViewportContextMenu when sculpting is armed and updates brush/topology/exit", async () => {
     const { ViewportContextMenu } = await import("../src/editors/mesh/ViewportContextMenu");
     const { sculptBrush } = await import("../src/features/sculpt/ux/sculpt");
     const store = createSceneStore(createMockScene());
-    const app = new AppState();
-    const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
-    const item = app.addMesh(store, {
+    const { editor } = createTestEditor({ store, followStore: false, trackHistory: false  });
+    const item = editor.document.addMesh(store, {
       name: "ClayBall",
       positions: Float64Array.from([0, 0, 0, 1, 0, 0, 0, 1, 0]),
       indices: Uint32Array.from([0, 1, 2]),
@@ -584,7 +571,7 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
       volumeId: null,
       preset: null,
     });
-    app.setSculpt(sculptBrush("inflate", item.mesh, 0.24, 0.4, "smooth"));
+    editor.toolState.setSculpt(sculptBrush("inflate", item.mesh, 0.24, 0.4, "smooth"));
 
     const container = document.createElement("div");
     document.body.appendChild(container);
@@ -600,9 +587,7 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
           createElement(
             EditorProvider,
             { editor },
-            createElement(ViewportContextMenu, {
-              app,
-              anchor: { x: 200, y: 200 },
+            createElement(ViewportContextMenu, {anchor: { x: 200, y: 200 },
               targets: [item],
               mode: "translate",
               wireframe: false,
@@ -642,45 +627,140 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
     const smoothBtn = document.body.querySelector('[data-action="vp-ctx-sculpt-brush-smooth"]') as HTMLButtonElement;
     expect(smoothBtn).not.toBeNull();
     await act(async () => smoothBtn.click());
-    expect(app.getSnapshot().sculpt?.tool).toBe("smooth");
-    expect(app.getSnapshot().sculpt?.op).toBe("smooth");
+    expect(editor.toolState.getSnapshot().sculpt?.tool).toBe("smooth");
+    expect(editor.toolState.getSnapshot().sculpt?.op).toBe("smooth");
 
     // Switch radius preset to XL (0.5 * radius 2 = 1.0)
     const xlBtn = document.body.querySelector('[data-action="vp-ctx-sculpt-radius-xl"]') as HTMLButtonElement;
     await act(async () => xlBtn.click());
-    expect(app.getSnapshot().sculpt?.radius).toBeCloseTo(1, 3);
+    expect(editor.toolState.getSnapshot().sculpt?.radius).toBeCloseTo(1, 3);
 
     // Switch topology to Dyntopo
     const dyntopoBtn = document.body.querySelector('[data-action="vp-ctx-sculpt-topo-dyntopo"]') as HTMLButtonElement;
     await act(async () => dyntopoBtn.click());
-    expect(app.getSnapshot().sculptDyntopo).toBe(true);
+    expect(editor.toolState.getSnapshot().sculptDyntopo).toBe(true);
 
     // Exit Sculpt disarms brush and emits toast
     const exitBtn = document.body.querySelector('[data-action="vp-ctx-sculpt-exit"]') as HTMLButtonElement;
     await act(async () => exitBtn.click());
-    expect(app.getSnapshot().sculpt).toBeNull();
-    expect(app.getSnapshot().toast?.message).toContain("Exited Sculpt");
+    expect(editor.toolState.getSnapshot().sculpt).toBeNull();
+    expect(editor.workspace.getSnapshot().toast?.message).toContain("Exited Sculpt");
   });
 
   it("manages transient toasts and auto-reveals rightVisible when opening a tool", () => {
-    const app = new AppState();
-    app.showToast("Auto Heal applied", "success");
-    const t = app.getSnapshot().toast;
+    const { editor, dispose } = createTestEditor();
+    cleanups.push(dispose);
+    editor.workspace.showToast("Auto Heal applied", "success");
+    const t = editor.workspace.getSnapshot().toast;
     expect(t?.message).toBe("Auto Heal applied");
     expect(t?.kind).toBe("success");
 
     // Mismatched id does not clear newer toast
-    app.clearToast((t?.id ?? 0) + 99);
-    expect(app.getSnapshot().toast).not.toBeNull();
-    app.clearToast(t?.id);
-    expect(app.getSnapshot().toast).toBeNull();
+    editor.workspace.clearToast((t?.id ?? 0) + 99);
+    expect(editor.workspace.getSnapshot().toast).not.toBeNull();
+    editor.workspace.clearToast(t?.id);
+    expect(editor.workspace.getSnapshot().toast).toBeNull();
 
     // Hiding right panel then opening a tool reveals it again
-    app.setActiveTool("repair");
-    app.setRightVisible(false);
-    expect(app.getSnapshot().rightVisible).toBe(false);
-    app.setActiveTool("boolean");
-    expect(app.getSnapshot().activeTool).toBe("boolean");
-    expect(app.getSnapshot().rightVisible).toBe(true);
+    editor.openTool("repair");
+    editor.view.setRightVisible(false);
+    expect(editor.view.getSnapshot().rightVisible).toBe(false);
+    editor.openTool("boolean");
+    expect(editor.workspace.getSnapshot().activeTool).toBe("boolean");
+    expect(editor.view.getSnapshot().rightVisible).toBe(true);
+  });
+
+  it("gates SceneTreePanel Show All, Isolate, hidden-banner, and group solo on runner.busy", async () => {
+    const { SceneTreePanel } = await import("../src/editors/mesh/SceneTreePanel");
+    class MockMeshHandle {
+      constructor(public readonly __mesh: number) {}
+    }
+    let nextId = 0;
+    const mockScene = {
+      ...createMockScene(),
+      addMesh: () => new MockMeshHandle(++nextId) as unknown as MeshHandle,
+    } as unknown as Scene;
+    const store = createSceneStore(mockScene);
+    const { editor } = createTestEditor({ store, followStore: false, trackHistory: false });
+    const a = editor.document.addMesh(store, {
+      name: "PartA",
+      positions: Float64Array.from([0, 0, 0, 1, 0, 0, 0, 1, 0]),
+      indices: Uint32Array.from([0, 1, 2]),
+      center: [0, 0, 0],
+      radius: 1,
+      volumeId: null,
+      preset: null,
+    });
+    const b = editor.document.addMesh(store, {
+      name: "PartB",
+      positions: Float64Array.from([0, 0, 0, 1, 0, 0, 0, 1, 0]),
+      indices: Uint32Array.from([0, 1, 2]),
+      center: [0, 0, 0],
+      radius: 1,
+      volumeId: null,
+      preset: null,
+    });
+    store.select(a.mesh);
+    store.setDisplay(b.mesh, { visible: false });
+    const groupId = editor.document.createAnalyzeGroup([a.mesh, b.mesh], "Pair");
+    expect(groupId).not.toBeNull();
+
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    let root: Root;
+    await act(async () => {
+      root = createRoot(container);
+      root.render(
+        createElement(
+          SceneProvider,
+          { store },
+          createElement(
+            EditorProvider,
+            { editor },
+            createElement(SceneTreePanel, {
+              onLoad: vi.fn(),
+              onCancelLoad: vi.fn(),
+              onLoadPhantom: vi.fn(),
+              onLoadSample: vi.fn(),
+              onLoadDemo: vi.fn(),
+              onFocus: vi.fn(),
+            }),
+          ),
+        ),
+      );
+    });
+
+    let release!: () => void;
+    const pending = editor.runner.run({ label: "Hold" }, () => new Promise<void>((r) => { release = r; }));
+    await act(async () => Promise.resolve());
+
+    const showAllBtn = container.querySelector('button[title="Show all meshes"]') as HTMLButtonElement;
+    const isolateBtn = container.querySelector('button[title="Isolate (Solo) selected mesh"]') as HTMLButtonElement;
+    const bannerShowAllBtn = container.querySelector('[data-action="scene-show-all"]') as HTMLButtonElement;
+    const groupSoloBtn = container.querySelector(`[data-action="group-solo-${groupId}"]`) as HTMLButtonElement;
+
+    expect(showAllBtn.disabled).toBe(true);
+    expect(isolateBtn.disabled).toBe(true);
+    expect(bannerShowAllBtn.disabled).toBe(true);
+
+    // Group solo click while busy must not desync soloGroupId or visibility.
+    await act(async () => {
+      groupSoloBtn.click();
+    });
+    expect(groupSoloBtn.getAttribute("aria-pressed")).toBe("false");
+    expect(store.getSnapshot().meshes.get(b.mesh)?.desired.visible).toBe(false);
+
+    release();
+    await act(async () => {
+      await pending;
+    });
+    expect(showAllBtn.disabled).toBe(false);
+    expect(isolateBtn.disabled).toBe(false);
+    expect(bannerShowAllBtn.disabled).toBe(false);
+
+    await act(async () => root.unmount());
+    container.remove();
+    editor.dispose();
+    store.dispose();
   });
 });

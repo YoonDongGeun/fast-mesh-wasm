@@ -1,10 +1,9 @@
 // Integration tests for headless `RepairCommands` (`editor.commands.repair`)
-// backed by real WASM `Scene`, `createSceneStore`, `AppState`, and `Editor`.
+// backed by real WASM `Scene`, `createSceneStore`, and `Editor`.
 import { init, type MeshHandle, Scene } from "fast-mesh-wasm";
 import { createSceneStore } from "fast-mesh-wasm/store";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { AppState } from "../src/app/state/app-state";
-import { inspect } from "../src/app/state/readouts";
+import { inspect } from "../src/editor-core/state/readouts";
 import { Editor } from "../src/editor-core";
 import {
   AUTO_REPAIR_ANY_SIZE,
@@ -15,13 +14,6 @@ import {
   wholeAtLeast,
   wholeNumber,
 } from "../src/shared/domain/repair-options";
-import {
-  AUTO_REPAIR_ANY_SIZE as REEXPORTED_ANY_SIZE,
-  DEFAULT_REPAIR_OPTIONS as REEXPORTED_DEFAULTS,
-  voxelSizeField as reexportedVoxelSizeField,
-  wholeAtLeast as reexportedWholeAtLeast,
-  wholeNumber as reexportedWholeNumber,
-} from "../src/features/mesh-repair/ux/use-repair-options";
 
 function makeBoxGeometry(
   hx: number,
@@ -163,10 +155,9 @@ afterEach(() => {
 function makeSceneEditor() {
   const scene = new Scene();
   const store = createSceneStore(scene);
-  const state = new AppState();
-  const editor = new Editor({ store, state });
+  const editor = new Editor({ store });
   editors.push(editor);
-  return { scene, store, state, editor };
+  return { scene, store, state: editor.document, editor };
 }
 
 function addMesh(
@@ -176,7 +167,7 @@ function addMesh(
   center: [number, number, number] = [0, 0, 0],
   radius = 10,
 ) {
-  return editor.state.addMesh(editor.store, {
+  return editor.document.addMesh(editor.store, {
     name,
     positions: geom.positions,
     indices: geom.indices,
@@ -294,17 +285,17 @@ describe("RepairCommands", () => {
     editor.select(solid.mesh);
     editor.commands.scene.setLocked.execute(true, solid.mesh);
     expect(repair.wrap.canExecute()).toBe(true);
-    const itemsBeforeWrap = editor.sceneState.getSnapshot().items.length;
+    const itemsBeforeWrap = editor.document.getSnapshot().items.length;
     const cursorWrap = historySnapshot(editor).cursor;
     const wrapRes = await repair.wrap.execute({ detail: 24 });
     expect(wrapRes).toBeDefined();
-    expect(editor.sceneState.getSnapshot().items).toHaveLength(itemsBeforeWrap + 1);
+    expect(editor.document.getSnapshot().items).toHaveLength(itemsBeforeWrap + 1);
     expect(repair.state.getSnapshot().report?.mesh).toBe(wrapRes!.item.mesh);
     expect(repair.state.getSnapshot().report?.line).toContain("WrapSource wrap");
     expect(inspect.repair.report).toBe(repair.state.getSnapshot().report?.line);
     expect(historySnapshot(editor).cursor).toBe(cursorWrap + 1);
     editor.undo();
-    expect(editor.sceneState.getSnapshot().items).toHaveLength(itemsBeforeWrap);
+    expect(editor.document.getSnapshot().items).toHaveLength(itemsBeforeWrap);
     expect(repair.state.getSnapshot().report).toBeNull();
     expect(inspect.repair.report).toBeNull();
   });
@@ -407,12 +398,12 @@ describe("RepairCommands", () => {
     expect(inspect.repair.report).toBe("Report for A");
 
     // Removing a different mesh keeps A's report.
-    editor.state.removeMesh(store, b, { undoable: false });
+    editor.document.removeMesh(store, b, { undoable: false });
     expect(repair.state.getSnapshot().report?.mesh).toBe(a.mesh);
     expect(inspect.repair.report).toBe("Report for A");
 
     // Removing A clears A's report and inspect.repair.report.
-    editor.state.removeMesh(store, a, { undoable: false });
+    editor.document.removeMesh(store, a, { undoable: false });
     expect(repair.state.getSnapshot().report).toBeNull();
     expect(repair.state.getSnapshot().healerDelta).toBeNull();
     expect(inspect.repair.report).toBeNull();
@@ -466,10 +457,10 @@ describe("RepairCommands", () => {
     expect(repair.state.getSnapshot().healerDelta?.mesh).toBe(openBox.mesh);
     expect(inspect.repair.busy).toBeNull();
 
-    const itemsBefore = editor.sceneState.getSnapshot().items.length;
+    const itemsBefore = editor.document.getSnapshot().items.length;
     const overflowRes = await repair.wrap.execute({ detail: 128, maxVoxels: 64 });
     expect(overflowRes).toBeUndefined();
-    expect(editor.sceneState.getSnapshot().items).toHaveLength(itemsBefore);
+    expect(editor.document.getSnapshot().items).toHaveLength(itemsBefore);
     expect(repair.state.getSnapshot().report?.failed).toBe(true);
     expect(repair.state.getSnapshot().report?.line).toContain("Wrap failed:");
     expect(inspect.repair.report).toBe(repair.state.getSnapshot().report?.line);
@@ -505,23 +496,18 @@ describe("RepairCommands", () => {
     expect(inspect.repair.report).toBe(snap.report?.line);
   });
 
-  it("exports matching pure helpers from shared/domain/repair-options and use-repair-options", () => {
+  it("exports pure helpers from shared/domain/repair-options", () => {
     expect(AUTO_REPAIR_ANY_SIZE).toBe(1e9);
-    expect(REEXPORTED_ANY_SIZE).toBe(AUTO_REPAIR_ANY_SIZE);
-    expect(REEXPORTED_DEFAULTS).toBe(DEFAULT_REPAIR_OPTIONS);
     expect(DEFAULT_REPAIR_OPTIONS.maxEdges).toBe(64);
     expect(DEFAULT_REPAIR_OPTIONS.weldTolerance).toBe(1e-5);
     expect(DEFAULT_REPAIR_OPTIONS.minTriangles).toBe(500);
     expect(wholeAtLeast("", 3)).toBe(3);
     expect(wholeAtLeast("7.6", 1)).toBe(8);
-    expect(reexportedWholeAtLeast).toBe(wholeAtLeast);
     expect(wholeNumber("-2.4")).toBe(-2);
     expect(wholeNumber("bad")).toBe(0);
-    expect(reexportedWholeNumber).toBe(wholeNumber);
     expect(voxelSizeField("")).toEqual({});
     expect(voxelSizeField("-1")).toEqual({});
     expect(voxelSizeField("0.25")).toEqual({ voxelSize: 0.25 });
-    expect(reexportedVoxelSizeField).toBe(voxelSizeField);
     expect(buildAutoRepairRequest({ weldTolerance: 1e-4, minTriangles: 10, maxEdges: 0, fair: false })).toEqual({
       kind: "auto",
       weldTolerance: 1e-4,
@@ -564,5 +550,24 @@ describe("RepairCommands", () => {
     const presetDelta = repair.state.getSnapshot().healerDelta?.text ?? "";
     expect(presetDelta).toContain("Slivers:");
     expect(presetDelta).toContain("Self-intersect tris:");
+  });
+
+  it("formats autoRepair general+auto stage reports using view.units", async () => {
+    const { editor } = makeSceneEditor();
+    const repair = editor.commands.repair;
+    const box = addMesh(editor, "UnitBox", makeBoxGeometry(5, 5, 5));
+    editor.select(box.mesh);
+    editor.view.setUnits("in");
+
+    const repairSpy = vi.spyOn(editor.store, "repair").mockResolvedValueOnce({
+      smooth: { moved: 3, maxDisplacement: 25.4 },
+    } as unknown as Awaited<ReturnType<typeof editor.store.repair>>);
+    try {
+      await repair.autoRepair.execute({ preset: "general", selfIntersectionMode: "auto" });
+    } finally {
+      repairSpy.mockRestore();
+    }
+
+    expect(repair.state.getSnapshot().report?.line).toContain("Smooth: moved 3 vertices (max 1 in)");
   });
 });

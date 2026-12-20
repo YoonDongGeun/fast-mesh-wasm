@@ -85,7 +85,7 @@ export interface SceneLike extends SceneDomainsLike {
   /** Opens a nested history step when supported by the scene host. */
   beginStep?(): void;
   /** Ends one open history step nesting level when supported by the scene host. */
-  endStep?(): void;
+  endStep?(): boolean | void;
   /** Cancels and reverts the active history step when supported by the scene host. */
   cancelStep?(): void;
   /** Records an entry of the application's own in the history when supported by the scene host. */

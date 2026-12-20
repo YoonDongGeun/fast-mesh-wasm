@@ -3,20 +3,18 @@ import { useThree } from "@react-three/fiber";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
-import type { AppState } from "../../../app/state/app-state";
 import { deformMarkers, latticeCage } from "../ux/deform-gizmos";
 import { useFfdCageDrag, useSurfaceDeformDrag } from "../ux/use-deform-drags";
 import { useDeformState, useSceneRevision } from "../ux/use-deform-state";
 
 export interface DeformHandlesLayerProps {
-  app: AppState;
   store: SceneStore;
 }
 
 /** R3F viewport layer rendering FFD control cage, ARAP anchors/handles, and Kelvinlet pull gizmo. */
-export function DeformHandlesLayer({ app, store }: DeformHandlesLayerProps) {
+export function DeformHandlesLayer({ store }: DeformHandlesLayerProps) {
   const { camera, gl, raycaster, invalidate } = useThree();
-  const { deform, sculptMask, activeMesh } = useDeformState(app, store);
+  const { deform, sculptMask, activeMesh } = useDeformState(store);
   const sceneRev = useSceneRevision(store);
 
   const rootGroupRef = useRef<THREE.Group | null>(null);
@@ -150,7 +148,6 @@ export function DeformHandlesLayer({ app, store }: DeformHandlesLayerProps) {
 
   const three = { camera, gl, raycaster, invalidate };
   const { hoveredCp, activeCp } = useFfdCageDrag({
-    app,
     store,
     activeTool: deform.activeTool,
     activeMesh,
@@ -161,7 +158,6 @@ export function DeformHandlesLayer({ app, store }: DeformHandlesLayerProps) {
     three,
   });
   const kelvinletPreview = useSurfaceDeformDrag({
-    app,
     store,
     activeTool: deform.activeTool,
     activeMesh,

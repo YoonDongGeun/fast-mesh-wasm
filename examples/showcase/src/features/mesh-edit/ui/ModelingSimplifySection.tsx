@@ -1,13 +1,35 @@
-// Quadric Simplify and Loop Subdivide section of the Modeling & Resampling panel.
+// Quadric Simplify and Loop Subdivide section of the Modeling & Resampling panel,
+// bound directly to `editor.commands.modeling.{simplify,subdivide}`.
+import { simplifyPercentInput, simplifyTargetFor } from "../../../editor-core/commands";
+import { useEditor, useEditorStore } from "../../../editor-core/react";
+import type { Item } from "../../../editor-core/state/types";
 import { ScrubInput } from "../../../shared/ui/ScrubInput";
-import type { useModelingOps } from "../ux/use-modeling-ops";
 
 export function ModelingSimplifySection(props: {
-  ops: ReturnType<typeof useModelingOps>;
+  activeItem: Item | null;
+  liveTris: number;
   disabled: boolean;
   showHeading: boolean;
 }) {
-  const { ops, disabled, showHeading } = props;
+  const { activeItem, liveTris, disabled, showHeading } = props;
+  const editor = useEditor();
+  const cmd = editor.commands.modeling;
+  const m = useEditorStore(cmd.state, (s) => s);
+
+  const simplifyUseRatio = m.simplifyMode === "percent";
+  const simplifyCount = simplifyUseRatio ? simplifyTargetFor(liveTris, m.simplifyPercent) : m.simplifyTarget;
+  const canSimplify = activeItem !== null && liveTris > 0 && cmd.simplify.canExecute({ mesh: activeItem.mesh });
+  const canSubdivide = activeItem !== null && cmd.subdivide.canExecute({ mesh: activeItem.mesh });
+
+  const setSimplifyPercent = (text: string) => {
+    const pct = simplifyPercentInput(text);
+    cmd.patch(
+      liveTris > 0
+        ? { simplifyPercent: pct, simplifyTarget: simplifyTargetFor(liveTris, pct) }
+        : { simplifyPercent: pct },
+    );
+  };
+
   return (
     <div className="modeling-card-stack">
       <div className="op modeling-card">
@@ -18,10 +40,10 @@ export function ModelingSimplifySection(props: {
             className="modeling-mode-chip"
             data-modeling-simplify-mode
             disabled={disabled}
-            onClick={() => ops.setSimplifyUseRatio((v) => !v)}
+            onClick={() => cmd.patch({ simplifyMode: simplifyUseRatio ? "count" : "percent" })}
             title="Switch between triangle percentage ratio and exact count"
           >
-            {ops.simplifyUseRatio ? "By Count" : "By Ratio"}
+            {simplifyUseRatio ? "By Count" : "By Ratio"}
           </button>
         </div>
         <div className="preset-chip-row" role="group" aria-label="Simplify triangle presets">
@@ -31,18 +53,18 @@ export function ModelingSimplifySection(props: {
               type="button"
               className="preset-chip"
               data-simplify-preset={pct}
-              aria-pressed={ops.simplifyUseRatio && ops.simplifyRatio === pct}
+              aria-pressed={simplifyUseRatio && m.simplifyPercent === pct}
               disabled={disabled}
               onClick={() => {
-                ops.setSimplifyUseRatio(true);
-                ops.setSimplifyPercent(String(pct));
+                cmd.patch({ simplifyMode: "percent" });
+                setSimplifyPercent(String(pct));
               }}
             >
               {pct}% tris
             </button>
           ))}
         </div>
-        {ops.simplifyUseRatio ? (
+        {simplifyUseRatio ? (
           <ScrubInput
             label="Target Ratio"
             min={1}
@@ -52,9 +74,9 @@ export function ModelingSimplifySection(props: {
             precision={0}
             aria-label="Simplify percentage"
             data-modeling-simplify-ratio
-            value={ops.simplifyRatio}
+            value={m.simplifyPercent}
             disabled={disabled}
-            onChange={(v) => ops.setSimplifyPercent(String(v))}
+            onChange={(v) => setSimplifyPercent(String(v))}
           />
         ) : (
           <ScrubInput
@@ -64,9 +86,9 @@ export function ModelingSimplifySection(props: {
             precision={0}
             aria-label="Simplify target triangles"
             data-modeling-simplify-target
-            value={ops.simplifyTarget}
+            value={m.simplifyTarget}
             disabled={disabled}
-            onChange={(v) => ops.setSimplifyTarget(Math.max(1, Math.round(v)))}
+            onChange={(v) => cmd.patch({ simplifyTarget: Math.max(1, Math.round(v)) })}
           />
         )}
         <details className="inspect-accordion">
@@ -75,9 +97,9 @@ export function ModelingSimplifySection(props: {
             <input
               type="checkbox"
               data-modeling-lock-boundaries
-              checked={ops.lockBoundaries}
+              checked={m.simplifyPreserveBoundary}
               disabled={disabled}
-              onChange={(e) => ops.setLockBoundaries(e.currentTarget.checked)}
+              onChange={(e) => cmd.patch({ simplifyPreserveBoundary: e.currentTarget.checked })}
             />
             Lock open boundaries
           </label>
@@ -86,10 +108,14 @@ export function ModelingSimplifySection(props: {
           type="button"
           className="primary modeling-primary-cta"
           data-modeling-simplify-run
-          disabled={disabled || !ops.canSimplify}
-          onClick={() => ops.runSimplify()}
+          disabled={disabled || !canSimplify}
+          onClick={() => {
+            if (activeItem !== null) {
+              void cmd.simplify.execute({ mesh: activeItem.mesh, targetTriangles: simplifyCount });
+            }
+          }}
         >
-          Simplify ({ops.simplifyCount.toLocaleString("en")} tris)
+          Simplify ({simplifyCount.toLocaleString("en")} tris)
         </button>
       </div>
       <div className="op modeling-card">
@@ -100,9 +126,9 @@ export function ModelingSimplifySection(props: {
             <select
               aria-label="Subdivide levels"
               data-modeling-subdivide-levels
-              value={String(ops.subdivideLevels)}
+              value={String(m.subdivideIterations)}
               disabled={disabled}
-              onChange={(e) => ops.setSubdivideLevels(Number(e.currentTarget.value))}
+              onChange={(e) => cmd.patch({ subdivideIterations: Number(e.currentTarget.value) })}
             >
               <option value="1">1 (×4 tris)</option>
               <option value="2">2 (×16 tris)</option>
@@ -112,8 +138,12 @@ export function ModelingSimplifySection(props: {
           <button
             type="button"
             data-modeling-subdivide-run
-            disabled={disabled || !ops.canSubdivide}
-            onClick={() => ops.runSubdivide()}
+            disabled={disabled || !canSubdivide}
+            onClick={() => {
+              if (activeItem !== null) {
+                void cmd.subdivide.execute({ mesh: activeItem.mesh });
+              }
+            }}
           >
             Subdivide
           </button>

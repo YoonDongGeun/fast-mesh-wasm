@@ -4,8 +4,15 @@ import type { MeshHandle, Scene } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useEffect, useState } from "react";
-import type { AppSnapshot, InspectTool, Item } from "../../../app/state/app-state";
-import { inspect } from "../../../app/state/readouts";
+import type { Item } from "../../../editor-core/document/editor-document";
+import { inspect } from "../../../editor-core/state/readouts";
+import type {
+  InspectQuery,
+  InspectSection,
+  InspectTool,
+  SurfaceFieldOverlayData,
+} from "../../../editor-core/state/types";
+import type { Vec3 } from "../../../shared/domain/vec3";
 import { readMeasure } from "./inspect-tools";
 
 /**
@@ -16,8 +23,8 @@ import { readMeasure } from "./inspect-tools";
 export function useQueryReadout(
   store: SceneStore,
   scene: Scene | WorkerScene,
-  query: AppSnapshot["inspectQuery"],
-  overlayValues: AppSnapshot["surfaceFieldValues"],
+  query: InspectQuery | null,
+  overlayValues: SurfaceFieldOverlayData | null,
 ): { queryValue: number | null; queryMeasure: { area: number; volume: number | null } | null } {
   const [queryValue, setQueryValue] = useState<number | null>(null);
   const [queryMeasure, setQueryMeasure] = useState<{ area: number; volume: number | null } | null>(null);
@@ -64,12 +71,12 @@ export function useQueryReadout(
 export function usePublishInspectTools(state: {
   items: readonly Item[];
   tool: InspectTool | null;
-  ruler: AppSnapshot["ruler"];
+  ruler: { a: Vec3; b: Vec3 | null } | null;
   distance: number | null;
-  query: AppSnapshot["inspectQuery"];
+  query: InspectQuery | null;
   queryValue: number | null;
-  section: AppSnapshot["inspectSection"];
-  clip: AppSnapshot["clipBox"];
+  section: InspectSection | null;
+  clip: { min: Vec3; max: Vec3 } | null;
 }): void {
   const { items, tool, ruler, distance, query, queryValue, section, clip } = state;
   useEffect(() => {

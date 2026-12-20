@@ -5,7 +5,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { MeshHandle } from "fast-mesh-wasm";
-import type { ActiveToolId, DiagnosticShadingMode, Item } from "../../app/state/app-state";
+import type { ActiveToolId, DiagnosticShadingMode, Item } from "../../editor-core/state/types";
 import type { NamedGroup } from "../../features/collision/ux/groups";
 import { Icon } from "../../shared/ui/Icons";
 
@@ -229,6 +229,7 @@ export function SceneContextMenu(props: SceneContextMenuProps) {
           className="scene-context-item"
           role="menuitem"
           data-action="ctx-isolate"
+          disabled={busy}
           onClick={() => {
             onIsolate(targets);
             onClose();

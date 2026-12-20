@@ -66,7 +66,7 @@ afterEach(async () => {
 
 describe("Editor runner, selection getters, undo guard, and command registry", () => {
   it("exposes runner, mirrors busy, and reflects selection + multi on selectedMesh/selectedItem/selectedItems", () => {
-    const { store, app, editor } = createTestEditor();
+    const { store, editor } = createTestEditor();
     cleanups.push(() => editor.dispose());
 
     expect(editor.runner).toBeDefined();
@@ -77,8 +77,8 @@ describe("Editor runner, selection getters, undo guard, and command registry", (
 
     const pos = new Float64Array([0, 0, 0, 1, 0, 0, 0, 1, 0]);
     const idx = new Uint32Array([0, 1, 2]);
-    const itemA = app.addMesh(store, { name: "A", positions: pos, indices: idx, center: [0, 0, 0], radius: 1, volumeId: null, preset: null });
-    const itemB = app.addMesh(store, { name: "B", positions: pos, indices: idx, center: [0, 0, 0], radius: 1, volumeId: null, preset: null });
+    const itemA = editor.document.addMesh(store, { name: "A", positions: pos, indices: idx, center: [0, 0, 0], radius: 1, volumeId: null, preset: null });
+    const itemB = editor.document.addMesh(store, { name: "B", positions: pos, indices: idx, center: [0, 0, 0], radius: 1, volumeId: null, preset: null });
 
     editor.select(itemA.mesh);
     expect(editor.selectedMesh).toBe(itemA.mesh);
@@ -111,7 +111,7 @@ describe("Editor runner, selection getters, undo guard, and command registry", (
 
     // Duplicate handles in multi are deduplicated in click order.
     store.select(itemA.mesh);
-    editor.sceneState.setMulti([itemA.mesh, itemA.mesh, itemB.mesh, itemA.mesh]);
+    editor.document.setMulti([itemA.mesh, itemA.mesh, itemB.mesh, itemA.mesh]);
     expect(editor.selectedItems).toEqual([itemA, itemB]);
   });
 
@@ -198,8 +198,8 @@ describe("Editor runner, selection getters, undo guard, and command registry", (
   });
 
   it("disposes runner and commandBus on editor.dispose() and syncs meshes on cancel", async () => {
-    const { editor, app } = createTestEditor();
-    const syncSpy = vi.spyOn(app, "syncMeshes");
+    const { editor } = createTestEditor();
+    const syncSpy = vi.spyOn(editor.document, "syncMeshes");
 
     editor.commandBus.dispatch("repair:denoise", { openTool: "repair" });
 

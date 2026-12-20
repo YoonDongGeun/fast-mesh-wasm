@@ -1,4 +1,5 @@
-// Integration & UI tests for Issue #234 using real WASM `Scene` + `SceneStore` + `AppState`:
+import type { Editor } from "../src/editor-core";
+// Integration & UI tests for Issue #234 using real WASM `Scene` + `SceneStore`:
 // - InspectPanel preserved `data-action="inspect-*"` controls & `SurfaceFieldControls`
 // - `fitPrimitive`, `alignToFittedPrimitive`, `sliceContours`, `sliceContourStack`, `sliceContoursExport` (SVG) & DXF export
 // - Point cloud parse (`.xyz`, `.pts`, `.ply`, `.pcd`) & mesh/synthetic sampling -> SOR/ROR/Voxel/Normals -> `reconstructPointCloud` -> `app.adoptSceneMesh`
@@ -26,7 +27,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { InspectPanel } from "../src/features/inspect/ui/InspectPanel";
 import { EditorProvider } from "../src/editor-core/react";
 import { createTestEditor } from "./helpers/editor-harness";
-import { exportContourSlicesDxf } from "../src/features/inspect/ux/use-contour-slices";
+import { exportContourSlicesDxf } from "../src/editor-core/commands/inspect";
 import { PointsPanel } from "../src/features/points/ui/PointsPanel";
 import {
   computePointCloudBounds,
@@ -34,7 +35,6 @@ import {
   parsePointCloudFileContent,
   sampleMeshToPointCloud,
 } from "../src/features/points/ux/point-cloud";
-import { AppState } from "../src/app/state/app-state";
 import {
   MetrologyOverlaysLayer,
   buildContourSegmentsGeometry,
@@ -152,25 +152,24 @@ function buildTiltedCylinderMesh(radius = 1.5, height = 6, segs = 24): {
   };
 }
 
-function createHarness(): { scene: Scene; store: SceneStore; app: AppState } {
+function createHarness(): { scene: Scene; store: SceneStore; editor: Editor } {
   const scene = new Scene();
   const store = createSceneStore(scene);
-  const app = new AppState();
+  const { editor } = createTestEditor({ store });
   cleanups.push(() => {
     store.dispose();
     scene.free();
   });
-  return { scene, store, app };
+  return { scene, store, editor };
 }
 
 describe("#234 InspectPanel preservation, primitive fitting, datum alignment & contours", () => {
   it("renders all preserved data-action='inspect-*' controls, SurfaceFieldControls, and #234 sections", () => {
-    const { scene, store, app } = createHarness();
-    const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
+    const { scene, store, editor } = createHarness();
     cleanups.push(() => editor.dispose());
     const sphere = buildSphereMesh(2);
     const mesh = store.addMesh(sphere.positions, sphere.indices);
-    app.adoptSceneMesh(store, mesh, "Sphere");
+    editor.document.adoptSceneMesh(store, mesh, "Sphere");
     store.select(mesh);
     store.commitFrame();
 
@@ -179,7 +178,7 @@ describe("#234 InspectPanel preservation, primitive fitting, datum alignment & c
         store,
         children: createElement(EditorProvider, {
           editor,
-          children: createElement(InspectPanel, { app, scene }),
+          children: createElement(InspectPanel, { scene }),
         }),
       }),
     );
@@ -197,14 +196,14 @@ describe("#234 InspectPanel preservation, primitive fitting, datum alignment & c
     expect(htmlInitial).toContain('data-action="inspect-slice-contours"');
 
     // Preserved tool state transitions continue to work cleanly
-    app.setInspectTool("ruler");
-    expect(app.getSnapshot().inspectTool).toBe("ruler");
+    editor.toolState.setInspectTool("ruler");
+    expect(editor.toolState.getSnapshot().inspectTool).toBe("ruler");
     const htmlRuler = renderToStaticMarkup(
       createElement(SceneProvider, {
         store,
         children: createElement(EditorProvider, {
           editor,
-          children: createElement(InspectPanel, { app, scene }),
+          children: createElement(InspectPanel, { scene }),
         }),
       }),
     );
@@ -217,10 +216,10 @@ describe("#234 InspectPanel preservation, primitive fitting, datum alignment & c
   });
 
   it("executes fitPrimitive, alignToFittedPrimitive + commitFrame, sliceContours, SVG/DXF exports, and renders reports", () => {
-    const { scene, store, app } = createHarness();
+    const { scene, store, editor } = createHarness();
     const cyl = buildTiltedCylinderMesh(1.5, 6, 24);
     const mesh = store.addMesh(cyl.positions, cyl.indices);
-    app.adoptSceneMesh(store, mesh, "TiltedCyl");
+    editor.document.adoptSceneMesh(store, mesh, "TiltedCyl");
     store.select(mesh);
     store.commitFrame();
 
@@ -233,14 +232,10 @@ describe("#234 InspectPanel preservation, primitive fitting, datum alignment & c
     expect(report.inlierCount).toBeGreaterThan(0);
     expect(report.rmsError).toBeLessThan(0.25);
 
-    app.updateWave6((prev) => ({
-      ...prev,
-      metrology: {
-        ...prev.metrology,
-        fittedPrimitive: report,
-        showPrimitiveOverlay: true,
-      },
-    }));
+    editor.document.setMetrology({
+      fittedPrimitive: { mesh, report },
+      showPrimitiveOverlay: true,
+    });
 
     // 2. Datum alignment + commitFrame
     const placement = scene.inspect.alignToFittedPrimitive(mesh, report.primitive, [0, 1, 0], [0, 0, 0]);
@@ -263,14 +258,10 @@ describe("#234 InspectPanel preservation, primitive fitting, datum alignment & c
     expect(stack).toHaveLength(3);
     expect(stack.some((s) => s.loops.length > 0)).toBe(true);
 
-    app.updateWave6((prev) => ({
-      ...prev,
-      metrology: {
-        ...prev.metrology,
-        contourSlices: stack,
-        showContoursOverlay: true,
-      },
-    }));
+    editor.document.setMetrology({
+      contourSlices: { mesh, slices: stack },
+      showContoursOverlay: true,
+    });
 
     const svg = sliceContoursExport(stack, "svg");
     expect(svg).toContain("<svg");
@@ -283,14 +274,13 @@ describe("#234 InspectPanel preservation, primitive fitting, datum alignment & c
     expect(dxf).toContain("EOF");
 
     // 4. InspectPanel reflects fitted primitive & contour metrics & export buttons
-    const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
     cleanups.push(() => editor.dispose());
     const htmlPopulated = renderToStaticMarkup(
       createElement(SceneProvider, {
         store,
         children: createElement(EditorProvider, {
           editor,
-          children: createElement(InspectPanel, { app, scene }),
+          children: createElement(InspectPanel, { scene }),
         }),
       }),
     );
@@ -354,7 +344,7 @@ describe("#234 PointsPanel parsing, sampling, filtering & surface reconstruction
   });
 
   it("runs point cloud parse -> SOR/ROR/Voxel/Normals -> reconstructPointCloud -> adoptSceneMesh -> visible in SceneStore", async () => {
-    const { scene, store, app } = createHarness();
+    const { scene, store, editor } = createHarness();
 
     // Build sphere XYZ text + 1 gross outlier at (50, 50, 50)
     const baseSphere = createSyntheticSphereCloud(200, 1);
@@ -390,18 +380,16 @@ describe("#234 PointsPanel parsing, sampling, filtering & surface reconstruction
     expect(bounds!.min[0]).toBeLessThan(0);
     expect(bounds!.max[0]).toBeGreaterThan(0);
 
-    app.updateWave6((prev) => ({
-      ...prev,
-      metrology: {
-        ...prev.metrology,
-        pointCloud: withNormals,
-        showPointCloudOverlay: true,
-        pointCloudReport: `Ready (${withNormals.count} points)`,
-      },
-    }));
+    editor.document.setMetrology({
+      pointCloud: withNormals,
+      showPointCloudOverlay: true,
+      pointCloudReport: `Ready (${withNormals.count} points)`,
+    });
 
     // Render PointsPanel HTML before & after reconstruction
-    const htmlWithCloud = renderToStaticMarkup(createElement(PointsPanel, { app, store }));
+    const htmlWithCloud = renderToStaticMarkup(
+      createElement(EditorProvider, { editor }, createElement(PointsPanel, { store })),
+    );
     expect(htmlWithCloud).toContain("data-points-panel");
     expect(htmlWithCloud).toContain('data-action="points-sample-mesh"');
     expect(htmlWithCloud).toContain('data-action="points-sample-synthetic"');
@@ -415,21 +403,21 @@ describe("#234 PointsPanel parsing, sampling, filtering & surface reconstruction
     expect(htmlWithCloud).toContain(`<strong>${withNormals.count}</strong>`);
     expect(htmlWithCloud).toContain("Normals: Yes");
 
-    // Reconstruct via Implicit MLS / Poisson and adopt into SceneStore + AppState
+    // Reconstruct via Implicit MLS / Poisson and adopt into SceneStore
     const mlsHandle = scene.inspect.reconstructPointCloud(withNormals, {
       method: "implicitMlsMarchingCubes",
       voxelSize: 0.25,
       kNeighbors: 12,
       normals: true,
     });
-    const adoptedMls = app.adoptSceneMesh(store, mlsHandle, "Reconstructed Surface");
+    const adoptedMls = editor.document.adoptSceneMesh(store, mlsHandle, "Reconstructed Surface");
     store.select(adoptedMls.mesh);
     store.commitFrame();
 
     expect(adoptedMls.triangles).toBeGreaterThan(0);
     expect(store.getSnapshot().meshes.has(adoptedMls.mesh)).toBe(true);
     expect(store.getSnapshot().selection).toBe(adoptedMls.mesh);
-    expect(app.getSnapshot().items.some((i) => i.name === "Reconstructed Surface")).toBe(true);
+    expect(editor.document.getSnapshot().items.some((i) => i.name === "Reconstructed Surface")).toBe(true);
 
     // Sample Active Mesh directly from reconstructed mesh & reconstruct with Ball Pivoting (BPA)
     const resampled = sampleMeshToPointCloud(scene, adoptedMls.mesh);
@@ -442,7 +430,7 @@ describe("#234 PointsPanel parsing, sampling, filtering & surface reconstruction
       kNeighbors: 12,
       normals: true,
     });
-    const adoptedBpa = app.adoptSceneMesh(store, bpaHandle, "BPA Surface");
+    const adoptedBpa = editor.document.adoptSceneMesh(store, bpaHandle, "BPA Surface");
     store.commitFrame();
     expect(adoptedBpa.triangles).toBeGreaterThan(0);
     expect(store.getSnapshot().meshes.has(adoptedBpa.mesh)).toBe(true);
@@ -552,8 +540,10 @@ describe("#234 MetrologyOverlaysLayer pure geometry builders & R3F mount markup"
     }
 
     // Verify MetrologyOverlaysLayer mounts cleanly as React element
-    const { store, app } = createHarness();
-    const overlayMarkup = renderToStaticMarkup(createElement(MetrologyOverlaysLayer, { app, store }));
+    const { store, editor } = createHarness();
+    const overlayMarkup = renderToStaticMarkup(
+      createElement(EditorProvider, { editor }, createElement(MetrologyOverlaysLayer, { store })),
+    );
     expect(overlayMarkup).toContain('name="metrology-overlays"');
   });
 });

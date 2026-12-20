@@ -3,16 +3,22 @@
 // local-space mesh scaling synced live with selection placement and edits,
 // then the placement helpers (#256).
 import { useScene, useSelection } from "fast-mesh-wasm/react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { GizmoMode } from "../../../viewport/ui/Viewport";
-import { type AppState, useSceneState, useViewState } from "../../../app/state/app-state";
-import { useCommandRunner, useEditor } from "../../../editor-core/react";
+import {
+  useCommandRunner,
+  useDocument,
+  useEditor,
+  useEditorStore,
+  useToolState,
+  useView,
+} from "../../../editor-core/react";
 import { Icon } from "../../../shared/ui/Icons";
-import { usePlacementHelpers } from "../ux/use-placement-helpers";
-import { useTransformFields } from "../ux/use-transform-fields";
 import { LengthInput } from "../../../shared/ui/LengthInput";
 import { ScrubInput } from "../../../shared/ui/ScrubInput";
-import { PlacementHelpers } from "./PlacementHelpers";
+import { placementToolOf, usePlacementTool } from "../ux/placement-picks";
+import { useTransformFields } from "../ux/use-transform-fields";
+import { armPlacementPick, PlacementHelpers, runPlacementToOrigin } from "./PlacementHelpers";
 
 const AXIS_ACCENT: Record<"x" | "y" | "z", string> = {
   x: "#ef4444",
@@ -21,23 +27,41 @@ const AXIS_ACCENT: Record<"x" | "y" | "z", string> = {
 };
 
 export function TransformPanel(props: {
-  app: AppState;
   mode: GizmoMode;
   onMode: (mode: GizmoMode) => void;
 }) {
-  const { app, mode, onMode } = props;
+  const { mode, onMode } = props;
   const editor = useEditor();
   const runner = useCommandRunner(editor);
   const store = useScene();
   const [selection] = useSelection();
-  const items = useSceneState(editor.sceneState, (s) => s.items);
-  const units = useViewState(editor.view, (s) => s.units);
+  const items = useDocument((s) => s.items);
+  const units = useView((s) => s.units);
+  const pick = usePlacementTool(editor, (s) => s.pick);
+  const up = useEditorStore(editor.commands.transform.state, (s) => s.upAxis);
+  const target = useEditorStore(editor.commands.transform.state, (s) => s.alignTargetAxis);
+  const otherToolArmed = useToolState(
+    (s) =>
+      s.sculpt !== null ||
+      s.maskPaint ||
+      s.inspectTool !== null ||
+      s.wave6.select.activeTool !== null ||
+      s.wave6.deform.activeTool !== null ||
+      s.wave6.printPrep.activeTool !== null,
+  );
   const [mirrorBusy, setMirrorBusy] = useState(false);
 
   const selectedItem = selection === null ? null : (items.find((i) => i.mesh === selection) ?? null);
+  const activeMesh = selectedItem === null || selectedItem.locked ? null : selectedItem.mesh;
+
+  // Stand down any armed placement pick even when no mesh is selected (and PlacementHelpers is unmounted).
+  useEffect(() => {
+    if (pick !== null && (pick.mesh !== activeMesh || otherToolArmed)) {
+      placementToolOf(editor).set({ pick: null });
+    }
+  }, [editor, pick, activeMesh, otherToolArmed]);
 
   const fields = useTransformFields(store, selectedItem);
-  const placement = usePlacementHelpers(app, store, selectedItem, fields.rebaseScale);
   const { pos, rotDeg, scaleVal, uniformScale, busy, error, commitScale } = fields;
 
   const runMirror = (axis: "x" | "y" | "z") => {
@@ -89,8 +113,8 @@ export function TransformPanel(props: {
                 type="button"
                 className="visual-action-card"
                 data-transform-card="center"
-                disabled={busy || placement.busy || selectedItem.locked}
-                onClick={() => placement.toOrigin("center")}
+                disabled={busy || runner.busy || selectedItem.locked}
+                onClick={() => runPlacementToOrigin(editor, activeMesh, "center", up, units)}
               >
                 <Icon name="target" size={16} />
                 <span>Center</span>
@@ -99,10 +123,12 @@ export function TransformPanel(props: {
                 type="button"
                 className="visual-action-card"
                 data-transform-card="lay-flat"
-                aria-pressed={placement.pick?.kind === "layFlat"}
-                disabled={busy || placement.busy || selectedItem.locked}
+                aria-pressed={pick?.kind === "layFlat"}
+                disabled={busy || runner.busy || selectedItem.locked}
                 onClick={() =>
-                  placement.pick?.kind === "layFlat" ? placement.cancel() : placement.arm("layFlat")
+                  pick?.kind === "layFlat"
+                    ? placementToolOf(editor).set({ pick: null })
+                    : armPlacementPick(editor, activeMesh, "layFlat", up, target)
                 }
               >
                 <Icon name="grid" size={16} />
@@ -112,8 +138,8 @@ export function TransformPanel(props: {
                 type="button"
                 className="visual-action-card"
                 data-transform-card="drop-floor"
-                disabled={busy || placement.busy || selectedItem.locked}
-                onClick={() => placement.toOrigin("bottom")}
+                disabled={busy || runner.busy || selectedItem.locked}
+                onClick={() => runPlacementToOrigin(editor, activeMesh, "bottom", up, units)}
               >
                 <Icon name="download" size={16} />
                 <span>Drop to Floor</span>
@@ -260,7 +286,7 @@ export function TransformPanel(props: {
 
             <details className="inspect-accordion">
               <summary>Datum &amp; Axis Placement</summary>
-              <PlacementHelpers helpers={placement} selectedItem={selectedItem} />
+              <PlacementHelpers selectedItem={selectedItem} onBaked={fields.rebaseScale} />
             </details>
           </div>
         </>

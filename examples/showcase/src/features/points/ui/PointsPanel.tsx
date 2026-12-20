@@ -2,39 +2,23 @@
 // reconstruction (#234) and convex hull panel.
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { useSyncExternalStore } from "react";
-import {
-  type AppState,
-  type Item,
-  useSceneState,
-  useToolState,
-  useViewState,
-} from "../../../app/state/app-state";
-import { type Wave6MetrologyState } from "../../../app/state/wave6-state";
+import type { Item } from "../../../editor-core/document/types";
+import { useDocument, useEditor, useView } from "../../../editor-core/react";
 import { LengthInput } from "../../../shared/ui/LengthInput";
 import { formatPoint } from "../../../shared/ux/units";
 import { computePointCloudBounds } from "../ux/point-cloud";
 import { type ReconstructUiMethod, usePointCloudOps } from "../ux/use-point-cloud-ops";
 
 export interface PointsPanelProps {
-  app: AppState;
   store: SceneStore;
 }
 
-const INITIAL_METROLOGY: Wave6MetrologyState = {
-  fittedPrimitive: null,
-  showPrimitiveOverlay: true,
-  contourSlices: null,
-  showContoursOverlay: true,
-  pointCloud: null,
-  showPointCloudOverlay: true,
-  pointCloudReport: null,
-};
-
 /** Point Cloud import, filtering, normal estimation & surface reconstruction panel. */
-export function PointsPanel({ app, store }: PointsPanelProps) {
-  const items = useSceneState(app.scene, (s) => s.items);
-  const unit = useViewState(app.view, (s) => s.units);
-  const metrology = useToolState(app.tools, (s) => s.wave6?.metrology ?? INITIAL_METROLOGY);
+export function PointsPanel({ store }: PointsPanelProps) {
+  const { document } = useEditor();
+  const items = useDocument((s) => s.items);
+  const unit = useView((s) => s.units);
+  const metrology = useDocument((s) => s.metrology);
   const selection = useSyncExternalStore(
     store.subscribe,
     () => store.getSnapshot().selection,
@@ -45,7 +29,7 @@ export function PointsPanel({ app, store }: PointsPanelProps) {
   const cloud = metrology.pointCloud;
   const bounds = cloud === null ? null : computePointCloudBounds(cloud);
 
-  const ops = usePointCloudOps(app, store, activeItem, cloud);
+  const ops = usePointCloudOps(document, store, activeItem, cloud);
   const {
     sorK,
     sorStdRatio,

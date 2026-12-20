@@ -1,3 +1,4 @@
+import type { Editor } from "../src/editor-core";
 // @vitest-environment jsdom
 // The Build Plate panel (#266) on the real engine: its fields follow the
 // display unit and persist, the Home shelf and the command palette reach it,
@@ -18,7 +19,7 @@ import { createSceneStore, type SceneStore } from "fast-mesh-wasm/store";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import * as THREE from "three";
-import { AppState, type Item } from "../src/app/state/app-state";
+import type { Item } from "../src/editor-core/state/types";
 import { buildPlateObject } from "../src/features/build-plate/ui/BuildPlateLayer";
 import { BuildPlatePanel } from "../src/features/build-plate/ui/BuildPlatePanel";
 import { DEFAULT_BUILD_PLATE } from "../src/features/build-plate/ux/plate";
@@ -30,6 +31,7 @@ import { defaultSettings, parseSettings, settingsFromSnapshot } from "../src/sha
 import { buildCommandPaletteItems } from "../src/shell/ux/command-registry";
 import { tabMatchesSlot } from "../src/shell/ux/workbench-tabs";
 import { EditorProvider } from "../src/editor-core/react";
+import { EditorView } from "../src/editor-core/state/editor-view";
 import { createTestEditor } from "./helpers/editor-harness";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -46,14 +48,14 @@ afterEach(() => {
 });
 
 /** A box of half extents `h` centred on `c`. */
-function addBox(store: SceneStore, app: AppState, name: string, h: readonly number[], c: readonly number[]): Item {
+function addBox(store: SceneStore, editor: Editor, name: string, h: readonly number[], c: readonly number[]): Item {
   const positions: number[] = [];
   for (const z of [-1, 1]) {
     for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
       positions.push(c[0] + x * h[0], c[1] + y * h[1], c[2] + z * h[2]);
     }
   }
-  return app.addMesh(store, {
+  return editor.document.addMesh(store, {
     name,
     positions: Float64Array.from(positions),
     indices: Uint32Array.from([0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 2, 3, 7, 2, 7, 6, 0, 4, 7, 0, 7, 3, 1, 2, 6, 1, 6, 5]),
@@ -66,9 +68,9 @@ function addBox(store: SceneStore, app: AppState, name: string, h: readonly numb
 
 function setup() {
   const scene = new Scene();
-  const { store, app, editor } = createTestEditor({ store: createSceneStore(scene), trackHistory: false });
+  const { store, editor } = createTestEditor({ store: createSceneStore(scene), trackHistory: false });
   cleanups.push(() => editor.dispose());
-  const items = [0, 1, 2].map((i) => addBox(store, app, `Part ${i}`, [2 + i, 3, 1], [0, 0, 10 * i]));
+  const items = [0, 1, 2].map((i) => addBox(store, editor, `Part ${i}`, [2 + i, 3, 1], [0, 0, 10 * i]));
   scene.clearHistory();
   const host = document.createElement("div");
   document.body.appendChild(host);
@@ -77,7 +79,7 @@ function setup() {
     root.render(
       <SceneProvider store={store}>
         <EditorProvider editor={editor}>
-          <BuildPlatePanel app={app} />
+          <BuildPlatePanel />
         </EditorProvider>
       </SceneProvider>,
     );
@@ -90,9 +92,9 @@ function setup() {
   });
   const select = async (item: Item, additive = false) =>
     act(async () =>
-      selectMesh(app, (m) => store.select(m), store.getSnapshot().selection, item.mesh, additive),
+      selectMesh(editor.document, (m) => store.select(m), store.getSnapshot().selection, item.mesh, additive),
     );
-  return { scene, store, app, editor, items, host, select };
+  return { scene, store, editor, items, host, select };
 }
 
 const q = <T extends Element>(root: ParentNode, sel: string): T => {
@@ -118,11 +120,11 @@ const bounds = (scene: Scene, item: Item) => worldBounds(readPlacedMesh(scene, i
 
 describe("Build Plate panel (#266)", () => {
   it("edits the plate in the display unit, shows it, and keeps it with the display settings", async () => {
-    const { app, host } = setup();
+    const { editor, host } = setup();
     const field = (name: string) => q<HTMLInputElement>(host, `[data-build-plate="${name}"]`);
     expect(field("width").value).toBe("200");
     expect(field("origin-x").value).toBe("-100");
-    await act(async () => app.setUnits("in"));
+    await act(async () => editor.view.setUnits("in"));
     await type(field("width"), "10");
     await type(field("depth"), "5");
     await type(field("origin-x"), "-1");
@@ -133,41 +135,41 @@ describe("Build Plate panel (#266)", () => {
     await type(q<HTMLSelectElement>(host, '[data-build-plate="up"]'), "y");
     expect(host.textContent).toContain("Depth Z (in)");
     await click(field("turn"));
-    const plate = app.getSnapshot().buildPlate;
+    const plate = editor.view.getSnapshot().buildPlate;
     expect(plate).toMatchObject({ width: 254, depth: 127, spacing: 12.7, up: "y", turn: false, keepClear: true, visible: false });
     expect(plate.origin[0]).toBeCloseTo(-25.4, 9);
     expect(plate.origin[1]).toBeCloseTo(50.8, 9);
 
     // Programmatic toggle and the panel's checkbox share the same state.
-    await act(async () => app.setBuildPlate({ visible: true }));
+    await act(async () => editor.view.setBuildPlate({ visible: true }));
     expect(field("visible").checked).toBe(true);
 
-    const stored = parseSettings(JSON.parse(JSON.stringify(settingsFromSnapshot(app.getSnapshot()))));
-    expect(stored.buildPlate).toEqual(app.getSnapshot().buildPlate);
-    expect(new AppState(stored).getSnapshot().buildPlate).toEqual(stored.buildPlate);
+    const stored = parseSettings(JSON.parse(JSON.stringify(settingsFromSnapshot({ ...editor.view.getSnapshot(), ...editor.toolState.getSnapshot() }))));
+    expect(stored.buildPlate).toEqual(editor.view.getSnapshot().buildPlate);
+    expect(new EditorView(stored).getSnapshot().buildPlate).toEqual(stored.buildPlate);
     expect(parseSettings({ version: 1 }).buildPlate).toEqual(defaultSettings().buildPlate);
-    await act(async () => app.resetDisplaySettings());
-    expect(app.getSnapshot().buildPlate).toEqual(DEFAULT_BUILD_PLATE);
+    await act(async () => editor.resetDisplaySettings());
+    expect(editor.view.getSnapshot().buildPlate).toEqual(DEFAULT_BUILD_PLATE);
   });
 
   it("arranges the selected meshes in one undo step, showing the plate", async () => {
-    const { scene, store, app, items, host, select } = setup();
+    const { scene, store, editor, items, host, select } = setup();
     const arrange = q<HTMLButtonElement>(host, '[data-build-plate-action="arrange"]');
     expect(arrange.disabled).toBe(true);
     await select(items[0]);
     await select(items[2], true);
     expect(q(host, "[data-build-plate-scope]").textContent).toContain("Selected meshes (2)");
     expect(arrange.disabled).toBe(false);
-    await act(async () => app.setBuildPlate({ width: 30, depth: 30, origin: [0, 0] }));
-    placementToolOf(app).set({
+    await act(async () => editor.view.setBuildPlate({ width: 30, depth: 30, origin: [0, 0] }));
+    placementToolOf(editor).set({
       pick: { kind: "datum321", mesh: items[0].mesh, points: [[0, 0, 0]], normal: null, up: "z", target: "+z" },
     });
     const third = scene.placement(items[1].mesh);
     await click(arrange);
     await vi.waitFor(() => expect(q(host, "[data-build-plate-report]").textContent).toBe("Arranged 2 meshes"));
-    expect(app.getSnapshot().buildPlate.visible).toBe(true);
+    expect(editor.view.getSnapshot().buildPlate.visible).toBe(true);
     // A placement pick in flight is dropped: its points are where the mesh was.
-    expect(placementToolOf(app).getSnapshot().pick).toBeNull();
+    expect(placementToolOf(editor).getSnapshot().pick).toBeNull();
     for (const i of [items[0], items[2]]) {
       const b = bounds(scene, i);
       expect(b.min[2]).toBe(0);
@@ -182,7 +184,7 @@ describe("Build Plate panel (#266)", () => {
   });
 
   it("arranges every visible mesh, and reports what the plate does not take", async () => {
-    const { scene, store, app, items, host } = setup();
+    const { scene, store, editor, items, host } = setup();
     await type(q<HTMLSelectElement>(host, "[data-build-plate-scope]"), "all");
     const option = () => q(host, '[data-build-plate-scope] option[value="all"]').textContent;
     expect(option()).toBe("All visible meshes (3)");
@@ -190,7 +192,7 @@ describe("Build Plate panel (#266)", () => {
     expect(option()).toBe("All visible meshes (2)");
     await act(async () => store.setDisplay(items[0].mesh, { visible: true }));
     // 8 x 6, 6 x 6 and 4 x 6 on 7 x 14: turned, the first and the last fit.
-    await act(async () => app.setBuildPlate({ width: 7, depth: 14, origin: [0, 0], spacing: 1, keepClear: false }));
+    await act(async () => editor.view.setBuildPlate({ width: 7, depth: 14, origin: [0, 0], spacing: 1, keepClear: false }));
     await click(q<HTMLButtonElement>(host, '[data-build-plate-action="arrange"]'));
     await vi.waitFor(() =>
       expect(q(host, "[data-build-plate-report]").textContent).toContain("Arranged 2 of 3 meshes, 2 turned 90°"),
@@ -198,7 +200,7 @@ describe("Build Plate panel (#266)", () => {
     expect(q(host, "[data-build-plate-left]").textContent).toBe("No room left on the plate: Part 1");
     expect(bounds(scene, items[2]).max[1] - bounds(scene, items[2]).min[1]).toBeCloseTo(8, 9);
 
-    await act(async () => app.setBuildPlate({ turn: false, width: 5 }));
+    await act(async () => editor.view.setBuildPlate({ turn: false, width: 5 }));
     await act(async () => store.undo());
     await click(q<HTMLButtonElement>(host, '[data-build-plate-action="arrange"]'));
     await vi.waitFor(() =>
@@ -211,7 +213,7 @@ describe("Build Plate panel (#266)", () => {
   });
 
   it("makes copies of the selected mesh, in one undo step, and arranges them after", async () => {
-    const { scene, store, app, items, host, select } = setup();
+    const { scene, store, editor, items, host, select } = setup();
     const run = q<HTMLButtonElement>(host, '[data-multi-clone-action="run"]');
     expect(run.disabled).toBe(true);
     await select(items[1]);
@@ -222,13 +224,13 @@ describe("Build Plate panel (#266)", () => {
     expect(q<HTMLInputElement>(host, '[data-multi-clone="columns"]').placeholder).toBe("3");
     await type(q<HTMLSelectElement>(host, '[data-multi-clone="pattern"]'), "linear");
     await type(q<HTMLSelectElement>(host, '[data-multi-clone="axis"]'), "-x");
-    await act(async () => app.setUnits("in"));
+    await act(async () => editor.view.setUnits("in"));
     await type(q<HTMLInputElement>(host, '[data-multi-clone="spacing"]'), "1");
     await click(run);
     await vi.waitFor(() =>
       expect(q(host, "[data-multi-clone-report]").textContent).toBe("Added 4 copies of Part 1, selected with it"),
     );
-    const copies = app.getSnapshot().items.slice(3);
+    const copies = editor.document.getSnapshot().items.slice(3);
     expect(copies.map((c) => c.name)).toEqual(["Part 1 copy", "Part 1 copy 2", "Part 1 copy 3", "Part 1 copy 4"]);
     // 6 mm wide, an inch between.
     expect(bounds(scene, copies[3]).min[0]).toBeCloseTo(-3 - 4 * 31.4, 6);
@@ -238,18 +240,16 @@ describe("Build Plate panel (#266)", () => {
     await act(async () => store.undo());
     await act(async () => store.undo());
     expect(scene.canUndo()).toBe(false);
-    expect(app.getSnapshot().items).toEqual(items);
+    expect(editor.document.getSnapshot().items).toEqual(items);
   });
 
   it("is on the Home tab, and in the command palette", async () => {
-    const { scene, app, editor, items, host, select } = setup();
+    const { scene, editor, items, host, select } = setup();
     expect(tabMatchesSlot("home", "buildPlate")).toBe(true);
     expect(tabMatchesSlot("select", "buildPlate")).toBe(false);
     await select(items[0]);
-    const ctx = {
-      app,
-      editor,
-      items: app.getSnapshot().items,
+    const ctx = { editor,
+      items: editor.document.getSnapshot().items,
       selection: items[0].mesh as Item["mesh"] | null,
       canUndo: false,
       canRedo: false,
@@ -265,11 +265,11 @@ describe("Build Plate panel (#266)", () => {
     const command = (id: string, over: Partial<typeof ctx> = {}) =>
       buildCommandPaletteItems({ ...ctx, ...over }).find((c) => c.id === id)!;
     await act(async () => command("action:build-plate-toggle").run());
-    expect(app.getSnapshot().buildPlate.visible).toBe(true);
+    expect(editor.view.getSnapshot().buildPlate.visible).toBe(true);
     expect(command("action:build-plate-toggle").title).toBe("Build Plate: Hide");
-    await act(async () => app.setActiveTab("repair"));
+    await act(async () => editor.workspace.setActiveTab("repair"));
     await act(async () => command("action:build-plate-arrange").run());
-    expect(app.getSnapshot().activeTab).toBe("home");
+    expect(editor.workspace.getSnapshot().activeTab).toBe("home");
     await vi.waitFor(() => expect(q(host, "[data-build-plate-report]").textContent).toBe("Arranged 1 mesh"));
     expect(bounds(scene, items[0]).min[2]).toBe(0);
     // jsdom has no layout to scroll.

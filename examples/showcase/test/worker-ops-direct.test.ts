@@ -1,3 +1,5 @@
+import type { Editor } from "../src/editor-core";
+import { createTestEditor } from "./helpers/editor-harness";
 // Direct WorkerScene execution tests for boolean CSG, plane cut, and surface-field ops
 // (verifies zero temporary main-thread `new Scene()` fallbacks and clean step rollback).
 import {
@@ -11,7 +13,7 @@ import {
 } from "fast-mesh-wasm";
 import { createSceneStore, type SceneStore } from "fast-mesh-wasm/store";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AppState, type Item } from "../src/app/state/app-state";
+import type { Item } from "../src/editor-core/state/types";
 import {
   applySurfaceField,
   runBooleanCsg,
@@ -40,9 +42,9 @@ function makeBoxGeometry(tx = 0): { positions: Float64Array; indices: Uint32Arra
   return { positions, indices };
 }
 
-function addBox(store: SceneStore, app: AppState, name: string, tx = 0): Item {
+function addBox(store: SceneStore, editor: Editor, name: string, tx = 0): Item {
   const { positions, indices } = makeBoxGeometry(tx);
-  return app.addMesh(store, {
+  return editor.document.addMesh(store, {
     name,
     positions,
     indices,
@@ -182,11 +184,11 @@ function createSpyWorkerHarness() {
     dispose: () => realStore.dispose(),
   } as unknown as SceneStore;
 
-  const app = new AppState();
+  const { editor } = createTestEditor();
   return {
     backingScene,
     store,
-    app,
+    editor,
     stepEvents,
     spies: {
       booleanSpy,
@@ -210,13 +212,13 @@ function createSpyWorkerHarness() {
 
 describe("Direct WorkerScene execution in engine/ops", () => {
   it("runBooleanCsg calls scene.boolean directly for keepOriginals true and false without temporary Scene", async () => {
-    const { store, app, spies } = createSpyWorkerHarness();
-    const target = addBox(store, app, "Target", 0);
-    const source = addBox(store, app, "Source", 0.5);
+    const { store, editor, spies } = createSpyWorkerHarness();
+    const target = addBox(store, editor, "Target", 0);
+    const source = addBox(store, editor, "Source", 0.5);
 
     const kept = await runBooleanCsg({
       store,
-      app,
+      app: editor.document,
       target,
       source,
       op: "union",
@@ -227,14 +229,14 @@ describe("Direct WorkerScene execution in engine/ops", () => {
     expect(kept.mesh).not.toBe(target.mesh);
     expect(kept.name).toBe("Target union Source");
     expect(kept.triangles).toBe(3);
-    expect(app.getSnapshot().items.length).toBe(3);
+    expect(editor.document.getSnapshot().items.length).toBe(3);
     expect(spies.beginStepSpy).toHaveBeenCalledTimes(1);
     expect(spies.endStepSpy).toHaveBeenCalledTimes(1);
     expect(spies.cancelStepSpy).not.toHaveBeenCalled();
 
     const replaced = await runBooleanCsg({
       store,
-      app,
+      app: editor.document,
       target,
       source,
       op: "subtract",
@@ -245,15 +247,15 @@ describe("Direct WorkerScene execution in engine/ops", () => {
     expect(replaced.mesh).toBe(target.mesh);
     expect(replaced.name).toBe("Target");
     expect(replaced.triangles).toBe(3);
-    expect(app.getSnapshot().items.some((i) => i.mesh === source.mesh)).toBe(false);
+    expect(editor.document.getSnapshot().items.some((i) => i.mesh === source.mesh)).toBe(false);
     expect(spies.beginStepSpy).toHaveBeenCalledTimes(2);
     expect(spies.endStepSpy).toHaveBeenCalledTimes(2);
     expect(spies.cancelStepSpy).not.toHaveBeenCalled();
   });
 
   it("runPlaneCut calls scene.boolean.cut and scene.removeMesh(report.removed) inside one step", async () => {
-    const { store, app, stepEvents, spies } = createSpyWorkerHarness();
-    const target = addBox(store, app, "CutMe");
+    const { store, editor, stepEvents, spies } = createSpyWorkerHarness();
+    const target = addBox(store, editor, "CutMe");
 
     const report = await runPlaneCut({
       store,
@@ -287,13 +289,13 @@ describe("Direct WorkerScene execution in engine/ops", () => {
   });
 
   it("applySurfaceField uses scene.inspect native fields for thickness and meanCurvature with usesOverlay: false", async () => {
-    const { store, app, spies, handles } = createSpyWorkerHarness();
-    const target = addBox(store, app, "FieldMesh");
-    const setOverlaySpy = vi.spyOn(app, "setSurfaceFieldValues");
+    const { store, editor, spies, handles } = createSpyWorkerHarness();
+    const target = addBox(store, editor, "FieldMesh");
+    const setOverlaySpy = vi.spyOn(editor.document, "setSurfaceFieldValues");
 
     const thickness = await applySurfaceField({
       store,
-      app,
+      app: editor.document,
       state: {
         mode: "thickness",
         mesh: target.mesh,
@@ -322,7 +324,7 @@ describe("Direct WorkerScene execution in engine/ops", () => {
 
     const curvature = await applySurfaceField({
       store,
-      app,
+      app: editor.document,
       state: {
         mode: "meanCurvature",
         mesh: target.mesh,
@@ -350,16 +352,16 @@ describe("Direct WorkerScene execution in engine/ops", () => {
   });
 
   it("cancels step and restores item list via app.syncMeshes when scene.boolean rejects mid-step", async () => {
-    const { store, app, spies } = createSpyWorkerHarness();
-    const target = addBox(store, app, "Target", 0);
-    const source = addBox(store, app, "Source", 0.5);
-    const syncSpy = vi.spyOn(app, "syncMeshes");
+    const { store, editor, spies } = createSpyWorkerHarness();
+    const target = addBox(store, editor, "Target", 0);
+    const source = addBox(store, editor, "Source", 0.5);
+    const syncSpy = vi.spyOn(editor.document, "syncMeshes");
     spies.booleanSpy.mockRejectedValueOnce(new Error("worker boolean failed"));
 
     await expect(
       runBooleanCsg({
         store,
-        app,
+      app: editor.document,
         target,
         source,
         op: "union",
@@ -371,7 +373,34 @@ describe("Direct WorkerScene execution in engine/ops", () => {
     expect(spies.cancelStepSpy).toHaveBeenCalledTimes(1);
     expect(spies.endStepSpy).not.toHaveBeenCalled();
     expect(syncSpy).toHaveBeenCalledWith(store);
-    expect(app.getSnapshot().items).toEqual([target, source]);
+    expect(editor.document.getSnapshot().items).toEqual([target, source]);
     expect(store.getSnapshot().meshes.size).toBe(2);
+  });
+
+  it("applySurfaceField removes native field handle if inspect.fieldValues rejects", async () => {
+    const { store, editor, spies, handles } = createSpyWorkerHarness();
+    const target = addBox(store, editor, "FieldMesh");
+    spies.fieldValuesSpy.mockRejectedValueOnce(new Error("fieldValues failed"));
+
+    await expect(
+      applySurfaceField({
+        store,
+      app: editor.document,
+        state: {
+          mode: "thickness",
+          mesh: target.mesh,
+          target: null,
+          map: "turbo",
+          min: 0,
+          max: 10,
+          maxDistance: 20,
+        },
+      }),
+    ).rejects.toThrow("fieldValues failed");
+
+    expect(spies.addThicknessFieldSpy).toHaveBeenCalledTimes(1);
+    expect(spies.removeFieldSpy).toHaveBeenCalledTimes(1);
+    expect(spies.removeFieldSpy).toHaveBeenCalledWith(handles.thicknessFieldHandle);
+    expect(spies.setColoringSpy).not.toHaveBeenCalled();
   });
 });

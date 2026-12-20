@@ -4,15 +4,15 @@
 // viewport canvas, and synchronizes `CameraBridge.navigationLock` with `orbit.enabled`.
 import type * as THREE from "three";
 import type { TrackballControls } from "three/addons/controls/TrackballControls.js";
-import type { AppState, CameraPreset, CameraStep } from "../../app/state/app-state";
-import type { CameraPort, Editor, EditorScene, ViewportRenderer } from "../../editor-core";
+import type { CameraPreset, CameraStep } from "../../editor-core/state/types";
+import type { CameraPort, Editor, EditorDocument, EditorScene, ViewportRenderer } from "../../editor-core";
 import { CanvasInputAdapter } from "./canvas-input-adapter";
 import { getMeshMaterialCache, type MeshMaterialCache } from "./mesh-material-cache";
 import { defaultViewportRuntime, ViewportRuntime } from "./viewport-runtime";
 
 export interface ThreeViewportAdapterOptions {
-  readonly app: AppState;
-  readonly editor?: Editor | null;
+  readonly editor: Editor;
+  readonly document?: Pick<EditorDocument, "subscribe" | "getSnapshot">;
   readonly camera?: CameraPort<CameraPreset, CameraStep>;
   /** Optional shared `ViewportRuntime` (defaults to a fresh isolated instance per adapter). */
   readonly runtime?: ViewportRuntime;
@@ -31,7 +31,7 @@ export class ThreeViewportAdapter implements ViewportRenderer<CameraPreset, Came
   readonly materials: MeshMaterialCache;
   readonly runtime: ViewportRuntime;
   readonly camera?: CameraPort<CameraPreset, CameraStep>;
-  readonly #editor: Editor | null;
+  readonly #editor: Editor;
   readonly #ownMaterials: boolean;
   readonly #ownRuntime: boolean;
   #attachedScene: EditorScene<CameraPreset, CameraStep> | null = null;
@@ -40,11 +40,11 @@ export class ThreeViewportAdapter implements ViewportRenderer<CameraPreset, Came
   #disposed = false;
 
   constructor(options: ThreeViewportAdapterOptions) {
-    this.materials = getMeshMaterialCache(options.app);
+    this.materials = getMeshMaterialCache(options.document ?? options.editor.document);
     this.runtime = options.runtime ?? new ViewportRuntime();
     this.#ownRuntime = options.runtime === undefined;
     this.camera = options.camera;
-    this.#editor = options.editor ?? null;
+    this.#editor = options.editor;
     this.#ownMaterials = options.ownMaterials ?? false;
   }
 

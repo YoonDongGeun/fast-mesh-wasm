@@ -1,3 +1,4 @@
+import { createTestEditor } from "./helpers/editor-harness";
 // Real WorkerScene integration test for #294 (2-Point Line Cut & Multi-Point Seed Segmentation):
 // Verifies that executeLineCut (split, keepA, keepB), segmentMeshByGeodesic, and executeSeedSplit
 // work off the main thread on WorkerScene and coalesce into 1 atomic Undo/Redo step.
@@ -6,7 +7,6 @@ import type { MeshHandle, SceneLike } from "fast-mesh-wasm";
 import { createSceneStore, type SceneStore } from "fast-mesh-wasm/store";
 import { createWorkerScene, type WorkerLike, type WorkerScene } from "fast-mesh-wasm/worker";
 import { afterEach, describe, expect, it } from "vitest";
-import { AppState } from "../src/app/state/app-state";
 import {
   computeScreenLineCutPlane,
   executeLineCut,
@@ -77,15 +77,15 @@ describe("#294 Segment & Cut on WorkerScene", () => {
   it("runs 2-Point Line Split, Keep Side A/B, and 3-Seed Curvature/Geodesic Split in 1 atomic Undo step each", async () => {
     const scene: WorkerScene = await createWorkerScene({ createWorker: () => new NodeWorker() });
     const store = createSceneStore(scene);
-    const app = new AppState();
-    app.follow(store);
+    const { editor } = createTestEditor();
+    editor.document.follow(store);
     cleanups.push(() => {
       store.dispose();
       scene.terminate();
     });
 
     const s = 2;
-    const item = app.addMesh(store, {
+    const item = editor.document.addMesh(store, {
       name: "Cube.stl",
       positions: Float64Array.from([
         -s, -s, -s,  s, -s, -s,  s,  s, -s, -s,  s, -s,
@@ -113,22 +113,22 @@ describe("#294 Segment & Cut on WorkerScene", () => {
 
     // 1. 2-Point Line Cut (Split into 2 meshes) + 1-step Undo
     const plane = computeScreenLineCutPlane([0, -3, 0], [0, 3, 0], [0, 0, -1])!;
-    const splitRes = await executeLineCut({ store, app, item, plane, mode: "split", cap: true });
+    const splitRes = await executeLineCut({ store, app: segPort(editor), item, plane, mode: "split", cap: true });
     await settle(store);
     expect(splitRes.addedItem).not.toBeNull();
-    expect(app.getSnapshot().items.length).toBe(2);
+    expect(editor.document.getSnapshot().items.length).toBe(2);
 
     store.undo();
     await settle(store);
-    expect(app.getSnapshot().items.length).toBe(1);
+    expect(editor.document.getSnapshot().items.length).toBe(1);
     expect(liveTriangles(scene, item.mesh)).toBe(origTris);
 
     // 2. 2-Point Line Cut (Keep Side B) + 1-step Undo
-    const keepBRes = await executeLineCut({ store, app, item, plane, mode: "keepB", cap: true });
+    const keepBRes = await executeLineCut({ store, app: segPort(editor), item, plane, mode: "keepB", cap: true });
     await settle(store);
     expect(keepBRes.addedItem).toBeNull();
     expect(keepBRes.report.removedTriangles).toBeGreaterThan(0);
-    expect(app.getSnapshot().items.length).toBe(1);
+    expect(editor.document.getSnapshot().items.length).toBe(1);
     expect(liveTriangles(scene, item.mesh)).toBe(keepBRes.report.keptTriangles);
 
     store.undo();
@@ -167,7 +167,7 @@ describe("#294 Segment & Cut on WorkerScene", () => {
 
     const created = await executeSeedSplit({
       store,
-      app,
+      app: segPort(editor),
       item,
       seeds,
       labels: curvRes.labels,
@@ -175,13 +175,25 @@ describe("#294 Segment & Cut on WorkerScene", () => {
     });
     await settle(store);
     expect(created.length).toBe(3);
-    expect(app.getSnapshot().items.length).toBe(3);
+    expect(editor.document.getSnapshot().items.length).toBe(3);
 
     // Single Undo restores original unsplit mesh and removes all 3 segments
     store.undo();
     await settle(store);
-    expect(app.getSnapshot().items.length).toBe(1);
-    expect(app.getSnapshot().items[0].mesh).toBe(item.mesh);
+    expect(editor.document.getSnapshot().items.length).toBe(1);
+    expect(editor.document.getSnapshot().items[0].mesh).toBe(item.mesh);
     expect(liveTriangles(scene, item.mesh)).toBe(origTris);
   }, 60_000);
 });
+
+function segPort(editor: ReturnType<typeof createTestEditor>["editor"]) {
+  const doc = editor.document;
+  const ws = editor.workspace;
+  return {
+    adoptSceneMesh: (...a: Parameters<typeof doc.adoptSceneMesh>) => doc.adoptSceneMesh(...a),
+    setItemColor: (...a: Parameters<typeof doc.setItemColor>) => doc.setItemColor(...a),
+    removeMesh: (...a: Parameters<typeof doc.removeMesh>) => doc.removeMesh(...a),
+    getSnapshot: () => doc.getSnapshot(),
+    pushHistoryStep: (...a: Parameters<typeof ws.pushHistoryStep>) => ws.pushHistoryStep(...a),
+  };
+}

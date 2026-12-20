@@ -1,10 +1,10 @@
+import { createTestEditor } from "./helpers/editor-harness";
 // Real Wasm Scene + Showcase engine/store integration tests for #210 & #212.
 import { Scene, type DyntopoMode, type SculptBrushOp } from "fast-mesh-wasm";
 import { createSceneStore } from "fast-mesh-wasm/store";
 import * as THREE from "three";
 import { afterEach, describe, expect, it } from "vitest";
 import { SETTINGS_VERSION, parseSettings } from "../src/shared/ux/settings";
-import { AppState } from "../src/app/state/app-state";
 import { makeBrushCursor, setBrushDyntopoIndicator } from "../src/features/sculpt/ui/brush-cursor";
 import { MaskLiveTracker } from "../src/features/sculpt/ux/mask-protect";
 import {
@@ -87,11 +87,11 @@ describe("Showcase Wave 5 Wasm Scene integration (#210 & #212)", () => {
   function setup() {
     const scene = new Scene();
     const store = createSceneStore(scene);
-    const app = new AppState();
+    const { editor } = createTestEditor();
     cleanups.push(() => {
       store.dispose();
     });
-    return { scene, store, app };
+    return { scene, store, editor };
   }
 
   it("persists dyntopo settings, scales mode options cleanly, and updates cursor detail indicator", () => {
@@ -132,9 +132,9 @@ describe("Showcase Wave 5 Wasm Scene integration (#210 & #212)", () => {
   });
 
   it("runs a real SculptStroke with dyntopoDab inside beginStep/endStep with single undo & mask tracker sync", async () => {
-    const { scene, store, app } = setup();
+    const { scene, store, editor } = setup();
     const grid = flatGrid(8, 8, 2);
-    const item = app.addMesh(store, {
+    const item = editor.document.addMesh(store, {
       name: "grid",
       positions: grid.positions,
       indices: grid.indices,
@@ -195,9 +195,9 @@ describe("Showcase Wave 5 Wasm Scene integration (#210 & #212)", () => {
   });
 
   it("fills open holes with G0/G1/G2 continuity and bridges partial arcs cleanly with SceneStore undo/redo", () => {
-    const { scene, store, app } = setup();
+    const { scene, store, editor } = setup();
     const cyl = openCylinder(12);
-    const item = app.addMesh(store, {
+    const item = editor.document.addMesh(store, {
       name: "cyl",
       positions: cyl.positions,
       indices: cyl.indices,
@@ -225,7 +225,7 @@ describe("Showcase Wave 5 Wasm Scene integration (#210 & #212)", () => {
     }
 
     const rings = twoRings(10);
-    const rItem = app.addMesh(store, {
+    const rItem = editor.document.addMesh(store, {
       name: "rings",
       positions: rings.positions,
       indices: rings.indices,

@@ -7,8 +7,9 @@ import type { CollisionMode, MeshHandle } from "fast-mesh-wasm";
 import { useScene } from "fast-mesh-wasm/react";
 import { contactHeatmap } from "fast-mesh-wasm/store";
 import { useEffect, useRef, useState } from "react";
-import { type AppState, type Item, useApp, useSceneState, useToolState } from "../../../app/state/app-state";
-import type { Wave6CollisionState } from "../../../app/state/wave6-state";
+import type { Item } from "../../../editor-core/document/types";
+import { useDocument, useEditor, useToolState, useWorkspace } from "../../../editor-core/react";
+import type { Wave6CollisionState } from "../../../editor-core/state/types";
 import { buildCollisionRule, clampTolerance, collisionRuleSignature, meshScale } from "./collision-math";
 import { useHasCollisionController } from "./collision-controller";
 import { liveMembers, type NamedGroup } from "./groups";
@@ -40,7 +41,7 @@ export interface AnalyzeGroupMetrics {
  * one, and `ungroup` clears it first. A group whose meshes were removed keeps
  * it for their way back.
  */
-export function useNamedGroups(app: AppState): {
+export function useNamedGroups(): {
   items: readonly Item[];
   groups: readonly NamedGroup<MeshHandle>[];
   collision: Wave6CollisionState;
@@ -51,17 +52,18 @@ export function useNamedGroups(app: AppState): {
   ungroup: (groupId: number, members: readonly MeshHandle[]) => void;
   removeGroupMeshes: (members: readonly MeshHandle[]) => void;
 } {
+  const { document } = useEditor();
   const store = useScene();
-  const items = useSceneState(app.scene, (s) => s.items);
-  const groups = useSceneState(app.scene, (s) => s.meshGroups);
-  const collision = useToolState(app.tools, (s) => s.wave6.collision);
+  const items = useDocument((s) => s.items);
+  const groups = useDocument((s) => s.meshGroups);
+  const collision = useToolState((s) => s.wave6.collision);
+  const collisionMode = useToolState((s) => s.collisionMode);
+  const activeTool = useWorkspace((s) => s.activeTool);
   const hasCollisionController = useHasCollisionController();
-  const collisionGroupActive = useApp(app, (s) =>
-    hasCollisionController
-      ? s.collisionMode === "group"
-      : s.activeTool === "collision" && s.collisionMode === "group",
-  );
-  const panelGroupMembers = useToolState(app.tools, (s) => s.group.members);
+  const collisionGroupActive = hasCollisionController
+    ? collisionMode === "group"
+    : activeTool === "collision" && collisionMode === "group";
+  const panelGroupMembers = useDocument((s) => s.group.members);
   const [groupRules, setGroupRules] = useState<Record<number, CollisionMode>>({});
   const [groupMetrics, setGroupMetrics] = useState<Record<number, AnalyzeGroupMetrics>>({});
   const [sceneTick, setSceneTick] = useState(0);
@@ -296,7 +298,7 @@ export function useNamedGroups(app: AppState): {
     store.beginStep();
     try {
       for (const item of items.filter((i) => members.includes(i.mesh))) {
-        app.removeMesh(store, item);
+        document.removeMesh(store, item);
       }
     } finally {
       store.endStep();
@@ -313,7 +315,7 @@ export function useNamedGroups(app: AppState): {
     setVisible,
     ungroup: (groupId, members) => {
       setGroupCollisionMode(groupId, members, "default");
-      app.removeGroup(groupId);
+      document.removeGroup(groupId);
     },
     removeGroupMeshes,
   };

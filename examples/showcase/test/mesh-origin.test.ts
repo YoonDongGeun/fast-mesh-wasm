@@ -1,3 +1,5 @@
+import { createProjectPort } from "../src/editor-core/io-adapters";
+import type { Editor } from "../src/editor-core";
 // Meshes whose f64 origin is far from the world origin: Duplicate and the
 // other tools that rebuild a mesh from another's buffers (#272) and a project
 // saved and reopened (#276) keep their world shapes, and what is centred on a
@@ -9,7 +11,7 @@ import { type MeshHandle, type Placement, Scene, type SceneLike, type Vec3 } fro
 import { createSceneStore, type SceneStore } from "fast-mesh-wasm/store";
 import { createWorkerScene, type WorkerLike } from "fast-mesh-wasm/worker";
 import { afterEach, describe, expect, it } from "vitest";
-import { AppState, type Item } from "../src/app/state/app-state";
+import type { Item } from "../src/editor-core/state/types";
 import {
   applySurfaceField,
   duplicateMesh,
@@ -25,6 +27,7 @@ import { computeSceneBounds } from "../src/features/view/ux/camera";
 import { blobbySphere } from "../src/io/demo";
 import { buildProjectDoc, collectProject, parseProjectDoc, type ProjectDoc, restoreProject } from "../src/io/project";
 import { worldCenter } from "../src/shared/ux/mesh-center";
+import { createTestEditor } from "./helpers/editor-harness";
 
 const cleanups: (() => void | Promise<void>)[] = [];
 afterEach(async () => {
@@ -54,7 +57,7 @@ class NodeWorker implements WorkerLike {
 
 interface Harness {
   store: SceneStore;
-  app: AppState;
+  editor: Editor;
   /** Commits frames until `work` (or what was asked so far) is done. */
   settle: <T>(work?: Promise<T>) => Promise<T>;
 }
@@ -62,15 +65,15 @@ interface Harness {
 async function local(): Promise<Harness> {
   const scene = new Scene();
   const store = createSceneStore(scene);
-  const app = new AppState();
-  cleanups.push(app.follow(store));
+  const { editor } = createTestEditor();
+  cleanups.push(editor.document.follow(store));
   cleanups.push(() => {
     store.dispose();
     scene.free();
   });
   return {
     store,
-    app,
+    editor,
     settle: async (work) => {
       const value = await work;
       store.commitFrame();
@@ -82,15 +85,15 @@ async function local(): Promise<Harness> {
 async function worker(): Promise<Harness> {
   const scene = await createWorkerScene({ createWorker: () => new NodeWorker() });
   const store = createSceneStore(scene);
-  const app = new AppState();
-  cleanups.push(app.follow(store));
+  const { editor } = createTestEditor();
+  cleanups.push(editor.document.follow(store));
   cleanups.push(() => {
     store.dispose();
     scene.terminate();
   });
   return {
     store,
-    app,
+    editor,
     settle: async (work) => {
       let done = false;
       const finished = Promise.resolve(work).finally(() => {
@@ -135,7 +138,7 @@ const PLACEMENT: Placement = {
 
 /** A box listed with its centre as its origin, as the loader adds meshes. */
 function addBox(h: Harness, name: string, half: number, centre: Readonly<V3>, placement?: Placement): Item {
-  const item = h.app.addMesh(h.store, {
+  const item = h.editor.document.addMesh(h.store, {
     name,
     ...boxGeometry(half, centre),
     center: [...centre],
@@ -193,7 +196,7 @@ function middle({ min, max }: { min: Readonly<Vec3>; max: Readonly<Vec3> }): V3 
 /** A bumpy ball whose coordinates f64 rounds, listed with `origin` as its origin. */
 function addBall(h: Harness, name: string, centre: Readonly<V3>, origin: Readonly<V3>): Item {
   const ball = blobbySphere([...centre], 1, 24, 12, 0.2);
-  return h.app.addMesh(h.store, { name, ...ball, center: [...origin], radius: 1, volumeId: null, preset: null });
+  return h.editor.document.addMesh(h.store, { name, ...ball, center: [...origin], radius: 1, volumeId: null, preset: null });
 }
 
 for (const [mode, open] of [
@@ -206,11 +209,11 @@ for (const [mode, open] of [
       ["a rotated, scaled placement", PLACEMENT],
     ] as const)("is duplicated in place, with %s", async (_, placement) => {
       const h = await open();
-      const { store, app } = h;
+      const { store, editor } = h;
       const source = addBox(h, "Far", 2, ORIGIN, placement);
       await h.settle();
       const before = worldBounds(store.scene, source.mesh);
-      const copy = duplicateMesh(store, app, source);
+      const copy = duplicateMesh(store, editor.document, source);
       await h.settle();
       expect(worldBounds(store.scene, copy.mesh)).toEqual(before);
       expect(store.scene.placement(copy.mesh)).toEqual(store.scene.placement(source.mesh));
@@ -223,23 +226,23 @@ for (const [mode, open] of [
 
     it("is duplicated in place from coordinates that f64 rounds", async () => {
       const h = await open();
-      const { store, app } = h;
+      const { store, editor } = h;
       const ball = blobbySphere([...ORIGIN], 1, 24, 12, 0.2);
-      const source = app.addMesh(store, { name: "Ball", ...ball, center: [...ORIGIN], radius: 1, volumeId: null, preset: null });
+      const source = editor.document.addMesh(store, { name: "Ball", ...ball, center: [...ORIGIN], radius: 1, volumeId: null, preset: null });
       store.setPlacement(source.mesh, PLACEMENT);
       await h.settle();
-      const copy = duplicateMesh(store, app, source);
+      const copy = duplicateMesh(store, editor.document, source);
       await h.settle();
       expectBounds(worldBounds(store.scene, copy.mesh), worldBounds(store.scene, source.mesh), 8);
     });
 
     it("is copied in place when vertices it no longer uses have gone", async () => {
       const h = await open();
-      const { store, app } = h;
+      const { store, editor } = h;
       const source = addBox(h, "Far", 2, ORIGIN, PLACEMENT);
       await h.settle();
       await h.settle(store.edit(source.mesh, [{ op: "removeTriangles", triangles: [0, 1, 6, 7] }]));
-      const copy = duplicateMesh(store, app, source);
+      const copy = duplicateMesh(store, editor.document, source);
       await h.settle();
       expect(worldBounds(store.scene, copy.mesh)).toEqual(worldBounds(store.scene, source.mesh));
       expect(extractLiveMeshData(store.scene, copy.mesh).indices.length).toBe(3 * 8);
@@ -247,7 +250,7 @@ for (const [mode, open] of [
 
     it("takes part in a boolean where it is, kept or replaced", async () => {
       const h = await open();
-      const { store, app } = h;
+      const { store, editor } = h;
       // The same world boxes whatever their origins and placements.
       const a = addBox(h, "A", 2, ORIGIN, { ...PLACEMENT, scale: [1, 1, 1] });
       await h.settle();
@@ -261,13 +264,13 @@ for (const [mode, open] of [
         max: wantA.max.map((v, k) => Math.max(v, wantB.max[k])) as V3,
       };
       const kept = await h.settle(
-        runBooleanCsg({ store, app, target: a, source: b, op: "union", keepOriginals: true }),
+        runBooleanCsg({ store, app: editor.document, target: a, source: b, op: "union", keepOriginals: true }),
       );
       await h.settle();
       expectBounds(worldBounds(store.scene, kept.mesh), union);
       expectBounds(worldBounds(store.scene, a.mesh), wantA);
       const replaced = await h.settle(
-        runBooleanCsg({ store, app, target: a, source: b, op: "union", keepOriginals: false }),
+        runBooleanCsg({ store, app: editor.document, target: a, source: b, op: "union", keepOriginals: false }),
       );
       await h.settle();
       expect(replaced.mesh).toBe(a.mesh);
@@ -275,21 +278,21 @@ for (const [mode, open] of [
       store.undo();
       await h.settle();
       expectBounds(worldBounds(store.scene, a.mesh), wantA);
-      const batch = await h.settle(runBatchBoolean({ store, app, inputs: [a, b], op: "union", keepInputs: true }));
+      const batch = await h.settle(runBatchBoolean({ store, app: editor.document, inputs: [a, b], op: "union", keepInputs: true }));
       await h.settle();
       expectBounds(worldBounds(store.scene, batch.mesh), union);
     });
 
     it("takes part in a boolean at its scale", async () => {
       const h = await open();
-      const { store, app } = h;
+      const { store, editor } = h;
       // World boxes [-2, 2] x [-1, 1]^2 and [1, 3] x [-1, 1]^2, the first by a scale.
       const identity = rotation(0, 0);
       const a = addBox(h, "A", 1, [0, 0, 0], { rotation: identity, translation: [0, 0, 0], scale: [2, 1, 1] });
       const b = addBox(h, "B", 0.5, [1, 0, 0], { rotation: identity, translation: [0, 0, 0], scale: [2, 2, 2] });
       await h.settle();
       const kept = await h.settle(
-        runBooleanCsg({ store, app, target: a, source: b, op: "subtract", keepOriginals: true }),
+        runBooleanCsg({ store, app: editor.document, target: a, source: b, op: "subtract", keepOriginals: true }),
       );
       await h.settle();
       expectBounds(worldBounds(store.scene, kept.mesh), { min: [-2, -1, -1], max: [1, 1, 1] });
@@ -311,11 +314,11 @@ for (const [mode, open] of [
 
     it("is measured for thickness at its scale", async () => {
       const h = await open();
-      const { store, app } = h;
+      const { store, editor } = h;
       const a = addBox(h, "A", 2, ORIGIN, { rotation: rotation(0, 0), translation: [0, 0, 0], scale: [0.5, 0.5, 0.5] });
       await h.settle();
-      const state = { ...app.getSnapshot().surfaceField, mode: "thickness" as const, mesh: a.mesh, maxDistance: 100 };
-      const r = await h.settle(applySurfaceField({ store, app, state }));
+      const state = { ...editor.document.getSnapshot().surfaceField, mode: "thickness" as const, mesh: a.mesh, maxDistance: 100 };
+      const r = await h.settle(applySurfaceField({ store, app: editor.document, state }));
       // Across the box's corners, along their normals: the world box is 2 wide.
       expect(r.summary!.max).toBeLessThan(2 * Math.sqrt(3) + 0.01);
       expect(r.summary!.max).toBeGreaterThan(1);
@@ -323,7 +326,7 @@ for (const [mode, open] of [
 
     it("is saved and reopened where it is, with its origin", async () => {
       const h = await open();
-      const { store, app } = h;
+      const { store, editor } = h;
       const still = { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [0, 0, 0] as V3, scale: [1, 1, 1] as V3 };
       addBox(h, "Far", 2, ORIGIN);
       addBox(h, "Placed", 2, ORIGIN, PLACEMENT);
@@ -332,14 +335,14 @@ for (const [mode, open] of [
       addBox(h, "Home", 1, [0, 0, 0]);
       addBall(h, "Ball", ORIGIN, [ORIGIN[0] + 7, ORIGIN[1], ORIGIN[2]]);
       await h.settle();
-      const sources = [...app.getSnapshot().items];
-      const doc = collectProject(store, app);
+      const sources = [...editor.document.getSnapshot().items];
+      const doc = collectProject(store, createProjectPort(editor));
 
       const other = await open();
-      restoreProject(other.store, other.app, parseProjectDoc(JSON.stringify(doc)));
+      restoreProject(other.store, createProjectPort(other.editor), parseProjectDoc(JSON.stringify(doc)));
       await other.settle();
       const [scene, reopened] = [store.scene as Scene, other.store.scene as Scene];
-      const items = other.app.getSnapshot().items;
+      const items = other.editor.document.getSnapshot().items;
       expect(items.map((i) => i.name)).toEqual(sources.map((i) => i.name));
       items.forEach((item, k) => {
         const source = sources[k];
@@ -351,23 +354,23 @@ for (const [mode, open] of [
       });
       expect(items[0].radius).toBeCloseTo(sources[0].radius, 6);
       // Saved again: the same file.
-      expect(collectProject(other.store, other.app)).toEqual(doc);
+      expect(collectProject(other.store, createProjectPort(other.editor))).toEqual(doc);
     });
 
     it("is saved and reopened where it is after an edit", async () => {
       const h = await open();
-      const { store, app } = h;
+      const { store, editor } = h;
       const far = addBox(h, "Far", 2, ORIGIN, PLACEMENT);
       await h.settle();
       // All but the top of the box goes: vertex 0 is not used any more.
       await h.settle(store.edit(far.mesh, [{ op: "removeTriangles", triangles: [0, 1, 4, 5, 6, 7, 8, 9, 10, 11] }]));
       const before = worldBounds(store.scene, far.mesh);
       const box = (store.scene as Scene).bounds(far.mesh);
-      const doc = parseProjectDoc(JSON.stringify(collectProject(store, app)));
+      const doc = parseProjectDoc(JSON.stringify(collectProject(store, createProjectPort(editor))));
       const other = await open();
-      restoreProject(other.store, other.app, doc);
+      restoreProject(other.store, createProjectPort(other.editor), doc);
       await other.settle();
-      const [item] = other.app.getSnapshot().items;
+      const [item] = other.editor.document.getSnapshot().items;
       expect(worldBounds(other.store.scene, item.mesh)).toEqual(before);
       expect((other.store.scene as Scene).bounds(item.mesh)).toEqual(box);
     });
@@ -377,7 +380,7 @@ for (const [mode, open] of [
       // an origin that cannot be told any more. They keep opening as if it
       // were zero: at those positions, under the stored placement.
       const h = await open();
-      const { store, app } = h;
+      const { store, editor } = h;
       const local = boxGeometry(2, [0, 0, 0]);
       const doc = buildProjectDoc({
         meshes: [undefined, PLACEMENT].map((p, k) => ({
@@ -398,9 +401,9 @@ for (const [mode, open] of [
         edgeSoftness: 0,
       });
       expect(doc.meshes.some((m) => "origin" in m)).toBe(false);
-      restoreProject(store, app, parseProjectDoc(JSON.stringify(doc)));
+      restoreProject(store, createProjectPort(editor), parseProjectDoc(JSON.stringify(doc)));
       await h.settle();
-      const [plain, placed] = app.getSnapshot().items;
+      const [plain, placed] = editor.document.getSnapshot().items;
       expect(worldBounds(store.scene, plain.mesh)).toEqual({ min: [-1, 0, 1], max: [3, 4, 5] });
       expect(plain.center).toEqual([0, 0, 0]);
       const { translation: t, scale: s } = PLACEMENT;
@@ -419,7 +422,7 @@ for (const [mode, open] of [
 
     it("has the section plane, the clip box and contour slices centred on it", async () => {
       const h = await open();
-      const { store, app } = h;
+      const { store, editor } = h;
       const plain = addBox(h, "Plain", 1, [10, 20, 30]);
       const far = addBox(h, "Far", 2, ORIGIN);
       const placed = addBox(h, "Placed", 2, ORIGIN, PLACEMENT);
@@ -432,11 +435,11 @@ for (const [mode, open] of [
         expectPoint(sectionCenter(scene, null, item)!, mid);
         // The plane starts there, at offset zero.
         const readout = sectionReadout(scene, null, item);
-        sectionActions(app, store, [item], null, readout).enable();
-        const section = app.getSnapshot().inspectSection!;
+        sectionActions(editor, store, [item], null, readout).enable();
+        const section = editor.toolState.getSnapshot().inspectSection!;
         expectPoint(section.plane.origin, mid);
         expect(sectionReadout(scene, section, item).offset).toBeCloseTo(0, 4);
-        sectionActions(app, store, [item], section, readout).remove();
+        sectionActions(editor, store, [item], section, readout).remove();
 
         expectPoint(middle(fitWorldBox(scene, item)!), mid);
       }
@@ -470,13 +473,13 @@ for (const [mode, open] of [
 
     it("has its middle where its parts are, whatever their origin", async () => {
       const h = await open();
-      const { store, app } = h;
+      const { store, editor } = h;
       const far = addBox(h, "Far", 2, ORIGIN, PLACEMENT);
       await h.settle();
       // The top of the box, off the origin it keeps.
       const top = await h.settle(Promise.resolve(store.scene.repair!.extractSelectedFaces(far.mesh, [2, 3])));
       await h.settle();
-      const part = app.adoptSceneMesh(store, top, "Top");
+      const part = editor.document.adoptSceneMesh(store, top, "Top");
       expect(part.center).toEqual(ORIGIN);
       const mid = middle(worldBounds(store.scene, top));
       expectPoint(sectionCenter(store.scene as Scene, null, part)!, mid);

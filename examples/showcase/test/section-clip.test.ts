@@ -3,7 +3,7 @@
 // bounds and edits.
 import type { MeshHandle, Scene } from "fast-mesh-wasm";
 import { describe, expect, it } from "vitest";
-import type { Item } from "../src/app/state/app-state";
+import type { Item } from "../src/editor-core/state/types";
 import {
   clipBoxWithEnd,
   clipSliderBounds,

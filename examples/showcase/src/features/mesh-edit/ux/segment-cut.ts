@@ -8,7 +8,18 @@
 import type { CutReport, MeshHandle, Scene, SectionPlane, Vec3 } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
-import type { AppState, Item } from "../../../app/state/app-state";
+import type { EditorDocument } from "../../../editor-core/document/editor-document";
+import type { EditorWorkspace } from "../../../editor-core/state/editor-workspace";
+import type { Item } from "../../../editor-core/state/types";
+
+/** Narrow structural port satisfied by `Editor` document & workspace methods. */
+export type SegmentCutPort = {
+  adoptSceneMesh: EditorDocument["adoptSceneMesh"];
+  setItemColor: EditorDocument["setItemColor"];
+  removeMesh: EditorDocument["removeMesh"];
+  getSnapshot(): { readonly items: readonly Item[] };
+  pushHistoryStep: EditorWorkspace["pushHistoryStep"];
+};
 
 export interface SegmentSeed {
   readonly id: number;
@@ -606,7 +617,7 @@ export function nearestVertexOfTriangle(
  */
 export async function executeLineCut(params: {
   store: SceneStore;
-  app: AppState;
+  app: SegmentCutPort;
   item: Item;
   plane: LineCutPlane;
   mode: LineCutMode;
@@ -654,7 +665,7 @@ export async function executeLineCut(params: {
  */
 export async function executeSeedSplit(params: {
   store: SceneStore;
-  app: AppState;
+  app: SegmentCutPort;
   item: Item;
   seeds: readonly SegmentSeed[];
   labels: Int32Array;

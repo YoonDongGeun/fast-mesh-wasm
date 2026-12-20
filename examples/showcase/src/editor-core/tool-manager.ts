@@ -1,9 +1,9 @@
 // Single source of truth for showcase tool definitions, selection metadata,
 // and teardown lifecycle over `fast-mesh-wasm/editor`'s ToolManager.
 import type { ToolContext, ToolDefinition, ToolManager } from "fast-mesh-wasm/editor";
-import type { ActiveToolId } from "../app/state/types";
 import type { Editor } from "./editor";
 import type { InteractionKind } from "./pointer-router";
+import type { ActiveToolId } from "./state/types";
 
 export type ShowcaseToolContext = ToolContext<Editor>;
 export type ShowcaseToolDefinition = ToolDefinition<ActiveToolId, Editor>;
@@ -23,8 +23,8 @@ const BUILTIN_TOOL_SPECS: readonly BuiltinToolSpec[] = [
     id: "planeCut",
     selection: "single",
     onDispose: (ed) => {
-      if (ed.state.getSnapshot().planeCutPreview !== null) {
-        ed.state.setPlaneCutPreview(null);
+      if (ed.toolState.getSnapshot().planeCutPreview !== null) {
+        ed.toolState.setPlaneCutPreview(null);
       }
     },
   },

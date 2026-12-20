@@ -49,20 +49,26 @@ export {
 export {
   type AlignToFittedPrimitiveCommandOptions,
   type ApplySurfaceFieldCommandOptions,
+  type AsyncEditorCommand,
   type AutoRepairCommandOptions,
   type BatchBooleanCommandOptions,
   type BooleanCommandOptions,
   type BridgePartialArcsCommandOptions,
+  type CommandContext,
   type CommandEditorContext,
   type ConvexHullCommandOptions,
-  createInitialInspectState,
   createInitialModelingState,
   createInitialRepairState,
   createInitialTransformState,
   createShowcaseCommands,
+  defineAsyncCommand,
+  defineSyncCommand,
   type DelaunayFlipsCommandOptions,
   type DenoiseCommandOptions,
   type ExtrudeBaseCommandOptions,
+  extrudeFacesBlocked,
+  type ExtrudeFacesCommandOptions,
+  type FaceDirection,
   type FieldSummary,
   type FillAllHolesCommandOptions,
   type FillHoleCommandOptions,
@@ -71,7 +77,6 @@ export {
   type IcpAlignCommandOptions,
   type InspectCommandHost,
   InspectCommands,
-  type InspectCommandState,
   isVoxelOffset,
   type LandmarkAlignCommandOptions,
   type MirrorAcrossSymmetryCommandOptions,
@@ -99,16 +104,32 @@ export {
   simplifyTargetFor,
   type SliceContoursCommandOptions,
   type SubdivideCommandOptions,
+  type SurfaceFieldAppearancePatch,
+  type SyncEditorCommand,
   type TransformCommandHost,
   TransformCommands,
   type TransformCommandState,
   type WrapCommandOptions,
   type WrapSizing,
 } from "./commands";
+export {
+  type ActiveSurfaceFieldRef,
+  type AlignPair,
+  type BoolPair,
+  createInitialEditorDocument,
+  createInitialMetrologyState,
+  type DocumentMetrologyState,
+  EditorDocument,
+  type EditorDocumentOptions,
+  type EditorDocumentSnapshot,
+} from "./document/editor-document";
 export { Editor, type EditorOptions } from "./editor";
+export { createLoaderPort, createProjectPort, type IoPortHost } from "./io-adapters";
 export {
   describeRepairOp,
   describeSculptOp,
+  type HistoryTrackerLegacyTarget,
+  type HistoryTrackerTarget,
   installHistoryTracker,
 } from "./history-stack";
 export {
@@ -127,9 +148,27 @@ export {
   type InteractionCapabilities,
   type InteractionDescriptor,
   type InteractionKind,
+  type InteractionToolsHost,
+  type InteractionWorkspaceHost,
   type WorkspaceTarget,
 } from "./interaction-controller";
 export { ShowcasePointerRouter } from "./pointer-router";
+export {
+  createInitialEditorTools,
+  EditorTools,
+  type EditorToolsSnapshot,
+} from "./state/editor-tools";
+export {
+  createInitialEditorView,
+  EditorView,
+  type EditorViewSnapshot,
+} from "./state/editor-view";
+export {
+  createInitialEditorWorkspace,
+  EditorWorkspace,
+  type EditorWorkspaceSnapshot,
+} from "./state/editor-workspace";
+export { ExternalStore, type ReadableStore } from "./state/external-store";
 export {
   registerBuiltinTools,
   type ShowcaseToolContext,

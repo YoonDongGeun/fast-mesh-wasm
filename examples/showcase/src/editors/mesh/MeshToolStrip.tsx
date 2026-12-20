@@ -3,15 +3,9 @@
 // Simple Mode (single calm bar with the 7 essential everyday mesh tools).
 import { useScene, useSelection } from "fast-mesh-wasm/react";
 import { useState } from "react";
-import {
-  type ActiveToolId,
-  type AppState,
-  useSceneState,
-  useViewState,
-  useWorkspaceState,
-  type WorkbenchTab,
-} from "../../app/state/app-state";
 import { preloadTab } from "../../app/ux/feature-chunks";
+import { useDocument, useEditor, useView, useWorkspace } from "../../editor-core/react";
+import type { ActiveToolId, WorkbenchTab } from "../../editor-core/state/types";
 import { createDialogOf } from "../../features/home/ux/create-dialog-state";
 import { reliefDialogOf } from "../../features/mesh-edit/ux/relief-dialog-state";
 import { textDialogOf } from "../../features/mesh-edit/ux/text-dialog-state";
@@ -126,10 +120,10 @@ function resolveCategory(activeTab: WorkbenchTab, activeTool: ActiveToolId | nul
   return activeTab;
 }
 
-export function MeshTopTools({ app }: EditorContextProps) {
-  const activeTab = useWorkspaceState(app.workspace, (s) => s.activeTab);
-  const activeTool = useWorkspaceState(app.workspace, (s) => s.activeTool);
-  const simpleMode = useViewState(app.view, (s) => s.simpleMode);
+export function MeshTopTools({ editor }: EditorContextProps) {
+  const activeTab = useWorkspace((s) => s.activeTab);
+  const activeTool = useWorkspace((s) => s.activeTool);
+  const simpleMode = useView((s) => s.simpleMode);
   const current = resolveCategory(activeTab, activeTool);
 
   if (simpleMode) {
@@ -140,7 +134,7 @@ export function MeshTopTools({ app }: EditorContextProps) {
         <button
           type="button"
           className="top-simple-link"
-          onClick={() => app.setSimpleMode(false)}
+          onClick={() => editor.view.setSimpleMode(false)}
         >
           Show all categories
         </button>
@@ -150,12 +144,12 @@ export function MeshTopTools({ app }: EditorContextProps) {
 
   const pickCategory = (cat: CategoryMeta) => {
     preloadTab(cat.preload);
-    app.setActiveTab(cat.preload);
+    editor.workspace.setActiveTab(cat.preload);
     const tools = CATEGORY_TOOLS[cat.id];
     if (tools.length === 1) {
-      app.setActiveTool(tools[0].tool);
+      editor.openTool(tools[0].tool);
     } else if (activeTool !== null && !tools.some((t) => t.tool === activeTool)) {
-      app.setActiveTool(tools[0].tool);
+      editor.openTool(tools[0].tool);
     }
   };
 
@@ -179,13 +173,14 @@ export function MeshTopTools({ app }: EditorContextProps) {
   );
 }
 
-export function MeshToolStrip({ app }: { app: AppState }) {
+export function MeshToolStrip() {
+  const editor = useEditor();
   const store = useScene();
   const [selection] = useSelection();
-  const items = useSceneState(app.scene, (s) => s.items);
-  const activeTab = useWorkspaceState(app.workspace, (s) => s.activeTab);
-  const activeTool = useWorkspaceState(app.workspace, (s) => s.activeTool);
-  const simpleMode = useViewState(app.view, (s) => s.simpleMode);
+  const items = useDocument((s) => s.items);
+  const activeTab = useWorkspace((s) => s.activeTab);
+  const activeTool = useWorkspace((s) => s.activeTool);
+  const simpleMode = useView((s) => s.simpleMode);
   const [repairBusy, setRepairBusy] = useState<string | null>(null);
   const category = resolveCategory(activeTab, activeTool);
   const tools = simpleMode ? SIMPLE_TOOLS : CATEGORY_TOOLS[category];
@@ -199,9 +194,9 @@ export function MeshToolStrip({ app }: { app: AppState }) {
     if (targetMesh === null || repairBusy !== null) return;
     setRepairBusy(key);
     void Promise.resolve(store.repair(targetMesh, op))
-      .then(() => app.showToast(`${label} applied (Ctrl+Z to undo)`, "success"))
+      .then(() => editor.workspace.showToast(`${label} applied (Ctrl+Z to undo)`, "success"))
       .catch((err: unknown) =>
-        app.showToast(`${label} failed: ${err instanceof Error ? err.message : String(err)}`, "warn"),
+        editor.workspace.showToast(`${label} failed: ${err instanceof Error ? err.message : String(err)}`, "warn"),
       )
       .finally(() => setRepairBusy(null));
   };
@@ -227,7 +222,7 @@ export function MeshToolStrip({ app }: { app: AppState }) {
             }}
             onClick={() => {
               if (t.preload) preloadTab(t.preload);
-              app.toggleActiveTool(t.tool);
+              editor.toggleTool(t.tool);
             }}
           >
             <Icon name={t.icon} size={18} />
@@ -245,7 +240,7 @@ export function MeshToolStrip({ app }: { app: AppState }) {
               className="mesh-tool-btn"
               data-action="create-primitive"
               title="Add a parametric box, sphere, cylinder or torus"
-              onClick={() => createDialogOf(app).open()}
+              onClick={() => createDialogOf(editor).open()}
             >
               <Icon name="cube" size={18} />
               <span>Add Shape…</span>
@@ -321,7 +316,7 @@ export function MeshToolStrip({ app }: { app: AppState }) {
               type="button"
               className="mesh-tool-btn"
               data-action="create-primitive"
-              onClick={() => createDialogOf(app).open()}
+              onClick={() => createDialogOf(editor).open()}
             >
               <Icon name="cube" size={18} />
               <span>Create Shape…</span>
@@ -330,7 +325,7 @@ export function MeshToolStrip({ app }: { app: AppState }) {
               type="button"
               className="mesh-tool-btn"
               data-action="text-tool"
-              onClick={() => textDialogOf(app).open()}
+              onClick={() => textDialogOf(editor).open()}
             >
               <Icon name="sparkles" size={18} />
               <span>Text…</span>
@@ -339,7 +334,7 @@ export function MeshToolStrip({ app }: { app: AppState }) {
               type="button"
               className="mesh-tool-btn"
               data-action="image-to-relief"
-              onClick={() => reliefDialogOf(app).open()}
+              onClick={() => reliefDialogOf(editor).open()}
             >
               <Icon name="layers" size={18} />
               <span>Image Relief…</span>

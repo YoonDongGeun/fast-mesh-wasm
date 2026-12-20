@@ -1,20 +1,24 @@
-// The linked volume-view state (`AppState.volumeMpr`): seeded when a
+// The linked volume-view state (`EditorTools.volumeMpr`): seeded when a
 // volume's panel opens and dropped when it closes, patched by the panel's
 // tabs, the viewport overlay and the slice views, so the scene overlay
 // stays linked too. A patch for a volume no longer linked is dropped.
 import { type Dispatch, type SetStateAction, useEffect, useMemo } from "react";
+import { useEditorStore } from "../../../editor-core/react";
+import type { EditorTools } from "../../../editor-core/state/editor-tools";
+import type { VolumeMpr } from "../../../editor-core/state/types";
 import type { VolumePayload } from "../../../io/protocol";
-import { type AppState, useToolState, type VolumeMpr } from "../../../app/state/app-state";
 import { displayValues } from "./volume-data";
 import { dataRange } from "./volume-lut";
 import { presetWindowLevel, WINDOW_PRESETS } from "./volume-presets";
 import type { SliceAxis } from "./volume-slice";
 
+export type VolumeMprToolsPort = Pick<EditorTools, "getSnapshot" | "setVolumeMpr" | "subscribe">;
+
 /** Patches the linked state while it is `volumeId`'s. */
-export function patchVolumeMpr(app: AppState, volumeId: string, patch: Partial<Omit<VolumeMpr, "volumeId">>): void {
-  const cur = app.getSnapshot().volumeMpr;
+export function patchVolumeMpr(tools: VolumeMprToolsPort, volumeId: string, patch: Partial<Omit<VolumeMpr, "volumeId">>): void {
+  const cur = tools.getSnapshot().volumeMpr;
   if (cur !== null && cur.volumeId === volumeId) {
-    app.setVolumeMpr({ ...cur, ...patch });
+    tools.setVolumeMpr({ ...cur, ...patch });
   }
 }
 
@@ -26,7 +30,7 @@ export function patchVolumeMpr(app: AppState, volumeId: string, patch: Partial<O
  * range, which the window and level resolve against.
  */
 export function useVolumeMpr(
-  app: AppState,
+  tools: VolumeMprToolsPort,
   payload: VolumePayload,
   volumeId: string,
   initialPreset: number,
@@ -45,12 +49,12 @@ export function useVolumeMpr(
   setInScene: (on: boolean) => void;
   setSlices: Dispatch<SetStateAction<Record<SliceAxis, number>>>;
 } {
-  const mpr = useToolState(app.tools, (s) => s.volumeMpr);
+  const mpr = useEditorStore(tools, (s) => s.volumeMpr);
   const tab = mpr !== null && mpr.volumeId === volumeId ? mpr.tab : "volume";
   useEffect(() => {
-    const existing = app.getSnapshot().volumeMpr;
+    const existing = tools.getSnapshot().volumeMpr;
     if (existing === null || existing.volumeId !== volumeId) {
-      app.setVolumeMpr({
+      tools.setVolumeMpr({
         volumeId,
         slices: {
           axial: Math.floor((payload.slices - 1) / 2),
@@ -64,22 +68,22 @@ export function useVolumeMpr(
       });
     }
     return () => {
-      if (!preserveOnUnmount && app.getSnapshot().volumeMpr?.volumeId === volumeId) {
-        app.setVolumeMpr(null);
+      if (!preserveOnUnmount && tools.getSnapshot().volumeMpr?.volumeId === volumeId) {
+        tools.setVolumeMpr(null);
       }
     };
-  }, [app, payload, volumeId, initialPreset, preserveOnUnmount]);
+  }, [tools, payload, volumeId, initialPreset, preserveOnUnmount]);
   const display = useMemo(() => displayValues(payload.values, payload.pseudoHu), [payload]);
   const range = useMemo(() => dataRange(display), [display]);
   const live = mpr !== null && mpr.volumeId === volumeId ? mpr : null;
   const preset = WINDOW_PRESETS[live?.window ?? 0];
   const { window: colorWindow, level: colorLevel } = presetWindowLevel(preset, range);
   const setSlices: Dispatch<SetStateAction<Record<SliceAxis, number>>> = (update) => {
-    const cur = app.getSnapshot().volumeMpr;
+    const cur = tools.getSnapshot().volumeMpr;
     if (cur === null || cur.volumeId !== volumeId) {
       return;
     }
-    app.setVolumeMpr({ ...cur, slices: typeof update === "function" ? update(cur.slices) : update });
+    tools.setVolumeMpr({ ...cur, slices: typeof update === "function" ? update(cur.slices) : update });
   };
   return {
     live,
@@ -89,10 +93,10 @@ export function useVolumeMpr(
     windowName: preset.name,
     colorWindow,
     colorLevel,
-    setTab: (t) => patchVolumeMpr(app, volumeId, { tab: t }),
-    setPreset: (i) => patchVolumeMpr(app, volumeId, { preset: i }),
-    setWindow: (i) => patchVolumeMpr(app, volumeId, { window: i }),
-    setInScene: (on) => patchVolumeMpr(app, volumeId, { inScene: on }),
+    setTab: (t) => patchVolumeMpr(tools, volumeId, { tab: t }),
+    setPreset: (i) => patchVolumeMpr(tools, volumeId, { preset: i }),
+    setWindow: (i) => patchVolumeMpr(tools, volumeId, { window: i }),
+    setInScene: (on) => patchVolumeMpr(tools, volumeId, { inScene: on }),
     setSlices,
   };
 }

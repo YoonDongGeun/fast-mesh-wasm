@@ -7,8 +7,8 @@
 import type { AdjacencyKind } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { useState, useSyncExternalStore } from "react";
-import { type AppState, useSceneState, useToolState } from "../../../app/state/app-state";
-import type { Wave6SelectState } from "../../../app/state/wave6-state";
+import { useDocument, useEditor, useToolState } from "../../../editor-core/react";
+import type { Wave6SelectState } from "../../../editor-core/state/types";
 import { resolveActiveSelectItem, writeMeshFaceSelection } from "./face-selection-ops";
 import {
   combineFaceSelection,
@@ -57,10 +57,11 @@ export interface ReportState {
  * selection, else the first visible mesh; its selection is sanitized
  * against the live index buffer, re-read on every scene change.
  */
-export function useFaceSelectionActions(app: AppState, store: SceneStore) {
-  const select = useToolState(app.tools, (s) => s.wave6.select);
-  const items = useSceneState(app.scene, (s) => s.items);
-  const sculptMask = useToolState(app.tools, (s) => s.sculptMask);
+export function useFaceSelectionActions(store: SceneStore) {
+  const { document, toolState } = useEditor();
+  const select = useToolState((s) => s.wave6.select);
+  const items = useDocument((s) => s.items);
+  const sculptMask = useToolState((s) => s.sculptMask);
   const storeSnap = useSyncExternalStore(store.subscribe, () => store.getSnapshot());
   const [revision, setRevision] = useSceneRevision(store);
   const [busy, setBusy] = useState(false);
@@ -70,7 +71,7 @@ export function useFaceSelectionActions(app: AppState, store: SceneStore) {
   void revision;
   void storeSnap;
 
-  const activeItem = resolveActiveSelectItem(app, store);
+  const activeItem = resolveActiveSelectItem(document, store);
   const rawIndices = activeItem ? store.scene.views(activeItem.mesh).indices() : null;
   const liveTriCount = activeItem
     ? rawIndices
@@ -90,7 +91,7 @@ export function useFaceSelectionActions(app: AppState, store: SceneStore) {
   const hasRepair = Boolean(store.scene.repair);
 
   const patchSelect = (patch: Partial<Wave6SelectState>) => {
-    app.updateWave6((prev) => ({
+    toolState.updateWave6((prev) => ({
       ...prev,
       select: {
         ...prev.select,
@@ -126,7 +127,7 @@ export function useFaceSelectionActions(app: AppState, store: SceneStore) {
 
   const onClear = () => {
     if (!activeItem) return;
-    writeMeshFaceSelection(app, activeItem.id, EMPTY_U32);
+    writeMeshFaceSelection(toolState, activeItem.id, EMPTY_U32);
     setReport({ text: "Cleared selection.", error: false });
   };
 
@@ -138,7 +139,7 @@ export function useFaceSelectionActions(app: AppState, store: SceneStore) {
       return;
     }
     const inverted = invertFaceSelection(indices, selectedTris);
-    writeMeshFaceSelection(app, activeItem.id, inverted);
+    writeMeshFaceSelection(toolState, activeItem.id, inverted);
     setReport({ text: `Inverted selection (${inverted.length} faces).`, error: false });
   };
 
@@ -149,7 +150,7 @@ export function useFaceSelectionActions(app: AppState, store: SceneStore) {
       const next = await Promise.resolve(
         repair.growFaceSelection(activeItem.mesh, selectedTris, 1, select.adjacency),
       );
-      writeMeshFaceSelection(app, activeItem.id, next);
+      writeMeshFaceSelection(toolState, activeItem.id, next);
       return `Grew selection to ${next.length} faces.`;
     });
   };
@@ -161,7 +162,7 @@ export function useFaceSelectionActions(app: AppState, store: SceneStore) {
       const next = await Promise.resolve(
         repair.shrinkFaceSelection(activeItem.mesh, selectedTris, 1, select.adjacency),
       );
-      writeMeshFaceSelection(app, activeItem.id, next);
+      writeMeshFaceSelection(toolState, activeItem.id, next);
       return `Shrank selection to ${next.length} faces.`;
     });
   };
@@ -174,7 +175,7 @@ export function useFaceSelectionActions(app: AppState, store: SceneStore) {
       const next = await Promise.resolve(
         repair.fillSelectionHoles(activeItem.mesh, selectedTris, maxHoleTris),
       );
-      writeMeshFaceSelection(app, activeItem.id, next);
+      writeMeshFaceSelection(toolState, activeItem.id, next);
       return `Filled selection holes (${next.length} faces).`;
     });
   };
@@ -186,7 +187,7 @@ export function useFaceSelectionActions(app: AppState, store: SceneStore) {
       const next = await Promise.resolve(
         repair.smoothSelectionBoundary(activeItem.mesh, selectedTris, 1),
       );
-      writeMeshFaceSelection(app, activeItem.id, next);
+      writeMeshFaceSelection(toolState, activeItem.id, next);
       return `Smoothed boundary (${next.length} faces).`;
     });
   };
@@ -198,7 +199,7 @@ export function useFaceSelectionActions(app: AppState, store: SceneStore) {
       const maxFaces = Math.max(1, Math.round(select.islandMaxFaces));
       const found = await Promise.resolve(repair.selectSmallFaceIslands(activeItem.mesh, maxFaces));
       const combined = combineFaceSelection(selectedTris, found, select.combineMode);
-      writeMeshFaceSelection(app, activeItem.id, combined);
+      writeMeshFaceSelection(toolState, activeItem.id, combined);
       return `Matched ${found.length} island faces (${combined.length} total).`;
     });
   };
@@ -216,7 +217,7 @@ export function useFaceSelectionActions(app: AppState, store: SceneStore) {
           maskedIds.push(v);
         }
       }
-      app.setSculptMask({
+      toolState.setSculptMask({
         mesh: activeItem.mesh,
         vertices: Uint32Array.from(maskedIds),
         slots: weights.length,
@@ -242,7 +243,7 @@ export function useFaceSelectionActions(app: AppState, store: SceneStore) {
         repair.vertexMaskToFaceSelection(activeItem.mesh, weights, 0.5, true),
       );
       const combined = combineFaceSelection(selectedTris, faces, select.combineMode);
-      writeMeshFaceSelection(app, activeItem.id, combined);
+      writeMeshFaceSelection(toolState, activeItem.id, combined);
       return `Loaded ${faces.length} faces from sculpt mask.`;
     });
   };
@@ -254,7 +255,7 @@ export function useFaceSelectionActions(app: AppState, store: SceneStore) {
       const extracted = await Promise.resolve(
         repair.extractSelectedFaces(activeItem.mesh, selectedTris),
       );
-      const adopted = app.adoptSceneMesh(store, extracted, `${activeItem.name} (Extract)`);
+      const adopted = document.adoptSceneMesh(store, extracted, `${activeItem.name} (Extract)`);
       store.commitFrame();
       setRevision((r) => r + 1);
       return `Extracted ${selectedCount} faces as "${adopted.name}".`;
@@ -268,8 +269,8 @@ export function useFaceSelectionActions(app: AppState, store: SceneStore) {
       const result = await Promise.resolve(
         repair.splitSelectedFaces(activeItem.mesh, selectedTris),
       );
-      writeMeshFaceSelection(app, activeItem.id, EMPTY_U32);
-      const adopted = app.adoptSceneMesh(store, result.detached, `${activeItem.name} (Split)`);
+      writeMeshFaceSelection(toolState, activeItem.id, EMPTY_U32);
+      const adopted = document.adoptSceneMesh(store, result.detached, `${activeItem.name} (Split)`);
       store.commitFrame();
       setRevision((r) => r + 1);
       return `Split ${result.removedTriangles} faces into "${adopted.name}".`;
@@ -283,7 +284,7 @@ export function useFaceSelectionActions(app: AppState, store: SceneStore) {
       const result = await Promise.resolve(
         repair.deleteSelectedFaces(activeItem.mesh, selectedTris),
       );
-      writeMeshFaceSelection(app, activeItem.id, EMPTY_U32);
+      writeMeshFaceSelection(toolState, activeItem.id, EMPTY_U32);
       store.commitFrame();
       setRevision((r) => r + 1);
       return `Deleted ${result.removedTriangles} faces (${result.removedVertices} vertices).`;

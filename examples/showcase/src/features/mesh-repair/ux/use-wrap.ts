@@ -4,8 +4,8 @@
 import type { WrapPlan } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { type AppState, type Item, useSceneState } from "../../../app/state/app-state";
-import { useCommandRunner, useEditor, useEditorStore } from "../../../editor-core/react";
+import { useCommandRunner, useDocument, useEditor, useEditorStore } from "../../../editor-core/react";
+import type { Item } from "../../../editor-core/state/types";
 import { planWrap } from "../../../engine/workbench-ops";
 import { hullSources, worldExtent } from "../../../shared/domain/repair-metrics";
 import { defaultWrapGap, detailVoxelSize, wrapMeshName, wrapOptions, type WrapSettings } from "./wrap";
@@ -20,13 +20,13 @@ export interface WrapReport {
 
 const WRAP_SUCCESS_RE = /\(grid \d+ × \d+ × \d+, /;
 
-export function useWrap(args: { app: AppState; store: SceneStore; items: readonly Item[]; activeItem: Item | null }) {
-  const { app, store, items, activeItem } = args;
+export function useWrap(args: { store: SceneStore; items: readonly Item[]; activeItem: Item | null }) {
+  const { store, items, activeItem } = args;
   const editor = useEditor();
   const cmd = editor.commands.repair;
   const rState = useEditorStore(cmd.state, (s) => s);
   const runner = useCommandRunner(editor);
-  const multi = useSceneState(app.scene, (s) => s.multi);
+  const multi = useDocument((s) => s.multi);
   // The multi-selection while it starts at the active mesh, else the active mesh.
   const sources = hullSources(items, multi, activeItem);
   const key = sources.map((i) => i.id).join(",");

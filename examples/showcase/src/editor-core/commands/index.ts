@@ -1,26 +1,14 @@
 // Container wiring headless domain command modules onto `Editor` without
 // creating runtime or type import cycles back to `../editor`.
-import type { MeshHandle } from "fast-mesh-wasm";
-import type { CommandRunner } from "fast-mesh-wasm/editor";
-import type { SceneStore } from "fast-mesh-wasm/store";
-import type { AppState, Item } from "../../app/state/app-state";
-import { InspectCommands } from "./inspect-commands";
-import { ModelingCommands } from "./modeling-commands";
-import { RepairCommands } from "./repair-commands";
-import { SceneCommands } from "./scene-commands";
-import { TransformCommands } from "./transform-commands";
+import type { CommandContext } from "./define-command";
+import { InspectCommands } from "./inspect";
+import { ModelingCommands } from "./modeling";
+import { RepairCommands } from "./repair";
+import { SceneCommands } from "./scene";
+import { TransformCommands } from "./transform";
 
-/** Narrow editor contract consumed by domain command modules. */
-export interface CommandEditorContext {
-  readonly store: SceneStore;
-  readonly state: AppState;
-  readonly runner: CommandRunner;
-  readonly lifetime: AbortSignal;
-  readonly selectedMesh: MeshHandle | null;
-  readonly selectedItem: Item | null;
-  readonly selectedItems: readonly Item[];
-  select(mesh: MeshHandle | null, additive?: boolean): void;
-}
+/** Narrow editor contract consumed by domain command modules (alias of `CommandContext`). */
+export type CommandEditorContext = CommandContext;
 
 /** Typed collection of domain command modules attached as `editor.commands`. */
 export interface ShowcaseCommands {
@@ -56,11 +44,37 @@ export function createShowcaseCommands(editor: CommandEditorContext): ShowcaseCo
 }
 
 export {
+  type AsyncEditorCommand,
+  type CommandContext,
+  defineAsyncCommand,
+  defineSyncCommand,
+  type SyncEditorCommand,
+} from "./define-command";
+export {
+  type AlignToFittedPrimitiveCommandOptions,
+  type ApplySurfaceFieldCommandOptions,
+  type FieldSummary,
+  type FitPrimitiveCommandOptions,
+  type InspectCommandHost,
+  InspectCommands,
+  type SliceContoursCommandOptions,
+  type SurfaceFieldAppearancePatch,
+} from "./inspect";
+export {
   type BatchBooleanCommandOptions,
+  BOOLEAN_OPERATIONS,
   type BooleanCommandOptions,
   type ConvexHullCommandOptions,
   createInitialModelingState,
+  cutRangeAlong,
+  describeExtrudeBase,
+  describeExtrudeFaces,
+  describeHull,
   type ExtrudeBaseCommandOptions,
+  extrudeFacesBlocked,
+  type ExtrudeFacesCommandOptions,
+  type FaceDirection,
+  hullMeshName,
   isVoxelOffset,
   type ModelingCommandHost,
   ModelingCommands,
@@ -75,12 +89,15 @@ export {
   type SignedAxis,
   type SimplifyCommandOptions,
   type SimplifyMode,
+  simplifyPercentInput,
   simplifyTargetFor,
   type SubdivideCommandOptions,
-} from "./modeling-commands";
+  triangleCountInput,
+} from "./modeling";
 export {
   type AutoRepairCommandOptions,
   type BridgePartialArcsCommandOptions,
+  continuityGrade,
   createInitialRepairState,
   type DelaunayFlipsCommandOptions,
   type DenoiseCommandOptions,
@@ -93,19 +110,8 @@ export {
   type RepairReportLine,
   type WrapCommandOptions,
   type WrapSizing,
-} from "./repair-commands";
-export {
-  type AlignToFittedPrimitiveCommandOptions,
-  type ApplySurfaceFieldCommandOptions,
-  createInitialInspectState,
-  type FieldSummary,
-  type FitPrimitiveCommandOptions,
-  type InspectCommandHost,
-  InspectCommands,
-  type InspectCommandState,
-  type SliceContoursCommandOptions,
-} from "./inspect-commands";
-export { SceneCommands, type SceneCommandHost } from "./scene-commands";
+} from "./repair";
+export { SceneCommands, type SceneCommandHost } from "./scene";
 export {
   createInitialTransformState,
   type IcpAlignCommandOptions,
@@ -115,4 +121,4 @@ export {
   type TransformCommandHost,
   TransformCommands,
   type TransformCommandState,
-} from "./transform-commands";
+} from "./transform";

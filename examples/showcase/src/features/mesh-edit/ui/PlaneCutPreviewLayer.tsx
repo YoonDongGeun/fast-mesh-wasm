@@ -6,7 +6,8 @@
 import { useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
-import { type AppState, type Item, useToolState } from "../../../app/state/app-state";
+import { useEditor, useToolState } from "../../../editor-core/react";
+import type { Item } from "../../../editor-core/state/types";
 import { useViewportInteraction } from "../../../viewport/ux/use-viewport-interaction";
 
 function resolveNormal(axis: "x" | "y" | "z" | "custom", custom: readonly [number, number, number]): THREE.Vector3 {
@@ -38,9 +39,10 @@ function closestAxisParam(
   return (b * f - c * d) / denom;
 }
 
-export function PlaneCutPreviewLayer(props: { app: AppState; items: readonly Item[] }) {
-  const { app, items } = props;
-  const preview = useToolState(app.tools, (s) => s.planeCutPreview);
+export function PlaneCutPreviewLayer(props: { items: readonly Item[] }) {
+  const { items } = props;
+  const editor = useEditor();
+  const preview = useToolState((s) => s.planeCutPreview);
   const { gl } = useThree();
   const planeMeshRef = useRef<THREE.Mesh | null>(null);
   const handleMeshRef = useRef<THREE.Mesh | null>(null);
@@ -103,7 +105,7 @@ export function PlaneCutPreviewLayer(props: { app: AppState; items: readonly Ite
       layer: "handle",
       priority: 15,
       onPointer(sample, ctx) {
-        const cur = app.getSnapshot().planeCutPreview;
+        const cur = editor.toolState.getSnapshot().planeCutPreview;
         if (cur === null || item === null) {
           return "pass";
         }
@@ -146,7 +148,7 @@ export function PlaneCutPreviewLayer(props: { app: AppState; items: readonly Ite
             const t = closestAxisParam(drag.origin, drag.normal, ray.origin, ray.direction);
             if (t !== null) {
               const nextOffset = Math.round((drag.startOffset + (t - drag.startT)) * 100) / 100;
-              app.setPlaneCutPreview({ ...cur, offset: nextOffset });
+              editor.toolState.setPlaneCutPreview({ ...cur, offset: nextOffset });
             }
             return "consume";
           }

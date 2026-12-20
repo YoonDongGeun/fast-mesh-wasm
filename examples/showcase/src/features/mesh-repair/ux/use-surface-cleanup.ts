@@ -5,8 +5,8 @@
 import type { DelaunayFlipReport, DenoiseReport, MeshHandle } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { type AppState, type Item, useToolState } from "../../../app/state/app-state";
-import { useEditor, useEditorStore } from "../../../editor-core/react";
+import { useEditor, useEditorStore, useToolState } from "../../../editor-core/react";
+import type { Item } from "../../../editor-core/state/types";
 import type { LengthUnit } from "../../../shared/ux/units";
 import {
   cleanupRegion,
@@ -21,14 +21,13 @@ import type { LiveRepairAnalysis } from "./use-repair-analysis";
 import type { RepairRunner } from "./use-repair-runner";
 
 export function useSurfaceCleanup(args: {
-  app: AppState;
   store: SceneStore;
   item: Item | null;
   units: LengthUnit;
   runner: RepairRunner;
   live: LiveRepairAnalysis;
 }) {
-  const { app, store, item, runner, live } = args;
+  const { store, item, runner, live } = args;
   const mesh = item?.mesh ?? null;
   const editor = useEditor();
   const cmd = editor.commands.repair;
@@ -39,7 +38,7 @@ export function useSurfaceCleanup(args: {
   /** The mesh of the last run while its readouts stand, and whether its own change is still to come. */
   const last = useRef<{ mesh: MeshHandle; own: boolean } | null>(null);
 
-  const selected = useToolState(app.tools, (s) => (item === null ? undefined : s.wave6.select.selectedByMesh[item.id]));
+  const selected = useToolState((s) => (item === null ? undefined : s.wave6.select.selectedByMesh[item.id]));
   const selectedCount = useMemo(() => {
     if (mesh === null || selected === undefined || selected.length === 0) {
       return 0;

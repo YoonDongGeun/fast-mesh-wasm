@@ -12,7 +12,6 @@ import { createRoot } from "react-dom/client";
 import * as THREE from "three";
 import type { TrackballControls } from "three/addons/controls/TrackballControls.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AppState } from "../src/app/state/app-state";
 import { Editor } from "../src/editor-core";
 import { EditorProvider } from "../src/editor-core/react";
 import { getFaceSelectionMarquee } from "../src/features/select/ux/face-selection-marquee";
@@ -111,8 +110,7 @@ function createMockScene(onRaycast?: () => RayHit | null): Scene {
 function makeRig(onRaycast?: () => RayHit | null) {
   const scene = createMockScene(onRaycast);
   const store = createSceneStore(scene);
-  const app = new AppState();
-  const editor = new Editor({ store, state: app });
+  const editor = new Editor({ store  });
   const canvas = makeCanvas();
   const camera = new THREE.PerspectiveCamera(45, 400 / 300, 0.1, 100);
   camera.position.set(0, 0, 5);
@@ -122,7 +120,7 @@ function makeRig(onRaycast?: () => RayHit | null) {
   mockThreeState.camera = camera;
   mockThreeState.gl = gl;
   const fakeOrbit = { enabled: true } as unknown as TrackballControls;
-  const adapter = new ThreeViewportAdapter({ app, editor });
+  const adapter = new ThreeViewportAdapter({ editor });
   const detach = editor.scene.attach(adapter);
   const unbind = adapter.bindViewport({ canvas, getCamera: () => camera, orbit: fakeOrbit });
   cleanups.push(() => {
@@ -130,14 +128,14 @@ function makeRig(onRaycast?: () => RayHit | null) {
     detach();
     editor.dispose();
   });
-  return { scene, store, app, editor, canvas, camera, gl, fakeOrbit, adapter };
+  return { scene, store, editor, canvas, camera, gl, fakeOrbit, adapter };
 }
 
 describe("Stage 3 PointerRouter integration (handles, drags, and hover)", () => {
   it("useSectionDrag captures handle hits via PointerRouter, locks orbit through NavigationLock, and moves the plane", async () => {
-    const { store, app, editor, canvas, camera, gl, fakeOrbit, adapter } = makeRig();
+    const { store, editor, canvas, camera, gl, fakeOrbit, adapter } = makeRig();
 
-    app.setInspectSection({
+    editor.toolState.setInspectSection({
       handle: 1 as unknown as never,
       plane: { origin: [0, 0, 0], normal: [1, 0, 0] },
     });
@@ -152,7 +150,7 @@ describe("Stage 3 PointerRouter integration (handles, drags, and hover)", () => 
     });
 
     function Harness() {
-      useSectionDrag(app, store, camera, gl, { group, handle });
+      useSectionDrag(editor, store, camera, gl, { group, handle });
       return null;
     }
 
@@ -182,7 +180,7 @@ describe("Stage 3 PointerRouter integration (handles, drags, and hover)", () => 
     expect(canvas.style.cursor).toBe("grabbing");
 
     canvas.dispatchEvent(pointerEvent("pointermove", { clientX: 260, clientY: 150, pointerId: 2 }));
-    expect(app.getSnapshot().inspectSection!.plane.origin[0]).toBeGreaterThan(0.1);
+    expect(editor.toolState.getSnapshot().inspectSection!.plane.origin[0]).toBeGreaterThan(0.1);
 
     canvas.dispatchEvent(pointerEvent("pointerup", { clientX: 260, clientY: 150, pointerId: 2 }));
     expect(fakeOrbit.enabled).toBe(true);
@@ -191,15 +189,15 @@ describe("Stage 3 PointerRouter integration (handles, drags, and hover)", () => 
   });
 
   it("useFaceSelectionTools captures box marquee via PointerRouter and cancels cleanly on multi-touch", async () => {
-    const { store, app, editor, canvas, camera, gl, fakeOrbit, adapter } = makeRig();
+    const { store, editor, canvas, camera, gl, fakeOrbit, adapter } = makeRig();
 
     const m1 = store.addMesh(new Float64Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), new Uint32Array([0, 1, 2]));
-    app.listMesh(m1, { name: "BoxTarget", triangles: 1, center: [0, 0, 0], radius: 1 });
+    editor.document.listMesh(m1, { name: "BoxTarget", triangles: 1, center: [0, 0, 0], radius: 1 });
     store.select(m1);
-    app.updateWave6((prev) => ({ ...prev, select: { ...prev.select, activeTool: "box" } }));
+    editor.toolState.updateWave6((prev) => ({ ...prev, select: { ...prev.select, activeTool: "box" } }));
 
     function Harness() {
-      useFaceSelectionTools(app, store, camera, gl, "box");
+      useFaceSelectionTools(store, camera, gl, "box");
       return null;
     }
 

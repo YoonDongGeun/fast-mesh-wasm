@@ -299,7 +299,17 @@ export async function applySurfaceField(params: {
       to: state.target,
       maxDistance: maxDist,
     });
-    const values = syncScene.inspect.fieldValues(field);
+    let values: Float32Array;
+    try {
+      values = syncScene.inspect.fieldValues(field);
+    } catch (err) {
+      try {
+        syncScene.inspect.removeField(field);
+      } catch {
+        // Ignore cleanup failures while propagating the original error.
+      }
+      throw err;
+    }
     const summary = summarizeFieldValues(values);
     if (autoRange && summary) {
       lo = summary.min;
@@ -321,7 +331,17 @@ export async function applySurfaceField(params: {
     state.mode === "thickness"
       ? inspect.addThicknessField({ name, on: mesh, maxDistance: maxDist })
       : inspect.addCurvatureField({ name, on: mesh });
-  const values = await inspect.fieldValues(field);
+  let values: Float32Array;
+  try {
+    values = await inspect.fieldValues(field);
+  } catch (err) {
+    try {
+      inspect.removeField(field);
+    } catch {
+      // Ignore cleanup failures while propagating the original error.
+    }
+    throw err;
+  }
   const summary = summarizeFieldValues(values);
   if (autoRange && summary) {
     lo = summary.min;

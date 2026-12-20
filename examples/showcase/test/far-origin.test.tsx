@@ -1,3 +1,4 @@
+import type { Editor } from "../src/editor-core";
 // @vitest-environment jsdom
 // Contour slices, fitted primitives, surface paths, point clouds and scene
 // stamps far from the world origin (#280), on the real engine: what the tools
@@ -23,10 +24,12 @@ import { createSceneStore, type SceneStore } from "fast-mesh-wasm/store";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import * as THREE from "three";
-import { AppState, type Item } from "../src/app/state/app-state";
+import type { Item } from "../src/editor-core/state/types";
+import { EditorProvider } from "../src/editor-core/react";
 import { SurfacePathLayer } from "../src/features/inspect/ui/SurfacePathLayer";
+import { createTestEditor } from "./helpers/editor-harness";
 import { pathSegments, pickFromHit, startPath, surfacePathOf, traceLeg, extendPath } from "../src/features/inspect/ux/surface-paths";
-import { exportContourSlicesDxf, sliceCurves } from "../src/features/inspect/ux/use-contour-slices";
+import { exportContourSlicesDxf, sliceCurves } from "../src/editor-core/commands/inspect";
 import { executePlaceStampAtHit } from "../src/features/mesh-edit/ux/print-prep-ops";
 import {
   buildContourSegmentsGeometry,
@@ -74,16 +77,16 @@ const DRAWN = 5e-5;
 function setup() {
   const scene = new Scene();
   const store = createSceneStore(scene);
-  const app = new AppState();
+  const { editor } = createTestEditor();
   cleanups.push(() => {
     store.dispose();
     scene.free();
   });
-  return { scene, store, app };
+  return { scene, store, editor };
 }
 
-function add(app: AppState, store: SceneStore, name: string, d: { positions: Float64Array; indices: Uint32Array }): Item {
-  const item = app.addMesh(store, { name, ...d, ...bounds(d.positions), volumeId: null, preset: null });
+function add(editor: Editor, store: SceneStore, name: string, d: { positions: Float64Array; indices: Uint32Array }): Item {
+  const item = editor.document.addMesh(store, { name, ...d, ...bounds(d.positions), volumeId: null, preset: null });
   store.commitFrame();
   return item;
 }
@@ -125,8 +128,8 @@ describe("what is drawn far away", () => {
   });
 
   it("contours, the curves kept of them and their export", () => {
-    const { scene, store, app } = setup();
-    const [near, far] = [add(app, store, "Near", ball(ZERO)), add(app, store, "Far", ball(FAR))];
+    const { scene, store, editor } = setup();
+    const [near, far] = [add(editor, store, "Near", ball(ZERO)), add(editor, store, "Far", ball(FAR))];
     const slice = (item: Item, at: Readonly<Vec3>) => [
       scene.sliceContours(item.mesh, [at[0], at[1], at[2] + 0.1], [0, 0, 1]),
       scene.sliceContours(item.mesh, [at[0], at[1], at[2] + 0.1], [0.6, 0, 0.8]),
@@ -176,8 +179,9 @@ describe("what is drawn far away", () => {
   });
 
   it("puts the overlays there", async () => {
-    const { scene, store, app } = setup();
-    const item = add(app, store, "Far", ball(FAR));
+    const { scene, store, editor } = setup();
+    cleanups.push(() => editor.dispose());
+    const item = add(editor, store, "Far", ball(FAR));
     const cloud = sampleMeshToPointCloud(scene, item.mesh);
     const slices = [scene.sliceContours(item.mesh, FAR, [0, 0, 1])];
     const fitted = scene.fitPrimitive(item.mesh, { kind: "sphere" });
@@ -185,24 +189,30 @@ describe("what is drawn far away", () => {
     const root = createRoot(host);
     const moved = vi.spyOn(THREE.Vector3.prototype, "set");
     cleanups.push(() => moved.mockRestore());
-    await act(async () => root.render(<MetrologyOverlaysLayer app={app} store={store} />));
+    await act(async () =>
+      root.render(
+        <EditorProvider editor={editor}>
+          <MetrologyOverlaysLayer store={store} />
+        </EditorProvider>,
+      ),
+    );
     cleanups.push(() => act(() => root.unmount()));
     const at = () => moved.mock.calls.map((c) => c.join());
     moved.mockClear();
-    await act(async () => app.updateWave6((p) => ({ ...p, metrology: { ...p.metrology, pointCloud: cloud } })));
+    await act(async () => editor.document.setMetrology({ pointCloud: cloud, showPointCloudOverlay: true }));
     expect(at()).toContain(cloud.origin!.join());
     moved.mockClear();
-    await act(async () => app.updateWave6((p) => ({ ...p, metrology: { ...p.metrology, contourSlices: slices } })));
+    await act(async () => editor.document.setMetrology({ contourSlices: { mesh: item.mesh, slices }, showContoursOverlay: true }));
     expect(at()).toContain(drawOrigin(FAR).join());
     moved.mockClear();
-    await act(async () => app.updateWave6((p) => ({ ...p, metrology: { ...p.metrology, fittedPrimitive: fitted } })));
+    await act(async () => editor.document.setMetrology({ fittedPrimitive: { mesh: item.mesh, report: fitted }, showPrimitiveOverlay: true }));
     expect(at()).toContain(drawOrigin(FAR).join());
   });
 
   it("surface paths", async () => {
-    const { scene, store, app } = setup();
+    const { scene, store, editor } = setup();
     const trace = async (at: Vec3) => {
-      const item = add(app, store, "Ball", ball(at));
+      const item = add(editor, store, "Ball", ball(at));
       const hit = (triangle: number) => pickFromHit(scene, { mesh: item.mesh, triangle, barycentric: [1, 0, 0] });
       const [from, to] = [hit(40), hit(700)];
       const leg = await traceLeg(scene, item.mesh, from, to, "dijkstra");
@@ -226,17 +236,22 @@ describe("what is drawn far away", () => {
     await act(async () =>
       root.render(
         <SceneProvider store={store}>
-          <SurfacePathLayer app={app} store={store} />
+          <EditorProvider editor={editor}>
+            <SurfacePathLayer store={store} />
+          </EditorProvider>
         </SceneProvider>,
       ),
     );
-    cleanups.push(() => act(() => root.unmount()));
+    cleanups.push(() => {
+      act(() => root.unmount());
+      editor.dispose();
+    });
     const group = added.mock.contexts[added.mock.calls.findIndex((c) => c.length === 6)] as THREE.Group;
     added.mockRestore();
     const at = () => group.children.slice(1, 4).map((l) => l.position.toArray());
-    await act(async () => surfacePathOf(app).set({ mesh: far.item.mesh, path: far.path }));
+    await act(async () => surfacePathOf(editor).set({ mesh: far.item.mesh, path: far.path }));
     expect(at()).toEqual([around, around, around]);
-    await act(async () => surfacePathOf(app).set({ mesh: near.item.mesh, path: near.path }));
+    await act(async () => surfacePathOf(editor).set({ mesh: near.item.mesh, path: near.path }));
     expect(at()).toEqual([ZERO, ZERO, ZERO]);
   });
 });
@@ -253,7 +268,7 @@ describe("point clouds far away", () => {
   };
 
   it("keep their digits from a file to the mesh and the hull made of them", async () => {
-    const { scene, store, app } = setup();
+    const { scene, store, editor } = setup();
     const load = (at: Vec3, name = "scan.xyz") => parsePointCloudFileContent(name, new TextEncoder().encode(text(at)));
     const [near, far] = [await load(ZERO), await load(FAR)];
     const world = (c: typeof near) => {
@@ -283,7 +298,7 @@ describe("point clouds far away", () => {
     };
     expectOnCloud(scene.reconstructPointCloud(far, { method: "ballPivoting" }));
     expect(pointCloudEstimateNormals(far, 8).origin).toEqual(far.origin);
-    const hull = await runConvexHull({ store, app, name: "Hull", points: far });
+    const hull = await runConvexHull({ store, app: editor.document, name: "Hull", points: far });
     expectOnCloud(hull.item.mesh);
 
     const pts = await load(FAR, "scan.pts");
@@ -291,9 +306,9 @@ describe("point clouds far away", () => {
   });
 
   it("sampled from a mesh lie on it", () => {
-    const { scene, store, app } = setup();
+    const { scene, store, editor } = setup();
     const d = roundedBox(FAR, [1, 1, 1], 0.08, 2);
-    const item = add(app, store, "Far", d);
+    const item = add(editor, store, "Far", d);
     store.setPlacement(item.mesh, { rotation: [0, -1, 0, 1, 0, 0, 0, 0, 1], translation: [5, 0, -7], scale: [1, 1, 2] });
     store.commitFrame();
     const cloud = sampleMeshToPointCloud(scene, item.mesh);
@@ -307,17 +322,17 @@ describe("point clouds far away", () => {
 describe("scene stamps far from their own zero", () => {
   it("stand on the hit point", async () => {
     const run = async (at: Vec3) => {
-      const { scene, store, app } = setup();
-      const target = add(app, store, "Target", roundedBox([0, 0, 0], [4, 4, 4], 0.2, 3));
-      const stamp = add(app, store, "Stamp", roundedBox([at[0], at[1], at[2] + 0.5], [0.5, 0.5, 0.5], 0.05, 2));
+      const { scene, store, editor } = setup();
+      const target = add(editor, store, "Target", roundedBox([0, 0, 0], [4, 4, 4], 0.2, 3));
+      const stamp = add(editor, store, "Stamp", roundedBox([at[0], at[1], at[2] + 0.5], [0.5, 0.5, 0.5], 0.05, 2));
       const res = await executePlaceStampAtHit({
         store,
-        app,
+        app: editor.document,
         target: target.mesh,
         hitPoint: [1, 0.5, 4],
         hitNormal: [0, 0, 1],
         placeParams: {
-          ...app.getSnapshot().wave6.printPrep.placeParams,
+          ...editor.toolState.getSnapshot().wave6.printPrep.placeParams,
           stampSource: "sceneMesh",
           stampMeshId: stamp.id,
           mode: "keepSeparate",

@@ -4,8 +4,8 @@
 // fields, and the viewport preview's pose on a surface.
 import type { MeshHandle } from "fast-mesh-wasm";
 import { describe, expect, it } from "vitest";
-import type { Item } from "../src/app/state/app-state";
-import { createDefaultWave6State } from "../src/app/state/wave6-state";
+import type { Item } from "../src/editor-core/state/types";
+import { createDefaultWave6State } from "../src/editor-core/state/types";
 import {
   describeDrainResult,
   describeHollowResult,
@@ -19,7 +19,7 @@ import {
   simplifyPercentInput,
   simplifyTargetFor,
   triangleCountInput,
-} from "../src/features/mesh-edit/ux/use-modeling-ops";
+} from "../src/editor-core/commands";
 import { printPrepPreviewPose } from "../src/features/mesh-edit/ux/use-print-prep-pointer";
 import { spinInput, stampScaleInput, taperInput } from "../src/features/mesh-edit/ux/use-print-prep-ops";
 

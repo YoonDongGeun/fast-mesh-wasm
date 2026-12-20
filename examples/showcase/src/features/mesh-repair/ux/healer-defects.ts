@@ -7,7 +7,7 @@
  */
 import type { Analysis } from "fast-mesh-wasm";
 import type { Vec3 } from "../../../io/mesh-data";
-import type { HealerOverlayKind, RepairOverlayKind } from "../../../app/state/app-state";
+import type { HealerOverlayKind, RepairOverlayKind } from "../../../editor-core/state/types";
 import {
   countHealerOverlays,
   detectInvertedClosedComponents,

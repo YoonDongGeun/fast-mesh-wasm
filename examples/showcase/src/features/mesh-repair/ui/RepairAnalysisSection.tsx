@@ -1,11 +1,7 @@
 // Analysis details list, 3D repair overlay toggles, and health issue
 // summary collection for the Repair panel.
-import {
-  type AppState,
-  REPAIR_OVERLAY_KINDS,
-  type RepairOverlayKind,
-  useToolState,
-} from "../../../app/state/app-state";
+import { useEditor, useToolState } from "../../../editor-core/react";
+import { REPAIR_OVERLAY_KINDS, type RepairOverlayKind } from "../../../editor-core/state/types";
 import { formatLength, type LengthUnit } from "../../../shared/ux/units";
 import { type AnalysisSummary, overlayIssueCounts, plural } from "../ux/repair-summary";
 import { REPAIR_OVERLAY_COLORS } from "./repair-overlays";
@@ -130,9 +126,10 @@ const OVERLAY_LABELS: Record<RepairOverlayKind, string> = {
   components: "Small components",
 };
 
-export function RepairOverlayToggles(props: { app: AppState; summary: AnalysisSummary }) {
-  const { app, summary: s } = props;
-  const kinds = useToolState(app.tools, (snap) => snap.repairOverlays);
+export function RepairOverlayToggles(props: { summary: AnalysisSummary }) {
+  const { summary: s } = props;
+  const editor = useEditor();
+  const kinds = useToolState((snap) => snap.repairOverlays);
   const counts = overlayIssueCounts(s);
   return (
     <fieldset className="overlays" data-overlays>
@@ -147,7 +144,7 @@ export function RepairOverlayToggles(props: { app: AppState; summary: AnalysisSu
             type="checkbox"
             data-overlay={kind}
             checked={kinds[kind]}
-            onChange={(e) => app.setRepairOverlay(kind, e.currentTarget.checked)}
+            onChange={(e) => editor.toolState.setRepairOverlay(kind, e.currentTarget.checked)}
           />
           <span
             aria-hidden="true"

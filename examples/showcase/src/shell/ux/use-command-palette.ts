@@ -5,13 +5,13 @@
 // app/ux/use-keyboard-shortcuts.ts); a second window listener here toggled it
 // again on the same keypress, so Ctrl+K opened and closed it at once.
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
-import { useWorkspaceState } from "../../app/state/app-state";
+import { useWorkspace } from "../../editor-core/react";
 import { buildCommandPaletteItems, type CommandPaletteContext, type CommandPaletteItem } from "./command-registry";
 import { filterCommands } from "./command-search";
 
 export function useCommandPalette(ctx: CommandPaletteContext) {
-  const { app } = ctx;
-  const open = useWorkspaceState(app.workspace, (s) => s.commandPaletteOpen);
+  const { workspace } = ctx.editor;
+  const open = useWorkspace((s) => s.commandPaletteOpen);
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -26,7 +26,7 @@ export function useCommandPalette(ctx: CommandPaletteContext) {
 
   const allCommands = useMemo(
     () => buildCommandPaletteItems(ctx),
-    [ctx.app, ctx.items, ctx.eligibleItems, ctx.selection, ctx.canUndo, ctx.canRedo, ctx.ortho, ctx.units],
+    [ctx.editor, ctx.items, ctx.eligibleItems, ctx.selection, ctx.canUndo, ctx.canRedo, ctx.ortho, ctx.units],
   );
 
   const filtered = useMemo(() => filterCommands(allCommands, query), [allCommands, query]);
@@ -35,19 +35,19 @@ export function useCommandPalette(ctx: CommandPaletteContext) {
     setActiveIndex(0);
   }, [query]);
 
-  const close = () => app.setCommandPaletteOpen(false);
+  const close = () => workspace.setCommandPaletteOpen(false);
 
   /** Closes the palette and runs `cmd`, unless it is missing or disabled. */
   const execute = (cmd: CommandPaletteItem | undefined) => {
     if (!cmd || cmd.disabled) return;
-    app.setCommandPaletteOpen(false);
+    workspace.setCommandPaletteOpen(false);
     cmd.run();
   };
 
   const onInputKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Escape") {
       e.preventDefault();
-      app.setCommandPaletteOpen(false);
+      workspace.setCommandPaletteOpen(false);
     } else if (e.key === "ArrowDown") {
       e.preventDefault();
       setActiveIndex((i) => (filtered.length === 0 ? 0 : (i + 1) % filtered.length));

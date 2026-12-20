@@ -1,3 +1,5 @@
+import type { Editor } from "../src/editor-core";
+import { EditorView } from "../src/editor-core/state/editor-view";
 // @vitest-environment jsdom
 // The navigation cube box's wiring (#255): its arrows ask for orbit and roll
 // steps (Shift for the fine orbit step), its faces and chips for presets and
@@ -6,16 +8,18 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AppState } from "../src/app/state/app-state";
 import { useKeyboardShortcuts } from "../src/app/ux/use-keyboard-shortcuts";
+import { EditorProvider } from "../src/editor-core/react";
 import { ViewportNavigationHud } from "../src/features/view/ui/ViewCube";
 import { cameraPresetForKey, nextScaleIndicator, scaleGridBackground } from "../src/features/view/ux/navigation-hud";
 import { defaultSettings, parseSettings, settingsFromSnapshot } from "../src/shared/ux/settings";
+import { createTestEditor } from "./helpers/editor-harness";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let root: Root | null = null;
 let container: HTMLDivElement | null = null;
+let activeEditor: { dispose(): void } | null = null;
 
 beforeEach(() => {
   // The HUD's frame loop follows the viewport camera; none here.
@@ -29,18 +33,21 @@ afterEach(async () => {
     await act(async () => r.unmount());
   }
   container?.remove();
+  activeEditor?.dispose();
   root = null;
   container = null;
+  activeEditor = null;
   vi.unstubAllGlobals();
 });
 
-async function mount(app: AppState): Promise<HTMLDivElement> {
+async function mount(editor: Editor): Promise<HTMLDivElement> {
+  activeEditor = editor;
   const c = document.createElement("div");
   document.body.appendChild(c);
   container = c;
   await act(async () => {
     root = createRoot(c);
-    root.render(createElement(ViewportNavigationHud, { app }));
+    root.render(createElement(EditorProvider, { editor }, createElement(ViewportNavigationHud)));
   });
   return c;
 }
@@ -54,24 +61,24 @@ async function click(el: Element | null, init: MouseEventInit = {}): Promise<voi
 
 describe("navigation cube box", () => {
   it("asks_for_orbit_and_roll_steps_from_its_arrows", async () => {
-    const app = new AppState();
-    const c = await mount(app);
+    const { editor } = createTestEditor({ followStore: false, trackHistory: false });
+    const c = await mount(editor);
     expect(c.querySelectorAll("[data-view-orbit]").length).toBe(4);
     expect(c.querySelectorAll("[data-view-roll]").length).toBe(2);
 
     await click(c.querySelector('[data-view-orbit="right"]'));
-    expect(app.getSnapshot().cameraStepRequest).toEqual({ kind: "orbit", direction: "right", deg: 90, n: 1 });
+    expect(editor.view.getSnapshot().cameraStepRequest).toEqual({ kind: "orbit", direction: "right", deg: 90, n: 1 });
     await click(c.querySelector('[data-view-orbit="up"]'), { shiftKey: true });
-    expect(app.getSnapshot().cameraStepRequest).toEqual({ kind: "orbit", direction: "up", deg: 15, n: 2 });
+    expect(editor.view.getSnapshot().cameraStepRequest).toEqual({ kind: "orbit", direction: "up", deg: 15, n: 2 });
     await click(c.querySelector('[data-view-roll="cw"]'));
-    expect(app.getSnapshot().cameraStepRequest).toEqual({ kind: "roll", direction: "cw", deg: 90, n: 3 });
+    expect(editor.view.getSnapshot().cameraStepRequest).toEqual({ kind: "roll", direction: "cw", deg: 90, n: 3 });
     await click(c.querySelector('[data-view-roll="ccw"]'), { shiftKey: true });
-    expect(app.getSnapshot().cameraStepRequest).toEqual({ kind: "roll", direction: "ccw", deg: 90, n: 4 });
+    expect(editor.view.getSnapshot().cameraStepRequest).toEqual({ kind: "roll", direction: "ccw", deg: 90, n: 4 });
   });
 
   it("keeps_the_face_edge_and_corner_views_inside_the_box", async () => {
-    const app = new AppState();
-    const c = await mount(app);
+    const { editor } = createTestEditor({ followStore: false, trackHistory: false });
+    const c = await mount(editor);
     const panel = c.querySelector(".view-cube-panel")!;
     expect(panel.querySelectorAll("[data-viewcube-face]").length).toBe(6);
     expect(panel.querySelector("[data-viewcube-corner]")).not.toBeNull();
@@ -80,49 +87,49 @@ describe("navigation cube box", () => {
     expect(c.querySelector('[data-camera-preset="top"]')?.getAttribute("title")).toContain("(7)");
 
     await click(c.querySelector('[data-viewcube-face="left"]'));
-    expect(app.getSnapshot().cameraPresetRequest).toEqual({ preset: "left", n: 1 });
+    expect(editor.view.getSnapshot().cameraPresetRequest).toEqual({ preset: "left", n: 1 });
     await click(c.querySelector('[data-viewcube-corner="top-front-right"]'));
-    expect(app.getSnapshot().cameraDirectionRequest?.n).toBe(1);
+    expect(editor.view.getSnapshot().cameraDirectionRequest?.n).toBe(1);
   });
 
   it("flips_the_three_toggles_and_shows_what_they_say", async () => {
-    const app = new AppState();
-    const c = await mount(app);
+    const { editor } = createTestEditor({ followStore: false, trackHistory: false });
+    const c = await mount(editor);
     const scale = () => c.querySelector<HTMLButtonElement>('[data-action="view-scale"]')!;
     expect(scale().dataset.scaleIndicator).toBe("ruler");
     expect(c.querySelector(".scale-bar-rule")).not.toBeNull();
     expect(c.querySelector("[data-scale-grid]")).toBeNull();
 
     await click(scale());
-    expect(app.getSnapshot().scaleIndicator).toBe("grid");
+    expect(editor.view.getSnapshot().scaleIndicator).toBe("grid");
     expect(c.querySelector("[data-scale-grid]")).not.toBeNull();
     expect(c.querySelector(".scale-bar-label")?.textContent).toMatch(/^Grid /);
     expect(c.querySelector(".scale-bar-rule")).toBeNull();
 
     await click(scale());
-    expect(app.getSnapshot().scaleIndicator).toBe("off");
+    expect(editor.view.getSnapshot().scaleIndicator).toBe("off");
     expect(scale().getAttribute("aria-pressed")).toBe("false");
     expect(c.querySelector("[data-scale-bar]")).toBeNull();
     expect(c.querySelector("[data-scale-grid]")).toBeNull();
     await click(scale());
-    expect(app.getSnapshot().scaleIndicator).toBe("ruler");
+    expect(editor.view.getSnapshot().scaleIndicator).toBe("ruler");
 
     expect(c.querySelector("[data-axis-basis]")).not.toBeNull();
     await click(c.querySelector('[data-action="view-axes"]'));
-    expect(app.getSnapshot().showAxisBasis).toBe(false);
+    expect(editor.view.getSnapshot().showAxisBasis).toBe(false);
     expect(c.querySelector("[data-axis-basis]")).toBeNull();
 
     const proj = () => c.querySelector<HTMLButtonElement>('[data-action="camera-projection"]')!;
     expect(proj().textContent).toBe("Persp");
     await click(proj());
-    expect(app.getSnapshot().cameraProjection).toBe("orthographic");
+    expect(editor.view.getSnapshot().cameraProjection).toBe("orthographic");
     expect(proj().textContent).toBe("Ortho");
     expect(proj().getAttribute("aria-pressed")).toBe("true");
   });
 
   it("folds_to_its_toggle_and_opens_again", async () => {
-    const app = new AppState();
-    const c = await mount(app);
+    const { editor } = createTestEditor({ followStore: false, trackHistory: false });
+    const c = await mount(editor);
     const panel = () => c.querySelector<HTMLElement>(".view-cube-panel")!;
     const toggle = () => c.querySelector<HTMLButtonElement>('[data-action="view-cube-toggle"]')!;
     expect(panel().dataset.open).toBe("true");
@@ -139,15 +146,14 @@ describe("navigation cube box", () => {
 
 describe("navigation cube settings", () => {
   it("persist_the_toggles_with_the_display_settings", () => {
+    const { editor } = createTestEditor({ followStore: false, trackHistory: false });
     const d = defaultSettings();
     expect([d.cameraProjection, d.scaleIndicator, d.showAxisBasis]).toEqual(["perspective", "ruler", true]);
-
-    const app = new AppState();
-    app.setScaleIndicator("grid");
-    app.setShowAxisBasis(false);
-    app.toggleCameraProjection();
-    const stored = JSON.parse(JSON.stringify(settingsFromSnapshot(app.getSnapshot()))) as unknown;
-    const back = new AppState(parseSettings(stored)).getSnapshot();
+    editor.view.setScaleIndicator("grid");
+    editor.view.setShowAxisBasis(false);
+    editor.view.toggleCameraProjection();
+    const stored = JSON.parse(JSON.stringify(settingsFromSnapshot({ ...editor.view.getSnapshot(), ...editor.toolState.getSnapshot() }))) as unknown;
+    const back = new EditorView(parseSettings(stored)).getSnapshot();
     expect([back.scaleIndicator, back.showAxisBasis, back.cameraProjection]).toEqual(["grid", false, "orthographic"]);
 
     // An older document (no such fields) or a bad value takes the defaults.
@@ -162,8 +168,8 @@ describe("navigation cube settings", () => {
       showAxisBasis: true,
     });
 
-    app.resetDisplaySettings();
-    const reset = app.getSnapshot();
+    editor.resetDisplaySettings();
+    const reset = editor.view.getSnapshot();
     expect([reset.scaleIndicator, reset.showAxisBasis, reset.cameraProjection]).toEqual(["ruler", true, "perspective"]);
   });
 
@@ -189,11 +195,9 @@ describe("navigation cube settings", () => {
   });
 });
 
-function KeysOnly(props: { app: AppState }) {
+function KeysOnly() {
   const noop = () => {};
   useKeyboardShortcuts({
-    app: props.app,
-    select: noop,
     selection: null,
     undo: noop,
     redo: noop,
@@ -209,13 +213,13 @@ function KeysOnly(props: { app: AppState }) {
 
 describe("face preset keys", () => {
   it("turn_the_view_to_a_face_outside_text_fields_only", async () => {
-    const app = new AppState();
+    const { editor } = createTestEditor({ followStore: false, trackHistory: false });
     const c = document.createElement("div");
     document.body.appendChild(c);
     container = c;
     await act(async () => {
       root = createRoot(c);
-      root.render(createElement(KeysOnly, { app }));
+      root.render(createElement(EditorProvider, { editor }, createElement(KeysOnly)));
     });
     const press = async (init: KeyboardEventInit, target: EventTarget = window) => {
       await act(async () => {
@@ -223,13 +227,13 @@ describe("face preset keys", () => {
       });
     };
     await press({ key: "7", code: "Digit7" });
-    expect(app.getSnapshot().cameraPresetRequest).toEqual({ preset: "top", n: 1 });
+    expect(editor.view.getSnapshot().cameraPresetRequest).toEqual({ preset: "top", n: 1 });
     await press({ key: "!", code: "Digit1", shiftKey: true });
-    expect(app.getSnapshot().cameraPresetRequest).toEqual({ preset: "back", n: 2 });
+    expect(editor.view.getSnapshot().cameraPresetRequest).toEqual({ preset: "back", n: 2 });
     await press({ key: "1", code: "Digit1", ctrlKey: true });
     const input = document.createElement("input");
     c.appendChild(input);
     await press({ key: "3", code: "Digit3" }, input);
-    expect(app.getSnapshot().cameraPresetRequest?.n).toBe(2);
+    expect(editor.view.getSnapshot().cameraPresetRequest?.n).toBe(2);
   });
 });

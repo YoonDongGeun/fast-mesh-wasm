@@ -1,3 +1,4 @@
+import type { Editor } from "../src/editor-core";
 // Every tool that makes or takes a mesh is one undo step (#271): undo takes
 // the new row out of the list (or brings the joined one back) and redo puts
 // the same item back, with its name, material and geometry, on the sync
@@ -8,7 +9,7 @@ import { type MeshHandle, Scene } from "fast-mesh-wasm";
 import { createSceneStore, type SceneStore } from "fast-mesh-wasm/store";
 import { createWorkerScene, type WorkerLike, type WorkerScene } from "fast-mesh-wasm/worker";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AppState, type Item } from "../src/app/state/app-state";
+import type { Item } from "../src/editor-core/state/types";
 import { getMeshMaterialCache } from "../src/viewport/ux/mesh-material-cache";
 import { runWrap } from "../src/engine/workbench-ops";
 import { splitAlongPath } from "../src/features/inspect/ux/surface-path-actions";
@@ -18,6 +19,7 @@ import { joinMeshes } from "../src/features/mesh-repair/ux/join";
 import { createSyntheticSphereCloud } from "../src/features/points/ux/point-cloud";
 import { countLiveTriangles } from "../src/features/select/ux/face-sets";
 import { blobbySphere } from "../src/io/demo";
+import { createTestEditor } from "./helpers/editor-harness";
 
 const cleanups: (() => void | Promise<void>)[] = [];
 afterEach(async () => {
@@ -47,7 +49,7 @@ class NodeWorker implements WorkerLike {
 
 interface Harness {
   store: SceneStore;
-  app: AppState;
+  editor: Editor;
   scene: Scene | WorkerScene;
   /** Commits frames until `work` (or what was asked so far) is done. */
   settle: <T>(work?: Promise<T>) => Promise<T>;
@@ -56,15 +58,15 @@ interface Harness {
 async function local(): Promise<Harness> {
   const scene = new Scene();
   const store = createSceneStore(scene);
-  const app = new AppState();
-  cleanups.push(app.follow(store));
+  const { editor } = createTestEditor();
+  cleanups.push(editor.document.follow(store));
   cleanups.push(() => {
     store.dispose();
     scene.free();
   });
   return {
     store,
-    app,
+    editor,
     scene,
     settle: async (work) => {
       const value = await work;
@@ -77,15 +79,15 @@ async function local(): Promise<Harness> {
 async function worker(): Promise<Harness> {
   const scene = await createWorkerScene({ createWorker: () => new NodeWorker() });
   const store = createSceneStore(scene);
-  const app = new AppState();
-  cleanups.push(app.follow(store));
+  const { editor } = createTestEditor();
+  cleanups.push(editor.document.follow(store));
   cleanups.push(() => {
     store.dispose();
     scene.terminate();
   });
   return {
     store,
-    app,
+    editor,
     scene,
     settle: async (work) => {
       let done = false;
@@ -116,7 +118,7 @@ function boxGeometry(h: number, c: Readonly<V3>) {
 }
 
 function add(h: Harness, name: string, data: { positions: Float64Array; indices: Uint32Array }, center: V3 = [0, 0, 0]): Item {
-  return h.app.addMesh(h.store, { name, ...data, center, radius: 1, volumeId: null, preset: null });
+  return h.editor.document.addMesh(h.store, { name, ...data, center, radius: 1, volumeId: null, preset: null });
 }
 
 /** What a mesh is on screen: its live triangles' world positions, rounded, in order. */
@@ -147,14 +149,14 @@ function shape(h: Harness, mesh: MeshHandle): number[] {
  * redo lists the same item in its place, with the mesh it had.
  */
 async function expectAddUndoes(h: Harness, before: readonly Item[], added: Item, wereShapes: readonly number[][]): Promise<void> {
-  const { store, app } = h;
+  const { store, editor } = h;
   const listed = [...before, added];
-  expect(app.getSnapshot().items).toEqual(listed);
+  expect(editor.document.getSnapshot().items).toEqual(listed);
   expect(store.getSnapshot().history.canRedo).toBe(false);
-  const materials = getMeshMaterialCache(app);
+  const materials = getMeshMaterialCache(editor);
   const { name, color, triangles } = added;
-  app.setItemColor(added.mesh, 0x123456);
-  const coloredAdded = app.getSnapshot().items[before.length];
+  editor.document.setItemColor(added.mesh, 0x123456);
+  const coloredAdded = editor.document.getSnapshot().items[before.length];
   const coloredListed = [...before, coloredAdded];
   const disposed = vi.fn();
   let material = materials.ensure(coloredAdded);
@@ -166,7 +168,7 @@ async function expectAddUndoes(h: Harness, before: readonly Item[], added: Item,
   for (let k = 0; k < 2; k++) {
     store.undo();
     await h.settle();
-    expect(app.getSnapshot().items).toEqual(before);
+    expect(editor.document.getSnapshot().items).toEqual(before);
     expect(store.getSnapshot().meshes.has(coloredAdded.mesh)).toBe(false);
     expect(store.getSnapshot().meshes.size).toBe(before.length);
     expect((h.scene as Scene).has(coloredAdded.mesh)).toBe(false);
@@ -178,8 +180,8 @@ async function expectAddUndoes(h: Harness, before: readonly Item[], added: Item,
 
     store.redo();
     await h.settle();
-    expect(app.getSnapshot().items).toEqual(coloredListed);
-    expect(app.getSnapshot().items[before.length]).toBe(coloredAdded);
+    expect(editor.document.getSnapshot().items).toEqual(coloredListed);
+    expect(editor.document.getSnapshot().items[before.length]).toBe(coloredAdded);
     expect(coloredAdded).toMatchObject({ name, color: 0x123456, triangles });
     const nextMaterial = materials.ensure(coloredAdded);
     expect(nextMaterial).not.toBe(material);
@@ -233,7 +235,7 @@ for (const [mode, open] of [
       await h.settle();
       const were = [shape(h, a.mesh)];
       const r = await h.settle(
-        runWrap({ store: h.store, app: h.app, name: "A wrap", sources: [a], options: { gap: 0.2, detail: 16, project: false } }),
+        runWrap({ store: h.store, app: h.editor.document, name: "A wrap", sources: [a], options: { gap: 0.2, detail: 16, project: false } }),
       );
       await h.settle();
       expect(h.store.getSnapshot().selection).toBe(r.item.mesh);
@@ -260,7 +262,7 @@ for (const [mode, open] of [
       (h.scene as Scene).clearHistory();
       await h.settle();
       const were = [shape(h, ball.mesh)];
-      const r = await h.settle(splitAlongPath(h.store, h.app, ball, loop));
+      const r = await h.settle(splitAlongPath(h.store, h.editor, ball, loop));
       await h.settle();
       expect(r.inside.name).toBe("Ball inside");
       expect(r.insideTriangles).toBe(countLiveTriangles(h.store.scene.views(r.inside.mesh).indices()));
@@ -273,14 +275,14 @@ for (const [mode, open] of [
       await h.settle();
       const were = [shape(h, a.mesh)];
       const extracted = await h.settle(Promise.resolve(h.scene.repair.extractSelectedFaces(a.mesh, [0, 1])));
-      const copy = h.app.adoptSceneMesh(h.store, extracted, "A (Extract)");
+      const copy = h.editor.document.adoptSceneMesh(h.store, extracted, "A (Extract)");
       await h.settle();
       await expectAddUndoes(h, [a], copy, were);
       h.store.undo();
       await h.settle();
 
       const r = await h.settle(Promise.resolve(h.scene.repair.splitSelectedFaces(a.mesh, [0, 1])));
-      const part = h.app.adoptSceneMesh(h.store, r.detached, "A (Split)");
+      const part = h.editor.document.adoptSceneMesh(h.store, r.detached, "A (Split)");
       await h.settle();
       expect(countLiveTriangles(h.store.scene.views(a.mesh).indices())).toBe(10);
       await expectAddUndoes(h, [a], part, were);
@@ -294,7 +296,7 @@ for (const [mode, open] of [
       const r = await h.settle(
         executeDrainHoleAtHit({
           store: h.store,
-          app: h.app,
+          app: h.editor.document,
           target: a.mesh,
           targetName: "A",
           hitPoint: [0, 0, 5],
@@ -304,7 +306,7 @@ for (const [mode, open] of [
       );
       await h.settle();
       expect(r.plugs).toHaveLength(1);
-      const plug = h.app.getSnapshot().items[1];
+      const plug = h.editor.document.getSnapshot().items[1];
       expect(plug.name).toBe("A plug");
       expect(plug.mesh).toBe(r.plugs[0]);
       await expectAddUndoes(h, [a], plug, were);
@@ -319,13 +321,13 @@ for (const [mode, open] of [
       const r = await h.settle(
         executePlaceStampAtHit({
           store: h.store,
-          app: h.app,
+          app: h.editor.document,
           target: a.mesh,
           targetName: "A",
           hitPoint: [5, 0, 0],
           hitNormal: [1, 0, 0],
           placeParams: {
-            ...h.app.getSnapshot().wave6.printPrep.placeParams,
+            ...h.editor.toolState.getSnapshot().wave6.printPrep.placeParams,
             stampSource,
             stampMeshId: stampSource === "sceneMesh" ? stamp.id : null,
             mode: "keepSeparate",
@@ -337,7 +339,7 @@ for (const [mode, open] of [
         }),
       );
       await h.settle();
-      const placed = h.app.getSnapshot().items[2];
+      const placed = h.editor.document.getSnapshot().items[2];
       expect(placed).toMatchObject({ mesh: r.added, name: "A stamp" });
       await expectAddUndoes(h, [a, stamp], placed, were);
     });
@@ -357,14 +359,14 @@ for (const [mode, open] of [
           }),
         ),
       );
-      const item = h.app.adoptSceneMesh(h.store, mesh, "Reconstructed");
+      const item = h.editor.document.adoptSceneMesh(h.store, mesh, "Reconstructed");
       await h.settle();
       await expectAddUndoes(h, [a], item, were);
     });
 
     it("join takes its source, and undo brings it back where it was", async () => {
       const h = await open();
-      const { store, app } = h;
+      const { store, editor } = h;
       const quad = (z: number, up: boolean) => ({
         positions: Float64Array.from([0, 0, z, 1, 0, z, 1, 1, z, 0, 1, z]),
         indices: Uint32Array.from(up ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]),
@@ -373,59 +375,63 @@ for (const [mode, open] of [
       const source = add(h, "Source", quad(1, true));
       const c = add(h, "C", boxGeometry(1, [8, 0, 0]));
       await h.settle();
-      app.setCollisionMode("pair");
-      expect(app.getSnapshot().collision).toEqual({ a: a.mesh, b: source.mesh });
+      editor.toolState.setCollisionMode("pair");
+      expect(editor.document.getSnapshot().collision).toEqual({ a: a.mesh, b: source.mesh });
       store.setDisplay(a.mesh, { coloring: { distanceTo: source.mesh, maxDistance: 5, range: [0, 1], map: "turbo" } });
-      app.toggleCheck(a.mesh, true);
-      app.toggleCheck(source.mesh, true);
-      app.createGroup("Both");
+      editor.document.toggleCheck(a.mesh, true);
+      editor.document.toggleCheck(source.mesh, true);
+      editor.document.createGroup("Both");
       (h.scene as Scene).setCollisionRule(a.mesh, source.mesh, { mode: "rigid", contactMargin: 0.25 });
       await h.settle();
-      const materials = getMeshMaterialCache(app);
-      app.setItemColor(source.mesh, 0xabcdef);
-      const coloredSource = app.getSnapshot().items[1];
+      const materials = getMeshMaterialCache(editor);
+      editor.document.setItemColor(source.mesh, 0xabcdef);
+      const coloredSource = editor.document.getSnapshot().items[1];
       expect(materials.ensure(coloredSource).color.getHex()).toBe(0xabcdef);
-      const { collision, meshGroups, group } = app.getSnapshot();
+      const { collision, meshGroups, group } = editor.document.getSnapshot();
       const were = [a, coloredSource, c].map((i) => shape(h, i.mesh));
       const loopOf = async (mesh: MeshHandle) => (await h.settle(Promise.resolve(h.scene.analyze(mesh)))).loops[0].id;
       const loops = { loopA: await loopOf(a.mesh), loopB: await loopOf(coloredSource.mesh) };
 
       // A join that fails takes nothing.
       const stale = { ...loops, loopB: { ...loops.loopB, hash: loops.loopB.hash ^ 1n } };
-      await expect(h.settle(joinMeshes(store, app, a.mesh, coloredSource, stale))).rejects.toThrow();
+      await expect(
+        h.settle(joinMeshes(store, { document: editor.document, toolState: editor.toolState }, a.mesh, coloredSource, stale)),
+      ).rejects.toThrow();
       await h.settle();
-      expect(app.getSnapshot().items).toEqual([a, coloredSource, c]);
+      expect(editor.document.getSnapshot().items).toEqual([a, coloredSource, c]);
       expect(store.getSnapshot().history.canUndo).toBe(false);
 
-      const r = await h.settle(joinMeshes(store, app, a.mesh, coloredSource, loops));
+      const r = await h.settle(
+        joinMeshes(store, { document: editor.document, toolState: editor.toolState }, a.mesh, coloredSource, loops),
+      );
       expect(r).toEqual({ verticesAdded: 4, trianglesAdded: 2, bridgeTrianglesAdded: 8 });
       await h.settle();
       const joined = shape(h, a.mesh);
       for (let k = 0; k < 2; k++) {
-        expect(app.getSnapshot().items).toEqual([a, c]);
+        expect(editor.document.getSnapshot().items).toEqual([a, c]);
         expect(store.getSnapshot().meshes.has(coloredSource.mesh)).toBe(false);
         expect(store.isRestorable(coloredSource.mesh)).toBe(true);
-        expect(app.getSnapshot().collision).toEqual({ a: a.mesh, b: null });
-        expect(app.getSnapshot().meshGroups[0].members).toEqual([a.mesh]);
+        expect(editor.document.getSnapshot().collision).toEqual({ a: a.mesh, b: null });
+        expect(editor.document.getSnapshot().meshGroups[0].members).toEqual([a.mesh]);
         expect(shape(h, a.mesh)).toEqual(joined);
 
         store.undo();
         await h.settle();
-        expect(app.getSnapshot().items).toEqual([a, coloredSource, c]);
-        expect(app.getSnapshot().items[1]).toBe(coloredSource);
+        expect(editor.document.getSnapshot().items).toEqual([a, coloredSource, c]);
+        expect(editor.document.getSnapshot().items[1]).toBe(coloredSource);
         expect(materials.ensure(coloredSource).color.getHex()).toBe(0xabcdef);
         expect([a, coloredSource, c].map((i) => shape(h, i.mesh))).toEqual(were);
         expect(store.getSnapshot().history).toEqual({ canUndo: false, canRedo: true });
         // Its pair, groups and collision rule come back with it.
-        expect(app.getSnapshot().collision).toEqual(collision);
-        expect(new Set(app.getSnapshot().group.members)).toEqual(new Set(group.members));
-        expect(app.getSnapshot().meshGroups).toEqual(meshGroups);
+        expect(editor.document.getSnapshot().collision).toEqual(collision);
+        expect(new Set(editor.document.getSnapshot().group.members)).toEqual(new Set(group.members));
+        expect(editor.document.getSnapshot().meshGroups).toEqual(meshGroups);
         expect((h.scene as Scene).collisionRule(a.mesh, coloredSource.mesh)).toMatchObject({ mode: "rigid", contactMargin: 0.25 });
 
         store.redo();
         await h.settle();
       }
-      expect(app.getSnapshot().items).toEqual([a, c]);
+      expect(editor.document.getSnapshot().items).toEqual([a, c]);
       expect(shape(h, a.mesh)).toEqual(joined);
     });
   });

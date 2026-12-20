@@ -9,9 +9,8 @@ import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useThree } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo } from "react";
 import * as THREE from "three";
-import type { AppState, Item } from "../../../app/state/app-state";
-import { type AppSnapshot, useApp } from "../../../app/state/app-state";
-import { useOptionalEditor } from "../../../editor-core/react";
+import type { Item } from "../../../editor-core/document/editor-document";
+import { useEditor, useToolState, useView } from "../../../editor-core/react";
 import { formatLength } from "../../../shared/ux/units";
 import { boxFaces, rulerDistance } from "../ux/inspect-tools";
 import { landInspectVertexPick } from "../ux/pick-vertex";
@@ -21,24 +20,21 @@ import { getMeshMaterialCache } from "../../../viewport/ux/mesh-material-cache";
 import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 import { ObjectInfoLayers } from "./ObjectInfoLayers";
 
-export function InspectLayers(props: { app: AppState; scene: Scene | WorkerScene; items: readonly Item[] }) {
-  const { app, scene, items } = props;
-  const editor = useOptionalEditor();
+export function InspectLayers(props: { scene: Scene | WorkerScene; items: readonly Item[] }) {
+  const { scene, items } = props;
+  const editor = useEditor();
   const runtime = useViewportRuntime();
   useEffect(() => {
-    if (editor === null) {
-      return;
-    }
     return editor.pointer.register({
       id: "inspect-surface-pick",
       layer: "modal",
       owner: "inspect",
       enabled: () => {
-        const t = app.getSnapshot().inspectTool;
+        const t = editor.toolState.getSnapshot().inspectTool;
         return (t === "ruler" || t === "query" || t === "angle") && !runtime.dragging && !runtime.multiTouch;
       },
       onTap(sample) {
-        const tool = app.getSnapshot().inspectTool;
+        const tool = editor.toolState.getSnapshot().inspectTool;
         if (tool !== "ruler" && tool !== "query" && tool !== "angle") {
           return false;
         }
@@ -49,18 +45,18 @@ export function InspectLayers(props: { app: AppState; scene: Scene | WorkerScene
         if (ray === null || ray === undefined) {
           return true;
         }
-        landInspectVertexPick(app, scene, tool, ray.origin, ray.direction);
+        landInspectVertexPick(editor, scene, tool, ray.origin, ray.direction);
         return true;
       },
     });
-  }, [app, editor, runtime, scene]);
+  }, [editor, runtime, scene]);
   return (
     <>
-      <RulerLayer app={app} items={items} />
-      <QueryMarker app={app} items={items} />
-      <SectionLayer app={app} scene={scene} items={items} />
-      <ClipBoxLayer app={app} items={items} />
-      <ObjectInfoLayers app={app} scene={scene} items={items} />
+      <RulerLayer items={items} />
+      <QueryMarker items={items} />
+      <SectionLayer scene={scene} items={items} />
+      <ClipBoxLayer items={items} />
+      <ObjectInfoLayers scene={scene} items={items} />
     </>
   );
 }
@@ -71,10 +67,10 @@ function dotSize(items: readonly Item[]): number {
 }
 
 /** The ruler: a line through its world endpoints, balls on them, and the distance on a sprite. */
-function RulerLayer(props: { app: AppState; items: readonly Item[] }) {
-  const { app, items } = props;
-  const ruler = useAppOf(app, (s) => s.ruler);
-  const units = useAppOf(app, (s) => s.units);
+function RulerLayer(props: { items: readonly Item[] }) {
+  const { items } = props;
+  const ruler = useToolState((s) => s.ruler);
+  const units = useView((s) => s.units);
   const group = useMemo(() => new THREE.Group(), []);
   const line = useMemo(() => {
     const g = new THREE.BufferGeometry();
@@ -143,9 +139,9 @@ function RulerLayer(props: { app: AppState; items: readonly Item[] }) {
 }
 
 /** The query hit: a ball on the picked world point. The panel reads the values out. */
-function QueryMarker(props: { app: AppState; items: readonly Item[] }) {
-  const { app, items } = props;
-  const query = useAppOf(app, (s) => s.inspectQuery);
+function QueryMarker(props: { items: readonly Item[] }) {
+  const { items } = props;
+  const query = useToolState((s) => s.inspectQuery);
   const ball = useMemo(
     () => new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), new THREE.MeshBasicMaterial({ color: 0x6ea8d9 })),
     [],
@@ -178,12 +174,13 @@ function QueryMarker(props: { app: AppState; items: readonly Item[] }) {
  * along its normal and commit through the store (`setSectionPlane`);
  * engine commits are throttled, the drawing follows every move.
  */
-function SectionLayer(props: { app: AppState; scene: Scene | WorkerScene; items: readonly Item[] }) {
-  const { app, items } = props;
+function SectionLayer(props: { scene: Scene | WorkerScene; items: readonly Item[] }) {
+  const { items } = props;
+  const editor = useEditor();
   const runtime = useViewportRuntime();
   const store = useScene();
   const [selection] = useSelection();
-  const section = useAppOf(app, (s) => s.inspectSection);
+  const section = useToolState((s) => s.inspectSection);
   const camera = useThree((s) => s.camera);
   const gl = useThree((s) => s.gl);
   const plane = useMemo(() => new THREE.Plane(), []);
@@ -199,7 +196,7 @@ function SectionLayer(props: { app: AppState; scene: Scene | WorkerScene; items:
         new THREE.Vector3(section.plane.origin[0], section.plane.origin[1], section.plane.origin[2]),
       );
     }
-    const materials = getMeshMaterialCache(app);
+    const materials = getMeshMaterialCache(editor);
     for (const item of items) {
       setSectionClip(materials.ensure(item), section === null ? null : plane);
     }
@@ -215,7 +212,7 @@ function SectionLayer(props: { app: AppState; scene: Scene | WorkerScene; items:
         }
       }
     };
-  }, [app, gl, plane, section, items]);
+  }, [editor, gl, plane, section, items]);
 
   // The gizmo rides the plane: sized by the selection.
   useLayoutEffect(() => {
@@ -241,7 +238,7 @@ function SectionLayer(props: { app: AppState; scene: Scene | WorkerScene; items:
     };
   }, [gizmo, runtime]);
 
-  useSectionDrag(app, store, camera, gl, gizmo);
+  useSectionDrag(editor, store, camera, gl, gizmo);
 
   useEffect(
     () => () => {
@@ -307,9 +304,10 @@ function buildSectionGizmo(): {
 }
 
 /** The clip box: its faces clip every mesh (keeping slice and section parts) and a helper draws it. */
-function ClipBoxLayer(props: { app: AppState; items: readonly Item[] }) {
-  const { app, items } = props;
-  const clip = useAppOf(app, (s) => s.clipBox);
+function ClipBoxLayer(props: { items: readonly Item[] }) {
+  const { items } = props;
+  const editor = useEditor();
+  const clip = useToolState((s) => s.clipBox);
   const gl = useThree((s) => s.gl);
   const box = useMemo(
     () =>
@@ -341,7 +339,7 @@ function ClipBoxLayer(props: { app: AppState; items: readonly Item[] }) {
 
   useLayoutEffect(() => {
     gl.localClippingEnabled = true;
-    const materials = getMeshMaterialCache(app);
+    const materials = getMeshMaterialCache(editor);
     for (const item of items) {
       setBoxClip(materials.ensure(item), planes);
     }
@@ -357,17 +355,12 @@ function ClipBoxLayer(props: { app: AppState; items: readonly Item[] }) {
         }
       }
     };
-  }, [app, gl, planes, items]);
+  }, [editor, gl, planes, items]);
 
   if (helper === null) {
     return null;
   }
   return <primitive object={helper} />;
-}
-
-// `useApp` without a selector loop: the layers read one slice each.
-function useAppOf<T>(app: AppState, select: (s: AppSnapshot) => T): T {
-  return useApp(app, select);
 }
 
 /** A text sprite for the ruler's distance. */

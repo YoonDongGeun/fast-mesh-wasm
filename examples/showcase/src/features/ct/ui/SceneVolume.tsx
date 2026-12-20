@@ -11,11 +11,10 @@ import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import type { Loader } from "../../../io/loader";
-import { inspect } from "../../../app/state/readouts";
+import { inspect } from "../../../editor-core/state/readouts";
 import { normalizeVolume, presetLut } from "../ux/volume-lut";
 import { VOLUME_PRESETS } from "../ux/volume-presets";
 import { createRaymarchMaterial, type RaymarchMaterial, type VolumeGrid } from "./volume-three";
-import type { AppState } from "../../../app/state/app-state";
 import { cutFractions, volumeBoxLayout } from "../ux/volume-box";
 import { useSceneVolume } from "../ux/use-scene-volume";
 
@@ -189,10 +188,10 @@ export class SceneVolumeBox {
   }
 }
 
-export function SceneVolume(props: { app: AppState; loader: Loader; scene: Scene | WorkerScene }) {
-  const { app, loader, scene } = props;
+export function SceneVolume(props: { loader: Loader; scene: Scene | WorkerScene }) {
+  const { loader, scene } = props;
   const box = useMemo(() => new SceneVolumeBox(), []);
-  const { item: liveItem, active, volumeId, mpr, payload, display, range } = useSceneVolume(app, loader);
+  const { item: liveItem, active, volumeId, mpr, payload, display, range } = useSceneVolume(loader);
   const prepared = useMemo(
     () => (display === null || range === null ? null : normalizeVolume(display, range[0], range[1])),
     [display, range],

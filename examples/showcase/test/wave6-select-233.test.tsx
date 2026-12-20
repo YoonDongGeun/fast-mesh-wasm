@@ -1,6 +1,7 @@
+import type { Editor } from "../src/editor-core";
 // @vitest-environment jsdom
 // Integration & unit tests for Issue #233: SelectPanel, FaceSelectionLayer helpers,
-// FaceSelectionMarquee overlay, and real Wasm Scene / SceneStore / AppState wiring.
+// FaceSelectionMarquee overlay, and real Wasm Scene / SceneStore wiring.
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { SceneLike } from "fast-mesh-wasm";
@@ -11,7 +12,9 @@ import * as THREE from "three";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { init, Scene } from "../../../packages/fast-mesh-wasm/dist/web.js";
 import { SelectPanel } from "../src/features/select/ui/SelectPanel";
-import { AppState, type Item } from "../src/app/state/app-state";
+import type { Item } from "../src/editor-core/state/types";
+import { EditorProvider } from "../src/editor-core/react";
+import { createTestEditor } from "./helpers/editor-harness";
 import { buildSelectedFacesGeometry, FaceSelectionMarquee } from "../src/features/select/ui/FaceSelectionLayer";
 import { setFaceSelectionMarquee } from "../src/features/select/ux/face-selection-marquee";
 import {
@@ -76,20 +79,20 @@ function makeBoxGeometry(
   return { positions, indices };
 }
 
-function createHarness(): { scene: Scene; store: SceneStore; app: AppState } {
+function createHarness(): { scene: Scene; store: SceneStore; editor: Editor } {
   const scene = new Scene();
   const store = createSceneStore(scene);
-  const app = new AppState();
+  const { editor } = createTestEditor();
   cleanups.push(() => {
     store.dispose();
     scene.free();
   });
-  return { scene, store, app };
+  return { scene, store, editor };
 }
 
 function addBoxItem(
   store: SceneStore,
-  app: AppState,
+  editor: Editor,
   name: string,
   opts: { hx?: number; hy?: number; hz?: number; cx?: number; cy?: number; cz?: number } = {},
 ): Item {
@@ -97,7 +100,7 @@ function addBoxItem(
   const hy = opts.hy ?? 1;
   const hz = opts.hz ?? 1;
   const { positions, indices } = makeBoxGeometry(hx, hy, hz, opts.cx ?? 0, opts.cy ?? 0, opts.cz ?? 0);
-  const item = app.addMesh(store, {
+  const item = editor.document.addMesh(store, {
     name,
     positions,
     indices,
@@ -109,12 +112,16 @@ function addBoxItem(
   return item;
 }
 
-function mountReact(element: React.ReactElement): { container: HTMLDivElement; root: Root } {
+function mountReact(
+  element: React.ReactElement,
+  store?: SceneStore,
+  editor?: Editor,
+): { container: HTMLDivElement; root: Root } {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
   act(() => {
-    root.render(element);
+    root.render(editor ? <EditorProvider editor={editor}>{element}</EditorProvider> : element);
   });
   cleanups.push(() => {
     act(() => {
@@ -255,11 +262,11 @@ describe("Issue #233 Face Selection pure helpers & marquee overlay", () => {
 
 describe("Issue #233 Real-WASM SelectPanel & Viewport Selection Integration", () => {
   it("supports tool switching, combine modes, screen selection, grow, shrink, invert, smooth, hole fill, and mask conversion", async () => {
-    const { scene, store, app } = createHarness();
-    const box = addBoxItem(store, app, "Cube", { hx: 1, hy: 1, hz: 1 });
+    const { scene, store, editor } = createHarness();
+    const box = addBoxItem(store, editor, "Cube", { hx: 1, hy: 1, hz: 1 });
     store.select(box.mesh);
 
-    const { container } = mountReact(<SelectPanel app={app} store={store} />);
+    const { container } = mountReact(<SelectPanel store={store} />, store, editor);
 
     // Initial state: tool off, replace combine, 0 / 12 triangles.
     const readout = () => container.querySelector("[data-select-readout]");
@@ -268,17 +275,17 @@ describe("Issue #233 Real-WASM SelectPanel & Viewport Selection Integration", ()
 
     // Toggle selection tools & Off disarm button.
     await clickAndFlush(container.querySelector('[data-select-tool="box"]')!);
-    expect(app.getSnapshot().wave6.select.activeTool).toBe("box");
+    expect(editor.toolState.getSnapshot().wave6.select.activeTool).toBe("box");
     await clickAndFlush(container.querySelector('[data-select-tool="lasso"]')!);
-    expect(app.getSnapshot().wave6.select.activeTool).toBe("lasso");
+    expect(editor.toolState.getSnapshot().wave6.select.activeTool).toBe("lasso");
     await clickAndFlush(container.querySelector('[data-select-tool="off"]')!);
-    expect(app.getSnapshot().wave6.select.activeTool).toBeNull();
+    expect(editor.toolState.getSnapshot().wave6.select.activeTool).toBeNull();
 
     // Switch combine mode and adjacency.
     await clickAndFlush(container.querySelector('[data-select-combine="add"]')!);
-    expect(app.getSnapshot().wave6.select.combineMode).toBe("add");
+    expect(editor.toolState.getSnapshot().wave6.select.combineMode).toBe("add");
     await clickAndFlush(container.querySelector('[data-select-adjacency="vertex"]')!);
-    expect(app.getSnapshot().wave6.select.adjacency).toBe("vertex");
+    expect(editor.toolState.getSnapshot().wave6.select.adjacency).toBe("vertex");
     await clickAndFlush(container.querySelector('[data-select-adjacency="edge"]')!);
     await clickAndFlush(container.querySelector('[data-select-combine="replace"]')!);
 
@@ -290,7 +297,7 @@ describe("Issue #233 Real-WASM SelectPanel & Viewport Selection Integration", ()
 
     await act(async () => {
       const selected = await applyScreenFaceSelection({
-        app,
+        tools: editor.toolState,
         store,
         item: box,
         shape: { kind: "rect", minNdc: [-0.25, -0.25], maxNdc: [0.25, 0.25] },
@@ -300,7 +307,7 @@ describe("Issue #233 Real-WASM SelectPanel & Viewport Selection Integration", ()
       expect(selected.length).toBeGreaterThan(0);
     });
 
-    const initialCount = app.getSnapshot().wave6.select.selectedByMesh[box.id].length;
+    const initialCount = editor.toolState.getSnapshot().wave6.select.selectedByMesh[box.id].length;
     expect(initialCount).toBe(2); // +Z face has 2 triangles
     expect(readout()?.getAttribute("data-select-count")).toBe("2");
 
@@ -309,87 +316,87 @@ describe("Issue #233 Real-WASM SelectPanel & Viewport Selection Integration", ()
     const hlGeom = buildSelectedFacesGeometry(
       view.positions(),
       view.indices(),
-      app.getSnapshot().wave6.select.selectedByMesh[box.id],
+      editor.toolState.getSnapshot().wave6.select.selectedByMesh[box.id],
     );
     cleanups.push(() => hlGeom.dispose());
     expect(hlGeom.getAttribute("position").count).toBe(6);
 
     // Seed single triangle to verify grow/shrink cleanly.
     act(() => {
-      writeMeshFaceSelection(app, box.id, Uint32Array.of(2));
+      writeMeshFaceSelection(editor.toolState, box.id, Uint32Array.of(2));
     });
     expect(readout()?.getAttribute("data-select-count")).toBe("1");
 
     await clickAndFlush(container.querySelector('[data-select-action="grow"]')!);
-    const grownCount = app.getSnapshot().wave6.select.selectedByMesh[box.id].length;
+    const grownCount = editor.toolState.getSnapshot().wave6.select.selectedByMesh[box.id].length;
     expect(grownCount).toBeGreaterThan(1);
     expect(readout()?.getAttribute("data-select-count")).toBe(String(grownCount));
 
     await clickAndFlush(container.querySelector('[data-select-action="shrink"]')!);
-    const shrunkCount = app.getSnapshot().wave6.select.selectedByMesh[box.id].length;
+    const shrunkCount = editor.toolState.getSnapshot().wave6.select.selectedByMesh[box.id].length;
     expect(shrunkCount).toBeLessThan(grownCount);
 
     // Invert selection -> complement of shrunkCount out of 12.
     await clickAndFlush(container.querySelector('[data-select-action="invert"]')!);
-    const invertedCount = app.getSnapshot().wave6.select.selectedByMesh[box.id].length;
+    const invertedCount = editor.toolState.getSnapshot().wave6.select.selectedByMesh[box.id].length;
     expect(invertedCount).toBe(12 - shrunkCount);
     expect(readout()?.getAttribute("data-select-count")).toBe(String(invertedCount));
 
     // Convert face selection -> sculpt mask -> face selection roundtrip.
     act(() => {
-      writeMeshFaceSelection(app, box.id, Uint32Array.of(2, 3));
+      writeMeshFaceSelection(editor.toolState, box.id, Uint32Array.of(2, 3));
     });
     await clickAndFlush(container.querySelector('[data-select-action="to-mask"]')!);
-    expect(app.getSnapshot().sculptMask?.mesh).toBe(box.mesh);
-    expect(app.getSnapshot().sculptMask?.vertices.length).toBeGreaterThanOrEqual(4);
+    expect(editor.toolState.getSnapshot().sculptMask?.mesh).toBe(box.mesh);
+    expect(editor.toolState.getSnapshot().sculptMask?.vertices.length).toBeGreaterThanOrEqual(4);
 
     await clickAndFlush(container.querySelector('[data-select-action="clear"]')!);
-    expect(app.getSnapshot().wave6.select.selectedByMesh[box.id].length).toBe(0);
+    expect(editor.toolState.getSnapshot().wave6.select.selectedByMesh[box.id].length).toBe(0);
 
     await clickAndFlush(container.querySelector('[data-select-action="from-mask"]')!);
-    expect(Array.from(app.getSnapshot().wave6.select.selectedByMesh[box.id])).toEqual([2, 3]);
+    expect(Array.from(editor.toolState.getSnapshot().wave6.select.selectedByMesh[box.id])).toEqual([2, 3]);
 
     // Check smooth-boundary, fill-selection-holes, select-islands, checkboxes & sliders.
     await clickAndFlush(container.querySelector('[data-select-action="fill-selection-holes"]')!);
-    expect(app.getSnapshot().wave6.select.selectedByMesh[box.id].length).toBeGreaterThanOrEqual(2);
+    expect(editor.toolState.getSnapshot().wave6.select.selectedByMesh[box.id].length).toBeGreaterThanOrEqual(2);
 
     await clickAndFlush(container.querySelector('[data-select-action="smooth-boundary"]')!);
-    expect(app.getSnapshot().wave6.select.selectedByMesh[box.id].length).toBeGreaterThan(0);
+    expect(editor.toolState.getSnapshot().wave6.select.selectedByMesh[box.id].length).toBeGreaterThan(0);
 
     await clickAndFlush(container.querySelector('[data-select-combine="replace"]')!);
     await clickAndFlush(container.querySelector('[data-select-action="select-islands"]')!);
-    expect(app.getSnapshot().wave6.select.selectedByMesh[box.id].length).toBe(12);
+    expect(editor.toolState.getSnapshot().wave6.select.selectedByMesh[box.id].length).toBe(12);
 
     const visibleBox = container.querySelector<HTMLInputElement>("[data-select-visible-only]")!;
     const cullBox = container.querySelector<HTMLInputElement>("[data-select-backface-cull]")!;
     await clickAndFlush(visibleBox);
     await clickAndFlush(cullBox);
-    expect(app.getSnapshot().wave6.select.visibleOnly).toBe(false);
-    expect(app.getSnapshot().wave6.select.backfaceCull).toBe(false);
+    expect(editor.toolState.getSnapshot().wave6.select.visibleOnly).toBe(false);
+    expect(editor.toolState.getSnapshot().wave6.select.backfaceCull).toBe(false);
 
     await setRangeValue(container.querySelector<HTMLInputElement>("[data-select-brush-radius]")!, "0.85");
     await setRangeValue(container.querySelector<HTMLInputElement>("[data-select-crease-angle]")!, "42");
     await setRangeValue(container.querySelector<HTMLInputElement>("[data-select-island-max-faces]")!, "36");
-    expect(app.getSnapshot().wave6.select.brushRadius).toBeCloseTo(0.85, 4);
-    expect(app.getSnapshot().wave6.select.creaseAngleDeg).toBe(42);
-    expect(app.getSnapshot().wave6.select.islandMaxFaces).toBe(36);
+    expect(editor.toolState.getSnapshot().wave6.select.brushRadius).toBeCloseTo(0.85, 4);
+    expect(editor.toolState.getSnapshot().wave6.select.creaseAngleDeg).toBe(42);
+    expect(editor.toolState.getSnapshot().wave6.select.islandMaxFaces).toBe(36);
   });
 
   it("extracts selected faces into a visible adopted mesh, splits, fills holes, deletes, and clears", async () => {
-    const { scene, store, app } = createHarness();
-    const box = addBoxItem(store, app, "SourceBox", { hx: 1, hy: 1, hz: 1 });
+    const { scene, store, editor } = createHarness();
+    const box = addBoxItem(store, editor, "SourceBox", { hx: 1, hy: 1, hz: 1 });
     store.select(box.mesh);
 
-    const { container } = mountReact(<SelectPanel app={app} store={store} />);
+    const { container } = mountReact(<SelectPanel store={store} />, store, editor);
     const readout = () => container.querySelector("[data-select-readout]");
 
     // Select 2 triangles (+Z face) -> Extract creates a new visible adopted item.
     act(() => {
-      writeMeshFaceSelection(app, box.id, Uint32Array.of(2, 3));
+      writeMeshFaceSelection(editor.toolState, box.id, Uint32Array.of(2, 3));
     });
     await clickAndFlush(container.querySelector('[data-select-action="extract"]')!);
 
-    const itemsAfterExtract = app.getSnapshot().items;
+    const itemsAfterExtract = editor.document.getSnapshot().items;
     expect(itemsAfterExtract).toHaveLength(2);
     const extractedItem = itemsAfterExtract[1];
     expect(extractedItem.name).toBe("SourceBox (Extract)");
@@ -399,17 +406,17 @@ describe("Issue #233 Real-WASM SelectPanel & Viewport Selection Integration", ()
 
     // Split 2 triangles (-Z face: slots 0, 1) -> clears source selection & adopts visible split mesh.
     act(() => {
-      writeMeshFaceSelection(app, box.id, Uint32Array.of(0, 1));
+      writeMeshFaceSelection(editor.toolState, box.id, Uint32Array.of(0, 1));
     });
     await clickAndFlush(container.querySelector('[data-select-action="split"]')!);
 
-    const itemsAfterSplit = app.getSnapshot().items;
+    const itemsAfterSplit = editor.document.getSnapshot().items;
     expect(itemsAfterSplit).toHaveLength(3);
     const splitItem = itemsAfterSplit[2];
     expect(splitItem.name).toBe("SourceBox (Split)");
     expect(meshState(store.getSnapshot(), splitItem.mesh)?.desired.visible).toBe(true);
     expect(liveTriangles(scene, splitItem.mesh)).toBe(2);
-    expect(app.getSnapshot().wave6.select.selectedByMesh[box.id].length).toBe(0);
+    expect(editor.toolState.getSnapshot().wave6.select.selectedByMesh[box.id].length).toBe(0);
     expect(liveTriangles(scene, box.mesh)).toBe(10);
     expect(readout()?.getAttribute("data-select-total")).toBe("10");
 
@@ -430,24 +437,24 @@ describe("Issue #233 Real-WASM SelectPanel & Viewport Selection Integration", ()
       }
     }
     act(() => {
-      writeMeshFaceSelection(app, box.id, Uint32Array.from(nextTwo));
+      writeMeshFaceSelection(editor.toolState, box.id, Uint32Array.from(nextTwo));
     });
     await clickAndFlush(container.querySelector('[data-select-action="delete"]')!);
-    expect(app.getSnapshot().wave6.select.selectedByMesh[box.id].length).toBe(0);
+    expect(editor.toolState.getSnapshot().wave6.select.selectedByMesh[box.id].length).toBe(0);
     expect(liveTriangles(scene, box.mesh)).toBe(10);
     expect(readout()?.getAttribute("data-select-total")).toBe("10");
     expect(readout()?.getAttribute("data-select-count")).toBe("0");
   });
 
   it("skips hidden meshes during raycastVisibleItem and selects crease/shell/sphere faces cleanly", async () => {
-    const { scene, store, app } = createHarness();
-    const hiddenFront = addBoxItem(store, app, "HiddenFront", { cx: 0, cy: 0, cz: 5 });
-    const visibleBack = addBoxItem(store, app, "VisibleBack", { cx: 0, cy: 0, cz: 0 });
+    const { scene, store, editor } = createHarness();
+    const hiddenFront = addBoxItem(store, editor, "HiddenFront", { cx: 0, cy: 0, cz: 5 });
+    const visibleBack = addBoxItem(store, editor, "VisibleBack", { cx: 0, cy: 0, cz: 0 });
     store.setDisplay(hiddenFront.mesh, { visible: false });
 
     const hit = await raycastVisibleItem(
       store,
-      app.getSnapshot().items,
+      editor.document.getSnapshot().items,
       [0, 0, 10],
       [0, 0, -1],
       true,

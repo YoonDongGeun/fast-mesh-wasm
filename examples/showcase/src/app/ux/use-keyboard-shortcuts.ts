@@ -6,15 +6,11 @@
 // disarms the topmost thing. Help's SHORTCUTS lists them.
 import type { MeshHandle } from "fast-mesh-wasm";
 import { type Dispatch, type SetStateAction, useEffect } from "react";
-import { selectMesh } from "../../features/select/ux/selection";
+import { useEditor } from "../../editor-core/react";
+import type { GizmoMode } from "../../editor-core/state/types";
 import { cameraPresetForKey } from "../../features/view/ux/navigation-hud";
-import type { AppState, GizmoMode } from "../state/app-state";
-import { useOptionalEditor } from "../../editor-core/react";
-import { disarmForGizmoMode, dismissActiveInteraction } from "../../editor-core/interaction-controller";
 
 export function useKeyboardShortcuts(opts: {
-  app: AppState;
-  select: (mesh: MeshHandle | null) => void;
   selection: MeshHandle | null;
   undo: () => void;
   redo: () => void;
@@ -27,8 +23,6 @@ export function useKeyboardShortcuts(opts: {
   endTour: () => void;
 }): void {
   const {
-    app,
-    select,
     selection,
     undo,
     redo,
@@ -40,18 +34,13 @@ export function useKeyboardShortcuts(opts: {
     tourStep,
     endTour,
   } = opts;
-  const editor = useOptionalEditor();
+  const editor = useEditor();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const key = e.key.toLowerCase();
       if ((e.ctrlKey || e.metaKey) && key === "k") {
         e.preventDefault();
-        const open = !app.getSnapshot().commandPaletteOpen;
-        if (editor !== null) {
-          editor.workspace.setCommandPaletteOpen(open);
-        } else {
-          app.setCommandPaletteOpen(open);
-        }
+        editor.workspace.setCommandPaletteOpen(!editor.workspace.getSnapshot().commandPaletteOpen);
         return;
       }
       // Typing in a field (the opacity slider, say) is not a shortcut.
@@ -61,7 +50,7 @@ export function useKeyboardShortcuts(opts: {
       }
       if ((e.ctrlKey || e.metaKey) && key === "z") {
         e.preventDefault();
-        if (editor?.runner.busy) {
+        if (editor.runner.busy) {
           return;
         }
         if (e.shiftKey) {
@@ -71,84 +60,49 @@ export function useKeyboardShortcuts(opts: {
         }
       } else if ((e.ctrlKey || e.metaKey) && key === "y") {
         e.preventDefault();
-        if (editor?.runner.busy) {
+        if (editor.runner.busy) {
           return;
         }
         redo();
       } else if (e.ctrlKey || e.metaKey || e.altKey) {
         // Other modified keys are the browser's.
       } else if (cameraPresetForKey(e.code, e.shiftKey) !== null) {
-        const preset = cameraPresetForKey(e.code, e.shiftKey)!;
-        if (editor !== null) {
-          editor.scene.camera.requestPreset(preset);
-        } else {
-          app.requestCameraPreset(preset);
-        }
+        editor.scene.camera.requestPreset(cameraPresetForKey(e.code, e.shiftKey)!);
       } else if (key === "/") {
         e.preventDefault();
-        if (editor !== null) {
-          editor.workspace.setCommandPaletteOpen(true);
-        } else {
-          app.setCommandPaletteOpen(true);
-        }
+        editor.workspace.setCommandPaletteOpen(true);
       } else if (key === "?") {
         setHelpOpen((v) => !v);
       } else if (key === "escape") {
-        const snap = app.getSnapshot();
-        if (snap.commandPaletteOpen) {
-          if (editor !== null) {
-            editor.workspace.setCommandPaletteOpen(false);
-          } else {
-            app.setCommandPaletteOpen(false);
-          }
+        const ws = editor.workspace.getSnapshot();
+        if (ws.commandPaletteOpen) {
+          editor.workspace.setCommandPaletteOpen(false);
         } else if (helpOpen) {
           setHelpOpen(false);
         } else if (tourStep !== null) {
           endTour();
-        } else if (editor !== null ? editor.pointer.dismiss() : dismissActiveInteraction(app)) {
+        } else if (editor.pointer.dismiss()) {
           // Highest-priority armed viewport interaction disarmed (#307).
-        } else if (snap.activeTool !== null) {
-          if (editor !== null) {
-            editor.closeTool();
-          } else {
-            app.setActiveTool(null);
-          }
-        } else if (editor !== null) {
-          editor.clearSelection();
+        } else if (ws.activeTool !== null) {
+          editor.closeTool();
         } else {
-          selectMesh(app, select, selection, null, false);
+          editor.clearSelection();
         }
       } else if (key === "t") {
-        if (editor !== null) {
-          editor.pointer.disarmForGizmoMode();
-        } else {
-          disarmForGizmoMode(app);
-        }
+        editor.pointer.disarmForGizmoMode();
         setMode("translate");
       } else if (key === "r") {
-        if (editor !== null) {
-          editor.pointer.disarmForGizmoMode();
-        } else {
-          disarmForGizmoMode(app);
-        }
+        editor.pointer.disarmForGizmoMode();
         setMode("rotate");
       } else if (key === "s") {
-        if (editor !== null) {
-          editor.pointer.disarmForGizmoMode();
-        } else {
-          disarmForGizmoMode(app);
-        }
+        editor.pointer.disarmForGizmoMode();
         setMode("scale");
       } else if (key === "f" && selection !== null) {
         focusOn(selection);
       } else if (key === "h" && selection !== null && onToggleHideSelected !== undefined) {
         onToggleHideSelected();
       } else if (key === "w") {
-        if (editor !== null) {
-          editor.view.setWireframe(!editor.view.getSnapshot().wireframe);
-        } else {
-          app.setWireframe(!app.getSnapshot().wireframe);
-        }
+        editor.view.setWireframe(!editor.view.getSnapshot().wireframe);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -156,10 +110,8 @@ export function useKeyboardShortcuts(opts: {
   }, [
     undo,
     redo,
-    select,
     selection,
     focusOn,
-    app,
     editor,
     helpOpen,
     tourStep,

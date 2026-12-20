@@ -1,16 +1,25 @@
-// Surface Offset and Solidify Shell section of the Modeling & Resampling panel.
+// Surface Offset and Solidify Shell section of the Modeling & Resampling panel,
+// bound directly to `editor.commands.modeling.{offset,shell}`.
+import { isVoxelOffset } from "../../../editor-core/commands";
+import { useEditor, useEditorStore } from "../../../editor-core/react";
+import type { Item } from "../../../editor-core/state/types";
 import type { OffsetModeAlgorithm } from "../../../engine/workbench-ops";
 import { LengthInput } from "../../../shared/ui/LengthInput";
-import { lengthInputValue, type LengthUnit } from "../../../shared/ux/units";
-import { isVoxelOffset, type useModelingOps } from "../ux/use-modeling-ops";
+import { fromDisplayLength, lengthInputValue, type LengthUnit } from "../../../shared/ux/units";
 
 export function ModelingOffsetSection(props: {
+  activeItem: Item | null;
   units: LengthUnit;
-  ops: ReturnType<typeof useModelingOps>;
   disabled: boolean;
   showHeading: boolean;
 }) {
-  const { units, ops, disabled, showHeading } = props;
+  const { activeItem, units, disabled, showHeading } = props;
+  const editor = useEditor();
+  const cmd = editor.commands.modeling;
+  const m = useEditorStore(cmd.state, (s) => s);
+  const canOffset = activeItem !== null && cmd.offset.canExecute({ mesh: activeItem.mesh });
+  const canShell = activeItem !== null && cmd.shell.canExecute({ mesh: activeItem.mesh });
+
   return (
     <div className="modeling-card-stack">
       <div className="op modeling-card">
@@ -19,7 +28,7 @@ export function ModelingOffsetSection(props: {
           label="Distance"
           aria-label="Offset distance"
           data-modeling-offset-distance
-          mm={ops.offsetDistance}
+          mm={m.offsetDistance}
           unit={units}
           presetsMm={[
             { label: "-1mm", value: -1 },
@@ -27,7 +36,7 @@ export function ModelingOffsetSection(props: {
             { label: "1mm", value: 1 },
             { label: "2mm", value: 2 },
           ]}
-          onMm={ops.setOffsetDistance}
+          onMm={(offsetDistance) => cmd.patch({ offsetDistance })}
         />
         <details className="inspect-accordion">
           <summary>Advanced</summary>
@@ -36,9 +45,9 @@ export function ModelingOffsetSection(props: {
             <select
               aria-label="Offset algorithm"
               data-modeling-offset-algorithm
-              value={ops.offsetAlgorithm}
+              value={m.offsetAlgorithm}
               disabled={disabled}
-              onChange={(e) => ops.setOffsetAlgorithm(e.currentTarget.value as OffsetModeAlgorithm)}
+              onChange={(e) => cmd.patch({ offsetAlgorithm: e.currentTarget.value as OffsetModeAlgorithm })}
             >
               <option value="auto">Auto</option>
               <option value="normal">Normal</option>
@@ -46,7 +55,7 @@ export function ModelingOffsetSection(props: {
               <option value="fhEdt">FH EDT</option>
             </select>
           </label>
-          {isVoxelOffset(ops.offsetAlgorithm) ? (
+          {isVoxelOffset(m.offsetAlgorithm) ? (
             <label className="field">
               voxel ({units})
               <input
@@ -56,8 +65,11 @@ export function ModelingOffsetSection(props: {
                 aria-label="Offset voxel size"
                 data-modeling-offset-voxel-size
                 placeholder="auto"
-                value={ops.offsetVoxelSize === "" ? "" : lengthInputValue(Number(ops.offsetVoxelSize), units)}
-                onChange={(e) => ops.setOffsetVoxelInput(e.currentTarget.value)}
+                value={m.offsetVoxelSize === "" ? "" : lengthInputValue(Number(m.offsetVoxelSize), units)}
+                onChange={(e) => {
+                  const typed = e.currentTarget.value;
+                  cmd.patch({ offsetVoxelSize: typed === "" ? "" : String(fromDisplayLength(Number(typed), units)) });
+                }}
               />
             </label>
           ) : null}
@@ -66,10 +78,14 @@ export function ModelingOffsetSection(props: {
           type="button"
           className="primary modeling-primary-cta"
           data-modeling-offset-run
-          disabled={disabled || !ops.canOffset}
-          onClick={() => ops.runOffset()}
+          disabled={disabled || !canOffset}
+          onClick={() => {
+            if (activeItem !== null) {
+              void cmd.offset.execute({ mesh: activeItem.mesh });
+            }
+          }}
         >
-          {isVoxelOffset(ops.offsetAlgorithm) && ops.offsetDistance === 0 ? "Voxel remesh" : "Offset"}
+          {isVoxelOffset(m.offsetAlgorithm) && m.offsetDistance === 0 ? "Voxel remesh" : "Offset"}
         </button>
       </div>
       <div className="op modeling-card">
@@ -79,7 +95,7 @@ export function ModelingOffsetSection(props: {
           aria-label="Shell wall thickness"
           data-modeling-shell-thickness
           min={0}
-          mm={ops.shellThickness}
+          mm={m.shellThickness}
           unit={units}
           presetsMm={[
             { label: "0.5mm", value: 0.5 },
@@ -87,14 +103,18 @@ export function ModelingOffsetSection(props: {
             { label: "2mm", value: 2 },
             { label: "3mm", value: 3 },
           ]}
-          onMm={(mm) => ops.setShellThickness(Math.max(0, mm))}
+          onMm={(mm) => cmd.patch({ shellThickness: Math.max(0, mm) })}
         />
         <button
           type="button"
           className="modeling-sub-cta"
           data-modeling-shell-run
-          disabled={disabled || !ops.canShell}
-          onClick={() => ops.runShell()}
+          disabled={disabled || !canShell}
+          onClick={() => {
+            if (activeItem !== null) {
+              void cmd.shell.execute({ mesh: activeItem.mesh });
+            }
+          }}
         >
           Shell
         </button>

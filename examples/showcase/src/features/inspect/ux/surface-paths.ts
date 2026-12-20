@@ -9,13 +9,20 @@
 // can move freely, and any change of the mesh's shape or placement clears
 // them. No React and no three, so vitest covers it.
 import type { GeodesicMethod, MeshChange, MeshHandle, RayHit, SceneLike, SurfacePathPoint } from "fast-mesh-wasm";
-import type { AppState } from "../../../app/state/app-state";
-import { ExternalStore, useStoreSlice } from "../../../app/state/external-store";
+import type { EditorDocument } from "../../../editor-core/document/editor-document";
+import { useEditorStore } from "../../../editor-core/react";
+import type { EditorTools } from "../../../editor-core/state/editor-tools";
+import { ExternalStore } from "../../../editor-core/state/external-store";
 import type { Vec3 } from "../../../io/mesh-data";
 import { formatLength, type LengthUnit } from "../../../shared/ux/units";
 import { localVertex, snapSlot, worldFromMatrix } from "./inspect-tools";
 
 import { type PathLeg, type SurfacePath, type SurfacePick, pathCurve } from "../../../shared/domain/section-math";
+
+type SurfacePathToolStatePort = Pick<EditorTools, "setInteractionClaim">;
+export type SurfacePathHost =
+  | { readonly document: Pick<EditorDocument, "onItemRemoved">; readonly toolState: SurfacePathToolStatePort }
+  | { readonly document: Pick<EditorDocument, "onItemRemoved">; readonly tools: SurfacePathToolStatePort };
 
 export { type PathLeg, type SurfacePath, type SurfacePick, pathCurve };
 
@@ -346,18 +353,22 @@ function cross(a: Vec3, b: Vec3): Vec3 {
 }
 
 export class SurfacePathStore extends ExternalStore<SurfacePathToolState> {
-  readonly #app: AppState;
+  readonly #host: SurfacePathHost;
   readonly #unsub: () => void;
 
-  constructor(app: AppState) {
+  constructor(host: SurfacePathHost) {
     super(DEFAULT_SURFACE_PATH_TOOL);
-    this.#app = app;
-    this.#unsub = app.onItemRemoved((item) => {
+    this.#host = host;
+    this.#unsub = host.document.onItemRemoved((item) => {
       const snap = this.getSnapshot();
       if (snap.mesh === item.mesh) {
         this.set(clearedPicks(snap, null));
       }
     });
+  }
+
+  #toolState(): SurfacePathToolStatePort {
+    return "toolState" in this.#host ? this.#host.toolState : this.#host.tools;
   }
 
   readonly #dismiss = (): void => {
@@ -368,28 +379,29 @@ export class SurfacePathStore extends ExternalStore<SurfacePathToolState> {
   set(patch: Partial<SurfacePathToolState>): void {
     const next: SurfacePathToolState = { ...this.getSnapshot(), ...patch };
     this.patch(next);
-    this.#app.tools.setInteractionClaim("surfacePathPick", next.armed !== null ? this.#dismiss : null);
+    this.#toolState().setInteractionClaim("surfacePathPick", next.armed !== null ? this.#dismiss : null);
   }
 
   dispose(): void {
     this.#unsub();
-    this.#app.tools.setInteractionClaim("surfacePathPick", null);
+    this.#toolState().setInteractionClaim("surfacePathPick", null);
   }
 }
 
-const surfacePathStores = new WeakMap<AppState, SurfacePathStore>();
+const surfacePathStores = new WeakMap<object, SurfacePathStore>();
 
-/** The surface path sidecar store for `app`, created on first use. */
-export function surfacePathOf(app: AppState): SurfacePathStore {
-  let store = surfacePathStores.get(app);
+/** The surface path sidecar store for `host` (`Editor` or any compatible host), keyed on `host.document`. */
+export function surfacePathOf(host: SurfacePathHost): SurfacePathStore {
+  const key = host.document;
+  let store = surfacePathStores.get(key);
   if (store === undefined) {
-    store = new SurfacePathStore(app);
-    surfacePathStores.set(app, store);
+    store = new SurfacePathStore(host);
+    surfacePathStores.set(key, store);
   }
   return store;
 }
 
-/** Subscribes a React component to a slice of `app`'s surface path state. */
-export function useSurfacePath<T>(app: AppState, select: (snap: SurfacePathToolState) => T): T {
-  return useStoreSlice(surfacePathOf(app), select);
+/** Subscribes a React component to a slice of `host`'s surface path state. */
+export function useSurfacePath<T>(host: SurfacePathHost, select: (snap: SurfacePathToolState) => T): T {
+  return useEditorStore(surfacePathOf(host), select);
 }

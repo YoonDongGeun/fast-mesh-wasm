@@ -1,8 +1,16 @@
 // The polyline rows' behaviour (#268): what a click on a name selects, removal,
 // and which polylines the tools work on (the command palette asks too).
 import type { SceneStore } from "fast-mesh-wasm/store";
-import type { AppSnapshot, AppState } from "../../../app/state/app-state";
+import type { EditorDocument } from "../../../editor-core/document/editor-document";
+import type { EditorDocumentSnapshot } from "../../../editor-core/document/types";
 import type { Polyline } from "./polyline";
+
+export type PolylineSelectHost = Pick<EditorDocument, "selectPolylines"> & {
+  getSnapshot(): { readonly polylineSelection: readonly number[] };
+};
+export type PolylineRemoveHost = Pick<EditorDocument, "editPolylines"> & {
+  getSnapshot(): { readonly polylines: readonly Polyline[] };
+};
 
 /** The selection after a click on `id`: it alone (or none, when it was alone); with shift, it added or taken out. */
 export function clickedSelection(selection: readonly number[], id: number, shift: boolean): readonly number[] {
@@ -13,7 +21,7 @@ export function clickedSelection(selection: readonly number[], id: number, shift
 }
 
 /** A click on a polyline's name. */
-export function clickPolyline(app: AppState, id: number, shift: boolean): void {
+export function clickPolyline(app: PolylineSelectHost, id: number, shift: boolean): void {
   app.selectPolylines(clickedSelection(app.getSnapshot().polylineSelection, id, shift));
 }
 
@@ -28,7 +36,7 @@ export function parseColor(value: string): number | null {
 }
 
 /** The polylines the tools work on: the selected ones, else the only one. */
-export function activePolylines(s: Pick<AppSnapshot, "polylines" | "polylineSelection">): readonly Polyline[] {
+export function activePolylines(s: Pick<EditorDocumentSnapshot, "polylines" | "polylineSelection">): readonly Polyline[] {
   if (s.polylineSelection.length > 0) {
     return s.polylines.filter((p) => s.polylineSelection.includes(p.id));
   }
@@ -36,7 +44,7 @@ export function activePolylines(s: Pick<AppSnapshot, "polylines" | "polylineSele
 }
 
 /** Removes polylines, as one undo step. */
-export function removePolylines(app: AppState, store: SceneStore, ids: readonly number[]): void {
+export function removePolylines(app: PolylineRemoveHost, store: SceneStore, ids: readonly number[]): void {
   const { polylines } = app.getSnapshot();
   const left = polylines.filter((p) => !ids.includes(p.id));
   if (left.length < polylines.length) {

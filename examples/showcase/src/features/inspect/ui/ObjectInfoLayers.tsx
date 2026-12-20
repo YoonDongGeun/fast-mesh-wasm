@@ -13,7 +13,8 @@ import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import * as THREE from "three";
-import { type AppState, type Item, useViewState } from "../../../app/state/app-state";
+import type { Item } from "../../../editor-core/document/editor-document";
+import { useEditor, useView } from "../../../editor-core/react";
 import { formatLength, type LengthUnit } from "../../../shared/ux/units";
 import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 import { angleArc, angleDegrees, angleLabelAnchor, arcRadius, formatAngle } from "../ux/angle-measure";
@@ -28,18 +29,19 @@ const BOX_COLOR = 0x7fd4ff;
 const FACE_NORMAL_COLOR = 0x9be564;
 const VERTEX_NORMAL_COLOR = 0xffa94d;
 
-export function ObjectInfoLayers(props: { app: AppState; scene: Scene | WorkerScene; items: readonly Item[] }) {
-  const { app, scene, items } = props;
+export function ObjectInfoLayers(props: { scene: Scene | WorkerScene; items: readonly Item[] }) {
+  const { scene, items } = props;
+  const editor = useEditor();
   const [selection] = useSelection();
   const item = items.find((i) => i.mesh === selection) ?? null;
-  const showBox = useObjectInfoState(app, (s) => s.showBox);
-  const space = useObjectInfoState(app, (s) => s.space);
-  const normals = useObjectInfoState(app, (s) => s.normals);
-  const normalsScale = useObjectInfoState(app, (s) => s.normalsScale);
-  const units = useViewState(app.view, (s) => s.units);
+  const showBox = useObjectInfoState(editor, (s) => s.showBox);
+  const space = useObjectInfoState(editor, (s) => s.space);
+  const normals = useObjectInfoState(editor, (s) => s.normals);
+  const normalsScale = useObjectInfoState(editor, (s) => s.normalsScale);
+  const units = useView((s) => s.units);
   return (
     <>
-      <AngleLayer app={app} items={items} />
+      <AngleLayer items={items} />
       {item !== null && showBox ? <BoxOverlay key={`box-${item.id}`} scene={scene} item={item} space={space} unit={units} /> : null}
       {item !== null && normals !== "off" ? (
         <NormalsOverlay key={`normals-${item.id}`} scene={scene} item={item} mode={normals} length={normalsScale * item.radius} />
@@ -123,9 +125,10 @@ function disposeObject(o: THREE.Mesh | THREE.Line | THREE.LineSegments): void {
 }
 
 /** The angle measure: the arms through the vertex, the arc, the picked points, and the angle on a label. */
-function AngleLayer(props: { app: AppState; items: readonly Item[] }) {
-  const { app, items } = props;
-  const points = useObjectInfoState(app, (s) => s.angle);
+function AngleLayer(props: { items: readonly Item[] }) {
+  const { items } = props;
+  const editor = useEditor();
+  const points = useObjectInfoState(editor, (s) => s.angle);
   const parts = useMemo(() => {
     const group = new THREE.Group();
     group.name = "object-info-angle";

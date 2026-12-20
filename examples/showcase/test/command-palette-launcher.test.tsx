@@ -1,3 +1,5 @@
+import type { Editor } from "../src/editor-core";
+import { EditorProvider } from "../src/editor-core/react";
 // @vitest-environment jsdom
 // The command palette's keyboard launcher with the whole shell mounted: the
 // app's shortcuts and the palette both listen on the window, and Ctrl+K must
@@ -5,9 +7,9 @@
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
-import { AppState } from "../src/app/state/app-state";
 import { useKeyboardShortcuts } from "../src/app/ux/use-keyboard-shortcuts";
 import { CommandPalette } from "../src/shell/ui/CommandPalette";
+import { createTestEditor } from "./helpers/editor-harness";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -19,12 +21,10 @@ afterEach(() => {
   }
 });
 
-function Shell(props: { app: AppState }) {
-  const { app } = props;
+function Shell(props: { editor: Editor }) {
+  const { editor } = props;
   const noop = () => {};
   useKeyboardShortcuts({
-    app,
-    select: noop,
     selection: null,
     undo: noop,
     redo: noop,
@@ -36,7 +36,7 @@ function Shell(props: { app: AppState }) {
     endTour: noop,
   });
   return createElement(CommandPalette, {
-    app,
+    editor,
     items: [],
     selection: null,
     canUndo: false,
@@ -52,17 +52,18 @@ function Shell(props: { app: AppState }) {
   });
 }
 
-function mount(): AppState {
-  const app = new AppState();
+function mount(): Editor {
+  const { editor } = createTestEditor();
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
-  act(() => root.render(createElement(Shell, { app })));
+  act(() => root.render(createElement(EditorProvider, { editor }, createElement(Shell, { editor }))));
   cleanups.push(() => {
     act(() => root.unmount());
     host.remove();
+    editor.dispose();
   });
-  return app;
+  return editor;
 }
 
 function press(init: KeyboardEventInit) {
@@ -73,22 +74,22 @@ function press(init: KeyboardEventInit) {
 
 describe("command palette launcher", () => {
   it("opens on Ctrl+K and closes on the next Ctrl+K", () => {
-    const app = mount();
+    const editor = mount();
     press({ key: "k", ctrlKey: true });
-    expect(app.getSnapshot().commandPaletteOpen).toBe(true);
+    expect(editor.workspace.getSnapshot().commandPaletteOpen).toBe(true);
     press({ key: "k", ctrlKey: true });
-    expect(app.getSnapshot().commandPaletteOpen).toBe(false);
+    expect(editor.workspace.getSnapshot().commandPaletteOpen).toBe(false);
   });
 
   it("opens on Cmd+K", () => {
-    const app = mount();
+    const editor = mount();
     press({ key: "k", metaKey: true });
-    expect(app.getSnapshot().commandPaletteOpen).toBe(true);
+    expect(editor.workspace.getSnapshot().commandPaletteOpen).toBe(true);
   });
 
   it("opens on /", () => {
-    const app = mount();
+    const editor = mount();
     press({ key: "/" });
-    expect(app.getSnapshot().commandPaletteOpen).toBe(true);
+    expect(editor.workspace.getSnapshot().commandPaletteOpen).toBe(true);
   });
 });

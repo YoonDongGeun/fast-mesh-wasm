@@ -4,8 +4,10 @@
 // through `store.scene.repair`.
 import type { MeshHandle, RayHit, ScreenSelectOptions, ScreenSelectionShape, Vec3 } from "fast-mesh-wasm";
 import { meshState, type SceneStore } from "fast-mesh-wasm/store";
-import type { AppState, Item } from "../../../app/state/app-state";
-import type { Wave6SelectState } from "../../../app/state/wave6-state";
+import type { EditorDocument } from "../../../editor-core/document/editor-document";
+import type { Item } from "../../../editor-core/document/types";
+import type { EditorTools } from "../../../editor-core/state/editor-tools";
+import type { Wave6SelectState } from "../../../editor-core/state/types";
 import { combineFaceSelection, EMPTY_U32, sanitizeSelectedTriangles } from "./face-sets";
 
 const RAYCAST_HIDDEN_SKIP_LIMIT = 8;
@@ -17,8 +19,11 @@ export function isItemVisible(store: SceneStore, mesh: MeshHandle): boolean {
 }
 
 /** Resolves the active item (primary selection when present, else first visible item). */
-export function resolveActiveSelectItem(app: AppState, store: SceneStore): Item | null {
-  const items = app.getSnapshot().items;
+export function resolveActiveSelectItem(
+  doc: Pick<EditorDocument, "getSnapshot">,
+  store: SceneStore,
+): Item | null {
+  const items = doc.getSnapshot().items;
   const primary = store.getSnapshot().selection;
   if (primary !== null) {
     const matched = items.find((it) => it.mesh === primary);
@@ -30,8 +35,12 @@ export function resolveActiveSelectItem(app: AppState, store: SceneStore): Item 
 }
 
 /** Commits a new triangle selection array for `itemId` into `wave6.select.selectedByMesh`. */
-export function writeMeshFaceSelection(app: AppState, itemId: number, selected: Uint32Array): void {
-  app.updateWave6((prev) => ({
+export function writeMeshFaceSelection(
+  tools: Pick<EditorTools, "updateWave6">,
+  itemId: number,
+  selected: Uint32Array,
+): void {
+  tools.updateWave6((prev) => ({
     ...prev,
     select: {
       ...prev.select,
@@ -49,7 +58,7 @@ export function writeMeshFaceSelection(app: AppState, itemId: number, selected: 
  * back dead slots) by `mode`, stores it and returns it.
  */
 export function commitFaceSelection(
-  app: AppState,
+  tools: Pick<EditorTools, "getSnapshot" | "updateWave6">,
   store: SceneStore,
   item: Item,
   incoming: Uint32Array,
@@ -58,10 +67,10 @@ export function commitFaceSelection(
   const indices = store.scene.views(item.mesh).indices();
   const current = sanitizeSelectedTriangles(
     indices,
-    app.getSnapshot().wave6.select.selectedByMesh[item.id] ?? EMPTY_U32,
+    tools.getSnapshot().wave6.select.selectedByMesh[item.id] ?? EMPTY_U32,
   );
   const combined = sanitizeSelectedTriangles(indices, combineFaceSelection(current, incoming, mode));
-  writeMeshFaceSelection(app, item.id, combined);
+  writeMeshFaceSelection(tools, item.id, combined);
   return combined;
 }
 
@@ -107,9 +116,9 @@ export async function raycastVisibleItem(
   return null;
 }
 
-/** Runs `repair.selectFacesScreen`, combines with `mode`, and stores into `app.wave6.select`. */
+/** Runs `repair.selectFacesScreen`, combines with `mode`, and stores into `tools.wave6.select`. */
 export async function applyScreenFaceSelection(params: {
-  app: AppState;
+  tools: Pick<EditorTools, "getSnapshot" | "updateWave6">;
   store: SceneStore;
   item: Item;
   shape: ScreenSelectionShape;
@@ -123,8 +132,8 @@ export async function applyScreenFaceSelection(params: {
   const incoming = await Promise.resolve(
     repair.selectFacesScreen(params.item.mesh, params.shape, params.options),
   );
-  const current = params.app.getSnapshot().wave6.select.selectedByMesh[params.item.id] ?? EMPTY_U32;
+  const current = params.tools.getSnapshot().wave6.select.selectedByMesh[params.item.id] ?? EMPTY_U32;
   const combined = combineFaceSelection(current, incoming, params.combineMode);
-  writeMeshFaceSelection(params.app, params.item.id, combined);
+  writeMeshFaceSelection(params.tools, params.item.id, combined);
   return combined;
 }

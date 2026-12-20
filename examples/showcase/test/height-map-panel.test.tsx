@@ -13,7 +13,8 @@ import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { generatePrimitive, init, Scene } from "../../../packages/fast-mesh-wasm/dist/web.js";
-import { AppState } from "../src/app/state/app-state";
+import { Editor } from "../src/editor-core";
+import { EditorProvider } from "../src/editor-core/react";
 import { CreatePrimitiveDialog } from "../src/features/home/ui/CreatePrimitiveDialog";
 import { ExportPanel } from "../src/features/home/ui/ExportPanel";
 import { createDialogOf } from "../src/features/home/ux/create-dialog-state";
@@ -50,27 +51,34 @@ afterEach(async () => {
 });
 
 async function mount(
-  children: (app: AppState, scene: Scene) => ReactElement[],
-  setup?: (app: AppState, store: SceneStore) => void,
-): Promise<{ app: AppState; store: SceneStore; scene: Scene; container: HTMLElement }> {
+  children: (editor: Editor, scene: Scene) => ReactElement[],
+  setup?: (editor: Editor, store: SceneStore) => void,
+): Promise<{ editor: Editor; store: SceneStore; scene: Scene; container: HTMLElement }> {
   const scene = new Scene();
   const store = createSceneStore(scene);
-  const app = new AppState();
-  setup?.(app, store);
+  const editor = new Editor({ store, followStore: false, trackHistory: false  });
+  setup?.(editor, store);
   const container = document.createElement("div");
   document.body.appendChild(container);
   let root: Root;
   await act(async () => {
     root = createRoot(container);
-    root.render(createElement(SceneProvider, { store }, ...children(app, scene)));
+    root.render(
+      createElement(
+        SceneProvider,
+        { store },
+        createElement(EditorProvider, { editor }, ...children(editor, scene)),
+      ),
+    );
   });
   cleanups.push(async () => {
     await act(async () => root.unmount());
     container.remove();
+    editor.dispose();
     store.dispose();
     scene.free();
   });
-  return { app, store, scene, container };
+  return { editor, store, scene, container };
 }
 
 const q = <T extends Element>(root: ParentNode, sel: string): T => {
@@ -95,10 +103,10 @@ function choose(select: HTMLSelectElement, value: string): void {
 const box = (size: [number, number, number]) => generatePrimitive({ kind: "box", size });
 
 /** Lists a box in the app. */
-function addBox(app: AppState, store: SceneStore, name: string, size: [number, number, number]) {
+function addBox(editor: Editor, store: SceneStore, name: string, size: [number, number, number]) {
   const b = box(size);
   const mesh = store.addMesh(b.positions, b.indices);
-  return app.listMesh(mesh, { name, triangles: b.indices.length / 3, center: [0, 0, 0], radius: 1 });
+  return editor.document.listMesh(mesh, { name, triangles: b.indices.length / 3, center: [0, 0, 0], radius: 1 });
 }
 
 /** A `File` with what the code reads of it (jsdom's own lacks `arrayBuffer`). */
@@ -148,11 +156,11 @@ async function bytesOf(blob: NodeBlob): Promise<Uint8Array> {
 }
 
 describe("export panel", () => {
-  const panel = (app: AppState, scene: Scene) => [createElement(ExportPanel, { app, scene: scene as never, key: "e" })];
+  const panel = (_app: Editor, scene: Scene) => [createElement(ExportPanel, { scene: scene as never, key: "e" })];
 
   it("exports the picked mesh as a 16-bit PNG and its JSON", async () => {
     const files = captureDownloads();
-    const { container } = await mount(panel, (app, store) => void addBox(app, store, "Block", [4, 1, 2]));
+    const { container } = await mount(panel, (editor, store) => void addBox(editor, store, "Block", [4, 1, 2]));
     const resolution = q<HTMLInputElement>(container, '[data-height-map="resolution"]');
     expect(resolution.value).toBe("1024");
     await act(async () => type(resolution, "32"));
@@ -173,8 +181,8 @@ describe("export panel", () => {
 
   it("starts a typed range at the meshes' own, in the display unit, and clips to it", async () => {
     const files = captureDownloads();
-    const { app, container, scene, store } = await mount(panel, (app, store) => {
-      const item = addBox(app, store, "Block", [4, 2, 2]);
+    const { editor, container, scene, store } = await mount(panel, (editor, store) => {
+      const item = addBox(editor, store, "Block", [4, 2, 2]);
       store.setPlacement(item.mesh, { rotation: [0, 0, 0, 1], translation: [0, 10, 0] });
     });
     store.commitFrame();
@@ -183,7 +191,7 @@ describe("export panel", () => {
     await act(async () => q<HTMLInputElement>(container, '[data-height-map="custom-range"]').click());
     await vi.waitFor(() => expect(q<HTMLInputElement>(container, '[data-height-map="low"]').value).toBe("9"));
     expect(q<HTMLInputElement>(container, '[data-height-map="high"]').value).toBe("11");
-    await act(async () => app.setUnits("in"));
+    await act(async () => editor.view.setUnits("in"));
     expect(container.textContent).toContain("lowest (in)");
     await act(async () => type(q<HTMLInputElement>(container, '[data-height-map="high"]'), String(19 / 25.4)));
     // Lowest 9, highest 19 mm: the top at 11 is a fifth of the way up.
@@ -202,11 +210,11 @@ describe("export panel", () => {
 
   it("shows every visible mesh when asked, and says when there is nothing to see or look from", async () => {
     const files = captureDownloads();
-    const { app, container, store, scene } = await mount(panel, (app, store) => {
-      addBox(app, store, "A", [2, 2, 2]);
-      const b = addBox(app, store, "B", [2, 2, 2]);
+    const { editor, container, store, scene } = await mount(panel, (editor, store) => {
+      addBox(editor, store, "A", [2, 2, 2]);
+      const b = addBox(editor, store, "B", [2, 2, 2]);
       store.setPlacement(b.mesh, { rotation: [0, 0, 0, 1], translation: [6, 0, 0] });
-      const hidden = addBox(app, store, "C", [2, 2, 2]);
+      const hidden = addBox(editor, store, "C", [2, 2, 2]);
       store.setPlacement(hidden.mesh, { rotation: [0, 0, 0, 1], translation: [0, 0, 50] });
       store.setDisplay(hidden.mesh, { visible: false });
     });
@@ -226,19 +234,19 @@ describe("export panel", () => {
     await act(async () => q<HTMLButtonElement>(container, '[data-action="export-height-map"]').click());
     await vi.waitFor(() => expect(q(container, "[data-height-map-status]").textContent).toMatch(/no camera/));
     expect(files).toHaveLength(2);
-    expect(app.getSnapshot().items).toHaveLength(3);
+    expect(editor.document.getSnapshot().items).toHaveLength(3);
   });
 });
 
 describe("image to relief dialog", () => {
-  const dialogs = (app: AppState) => [
-    createElement(ReliefDialog, { app, key: "r" }),
-    createElement(TextDialog, { app, key: "t" }),
-    createElement(CreatePrimitiveDialog, { app, key: "c" }),
+  const dialogs = () => [
+    createElement(ReliefDialog, { key: "r" }),
+    createElement(TextDialog, { key: "t" }),
+    createElement(CreatePrimitiveDialog, { key: "c" }),
   ];
-  const toolstrip = (app: AppState) => {
-    app.setActiveTab("edit");
-    return createElement(MeshToolStrip, { key: "strip", app });
+  const toolstrip = (editor: Editor) => {
+    editor.workspace.setActiveTab("edit");
+    return createElement(MeshToolStrip, { key: "strip"});
   };
   const panelOf = (c: HTMLElement) => q<HTMLElement>(c, "[data-panel=image-to-relief]");
   const status = (c: HTMLElement) => q(c, "[data-relief-status]").textContent ?? "";
@@ -272,17 +280,17 @@ describe("image to relief dialog", () => {
   }
 
   /** Waits for the settings and the preview of the image. */
-  async function previewed(app: AppState, container: HTMLElement): Promise<number> {
+  async function previewed(editor: Editor, container: HTMLElement): Promise<number> {
     await until(() => {
       expect(status(container)).toMatch(/triangles/);
       expect(status(container)).not.toMatch(/updating/);
-      expect(reliefDialogOf(app).getSnapshot().preview).not.toBeNull();
+      expect(reliefDialogOf(editor).getSnapshot().preview).not.toBeNull();
     });
-    return reliefDialogOf(app).getSnapshot().preview!.mesh.indices.length / 3;
+    return reliefDialogOf(editor).getSnapshot().preview!.mesh.indices.length / 3;
   }
 
   it("opens from the shelf, previews live in the display unit, and creates one undoable closed mesh", async () => {
-    const { app, scene, store, container } = await mount((app) => [toolstrip(app), ...dialogs(app)]);
+    const { editor, scene, store, container } = await mount((ed) => [toolstrip(ed), ...dialogs()]);
     await act(async () => q<HTMLButtonElement>(container, '[data-action="image-to-relief"]').click());
     const dialog = panelOf(container);
     expect(status(dialog)).toMatch(/Choose an image/);
@@ -290,28 +298,28 @@ describe("image to relief dialog", () => {
 
     const png = await greyPng(21, 11, (c) => c / 20);
     await pick(container, [file([png], "ramp.png", "image/png")]);
-    const first = await previewed(app, container);
+    const first = await previewed(editor, container);
     expect(first).toBe(reliefTriangles(21, 11));
     expect(q(dialog, "[data-relief-image]").textContent).toBe("ramp.png · 21 × 11 px · 16-bit");
     expect(q<HTMLInputElement>(dialog, "[data-relief-name]").value).toBe("ramp");
 
-    await act(async () => app.setUnits("in"));
+    await act(async () => editor.view.setUnits("in"));
     expect(dialog.textContent).toContain("Width (in)");
     await act(async () => type(param(dialog, "width"), "2"));
     await act(async () => type(param(dialog, "maxHeight"), "0.5"));
     await act(async () => type(param(dialog, "base"), "0.1"));
     await act(async () => type(q<HTMLInputElement>(dialog, '[data-relief-centre="y"]'), "1"));
     await act(async () => type(q<HTMLInputElement>(dialog, '[data-relief-rotation="x"]'), "-90"));
-    await previewed(app, container);
+    await previewed(editor, container);
     expect(status(dialog)).toContain("21 × 11 samples · 2 in × 1 in × 0.6 in");
-    const preview = reliefDialogOf(app).getSnapshot().preview!;
+    const preview = reliefDialogOf(editor).getSnapshot().preview!;
     expect(preview.centre[1]).toBeCloseTo(25.4, 9);
     expect(preview.rotationDeg).toEqual([-90, 0, 0]);
 
     await act(async () => q<HTMLButtonElement>(dialog, '[data-action="relief-create"]').click());
-    await until(() => expect(app.getSnapshot().items).toHaveLength(1));
+    await until(() => expect(editor.document.getSnapshot().items).toHaveLength(1));
     await until(() => expect(container.querySelector("[data-panel=image-to-relief]")).toBeNull());
-    const item = app.getSnapshot().items[0];
+    const item = editor.document.getSnapshot().items[0];
     expect(item).toMatchObject({ name: "ramp", triangles: reliefTriangles(21, 11) });
     expect(store.getSnapshot().selection).toBe(item.mesh);
     const m = scene.inspect.measure(item.mesh);
@@ -332,8 +340,8 @@ describe("image to relief dialog", () => {
   });
 
   it("takes the size, height and place from a height map's JSON, and says when it is not one", async () => {
-    const { app, container } = await mount(dialogs);
-    await act(async () => reliefDialogOf(app).open());
+    const { editor, container } = await mount(dialogs);
+    await act(async () => reliefDialogOf(editor).open());
     const png = await greyPng(21, 11, (c) => c / 20);
     const frame = {
       width: 21,
@@ -347,14 +355,14 @@ describe("image to relief dialog", () => {
     };
     const json = file([JSON.stringify(heightMapFile(frame, "ramp.png", ["x"]))], "ramp.json", "application/json");
     await pick(container, [file([png], "ramp.png", "image/png"), json]);
-    await previewed(app, container);
+    await previewed(editor, container);
     const dialog = panelOf(container);
     expect(q(dialog, "[data-relief-note]").textContent).toMatch(/from the height map/);
     expect(param(dialog, "width").value).toBe("40");
     expect(param(dialog, "maxHeight").value).toBe("6");
     expect(q<HTMLInputElement>(dialog, '[data-relief-centre="x"]').value).toBe("25");
     expect(Number(q<HTMLInputElement>(dialog, '[data-relief-centre="z"]').value)).toBe(15);
-    expect(reliefDialogOf(app).getSnapshot().preview!.centre).toEqual([25, 0, 15]);
+    expect(reliefDialogOf(editor).getSnapshot().preview!.centre).toEqual([25, 0, 15]);
 
     // Another image: the JSON does not fit it. No JSON at all: no note.
     const other = await greyPng(7, 7, () => 0.5);
@@ -370,8 +378,8 @@ describe("image to relief dialog", () => {
   });
 
   it("reports unreadable files and bad values, keeps its place in the stack of dialogs, and closes on Escape", async () => {
-    const { app, container } = await mount(dialogs);
-    await act(async () => reliefDialogOf(app).open());
+    const { editor, container } = await mount(dialogs);
+    await act(async () => reliefDialogOf(editor).open());
     const dialog = panelOf(container);
     await pick(container, [file(["mesh"], "part.stl", "")]);
     expect(status(dialog)).toMatch(/Choose an image/);
@@ -380,68 +388,68 @@ describe("image to relief dialog", () => {
     expect(q<HTMLButtonElement>(dialog, '[data-action="relief-create"]').disabled).toBe(true);
 
     await pick(container, [file([await greyPng(9, 9, (c, r) => (c + r) / 16)], "grey.png", "image/png")]);
-    await previewed(app, container);
+    await previewed(editor, container);
     await act(async () => type(param(dialog, "base"), "0"));
     expect(status(dialog)).toMatch(/base thickness must be above zero/i);
-    expect(reliefDialogOf(app).getSnapshot().preview).toBeNull();
+    expect(reliefDialogOf(editor).getSnapshot().preview).toBeNull();
     await act(async () => type(param(dialog, "base"), "1"));
     await act(async () => type(param(dialog, "samples"), "10"));
     expect(status(dialog)).toMatch(/whole number from 2 to 9/);
 
     // The dialogs share a place: opening any closes the others.
-    await act(async () => createDialogOf(app).open());
-    expect(reliefDialogOf(app).getSnapshot().open).toBe(false);
-    await act(async () => reliefDialogOf(app).open());
-    expect(createDialogOf(app).getSnapshot().open).toBe(false);
-    await act(async () => textDialogOf(app).open());
-    expect(reliefDialogOf(app).getSnapshot().open).toBe(false);
-    await act(async () => reliefDialogOf(app).open());
-    expect(textDialogOf(app).getSnapshot().open).toBe(false);
+    await act(async () => createDialogOf(editor).open());
+    expect(reliefDialogOf(editor).getSnapshot().open).toBe(false);
+    await act(async () => reliefDialogOf(editor).open());
+    expect(createDialogOf(editor).getSnapshot().open).toBe(false);
+    await act(async () => textDialogOf(editor).open());
+    expect(reliefDialogOf(editor).getSnapshot().open).toBe(false);
+    await act(async () => reliefDialogOf(editor).open());
+    expect(textDialogOf(editor).getSnapshot().open).toBe(false);
 
     await act(async () => {
       panelOf(container).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     });
-    expect(reliefDialogOf(app).getSnapshot()).toMatchObject({ open: false, files: null, preview: null });
-    expect(app.getSnapshot().items).toHaveLength(0);
+    expect(reliefDialogOf(editor).getSnapshot()).toMatchObject({ open: false, files: null, preview: null });
+    expect(editor.document.getSnapshot().items).toHaveLength(0);
   });
 
   it("opens on a dropped image, takes another while open, and leaves other files to load", async () => {
     const loaded: File[][] = [];
     const load = (files: Iterable<File>) => void loaded.push([...files]);
     let drop: (files: Iterable<File>) => void = () => {};
-    function Drop(props: { app: AppState }) {
-      drop = useReliefDrop(props.app, load);
+    function Drop(props: { editor: Editor }) {
+      drop = useReliefDrop(props.editor, load);
       return null;
     }
-    const { app, container } = await mount((app) => [...dialogs(app), createElement(Drop, { app, key: "d" })]);
+    const { editor, container } = await mount((ed) => [...dialogs(), createElement(Drop, { editor: ed, key: "d" })]);
     const stl = file(["x"], "a.stl", "");
     await act(async () => drop([stl]));
     expect(loaded).toEqual([[stl]]);
-    expect(reliefDialogOf(app).getSnapshot().open).toBe(false);
+    expect(reliefDialogOf(editor).getSnapshot().open).toBe(false);
 
     const first = file([await greyPng(9, 5, (c) => c / 8)], "first.png", "image/png");
     await act(async () => drop([first, stl]));
     expect(loaded).toEqual([[stl], [stl]]);
-    await previewed(app, container);
+    await previewed(editor, container);
     expect(q(container, "[data-relief-image]").textContent).toContain("first.png · 9 × 5 px");
-    const { session } = reliefDialogOf(app).getSnapshot();
+    const { session } = reliefDialogOf(editor).getSnapshot();
     const second = file([await greyPng(5, 9, (_, r) => r / 8)], "second.png", "image/png");
     await act(async () => drop([second]));
     await until(() => expect(q(container, "[data-relief-image]").textContent).toContain("second.png · 5 × 9 px"));
-    expect(reliefDialogOf(app).getSnapshot().session).toBe(session);
+    expect(reliefDialogOf(editor).getSnapshot().session).toBe(session);
     expect(loaded).toHaveLength(2);
   });
 });
 
 describe("command palette", () => {
   it("opens the dialog and shows the export section", async () => {
-    const { app } = await mount(() => []);
-    const commands = reliefCommands(app);
+    const { editor } = await mount(() => []);
+    const commands = reliefCommands(editor.workspace, editor);
     expect(commands.map((c) => c.id)).toEqual(["action:image-to-relief", "action:export-height-map"]);
     commands[0].run();
-    expect(reliefDialogOf(app).getSnapshot().open).toBe(true);
-    app.setActiveTab("inspect");
+    expect(reliefDialogOf(editor).getSnapshot().open).toBe(true);
+    editor.workspace.setActiveTab("inspect");
     commands[1].run();
-    expect(app.getSnapshot().activeTab).toBe("home");
+    expect(editor.workspace.getSnapshot().activeTab).toBe("home");
   });
 });

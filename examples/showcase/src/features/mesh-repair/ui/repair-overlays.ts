@@ -8,7 +8,7 @@
 // from `ux/repair-overlay-data.ts`.
 import type { Analysis } from "fast-mesh-wasm";
 import * as THREE from "three";
-import type { RepairOverlayKind } from "../../../app/state/app-state";
+import type { RepairOverlayKind } from "../../../editor-core/state/types";
 import {
   holeSegments,
   nonManifoldSegments,

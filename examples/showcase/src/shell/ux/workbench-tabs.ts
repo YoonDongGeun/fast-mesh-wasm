@@ -1,6 +1,6 @@
 // The ribbon's eight workspace tabs (#228) and the right inspector's
 // sections: each tab's labels, and which sections it shows.
-import type { WorkbenchTab } from "../../app/state/app-state";
+import type { WorkbenchTab } from "../../editor-core/state/types";
 
 export interface WorkbenchTabMeta {
   id: WorkbenchTab;

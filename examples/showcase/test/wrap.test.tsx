@@ -1,7 +1,8 @@
+import type { Editor } from "../src/editor-core";
 // @vitest-environment jsdom
 // The Wrap action (#263): its settings and options, the default gap, the plan
 // and report lines, and the wiring of the repair panel's section on a real
-// Wasm Scene, SceneStore and AppState (the planned grid, a new listed and
+// Wasm Scene, SceneStore and Editor (the planned grid, a new listed and
 // selected mesh, one undo step, the sources untouched, errors reported).
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -12,7 +13,7 @@ import { act, createElement, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { init, Scene } from "../../../packages/fast-mesh-wasm/dist/web.js";
-import { AppState, type Item } from "../src/app/state/app-state";
+import type { Item } from "../src/editor-core/state/types";
 import { EditorProvider } from "../src/editor-core/react";
 import { WrapSection } from "../src/features/mesh-repair/ui/WrapSection";
 import { createTestEditor } from "./helpers/editor-harness";
@@ -133,25 +134,24 @@ function makeBox(c: [number, number, number], h: number): { positions: Float64Ar
   return { positions: Float64Array.from(positions), indices };
 }
 
-function harness(): { scene: Scene; store: SceneStore; app: AppState } {
+function harness(): { scene: Scene; store: SceneStore; editor: Editor } {
   const scene = new Scene();
   const store = createSceneStore(scene);
-  const app = new AppState();
-  app.follow(store);
+  const { editor } = createTestEditor({ store, followStore: false });
+  editor.document.follow(store);
   cleanups.push(() => {
     store.dispose();
     scene.free();
   });
-  return { scene, store, app };
+  return { scene, store, editor };
 }
 
-function addBox(store: SceneStore, app: AppState, name: string, c: [number, number, number]): Item {
+function addBox(store: SceneStore, editor: Editor, name: string, c: [number, number, number]): Item {
   const { positions, indices } = makeBox(c, 1);
-  return app.addMesh(store, { name, positions, indices, center: c, radius: 2, volumeId: null, preset: null });
+  return editor.document.addMesh(store, { name, positions, indices, center: c, radius: 2, volumeId: null, preset: null });
 }
 
-function mount(store: SceneStore, app: AppState, element: () => ReactElement) {
-  const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
+function mount(store: SceneStore, editor: Editor, element: () => ReactElement) {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
@@ -197,26 +197,26 @@ async function type(el: HTMLInputElement | null, value: string): Promise<void> {
 const live = (scene: SceneLike, mesh: MeshHandle) => countLiveTriangles(scene.views(mesh).indices());
 
 /** The section on the store's selected mesh. */
-function section(store: SceneStore, app: AppState) {
+function section(store: SceneStore, editor: Editor) {
   return () => {
-    const items = app.getSnapshot().items;
+    const items = editor.document.getSnapshot().items;
     const activeItem = items.find((i) => i.mesh === store.getSnapshot().selection) ?? null;
-    return createElement(WrapSection, { app, store, items, activeItem, units: "mm", disabled: false });
+    return createElement(WrapSection, { store, items, activeItem, units: "mm", disabled: false });
   };
 }
 
 describe("wrap section", () => {
   it("plans the grid, and wraps the selected meshes as a new mesh, one undo step", async () => {
     vi.useFakeTimers();
-    const { scene, store, app } = harness();
-    const a = addBox(store, app, "A", [0, 0, 0]);
-    const b = addBox(store, app, "B", [2.02, 0, 0]);
+    const { scene, store, editor } = harness();
+    const a = addBox(store, editor, "A", [0, 0, 0]);
+    const b = addBox(store, editor, "B", [2.02, 0, 0]);
     store.select(a.mesh);
-    app.setMulti([a.mesh, b.mesh]);
+    editor.document.setMulti([a.mesh, b.mesh]);
     store.commitFrame();
     expect(worldExtent(scene, [a, b])).toBeCloseTo(4.02, 5);
 
-    const { container, render } = mount(store, app, section(store, app));
+    const { container, render } = mount(store, editor, section(store, editor));
     await rest();
     const $ = <T extends Element>(s: string) => container.querySelector<T>(s);
     expect($("[data-wrap-sources]")?.textContent).toContain("2 selected meshes");
@@ -228,7 +228,7 @@ describe("wrap section", () => {
     expect($("[data-wrap-plan]")?.textContent).toContain("Grid 57 × ");
     await click($("[data-wrap-run]"));
 
-    const items = app.getSnapshot().items;
+    const items = editor.document.getSnapshot().items;
     expect(items.map((i) => i.name)).toEqual(["A", "B", "Wrap of 2 meshes"]);
     const wrap = items[2];
     expect(store.getSnapshot().selection).toBe(wrap.mesh);
@@ -248,7 +248,7 @@ describe("wrap section", () => {
     // redo brings it back, selected.
     store.undo();
     store.commitFrame();
-    expect(app.getSnapshot().items).toEqual([a, b]);
+    expect(editor.document.getSnapshot().items).toEqual([a, b]);
     expect(store.getSnapshot().selection).toBeNull();
     expect(live(scene, a.mesh)).toBe(12);
     expect(live(scene, b.mesh)).toBe(12);
@@ -257,7 +257,7 @@ describe("wrap section", () => {
     store.redo();
     store.commitFrame();
     expect(live(scene, wrap.mesh)).toBe(triangles);
-    expect(app.getSnapshot().items).toEqual([a, b, wrap]);
+    expect(editor.document.getSnapshot().items).toEqual([a, b, wrap]);
     expect(store.getSnapshot().selection).toBe(wrap.mesh);
     render();
     await rest();
@@ -265,11 +265,11 @@ describe("wrap section", () => {
 
   it("blocks a grid over the limit, and follows the meshes it reads", async () => {
     vi.useFakeTimers();
-    const { scene, store, app } = harness();
-    const a = addBox(store, app, "A", [0, 0, 0]);
+    const { scene, store, editor } = harness();
+    const a = addBox(store, editor, "A", [0, 0, 0]);
     store.select(a.mesh);
     store.commitFrame();
-    const { container } = mount(store, app, section(store, app));
+    const { container } = mount(store, editor, section(store, editor));
     await rest();
     const $ = <T extends Element>(s: string) => container.querySelector<T>(s);
     expect($<HTMLButtonElement>("[data-wrap-run]")?.disabled).toBe(false);
@@ -307,8 +307,8 @@ describe("wrap section", () => {
 
   it("reports a selection that encloses nothing as an error and adds nothing", async () => {
     vi.useFakeTimers();
-    const { store, app } = harness();
-    const flat = app.addMesh(store, {
+    const { store, editor } = harness();
+    const flat = editor.document.addMesh(store, {
       name: "Sheet",
       positions: Float64Array.from([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0]),
       indices: Uint32Array.from([0, 1, 2, 0, 2, 3]),
@@ -319,13 +319,13 @@ describe("wrap section", () => {
     });
     store.select(flat.mesh);
     store.commitFrame();
-    const { container } = mount(store, app, section(store, app));
+    const { container } = mount(store, editor, section(store, editor));
     await rest();
     await type(container.querySelector<HTMLInputElement>("[data-wrap-detail]"), "16");
     await click(container.querySelector("[data-wrap-run]"));
     const report = container.querySelector("[data-wrap-report]");
     expect(report?.className).toContain("error");
     expect(report?.textContent).toContain("encloses no volume");
-    expect(app.getSnapshot().items.length).toBe(1);
+    expect(editor.document.getSnapshot().items.length).toBe(1);
   });
 });

@@ -9,12 +9,9 @@
 import type { MeshHandle } from "fast-mesh-wasm";
 import { useScene } from "fast-mesh-wasm/react";
 import { useEffect, useRef, useState } from "react";
-import {
-  type AppState,
-  type Item,
-  type SurfaceFieldOverlayData,
-  useToolState,
-} from "../../../app/state/app-state";
+import type { EditorDocument, Item } from "../../../editor-core/document/editor-document";
+import { useDocument, useEditor } from "../../../editor-core/react";
+import type { SurfaceFieldOverlayData } from "../../../editor-core/state/types";
 import { drawOrigin } from "../../../shared/ux/draw-origin";
 import {
   autoIsoSpacing,
@@ -36,11 +33,15 @@ import {
 /** The overlay data the geodesic map set: another colouring releases it with {@link releaseGeodesicOverlay}. */
 const geodesicOverlays = new WeakSet<SurfaceFieldOverlayData>();
 
+export interface GeodesicOverlayHost {
+  readonly document: Pick<EditorDocument, "getSnapshot" | "setSurfaceFieldValues">;
+}
+
 /** Removes the geodesic map from the overlay, if it holds it: another map is about to take it. */
-export function releaseGeodesicOverlay(app: AppState): void {
-  const shown = app.getSnapshot().surfaceFieldValues;
+export function releaseGeodesicOverlay(host: GeodesicOverlayHost): void {
+  const shown = host.document.getSnapshot().surfaceFieldValues;
   if (shown !== null && geodesicOverlays.has(shown)) {
-    app.setSurfaceFieldValues(null);
+    host.document.setSurfaceFieldValues(null);
   }
 }
 
@@ -74,14 +75,14 @@ export interface IsoSettings {
 }
 
 export function useGeodesicMap(
-  app: AppState,
   items: readonly Item[],
   /** Turns the surface field off before the map takes the overlay (read at call time). */
   onTakeOverlay: () => void,
 ) {
+  const editor = useEditor();
   const store = useScene();
-  const tool = useSurfacePath(app, (s) => s);
-  const overlay = useToolState(app.tools, (s) => s.surfaceFieldValues);
+  const tool = useSurfacePath(editor, (s) => s);
+  const overlay = useDocument((s) => s.surfaceFieldValues);
   const [iso, setIso] = useState<IsoSettings>({ on: false, spacing: null });
   const [report, setReport] = useState<GeodesicMapReport | null>(null);
   const [busy, setBusy] = useState(false);
@@ -102,11 +103,11 @@ export function useGeodesicMap(
   // Something else took the overlay (a surface field, an inspect map, the
   // mesh's removal): the map is gone. Read live: a render can see a new report before the overlay.
   useEffect(() => {
-    if (report !== null && app.getSnapshot().surfaceFieldValues !== shownRef.current) {
+    if (report !== null && editor.document.getSnapshot().surfaceFieldValues !== shownRef.current) {
       shownRef.current = null;
       setReport(null);
     }
-  }, [app, report, overlay]);
+  }, [editor, report, overlay]);
 
   /** Asks for `request` (or for none), cancelling a query under way for another. */
   const want = (request: GeodesicMapRequest | null) => {
@@ -127,11 +128,11 @@ export function useGeodesicMap(
     try {
       while (wantRef.current !== null) {
         const request = wantRef.current;
-        const mine = shownRef.current !== null && app.getSnapshot().surfaceFieldValues === shownRef.current;
+        const mine = shownRef.current !== null && editor.document.getSnapshot().surfaceFieldValues === shownRef.current;
         if (!mine) {
           takeRef.current();
         }
-        const before = app.getSnapshot().surfaceFieldValues;
+        const before = editor.document.getSnapshot().surfaceFieldValues;
         const controller = new AbortController();
         runRef.current = { request, controller };
         let next: GeodesicMapReport;
@@ -150,7 +151,7 @@ export function useGeodesicMap(
           continue; // A newer ask, or none: run that one, or stop.
         }
         wantRef.current = null;
-        const now = app.getSnapshot();
+        const now = editor.document.getSnapshot();
         if (
           now.surfaceFieldValues !== before ||
           now.surfaceField.mode !== "none" ||
@@ -161,7 +162,7 @@ export function useGeodesicMap(
         const data = geodesicOverlay(next);
         geodesicOverlays.add(data);
         shownRef.current = data;
-        app.setSurfaceFieldValues(data);
+        editor.document.setSurfaceFieldValues(data);
         setReport(next);
         setError(null);
         geodesicMapProbe.runs++;
@@ -178,8 +179,8 @@ export function useGeodesicMap(
   /** Removes the map (and any ask still running). */
   const hide = () => {
     want(null);
-    if (shownRef.current !== null && app.getSnapshot().surfaceFieldValues === shownRef.current) {
-      app.setSurfaceFieldValues(null);
+    if (shownRef.current !== null && editor.document.getSnapshot().surfaceFieldValues === shownRef.current) {
+      editor.document.setSurfaceFieldValues(null);
     }
     shownRef.current = null;
     setReport(null);
@@ -193,7 +194,7 @@ export function useGeodesicMap(
   const wantFnRef = useRef(want);
   wantFnRef.current = want;
   useEffect(() => {
-    const request = geodesicRequestOf(surfacePathOf(app).getSnapshot());
+    const request = geodesicRequestOf(surfacePathOf(editor).getSnapshot());
     if (request === null) {
       if (reportRef.current !== null || wantRef.current !== null) {
         hideRef.current();
@@ -205,7 +206,7 @@ export function useGeodesicMap(
     if (
       shown !== null &&
       shownRef.current !== null &&
-      app.getSnapshot().surfaceFieldValues === shownRef.current &&
+      editor.document.getSnapshot().surfaceFieldValues === shownRef.current &&
       sameGeodesicRequest(shown.request, request)
     ) {
       return;
@@ -213,7 +214,7 @@ export function useGeodesicMap(
     setError(null);
     wantFnRef.current(request);
     void pumpRef.current();
-  }, [app, tool.mesh, tool.sources, tool.method]);
+  }, [editor, tool.mesh, tool.sources, tool.method]);
 
   // The operators the accurate method keeps for the next query go with the panel.
   useEffect(() => {
@@ -227,7 +228,7 @@ export function useGeodesicMap(
 
   /** Shows the map of the current sources again (after another colouring took the overlay). */
   const show = () => {
-    const request = geodesicRequestOf(surfacePathOf(app).getSnapshot());
+    const request = geodesicRequestOf(surfacePathOf(editor).getSnapshot());
     if (request === null) {
       setError("Pick a source on the selected mesh first.");
       return;
@@ -242,7 +243,7 @@ export function useGeodesicMap(
   const radius = items.find((i) => i.mesh === mappedMesh)?.radius ?? 1;
   const spacing = report === null ? null : isoLevelSpacing(iso.spacing ?? autoIsoSpacing(report.max), report.max);
   useEffect(() => {
-    const sp = surfacePathOf(app);
+    const sp = surfacePathOf(editor);
     const clear = () => {
       if (sp.getSnapshot().isoLines !== null) {
         sp.set({ isoLines: null });
@@ -270,7 +271,7 @@ export function useGeodesicMap(
     } catch {
       clear(); // removed meanwhile
     }
-  }, [app, store, active, report, iso.on, spacing, radius]);
+  }, [editor, store, active, report, iso.on, spacing, radius]);
 
   // The test hook's view, after every render.
   useEffect(() => {

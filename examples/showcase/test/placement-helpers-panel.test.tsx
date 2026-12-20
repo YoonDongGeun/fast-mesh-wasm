@@ -1,3 +1,4 @@
+import type { Editor } from "../src/editor-core";
 // @vitest-environment jsdom
 // The transform panel's placement helpers (#256) on the real engine: the
 // buttons move, lay flat and bake the selected mesh, each one undo step;
@@ -16,7 +17,7 @@ import { SceneProvider } from "fast-mesh-wasm/react";
 import { createSceneStore, type SceneStore } from "fast-mesh-wasm/store";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { AppState, type Item } from "../src/app/state/app-state";
+import type { Item } from "../src/editor-core/state/types";
 import { viewportHint } from "../src/app/ux/viewport-hint";
 import { EditorProvider } from "../src/editor-core/react";
 import { TransformPanel } from "../src/features/transform/ui/TransformPanel";
@@ -50,7 +51,7 @@ afterEach(() => {
 });
 
 /** A box of half extents (1, 2, 3) centred on (10, 20, 30); triangles 10 and 11 are its +X face. */
-function addBox(store: SceneStore, app: AppState, name: string): Item {
+function addBox(store: SceneStore, editor: Editor, name: string): Item {
   const [cx, cy, cz] = [10, 20, 30];
   const positions = Float64Array.from([
     cx - 1, cy - 2, cz - 3,
@@ -70,7 +71,7 @@ function addBox(store: SceneStore, app: AppState, name: string): Item {
     0, 4, 7, 0, 7, 3,
     1, 2, 6, 1, 6, 5,
   ]);
-  return app.addMesh(store, {
+  return editor.document.addMesh(store, {
     name,
     positions,
     indices,
@@ -84,9 +85,8 @@ function addBox(store: SceneStore, app: AppState, name: string): Item {
 function setup() {
   const scene = new Scene();
   const store = createSceneStore(scene);
-  const app = new AppState();
-  const { editor } = createTestEditor({ app, store });
-  const item = addBox(store, app, "Part");
+  const { editor } = createTestEditor({ store  });
+  const item = addBox(store, editor, "Part");
   store.select(item.mesh);
   scene.clearHistory();
   const host = document.createElement("div");
@@ -96,7 +96,7 @@ function setup() {
     root.render(
       <SceneProvider store={store}>
         <EditorProvider editor={editor}>
-          <TransformPanel app={app} mode="translate" onMode={() => {}} />
+          <TransformPanel mode="translate" onMode={() => {}} />
         </EditorProvider>
       </SceneProvider>,
     );
@@ -108,7 +108,7 @@ function setup() {
     store.dispose();
     scene.free();
   });
-  return { scene, store, app, editor, item, host };
+  return { scene, store, editor, item, host };
 }
 
 async function click(el: Element | null): Promise<void> {
@@ -127,7 +127,7 @@ function bounds(scene: Scene, item: Item) {
 
 describe("placement helpers panel (#256)", () => {
   it("moves the centre and the bottom centre to the origin, one undo step each, reporting in the unit", async () => {
-    const { scene, store, app, item, host } = setup();
+    const { scene, store, editor, item, host } = setup();
     await click(host.querySelector('[data-placement-action="origin-center"]'));
     expect(bounds(scene, item)).toEqual({ min: [-1, -2, -3], max: [1, 2, 3] });
     expect(host.querySelector("[data-placement-report]")?.textContent).toContain("mm");
@@ -149,18 +149,18 @@ describe("placement helpers panel (#256)", () => {
     });
     await click(host.querySelector('[data-placement-action="origin-bottom"]'));
     expect(bounds(scene, item)).toEqual({ min: [-1, 0, -3], max: [1, 4, 3] });
-    expect(placementToolOf(app).getSnapshot().report?.error).toBe(false);
+    expect(placementToolOf(editor).getSnapshot().report?.error).toBe(false);
   });
 
   it("arms lay flat (disarming an inspect tool), prompts, cancels, and lands a face click", async () => {
-    const { scene, store, app, item, host } = setup();
+    const { scene, store, editor, item, host } = setup();
     await act(async () => {
-      app.setInspectTool("ruler");
+      editor.toolState.setInspectTool("ruler");
     });
     const lay = host.querySelector('[data-placement-action="lay-flat"]');
     await click(lay);
-    expect(app.getSnapshot().inspectTool).toBeNull();
-    expect(placementToolOf(app).getSnapshot().pick?.kind).toBe("layFlat");
+    expect(editor.toolState.getSnapshot().inspectTool).toBeNull();
+    expect(placementToolOf(editor).getSnapshot().pick?.kind).toBe("layFlat");
     expect(lay?.getAttribute("aria-pressed")).toBe("true");
     expect(host.querySelector("[data-placement-prompt]")?.textContent).toContain("Click the face");
     expect(
@@ -178,13 +178,13 @@ describe("placement helpers panel (#256)", () => {
     ).toContain("Esc cancels");
 
     await click(host.querySelector("[data-placement-cancel]"));
-    expect(placementToolOf(app).getSnapshot().pick).toBeNull();
+    expect(placementToolOf(editor).getSnapshot().pick).toBeNull();
 
     await click(lay);
     await act(async () => {
-      landPlacementHit(app, store, { mesh: item.mesh, triangle: 10, point: [11, 20, 30] });
+      landPlacementHit(editor, store, { mesh: item.mesh, triangle: 10, point: [11, 20, 30] });
     });
-    expect(placementToolOf(app).getSnapshot().pick).toBeNull();
+    expect(placementToolOf(editor).getSnapshot().pick).toBeNull();
     // The +X face now faces down on Z = 0; the box turned about its centre.
     expect(bounds(scene, item)).toEqual({ min: [7, 18, 0], max: [13, 22, 2] });
     expect(host.querySelector("[data-placement-report]")?.textContent).toBe("Laid flat on Z = 0");
@@ -195,16 +195,16 @@ describe("placement helpers panel (#256)", () => {
   });
 
   it("stands a pick down when another tool arms or the selection moves", async () => {
-    const { store, app, host } = setup();
+    const { store, editor, host } = setup();
     await click(host.querySelector('[data-placement-action="datum-321"]'));
-    expect(placementToolOf(app).getSnapshot().pick?.kind).toBe("datum321");
-    await act(async () => app.setInspectTool("query"));
-    expect(placementToolOf(app).getSnapshot().pick).toBeNull();
+    expect(placementToolOf(editor).getSnapshot().pick?.kind).toBe("datum321");
+    await act(async () => editor.toolState.setInspectTool("query"));
+    expect(placementToolOf(editor).getSnapshot().pick).toBeNull();
 
     await click(host.querySelector('[data-placement-action="align-points"]'));
-    expect(placementToolOf(app).getSnapshot().pick?.kind).toBe("alignPoints");
+    expect(placementToolOf(editor).getSnapshot().pick?.kind).toBe("alignPoints");
     await act(async () => store.select(null));
-    expect(placementToolOf(app).getSnapshot().pick).toBeNull();
+    expect(placementToolOf(editor).getSnapshot().pick).toBeNull();
   });
 
   it("applies the transform as one undo step and reads 1x scale after", async () => {
@@ -232,18 +232,16 @@ describe("placement helpers panel (#256)", () => {
   });
 
   it("disables the helpers on a locked mesh", async () => {
-    const { app, item, host } = setup();
-    await act(async () => app.setMeshLocked(item.mesh, true));
+    const { editor, item, host } = setup();
+    await act(async () => editor.document.setMeshLocked(item.mesh, true));
     expect(host.querySelector<HTMLButtonElement>('[data-placement-action="origin-center"]')?.disabled).toBe(true);
     expect(host.querySelector<HTMLButtonElement>('[data-placement-action="lay-flat"]')?.disabled).toBe(true);
   });
 
   it("offers the helpers in the command palette, pressing the panel's buttons", async () => {
-    const { scene, app, editor, item } = setup();
-    const ctx = {
-      app,
-      editor,
-      items: app.getSnapshot().items,
+    const { scene, editor, item } = setup();
+    const ctx = { editor,
+      items: editor.document.getSnapshot().items,
       selection: item.mesh,
       canUndo: false,
       canRedo: false,
@@ -266,7 +264,7 @@ describe("placement helpers panel (#256)", () => {
       "placement:apply-transform",
     ]);
     await act(async () => cmds[0].run());
-    expect(app.getSnapshot().activeTab).toBe("select");
+    expect(editor.workspace.getSnapshot().activeTab).toBe("select");
     expect(bounds(scene, item)).toEqual({ min: [-1, -2, -3], max: [1, 2, 3] });
     expect(buildCommandPaletteItems({ ...ctx, selection: null }).find((c) => c.id === "placement:lay-flat")?.disabled).toBe(true);
   });
@@ -274,9 +272,8 @@ describe("placement helpers panel (#256)", () => {
   it("persists upAxis and alignTargetAxis across TransformPanel unmount/remount and matches CommandPalette execution", async () => {
     const scene = new Scene();
     const store = createSceneStore(scene);
-    const app = new AppState();
-    const { editor } = createTestEditor({ app, store });
-    const item = addBox(store, app, "RemountPart");
+    const { editor } = createTestEditor({ store  });
+    const item = addBox(store, editor, "RemountPart");
     store.select(item.mesh);
     scene.clearHistory();
 
@@ -288,7 +285,7 @@ describe("placement helpers panel (#256)", () => {
         root.render(
           <SceneProvider store={store}>
             <EditorProvider editor={editor}>
-              <TransformPanel app={app} mode="translate" onMode={() => {}} />
+              <TransformPanel mode="translate" onMode={() => {}} />
             </EditorProvider>
           </SceneProvider>,
         );
@@ -321,10 +318,8 @@ describe("placement helpers panel (#256)", () => {
     second.unmount();
 
     // Headless CommandPalette uses the same persisted upAxis ("y") after panel unmount.
-    const originBottom = buildCommandPaletteItems({
-      app,
-      editor,
-      items: app.getSnapshot().items,
+    const originBottom = buildCommandPaletteItems({ editor,
+      items: editor.document.getSnapshot().items,
       selection: item.mesh,
       canUndo: false,
       canRedo: false,

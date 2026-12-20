@@ -3,11 +3,14 @@
 // Intentionally imports NO React, DOM, or Three.js and uses no jsdom environment.
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { Worker } from "node:worker_threads";
 import { init, type MeshHandle, Scene } from "fast-mesh-wasm";
-import { createSceneStore, type SceneStore } from "fast-mesh-wasm/store";
+import { createSceneStore, type HistoryEvent, type SceneStore } from "fast-mesh-wasm/store";
+import { createWorkerScene, type WorkerLike, type WorkerScene } from "fast-mesh-wasm/worker";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { AppState, type Item } from "../src/app/state/app-state";
 import { Editor } from "../src/editor-core";
+import type { EditorDocument } from "../src/editor-core/document/editor-document";
+import type { Item } from "../src/editor-core/state/types";
 
 const cleanups: (() => void)[] = [];
 
@@ -32,14 +35,95 @@ afterEach(() => {
 function setup() {
   const scene = new Scene();
   const store = createSceneStore(scene);
-  const state = new AppState();
-  const editor = new Editor({ store, state });
+  const editor = new Editor({ store });
   cleanups.push(() => {
     editor.dispose();
     store.dispose();
     scene.free();
   });
-  return { scene, store, state, editor };
+  return { scene, store, state: editor.document, editor };
+}
+
+class NodeWorker implements WorkerLike {
+  readonly worker: Worker;
+  readonly #message: ((e: { data: unknown }) => void)[] = [];
+  readonly #error: ((e: unknown) => void)[] = [];
+
+  constructor() {
+    this.worker = new Worker(
+      new URL("../../../packages/fast-mesh-wasm/test/harness/node-worker.mjs", import.meta.url),
+      { workerData: { serve: true } },
+    );
+    this.worker.on("message", (data) => {
+      for (const l of [...this.#message]) l({ data });
+    });
+    this.worker.on("error", (err) => {
+      const ev = { message: err instanceof Error ? err.message : String(err) };
+      for (const l of [...this.#error]) l(ev);
+    });
+  }
+
+  postMessage(msg: unknown, transfer?: Transferable[]): void {
+    this.worker.postMessage(msg, transfer as never);
+  }
+
+  addEventListener(type: "message" | "error", listener: (e: never) => void): void {
+    (type === "message" ? this.#message : this.#error).push(listener as never);
+  }
+
+  removeEventListener(type: "message" | "error", listener: (e: never) => void): void {
+    const list = type === "message" ? this.#message : this.#error;
+    const i = list.indexOf(listener as never);
+    if (i >= 0) list.splice(i, 1);
+  }
+
+  terminate(): void {
+    void this.worker.terminate();
+  }
+}
+
+async function setupWorker() {
+  const worker: WorkerScene = await createWorkerScene({
+    createWorker: () => new NodeWorker(),
+  });
+  const store = createSceneStore(worker);
+  const editor = new Editor({ store });
+  cleanups.push(() => {
+    editor.dispose();
+    store.dispose();
+    worker.terminate();
+  });
+  return { worker, store, state: editor.document, editor };
+}
+
+async function settleWorker(store: SceneStore, worker: WorkerScene, mesh: MeshHandle): Promise<void> {
+  store.commitFrame();
+  await worker.bounds(mesh);
+  store.commitFrame();
+  await new Promise((r) => setTimeout(r, 10));
+  store.commitFrame();
+}
+
+function addOffsetSphere(
+  store: SceneStore,
+  state: EditorDocument,
+  name: string,
+  tx: number,
+  radius = 5,
+): Item {
+  const { positions, indices } = makeSphereGeometry(radius, 10, 12);
+  for (let i = 0; i < positions.length; i += 3) {
+    positions[i] += tx;
+  }
+  return state.addMesh(store, {
+    name,
+    positions,
+    indices,
+    center: [tx, 0, 0],
+    radius,
+    volumeId: null,
+    preset: null,
+  });
 }
 
 /** Watertight, outward-wound UV sphere centered at (0, 0, 0) spanning [-radius, +radius] on Y. */
@@ -102,7 +186,7 @@ function makeSphereGeometry(radius = 5, latBands = 10, lonBands = 12): {
   };
 }
 
-function addSphere(store: SceneStore, state: AppState, name = "Sphere"): Item {
+function addSphere(store: SceneStore, state: EditorDocument, name = "Sphere"): Item {
   const { positions, indices } = makeSphereGeometry(5, 10, 12);
   return state.addMesh(store, {
     name,
@@ -127,7 +211,7 @@ function countLiveTriangles(scene: Scene, mesh: MeshHandle): number {
 }
 
 function itemOf(editor: Editor, mesh: MeshHandle): Item {
-  const found = editor.sceneState.getSnapshot().items.find((i) => i.mesh === mesh);
+  const found = editor.document.getSnapshot().items.find((i) => i.mesh === mesh);
   if (!found) {
     throw new Error("Expected mesh item to exist in sceneState");
   }
@@ -460,5 +544,316 @@ describe("headless editor command timeline E2E", () => {
     expect(scene.canUndo()).toBe(false);
     expect(editor.workspace.getSnapshot().historyStack.cursor).toBe(0);
     expect(itemOf(editor, sphere.mesh).name).toBe("Sphere");
+  });
+
+  it("commits 0 history steps for direct store.scene 0-change ops on real WASM Scene", async () => {
+    const { scene, store, state, editor } = setup();
+    const sphere = addSphere(store, state, "Sphere");
+    editor.select(sphere.mesh);
+
+    // 1. Direct store.scene.boolean.cut missing the mesh completely (offset = 500 > radius 5).
+    // Note: boolean.cut throws INVALID_ARGUMENT when the plane misses the mesh;
+    // closing the step afterward must still commit 0 history entries.
+    store.beginStep();
+    expect(() =>
+      store.scene.boolean!.cut(
+        sphere.mesh,
+        { origin: [0, 500, 0], normal: [0, 1, 0] },
+        { cap: true },
+      ),
+    ).toThrow(/plane does not cut the mesh/);
+    store.endStep();
+
+    expect(scene.undoCount()).toBe(0);
+    expect(scene.canUndo()).toBe(false);
+    expect(store.getSnapshot().undoCount).toBe(0);
+    expect(editor.workspace.getSnapshot().historyStack.steps).toHaveLength(0);
+    expect(editor.workspace.getSnapshot().historyStack.cursor).toBe(0);
+
+    // 2. Command-level planeCut missing the mesh completely rolls back cleanly with 0 history steps.
+    await editor.commands.modeling.planeCut.execute({ axis: "y", offset: 500, cap: true });
+    expect(scene.undoCount()).toBe(0);
+    expect(scene.canUndo()).toBe(false);
+    expect(editor.workspace.getSnapshot().historyStack.steps).toHaveLength(0);
+    expect(editor.workspace.getSnapshot().historyStack.cursor).toBe(0);
+
+    // 3. Direct store.scene.repair (real WASM Scene) 0-change ops: fillHoles on watertight sphere + simplify with huge target.
+    const holeReport = scene.repair(sphere.mesh, { op: "fillHoles", maxEdges: 100 });
+    expect(holeReport.filled).toHaveLength(0);
+    const simReport = scene.repair(sphere.mesh, {
+      op: "simplify",
+      targetTriangles: 99999,
+      preserveBoundary: true,
+    });
+    expect(simReport.trianglesRemoved).toBe(0);
+    expect(scene.undoCount()).toBe(0);
+    expect(scene.canUndo()).toBe(false);
+    expect(store.getSnapshot().undoCount).toBe(0);
+    expect(editor.workspace.getSnapshot().historyStack.steps).toHaveLength(0);
+    expect(editor.workspace.getSnapshot().historyStack.cursor).toBe(0);
+
+    // 4. store.repair inside beginStep({ skipEmpty: true }) also suppresses 0-change commits.
+    store.beginStep({ label: "No-op simplify", skipEmpty: true });
+    const skippedSim = await store.repair(sphere.mesh, {
+      op: "simplify",
+      targetTriangles: 99999,
+      preserveBoundary: true,
+    });
+    store.endStep();
+    await store.settleStep();
+    expect(skippedSim.trianglesRemoved).toBe(0);
+    expect(scene.undoCount()).toBe(0);
+    expect(scene.canUndo()).toBe(false);
+    expect(store.getSnapshot().undoCount).toBe(0);
+    expect(editor.workspace.getSnapshot().historyStack.steps).toHaveLength(0);
+    expect(editor.workspace.getSnapshot().historyStack.cursor).toBe(0);
+  });
+
+  it("commits 0 history steps on real WASM WorkerScene and emits commit strictly before immediate editor.undo()", async () => {
+    const { worker, store, state, editor } = await setupWorker();
+    const events: HistoryEvent[] = [];
+    const unsub = store.onHistory((ev) => events.push(ev));
+    cleanups.push(unsub);
+
+    const sphere = addSphere(store, state, "WorkerSphere");
+    editor.select(sphere.mesh);
+    await settleWorker(store, worker, sphere.mesh);
+    await vi.waitFor(() => {
+      store.commitFrame();
+      expect(countLiveTriangles(worker as unknown as Scene, sphere.mesh)).toBe(216);
+    });
+    const trisBefore = countLiveTriangles(worker as unknown as Scene, sphere.mesh);
+
+    // 1. Direct WorkerScene planeCut missing the mesh throws and closing the step commits 0 history steps.
+    store.beginStep();
+    await expect(
+      worker.boolean.cut(
+        sphere.mesh,
+        { origin: [0, 500, 0], normal: [0, 1, 0] },
+        { cap: true },
+      ),
+    ).rejects.toThrow(/plane does not cut the mesh/);
+    store.endStep();
+    await store.settleStep();
+    await settleWorker(store, worker, sphere.mesh);
+
+    expect(worker.undoCount).toBe(0);
+    expect(worker.canUndo).toBe(false);
+    expect(store.getSnapshot().undoCount).toBe(0);
+    expect(editor.workspace.getSnapshot().historyStack.steps).toHaveLength(0);
+    expect(editor.workspace.getSnapshot().historyStack.cursor).toBe(0);
+
+    // 2. Command-level 0-change planeCut missing the mesh.
+    await editor.commands.modeling.planeCut.execute({ axis: "y", offset: 500, cap: true });
+    await settleWorker(store, worker, sphere.mesh);
+    expect(worker.undoCount).toBe(0);
+    expect(worker.canUndo).toBe(false);
+    expect(editor.workspace.getSnapshot().historyStack.steps).toHaveLength(0);
+    expect(editor.workspace.getSnapshot().historyStack.cursor).toBe(0);
+
+    // 3. Direct WorkerScene store.scene.repair 0-change ops: fillHoles + simplify with huge target.
+    const holeReport = await worker.repair(sphere.mesh, { op: "fillHoles", maxEdges: 100 });
+    expect(holeReport.filled).toHaveLength(0);
+    const simReport = await worker.repair(sphere.mesh, {
+      op: "simplify",
+      targetTriangles: 99999,
+      preserveBoundary: true,
+    });
+    expect(simReport.trianglesRemoved).toBe(0);
+    await settleWorker(store, worker, sphere.mesh);
+    expect(worker.undoCount).toBe(0);
+    expect(worker.canUndo).toBe(false);
+    expect(editor.workspace.getSnapshot().historyStack.steps).toHaveLength(0);
+    expect(editor.workspace.getSnapshot().historyStack.cursor).toBe(0);
+
+    // 4. WorkerScene store.repair inside beginStep({ skipEmpty: true }) suppresses 0-change commits via stepsEnded.
+    store.beginStep({ label: "Worker no-op simplify", skipEmpty: true });
+    const skippedSim = await store.repair(sphere.mesh, {
+      op: "simplify",
+      targetTriangles: 99999,
+      preserveBoundary: true,
+    });
+    store.endStep();
+    await store.settleStep();
+    await settleWorker(store, worker, sphere.mesh);
+    expect(skippedSim.trianglesRemoved).toBe(0);
+    expect(worker.undoCount).toBe(0);
+    expect(worker.canUndo).toBe(false);
+    expect(store.getSnapshot().undoCount).toBe(0);
+    expect(editor.workspace.getSnapshot().historyStack.steps).toHaveLength(0);
+    expect(editor.workspace.getSnapshot().historyStack.cursor).toBe(0);
+
+    // 4. Real mutating command followed immediately by editor.undo() (no timer delay).
+    const mutated = await editor.commands.modeling.simplify.execute({ targetTriangles: 40 });
+    expect(mutated).toBeDefined();
+    expect(mutated!.trianglesRemoved).toBeGreaterThan(0);
+    editor.undo();
+
+    const commitIdx = events.findIndex((e) => e.type === "commit");
+    const undoIdx = events.findIndex((e) => e.type === "undo");
+    expect(commitIdx).toBeGreaterThanOrEqual(0);
+    expect(undoIdx).toBeGreaterThan(commitIdx);
+
+    await vi.waitFor(() => {
+      store.commitFrame();
+      expect(worker.canUndo).toBe(false);
+      expect(worker.canRedo).toBe(true);
+    });
+    expect(worker.undoCount).toBe(0);
+    expect(worker.redoCount).toBe(1);
+    expect(store.getSnapshot().undoCount).toBe(0);
+    expect(store.getSnapshot().redoCount).toBe(1);
+    expect(editor.workspace.getSnapshot().historyStack.cursor).toBe(0);
+    expect(countLiveTriangles(worker as unknown as Scene, sphere.mesh)).toBe(trisBefore);
+  });
+
+  it("runs modeling.extrudeFaces headlessly on the unified timeline with undo/redo", async () => {
+    const { scene, store, state, editor } = setup();
+    const sphere = addSphere(store, state, "ExtrudeTarget");
+    editor.select(sphere.mesh);
+
+    const trisBefore = countLiveTriangles(scene, sphere.mesh);
+    const positionsBefore = scene.views(sphere.mesh).positions().slice();
+    expect(editor.commands.modeling.extrudeFaces.canExecute({ triangles: [0, 1, 2], distance: 1.5 })).toBe(true);
+    expect(editor.commands.modeling.extrudeFaces.canExecute({ triangles: [], distance: 1.5 })).toBe(false);
+
+    const result = await editor.commands.modeling.extrudeFaces.execute({
+      triangles: [0, 1, 2],
+      distance: 1.5,
+      direction: "region",
+    });
+    expect(result).toBeDefined();
+    const trisAfter = countLiveTriangles(scene, sphere.mesh);
+    const positionsAfter = scene.views(sphere.mesh).positions().slice();
+    expect(trisAfter).toBeGreaterThan(trisBefore);
+    expect(editor.workspace.getSnapshot().historyStack.cursor).toBe(1);
+    expect(scene.undoCount()).toBe(1);
+
+    editor.undo();
+    expect(editor.workspace.getSnapshot().historyStack.cursor).toBe(0);
+    expect(scene.undoCount()).toBe(0);
+    expect(scene.redoCount()).toBe(1);
+    expect(countLiveTriangles(scene, sphere.mesh)).toBe(trisBefore);
+    const undonePositions = scene.views(sphere.mesh).positions();
+    expect(undonePositions.subarray(0, positionsBefore.length)).toEqual(positionsBefore);
+    for (let i = positionsBefore.length; i < undonePositions.length; i++) {
+      expect(undonePositions[i]).toBe(0);
+    }
+
+    editor.redo();
+    expect(editor.workspace.getSnapshot().historyStack.cursor).toBe(1);
+    expect(scene.undoCount()).toBe(1);
+    expect(scene.redoCount()).toBe(0);
+    expect(countLiveTriangles(scene, sphere.mesh)).toBe(trisAfter);
+    expect(scene.views(sphere.mesh).positions()).toEqual(positionsAfter);
+  });
+
+  it("atomically clears symmetry, surfaceField (mesh & distance target), metrology, boolPair, and alignPair on delete", async () => {
+    const { scene, store, state, editor } = setup();
+    const sphereA = addOffsetSphere(store, state, "SphereA", 0);
+    const sphereB = addOffsetSphere(store, state, "SphereB", 15);
+    const sphereC = addOffsetSphere(store, state, "SphereC", 30);
+
+    // Case 1: sphereA is bound simultaneously across every dependent slot (and as surfaceField.mesh).
+    editor.select(sphereA.mesh);
+    editor.document.setSymmetry({
+      mesh: sphereA.mesh,
+      point: [0, 0, 0],
+      normal: [1, 0, 0],
+      errorRms: 0.01,
+      score: 0.99,
+    });
+    const appliedThickness = await editor.commands.inspect.applySurfaceField.execute({
+      mesh: sphereA.mesh,
+      mode: "thickness",
+      autoRange: true,
+    });
+    expect(appliedThickness).toBeDefined();
+    editor.document.setSurfaceFieldValues({
+      mesh: sphereA.mesh,
+      values: Float32Array.from([1, 2, 3]),
+      map: "turbo",
+      min: 0,
+      max: 5,
+    });
+    expect(await editor.commands.inspect.fitPrimitive.execute({ mesh: sphereA.mesh, kind: "sphere" })).toBeDefined();
+    expect(await editor.commands.inspect.sliceContours.execute({ mesh: sphereA.mesh, normal: [0, 1, 0], count: 2 })).toBeDefined();
+    expect(await editor.commands.inspect.measureSelected.execute(sphereA.mesh)).toBeDefined();
+    editor.document.setBoolPair({ target: sphereA.mesh, source: sphereB.mesh });
+    editor.document.setAlignPair({ moving: sphereA.mesh, fixed: sphereB.mesh });
+
+    const preA = editor.document.getSnapshot();
+    expect(preA.symmetry?.mesh).toBe(sphereA.mesh);
+    expect(preA.surfaceField.mesh).toBe(sphereA.mesh);
+    expect(preA.activeField.mesh).toBe(sphereA.mesh);
+    expect(preA.surfaceFieldValues?.mesh).toBe(sphereA.mesh);
+    expect(preA.lastFieldSummary).not.toBeNull();
+    expect(preA.metrology.fittedPrimitive?.mesh).toBe(sphereA.mesh);
+    expect(preA.metrology.contourSlices?.mesh).toBe(sphereA.mesh);
+    expect(preA.metrology.measure?.mesh).toBe(sphereA.mesh);
+    expect(preA.boolPair).toEqual({ target: sphereA.mesh, source: sphereB.mesh });
+    expect(preA.alignPair).toEqual({ moving: sphereA.mesh, fixed: sphereB.mesh });
+
+    let notificationsA = 0;
+    const unsubA = editor.document.subscribe(() => {
+      notificationsA++;
+    });
+    try {
+      editor.document.removeMesh(store, sphereA, { undoable: true });
+    } finally {
+      unsubA();
+    }
+
+    expect(notificationsA).toBe(1);
+    const postA = editor.document.getSnapshot();
+    expect(postA.items.map((i) => i.mesh)).toEqual([sphereB.mesh, sphereC.mesh]);
+    expect(postA.symmetry).toBeNull();
+    expect(postA.surfaceField.mode).toBe("none");
+    expect(postA.surfaceField.mesh).toBeNull();
+    expect(postA.surfaceField.target).toBeNull();
+    expect(postA.surfaceFieldValues).toBeNull();
+    expect(postA.activeField).toEqual({ mesh: null, field: null, target: null });
+    expect(postA.lastFieldSummary).toBeNull();
+    expect(postA.metrology.fittedPrimitive).toBeNull();
+    expect(postA.metrology.contourSlices).toBeNull();
+    expect(postA.metrology.measure).toBeNull();
+    expect(postA.boolPair).toEqual({ target: null, source: sphereB.mesh });
+    expect(postA.alignPair).toEqual({ moving: null, fixed: sphereB.mesh });
+
+    // Case 2: sphereC is the distance surfaceField target (and boolPair.source / alignPair.fixed),
+    // while metrology belongs to surviving sphereB.
+    const appliedDistance = await editor.commands.inspect.applySurfaceField.execute({
+      mesh: sphereB.mesh,
+      mode: "distance",
+      target: sphereC.mesh,
+      autoRange: true,
+    });
+    expect(appliedDistance).toBeDefined();
+    expect(await editor.commands.inspect.measureSelected.execute(sphereB.mesh)).toBeDefined();
+    editor.document.setBoolPair({ target: sphereB.mesh, source: sphereC.mesh });
+    editor.document.setAlignPair({ moving: sphereB.mesh, fixed: sphereC.mesh });
+
+    let notificationsC = 0;
+    const unsubC = editor.document.subscribe(() => {
+      notificationsC++;
+    });
+    try {
+      editor.document.removeMesh(store, sphereC, { undoable: true });
+    } finally {
+      unsubC();
+    }
+
+    expect(notificationsC).toBe(1);
+    const postC = editor.document.getSnapshot();
+    expect(postC.items.map((i) => i.mesh)).toEqual([sphereB.mesh]);
+    expect(postC.surfaceField.mode).toBe("none");
+    expect(postC.surfaceField.target).toBeNull();
+    expect(postC.surfaceFieldValues).toBeNull();
+    expect(postC.activeField).toEqual({ mesh: null, field: null, target: null });
+    expect(postC.lastFieldSummary).toBeNull();
+    expect(postC.boolPair).toEqual({ target: sphereB.mesh, source: null });
+    expect(postC.alignPair).toEqual({ moving: sphereB.mesh, fixed: null });
+    expect(postC.metrology.measure?.mesh).toBe(sphereB.mesh);
+    expect([...store.getSnapshot().meshes.keys()]).toEqual([sphereB.mesh]);
   });
 });

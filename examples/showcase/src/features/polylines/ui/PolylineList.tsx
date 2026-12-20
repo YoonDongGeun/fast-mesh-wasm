@@ -3,7 +3,7 @@
 // the polyline tools (shift-click adds). Nothing shows while there are none.
 import { useScene } from "fast-mesh-wasm/react";
 import { memo, useMemo } from "react";
-import { type AppState, useSceneState, useViewState } from "../../../app/state/app-state";
+import { useDocument, useEditor, useView } from "../../../editor-core/react";
 import { formatLength, type LengthUnit } from "../../../shared/ux/units";
 import { curveLength, curveReadout, curvesSphere, type Polyline } from "../ux/polyline";
 import { clickPolyline, cssColor, removePolylines } from "../ux/polyline-list";
@@ -11,11 +11,12 @@ import "./polylines.css";
 
 type FocusBox = (box: { center: readonly [number, number, number]; radius: number }) => void;
 
-export function PolylineList(props: { app: AppState; onFocusBox?: FocusBox }) {
-  const { app, onFocusBox } = props;
-  const polylines = useSceneState(app.scene, (s) => s.polylines);
-  const selection = useSceneState(app.scene, (s) => s.polylineSelection);
-  const unit = useViewState(app.view, (s) => s.units);
+export function PolylineList(props: { onFocusBox?: FocusBox }) {
+  const { onFocusBox } = props;
+  const { document } = useEditor();
+  const polylines = useDocument((s) => s.polylines);
+  const selection = useDocument((s) => s.polylineSelection);
+  const unit = useView((s) => s.units);
   if (polylines.length === 0) {
     return null;
   }
@@ -30,7 +31,7 @@ export function PolylineList(props: { app: AppState; onFocusBox?: FocusBox }) {
             data-polyline-show-all
             checked={shown === polylines.length}
             onChange={(e) =>
-              app.setPolylineDisplay(
+              document.setPolylineDisplay(
                 polylines.map((p) => p.id),
                 { visible: e.currentTarget.checked },
               )
@@ -43,7 +44,6 @@ export function PolylineList(props: { app: AppState; onFocusBox?: FocusBox }) {
         {polylines.map((p) => (
           <PolylineRow
             key={p.id}
-            app={app}
             polyline={p}
             selected={selection.includes(p.id)}
             unit={unit}
@@ -57,13 +57,13 @@ export function PolylineList(props: { app: AppState; onFocusBox?: FocusBox }) {
 
 /** Memoised: a long list renders again only where something changed. */
 const PolylineRow = memo(function PolylineRow(props: {
-  app: AppState;
   polyline: Polyline;
   selected: boolean;
   unit: LengthUnit;
   onFocusBox?: FocusBox;
 }) {
-  const { app, polyline, selected, unit, onFocusBox } = props;
+  const { polyline, selected, unit, onFocusBox } = props;
+  const { document } = useEditor();
   const store = useScene();
   const length = useMemo(() => curveLength(polyline), [polyline]);
   return (
@@ -75,7 +75,7 @@ const PolylineRow = memo(function PolylineRow(props: {
             aria-label={`Show ${polyline.name}`}
             data-polyline-show={polyline.name}
             checked={polyline.visible}
-            onChange={(e) => app.setPolylineDisplay([polyline.id], { visible: e.currentTarget.checked })}
+            onChange={(e) => document.setPolylineDisplay([polyline.id], { visible: e.currentTarget.checked })}
           />
         </label>
         <span className="swatch" style={{ background: cssColor(polyline.color) }} aria-hidden="true" />
@@ -84,7 +84,7 @@ const PolylineRow = memo(function PolylineRow(props: {
           className="mesh-name"
           aria-pressed={selected}
           title={`${polyline.name}: ${curveReadout(polyline, unit)} (click to select, shift-click adds)`}
-          onClick={(e) => clickPolyline(app, polyline.id, e.shiftKey)}
+          onClick={(e) => clickPolyline(document, polyline.id, e.shiftKey)}
         >
           {polyline.name}
         </button>
@@ -112,7 +112,7 @@ const PolylineRow = memo(function PolylineRow(props: {
           className="danger"
           title={`Remove ${polyline.name}`}
           data-polyline-remove={polyline.name}
-          onClick={() => removePolylines(app, store, [polyline.id])}
+          onClick={() => removePolylines(document, store, [polyline.id])}
         >
           Remove
         </button>

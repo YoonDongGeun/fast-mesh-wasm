@@ -1,7 +1,7 @@
 // Camera presets, framing bounds, and Perspective <-> Orthographic projection math (#195).
 import type { Scene, SceneLike } from "fast-mesh-wasm";
 import * as THREE from "three";
-import type { AppState, CameraPreset, CameraProjection, Item } from "../../app/state/app-state";
+import type { CameraPreset, CameraProjection, Item } from "../../editor-core/state/types";
 
 export interface SceneCameraBounds {
   center: [number, number, number];
@@ -31,7 +31,6 @@ const PRESET_AXES: Record<CameraPreset, { dir: [number, number, number]; up: [nu
 export function computeSceneBounds(
   items: readonly Item[],
   scene: SceneLike,
-  app?: AppState,
   hiddenMeshes?: ReadonlyMap<number | object, boolean>,
 ): SceneCameraBounds {
   const box = new THREE.Box3();
@@ -92,7 +91,6 @@ export function computeSceneBounds(
     }
   }
 
-  void app;
   if (box.isEmpty()) {
     return { center: [0, 0, 0], radius: 3 };
   }

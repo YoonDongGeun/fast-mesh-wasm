@@ -5,7 +5,7 @@
 // Zero Three.js or React rendering dependencies — pure TypeScript + store hook.
 import type { MeshHandle } from "fast-mesh-wasm";
 import { useSyncExternalStore } from "react";
-import type { AppState, DiagnosticShadingMode, Item, VolumeMpr } from "../../app/state/app-state";
+import type { DiagnosticShadingMode, Item, VolumeMpr } from "../../editor-core/state/types";
 import { matchVolume } from "../../shared/domain/volume-match";
 
 export type MeshDisplayPresenter = "main" | "volume" | "lattice-see-through" | (string & {});
@@ -134,7 +134,7 @@ export function resolveMeshDisplay(input: MeshDisplayInput): ResolvedMeshDisplay
 const EMPTY_CLAIMS: readonly MeshDisplayClaim[] = [];
 
 /**
- * Headless per-AppState registry of transient presenter claims (e.g. lattice
+ * Headless per-document registry of transient presenter claims (e.g. lattice
  * see-through preview). Tools declare claims instead of racing on raw Three.js
  * `material.opacity` / `object.visible` mutations.
  */
@@ -227,21 +227,27 @@ export class MeshDisplayRegistry {
   }
 }
 
-const registryByApp = new WeakMap<AppState, MeshDisplayRegistry>();
+const registryByApp = new WeakMap<object, MeshDisplayRegistry>();
 
-/** Returns the `MeshDisplayRegistry` bound to `app`, lazily created per `AppState`. */
-export function getMeshDisplayRegistry(app: AppState): MeshDisplayRegistry {
-  let existing = registryByApp.get(app);
+function registryKey(target: object): object {
+  const doc = (target as { document?: unknown }).document;
+  return doc !== null && typeof doc === "object" ? doc : target;
+}
+
+/** Returns the `MeshDisplayRegistry` bound to `target` (`Editor` or `EditorDocument`). */
+export function getMeshDisplayRegistry(target: object): MeshDisplayRegistry {
+  const key = registryKey(target);
+  let existing = registryByApp.get(key);
   if (existing === undefined) {
     existing = new MeshDisplayRegistry();
-    registryByApp.set(app, existing);
+    registryByApp.set(key, existing);
   }
   return existing;
 }
 
 /** Subscribes a React component to display claims for a single `mesh` only. */
-export function useMeshDisplayClaims(app: AppState, mesh: MeshHandle): readonly MeshDisplayClaim[] {
-  const registry = getMeshDisplayRegistry(app);
+export function useMeshDisplayClaims(target: object, mesh: MeshHandle): readonly MeshDisplayClaim[] {
+  const registry = getMeshDisplayRegistry(target);
   return useSyncExternalStore(
     (onStoreChange) => registry.subscribeMesh(mesh, onStoreChange),
     () => registry.getClaims(mesh),

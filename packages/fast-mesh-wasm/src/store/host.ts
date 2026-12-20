@@ -28,8 +28,11 @@ import type { SceneLike } from "../scene-like.js";
 import type { Indices, PlacementInput, Positions64, Vec3 } from "../api.js";
 import {
   addFieldKeyed,
+  endStepWithRev,
   fieldTargets,
+  flushStep,
   type KeyStatus,
+  onStepEnded,
   presenceVersion,
   sectionMeshes,
   watchStatusKeys,
@@ -64,11 +67,15 @@ export interface Host {
   undo(): void;
   redo(): void;
   beginStep(): void;
-  endStep(): void;
+  endStep(): { committed: boolean } | { pendingRev: number } | undefined;
   cancelStep(): void;
   clearHistory(): void;
   canUndo(): boolean;
   canRedo(): boolean;
+  undoCount(): number;
+  redoCount(): number;
+  onStepEnded(listener: (event: { rev: number; committed: boolean }) => void): () => void;
+  flushStep(targetRev: number): Promise<void>;
   recordEntry(entry: HistoryEntry): void;
   historyBudget(): number;
   setHistoryBudget(bytes: number): void;
@@ -208,11 +215,18 @@ export function localHost(scene: Scene): Host {
       scene.redo();
     },
     beginStep: () => scene.beginStep(),
-    endStep: () => scene.endStep(),
+    endStep: () => {
+      const committed = scene.endStep();
+      return typeof committed === "boolean" ? { committed } : undefined;
+    },
     cancelStep: () => scene.cancelStep(),
     clearHistory: () => scene.clearHistory(),
     canUndo: () => scene.canUndo(),
     canRedo: () => scene.canRedo(),
+    undoCount: () => (typeof scene.undoCount === "function" ? scene.undoCount() : 0),
+    redoCount: () => (typeof scene.redoCount === "function" ? scene.redoCount() : 0),
+    onStepEnded: () => () => {},
+    flushStep: () => Promise.resolve(),
     recordEntry: (entry) => scene.recordEntry(entry),
     historyBudget: () => scene.historyBudget(),
     setHistoryBudget: (bytes) => scene.setHistoryBudget(bytes),
@@ -285,11 +299,18 @@ export function workerHost(scene: WorkerScene): Host {
     undo: () => scene.undo(),
     redo: () => scene.redo(),
     beginStep: () => scene.beginStep(),
-    endStep: () => scene.endStep(),
+    endStep: () => {
+      const { rev, outermost } = endStepWithRev(scene);
+      return outermost ? { pendingRev: rev } : undefined;
+    },
     cancelStep: () => scene.cancelStep(),
     clearHistory: () => scene.clearHistory(),
     canUndo: () => scene.canUndo,
     canRedo: () => scene.canRedo,
+    undoCount: () => scene.undoCount,
+    redoCount: () => scene.redoCount,
+    onStepEnded: (listener) => onStepEnded(scene, listener),
+    flushStep: (targetRev) => flushStep(scene, targetRev),
     recordEntry: (entry) => scene.recordEntry(entry),
     historyBudget: () => scene.historyBudget,
     setHistoryBudget: (bytes) => scene.setHistoryBudget(bytes),

@@ -10,7 +10,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { EditorProvider } from "../src/editor-core/react";
 import { RepairPanel } from "../src/features/mesh-repair/ui/RepairPanel";
 import { createTestEditor } from "./helpers/editor-harness";
-import { AppState } from "../src/app/state/app-state";
 import { selectMesh } from "../src/features/select/ux/selection";
 import { SculptToolbox } from "../src/features/sculpt/ui/Toolbox";
 
@@ -195,8 +194,9 @@ describe("Showcase Wave 5 UI controls (#210 & #212)", () => {
     const { scene, spies } = createMockScene();
     const store = createSceneStore(scene);
     cleanups.push(() => store.dispose());
-    const app = new AppState();
-    const item = app.addMesh(store, {
+    const { editor, dispose } = createTestEditor({ store, followStore: false, trackHistory: false  });
+    cleanups.push(dispose);
+    const item = editor.document.addMesh(store, {
       name: "sphere",
       positions: new Float64Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1]),
       indices: new Uint32Array([0, 1, 2, 0, 2, 3]),
@@ -205,16 +205,20 @@ describe("Showcase Wave 5 UI controls (#210 & #212)", () => {
       volumeId: null,
       preset: null,
     });
-    selectMesh(app, (m) => store.select(m), null, item.mesh, false);
+    selectMesh(editor.document, (m) => store.select(m), null, item.mesh, false);
 
     const { host } = mount(
       createElement(
         SceneProvider,
         { store },
         createElement(
-          "div",
-          null,
-          createElement(SculptToolbox, { app, selection: item.mesh }),
+          EditorProvider,
+          { editor },
+          createElement(
+            "div",
+            null,
+            createElement(SculptToolbox, { selection: item.mesh }),
+          ),
         ),
       ),
     );
@@ -227,7 +231,7 @@ describe("Showcase Wave 5 UI controls (#210 & #212)", () => {
       toggle.click();
     });
     expect(toggle.getAttribute("aria-pressed")).toBe("true");
-    expect(app.getSnapshot().sculptDyntopo).toBe(true);
+    expect(editor.toolState.getSnapshot().sculptDyntopo).toBe(true);
 
     const modeSelect = host.querySelector<HTMLSelectElement>('[data-action="sculpt-dyntopo-mode"]')!;
     expect(Array.from(modeSelect.options).map((o) => o.textContent)).toEqual([
@@ -240,7 +244,7 @@ describe("Showcase Wave 5 UI controls (#210 & #212)", () => {
     await act(async () => {
       setNativeValue(modeSelect, "constant-detail");
     });
-    expect(app.getSnapshot().sculptDyntopoMode).toBe("constant-detail");
+    expect(editor.toolState.getSnapshot().sculptDyntopoMode).toBe("constant-detail");
 
     const applyBtn = host.querySelector<HTMLButtonElement>('[data-action="sculpt-dyntopo-apply"]')!;
     await act(async () => {
@@ -256,8 +260,8 @@ describe("Showcase Wave 5 UI controls (#210 & #212)", () => {
     const { scene, spies } = createMockScene();
     const store = createSceneStore(scene);
     cleanups.push(() => store.dispose());
-    const app = new AppState();
-    const item = app.addMesh(store, {
+    const { editor } = createTestEditor({ store, followStore: false, trackHistory: false });
+    const item = editor.document.addMesh(store, {
       name: "defective",
       positions: new Float64Array(60),
       indices: new Uint32Array([0, 1, 2]),
@@ -266,15 +270,14 @@ describe("Showcase Wave 5 UI controls (#210 & #212)", () => {
       volumeId: null,
       preset: null,
     });
-    selectMesh(app, (m) => store.select(m), null, item.mesh, false);
+    selectMesh(editor.document, (m) => store.select(m), null, item.mesh, false);
 
-    const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
     cleanups.push(() => editor.dispose());
     const { host } = mount(
       createElement(
         SceneProvider,
         { store },
-        createElement(EditorProvider, { editor }, createElement(RepairPanel, { app, scene })),
+        createElement(EditorProvider, { editor }, createElement(RepairPanel, { scene })),
       ),
     );
     await act(async () => {

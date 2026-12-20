@@ -1,10 +1,10 @@
+import { createTestEditor } from "./helpers/editor-harness";
 // The Create dialog's behaviour (#259): shape specs and defaults, the engine
 // shape they map to, triangle estimates against the real generator, the
 // checks, naming, where generation runs, and adding as one undo step.
 import { generatePrimitive, type PrimitiveShape, Scene, type SceneLike } from "fast-mesh-wasm";
 import { createSceneStore } from "fast-mesh-wasm/store";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AppState } from "../src/app/state/app-state";
 import { createPrimitiveCommands } from "../src/features/home/ux/create-commands";
 import { createDialogOf } from "../src/features/home/ux/create-dialog-state";
 import {
@@ -30,13 +30,13 @@ afterEach(() => {
 function open() {
   const scene = new Scene();
   const store = createSceneStore(scene);
-  const app = new AppState();
-  app.follow(store);
+  const { editor } = createTestEditor();
+  editor.document.follow(store);
   cleanups.push(() => {
     store.dispose();
     scene.free();
   });
-  return { scene, store, app };
+  return { scene, store, editor };
 }
 
 describe("Create shapes", () => {
@@ -152,12 +152,12 @@ describe("Create runs where the engine runs", () => {
 
 describe("addPrimitive", () => {
   it("adds the shape as one undo step: undo removes it, redo brings it back", async () => {
-    const { scene, store, app } = open();
+    const { scene, store, editor } = open();
     const mesh = generatePrimitive({ kind: "box", size: [2, 4, 6] });
     expect(scene.canUndo()).toBe(false);
-    const { item, done } = addPrimitive(store, app, mesh, { name: "Box", centre: [10, 0, -5], rotationDeg: [0, 90, 0] });
+    const { item, done } = addPrimitive(store, editor.document, mesh, { name: "Box", centre: [10, 0, -5], rotationDeg: [0, 90, 0] });
     await done;
-    expect(app.getSnapshot().items).toEqual([item]);
+    expect(editor.document.getSnapshot().items).toEqual([item]);
     expect(item).toMatchObject({ name: "Box", triangles: 12, center: [10, 0, -5] });
     expect(item.radius).toBeCloseTo(Math.hypot(2, 4, 6) / 2, 5);
     // The mesh origin is the centre; the rotation is baked in, the placement stays identity.
@@ -182,17 +182,17 @@ describe("addPrimitive", () => {
     expect(scene.canUndo()).toBe(false);
     // The mesh goes, and its row with it (#269).
     expect(scene.has(item.mesh)).toBe(false);
-    expect(app.getSnapshot().items).toEqual([]);
+    expect(editor.document.getSnapshot().items).toEqual([]);
     store.redo();
     expect(scene.inspect.measure(item.mesh).volume).toBeCloseTo(48, 3);
-    expect(app.getSnapshot().items).toEqual([item]);
+    expect(editor.document.getSnapshot().items).toEqual([item]);
   });
 
   it("adds nothing when the scene refuses the mesh", () => {
-    const { scene, store, app } = open();
+    const { scene, store, editor } = open();
     const bad = { positions: Float32Array.from([0, 0, 0]), indices: Uint32Array.from([0, 1, 2]) };
-    expect(() => addPrimitive(store, app, bad, { name: "Bad", centre: [0, 0, 0], rotationDeg: [0, 0, 0] })).toThrow();
-    expect(app.getSnapshot().items).toEqual([]);
+    expect(() => addPrimitive(store, editor.document, bad, { name: "Bad", centre: [0, 0, 0], rotationDeg: [0, 0, 0] })).toThrow();
+    expect(editor.document.getSnapshot().items).toEqual([]);
     expect(store.getSnapshot().meshes.size).toBe(0);
     expect(scene.canUndo()).toBe(false);
   });
@@ -200,10 +200,10 @@ describe("addPrimitive", () => {
 
 describe("Create dialog state and commands", () => {
   it("opens afresh, keeps a preview only while open, and clears it on close", () => {
-    const app = new AppState();
-    const dialog = createDialogOf(app);
-    expect(createDialogOf(app)).toBe(dialog);
-    expect(createDialogOf(new AppState())).not.toBe(dialog);
+    const { editor } = createTestEditor();
+    const dialog = createDialogOf(editor);
+    expect(createDialogOf(editor)).toBe(dialog);
+    expect(createDialogOf(createTestEditor().editor)).not.toBe(dialog);
     const mesh = generatePrimitive({ kind: "box" });
     dialog.setPreview({ mesh, centre: [0, 0, 0], rotationDeg: [0, 0, 0] });
     expect(dialog.getSnapshot().preview).toBeNull();
@@ -218,11 +218,11 @@ describe("Create dialog state and commands", () => {
   });
 
   it("puts a Create entry and one per shape in the command palette", () => {
-    const app = new AppState();
-    const cmds = createPrimitiveCommands(app);
+    const { editor } = createTestEditor();
+    const cmds = createPrimitiveCommands(editor);
     expect(cmds.map((c) => c.id)).toEqual(["action:create-primitive", ...CREATE_SHAPES.map((s) => `create:${s.kind}`)]);
     cmds.find((c) => c.id === "create:icosphere")!.run();
-    expect(createDialogOf(app).getSnapshot()).toMatchObject({ open: true, kind: "icosphere" });
+    expect(createDialogOf(editor).getSnapshot()).toMatchObject({ open: true, kind: "icosphere" });
     expect(cmds.find((c) => c.id === "create:plane")!.keywords).toMatch(/grid/);
   });
 });

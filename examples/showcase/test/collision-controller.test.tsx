@@ -1,3 +1,4 @@
+import { createTestEditor } from "./helpers/editor-harness";
 // @vitest-environment jsdom
 // Headless Collision Controller (#306): verifies that active collision pair
 // colouring, group contact colouring, and inter-object rules/overrides stay
@@ -13,7 +14,6 @@ import type { Engine } from "../src/engine/types";
 import { Editor } from "../src/editor-core";
 import { SceneProvider } from "fast-mesh-wasm/react";
 import { EditorProvider } from "../src/editor-core/react";
-import { AppState } from "../src/app/state/app-state";
 import { featureChunks } from "../src/app/ux/feature-chunks";
 import { SceneTreePanel } from "../src/editors/mesh/SceneTreePanel";
 import { ToolDrawer } from "../src/editors/mesh/ToolDrawer";
@@ -75,8 +75,8 @@ function createCollisionMockScene() {
   return { scene, setDefaultCollisionRule, setCollisionRule, clearCollisionRule, setFieldInteraction };
 }
 
-function addSampleMesh(app: AppState, store: ReturnType<typeof createSceneStore>, name: string) {
-  return app.addMesh(store, {
+function addSampleMesh(editor: Editor, store: ReturnType<typeof createSceneStore>, name: string) {
+  return editor.document.addMesh(store, {
     name,
     positions: new Float64Array([0, 0, 0, 1, 0, 0, 0, 1, 0]),
     indices: new Uint32Array([0, 1, 2]),
@@ -88,14 +88,12 @@ function addSampleMesh(app: AppState, store: ReturnType<typeof createSceneStore>
 }
 
 function makeCtx(
-  app: AppState,
+  editor: Editor,
   scene: Scene,
   store = createSceneStore(scene),
 ): EditorContextProps {
-  const editor = new Editor({ store, state: app, followStore: false, trackHistory: false });
   cleanups.push(() => editor.dispose());
   return {
-    app,
     editor,
     engine: { mode: "local", scene, threads: () => 1, isolated: false } as unknown as Engine,
     loader: {} as Loader,
@@ -135,16 +133,16 @@ describe("Headless CollisionControllerProvider (#306)", () => {
   it("renders no hidden [data-background-collision] node and preserves pair colouring, rule settings, and pair overrides across drawer close/switch/reopen", async () => {
     const mock = createCollisionMockScene();
     const store = createSceneStore(mock.scene);
-    const app = new AppState();
-    const itemA = addSampleMesh(app, store, "UpperJaw");
-    const itemB = addSampleMesh(app, store, "LowerJaw");
+    const { editor } = createTestEditor({ store, followStore: false, trackHistory: false });
+    const itemA = addSampleMesh(editor, store, "UpperJaw");
+    const itemB = addSampleMesh(editor, store, "LowerJaw");
 
     await act(async () => {
       await featureChunks.collision.load();
       await featureChunks.meshEdit.load();
     });
 
-    const ctx = makeCtx(app, mock.scene, store);
+    const ctx = makeCtx(editor, mock.scene, store);
     const container = document.createElement("div");
     document.body.appendChild(container);
     let root!: Root;
@@ -160,7 +158,7 @@ describe("Headless CollisionControllerProvider (#306)", () => {
             { editor: ctx.editor },
             createElement(
               CollisionControllerProvider,
-              { app, scene: mock.scene },
+              { scene: mock.scene },
               createElement(ToolDrawer, ctx),
             ),
           ),
@@ -182,7 +180,7 @@ describe("Headless CollisionControllerProvider (#306)", () => {
 
     // Open the Collision drawer and configure default rule, stiffness, margin, and a pair override.
     await act(async () => {
-      app.setActiveTool("collision");
+      editor.openTool("collision");
     });
     expect(container.querySelector('[data-tool-drawer="collision"]')).not.toBeNull();
     expect(container.querySelector("[data-background-collision]")).toBeNull();
@@ -211,7 +209,7 @@ describe("Headless CollisionControllerProvider (#306)", () => {
 
     // Close the drawer (activeTool -> null): no hidden DOM node, pair colouring & rules stay alive.
     await act(async () => {
-      app.setActiveTool(null);
+      editor.openTool(null);
     });
     expect(container.querySelector("[data-tool-drawer]")).toBeNull();
     expect(container.querySelector("[data-background-collision]")).toBeNull();
@@ -224,7 +222,7 @@ describe("Headless CollisionControllerProvider (#306)", () => {
 
     // Switch to another tool: still no hidden collision DOM node, colouring stays alive.
     await act(async () => {
-      app.setActiveTool("planeCut");
+      editor.openTool("planeCut");
     });
     expect(container.querySelector('[data-tool-drawer="planeCut"]')).not.toBeNull();
     expect(container.querySelector("[data-background-collision]")).toBeNull();
@@ -233,7 +231,7 @@ describe("Headless CollisionControllerProvider (#306)", () => {
 
     // Reopen Collision drawer: persisted stiffness, contact margin, and pair override are intact.
     await act(async () => {
-      app.setActiveTool("collision");
+      editor.openTool("collision");
     });
     expect(container.querySelector('[data-tool-drawer="collision"]')).not.toBeNull();
     expect(container.querySelector("[data-background-collision]")).toBeNull();
@@ -248,16 +246,16 @@ describe("Headless CollisionControllerProvider (#306)", () => {
     const mock = createCollisionMockScene();
     const store = createSceneStore(mock.scene);
     const contactGroupSpy = vi.spyOn(store, "setContactGroup");
-    const app = new AppState();
-    const itemA = addSampleMesh(app, store, "ToothA");
-    const itemB = addSampleMesh(app, store, "ToothB");
-    addSampleMesh(app, store, "ToothC");
+    const { editor } = createTestEditor({ store, followStore: false, trackHistory: false });
+    const itemA = addSampleMesh(editor, store, "ToothA");
+    const itemB = addSampleMesh(editor, store, "ToothB");
+    addSampleMesh(editor, store, "ToothC");
 
     await act(async () => {
       await featureChunks.collision.load();
     });
 
-    const ctx = makeCtx(app, mock.scene, store);
+    const ctx = makeCtx(editor, mock.scene, store);
     const container = document.createElement("div");
     document.body.appendChild(container);
     let root!: Root;
@@ -273,7 +271,7 @@ describe("Headless CollisionControllerProvider (#306)", () => {
             { editor: ctx.editor },
             createElement(
               CollisionControllerProvider,
-              { app, scene: mock.scene },
+              { scene: mock.scene },
               createElement(ToolDrawer, ctx),
             ),
           ),
@@ -288,9 +286,9 @@ describe("Headless CollisionControllerProvider (#306)", () => {
 
     // Switch into Group mode and open Collision drawer.
     await act(async () => {
-      app.setGroup({ members: [itemA.mesh, itemB.mesh], pairs: "all" });
-      app.setCollisionMode("group");
-      app.setActiveTool("collision");
+      editor.document.setGroup({ members: [itemA.mesh, itemB.mesh], pairs: "all" });
+      editor.toolState.setCollisionMode("group");
+      editor.openTool("collision");
     });
 
     expect(contactGroupSpy).toHaveBeenCalledWith(
@@ -303,7 +301,7 @@ describe("Headless CollisionControllerProvider (#306)", () => {
     // Close the drawer: contact group must stay registered without any hidden DOM mount.
     contactGroupSpy.mockClear();
     await act(async () => {
-      app.setActiveTool(null);
+      editor.openTool(null);
     });
     expect(container.querySelector("[data-tool-drawer]")).toBeNull();
     expect(container.querySelector("[data-background-collision]")).toBeNull();
@@ -313,19 +311,19 @@ describe("Headless CollisionControllerProvider (#306)", () => {
 
     // Switch to another tool, then reopen Collision: group mode UI reflects the live group.
     await act(async () => {
-      app.setActiveTool("transform");
+      editor.openTool("transform");
     });
     expect(container.querySelector('[data-tool-drawer="transform"]')).not.toBeNull();
     expect(container.querySelector("[data-background-collision]")).toBeNull();
 
     await act(async () => {
-      app.setActiveTool("collision");
+      editor.openTool("collision");
     });
     expect(container.querySelector('[data-control="all-pairs"]')).not.toBeNull();
 
     // Leaving Group mode back to Pair releases the "showcase" contact group cleanly.
     await act(async () => {
-      app.setCollisionMode("pair");
+      editor.toolState.setCollisionMode("pair");
     });
     expect(contactGroupSpy).toHaveBeenCalledWith("showcase", null);
   });
@@ -334,15 +332,15 @@ describe("Headless CollisionControllerProvider (#306)", () => {
     const mock = createCollisionMockScene();
     const store = createSceneStore(mock.scene);
     const contactGroupSpy = vi.spyOn(store, "setContactGroup");
-    const app = new AppState();
-    const upper = addSampleMesh(app, store, "UpperJaw.stl");
-    const lower = addSampleMesh(app, store, "LowerJaw.stl");
+    const { editor } = createTestEditor({ store, followStore: false, trackHistory: false });
+    const upper = addSampleMesh(editor, store, "UpperJaw.stl");
+    const lower = addSampleMesh(editor, store, "LowerJaw.stl");
 
     await act(async () => {
       await featureChunks.collision.load();
     });
 
-    const ctx = makeCtx(app, mock.scene, store);
+    const ctx = makeCtx(editor, mock.scene, store);
     const container = document.createElement("div");
     document.body.appendChild(container);
     let root!: Root;
@@ -358,10 +356,8 @@ describe("Headless CollisionControllerProvider (#306)", () => {
             { editor: ctx.editor },
             createElement(
               CollisionControllerProvider,
-              { app, scene: mock.scene },
-              createElement(SceneTreePanel, {
-                app,
-                onLoad: vi.fn(),
+              { scene: mock.scene },
+              createElement(SceneTreePanel, {onLoad: vi.fn(),
                 onCancelLoad: vi.fn(),
                 onLoadPhantom: vi.fn(),
                 onLoadSample: vi.fn(),
@@ -382,29 +378,29 @@ describe("Headless CollisionControllerProvider (#306)", () => {
 
     // Create an Analyze Group, click Tune to hand off to Collision Group mode, then close the drawer.
     await act(async () => {
-      app.createAnalyzeGroup([upper.mesh, lower.mesh], "Occlusion");
+      editor.document.createAnalyzeGroup([upper.mesh, lower.mesh], "Occlusion");
     });
-    const groupId = app.getSnapshot().meshGroups[0].id;
+    const groupId = editor.document.getSnapshot().meshGroups[0].id;
     const tuneBtn = container.querySelector(`[data-action="group-tune-${groupId}"]`) as HTMLButtonElement;
     expect(tuneBtn).not.toBeNull();
 
     await act(async () => {
       tuneBtn.click();
     });
-    expect(app.getSnapshot().collisionMode).toBe("group");
+    expect(editor.toolState.getSnapshot().collisionMode).toBe("group");
     expect(contactGroupSpy).toHaveBeenCalledWith("showcase", expect.objectContaining({ meshes: [upper.mesh, lower.mesh] }));
 
     // Closing the drawer keeps "showcase" alive without SceneTreePanel trying to reclaim showcase-named-*.
     contactGroupSpy.mockClear();
     await act(async () => {
-      app.setActiveTool(null);
+      editor.openTool(null);
     });
     expect(container.querySelector("[data-background-collision]")).toBeNull();
     expect(contactGroupSpy).not.toHaveBeenCalledWith(`showcase-named-${groupId}`, expect.anything());
 
     // Switching back to Pair mode releases "showcase" and restores the Analyze Group cleanly.
     await act(async () => {
-      app.setCollisionMode("pair");
+      editor.toolState.setCollisionMode("pair");
     });
     expect(contactGroupSpy).toHaveBeenCalledWith("showcase", null);
     expect(contactGroupSpy).toHaveBeenCalledWith(
@@ -417,10 +413,11 @@ describe("Headless CollisionControllerProvider (#306)", () => {
     const mock = createCollisionMockScene();
     const store = createSceneStore(mock.scene);
     const contactGroupSpy = vi.spyOn(store, "setContactGroup");
-    const app = new AppState();
-    const itemA = addSampleMesh(app, store, "PartA");
-    const itemB = addSampleMesh(app, store, "PartB");
+    const { editor } = createTestEditor({ store, followStore: false, trackHistory: false });
+    const itemA = addSampleMesh(editor, store, "PartA");
+    const itemB = addSampleMesh(editor, store, "PartB");
 
+    const ctx = makeCtx(editor, mock.scene, store);
     const container = document.createElement("div");
     document.body.appendChild(container);
     let root!: Root;
@@ -431,13 +428,18 @@ describe("Headless CollisionControllerProvider (#306)", () => {
         createElement(
           SceneProvider,
           { store },
-          createElement(CollisionPanel, { app, scene: mock.scene }),
+          createElement(
+            EditorProvider,
+            { editor: ctx.editor },
+            createElement(CollisionPanel, { scene: mock.scene }),
+          ),
         ),
       );
     });
     cleanups.push(async () => {
       await act(async () => root.unmount());
       container.remove();
+      ctx.editor.dispose();
       store.dispose();
     });
 

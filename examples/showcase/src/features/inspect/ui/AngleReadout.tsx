@@ -1,16 +1,18 @@
 // The angle measure's readout in the inspect panel (#257): the hint while
 // the tool is armed, the points picked so far, the angle and the arm
 // lengths (in the unit setting), and Clear.
-import { type AppState, type InspectTool, useViewState } from "../../../app/state/app-state";
+import { useEditor, useView } from "../../../editor-core/react";
+import type { InspectTool } from "../../../editor-core/state/types";
 import { formatLength } from "../../../shared/ux/units";
 import { angleDegrees, formatAngle } from "../ux/angle-measure";
 import { rulerDistance } from "../ux/inspect-tools";
 import { objectInfoOf, useObjectInfoState } from "../ux/object-info-state";
 
-export function AngleReadout(props: { app: AppState; tool: InspectTool | null }) {
-  const { app, tool } = props;
-  const points = useObjectInfoState(app, (s) => s.angle);
-  const unit = useViewState(app.view, (s) => s.units);
+export function AngleReadout(props: { tool: InspectTool | null }) {
+  const { tool } = props;
+  const editor = useEditor();
+  const points = useObjectInfoState(editor, (s) => s.angle);
+  const unit = useView((s) => s.units);
   if (tool !== "angle" && points.length === 0) {
     return null;
   }
@@ -32,7 +34,7 @@ export function AngleReadout(props: { app: AppState; tool: InspectTool | null })
           ) : (
             `${points.length} of 3 points · click the ${points.length === 1 ? "vertex" : "second arm"}`
           )}{" "}
-          <button type="button" data-action="angle-clear" title="Clear the angle" onClick={() => objectInfoOf(app).set({ angle: [] })}>
+          <button type="button" data-action="angle-clear" title="Clear the angle" onClick={() => objectInfoOf(editor).set({ angle: [] })}>
             Clear
           </button>
         </p>

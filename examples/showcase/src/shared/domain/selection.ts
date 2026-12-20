@@ -4,7 +4,7 @@
 // from the secondaries in order.
 import type { MeshHandle } from "fast-mesh-wasm";
 
-/** Minimal multi-selection state port satisfied by `AppState`. */
+/** Minimal multi-selection state port satisfied by `EditorDocument`. */
 export interface SelectionStatePort {
   getSnapshot(): { readonly multi: readonly MeshHandle[] };
   setMulti(multi: readonly MeshHandle[]): void;

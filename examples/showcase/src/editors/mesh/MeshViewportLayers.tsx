@@ -5,7 +5,7 @@ import type { Scene } from "fast-mesh-wasm";
 import { useScene, useStoreSelector } from "fast-mesh-wasm/react";
 import { meshState } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
-import { type AppState, useToolState } from "../../app/state/app-state";
+import { useToolState } from "../../editor-core/react";
 import {
   AlignToolsLayer,
   BuildPlateLayer,
@@ -36,25 +36,24 @@ import type { ViewportMeshContext, ViewportSceneContext } from "../../viewport/u
 
 /** Renders all mesh-editor scene layers (sculpt/mask, CT, inspect, modeling, overlays) inside `<Viewport />`. */
 export function MeshViewportSceneLayers(ctx: ViewportSceneContext) {
-  const { app, scene, loader, items, selection } = ctx;
+  const { scene, loader, items, selection } = ctx;
   const store = useScene();
-  const sculpt = useToolState(app.tools, (s) => s.sculpt);
-  const sculptRemesh = useToolState(app.tools, (s) => s.sculptRemesh);
-  const sculptLiveRemesh = useToolState(app.tools, (s) => s.sculptLiveRemesh);
-  const maskPaint = useToolState(app.tools, (s) => s.maskPaint);
+  const sculpt = useToolState((s) => s.sculpt);
+  const sculptRemesh = useToolState((s) => s.sculptRemesh);
+  const sculptLiveRemesh = useToolState((s) => s.sculptLiveRemesh);
+  const maskPaint = useToolState((s) => s.maskPaint);
   const visMask = useStoreSelector((s) =>
     items.map((i) => (!i.locked && meshState(s, i.mesh).desired.visible ? "1" : "0")).join(""),
   );
   const hasEligibleMesh = visMask.includes("1");
 
-  useMaskPaintDisarm({ app, maskPaint, selection, items, hasEligibleMesh });
+  useMaskPaintDisarm({ maskPaint, selection, items, hasEligibleMesh });
   const maskTracker = useMaskTracker(scene, store);
 
   return (
     <>
       {sculpt !== null ? (
         <SculptLayer
-          app={app}
           scene={scene}
           sculpt={sculpt}
           remesh={sculptRemesh}
@@ -63,39 +62,39 @@ export function MeshViewportSceneLayers(ctx: ViewportSceneContext) {
         />
       ) : null}
       {/* Mask paint owns the pointer while armed (like sculpt, it disarms the gizmo's claim); sculpt wins when both arm. */}
-      {maskPaint && sculpt === null ? <MaskLayer app={app} scene={scene} maskTracker={maskTracker} /> : null}
-      <SceneSlices app={app} loader={loader} scene={scene} />
-      <SceneVolume app={app} loader={loader} scene={scene} />
-      <InspectLayers app={app} scene={scene} items={items} />
-      <FaceSelectionLayer app={app} store={store} />
-      <DeformHandlesLayer app={app} store={store} />
-      <MetrologyOverlaysLayer app={app} store={store} />
-      <HollowPlaceToolsLayer app={app} store={store} />
-      <LatticePreviewLayer app={app} store={store} />
-      <PlacementPicksLayer app={app} store={store} />
-      <AlignToolsLayer app={app} store={store} />
-      <SurfacePathLayer app={app} store={store} />
-      <PolylineLayer app={app} />
-      <CreatePreviewLayer app={app} />
-      <TextPreviewLayer app={app} />
-      <BuildPlateLayer app={app} />
-      <ReliefPreviewLayer app={app} />
-      <PlaneCutPreviewLayer app={app} items={items} />
-      <SegmentCutLayer app={app} items={items} scene={scene} />
+      {maskPaint && sculpt === null ? <MaskLayer scene={scene} maskTracker={maskTracker} /> : null}
+      <SceneSlices loader={loader} scene={scene} />
+      <SceneVolume loader={loader} scene={scene} />
+      <InspectLayers scene={scene} items={items} />
+      <FaceSelectionLayer store={store} />
+      <DeformHandlesLayer store={store} />
+      <MetrologyOverlaysLayer store={store} />
+      <HollowPlaceToolsLayer store={store} />
+      <LatticePreviewLayer store={store} />
+      <PlacementPicksLayer store={store} />
+      <AlignToolsLayer store={store} />
+      <SurfacePathLayer store={store} />
+      <PolylineLayer />
+      <CreatePreviewLayer />
+      <TextPreviewLayer />
+      <BuildPlateLayer />
+      <ReliefPreviewLayer />
+      <PlaneCutPreviewLayer items={items} />
+      <SegmentCutLayer items={items} scene={scene} />
     </>
   );
 }
 
 /** Renders per-mesh editor overlays (`RepairOverlays`, `SculptMaskOverlay`, `LatticeSeeThrough`). */
 export function MeshViewportMeshOverlays(
-  props: ViewportMeshContext & { app: AppState; scene: Scene | WorkerScene },
+  props: ViewportMeshContext & { scene: Scene | WorkerScene },
 ) {
-  const { app, scene, item, binding } = props;
+  const { scene, item, binding } = props;
   return (
     <>
-      <RepairOverlays app={app} scene={scene} item={item} bound={binding} />
-      <SculptMaskOverlay app={app} item={item} bound={binding} />
-      <LatticeSeeThrough app={app} mesh={item.mesh} bound={binding} />
+      <RepairOverlays scene={scene} item={item} bound={binding} />
+      <SculptMaskOverlay item={item} bound={binding} />
+      <LatticeSeeThrough mesh={item.mesh} bound={binding} />
     </>
   );
 }

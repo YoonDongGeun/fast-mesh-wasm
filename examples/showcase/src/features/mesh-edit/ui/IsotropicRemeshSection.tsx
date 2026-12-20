@@ -4,7 +4,7 @@
 // triangle count now and about how many the target gives, and the run.
 // What it does lives in `ux/use-isotropic-remesh.ts`.
 import type { SceneStore } from "fast-mesh-wasm/store";
-import type { Item } from "../../../app/state/app-state";
+import type { Item } from "../../../editor-core/state/types";
 import { LengthInput } from "../../../shared/ui/LengthInput";
 import { formatLength, type LengthUnit } from "../../../shared/ux/units";
 import { MAX_REMESH_ITERATIONS } from "../ux/isotropic-remesh";
