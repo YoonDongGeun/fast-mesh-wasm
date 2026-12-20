@@ -60,10 +60,9 @@ export function createTestEditor(
 ): TestEditorHarness {
   const store = opts?.store ?? createSceneStore(createHeadlessMockScene());
   const scene = store.scene as Scene;
-  const app = opts?.app ?? new AppState();
   const editor = new Editor({
     store,
-    state: app,
+    ...(opts?.app !== undefined ? { state: opts.app } : {}),
     document: opts?.document,
     view: opts?.view,
     workspace: opts?.workspace,
@@ -80,7 +79,7 @@ export function createTestEditor(
     toolState: editor.toolState,
     store,
     scene,
-    app,
+    app: editor.state,
     dispose: () => editor.dispose(),
   };
 }

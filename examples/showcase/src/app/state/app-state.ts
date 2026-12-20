@@ -100,6 +100,9 @@ export class AppState {
   #lastDoc: EditorDocumentSnapshot;
   #lastTools: EditorToolsSnapshot;
   #syncing = false;
+  #pendingDocSync = false;
+  #pendingToolsSync = false;
+  #pendingNotify = false;
   #batchDepth = 0;
   #batchDirty = false;
   readonly #listeners = new Set<() => void>();
@@ -130,7 +133,7 @@ export class AppState {
     this.#lastDoc = this.document.getSnapshot();
     this.#lastTools = this.tools.getSnapshot();
     if (shared !== undefined) {
-      this.#syncDocToTools();
+      this.#drainSync("doc", false);
     }
     this.#snap = this.#compose();
 
@@ -143,29 +146,53 @@ export class AppState {
     };
 
     this.document.subscribe(() => {
-      if (this.#syncing) return;
-      this.#syncDocToTools();
-      this.#lastDoc = this.document.getSnapshot();
-      notify();
+      if (this.#syncing) {
+        this.#pendingDocSync = true;
+        this.#pendingNotify = true;
+        return;
+      }
+      this.#drainSync("doc", true);
+      if (this.#pendingNotify) {
+        this.#pendingNotify = false;
+        notify();
+      }
     });
     this.view.subscribe(notify);
     this.workspace.subscribe(notify);
     this.tools.subscribe(() => {
-      if (this.#syncing) return;
-      this.#syncToolsToDoc();
-      this.#lastTools = this.tools.getSnapshot();
-      notify();
+      if (this.#syncing) {
+        this.#pendingToolsSync = true;
+        this.#pendingNotify = true;
+        return;
+      }
+      this.#drainSync("tools", true);
+      if (this.#pendingNotify) {
+        this.#pendingNotify = false;
+        notify();
+      }
     });
 
     this.document.onItemRemoved((item) => {
+      if (this.#syncing) {
+        this.#pendingToolsSync = true;
+        this.#pendingNotify = true;
+      }
+      const wasOuter = !this.#syncing;
       this.#syncing = true;
       try {
         this.tools.dropItem(item, { skipDocumentFields: true });
-        this.#lastTools = this.tools.getSnapshot();
+        if (wasOuter) {
+          this.#drainPendingLoops();
+        }
       } finally {
-        this.#syncing = false;
+        if (wasOuter) {
+          this.#syncing = false;
+        }
       }
-      notify();
+      if (wasOuter) {
+        this.#pendingNotify = false;
+        notify();
+      }
       for (const listener of this.#itemRemovedListeners) {
         listener(item);
       }
@@ -177,9 +204,43 @@ export class AppState {
     return new AppState(defaultSettings(), shared);
   }
 
+  #drainSync(source: "doc" | "tools", shouldNotify: boolean): void {
+    this.#syncing = true;
+    if (source === "doc") this.#pendingDocSync = true;
+    else this.#pendingToolsSync = true;
+    if (shouldNotify) this.#pendingNotify = true;
+    try {
+      this.#drainPendingLoops();
+    } finally {
+      this.#syncing = false;
+    }
+  }
+
+  #drainPendingLoops(): void {
+    const MAX_SYNC_PASSES = 16;
+    for (let pass = 0; pass < MAX_SYNC_PASSES; pass++) {
+      const doDoc = this.#pendingDocSync;
+      const doTools = this.#pendingToolsSync;
+      if (!doDoc && !doTools) {
+        return;
+      }
+      this.#pendingDocSync = false;
+      this.#pendingToolsSync = false;
+      if (doDoc) {
+        this.#syncDocToTools();
+      }
+      if (doTools) {
+        this.#syncToolsToDoc();
+      }
+    }
+    this.#pendingDocSync = false;
+    this.#pendingToolsSync = false;
+  }
+
   #syncDocToTools(): void {
     const doc = this.document.getSnapshot();
     const prevDoc = this.#lastDoc;
+    this.#lastDoc = doc;
     const tools = this.tools.getSnapshot();
     const patch: Partial<{ -readonly [K in keyof EditorToolsSnapshot]: EditorToolsSnapshot[K] }> = {};
 
@@ -223,19 +284,15 @@ export class AppState {
     }
 
     if (Object.keys(patch).length > 0) {
-      this.#syncing = true;
-      try {
-        this.tools.applyPatch(patch);
-        this.#lastTools = this.tools.getSnapshot();
-      } finally {
-        this.#syncing = false;
-      }
+      this.#lastTools = { ...this.#lastTools, ...patch };
+      this.tools.applyPatch(patch);
     }
   }
 
   #syncToolsToDoc(): void {
     const tools = this.tools.getSnapshot();
     const prevTools = this.#lastTools;
+    this.#lastTools = tools;
     const doc = this.document.getSnapshot();
     const docPatch: Partial<{ -readonly [K in keyof EditorDocumentSnapshot]: EditorDocumentSnapshot[K] }> = {};
 
@@ -266,13 +323,8 @@ export class AppState {
     }
 
     if (Object.keys(docPatch).length > 0) {
-      this.#syncing = true;
-      try {
-        this.document.applyPatch(docPatch);
-        this.#lastDoc = this.document.getSnapshot();
-      } finally {
-        this.#syncing = false;
-      }
+      this.#lastDoc = { ...this.#lastDoc, ...docPatch };
+      this.document.applyPatch(docPatch);
     }
   }
 

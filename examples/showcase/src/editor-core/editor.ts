@@ -62,9 +62,17 @@ export class Editor implements EditorCore<AppState, ActiveToolId, InteractionKin
       onHistoryNotice: (text) => this.workspace.setHistoryNotice(text),
       getCollisionMode: () => this.toolState.getSnapshot().collisionMode,
     });
-    this.state = state ?? AppState.fromStores({
-      document: this.document, view: this.view, workspace: this.workspace, tools: this.toolState,
-    });
+    const sharedMatch =
+      state !== undefined &&
+      state.document === this.document &&
+      state.view === this.view &&
+      state.workspace === this.workspace &&
+      state.tools === this.toolState;
+    this.state = sharedMatch
+      ? state
+      : AppState.fromStores({
+          document: this.document, view: this.view, workspace: this.workspace, tools: this.toolState,
+        });
 
     this.pointer = new ShowcasePointerRouter(this.toolState, this.workspace);
     this.pointer.attachNavigationLock(this.scene.camera.navigationLock);
