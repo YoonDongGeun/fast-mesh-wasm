@@ -8,14 +8,13 @@ import type { MeshHandle, Scene } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { AppState } from "../../../app/state/app-state";
-import { inspect } from "../../../app/state/readouts";
+import { useEditor } from "../../../editor-core/react";
+import { inspect } from "../../../editor-core/state/readouts";
 import { type AnalysisSummary, MAX_LISTED, summarize } from "../../../shared/domain/repair-metrics";
 
 export { MAX_LISTED };
 
 export function useRepairAnalysis(args: {
-  app: AppState;
   scene: Scene | WorkerScene;
   store: SceneStore;
   mesh: MeshHandle | null;
@@ -24,7 +23,8 @@ export function useRepairAnalysis(args: {
   /** Called on each triangle change of `mesh`, before its re-analysis is scheduled (stable identity). */
   onTriangleChange: () => void;
 }) {
-  const { app, scene, store, mesh, weldTolerance, onTriangleChange } = args;
+  const { scene, store, mesh, weldTolerance, onTriangleChange } = args;
+  const editor = useEditor();
   const [analysis, setAnalysis] = useState<{ mesh: MeshHandle; summary: AnalysisSummary } | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
   const [checkSelfIntersections, setCheckSelfIntersections] = useState(false);
@@ -51,8 +51,8 @@ export function useRepairAnalysis(args: {
           setSelfIntersects(a.selfIntersects);
           // The 3D overlay shares the raw analysis (loop vertices, edge and
           // triangle lists the summary drops); a new object refreshes it.
-          app.setRepairAnalysis({ mesh: target, analysis: a });
-          const name = app.getSnapshot().items.find((i) => i.mesh === target)?.name ?? "";
+          editor.toolState.setRepairAnalysis({ mesh: target, analysis: a });
+          const name = editor.document.getSnapshot().items.find((i) => i.mesh === target)?.name ?? "";
           inspect.repair.analysis = { mesh: name, summary };
           inspect.repair.analyses++;
         }
@@ -64,7 +64,7 @@ export function useRepairAnalysis(args: {
         }
       }
     },
-    [scene, app],
+    [scene, editor],
   );
 
   // Analyse on selection, and again whenever its triangles change (a
@@ -76,7 +76,7 @@ export function useRepairAnalysis(args: {
       setSelfIntersects(null);
       setAnalyzing(false);
       inspect.repair.analysis = null;
-      app.setRepairAnalysis(null);
+      editor.toolState.setRepairAnalysis(null);
       return;
     }
     void analyze(mesh);

@@ -256,7 +256,7 @@ function section(store: SceneStore, app: AppState) {
   return () => {
     const items = app.getSnapshot().items;
     const activeItem = items.find((i) => i.mesh === store.getSnapshot().selection) ?? null;
-    return createElement(LatticeSection, { app, store, activeItem, units: "mm", disabled: false });
+    return createElement(LatticeSection, { store, activeItem, units: "mm", disabled: false });
   };
 }
 
@@ -273,7 +273,7 @@ describe("lattice section", () => {
     vi.useFakeTimers();
     const { scene, store, app } = harness();
     const item = add(store, app, "Block", makeBox(1));
-    const { container } = mount(store, section(store, app));
+    const { container } = mount(store, section(store, app), app);
     await rest();
     const $ = <T extends Element>(s: string) => container.querySelector<T>(s);
     // Two across: 0.33 cells and 0.05 walls by default.
@@ -344,7 +344,7 @@ describe("lattice section", () => {
     });
     const solid = add(store, app, "Solid", makeBox(1));
     store.select(item.mesh);
-    const { container, render } = mount(store, section(store, app));
+    const { container, render } = mount(store, section(store, app), app);
     await rest();
     const $ = <T extends Element>(s: string) => container.querySelector<T>(s);
     await type($<HTMLInputElement>("[data-lattice-cell]"), "0.75");
@@ -377,7 +377,7 @@ describe("lattice section", () => {
     vi.useFakeTimers();
     const { scene, store, app } = harness();
     const item = add(store, app, "Block", makeBox(1));
-    const { container, unmount } = mount(store, section(store, app));
+    const { container, unmount } = mount(store, section(store, app), app);
     await rest();
     const $ = <T extends Element>(s: string) => container.querySelector<T>(s);
     await type($<HTMLInputElement>("[data-lattice-voxel]"), "0.002");
@@ -445,7 +445,7 @@ describe("lattice section", () => {
     const { scene, store, app } = harness();
     const open = makeBox(1);
     const item = add(store, app, "Open", { ...open, indices: open.indices.slice(3) });
-    const { container } = mount(store, section(store, app));
+    const { container } = mount(store, section(store, app), app);
     await rest();
     await click(container.querySelector("[data-lattice-run]"));
     const report = container.querySelector("[data-lattice-report]");
@@ -458,7 +458,7 @@ describe("lattice section", () => {
     vi.useFakeTimers();
     const { store, app } = harness();
     add(store, app, "Block", makeBox(1));
-    const { container } = mount(store, () => createElement(ModelingPanel, { app }), app);
+    const { container } = mount(store, () => createElement(ModelingPanel), app);
     await rest();
     const hollow = container.querySelector("[data-modeling-hollow-section]");
     expect(hollow?.nextElementSibling?.matches("[data-lattice-section]")).toBe(true);

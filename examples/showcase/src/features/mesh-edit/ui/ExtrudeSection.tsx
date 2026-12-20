@@ -1,34 +1,123 @@
-// The Modeling panel's extrude section (#262): Extrude Faces (the active
-// mesh's face selection, by a distance along normals or an axis) and Extrude
-// Base (the active mesh's boundary, to a flat, capped base). What it does
-// lives in `ux/use-extrude.ts`.
+// The Modeling panel's extrude section (#262): Extrude Faces and Extrude Base
+// bound directly to `editor.commands.modeling.{extrudeFaces,extrudeBase}`.
 import type { SceneStore } from "fast-mesh-wasm/store";
-import type { AppState, Item } from "../../../app/state/app-state";
+import { useState } from "react";
+import { extrudeFacesBlocked, type SignedAxis } from "../../../editor-core/commands";
+import { useCommandRunner, useEditor, useEditorStore, useToolState } from "../../../editor-core/react";
+import type { Item } from "../../../editor-core/state/types";
 import { LengthInput } from "../../../shared/ui/LengthInput";
 import type { LengthUnit } from "../../../shared/ux/units";
-import type { SignedAxis } from "../../transform/ux/placement-math";
+import { EMPTY_U32, sanitizeSelectedTriangles } from "../../select/ux/face-sets";
+import { useSceneRevision } from "../../select/ux/use-scene-revision";
 import { BASE_DIRECTIONS, type BasePlaneMode, FACE_DIRECTIONS } from "../ux/extrude";
-import { useExtrude } from "../ux/use-extrude";
+
+function liveSelection(selected: Uint32Array | undefined, store: SceneStore, item: Item): Uint32Array {
+  if (selected === undefined || selected.length === 0) {
+    return EMPTY_U32;
+  }
+  return sanitizeSelectedTriangles(store.scene.views(item.mesh).indices(), selected);
+}
 
 export function ExtrudeSection(props: {
-  app: AppState;
   store: SceneStore;
   /** The selected mesh, else the first one. */
   activeItem: Item | null;
   units: LengthUnit;
 }) {
-  const { activeItem, units } = props;
-  const x = useExtrude(props);
-  const disabled = x.anyBusy || activeItem === null;
-  const axis = x.baseDirection[1].toUpperCase();
+  const { store, activeItem, units } = props;
+  const editor = useEditor();
+  const cmd = editor.commands.modeling;
+  const m = useEditorStore(cmd.state, (s) => s);
+  const runner = useCommandRunner(editor);
+  const [atState, setAtState] = useState(0);
+  const [crossing, setCrossing] = useState<{ item: Item; faces: Uint32Array } | null>(null);
+
+  const selected = useToolState((s) =>
+    activeItem === null ? undefined : s.wave6.select.selectedByMesh[activeItem.id],
+  );
+  useSceneRevision(store);
+  const selectedFaces = activeItem === null ? EMPTY_U32 : liveSelection(selected, store, activeItem);
+  const selectedCount = selectedFaces.length;
+
+  const baseDirection = m.extrudeDirection;
+  const plane: BasePlaneMode = m.extrudeTargetZ === null ? "below" : "at";
+  const offset = m.extrudeDistance;
+  const at = m.extrudeTargetZ ?? atState;
+  const distance = m.extrudeFacesDistance;
+  const faceDirection = m.extrudeFacesDirection;
+  const disabled = runner.busy || activeItem === null;
+  const busy =
+    runner.busy && (runner.activeId === "modeling:extrude-faces" || runner.activeId === "modeling:extrude-base")
+      ? (runner.activeLabel ?? "Running")
+      : null;
+  const report =
+    m.report !== null && (m.report.label === "Extrude faces" || m.report.label === "Extrude base") ? m.report : null;
+  const facesBlocked =
+    activeItem === null || activeItem.locked || runner.busy || extrudeFacesBlocked(selectedCount, distance);
+  const canRunBase = activeItem !== null && cmd.extrudeBase.canExecute({ mesh: activeItem.mesh });
+  const axis = baseDirection[1].toUpperCase();
+  const crossingCount = crossing?.faces.length ?? 0;
+
+  const runFaces = async () => {
+    if (activeItem === null || facesBlocked) {
+      return;
+    }
+    const item = activeItem;
+    setCrossing(null);
+    const r = await cmd.extrudeFaces.execute({
+      mesh: item.mesh,
+      triangles: liveSelection(editor.toolState.getSnapshot().wave6.select.selectedByMesh[item.id], store, item),
+      distance,
+      direction: faceDirection,
+    });
+    if (r !== undefined && r.selfIntersections !== null && r.selfIntersections.length > 0) {
+      setCrossing({ item, faces: r.selfIntersections });
+    }
+  };
+
+  const runBase = async () => {
+    if (activeItem === null || !canRunBase) {
+      return;
+    }
+    const item = activeItem;
+    setCrossing(null);
+    const r = await cmd.extrudeBase.execute({
+      mesh: item.mesh,
+      direction: baseDirection,
+      distance: offset,
+      targetZ: plane === "at" ? at : null,
+      allLoops: m.extrudeAllLoops,
+      refine: m.extrudeRefine,
+    });
+    if (r !== undefined && r.selfIntersections !== null && r.selfIntersections.length > 0) {
+      setCrossing({ item, faces: r.selfIntersections });
+    }
+  };
+
+  const selectCrossing = () => {
+    if (crossing === null) {
+      return;
+    }
+    editor.toolState.updateWave6((prev) => ({
+      ...prev,
+      select: {
+        ...prev.select,
+        selectedByMesh: {
+          ...prev.select.selectedByMesh,
+          [crossing.item.id]: crossing.faces,
+        },
+      },
+    }));
+    setCrossing(null);
+  };
 
   return (
     <>
       <div className="op" data-extrude-faces-section>
         <h3>Extrude Faces</h3>
         <p className="muted" data-extrude-faces-selection>
-          {x.selectedCount > 0
-            ? `${x.selectedCount.toLocaleString("en")} selected ${x.selectedCount === 1 ? "face" : "faces"} of ${activeItem?.name ?? "the mesh"}.`
+          {selectedCount > 0
+            ? `${selectedCount.toLocaleString("en")} selected ${selectedCount === 1 ? "face" : "faces"} of ${activeItem?.name ?? "the mesh"}.`
             : `No faces selected on ${activeItem?.name ?? "the mesh"}. Pick some with the Select tools.`}
         </p>
         <div className="modes" role="group" aria-label="Extrude direction">
@@ -37,10 +126,10 @@ export function ExtrudeSection(props: {
               key={id}
               type="button"
               data-extrude-faces-direction={id}
-              aria-pressed={x.faceDirection === id}
+              aria-pressed={faceDirection === id}
               disabled={disabled}
               title={title}
-              onClick={() => x.setFaceDirection(id)}
+              onClick={() => cmd.patch({ extrudeFacesDirection: id })}
             >
               {label}
             </button>
@@ -52,18 +141,18 @@ export function ExtrudeSection(props: {
             <LengthInput
               aria-label="Extrude distance"
               data-extrude-faces-distance
-              mm={x.distance}
+              mm={distance}
               unit={units}
               disabled={disabled}
-              onMm={x.setDistance}
+              onMm={(mm) => cmd.patch({ extrudeFacesDistance: mm })}
             />
           </label>
           <button
             type="button"
             data-extrude-faces-run
-            disabled={disabled || x.facesBlocked}
+            disabled={disabled || facesBlocked}
             title="Negative distances push the faces in"
-            onClick={() => void x.runFaces()}
+            onClick={() => void runFaces()}
           >
             Extrude Faces
           </button>
@@ -81,9 +170,9 @@ export function ExtrudeSection(props: {
             <select
               aria-label="Extrude base direction"
               data-extrude-base-direction
-              value={x.baseDirection}
+              value={baseDirection}
               disabled={disabled}
-              onChange={(e) => x.setBaseDirection(e.currentTarget.value as SignedAxis)}
+              onChange={(e) => cmd.patch({ extrudeDirection: e.currentTarget.value as SignedAxis })}
             >
               {BASE_DIRECTIONS.map((d) => (
                 <option key={d} value={d}>
@@ -97,25 +186,27 @@ export function ExtrudeSection(props: {
             <select
               aria-label="Extrude base plane"
               data-extrude-base-plane
-              value={x.plane}
+              value={plane}
               disabled={disabled}
-              onChange={(e) => x.setPlane(e.currentTarget.value as BasePlaneMode)}
+              onChange={(e) =>
+                cmd.patch({ extrudeTargetZ: (e.currentTarget.value as BasePlaneMode) === "below" ? null : at })
+              }
             >
               <option value="below">Past the furthest point</option>
               <option value="at">At a coordinate</option>
             </select>
           </label>
-          {x.plane === "below" ? (
+          {plane === "below" ? (
             <label className="field">
               by ({units})
               <LengthInput
                 aria-label="Base distance past the mesh"
                 data-extrude-base-offset
                 min={0}
-                mm={x.offset}
+                mm={offset}
                 unit={units}
                 disabled={disabled}
-                onMm={(mm) => x.setOffset(Math.max(0, mm))}
+                onMm={(mm) => cmd.patch({ extrudeDistance: Math.max(0, mm) })}
               />
             </label>
           ) : (
@@ -124,10 +215,15 @@ export function ExtrudeSection(props: {
               <LengthInput
                 aria-label="Base coordinate"
                 data-extrude-base-at
-                mm={x.at}
+                mm={at}
                 unit={units}
                 disabled={disabled}
-                onMm={x.setAt}
+                onMm={(next) => {
+                  setAtState(next);
+                  if (cmd.state.getSnapshot().extrudeTargetZ !== null) {
+                    cmd.patch({ extrudeTargetZ: next });
+                  }
+                }}
               />
             </label>
           )}
@@ -137,9 +233,9 @@ export function ExtrudeSection(props: {
             <input
               type="checkbox"
               data-extrude-base-all
-              checked={x.allLoops}
+              checked={m.extrudeAllLoops}
               disabled={disabled}
-              onChange={(e) => x.setAllLoops(e.currentTarget.checked)}
+              onChange={(e) => cmd.patch({ extrudeAllLoops: e.currentTarget.checked })}
             />
             All boundary loops
           </label>
@@ -147,25 +243,25 @@ export function ExtrudeSection(props: {
             <input
               type="checkbox"
               data-extrude-base-refine
-              checked={x.refine}
+              checked={m.extrudeRefine}
               disabled={disabled}
-              onChange={(e) => x.setRefine(e.currentTarget.checked)}
+              onChange={(e) => cmd.patch({ extrudeRefine: e.currentTarget.checked })}
             />
             Refine cap
           </label>
-          <button type="button" data-extrude-base-run disabled={disabled || !x.canRunBase} onClick={() => void x.runBase()}>
+          <button type="button" data-extrude-base-run disabled={disabled || !canRunBase} onClick={() => void runBase()}>
             Extrude Base
           </button>
         </div>
-        {x.busy !== null ? <p className="muted busy">{x.busy}...</p> : null}
-        {x.report !== null ? (
-          <p className={x.report.error ? "report error" : "report"} data-extrude-report>
-            <strong>{x.report.label}:</strong> {x.report.text}
+        {busy !== null ? <p className="muted busy">{busy}...</p> : null}
+        {report !== null ? (
+          <p className={report.error ? "report error" : "report"} data-extrude-report>
+            <strong>{report.label}:</strong> {report.text}
           </p>
         ) : null}
-        {x.crossingCount > 0 ? (
-          <button type="button" data-extrude-select-crossing disabled={disabled} onClick={x.selectCrossing}>
-            Select {x.crossingCount.toLocaleString("en")} crossing {x.crossingCount === 1 ? "face" : "faces"}
+        {crossingCount > 0 ? (
+          <button type="button" data-extrude-select-crossing disabled={disabled} onClick={selectCrossing}>
+            Select {crossingCount.toLocaleString("en")} crossing {crossingCount === 1 ? "face" : "faces"}
           </button>
         ) : null}
       </div>

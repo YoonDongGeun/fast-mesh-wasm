@@ -151,7 +151,7 @@ function mountPanel(name: string, mesh: { positions: Float64Array; indices: Uint
       createElement(
         SceneProvider,
         { store },
-        createElement(EditorProvider, { editor }, createElement(RepairPanel, { app, scene })),
+        createElement(EditorProvider, { editor }, createElement(RepairPanel, { scene })),
       ),
     );
   });

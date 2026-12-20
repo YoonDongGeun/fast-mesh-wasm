@@ -8,7 +8,8 @@
 import { useScene, useSelection } from "fast-mesh-wasm/react";
 import { useEffect, useState } from "react";
 import type { Vec3 } from "../../../io/mesh-data";
-import { type AppState, useSceneState, useToolState, useViewState } from "../../../app/state/app-state";
+import { useDocument, useEditor, useToolState, useView } from "../../../editor-core/react";
+import type { EditorTools } from "../../../editor-core/state/editor-tools";
 import { addPrimitive, PREVIEW_DEBOUNCE_MS, uniqueName } from "../../../engine/ops/create-mesh";
 import { useCreateDialog } from "../../home/ux/create-dialog-state";
 import { selectMesh } from "../../select/ux/selection";
@@ -60,9 +61,9 @@ export function describeTextMesh(mesh: TextMesh, unit: Parameters<typeof formatL
   return parts.join(" · ");
 }
 
-/** Updates `app`'s text (the Place Mesh text) with `patch`. */
-export function updateText(app: AppState, patch: Partial<TextParams>): void {
-  app.updateWave6((prev) => ({
+/** Updates `tools`'s text (the Place Mesh text) with `patch`. */
+export function updateText(tools: Pick<EditorTools, "updateWave6">, patch: Partial<TextParams>): void {
+  tools.updateWave6((prev) => ({
     ...prev,
     printPrep: {
       ...prev.printPrep,
@@ -71,14 +72,15 @@ export function updateText(app: AppState, patch: Partial<TextParams>): void {
   }));
 }
 
-export function useTextTool(app: AppState) {
+export function useTextTool() {
+  const editor = useEditor();
   const store = useScene();
   const [, select] = useSelection();
-  const dialog = textDialogOf(app);
-  const units = useViewState(app.view, (s) => s.units);
-  const items = useSceneState(app.scene, (s) => s.items);
-  const text = useToolState(app.tools, (s) => s.wave6.printPrep.placeParams.text);
-  const createOpen = useCreateDialog(app, (s) => s.open);
+  const dialog = textDialogOf(editor);
+  const units = useView((s) => s.units);
+  const items = useDocument((s) => s.items);
+  const text = useToolState((s) => s.wave6.printPrep.placeParams.text);
+  const createOpen = useCreateDialog(editor, (s) => s.open);
   const [font, setFont] = useState<TypefaceFont | null>(null);
   const [nameDraft, setNameDraft] = useState<string | null>(null);
   const name = nameDraft ?? uniqueName(defaultTextName(text.text), items.map((i) => i.name));
@@ -156,13 +158,13 @@ export function useTextTool(app: AppState) {
       if (mesh.indices.length === 0) {
         throw new Error("The text has no letters to build.");
       }
-      const { item, done } = addPrimitive(store, app, mesh, {
+      const { item, done } = addPrimitive(store, editor.document, mesh, {
         name: name.trim() === "" ? defaultTextName(text.text) : name.trim(),
         centre,
         rotationDeg,
       });
       await done;
-      selectMesh(app, select, store.getSnapshot().selection, item.mesh, false);
+      selectMesh(editor.document, select, store.getSnapshot().selection, item.mesh, false);
       dialog.close();
     } catch (e) {
       setError(message(e));
@@ -175,7 +177,7 @@ export function useTextTool(app: AppState) {
     if (problem !== null) {
       return;
     }
-    armTextStamp(app, text, mode);
+    armTextStamp(editor, text, mode);
     dialog.close();
   };
 
@@ -196,7 +198,7 @@ export function useTextTool(app: AppState) {
 
   return {
     text,
-    setText: (patch: Partial<TextParams>) => updateText(app, patch),
+    setText: (patch: Partial<TextParams>) => updateText(editor.toolState, patch),
     name,
     setName: setNameDraft,
     centre,

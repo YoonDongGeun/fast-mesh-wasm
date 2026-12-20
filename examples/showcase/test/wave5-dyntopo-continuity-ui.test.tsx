@@ -274,7 +274,7 @@ describe("Showcase Wave 5 UI controls (#210 & #212)", () => {
       createElement(
         SceneProvider,
         { store },
-        createElement(EditorProvider, { editor }, createElement(RepairPanel, { app, scene })),
+        createElement(EditorProvider, { editor }, createElement(RepairPanel, { scene })),
       ),
     );
     await act(async () => {

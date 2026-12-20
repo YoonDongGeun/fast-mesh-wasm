@@ -196,7 +196,15 @@ describe.each([
       const b = quad("B", 1, [0, 1, 2, 0, 2, 3]);
       await h.settle();
       const loops = await Promise.all([a, b].map((i) => h.settle(Promise.resolve(h.scene.analyze(i.mesh)))));
-      await h.settle(joinMeshes(h.store, h.app, a.mesh, b, { loopA: loops[0]!.loops[0].id, loopB: loops[1]!.loops[0].id }));
+      await h.settle(
+        joinMeshes(
+          h.store,
+          { document: h.app.document, toolState: h.app.tools },
+          a.mesh,
+          b,
+          { loopA: loops[0]!.loops[0].id, loopB: loops[1]!.loops[0].id },
+        ),
+      );
       await h.settle();
       expect(items(h)).toEqual(["A"]);
       return { h, b };

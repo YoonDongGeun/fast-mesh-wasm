@@ -1,7 +1,7 @@
 // The Image to Relief dialog's shared state (#267): whether it is open, a
 // count of its openings (each starts a fresh form), the files it was handed
 // (dropped on the page, say), and the live preview the viewport layer draws.
-// One per app, kept beside the AppState as the Create and Text dialogs' are.
+// One per editor workspace, kept beside the Create and Text dialogs' state.
 // The three float in the same place: opening this one closes the others.
 import { useSyncExternalStore } from "react";
 import type { Vec3 } from "../../../io/mesh-data";
@@ -83,12 +83,18 @@ export class ReliefDialogState {
 
 const states = new WeakMap<object, ReliefDialogState>();
 
-/** The Image to Relief dialog state of `app`, made on first use. */
+function dialogKey(target: object): object {
+  const ws = (target as { workspace?: unknown }).workspace;
+  return ws !== null && typeof ws === "object" ? ws : target;
+}
+
+/** The Image to Relief dialog state of `app` (or `editor` / `editor.workspace`), made on first use. */
 export function reliefDialogOf(app: object): ReliefDialogState {
-  let state = states.get(app);
+  const key = dialogKey(app);
+  let state = states.get(key);
   if (state === undefined) {
-    state = new ReliefDialogState(app);
-    states.set(app, state);
+    state = new ReliefDialogState(key);
+    states.set(key, state);
   }
   return state;
 }

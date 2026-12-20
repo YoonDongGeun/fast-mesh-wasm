@@ -392,12 +392,16 @@ for (const [mode, open] of [
 
       // A join that fails takes nothing.
       const stale = { ...loops, loopB: { ...loops.loopB, hash: loops.loopB.hash ^ 1n } };
-      await expect(h.settle(joinMeshes(store, app, a.mesh, coloredSource, stale))).rejects.toThrow();
+      await expect(
+        h.settle(joinMeshes(store, { document: app.document, toolState: app.tools }, a.mesh, coloredSource, stale)),
+      ).rejects.toThrow();
       await h.settle();
       expect(app.getSnapshot().items).toEqual([a, coloredSource, c]);
       expect(store.getSnapshot().history.canUndo).toBe(false);
 
-      const r = await h.settle(joinMeshes(store, app, a.mesh, coloredSource, loops));
+      const r = await h.settle(
+        joinMeshes(store, { document: app.document, toolState: app.tools }, a.mesh, coloredSource, loops),
+      );
       expect(r).toEqual({ verticesAdded: 4, trianglesAdded: 2, bridgeTrianglesAdded: 8 });
       await h.settle();
       const joined = shape(h, a.mesh);

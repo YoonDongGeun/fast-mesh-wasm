@@ -1,6 +1,6 @@
 // Print Prep — Hollow Mesh section of the Modeling & Resampling panel (#236).
 import type { HollowBackend } from "fast-mesh-wasm";
-import type { Item } from "../../../app/state/app-state";
+import type { Item } from "../../../editor-core/state/types";
 import { LengthInput } from "../../../shared/ui/LengthInput";
 import type { LengthUnit } from "../../../shared/ux/units";
 import type { usePrintPrepOps } from "../ux/use-print-prep-ops";

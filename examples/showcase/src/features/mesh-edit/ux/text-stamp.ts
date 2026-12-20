@@ -4,7 +4,7 @@
 // one undoable edit of the target (the Place Mesh op). This module builds
 // that stamp and says in words what the settings will do; text-stamp-arm.ts
 // arms the viewport tool with the text.
-import type { Wave6PrintPrepState } from "../../../app/state/wave6-state";
+import type { Wave6PrintPrepState } from "../../../editor-core/state/types";
 import { formatLength, type LengthUnit } from "../../../shared/ux/units";
 import { loadTextFont } from "./text-font";
 import { buildTextMesh, FOLLOW_EDGES_PER_LETTER, refineAcross, type TextParams, textParamsProblem } from "./text-mesh";

@@ -63,7 +63,7 @@ describe("the repair panel, landing late", () => {
       root.render(
         <SceneProvider store={store}>
           <EditorProvider editor={editor}>
-            <Lazy app={app} scene={scene} />
+            <Lazy scene={scene} />
           </EditorProvider>
         </SceneProvider>,
       ),

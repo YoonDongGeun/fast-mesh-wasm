@@ -20,22 +20,33 @@ import type {
 } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
-import type { AppState } from "../../../app/state/app-state";
-import type { Wave6PrintPrepState } from "../../../app/state/wave6-state";
+import type { EditorDocument } from "../../../editor-core/document/editor-document";
+import type { Wave6PrintPrepState } from "../../../editor-core/state/types";
 import { createBuiltinStampMeshGeometry } from "./stamp-geometry";
 import { textStampGeometry } from "./text-stamp";
 
 const ALLOWED_UP_AXES: readonly PlaceUpAxis[] = ["negZ", "posZ", "posY", "negY"];
 
-const alignToNormalByApp = new WeakMap<AppState, boolean>();
+const alignToNormalByTarget = new WeakMap<object, boolean>();
 
-export function getPlaceAlignToNormal(app: AppState): boolean {
-  return alignToNormalByApp.get(app) ?? true;
+function alignKey(target: object): object {
+  const ws = (target as { workspace?: unknown }).workspace;
+  return ws !== null && typeof ws === "object" ? ws : target;
 }
 
-export function setPlaceAlignToNormal(app: AppState, align: boolean): void {
-  alignToNormalByApp.set(app, align);
+export function getPlaceAlignToNormal(target: object): boolean {
+  return alignToNormalByTarget.get(alignKey(target)) ?? true;
 }
+
+export function setPlaceAlignToNormal(target: object, align: boolean): void {
+  alignToNormalByTarget.set(alignKey(target), align);
+}
+
+/** Minimal document port satisfied by `EditorDocument`. */
+export type PrintPrepDocPort = {
+  adoptSceneMesh: EditorDocument["adoptSceneMesh"];
+  getSnapshot(): { readonly items: readonly { readonly id: number; readonly mesh: MeshHandle }[] };
+};
 
 function isAllowedUpAxis(axis: string): axis is PlaceUpAxis {
   return (ALLOWED_UP_AXES as readonly string[]).includes(axis);
@@ -94,7 +105,7 @@ export function describeHollowResult(res: Awaited<ReturnType<typeof runHollowMes
 
 export interface ExecuteDrainHoleArgs {
   store: SceneStore;
-  app: AppState;
+  app: PrintPrepDocPort;
   target: MeshHandle;
   targetName?: string;
   hitPoint: Readonly<Vec3>;
@@ -153,7 +164,7 @@ export function describeDrainResult(res: Awaited<ReturnType<typeof executeDrainH
 
 export interface ExecutePlaceStampArgs {
   store: SceneStore;
-  app: AppState;
+  app: PrintPrepDocPort;
   target: MeshHandle;
   targetName?: string;
   hitPoint: Readonly<Vec3>;

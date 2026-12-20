@@ -16,7 +16,8 @@ import { AppState, type Item } from "../src/app/state/app-state";
 import { EditorProvider } from "../src/editor-core/react";
 import { ModelingPanel } from "../src/features/mesh-edit/ui/ModelingPanel";
 import { createTestEditor } from "./helpers/editor-harness";
-import { describeHull, hullMeshName, hullSources } from "../src/features/mesh-edit/ux/use-convex-hull";
+import { describeHull, hullMeshName } from "../src/editor-core/commands";
+import { hullSources } from "../src/shared/domain/repair-metrics";
 import { PointsPanel } from "../src/features/points/ui/PointsPanel";
 import { countLiveTriangles } from "../src/features/select/ux/face-sets";
 
@@ -126,7 +127,7 @@ describe("convex hull actions", () => {
     app.setMulti([a.mesh, b.mesh]);
     store.commitFrame();
 
-    const panel = mount(store, createElement(ModelingPanel, { app }), app);
+    const panel = mount(store, createElement(ModelingPanel), app);
     expect(panel.querySelector("[data-modeling-hull-sources]")?.textContent).toContain("2 selected meshes");
     await click(panel.querySelector("[data-modeling-hull-run]"));
 
@@ -168,7 +169,7 @@ describe("convex hull actions", () => {
     });
     store.select(flat.mesh);
     store.commitFrame();
-    const panel = mount(store, createElement(ModelingPanel, { app }), app);
+    const panel = mount(store, createElement(ModelingPanel), app);
     await click(panel.querySelector("[data-modeling-hull-run]"));
     const report = panel.querySelector("[data-modeling-report]");
     expect(report?.className).toContain("error");

@@ -5,7 +5,7 @@
 // full and adds the relief as one undo step, selects it and closes the dialog.
 import { useScene, useSelection } from "fast-mesh-wasm/react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { type AppState, useSceneState, useViewState } from "../../../app/state/app-state";
+import { useDocument, useEditor, useView } from "../../../editor-core/react";
 import { generateRelief, runAddRelief } from "../../../engine/workbench-ops";
 import { type HeightImageInfo, parseHeightMapFile } from "../../../io/height-image";
 import { closeHeightImage, heightImageGrid, openHeightImage } from "../../../io/height-image-client";
@@ -50,15 +50,16 @@ function withComponent(v: Vec3, axis: number, value: number): Vec3 {
   return out;
 }
 
-export function useReliefTool(app: AppState) {
+export function useReliefTool() {
+  const editor = useEditor();
   const store = useScene();
   const [, select] = useSelection();
-  const dialog = reliefDialogOf(app);
-  const units = useViewState(app.view, (s) => s.units);
-  const items = useSceneState(app.scene, (s) => s.items);
-  const files = useReliefDialog(app, (s) => s.files);
-  const createOpen = useCreateDialog(app, (s) => s.open);
-  const textOpen = useTextDialog(app, (s) => s.open);
+  const dialog = reliefDialogOf(editor);
+  const units = useView((s) => s.units);
+  const items = useDocument((s) => s.items);
+  const files = useReliefDialog(editor, (s) => s.files);
+  const createOpen = useCreateDialog(editor, (s) => s.open);
+  const textOpen = useTextDialog(editor, (s) => s.open);
   // Sized once per opening, from the meshes listed then.
   const [baseSize] = useState(() => defaultBaseSize(items));
   const [image, setImage] = useState<OpenImage | null>(null);
@@ -217,12 +218,12 @@ export function useReliefTool(app: AppState) {
       const heights = await heightImageGrid(image.id, w, h, { scale: params.maxHeight, invert: params.invert });
       const { item } = await runAddRelief({
         store,
-        app,
+        app: editor.document,
         name: name.trim() === "" ? "Relief" : name.trim(),
         field: { heights, width: w, height: h, pixelSize, base: params.base },
         placement: { rotation: eulerDegToMat3(rotationDeg), translation: centre },
       });
-      selectMesh(app, select, store.getSnapshot().selection, item.mesh, false);
+      selectMesh(editor.document, select, store.getSnapshot().selection, item.mesh, false);
       dialog.close();
     } catch (e) {
       setError(message(e));

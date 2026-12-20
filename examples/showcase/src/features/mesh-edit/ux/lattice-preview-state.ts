@@ -1,5 +1,5 @@
 // The lattice preview the viewport draws (#265): the walls of a coarse
-// lattice and the mesh they are in. One per app, kept beside the AppState as
+// lattice and the mesh they are in. One per editor workspace: the panel section sets it, and the viewport
 // the Create dialog's preview is: the panel section sets it, and the viewport
 // layer (which draws the walls) and the previewed mesh (which turns
 // see-through) read it through `latticePreviewOf(app)`.
@@ -37,12 +37,18 @@ export class LatticePreviewState {
 
 const states = new WeakMap<object, LatticePreviewState>();
 
-/** The lattice preview of `app`, made on first use. */
+function previewKey(target: object): object {
+  const ws = (target as { workspace?: unknown }).workspace;
+  return ws !== null && typeof ws === "object" ? ws : target;
+}
+
+/** The lattice preview of `app` (or `editor` / `editor.workspace`), made on first use. */
 export function latticePreviewOf(app: object): LatticePreviewState {
-  let state = states.get(app);
+  const key = previewKey(app);
+  let state = states.get(key);
   if (state === undefined) {
     state = new LatticePreviewState();
-    states.set(app, state);
+    states.set(key, state);
   }
   return state;
 }

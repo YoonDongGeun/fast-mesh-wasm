@@ -198,7 +198,7 @@ function mount(store: SceneStore, app: AppState): HTMLDivElement {
       createElement(
         SceneProvider,
         { store },
-        createElement(EditorProvider, { editor }, createElement(ModelingPanel, { app })),
+        createElement(EditorProvider, { editor }, createElement(ModelingPanel)),
       ),
     );
   });

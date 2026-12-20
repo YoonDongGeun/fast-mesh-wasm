@@ -99,7 +99,7 @@ async function previewed(app: AppState, dialog: HTMLElement): Promise<number> {
 
 describe("Text dialog", () => {
   it("opens from the Edit toolstrip, previews live, follows the unit and creates one undoable mesh", async () => {
-    const { app, scene, store, container } = await mount((app) => [toolstrip(app, "edit"), createElement(TextDialog, { app, key: "t" })]);
+    const { app, scene, store, container } = await mount((app) => [toolstrip(app, "edit"), createElement(TextDialog, { key: "t" })]);
     expect(container.querySelector("[data-panel=text-tool]")).toBeNull();
     await act(async () => q<HTMLButtonElement>(container, '[data-action="text-tool"]').click());
     const dialog = q<HTMLElement>(container, "[data-panel=text-tool]");
@@ -147,7 +147,7 @@ describe("Text dialog", () => {
   });
 
   it("arms Place Mesh with the text to emboss or engrave it, from the Mesh Edit shelf", async () => {
-    const { app, container } = await mount((app) => [toolstrip(app, "edit"), createElement(TextDialog, { app, key: "t" })]);
+    const { app, container } = await mount((app) => [toolstrip(app, "edit"), createElement(TextDialog, { key: "t" })]);
     await act(async () => q<HTMLButtonElement>(container, '[data-action="text-tool"]').click());
     let dialog = q<HTMLElement>(container, "[data-panel=text-tool]");
     await previewed(app, dialog);
@@ -172,7 +172,7 @@ describe("Text dialog", () => {
 
   it("refuses bad values, closes on Escape, and gives way to the Create dialog", async () => {
     const { app, container } = await mount((app) => [
-      createElement(TextDialog, { app, key: "t" }),
+      createElement(TextDialog, { key: "t" }),
       createElement(CreatePrimitiveDialog, { app, key: "c" }),
     ]);
     await act(async () => textDialogOf(app).open());
@@ -209,7 +209,7 @@ describe("Text dialog", () => {
 describe("Surface Stamp with a text", () => {
   it("shows the text fields when the stamp is Text, editing the dialog's text", async () => {
     const { app, container } = await mount(
-      (app) => [createElement(ModelingPanel, { app, key: "m" })],
+      (app) => [createElement(ModelingPanel, { key: "m" })],
       (app, store) => {
         app.addMesh(store, {
           name: "Block",

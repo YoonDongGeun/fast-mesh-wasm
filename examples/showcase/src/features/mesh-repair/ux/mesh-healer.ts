@@ -4,7 +4,7 @@
 // extra counts read from the mesh's buffers, and click-to-focus on one
 // hotspot.
 import type { Analysis, MeshHandle, RepairOp, SelfIntersectionMode } from "fast-mesh-wasm";
-import type { AppState } from "../../../app/state/app-state";
+import type { EditorTools } from "../../../editor-core/state/editor-tools";
 import { formatHealerDelta, healerCountsOf, type HealerMeshViews } from "../../../shared/domain/healer-metrics";
 import {
   countHealerOverlays,
@@ -136,11 +136,15 @@ export function readHealerDefects(
 }
 
 /** Focuses the camera on `spot`, turning on the overlay that draws its kind. */
-export function focusDefectHotspot(app: AppState, mesh: MeshHandle, spot: DefectHotspot): void {
+export function focusDefectHotspot(
+  tools: Pick<EditorTools, "setHealerOverlay" | "setRepairOverlay" | "focusDefect">,
+  mesh: MeshHandle,
+  spot: DefectHotspot,
+): void {
   if (isHealerOverlayKind(spot.kind)) {
-    app.setHealerOverlay(spot.kind, true);
+    tools.setHealerOverlay(spot.kind, true);
   } else {
-    app.setRepairOverlay(spot.kind, true);
+    tools.setRepairOverlay(spot.kind, true);
   }
-  app.focusDefect(mesh, spot.center, spot.radius);
+  tools.focusDefect(mesh, spot.center, spot.radius);
 }

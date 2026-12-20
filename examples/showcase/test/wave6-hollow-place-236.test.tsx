@@ -96,7 +96,7 @@ describe("Issue #236 Hollowing, Drain Holes & Place Mesh UI + Tools", () => {
       renderToStaticMarkup(
         <SceneProvider store={store}>
           <EditorProvider editor={editor}>
-            <ModelingPanel app={app} />
+            <ModelingPanel />
           </EditorProvider>
         </SceneProvider>,
       );

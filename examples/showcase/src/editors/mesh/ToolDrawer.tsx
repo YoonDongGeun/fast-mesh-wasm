@@ -116,9 +116,9 @@ function renderToolBody(
     case "faceSelect":
       return <SelectPanel app={app} store={store} inDrawer />;
     case "repair":
-      return <RepairPanel app={app} scene={engine.scene} inDrawer />;
+      return <RepairPanel scene={engine.scene} inDrawer />;
     case "segmentCut":
-      return <SegmentCutPanel app={app} scene={engine.scene} />;
+      return <SegmentCutPanel scene={engine.scene} />;
     case "boolean":
     case "batchBoolean":
     case "planeCut":
@@ -131,7 +131,7 @@ function renderToolBody(
     case "lattice":
     case "drain":
     case "stamp":
-      return <ModelingPanel app={app} tool={activeTool} />;
+      return <ModelingPanel tool={activeTool} />;
     case "polylines":
       return <PolylinePanel app={app} />;
     case "sculpt":

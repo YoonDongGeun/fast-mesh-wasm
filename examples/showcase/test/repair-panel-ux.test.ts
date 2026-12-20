@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { AppState } from "../src/app/state/app-state";
 import { HEALER_OVERLAY_KINDS, isHealerOverlayKind } from "../src/features/mesh-repair/ux/healer-defects";
 import { focusDefectHotspot, healerCountsOf, readHealerDefects } from "../src/features/mesh-repair/ux/mesh-healer";
-import { continuityGrade } from "../src/features/mesh-repair/ux/repair-actions";
+import { continuityGrade } from "../src/editor-core/commands";
 import {
   type AnalysisSummary,
   AUTO_REPAIR_PRESET_LABELS,
@@ -16,7 +16,7 @@ import {
   summarize,
 } from "../src/features/mesh-repair/ux/repair-summary";
 import { holeTargetsOf } from "../src/features/mesh-repair/ux/use-repair-loop-picks";
-import { voxelSizeField, wholeAtLeast, wholeNumber } from "../src/features/mesh-repair/ux/use-repair-options";
+import { voxelSizeField, wholeAtLeast, wholeNumber } from "../src/shared/domain/repair-options";
 
 function loopId(minVertex: number, len: number): LoopId {
   return { minVertex, len, hash: 0n } as unknown as LoopId;

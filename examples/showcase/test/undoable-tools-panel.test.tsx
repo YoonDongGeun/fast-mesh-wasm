@@ -188,7 +188,7 @@ describe("the panels' mesh-making buttons", () => {
     h.store.select(a.mesh);
     // The adds are reported before the panel listens: it analyses once.
     h.store.commitFrame();
-    const host = mount(h, <RepairPanel app={h.app} scene={h.scene} />);
+    const host = mount(h, <RepairPanel scene={h.scene} />);
     const loop = async (side: "a" | "b") => {
       const select = () => host.querySelector<HTMLSelectElement>(`[data-join-loop="${side}"]`);
       await vi.waitFor(async () => {

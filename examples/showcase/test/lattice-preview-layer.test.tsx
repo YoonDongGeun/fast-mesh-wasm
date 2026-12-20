@@ -19,6 +19,8 @@ import { createSceneStore } from "fast-mesh-wasm/store";
 import { bindMesh } from "fast-mesh-wasm/three";
 import * as THREE from "three";
 import { AppState } from "../src/app/state/app-state";
+import { Editor } from "../src/editor-core";
+import { EditorProvider } from "../src/editor-core/react";
 import {
   LatticePreviewLayer,
   LatticeSeeThrough,
@@ -62,6 +64,7 @@ async function setup() {
   const scene = new Scene();
   const store = createSceneStore(scene);
   const app = new AppState();
+  const editor = new Editor({ store, state: app, followStore: false, trackHistory: false });
   const item = app.addMesh(store, { name: "part", ...box(), center: [0, 0, 0], radius: 2, volumeId: null, preset: null });
   store.commitFrame();
   const material = new THREE.MeshStandardMaterial();
@@ -90,9 +93,11 @@ async function setup() {
   await act(async () => {
     const three = root.render(
       <SceneProvider store={store}>
-        <primitive object={bound.object} />
-        <LatticePreviewLayer app={app} store={store} />
-        <LatticeSeeThrough app={app} mesh={item.mesh} bound={bound} />
+        <EditorProvider editor={editor}>
+          <primitive object={bound.object} />
+          <LatticePreviewLayer store={store} />
+          <LatticeSeeThrough mesh={item.mesh} bound={bound} />
+        </EditorProvider>
       </SceneProvider>,
     );
     world = three.getState().scene;
@@ -107,6 +112,7 @@ async function setup() {
   cleanups.push(async () => {
     await act(async () => root.unmount());
     bound.dispose();
+    editor.dispose();
     store.dispose();
   });
   const walls = () => (world.getObjectByName("lattice-preview") ?? null) as THREE.Mesh | null;

@@ -1,4 +1,8 @@
 // Pure report formatters and mesh/triangle lookup helpers for `ModelingCommands`.
+import type {
+  BooleanOperation,
+  CutAxis,
+} from "../../../engine/workbench-ops";
 import type { ExtrudeBaseResult, ExtrudeFacesResult, MeshHandle, SurfaceRemeshReport } from "fast-mesh-wasm";
 import { formatLength, type LengthUnit } from "../../../shared/ux/units";
 import type { Item } from "../../document/editor-document";
@@ -174,4 +178,31 @@ export function describeExtrudeFaces(r: ExtrudeFacesResult, distance: number, un
     `${plural(r.capTriangles, "face")} in ${plural(r.regions, "region")} by ${formatLength(distance, units)}, ` +
     `${plural(r.wallTriangles.length, "wall triangle")}.${crossingNote(r.selfIntersections)}`
   );
+}
+
+/** The Boolean operations and their button labels. */
+export const BOOLEAN_OPERATIONS: readonly (readonly [BooleanOperation, string])[] = [
+  ["union", "Union"],
+  ["intersect", "Intersection"],
+  ["subtract", "Difference"],
+];
+
+/** The simplify percentage field: 1 to 100; an empty or invalid entry reads as 50. */
+export function simplifyPercentInput(text: string): number {
+  return Math.max(1, Math.min(100, Number(text) || 50));
+}
+
+/** The simplify triangle-count field: a whole number of at least 1. */
+export function triangleCountInput(text: string): number {
+  return Math.max(1, Math.round(Number(text) || 1));
+}
+
+/** The cut offset slider's range along `axis`: the mesh's extent padded by a quarter (at least 1) each side. */
+export function cutRangeAlong(
+  ext: { readonly min: readonly number[]; readonly max: readonly number[]; readonly extents: readonly number[] },
+  axis: CutAxis,
+): [number, number] {
+  const idx = axis === "x" ? 0 : axis === "y" ? 1 : 2;
+  const pad = Math.max(ext.extents[idx] * 0.25, 1);
+  return [ext.min[idx] - pad, ext.max[idx] + pad];
 }

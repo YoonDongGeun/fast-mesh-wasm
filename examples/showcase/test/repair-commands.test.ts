@@ -15,13 +15,6 @@ import {
   wholeAtLeast,
   wholeNumber,
 } from "../src/shared/domain/repair-options";
-import {
-  AUTO_REPAIR_ANY_SIZE as REEXPORTED_ANY_SIZE,
-  DEFAULT_REPAIR_OPTIONS as REEXPORTED_DEFAULTS,
-  voxelSizeField as reexportedVoxelSizeField,
-  wholeAtLeast as reexportedWholeAtLeast,
-  wholeNumber as reexportedWholeNumber,
-} from "../src/features/mesh-repair/ux/use-repair-options";
 
 function makeBoxGeometry(
   hx: number,
@@ -505,23 +498,18 @@ describe("RepairCommands", () => {
     expect(inspect.repair.report).toBe(snap.report?.line);
   });
 
-  it("exports matching pure helpers from shared/domain/repair-options and use-repair-options", () => {
+  it("exports pure helpers from shared/domain/repair-options", () => {
     expect(AUTO_REPAIR_ANY_SIZE).toBe(1e9);
-    expect(REEXPORTED_ANY_SIZE).toBe(AUTO_REPAIR_ANY_SIZE);
-    expect(REEXPORTED_DEFAULTS).toBe(DEFAULT_REPAIR_OPTIONS);
     expect(DEFAULT_REPAIR_OPTIONS.maxEdges).toBe(64);
     expect(DEFAULT_REPAIR_OPTIONS.weldTolerance).toBe(1e-5);
     expect(DEFAULT_REPAIR_OPTIONS.minTriangles).toBe(500);
     expect(wholeAtLeast("", 3)).toBe(3);
     expect(wholeAtLeast("7.6", 1)).toBe(8);
-    expect(reexportedWholeAtLeast).toBe(wholeAtLeast);
     expect(wholeNumber("-2.4")).toBe(-2);
     expect(wholeNumber("bad")).toBe(0);
-    expect(reexportedWholeNumber).toBe(wholeNumber);
     expect(voxelSizeField("")).toEqual({});
     expect(voxelSizeField("-1")).toEqual({});
     expect(voxelSizeField("0.25")).toEqual({ voxelSize: 0.25 });
-    expect(reexportedVoxelSizeField).toBe(voxelSizeField);
     expect(buildAutoRepairRequest({ weldTolerance: 1e-4, minTriangles: 10, maxEdges: 0, fair: false })).toEqual({
       kind: "auto",
       weldTolerance: 1e-4,

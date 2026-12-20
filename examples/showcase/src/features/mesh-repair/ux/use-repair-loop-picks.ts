@@ -4,7 +4,8 @@
 import type { BoundaryLoop, MeshHandle, Scene } from "fast-mesh-wasm";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useEffect, useRef, useState } from "react";
-import { type AppState, type Item, useSceneState } from "../../../app/state/app-state";
+import { useDocument } from "../../../editor-core/react";
+import type { Item } from "../../../editor-core/state/types";
 import { nextJoinSource } from "../../select/ux/selection";
 import { type AnalysisSummary, summarize } from "./repair-summary";
 import { MAX_LISTED } from "./use-repair-analysis";
@@ -31,14 +32,13 @@ export function holeTargetsOf(summary: AnalysisSummary | null, rawLoops: readonl
 }
 
 export function useRepairLoopPicks(args: {
-  app: AppState;
   scene: Scene | WorkerScene;
   mesh: MeshHandle | null;
   items: readonly Item[];
   /** The live analysis object: a new one clears this mesh's loop picks. */
   analysis: unknown;
 }) {
-  const { app, scene, mesh, items, analysis } = args;
+  const { scene, mesh, items, analysis } = args;
   const [bridgeA, setBridgeA] = useState("");
   const [bridgeB, setBridgeB] = useState("");
   const [partialA, setPartialA] = useState("");
@@ -49,7 +49,7 @@ export function useRepairLoopPicks(args: {
   const [joinLoopB, setJoinLoopB] = useState("");
   const [sourceSummary, setSourceSummary] = useState<AnalysisSummary | null>(null);
   // The shift-clicked Join queue: every secondary but the target, in click order.
-  const multi = useSceneState(app.scene, (s) => s.multi);
+  const multi = useDocument((s) => s.multi);
   const queue = multi.filter((m) => m !== mesh).map((m) => items.find((i) => i.mesh === m) ?? null);
   // A multi-selection seeds the Join source (a manual pick stands while it
   // is still queued); each join drops its source and the next seeds itself.

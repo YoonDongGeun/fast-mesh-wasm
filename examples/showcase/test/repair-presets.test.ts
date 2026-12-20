@@ -160,7 +160,7 @@ async function mountRepairPanel(options?: {
   store.select(item.mesh);
 
   const repairSpy = vi.spyOn(store, "repair");
-  const { container, unmount } = await renderWithEditor(createElement(RepairPanel, { app, scene }), {
+  const { container, unmount } = await renderWithEditor(createElement(RepairPanel, { scene }), {
     store,
     app,
     followStore: false,

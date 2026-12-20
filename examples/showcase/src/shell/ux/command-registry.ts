@@ -256,10 +256,10 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
   );
 
   cmds.push(...createPrimitiveCommands(app));
-  cmds.push(...textCommands(app));
+  cmds.push(...textCommands({ toolState: app.tools, workspace: app.workspace }));
   cmds.push(...buildPlateCommands(app, items.length > 0, selection !== null, ctx.editor));
   cmds.push(...polylineCommands(app, ctx.editor));
-  cmds.push(...reliefCommands(app, ctx.editor));
+  cmds.push(...reliefCommands(app.workspace, ctx.editor));
 
   cmds.push(
     {

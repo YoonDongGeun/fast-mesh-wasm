@@ -3,7 +3,7 @@
 // debounced edge statistics derived from the active mesh geometry.
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { useEffect, useRef, useState } from "react";
-import type { Item } from "../../../app/state/app-state";
+import type { Item } from "../../../editor-core/state/types";
 import { useCommandRunner, useEditor, useEditorStore } from "../../../editor-core/react";
 import {
   creaseAngleInput,

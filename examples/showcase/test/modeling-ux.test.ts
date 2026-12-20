@@ -19,7 +19,7 @@ import {
   simplifyPercentInput,
   simplifyTargetFor,
   triangleCountInput,
-} from "../src/features/mesh-edit/ux/use-modeling-ops";
+} from "../src/editor-core/commands";
 import { printPrepPreviewPose } from "../src/features/mesh-edit/ux/use-print-prep-pointer";
 import { spinInput, stampScaleInput, taperInput } from "../src/features/mesh-edit/ux/use-print-prep-ops";
 

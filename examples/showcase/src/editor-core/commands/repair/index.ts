@@ -222,6 +222,7 @@ export class RepairCommands {
   }
 }
 
+export { continuityGrade } from "./format";
 export {
   type AutoRepairCommandOptions,
   type BridgePartialArcsCommandOptions,

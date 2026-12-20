@@ -10,7 +10,7 @@ import { useState } from "react";
 import type { AppState, Item } from "../../../app/state/app-state";
 import { ensureWave6Wasm } from "../../../engine/wave6-wasm-lazy";
 import { runConvexHull } from "../../../engine/workbench-ops";
-import { describeHull } from "../../mesh-edit/ux/use-convex-hull";
+import { describeHull } from "../../../editor-core/commands";
 import { selectMesh } from "../../select/ux/selection";
 import { createSyntheticSphereCloud, parsePointCloudFileContent, sampleMeshToPointCloud } from "./point-cloud";
 

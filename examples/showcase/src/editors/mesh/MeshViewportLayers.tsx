@@ -70,18 +70,18 @@ export function MeshViewportSceneLayers(ctx: ViewportSceneContext) {
       <FaceSelectionLayer app={app} store={store} />
       <DeformHandlesLayer app={app} store={store} />
       <MetrologyOverlaysLayer app={app} store={store} />
-      <HollowPlaceToolsLayer app={app} store={store} />
-      <LatticePreviewLayer app={app} store={store} />
+      <HollowPlaceToolsLayer store={store} />
+      <LatticePreviewLayer store={store} />
       <PlacementPicksLayer app={app} store={store} />
       <AlignToolsLayer app={app} store={store} />
       <SurfacePathLayer app={app} store={store} />
       <PolylineLayer app={app} />
       <CreatePreviewLayer app={app} />
-      <TextPreviewLayer app={app} />
+      <TextPreviewLayer />
       <BuildPlateLayer app={app} />
-      <ReliefPreviewLayer app={app} />
-      <PlaneCutPreviewLayer app={app} items={items} />
-      <SegmentCutLayer app={app} items={items} scene={scene} />
+      <ReliefPreviewLayer />
+      <PlaneCutPreviewLayer items={items} />
+      <SegmentCutLayer items={items} scene={scene} />
     </>
   );
 }
@@ -93,9 +93,9 @@ export function MeshViewportMeshOverlays(
   const { app, scene, item, binding } = props;
   return (
     <>
-      <RepairOverlays app={app} scene={scene} item={item} bound={binding} />
+      <RepairOverlays scene={scene} item={item} bound={binding} />
       <SculptMaskOverlay app={app} item={item} bound={binding} />
-      <LatticeSeeThrough app={app} mesh={item.mesh} bound={binding} />
+      <LatticeSeeThrough mesh={item.mesh} bound={binding} />
     </>
   );
 }

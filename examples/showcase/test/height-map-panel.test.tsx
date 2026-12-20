@@ -14,6 +14,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { generatePrimitive, init, Scene } from "../../../packages/fast-mesh-wasm/dist/web.js";
 import { AppState } from "../src/app/state/app-state";
+import { Editor } from "../src/editor-core";
+import { EditorProvider } from "../src/editor-core/react";
 import { CreatePrimitiveDialog } from "../src/features/home/ui/CreatePrimitiveDialog";
 import { ExportPanel } from "../src/features/home/ui/ExportPanel";
 import { createDialogOf } from "../src/features/home/ux/create-dialog-state";
@@ -56,17 +58,25 @@ async function mount(
   const scene = new Scene();
   const store = createSceneStore(scene);
   const app = new AppState();
+  const editor = new Editor({ store, state: app, followStore: false, trackHistory: false });
   setup?.(app, store);
   const container = document.createElement("div");
   document.body.appendChild(container);
   let root: Root;
   await act(async () => {
     root = createRoot(container);
-    root.render(createElement(SceneProvider, { store }, ...children(app, scene)));
+    root.render(
+      createElement(
+        SceneProvider,
+        { store },
+        createElement(EditorProvider, { editor }, ...children(app, scene)),
+      ),
+    );
   });
   cleanups.push(async () => {
     await act(async () => root.unmount());
     container.remove();
+    editor.dispose();
     store.dispose();
     scene.free();
   });
@@ -232,8 +242,8 @@ describe("export panel", () => {
 
 describe("image to relief dialog", () => {
   const dialogs = (app: AppState) => [
-    createElement(ReliefDialog, { app, key: "r" }),
-    createElement(TextDialog, { app, key: "t" }),
+    createElement(ReliefDialog, { key: "r" }),
+    createElement(TextDialog, { key: "t" }),
     createElement(CreatePrimitiveDialog, { app, key: "c" }),
   ];
   const toolstrip = (app: AppState) => {

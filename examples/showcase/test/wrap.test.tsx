@@ -201,7 +201,7 @@ function section(store: SceneStore, app: AppState) {
   return () => {
     const items = app.getSnapshot().items;
     const activeItem = items.find((i) => i.mesh === store.getSnapshot().selection) ?? null;
-    return createElement(WrapSection, { app, store, items, activeItem, units: "mm", disabled: false });
+    return createElement(WrapSection, { store, items, activeItem, units: "mm", disabled: false });
   };
 }
 

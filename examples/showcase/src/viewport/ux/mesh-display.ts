@@ -227,20 +227,26 @@ export class MeshDisplayRegistry {
   }
 }
 
-const registryByApp = new WeakMap<AppState, MeshDisplayRegistry>();
+const registryByApp = new WeakMap<object, MeshDisplayRegistry>();
 
-/** Returns the `MeshDisplayRegistry` bound to `app`, lazily created per `AppState`. */
-export function getMeshDisplayRegistry(app: AppState): MeshDisplayRegistry {
-  let existing = registryByApp.get(app);
+function registryKey(target: object): object {
+  const doc = (target as { document?: unknown }).document;
+  return doc !== null && typeof doc === "object" ? doc : target;
+}
+
+/** Returns the `MeshDisplayRegistry` bound to `target` (`AppState`, `Editor`, or `EditorDocument`). */
+export function getMeshDisplayRegistry(app: object): MeshDisplayRegistry {
+  const key = registryKey(app);
+  let existing = registryByApp.get(key);
   if (existing === undefined) {
     existing = new MeshDisplayRegistry();
-    registryByApp.set(app, existing);
+    registryByApp.set(key, existing);
   }
   return existing;
 }
 
 /** Subscribes a React component to display claims for a single `mesh` only. */
-export function useMeshDisplayClaims(app: AppState, mesh: MeshHandle): readonly MeshDisplayClaim[] {
+export function useMeshDisplayClaims(app: object, mesh: MeshHandle): readonly MeshDisplayClaim[] {
   const registry = getMeshDisplayRegistry(app);
   return useSyncExternalStore(
     (onStoreChange) => registry.subscribeMesh(mesh, onStoreChange),

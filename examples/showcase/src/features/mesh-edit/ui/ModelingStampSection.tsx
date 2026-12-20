@@ -1,7 +1,7 @@
 // Print Prep — Surface Stamp (Place Mesh) section of the Modeling & Resampling
 // panel (#236, #260).
 import type { PlaceUpAxis } from "fast-mesh-wasm";
-import type { AppState, Item } from "../../../app/state/app-state";
+import type { Item } from "../../../editor-core/state/types";
 import { LengthInput } from "../../../shared/ui/LengthInput";
 import { ScrubInput } from "../../../shared/ui/ScrubInput";
 import type { LengthUnit } from "../../../shared/ux/units";
@@ -9,7 +9,6 @@ import type { usePrintPrepOps } from "../ux/use-print-prep-ops";
 import { TextStampFields } from "./TextStampFields";
 
 export function ModelingStampSection(props: {
-  app: AppState;
   items: readonly Item[];
   activeItem: Item | null;
   units: LengthUnit;
@@ -17,7 +16,7 @@ export function ModelingStampSection(props: {
   disabled: boolean;
   showHeading: boolean;
 }) {
-  const { app, items, activeItem, units, prep, disabled, showHeading } = props;
+  const { items, activeItem, units, prep, disabled, showHeading } = props;
   return (
     <div className="op modeling-card" data-modeling-place-section>
       {showHeading ? <span className="muted">7. Print Prep — Surface Stamp (Place Mesh)</span> : null}
@@ -61,7 +60,7 @@ export function ModelingStampSection(props: {
           </select>
         </label>
       </div>
-      {prep.printPrep.placeParams.stampSource === "text" ? <TextStampFields app={app} /> : null}
+      {prep.printPrep.placeParams.stampSource === "text" ? <TextStampFields /> : null}
       <div className="op-row">
         <label className="field">
           <span>Mode</span>

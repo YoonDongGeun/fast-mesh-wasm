@@ -140,6 +140,16 @@ export class ModelingCommands {
 }
 
 export {
+  BOOLEAN_OPERATIONS,
+  cutRangeAlong,
+  describeExtrudeBase,
+  describeExtrudeFaces,
+  describeHull,
+  hullMeshName,
+  simplifyPercentInput,
+  triangleCountInput,
+} from "./format";
+export {
   type BatchBooleanCommandOptions,
   type BooleanCommandOptions,
   type ConvexHullCommandOptions,

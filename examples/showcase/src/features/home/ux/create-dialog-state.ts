@@ -72,12 +72,18 @@ export class CreateDialogState {
 
 const states = new WeakMap<object, CreateDialogState>();
 
-/** The Create dialog state of `app`, made on first use. */
+function dialogKey(target: object): object {
+  const ws = (target as { workspace?: unknown }).workspace;
+  return ws !== null && typeof ws === "object" ? ws : target;
+}
+
+/** The Create dialog state of `app` (or `editor` / `editor.workspace`), made on first use. */
 export function createDialogOf(app: object): CreateDialogState {
-  let state = states.get(app);
+  const key = dialogKey(app);
+  let state = states.get(key);
   if (state === undefined) {
     state = new CreateDialogState();
-    states.set(app, state);
+    states.set(key, state);
   }
   return state;
 }

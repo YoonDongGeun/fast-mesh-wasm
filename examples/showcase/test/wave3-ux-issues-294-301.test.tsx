@@ -280,14 +280,20 @@ describe("#294 — 2-Point Segment & Cut (Line Split & Multi-Point Curvature / G
     const scene = new Scene();
     const store = createSceneStore(scene);
     const app = new AppState();
+    const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
     cleanups.push(() => {
+      editor.dispose();
       store.dispose();
       scene.free();
     });
     addBoxItem(scene, store, app, "Jaw.stl");
 
     const host = await mount(
-      createElement(SceneProvider, { store }, createElement(SegmentCutPanel, { app, scene })),
+      createElement(
+        SceneProvider,
+        { store },
+        createElement(EditorProvider, { editor }, createElement(SegmentCutPanel, { scene })),
+      ),
     );
     expect(host.querySelector("[data-segment-line-section]")).not.toBeNull();
     const seedTab = host.querySelector('[data-segment-mode="seeds"]') as HTMLButtonElement;
@@ -318,7 +324,7 @@ describe("#295, #296, #297, #298, #299 — Mesh Editor UX Overhaul Panels & View
       createElement(
         SceneProvider,
         { store },
-        createElement(EditorProvider, { editor }, createElement(RepairPanel, { app, scene, inDrawer: true })),
+        createElement(EditorProvider, { editor }, createElement(RepairPanel, { scene, inDrawer: true })),
       ),
     );
     await act(async () => {
@@ -456,7 +462,7 @@ describe("#295, #296, #297, #298, #299 — Mesh Editor UX Overhaul Panels & View
           createElement(
             "div",
             null,
-            createElement(ModelingPanel, { app }),
+            createElement(ModelingPanel),
             createElement(DeformPanel, { app, store }),
           ),
         ),

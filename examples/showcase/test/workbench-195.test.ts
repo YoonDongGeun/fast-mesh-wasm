@@ -514,7 +514,7 @@ describe("Issue #195 Panel UI & Component Tests (JSDOM)", () => {
     const b = addTestItem(store, app, "SourceB");
     store.select(a.mesh);
 
-    const container = await mountComponent(store, createElement(ModelingPanel, { app }), app);
+    const container = await mountComponent(store, createElement(ModelingPanel), app);
 
     // 1. Boolean CSG with keepOriginals = true -> adds 3rd item
     expect(container.querySelector<HTMLInputElement>("[data-modeling-keep-originals]")!.checked).toBe(true);

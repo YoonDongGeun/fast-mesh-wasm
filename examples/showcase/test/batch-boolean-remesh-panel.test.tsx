@@ -86,7 +86,7 @@ function setup() {
         createElement(
           SceneProvider,
           { store },
-          createElement(EditorProvider, { editor }, createElement(ModelingPanel, { app })),
+          createElement(EditorProvider, { editor }, createElement(ModelingPanel)),
         ),
       );
     });
@@ -204,7 +204,7 @@ describe("Mesh Edit tool strip", () => {
             { editor },
             createElement(MeshTopTools, { app, editor, engine, loader, files, onOpenHelp: () => {} }),
             createElement(MeshToolStrip, { app }),
-            createElement(ModelingPanel, { app }),
+            createElement(ModelingPanel),
           ),
         ),
       );
