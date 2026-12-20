@@ -8,9 +8,13 @@ import type { HistoryStepMeta } from "../store/store-helpers.js";
 /** Minimal history transaction host contract satisfied directly by `SceneStore`. */
 export interface StepHost {
   beginStep(meta?: HistoryStepMeta): void;
-  endStep(): void;
+  endStep(): boolean | void;
   cancelStep(): void;
   recordEntry(entry: HistoryEntry): void;
+  /** Optional history subscription so CommandRunner stays in sync when nested steps cancel. */
+  onHistory?(listener: (event: { readonly type: string }) => void): () => void;
+  /** Optional settlement hook awaited by async `run()` after `endStep()` before clearing `busy`. */
+  settleStep?(): Promise<void> | void;
 }
 
 /** Declarative command contract shared by toolbars, menus, shortcuts, and palettes. */
@@ -146,11 +150,10 @@ export class CommandRunner {
     }
     try {
       if (started.recordHistory) {
-        this.#host.beginStep(started.meta);
-        started.markStepOpen();
+        started.openStep();
       }
       const result = body(started.ctx);
-      return started.complete(result);
+      return started.complete(result).result;
     } catch (error) {
       if (started.fail(error)) {
         throw error;
@@ -169,11 +172,14 @@ export class CommandRunner {
     }
     try {
       if (started.recordHistory) {
-        this.#host.beginStep(started.meta);
-        started.markStepOpen();
+        started.openStep();
       }
       const result = await body(started.ctx);
-      return started.complete(result);
+      const outcome = started.complete(result);
+      if (outcome.committed && this.#host.settleStep !== undefined) {
+        await this.#host.settleStep();
+      }
+      return started.aborted() ? undefined : outcome.result;
     } catch (error) {
       if (started.fail(error)) {
         throw error;
@@ -210,20 +216,30 @@ export class CommandRunner {
     const recordHistory = options.recordHistory !== false;
     const meta: HistoryStepMeta =
       options.detail !== undefined
-        ? { label: options.label, detail: options.detail }
-        : { label: options.label };
+        ? { label: options.label, detail: options.detail, skipEmpty: true }
+        : { label: options.label, skipEmpty: true };
 
     const controller = new AbortController();
     let stepOpen = false;
     let settled = false;
     let noOp = false;
     let errored = false;
+    let unsubHistory: (() => void) | undefined;
+
+    const detachHistory = () => {
+      if (unsubHistory !== undefined) {
+        const off = unsubHistory;
+        unsubHistory = undefined;
+        off();
+      }
+    };
 
     const cancelOpenStep = () => {
       if (!stepOpen) {
         return;
       }
       stepOpen = false;
+      detachHistory();
       try {
         this.#host.cancelStep();
       } catch (err) {
@@ -265,19 +281,30 @@ export class CommandRunner {
       recordHistory,
       meta,
       ctx,
-      markStepOpen: () => {
+      aborted: () => controller.signal.aborted,
+      openStep: () => {
+        if (this.#host.onHistory !== undefined) {
+          unsubHistory = this.#host.onHistory((event) => {
+            if (event.type === "cancel" || event.type === "clear") {
+              stepOpen = false;
+            }
+          });
+        }
+        this.#host.beginStep(meta);
         stepOpen = true;
       },
-      complete: <T>(result: T): T | undefined => {
+      complete: <T>(result: T): { result: T | undefined; committed: boolean } => {
         if (noOp || controller.signal.aborted) {
           cancelOpenStep();
-          return controller.signal.aborted ? undefined : result;
+          return { result: controller.signal.aborted ? undefined : result, committed: false };
         }
         if (stepOpen) {
           stepOpen = false;
+          detachHistory();
           this.#host.endStep();
+          return { result, committed: true };
         }
-        return result;
+        return { result, committed: false };
       },
       fail: (error: unknown): boolean => {
         cancelOpenStep();
@@ -311,6 +338,7 @@ export class CommandRunner {
       },
       finish: () => {
         settled = true;
+        detachHistory();
         if (this.#activeRun === runEntry) {
           this.#activeRun = null;
           this.#busy = false;

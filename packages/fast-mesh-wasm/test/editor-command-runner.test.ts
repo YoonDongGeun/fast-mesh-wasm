@@ -272,4 +272,121 @@ describe("CommandRunner", () => {
     expect(runError2).not.toHaveBeenCalled();
     expect(runnerError2).not.toHaveBeenCalled();
   });
+
+  it("does not double-call cancelStep when nested onHistory('cancel') fires, and unsubscribes even when beginStep throws", async () => {
+    const calls: string[] = [];
+    const listeners = new Set<(event: { readonly type: string }) => void>();
+    const unsubSpy = vi.fn();
+    const host: StepHost = {
+      beginStep: (meta) => calls.push(`begin:${meta?.label ?? ""}`),
+      endStep: () => calls.push("end"),
+      cancelStep: () => {
+        calls.push("cancel");
+        for (const l of [...listeners]) {
+          l({ type: "cancel" });
+        }
+      },
+      recordEntry: () => calls.push("entry"),
+      onHistory: (listener) => {
+        listeners.add(listener);
+        return () => {
+          unsubSpy();
+          listeners.delete(listener);
+        };
+      },
+    };
+    const runner = new CommandRunner({ host });
+
+    // Nested cancel followed by throw: cancelStep is NOT called a second time
+    await runner.run({ id: "nested", label: "Nested" }, async () => {
+      for (const l of [...listeners]) {
+        l({ type: "cancel" });
+      }
+      throw new Error("nested rollback");
+    });
+    expect(calls).toEqual(["begin:Nested"]);
+    expect(unsubSpy).toHaveBeenCalledTimes(1);
+    expect(listeners.size).toBe(0);
+
+    // Nested cancel followed by normal return: endStep is NOT called either
+    calls.length = 0;
+    runner.runSync({ id: "nested-ok", label: "NestedOk" }, () => {
+      for (const l of [...listeners]) {
+        l({ type: "cancel" });
+      }
+    });
+    expect(calls).toEqual(["begin:NestedOk"]);
+    expect(unsubSpy).toHaveBeenCalledTimes(2);
+    expect(listeners.size).toBe(0);
+
+    // Throwing beginStep still unsubscribes onHistory and never calls cancelStep
+    const failingHost: StepHost = {
+      beginStep: () => {
+        throw new Error("begin boom");
+      },
+      endStep: () => calls.push("end"),
+      cancelStep: () => calls.push("cancel"),
+      recordEntry: () => calls.push("entry"),
+      onHistory: (listener) => {
+        listeners.add(listener);
+        return () => {
+          unsubSpy();
+          listeners.delete(listener);
+        };
+      },
+    };
+    const runner2 = new CommandRunner({ host: failingHost });
+    await runner2.run({ id: "fail-begin", label: "FailBegin" }, async () => "never");
+    expect(calls).toEqual(["begin:NestedOk"]);
+    expect(unsubSpy).toHaveBeenCalledTimes(3);
+    expect(listeners.size).toBe(0);
+    expect(runner2.getSnapshot().lastError?.message).toBe("begin boom");
+  });
+
+  it("passes skipEmpty: true to beginStep and awaits host.settleStep() before busy becomes false", async () => {
+    const receivedMeta: unknown[] = [];
+    const calls: string[] = [];
+    let resolveSettle!: () => void;
+    const settlePromise = new Promise<void>((res) => {
+      resolveSettle = res;
+    });
+    const host: StepHost = {
+      beginStep: (meta) => {
+        receivedMeta.push(meta);
+        calls.push("begin");
+      },
+      endStep: () => calls.push("end"),
+      cancelStep: () => calls.push("cancel"),
+      recordEntry: () => calls.push("entry"),
+      settleStep: () => {
+        calls.push("settle:start");
+        return settlePromise.then(() => {
+          calls.push("settle:end");
+        });
+      },
+    };
+    const runner = new CommandRunner({ host });
+    const p = runner.run({ id: "s", label: "Simplify", detail: "50%" }, async () => "ok");
+
+    // Allow body promise to resolve and enter endStep + settleStep
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(receivedMeta).toEqual([{ label: "Simplify", detail: "50%", skipEmpty: true }]);
+    expect(calls).toEqual(["begin", "end", "settle:start"]);
+    expect(runner.busy).toBe(true);
+
+    resolveSettle();
+    await expect(p).resolves.toBe("ok");
+    expect(calls).toEqual(["begin", "end", "settle:start", "settle:end"]);
+    expect(runner.busy).toBe(false);
+
+    // markNoOp skips settleStep()
+    calls.length = 0;
+    await runner.run({ id: "noop", label: "NoOp" }, async (ctx) => {
+      ctx.markNoOp();
+      return "skipped";
+    });
+    expect(calls).toEqual(["begin", "cancel"]);
+    expect(receivedMeta[1]).toEqual({ label: "NoOp", skipEmpty: true });
+  });
 });

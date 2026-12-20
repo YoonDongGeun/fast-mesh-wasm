@@ -1499,7 +1499,7 @@ class Engine {
       changes: [],
       placements: [],
       sections: [],
-      history: { canUndo: false, canRedo: false },
+      history: { canUndo: false, canRedo: false, undoCount: 0, redoCount: 0 },
       status: b.status,
       replies: [],
       colorings: [],
@@ -1542,7 +1542,7 @@ class Engine {
       changes: [],
       placements: [],
       sections: [],
-      history: { canUndo: false, canRedo: false },
+      history: { canUndo: false, canRedo: false, undoCount: 0, redoCount: 0 },
       status: b.status,
       replies: b.replies,
       colorings: [],
@@ -2306,13 +2306,17 @@ class Engine {
             s.beginStep();
             this.#stepDepth++;
             return;
-          case "end":
-            s.endStep();
+          case "end": {
+            const committed = s.endStep();
             this.#stepDepth = Math.max(0, this.#stepDepth - 1);
+            if (this.#stepDepth === 0) {
+              b.stepsEnded.push({ rev: req.rev, committed });
+            }
             if (this.#drag !== undefined && !this.#drag.session.active) {
               this.#drag = undefined;
             }
             return;
+          }
           case "cancel":
             s.cancelStep();
             this.#stepDepth = 0;
@@ -2840,7 +2844,12 @@ class Engine {
       return meshes === undefined ? [] : [{ section, meshes }];
     });
     this.#sectionsLost.clear();
-    const history = { canUndo: s.canUndo(), canRedo: s.canRedo() };
+    const history = {
+      canUndo: s.canUndo(),
+      canRedo: s.canRedo(),
+      undoCount: s.undoCount(),
+      redoCount: s.redoCount(),
+    };
     // The frame's commit had the scene report the last of them.
     const entries = this.#entryEvents.splice(0);
     const permanent = this.#permanent.splice(0);
@@ -2864,6 +2873,7 @@ class Engine {
       sections,
       history,
       historyBytes: s.historyBytes(),
+      ...(b.stepsEnded.length === 0 ? {} : { stepsEnded: b.stepsEnded }),
       ...(presence.length === 0 ? {} : { presence }),
       ...(fieldTargets.length === 0 ? {} : { fieldTargets }),
       ...(sectionMeshes.length === 0 ? {} : { sectionMeshes }),

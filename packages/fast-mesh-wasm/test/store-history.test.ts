@@ -401,4 +401,89 @@ describe.each([
     const op: HistoryOperation = { kind: "entry" };
     expect(op.kind).toBe("entry");
   });
+
+  it("suppresses commit for 0-change steps when skipEmpty is true (direct scene call and store.repair)", async () => {
+    const { store, events } = await start();
+    const a = store.addMesh(tetra().positions, tetra().indices);
+    await settle(store);
+    events.length = 0;
+
+    // Direct store.scene.* 0-change call inside skipEmpty step
+    store.beginStep({ label: "NoOp", skipEmpty: true });
+    await store.scene.remesh!.simplify(a, { targetTriangles: 100 });
+    store.endStep();
+    await store.settleStep();
+    expect(events).toEqual([]);
+    expect(store.getSnapshot().undoCount).toBe(0);
+    expect(store.getSnapshot().redoCount).toBe(0);
+
+    // store.repair 0-change call (ops.length > 0 internally, yet engine drops empty step)
+    store.beginStep({ label: "NoOpRepair", skipEmpty: true });
+    await store.repair(a, { op: "simplify", targetTriangles: 100 });
+    store.endStep();
+    await store.settleStep();
+    expect(events).toEqual([]);
+    expect(store.getSnapshot().undoCount).toBe(0);
+    expect(store.getSnapshot().redoCount).toBe(0);
+  });
+
+  it("emits exactly one commit for real mutations when skipEmpty is true, tracks undoCount/redoCount, and orders commit strictly before undo", async () => {
+    const { store, events } = await start();
+    const a = store.addMesh(tetra().positions, tetra().indices);
+    await settle(store);
+    events.length = 0;
+
+    store.beginStep({ label: "Real", skipEmpty: true });
+    store.setPlacement(a, { rotation: IDENTITY, translation: [1, 0, 0] });
+    store.endStep();
+    await store.settleStep();
+
+    expect(events).toEqual([
+      {
+        type: "commit",
+        operations: [{ kind: "setPlacement", mesh: a }],
+        meta: { label: "Real" },
+      },
+    ]);
+    expect(store.getSnapshot().undoCount).toBe(1);
+    expect(store.getSnapshot().redoCount).toBe(0);
+
+    store.undo();
+    await settle(store);
+    expect(events.map((e) => e.type)).toEqual(["commit", "undo"]);
+    expect(store.getSnapshot().undoCount).toBe(0);
+    expect(store.getSnapshot().redoCount).toBe(1);
+
+    // cancelStep only cancels the currently open step, never an already-closed pending step
+    events.length = 0;
+    store.beginStep({ label: "ClosedPending", skipEmpty: true });
+    store.setPlacement(a, { rotation: IDENTITY, translation: [2, 0, 0] });
+    store.endStep();
+    store.beginStep({ label: "OpenCancelled", skipEmpty: true });
+    store.cancelStep();
+    await store.settleStep();
+    expect(events.map((e) => e.type)).toEqual(store.mode === "local" ? ["commit", "cancel"] : ["cancel", "commit"]);
+    expect(store.getSnapshot().undoCount).toBe(1);
+    expect(store.getSnapshot().redoCount).toBe(0);
+  });
+
+  it("resolves settleStep cleanly if clearHistory or dispose runs while awaiting", async () => {
+    const { store } = await start();
+    const a = store.addMesh(tetra().positions, tetra().indices);
+    await settle(store);
+
+    store.beginStep({ label: "Cleared", skipEmpty: true });
+    store.setPlacement(a, { rotation: IDENTITY, translation: [1, 0, 0] });
+    store.endStep();
+    const pClear = store.settleStep();
+    store.clearHistory();
+    await expect(pClear).resolves.toBeUndefined();
+
+    store.beginStep({ label: "Disposed", skipEmpty: true });
+    store.setPlacement(a, { rotation: IDENTITY, translation: [2, 0, 0] });
+    store.endStep();
+    const pDispose = store.settleStep();
+    store.dispose();
+    await expect(pDispose).resolves.toBeUndefined();
+  });
 });

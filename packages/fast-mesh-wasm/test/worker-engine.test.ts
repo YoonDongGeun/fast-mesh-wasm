@@ -252,7 +252,12 @@ describe("worker engine", () => {
     expect(r1.placements.find((p) => p.id === 2)!.matrix4).toEqual(Array.from(ref.matrix4(rb)));
     expect(statusOf(r1, "mesh:1")).toMatchObject({ status: "ready", rev: batch1[0].rev });
     expect(statusOf(r1, "placement:1")).toMatchObject({ status: "ready", rev: batch1[2].rev });
-    expect(r1.history).toEqual({ canUndo: true, canRedo: false });
+    expect(r1.history).toEqual({
+      canUndo: ref.canUndo(),
+      canRedo: ref.canRedo(),
+      undoCount: ref.undoCount(),
+      redoCount: ref.redoCount(),
+    });
 
     // An edit sends only its dirty ranges.
     const ops = [{ op: "setPositions" as const, vertices: [0, 7], positions: [2, 2, 4, 1.5, 2.5, 3.5] }];
