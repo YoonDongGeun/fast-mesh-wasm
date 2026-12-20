@@ -12,7 +12,7 @@ function mockHost() {
   const entries: Array<{ undo(): void; redo(): void }> = [];
   const host: StepHost = {
     beginStep: (meta) => calls.push(`begin:${meta?.label ?? ""}`),
-    endStep: () => calls.push("end"),
+    endStep: () => { calls.push("end"); },
     cancelStep: () => calls.push("cancel"),
     recordEntry: (e) => {
       calls.push("entry");
@@ -279,7 +279,7 @@ describe("CommandRunner", () => {
     const unsubSpy = vi.fn();
     const host: StepHost = {
       beginStep: (meta) => calls.push(`begin:${meta?.label ?? ""}`),
-      endStep: () => calls.push("end"),
+      endStep: () => { calls.push("end"); },
       cancelStep: () => {
         calls.push("cancel");
         for (const l of [...listeners]) {
@@ -324,7 +324,7 @@ describe("CommandRunner", () => {
       beginStep: () => {
         throw new Error("begin boom");
       },
-      endStep: () => calls.push("end"),
+      endStep: () => { calls.push("end"); },
       cancelStep: () => calls.push("cancel"),
       recordEntry: () => calls.push("entry"),
       onHistory: (listener) => {
@@ -355,7 +355,7 @@ describe("CommandRunner", () => {
         receivedMeta.push(meta);
         calls.push("begin");
       },
-      endStep: () => calls.push("end"),
+      endStep: () => { calls.push("end"); },
       cancelStep: () => calls.push("cancel"),
       recordEntry: () => calls.push("entry"),
       settleStep: () => {

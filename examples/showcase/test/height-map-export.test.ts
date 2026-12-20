@@ -43,11 +43,13 @@ afterEach(() => {
 function open(): { scene: Scene; store: SceneStore; editor: Editor } {
   const scene = new Scene();
   const store = createSceneStore(scene);
+  const { editor } = createTestEditor({ store });
   cleanups.push(() => {
+    editor.dispose();
     store.dispose();
     scene.free();
   });
-  return { scene, store, editor: createTestEditor().editor };
+  return { scene, store, editor };
 }
 
 /** The raw scene's, without a store: what the export runs on. */
