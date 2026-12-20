@@ -6,7 +6,7 @@
 import { useThree } from "@react-three/fiber";
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
-import type { AppState } from "../../../app/state/app-state";
+import { useEditor } from "../../../editor-core/react";
 import type { VolumePayload } from "../../../io/protocol";
 import { useViewportInteraction } from "../../../viewport/ux/use-viewport-interaction";
 import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
@@ -32,7 +32,8 @@ type SliceDragState = {
  * stack, and pulling it moves the slice (the linked MPR state, so every
  * slice view follows). Camera navigation locks automatically on capture.
  */
-export function useSliceDrag(app: AppState, quads: SceneSliceQuads, payload: VolumePayload | null, active: boolean): void {
+export function useSliceDrag(quads: SceneSliceQuads, payload: VolumePayload | null, active: boolean): void {
+  const { toolState } = useEditor();
   const runtime = useViewportRuntime();
   const camera = useThree((s) => s.camera);
   const gl = useThree((s) => s.gl);
@@ -69,7 +70,7 @@ export function useSliceDrag(app: AppState, quads: SceneSliceQuads, payload: Vol
         if (sample.button !== 0 || sample.isExtraFinger || dragRef.current !== null) {
           return "pass";
         }
-        const snap = app.getSnapshot();
+        const snap = toolState.getSnapshot();
         if (snap.sculpt !== null || snap.brushPick !== null) {
           return "pass";
         }
@@ -138,16 +139,16 @@ export function useSliceDrag(app: AppState, quads: SceneSliceQuads, payload: Vol
             return "consume";
           }
           const index = clampSlice(drag.index0 + sliceSteps(drag.grab, now, drag.along, drag.spacing), drag.count);
-          const cur = app.getSnapshot().volumeMpr;
+          const cur = toolState.getSnapshot().volumeMpr;
           if (cur !== null && cur.volumeId === drag.volumeId && cur.slices[drag.axis] !== index) {
-            app.setVolumeMpr({ ...cur, slices: { ...cur.slices, [drag.axis]: index } });
+            toolState.setVolumeMpr({ ...cur, slices: { ...cur.slices, [drag.axis]: index } });
           }
           return "consume";
         }
         if ((sample.buttons ?? 0) !== 0 || runtime.dragging) {
           return "pass";
         }
-        const snap = app.getSnapshot();
+        const snap = toolState.getSnapshot();
         if (snap.sculpt !== null || snap.brushPick !== null || !activeRef.current || !quads.group.visible) {
           return "pass";
         }

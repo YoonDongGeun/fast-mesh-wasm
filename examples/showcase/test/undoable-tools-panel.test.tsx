@@ -163,7 +163,7 @@ describe("the panels' mesh-making buttons", () => {
       ...prev,
       metrology: { ...prev.metrology, pointCloud: createSyntheticSphereCloud(200, 1) },
     }));
-    const host = mount(h, <PointsPanel app={h.app} store={h.store} />);
+    const host = mount(h, <PointsPanel store={h.store} />);
     await click(h, host.querySelector('[data-action="points-reconstruct"]'));
     await vi.waitFor(() => expect(h.app.getSnapshot().items).toHaveLength(1), { timeout: 5000 });
     await frame(h);

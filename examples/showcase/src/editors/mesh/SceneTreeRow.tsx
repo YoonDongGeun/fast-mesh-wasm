@@ -236,7 +236,7 @@ export function SceneTreeRow(props: SceneTreeRowProps) {
           className="scene-row-select mesh-name"
           aria-pressed={selected}
           title={`${item.name} (${triangles.toLocaleString()} tris) · Double-click to focus · Shift+Click to multi-select · Right-click for menu`}
-          onClick={(e) => clickRow(app, select, selection, item.mesh, multi, e.shiftKey)}
+          onClick={(e) => clickRow(editor.document, select, selection, item.mesh, multi, e.shiftKey)}
           onDoubleClick={() => onFocus(item.mesh)}
         >
           <span className="scene-row-name">{item.name}</span>

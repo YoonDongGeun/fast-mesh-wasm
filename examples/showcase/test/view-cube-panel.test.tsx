@@ -8,14 +8,17 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppState } from "../src/app/state/app-state";
 import { useKeyboardShortcuts } from "../src/app/ux/use-keyboard-shortcuts";
+import { EditorProvider } from "../src/editor-core/react";
 import { ViewportNavigationHud } from "../src/features/view/ui/ViewCube";
 import { cameraPresetForKey, nextScaleIndicator, scaleGridBackground } from "../src/features/view/ux/navigation-hud";
 import { defaultSettings, parseSettings, settingsFromSnapshot } from "../src/shared/ux/settings";
+import { createTestEditor } from "./helpers/editor-harness";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let root: Root | null = null;
 let container: HTMLDivElement | null = null;
+let activeEditor: { dispose(): void } | null = null;
 
 beforeEach(() => {
   // The HUD's frame loop follows the viewport camera; none here.
@@ -29,18 +32,22 @@ afterEach(async () => {
     await act(async () => r.unmount());
   }
   container?.remove();
+  activeEditor?.dispose();
   root = null;
   container = null;
+  activeEditor = null;
   vi.unstubAllGlobals();
 });
 
 async function mount(app: AppState): Promise<HTMLDivElement> {
+  const { editor } = createTestEditor({ app, followStore: false, trackHistory: false });
+  activeEditor = editor;
   const c = document.createElement("div");
   document.body.appendChild(c);
   container = c;
   await act(async () => {
     root = createRoot(c);
-    root.render(createElement(ViewportNavigationHud, { app }));
+    root.render(createElement(EditorProvider, { editor }, createElement(ViewportNavigationHud)));
   });
   return c;
 }

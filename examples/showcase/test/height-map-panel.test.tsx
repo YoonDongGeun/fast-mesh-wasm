@@ -158,7 +158,7 @@ async function bytesOf(blob: NodeBlob): Promise<Uint8Array> {
 }
 
 describe("export panel", () => {
-  const panel = (app: AppState, scene: Scene) => [createElement(ExportPanel, { app, scene: scene as never, key: "e" })];
+  const panel = (_app: AppState, scene: Scene) => [createElement(ExportPanel, { scene: scene as never, key: "e" })];
 
   it("exports the picked mesh as a 16-bit PNG and its JSON", async () => {
     const files = captureDownloads();
@@ -241,10 +241,10 @@ describe("export panel", () => {
 });
 
 describe("image to relief dialog", () => {
-  const dialogs = (app: AppState) => [
+  const dialogs = () => [
     createElement(ReliefDialog, { key: "r" }),
     createElement(TextDialog, { key: "t" }),
-    createElement(CreatePrimitiveDialog, { app, key: "c" }),
+    createElement(CreatePrimitiveDialog, { key: "c" }),
   ];
   const toolstrip = (app: AppState) => {
     app.setActiveTab("edit");
@@ -292,7 +292,7 @@ describe("image to relief dialog", () => {
   }
 
   it("opens from the shelf, previews live in the display unit, and creates one undoable closed mesh", async () => {
-    const { app, scene, store, container } = await mount((app) => [toolstrip(app), ...dialogs(app)]);
+    const { app, scene, store, container } = await mount((app) => [toolstrip(app), ...dialogs()]);
     await act(async () => q<HTMLButtonElement>(container, '[data-action="image-to-relief"]').click());
     const dialog = panelOf(container);
     expect(status(dialog)).toMatch(/Choose an image/);
@@ -423,7 +423,7 @@ describe("image to relief dialog", () => {
       drop = useReliefDrop(props.app, load);
       return null;
     }
-    const { app, container } = await mount((app) => [...dialogs(app), createElement(Drop, { app, key: "d" })]);
+    const { app, container } = await mount((app) => [...dialogs(), createElement(Drop, { app, key: "d" })]);
     const stl = file(["x"], "a.stl", "");
     await act(async () => drop([stl]));
     expect(loaded).toEqual([[stl]]);

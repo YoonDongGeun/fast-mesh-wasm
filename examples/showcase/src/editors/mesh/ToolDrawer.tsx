@@ -133,7 +133,7 @@ function renderToolBody(
     case "stamp":
       return <ModelingPanel tool={activeTool} />;
     case "polylines":
-      return <PolylinePanel app={app} />;
+      return <PolylinePanel />;
     case "sculpt":
       return (
         <div className="sculpt-drawer-stack">
@@ -147,7 +147,7 @@ function renderToolBody(
     case "collision":
       return <CollisionPanel app={app} scene={engine.scene} />;
     case "points":
-      return <PointsPanel app={app} store={store} />;
+      return <PointsPanel store={store} />;
     case "inspect":
       return <InspectPanel scene={engine.scene} focus="measure" />;
     case "inspectSection":
@@ -157,8 +157,8 @@ function renderToolBody(
     case "inspectMetrology":
       return <InspectPanel scene={engine.scene} focus="metrology" />;
     case "buildPlate":
-      return <BuildPlatePanel app={app} />;
+      return <BuildPlatePanel />;
     case "export":
-      return <ExportPanel app={app} scene={engine.scene} />;
+      return <ExportPanel scene={engine.scene} />;
   }
 }

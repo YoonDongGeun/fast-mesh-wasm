@@ -7,9 +7,10 @@ import { useSelection } from "fast-mesh-wasm/react";
 import { type PointerEvent, type RefObject, useEffect, useState } from "react";
 import type { Loader } from "../../../io/loader";
 import type { VolumePayload } from "../../../io/protocol";
-import { type AppState, type Item, useSceneState } from "../../../app/state/app-state";
+import type { Item } from "../../../editor-core/document/types";
+import { useDocument, useEditor } from "../../../editor-core/react";
 import { inspect } from "../../../app/state/readouts";
-import { selectMesh } from "../../select/ux/selection";
+import { selectMesh } from "../../../shared/domain/selection";
 import { VOLUME_PRESETS, WINDOW_PRESETS } from "./volume-presets";
 import { pointerSlice, type SliceAxis, type VolumeDims } from "./volume-slice";
 
@@ -80,13 +81,14 @@ export function useRevealTabs(tabsRef: RefObject<HTMLElement | null>, volumeId: 
 }
 
 /** The loaded meshes with a volume, and choosing one (selects its mesh, alone). */
-export function useVolumeSources(app: AppState): { sources: Item[]; chooseSource: (volumeId: string) => void } {
+export function useVolumeSources(): { sources: Item[]; chooseSource: (volumeId: string) => void } {
+  const { document } = useEditor();
   const [selection, select] = useSelection();
-  const sources = useSceneState(app.scene, (s) => s.items).filter((i) => i.volumeId !== null);
+  const sources = useDocument((s) => s.items).filter((i) => i.volumeId !== null);
   const chooseSource = (volumeId: string): void => {
     const item = sources.find((i) => i.volumeId === volumeId);
     if (item !== undefined) {
-      selectMesh(app, select, selection, item.mesh, false);
+      selectMesh(document, select, selection, item.mesh, false);
     }
   };
   return { sources, chooseSource };

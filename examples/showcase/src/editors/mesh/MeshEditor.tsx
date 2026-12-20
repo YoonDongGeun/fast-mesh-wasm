@@ -279,7 +279,7 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
 
           <FaceSelectionMarquee />
           {hoverEnabled ? <HoverTip app={app} scene={engine.scene} items={items} members={hoverMembers} /> : null}
-          <VolumeOverlay app={app} />
+          <VolumeOverlay />
           <ViewportQuickBar
             app={app}
             mode={mode}
@@ -288,7 +288,7 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
             onResetView={onResetView}
           />
           <ViewportColorbar app={app} />
-          <ViewportNavigationHud app={app} />
+          <ViewportNavigationHud />
           <ViewportSelectionBar app={app} />
           <ViewportHud
             app={app}
@@ -304,7 +304,7 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
             onLoadDemo={files.loadDemo}
           />
           <ToolDrawer {...props} />
-          <CreatePrimitiveDialog app={app} />
+          <CreatePrimitiveDialog />
           <TextDialog app={app} />
           <ReliefDialog app={app} />
 

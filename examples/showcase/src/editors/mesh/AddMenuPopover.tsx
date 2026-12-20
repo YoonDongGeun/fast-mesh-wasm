@@ -27,9 +27,9 @@ export function AddMenuPopover(props: {
 }) {
   const { app, open, anchorRef, onClose, onPickFiles, onLoadDemo, onLoadSample, onLoadPhantom } = props;
   const ref = useRef<HTMLDivElement>(null);
-  const project = useProjectFile(app);
+  const project = useProjectFile();
   const decimateOnLoad = useViewState(app.view, (s) => s.decimateOnLoad);
-  const { scale, draft, invalid, chooseUnits, typeFactor, endEdit } = useImportScaleDraft(app);
+  const { scale, draft, invalid, chooseUnits, typeFactor, endEdit } = useImportScaleDraft(app.view);
   const [showImportOpts, setShowImportOpts] = useState(false);
   const [pos, setPos] = useState<{ top: number; left: number; maxHeight: number }>({
     top: 88,

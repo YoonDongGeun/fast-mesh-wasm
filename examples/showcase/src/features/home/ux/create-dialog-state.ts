@@ -1,6 +1,6 @@
 // The Create dialog's shared state (#259): whether it is open, the shape it
 // opened on, and the live preview the viewport layer draws (the generated
-// mesh and where it would land). One per app, kept beside the AppState
+// mesh and where it would land). One per app, kept beside the EditorWorkspace
 // rather than in it: the ribbon, the command palette, the dialog and the
 // viewport layer reach it through `createDialogOf(app)`.
 import type { PrimitiveMesh, PrimitiveShapeKind } from "fast-mesh-wasm";

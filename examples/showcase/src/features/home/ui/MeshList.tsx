@@ -8,15 +8,9 @@ import { formatMeshBytes, formatTriangles } from "../../../io/big-file";
 import { MESH_EXTENSIONS } from "../../../io/mesh-extensions";
 import { PHANTOM_NAMES, type PhantomKind } from "../../../io/phantom";
 import { SAMPLE_NAMES, type SampleKind } from "../../../io/vtkjs";
-import {
-  type AppState,
-  type DiagnosticShadingMode,
-  type Item,
-  useSceneState,
-  useToolState,
-  useViewState,
-  useWorkspaceState,
-} from "../../../app/state/app-state";
+import type { Item } from "../../../editor-core/document/types";
+import { useDocument, useEditor, useToolState, useView, useWorkspace } from "../../../editor-core/react";
+import type { DiagnosticShadingMode } from "../../../editor-core/state/types";
 import type { MirrorAxis } from "../../../engine/workbench-ops";
 import { useMeshPreview } from "./mesh-preview";
 import { IMPORT_UNITS } from "../../../shared/ux/units";
@@ -36,7 +30,6 @@ import {
 } from "../ux/mesh-list";
 
 export function MeshList(props: {
-  app: AppState;
   onLoad: (files: Iterable<File>) => void;
   onCancelLoad: (id: number) => void;
   onLoadPhantom: (phantom: PhantomKind) => void;
@@ -48,20 +41,21 @@ export function MeshList(props: {
   /** Optional sibling list section (e.g., polylines) injected by workspace composition. */
   polylineList?: ReactNode;
 }) {
-  const { app, onLoad, onCancelLoad, onLoadPhantom, onLoadSample, onLoadDemo, onFocus, polylineList } = props;
+  const { onLoad, onCancelLoad, onLoadPhantom, onLoadSample, onLoadDemo, onFocus, polylineList } = props;
+  const editor = useEditor();
   const store = useScene();
   const [selection] = useSelection();
-  const items = useSceneState(app.scene, (s) => s.items);
-  const jobs = useWorkspaceState(app.workspace, (s) => s.jobs);
-  const decimateOnLoad = useViewState(app.view, (s) => s.decimateOnLoad);
-  const meshGroups = useSceneState(app.scene, (s) => s.meshGroups);
-  const ruler = useToolState(app.tools, (s) => s.ruler);
-  const inspectSection = useToolState(app.tools, (s) => s.inspectSection);
-  const clipBox = useToolState(app.tools, (s) => s.clipBox);
-  const anglePoints = useObjectInfoState(app, (s) => s.angle);
+  const items = useDocument((s) => s.items);
+  const jobs = useWorkspace((s) => s.jobs);
+  const decimateOnLoad = useView((s) => s.decimateOnLoad);
+  const meshGroups = useDocument((s) => s.meshGroups);
+  const ruler = useToolState((s) => s.ruler);
+  const inspectSection = useToolState((s) => s.inspectSection);
+  const clipBox = useToolState((s) => s.clipBox);
+  const anglePoints = useObjectInfoState(editor, (s) => s.angle);
   const [collapsedGroups, setCollapsedGroups] = useState<Record<number, boolean>>({});
   const selectedItem = selection === null ? null : (items.find((i) => i.mesh === selection) ?? null);
-  const { mirrorAxis, setMirrorAxis, mirrorBusy, duplicate, mirror } = useMeshActions(store, app, selectedItem);
+  const { mirrorAxis, setMirrorAxis, mirrorBusy, duplicate, mirror } = useMeshActions(store, editor.document, selectedItem);
   const groupByMesh = useMemo(() => meshGroupIndex(meshGroups), [meshGroups]);
   const volumes = useMemo(() => items.filter((i) => i.volumeId !== null), [items]);
   const input = useRef<HTMLInputElement>(null);
@@ -93,7 +87,7 @@ export function MeshList(props: {
         />
       </header>
       <p className="muted small">STL (binary, ASCII), OBJ, PLY (ASCII, binary), DICOM series. Or drop files anywhere.</p>
-      <ImportScaleControl app={app} />
+      <ImportScaleControl />
       <div className="muted small model-group">
         <span>DICOM demos:</span>
         {(Object.keys(PHANTOM_NAMES) as PhantomKind[]).map((kind) => (
@@ -135,7 +129,7 @@ export function MeshList(props: {
           type="checkbox"
           data-action="decimate-on-load"
           checked={decimateOnLoad}
-          onChange={(e) => app.setDecimateOnLoad(e.currentTarget.checked)}
+          onChange={(e) => editor.view.setDecimateOnLoad(e.currentTarget.checked)}
         />
         Decimate big files on load (→ {formatTriangles(big.decimateTarget)})
       </label>
@@ -169,7 +163,7 @@ export function MeshList(props: {
                   Cancel
                 </button>
               ) : job.phase === "error" ? (
-                <button type="button" className="icon" aria-label="Dismiss" onClick={() => app.dropJob(job.id)}>
+                <button type="button" className="icon" aria-label="Dismiss" onClick={() => editor.workspace.dropJob(job.id)}>
                   ×
                 </button>
               ) : null}
@@ -258,7 +252,6 @@ export function MeshList(props: {
           return (
             <MeshRow
               key={item.id}
-              app={app}
               item={item}
               groupName={group?.name ?? null}
               collapsed={collapsed}
@@ -281,7 +274,7 @@ export function MeshList(props: {
                   type="button"
                   onClick={() => {
                     onFocus(v.mesh);
-                    app.setActiveTab("volume");
+                    editor.workspace.setActiveTab("volume");
                   }}
                 >
                   Open CT
@@ -294,7 +287,7 @@ export function MeshList(props: {
                 <span className="tree-extra-name">
                   Normal ({inspectSection.plane.normal.map((n) => n.toFixed(1)).join(", ")})
                 </span>
-                <button type="button" onClick={() => app.setActiveTab("inspect")}>
+                <button type="button" onClick={() => editor.workspace.setActiveTab("inspect")}>
                   Inspect
                 </button>
               </li>
@@ -307,7 +300,7 @@ export function MeshList(props: {
                     ? `${Math.hypot(ruler.b[0] - ruler.a[0], ruler.b[1] - ruler.a[1], ruler.b[2] - ruler.a[2]).toFixed(2)} mm`
                     : "1 point placed"}
                 </span>
-                <button type="button" onClick={() => app.setRuler(null)}>
+                <button type="button" onClick={() => editor.toolState.setRuler(null)}>
                   Clear
                 </button>
               </li>
@@ -320,7 +313,7 @@ export function MeshList(props: {
                     ? formatAngle(angleDegrees(anglePoints[0], anglePoints[1], anglePoints[2]) ?? 0)
                     : `${anglePoints.length} of 3 points placed`}
                 </span>
-                <button type="button" onClick={() => objectInfoOf(app).set({ angle: [] })}>
+                <button type="button" onClick={() => objectInfoOf(editor).set({ angle: [] })}>
                   Clear
                 </button>
               </li>
@@ -329,7 +322,7 @@ export function MeshList(props: {
               <li className="tree-extra-row" data-tree-artifact="clipBox">
                 <span className="tree-node-tag">Clip Box</span>
                 <span className="tree-extra-name">Active bounds</span>
-                <button type="button" onClick={() => app.setClipBox(null)}>
+                <button type="button" onClick={() => editor.toolState.setClipBox(null)}>
                   Clear
                 </button>
               </li>
@@ -367,9 +360,9 @@ function ModelButton(props: { action: string; name: string; title: string; onCli
  * to millimetres. Multiplies the geometry once, on load (files and drops; a
  * DICOM series states its own spacing). Meshes already loaded stay as they are.
  */
-function ImportScaleControl(props: { app: AppState }) {
-  const { app } = props;
-  const { scale, draft, invalid, chooseUnits, typeFactor, endEdit } = useImportScaleDraft(app);
+function ImportScaleControl() {
+  const { view } = useEditor();
+  const { scale, draft, invalid, chooseUnits, typeFactor, endEdit } = useImportScaleDraft(view);
   return (
     <div className="import-scale small">
       <label className="field" title="The unit the next files' numbers are in">
@@ -405,21 +398,21 @@ function ImportScaleControl(props: { app: AppState }) {
 }
 
 function MeshRow(props: {
-  app: AppState;
   item: Item;
   groupName: string | null;
   collapsed: boolean;
   onFocus: (mesh: Item["mesh"]) => void;
 }) {
-  const { app, item, groupName, collapsed, onFocus } = props;
+  const { item, groupName, collapsed, onFocus } = props;
+  const { document } = useEditor();
   const store = useScene();
   const [selection, select] = useSelection();
   const [state, setDisplay] = useMeshDisplay(item.mesh);
   const triangles = useTriangleCount(store, item);
   const selected = selection === item.mesh;
-  const checks = useSceneState(app.scene, (s) => s.checks);
+  const checks = useDocument((s) => s.checks);
   const checked = checks.includes(item.mesh);
-  const multi = useSceneState(app.scene, (s) => s.multi);
+  const multi = useDocument((s) => s.multi);
   const secondary = !selected && multi.includes(item.mesh);
   const swatch = `#${item.color.toString(16).padStart(6, "0")}`;
   const preview = useMeshPreview(store, item);
@@ -440,7 +433,7 @@ function MeshRow(props: {
             type="checkbox"
             data-check={item.name}
             checked={checked}
-            onChange={(e) => app.toggleCheck(item.mesh, e.currentTarget.checked)}
+            onChange={(e) => document.toggleCheck(item.mesh, e.currentTarget.checked)}
           />
         </label>
         <span className="swatch" style={{ background: swatch }} aria-hidden="true" />
@@ -458,7 +451,7 @@ function MeshRow(props: {
           className="mesh-name"
           aria-pressed={selected}
           title={`${item.name}: select (shift-click adds)`}
-          onClick={(e) => clickRow(app, select, selection, item.mesh, multi, e.shiftKey)}
+          onClick={(e) => clickRow(document, select, selection, item.mesh, multi, e.shiftKey)}
         >
           {item.name}
         </button>
@@ -513,7 +506,7 @@ function MeshRow(props: {
           data-lock={item.name}
           aria-pressed={item.locked}
           title={item.locked ? "Unlock mesh (allow moving & sculpting)" : "Lock mesh (block moving & sculpting)"}
-          onClick={() => app.setMeshLocked(item.mesh, !item.locked)}
+          onClick={() => document.setMeshLocked(item.mesh, !item.locked)}
         >
           {item.locked ? "Locked" : "Lock"}
         </button>
@@ -525,7 +518,7 @@ function MeshRow(props: {
           value={item.shadingOverride ?? ""}
           onChange={(e) => {
             const v = e.currentTarget.value;
-            app.setMeshShadingOverride(item.mesh, v === "" ? null : (v as DiagnosticShadingMode));
+            document.setMeshShadingOverride(item.mesh, v === "" ? null : (v as DiagnosticShadingMode));
           }}
         >
           <option value="">Shading: Auto</option>
@@ -536,7 +529,7 @@ function MeshRow(props: {
           <option value="matcap">MatCap</option>
           <option value="backfaceWarning">Backface Warn</option>
         </select>
-        <button type="button" className="danger" onClick={() => app.removeMesh(store, item)} title="Remove the mesh">
+        <button type="button" className="danger" onClick={() => document.removeMesh(store, item)} title="Remove the mesh">
           Remove
         </button>
       </div>

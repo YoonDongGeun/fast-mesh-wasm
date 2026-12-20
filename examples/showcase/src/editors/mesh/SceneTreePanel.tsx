@@ -402,7 +402,7 @@ export function SceneTreePanel(props: {
           onShowAllMeshes={showAllMeshes}
         />
 
-        <PolylineList app={app} onFocusBox={onFocusBox} />
+        <PolylineList onFocusBox={onFocusBox} />
 
         {ruler !== null || inspectSection !== null || clipBox !== null ? (
           <div className="scene-tree-extras">

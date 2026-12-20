@@ -3,11 +3,12 @@
 // Their stylesheets are small and come with the page's, so that their order in
 // the cascade stays and no part shows unstyled.
 import { useSelection } from "fast-mesh-wasm/react";
+import { useDocument, useEditor } from "../../editor-core/react";
 import { createDialogOf, useCreateDialog } from "../../features/home/ux/create-dialog-state";
 import { reliefDialogOf, useReliefDialog } from "../../features/mesh-edit/ux/relief-dialog-state";
 import { textDialogOf, useTextDialog } from "../../features/mesh-edit/ux/text-dialog-state";
 import { lazyDialog, lazyPanel, lazyPart } from "../../shared/ui/LazyPart";
-import { type AppState, useSceneState } from "../state/app-state";
+import { type AppState } from "../state/app-state";
 import { featureChunks } from "../ux/feature-chunks";
 import "../../features/build-plate/ui/build-plate.css";
 import "../../features/home/ui/create-dialog.css";
@@ -55,9 +56,9 @@ export const PolylinePanel = lazyPanel(featureChunks.polylines, (m) => m.Polylin
 export const VolumePanel = lazyPanel(featureChunks.ct, (m) => m.VolumePanel, {
   title: "Volume",
   height: 514,
-  useShown: ({ app }) => {
+  useShown: () => {
     const [selection] = useSelection();
-    return useSceneState(app.scene, (s) => s.items.some((i) => i.mesh === selection && i.volumeId !== null));
+    return useDocument((s) => s.items.some((i) => i.mesh === selection && i.volumeId !== null));
   },
 });
 
@@ -70,10 +71,13 @@ type DialogProps = { app: AppState };
 
 export const CreatePrimitiveDialog = lazyDialog(featureChunks.home, (m) => m.CreatePrimitiveDialog, {
   title: "Create shape",
-  useOpen: ({ app }: DialogProps) => ({
-    open: useCreateDialog(app, (s) => s.open),
-    close: () => createDialogOf(app).close(),
-  }),
+  useOpen: () => {
+    const editor = useEditor();
+    return {
+      open: useCreateDialog(editor, (s) => s.open),
+      close: () => createDialogOf(editor).close(),
+    };
+  },
 });
 export const TextDialog = lazyDialog(featureChunks.meshEdit, (m) => m.TextDialog, {
   title: "Text",

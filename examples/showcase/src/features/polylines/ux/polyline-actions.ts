@@ -4,16 +4,17 @@
 // new ones; a tube or an extrusion adds a mesh, as the Create dialog adds a
 // shape, and leaves the polyline. A tool that cannot do what it is asked
 // changes nothing and throws with the reason in words.
-import type { Scene } from "fast-mesh-wasm";
+import type { MeshHandle, Scene } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
-import type { AppSnapshot, AppState, InspectSection, Item } from "../../../app/state/app-state";
 import type { EditorDocument } from "../../../editor-core/document/editor-document";
+import type { Item } from "../../../editor-core/document/types";
+import type { InspectSection } from "../../../editor-core/state/types";
 import type { ContourLike } from "../../../io/report";
 import { formatLength, type LengthUnit } from "../../../shared/ux/units";
 import { addPrimitive, MAX_CREATE_TRIANGLES, readSectionContours } from "../../../engine/ops/create-mesh";
 import { pathCurve, type SurfacePath } from "../../../shared/domain/section-math";
-import { selectMesh } from "../../select/ux/selection";
+import { selectMesh } from "../../../shared/domain/selection";
 import { extrudeGroup, type ExtrudeProblem, type ExtrudeSide, MAX_EXTRUDE_POINTS, planarGroups } from "./extrude-curves";
 import { offsetCurve, type OffsetCorners, type OffsetProblem } from "./offset";
 import {
@@ -119,9 +120,22 @@ export interface EditCounts {
   unchanged: boolean;
 }
 
+export type PolylineEditHost = Pick<EditorDocument, "editPolylines"> & {
+  getSnapshot(): { readonly polylines: readonly Polyline[] };
+};
+export type PolylineOffsetHost = Pick<EditorDocument, "newPolylineId" | "editPolylines"> & {
+  getSnapshot(): { readonly polylines: readonly Polyline[] };
+};
+export type PolylineSolidHost = Pick<
+  EditorDocument,
+  "setMulti" | "listMesh" | "addMesh" | "removeMesh" | "adoptSceneMesh" | "syncMeshes"
+> & {
+  getSnapshot(): { readonly items: readonly Item[]; readonly multi: readonly MeshHandle[] };
+};
+
 /** Replaces the curves of `targets` by `edit`, as one undo step (none when nothing changes). */
 function editCurves(
-  app: AppState,
+  app: PolylineEditHost,
   store: SceneStore,
   targets: readonly Polyline[],
   edit: (curve: Polyline) => PolylineCurve,
@@ -148,7 +162,7 @@ function editCurves(
 
 /** Drops the points `targets` do without within `tolerance` (millimetres). */
 export function simplifyPolylines(
-  app: AppState,
+  app: PolylineEditHost,
   store: SceneStore,
   targets: readonly Polyline[],
   tolerance: number,
@@ -161,7 +175,7 @@ export function simplifyPolylines(
 
 /** Replaces `targets` by evenly spaced points of their splines, smoothed first when asked. */
 export function resamplePolylines(
-  app: AppState,
+  app: PolylineEditHost,
   store: SceneStore,
   targets: readonly Polyline[],
   options: ResampleOptions,
@@ -193,7 +207,7 @@ export function planarProblemText(problem: OffsetProblem | ExtrudeProblem, name:
  * and selects them: one undo step.
  */
 export function offsetPolylines(
-  app: AppState,
+  app: PolylineOffsetHost,
   store: SceneStore,
   targets: readonly Polyline[],
   distance: number,
@@ -228,7 +242,7 @@ export function offsetPolylines(
 
 /** Adds `solids` as meshes in one undo step, and selects the last. `done` settles once the engine has them. */
 function addSolids(
-  app: AppState,
+  app: PolylineSolidHost,
   store: SceneStore,
   solids: readonly { mesh: SolidMesh; name: string }[],
 ): { items: Item[]; done: Promise<void> } {
@@ -261,7 +275,7 @@ export interface AddedSolids {
 
 /** Sweeps a circle along each of `targets`, as a closed mesh each: one undo step. */
 export function tubePolylines(
-  app: AppState,
+  app: PolylineSolidHost,
   store: SceneStore,
   targets: readonly Polyline[],
   radius: number,
@@ -291,7 +305,7 @@ export function tubePolylines(
  * in (a curve inside another is a hole): one undo step.
  */
 export function extrudePolylines(
-  app: AppState,
+  app: PolylineSolidHost,
   store: SceneStore,
   targets: readonly Polyline[],
   depth: number,
@@ -326,7 +340,7 @@ export function extrudePolylines(
 }
 
 /** `solids` with names no mesh of the list (or one before) has. */
-function named<T extends { name: string }>(app: AppState, solids: readonly T[]): T[] {
+function named<T extends { name: string }>(app: { getSnapshot(): { readonly items: readonly Item[] } }, solids: readonly T[]): T[] {
   const taken = new Set(app.getSnapshot().items.map((i) => i.name));
   return solids.map((s) => {
     const [name] = freshNames(s.name, 1, taken);

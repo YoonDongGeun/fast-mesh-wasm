@@ -11,9 +11,11 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { init, Scene } from "../../../packages/fast-mesh-wasm/dist/web.js";
 import type { Engine } from "../src/app/App";
 import { AppState } from "../src/app/state/app-state";
+import { EditorProvider } from "../src/editor-core/react";
 import { HISTORY_NOTICE_MS } from "../src/app/ux/history-notice";
 import { MeshList } from "../src/features/home/ui/MeshList";
 import { StatusBar } from "../src/shell/ui/StatusBar";
+import { createTestEditor } from "./helpers/editor-harness";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -58,6 +60,8 @@ describe("the permanent action notice", () => {
       act(() => react.unmount());
       root.remove();
     });
+    const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
+    cleanups.push(() => editor.dispose());
     const none = () => {};
     const props = { onLoad: none, onCancelLoad: none, onLoadPhantom: none, onLoadSample: none, onLoadDemo: none, onFocus: none };
     act(() =>
@@ -65,8 +69,12 @@ describe("the permanent action notice", () => {
         createElement(
           SceneProvider,
           { store },
-          createElement(MeshList, { app, ...props }),
-          createElement(StatusBar, { engine, app }),
+          createElement(
+            EditorProvider,
+            { editor },
+            createElement(MeshList, props),
+            createElement(StatusBar, { engine, app }),
+          ),
         ),
       ),
     );

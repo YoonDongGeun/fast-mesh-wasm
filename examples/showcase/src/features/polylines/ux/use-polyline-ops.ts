@@ -3,7 +3,7 @@
 // the selected polylines (or the only one) with a one-line report.
 import { useScene } from "fast-mesh-wasm/react";
 import { useMemo, useState } from "react";
-import { type AppState, useSceneState, useViewState } from "../../../app/state/app-state";
+import { useDocument, useEditor, useView } from "../../../editor-core/react";
 import { downloadReportText, reportFileName } from "../../../io/report";
 import { formatLength } from "../../../shared/ux/units";
 import { niceSize } from "../../../engine/ops/create-mesh";
@@ -60,11 +60,12 @@ export function describeEdit(label: string, c: EditCounts): string {
 
 const count = (n: number, one: string, more = `${one}s`) => `${n.toLocaleString("en")} ${n === 1 ? one : more}`;
 
-export function usePolylineOps(app: AppState) {
+export function usePolylineOps() {
+  const { document } = useEditor();
   const store = useScene();
-  const polylines = useSceneState(app.scene, (s) => s.polylines);
-  const selection = useSceneState(app.scene, (s) => s.polylineSelection);
-  const unit = useViewState(app.view, (s) => s.units);
+  const polylines = useDocument((s) => s.polylines);
+  const selection = useDocument((s) => s.polylineSelection);
+  const unit = useView((s) => s.units);
   const active = useMemo(() => activePolylines({ polylines, polylineSelection: selection }), [polylines, selection]);
 
   /** The lengths typed; the rest follow the selection's size. */
@@ -122,22 +123,22 @@ export function usePolylineOps(app: AppState) {
   };
 
   const simplify = () =>
-    run(() => describeEdit("Simplify", simplifyPolylines(app, store, active, lengths.tolerance)));
+    run(() => describeEdit("Simplify", simplifyPolylines(document, store, active, lengths.tolerance)));
 
   const resample = () =>
     run(() =>
-      describeEdit("Resample", resamplePolylines(app, store, active, { spacing: lengths.spacing, smoothing: lengths.smoothing })),
+      describeEdit("Resample", resamplePolylines(document, store, active, { spacing: lengths.spacing, smoothing: lengths.smoothing })),
     );
 
   const offset = () =>
     run(() => {
-      const made = offsetPolylines(app, store, active, lengths.offset, corners, unit);
+      const made = offsetPolylines(document, store, active, lengths.offset, corners, unit);
       return `Offset by ${formatLength(lengths.offset, unit)}: ${count(made.length, "polyline")}.`;
     });
 
   const tube = () =>
     run(() => {
-      const r = tubePolylines(app, store, active, lengths.radius, sides);
+      const r = tubePolylines(document, store, active, lengths.radius, sides);
       landing(r.done);
       const folds =
         r.folds === 0 ? "" : ` It overlaps itself where the curve bends tighter than the radius (${count(r.folds, "place")}).`;
@@ -146,7 +147,7 @@ export function usePolylineOps(app: AppState) {
 
   const extrude = () =>
     run(() => {
-      const r = extrudePolylines(app, store, active, lengths.depth, side, unit);
+      const r = extrudePolylines(document, store, active, lengths.depth, side, unit);
       landing(r.done);
       return `${count(r.items.length, "solid")}, ${count(r.triangles, "triangle")}.`;
     });
@@ -155,7 +156,7 @@ export function usePolylineOps(app: AppState) {
     run(() => {
       const n = active.length;
       removePolylines(
-        app,
+        document,
         store,
         active.map((p) => p.id),
       );
@@ -193,9 +194,9 @@ export function usePolylineOps(app: AppState) {
     setPlane,
     readout,
     report,
-    selectAll: () => app.selectPolylines(polylines.map((p) => p.id)),
+    selectAll: () => document.selectPolylines(polylines.map((p) => p.id)),
     setDisplay: (patch: Partial<PolylineDisplay>) =>
-      app.setPolylineDisplay(
+      document.setPolylineDisplay(
         active.map((p) => p.id),
         patch,
       ),

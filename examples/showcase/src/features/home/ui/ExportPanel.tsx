@@ -5,15 +5,14 @@
 // cancelling never applies (downloads have no picker to cancel).
 import type { Scene } from "fast-mesh-wasm";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
-import type { AppState } from "../../../app/state/app-state";
 import { exportFileName, type MeshExportFormat } from "../../../io/export";
 import { MESH_FORMATS, useExportActions } from "../ux/export-actions";
 import { HeightMapSection } from "./HeightMapSection";
 
-export function ExportPanel(props: { app: AppState; scene: Scene | WorkerScene }) {
-  const { app, scene } = props;
+export function ExportPanel(props: { scene: Scene | WorkerScene }) {
+  const { scene } = props;
   const { items, section, picked, format, setFormat, setMeshId, message, exportMesh, exportSection, exportReport } =
-    useExportActions(app, scene);
+    useExportActions(scene);
 
   return (
     <section className="panel" aria-label="Export">
@@ -80,7 +79,7 @@ export function ExportPanel(props: { app: AppState; scene: Scene | WorkerScene }
           Collision CSV
         </button>
       </div>
-      <HeightMapSection app={app} scene={scene} picked={picked} />
+      <HeightMapSection scene={scene} picked={picked} />
       {message !== null ? (
         <p className="error" role="alert">
           {message}

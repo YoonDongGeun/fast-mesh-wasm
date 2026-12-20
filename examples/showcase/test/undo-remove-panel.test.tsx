@@ -10,9 +10,11 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { init, Scene } from "../../../packages/fast-mesh-wasm/dist/web.js";
 import { AppState, type Item } from "../src/app/state/app-state";
+import { EditorProvider } from "../src/editor-core/react";
 import { MeshList } from "../src/features/home/ui/MeshList";
 import { selectMesh } from "../src/features/select/ux/selection";
 import { getMeshMaterialCache } from "../src/viewport/ux/mesh-material-cache";
+import { createTestEditor } from "./helpers/editor-harness";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -67,9 +69,19 @@ describe("the mesh list's Remove button", () => {
       act(() => root.unmount());
       list.remove();
     });
+    const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
+    cleanups.push(() => editor.dispose());
     const none = () => {};
     const props = { onLoad: none, onCancelLoad: none, onLoadPhantom: none, onLoadSample: none, onLoadDemo: none, onFocus: none };
-    act(() => root.render(createElement(SceneProvider, { store }, createElement(MeshList, { app, ...props }))));
+    act(() =>
+      root.render(
+        createElement(
+          SceneProvider,
+          { store },
+          createElement(EditorProvider, { editor }, createElement(MeshList, props)),
+        ),
+      ),
+    );
     expect(rows(list)).toEqual(["A", "B", "C"]);
     act(() => selectMesh(app, (m) => store.select(m), null, b.mesh, false));
 

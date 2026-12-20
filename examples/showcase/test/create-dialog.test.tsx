@@ -12,7 +12,9 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { init, Scene } from "../../../packages/fast-mesh-wasm/dist/web.js";
 import { AppState } from "../src/app/state/app-state";
+import { EditorProvider } from "../src/editor-core/react";
 import { MeshToolStrip } from "../src/editors/mesh/MeshToolStrip";
+import { createTestEditor } from "./helpers/editor-harness";
 import { CreatePrimitiveDialog } from "../src/features/home/ui/CreatePrimitiveDialog";
 import { buildCreatePreview } from "../src/features/home/ui/CreatePreviewLayer";
 import { createDialogOf } from "../src/features/home/ux/create-dialog-state";
@@ -46,6 +48,7 @@ async function mount(): Promise<{ app: AppState; store: SceneStore; scene: Scene
   const app = new AppState();
   app.follow(store);
   app.setActiveTab("edit");
+  const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
   const container = document.createElement("div");
   document.body.appendChild(container);
   let root: Root;
@@ -55,14 +58,19 @@ async function mount(): Promise<{ app: AppState; store: SceneStore; scene: Scene
       createElement(
         SceneProvider,
         { store },
-        createElement(MeshToolStrip, { app }),
-        createElement(CreatePrimitiveDialog, { app }),
+        createElement(
+          EditorProvider,
+          { editor },
+          createElement(MeshToolStrip, { app }),
+          createElement(CreatePrimitiveDialog),
+        ),
       ),
     );
   });
   cleanups.push(async () => {
     await act(async () => root.unmount());
     container.remove();
+    editor.dispose();
     store.dispose();
     scene.free();
   });

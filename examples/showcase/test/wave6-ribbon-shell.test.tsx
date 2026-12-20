@@ -141,7 +141,7 @@ describe("Wave 6 Shell Slot Routing, CommandPalette & Lazy Wasm Safety", () => {
               createElement(FaceSelectionMarquee),
               createElement(SelectPanel, { app, store }),
               createElement(DeformPanel, { app, store }),
-              createElement(PointsPanel, { app, store }),
+              createElement(PointsPanel, { store }),
               createElement(ModelingPanel),
               createElement(CollisionPanel, { app, scene: mockScene }),
               createElement(InspectPanel, { scene: mockScene }),

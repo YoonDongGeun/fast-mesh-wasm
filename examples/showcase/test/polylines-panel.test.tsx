@@ -91,7 +91,6 @@ async function mount() {
           createElement(MeshTopTools, { app, editor, engine, loader, files, onOpenHelp: nothing }),
           createElement(MeshToolStrip, { app }),
           createElement(MeshList, {
-            app,
             onLoad: nothing,
             onCancelLoad: nothing,
             onLoadPhantom: nothing,
@@ -99,10 +98,10 @@ async function mount() {
             onLoadDemo: nothing,
             onFocus: nothing,
             onFocusBox: (box) => void focused.push(box),
-            polylineList: createElement(PolylineList, { app, onFocusBox: (box) => void focused.push(box) }),
+            polylineList: createElement(PolylineList, { onFocusBox: (box) => void focused.push(box) }),
           }),
           createElement(InspectPanel, { scene: scene as never }),
-          createElement(PolylinePanel, { app }),
+          createElement(PolylinePanel),
         ),
       ),
     );

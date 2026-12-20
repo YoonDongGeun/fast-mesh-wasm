@@ -173,7 +173,7 @@ describe("Text dialog", () => {
   it("refuses bad values, closes on Escape, and gives way to the Create dialog", async () => {
     const { app, container } = await mount((app) => [
       createElement(TextDialog, { key: "t" }),
-      createElement(CreatePrimitiveDialog, { app, key: "c" }),
+      createElement(CreatePrimitiveDialog, { key: "c" }),
     ]);
     await act(async () => textDialogOf(app).open());
     let dialog = q<HTMLElement>(container, "[data-panel=text-tool]");

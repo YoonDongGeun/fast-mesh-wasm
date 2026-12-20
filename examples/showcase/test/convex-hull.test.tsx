@@ -185,7 +185,7 @@ describe("convex hull actions", () => {
       ...prev,
       metrology: { ...prev.metrology, pointCloud: cloud, pointCloudReport: null },
     }));
-    const panel = mount(store, createElement(PointsPanel, { app, store }));
+    const panel = mount(store, createElement(PointsPanel, { store }), app);
     await click(panel.querySelector('[data-action="points-convex-hull"]'));
 
     const items = app.getSnapshot().items;

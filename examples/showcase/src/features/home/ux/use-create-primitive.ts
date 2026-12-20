@@ -8,8 +8,8 @@ import type { PrimitiveMesh, PrimitiveShapeKind } from "fast-mesh-wasm";
 import { useScene, useSelection } from "fast-mesh-wasm/react";
 import { useEffect, useMemo, useState } from "react";
 import type { Vec3 } from "../../../io/mesh-data";
-import { type AppState, useSceneState, useViewState } from "../../../app/state/app-state";
-import { selectMesh } from "../../select/ux/selection";
+import { useDocument, useEditor, useView } from "../../../editor-core/react";
+import { selectMesh } from "../../../shared/domain/selection";
 import { createDialogOf } from "./create-dialog-state";
 import {
   addPrimitive,
@@ -36,12 +36,13 @@ function withComponent(v: Vec3, axis: number, value: number): Vec3 {
   return out;
 }
 
-export function useCreatePrimitive(app: AppState, initialKind: PrimitiveShapeKind) {
+export function useCreatePrimitive(initialKind: PrimitiveShapeKind) {
+  const editor = useEditor();
   const store = useScene();
   const [, select] = useSelection();
-  const dialog = createDialogOf(app);
-  const units = useViewState(app.view, (s) => s.units);
-  const items = useSceneState(app.scene, (s) => s.items);
+  const dialog = createDialogOf(editor);
+  const units = useView((s) => s.units);
+  const items = useDocument((s) => s.items);
   // Sized once per opening, from the meshes listed then.
   const [baseSize] = useState(() => defaultBaseSize(items));
   const [kind, setKindState] = useState(initialKind);
@@ -109,13 +110,13 @@ export function useCreatePrimitive(app: AppState, initialKind: PrimitiveShapeKin
     setError(null);
     try {
       const mesh = generated?.key === shapeKey ? generated.mesh : await generateShape(store.scene, shape);
-      const { item, done } = addPrimitive(store, app, mesh, {
+      const { item, done } = addPrimitive(store, editor.document, mesh, {
         name: name.trim() === "" ? spec.label : name.trim(),
         centre,
         rotationDeg,
       });
       await done;
-      selectMesh(app, select, store.getSnapshot().selection, item.mesh, false);
+      selectMesh(editor.document, select, store.getSnapshot().selection, item.mesh, false);
       dialog.close();
     } catch (e) {
       setError(message(e));

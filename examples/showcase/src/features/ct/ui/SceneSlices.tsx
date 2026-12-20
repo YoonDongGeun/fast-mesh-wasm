@@ -10,7 +10,7 @@ import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import type { Loader } from "../../../io/loader";
 import type { VolumePayload } from "../../../io/protocol";
-import type { AppState } from "../../../app/state/app-state";
+import { useEditor } from "../../../editor-core/react";
 import { inspect } from "../../../app/state/readouts";
 import { presetWindowLevel, WINDOW_PRESETS } from "../ux/volume-presets";
 import { getSliceQuads, setSliceQuads } from "../ux/slice-quads-slot";
@@ -244,8 +244,9 @@ function disposeEntry(entry: QuadEntry): void {
   entry.texture.dispose();
 }
 
-export function SceneSlices(props: { app: AppState; loader: Loader; scene: Scene | WorkerScene }) {
-  const { app, loader, scene } = props;
+export function SceneSlices(props: { loader: Loader; scene: Scene | WorkerScene }) {
+  const { loader, scene } = props;
+  const { document } = useEditor();
   const runtime = useViewportRuntime();
   const gl = useThree((s) => s.gl);
   const quads = useMemo(() => new SceneSliceQuads(), []);
@@ -254,11 +255,11 @@ export function SceneSlices(props: { app: AppState; loader: Loader; scene: Scene
     gl.localClippingEnabled = true;
   }, [gl]);
 
-  const { item, active, mpr, payload, display, range } = useSceneVolume(app, loader);
+  const { item, active, mpr, payload, display, range } = useSceneVolume(loader);
   const mesh: MeshHandle | null = item?.mesh ?? null;
 
   useEffect(() => {
-    const materials = getMeshMaterialCache(app);
+    const materials = getMeshMaterialCache(document);
     if (!active || payload === null || display === null || range === null || mpr === null || item === null) {
       quads.setSlices(null, {
         origin: [0, 0, 0],
@@ -306,7 +307,7 @@ export function SceneSlices(props: { app: AppState; loader: Loader; scene: Scene
         setSliceClip(mat, null);
       }
     };
-  }, [app, active, payload, display, range, mpr, item, quads]);
+  }, [document, active, payload, display, range, mpr, item, quads]);
 
   useEffect(
     () => () => {
@@ -337,12 +338,12 @@ export function SceneSlices(props: { app: AppState; loader: Loader; scene: Scene
   return (
     <>
       <primitive object={quads.group} />
-      <SliceDrag app={app} quads={quads} payload={payload} active={active} />
+      <SliceDrag quads={quads} payload={payload} active={active} />
     </>
   );
 }
 
-function SliceDrag(props: { app: AppState; quads: SceneSliceQuads; payload: VolumePayload | null; active: boolean }) {
-  useSliceDrag(props.app, props.quads, props.payload, props.active);
+function SliceDrag(props: { quads: SceneSliceQuads; payload: VolumePayload | null; active: boolean }) {
+  useSliceDrag(props.quads, props.payload, props.active);
   return null;
 }

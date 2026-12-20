@@ -4,9 +4,10 @@
 // spacing. They are plain meshes: no colouring, lock or source volume. The
 // source stays where it is, as the array's first place; it and its copies
 // are selected, so Arrange can follow.
-import type { Vec3 } from "fast-mesh-wasm";
+import type { MeshHandle, Vec3 } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
-import type { AppState, Item } from "../../../app/state/app-state";
+import type { EditorDocument } from "../../../editor-core/document/editor-document";
+import type { Item } from "../../../editor-core/document/types";
 import { extractLiveMeshData } from "../../../engine/workbench-ops";
 import { formatTriangles } from "../../../io/big-file";
 import { landed } from "../../../engine/ops/create-mesh";
@@ -113,9 +114,16 @@ function boxSize(b: WorldBounds): Vec3 {
  * @throws when the layout cannot run, the mesh has no triangles, or the scene
  * refuses a copy (nothing is left of them then).
  */
+export type MultiCloneDocumentPort = Pick<
+  EditorDocument,
+  "addMesh" | "removeMesh" | "listMesh" | "adoptSceneMesh" | "syncMeshes" | "setMulti"
+> & {
+  getSnapshot(): { readonly items: readonly Item[]; readonly multi: readonly MeshHandle[] };
+};
+
 export async function cloneMesh(params: {
   store: SceneStore;
-  app: AppState;
+  app: MultiCloneDocumentPort;
   item: Item;
   layout: CloneLayout;
   up: UpAxis;

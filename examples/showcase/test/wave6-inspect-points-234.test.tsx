@@ -393,7 +393,11 @@ describe("#234 PointsPanel parsing, sampling, filtering & surface reconstruction
     }));
 
     // Render PointsPanel HTML before & after reconstruction
-    const htmlWithCloud = renderToStaticMarkup(createElement(PointsPanel, { app, store }));
+    const { editor: pointsEditor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
+    cleanups.push(() => pointsEditor.dispose());
+    const htmlWithCloud = renderToStaticMarkup(
+      createElement(EditorProvider, { editor: pointsEditor }, createElement(PointsPanel, { store })),
+    );
     expect(htmlWithCloud).toContain("data-points-panel");
     expect(htmlWithCloud).toContain('data-action="points-sample-mesh"');
     expect(htmlWithCloud).toContain('data-action="points-sample-synthetic"');
@@ -545,7 +549,11 @@ describe("#234 MetrologyOverlaysLayer pure geometry builders & R3F mount markup"
 
     // Verify MetrologyOverlaysLayer mounts cleanly as React element
     const { store, app } = createHarness();
-    const overlayMarkup = renderToStaticMarkup(createElement(MetrologyOverlaysLayer, { app, store }));
+    const { editor: overlayEditor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
+    cleanups.push(() => overlayEditor.dispose());
+    const overlayMarkup = renderToStaticMarkup(
+      createElement(EditorProvider, { editor: overlayEditor }, createElement(MetrologyOverlaysLayer, { store })),
+    );
     expect(overlayMarkup).toContain('name="metrology-overlays"');
   });
 });

@@ -77,7 +77,7 @@ function setup() {
     root.render(
       <SceneProvider store={store}>
         <EditorProvider editor={editor}>
-          <BuildPlatePanel app={app} />
+          <BuildPlatePanel />
         </EditorProvider>
       </SceneProvider>,
     );

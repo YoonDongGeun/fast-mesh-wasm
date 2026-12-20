@@ -40,7 +40,7 @@ export function VoxelTopTools({ app, editor }: EditorContextProps) {
 
   const setLayout = (next: VoxelLayout) => {
     if (volumeItem?.volumeId) {
-      patchVolumeMpr(app, volumeItem.volumeId, { layout: next });
+      patchVolumeMpr(app.tools, volumeItem.volumeId, { layout: next });
     }
   };
 
@@ -313,7 +313,7 @@ function VoxelLoadedWorkspace(props: {
     setPreset,
     setWindow,
     setSlices,
-  } = useVolumeMpr(app, payload, volumeId, initialPreset, true);
+  } = useVolumeMpr(app.tools, payload, volumeId, initialPreset, true);
 
   const [mip, setMip] = useState(false);
   const [planesOn, setPlanesOn] = useState(true);

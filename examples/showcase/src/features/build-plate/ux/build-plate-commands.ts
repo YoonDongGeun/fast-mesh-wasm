@@ -1,14 +1,21 @@
 // The build plate's command palette entries (#266): show or hide the plate,
 // arrange (through the panel's own button), and go to Multi-Clone.
-import type { AppState } from "../../../app/state/app-state";
 import type { CommandPaletteItem, Editor } from "../../../editor-core";
+import type { EditorView } from "../../../editor-core/state/editor-view";
+import type { EditorWorkspace } from "../../../editor-core/state/editor-workspace";
 
-export function toggleBuildPlate(app: AppState): void {
-  app.setBuildPlate({ visible: !app.getSnapshot().buildPlate.visible });
+export type BuildPlateViewPort = Pick<EditorView, "getSnapshot" | "setBuildPlate">;
+export interface BuildPlateCommandHost {
+  readonly view: BuildPlateViewPort;
+  readonly workspace: Pick<EditorWorkspace, "setActiveTab">;
+}
+
+export function toggleBuildPlate(view: BuildPlateViewPort): void {
+  view.setBuildPlate({ visible: !view.getSnapshot().buildPlate.visible });
 }
 
 export function buildPlateCommands(
-  app: AppState,
+  host: BuildPlateCommandHost,
   hasItems: boolean,
   hasSelection: boolean,
   editor?: Editor,
@@ -16,10 +23,10 @@ export function buildPlateCommands(
   return [
     {
       id: "action:build-plate-toggle",
-      title: app.getSnapshot().buildPlate.visible ? "Build Plate: Hide" : "Build Plate: Show",
+      title: host.view.getSnapshot().buildPlate.visible ? "Build Plate: Hide" : "Build Plate: Show",
       category: "Action",
       keywords: "build plate bed platform show hide grid print floor",
-      run: () => toggleBuildPlate(app),
+      run: () => toggleBuildPlate(host.view),
     },
     {
       id: "action:build-plate-arrange",
@@ -28,7 +35,7 @@ export function buildPlateCommands(
       keywords: "build plate arrange pack nest layout footprint spacing drop floor print",
       disabled: !hasItems,
       run: () => {
-        app.setActiveTab("home");
+        host.workspace.setActiveTab("home");
         editor?.commandBus.dispatch("action:build-plate-arrange", { openTool: "buildPlate" });
       },
     },
@@ -39,7 +46,7 @@ export function buildPlateCommands(
       keywords: "multi clone copies duplicate array grid linear pattern repeat rows columns spacing",
       disabled: !hasSelection,
       run: () => {
-        app.setActiveTab("home");
+        host.workspace.setActiveTab("home");
         editor?.commandBus.dispatch("tool:multi-clone", { openTool: "buildPlate" });
       },
     },

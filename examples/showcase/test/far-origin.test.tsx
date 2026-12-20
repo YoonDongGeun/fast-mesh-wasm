@@ -179,6 +179,8 @@ describe("what is drawn far away", () => {
 
   it("puts the overlays there", async () => {
     const { scene, store, app } = setup();
+    const { editor } = createTestEditor({ store, app, followStore: false, trackHistory: false });
+    cleanups.push(() => editor.dispose());
     const item = add(app, store, "Far", ball(FAR));
     const cloud = sampleMeshToPointCloud(scene, item.mesh);
     const slices = [scene.sliceContours(item.mesh, FAR, [0, 0, 1])];
@@ -187,17 +189,23 @@ describe("what is drawn far away", () => {
     const root = createRoot(host);
     const moved = vi.spyOn(THREE.Vector3.prototype, "set");
     cleanups.push(() => moved.mockRestore());
-    await act(async () => root.render(<MetrologyOverlaysLayer app={app} store={store} />));
+    await act(async () =>
+      root.render(
+        <EditorProvider editor={editor}>
+          <MetrologyOverlaysLayer store={store} />
+        </EditorProvider>,
+      ),
+    );
     cleanups.push(() => act(() => root.unmount()));
     const at = () => moved.mock.calls.map((c) => c.join());
     moved.mockClear();
-    await act(async () => app.updateWave6((p) => ({ ...p, metrology: { ...p.metrology, pointCloud: cloud } })));
+    await act(async () => editor.document.setMetrology({ pointCloud: cloud, showPointCloudOverlay: true }));
     expect(at()).toContain(cloud.origin!.join());
     moved.mockClear();
-    await act(async () => app.updateWave6((p) => ({ ...p, metrology: { ...p.metrology, contourSlices: slices } })));
+    await act(async () => editor.document.setMetrology({ contourSlices: { mesh: item.mesh, slices }, showContoursOverlay: true }));
     expect(at()).toContain(drawOrigin(FAR).join());
     moved.mockClear();
-    await act(async () => app.updateWave6((p) => ({ ...p, metrology: { ...p.metrology, fittedPrimitive: fitted } })));
+    await act(async () => editor.document.setMetrology({ fittedPrimitive: { mesh: item.mesh, report: fitted }, showPrimitiveOverlay: true }));
     expect(at()).toContain(drawOrigin(FAR).join());
   });
 

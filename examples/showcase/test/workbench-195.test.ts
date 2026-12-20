@@ -692,7 +692,6 @@ describe("Issue #195 Panel UI & Component Tests (JSDOM)", () => {
     const container = await mountComponent(
       store,
       createElement(MeshList, {
-        app,
         onLoad: () => {},
         onCancelLoad: () => {},
         onLoadPhantom: () => {},
@@ -700,6 +699,7 @@ describe("Issue #195 Panel UI & Component Tests (JSDOM)", () => {
         onLoadDemo: () => {},
         onFocus: () => {},
       }),
+      app,
     );
 
     await clickElement(container.querySelector<HTMLButtonElement>('[data-action="mesh-duplicate"]')!);

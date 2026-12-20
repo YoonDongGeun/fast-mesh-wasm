@@ -6,7 +6,7 @@
 import type { MeshHandle } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { useEffect, useState } from "react";
-import type { Item } from "../../../app/state/app-state";
+import type { Item } from "../../../editor-core/document/types";
 import {
   PREVIEW_FIRST_MS,
   PREVIEW_QUIET_MS,

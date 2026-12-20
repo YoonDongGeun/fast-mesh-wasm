@@ -1,11 +1,9 @@
 // The project save/reopen buttons (issue #126), over `useProjectFile`.
 // Errors show in the panel; cancelling stays silent.
-import { type AppState } from "../../../app/state/app-state";
 import { useProjectFile } from "../ux/use-project-file";
 
-export function ProjectPanel(props: { app: AppState }) {
-  const { app } = props;
-  const { message, save: onSave, open: onOpen } = useProjectFile(app);
+export function ProjectPanel() {
+  const { message, save: onSave, open: onOpen } = useProjectFile();
 
   return (
     <section className="panel" aria-label="Project">

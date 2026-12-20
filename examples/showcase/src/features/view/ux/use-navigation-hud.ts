@@ -5,7 +5,9 @@
 // and roll it (#255).
 import { type RefObject, useCallback, useEffect, useState } from "react";
 import * as THREE from "three";
-import type { AppState } from "../../../app/state/app-state";
+import type { EditorView } from "../../../editor-core/state/editor-view";
+
+type CameraViewPort = Pick<EditorView, "requestCameraPreset" | "requestCameraDirection" | "requestCameraStep">;
 import type { LengthUnit } from "../../../shared/ux/units";
 import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 import {
@@ -98,22 +100,22 @@ export function useNavigationHud(
 }
 
 /** Snaps the camera to a cube target: its named preset, else its direction and up. */
-export function snapView(app: AppState, target: ViewCubeTarget): void {
+export function snapView(view: CameraViewPort, target: ViewCubeTarget): void {
   if (target.preset !== undefined) {
-    app.requestCameraPreset(target.preset);
+    view.requestCameraPreset(target.preset);
   } else {
-    app.requestCameraDirection(target.dir, target.up);
+    view.requestCameraDirection(target.dir, target.up);
   }
 }
 
 /** Orbits the view one step the way `direction` points: a quarter turn, or 15° when `fine` (Shift held). */
-export function orbitView(app: AppState, direction: OrbitDirection, fine = false): void {
-  app.requestCameraStep({ kind: "orbit", direction, deg: fine ? ORBIT_FINE_STEP_DEG : ORBIT_STEP_DEG });
+export function orbitView(view: CameraViewPort, direction: OrbitDirection, fine = false): void {
+  view.requestCameraStep({ kind: "orbit", direction, deg: fine ? ORBIT_FINE_STEP_DEG : ORBIT_STEP_DEG });
 }
 
 /** Rolls the view a quarter turn about the viewing direction, the picture turning `direction`. */
-export function rollView(app: AppState, direction: RollDirection): void {
-  app.requestCameraStep({ kind: "roll", direction, deg: ROLL_STEP_DEG });
+export function rollView(view: CameraViewPort, direction: RollDirection): void {
+  view.requestCameraStep({ kind: "roll", direction, deg: ROLL_STEP_DEG });
 }
 
 /**

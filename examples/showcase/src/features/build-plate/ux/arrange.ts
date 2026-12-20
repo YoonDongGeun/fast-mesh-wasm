@@ -7,7 +7,7 @@
 // is kept clear of.
 import type { MeshHandle, PlacementInput, Vec3 } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
-import type { AppState, Item } from "../../../app/state/app-state";
+import type { Item } from "../../../editor-core/document/types";
 import { landed } from "../../../engine/ops/create-mesh";
 import { hullSources } from "../../../shared/domain/repair-metrics";
 import type { Pause } from "../../select/ux/face-criteria";
@@ -162,7 +162,7 @@ async function readBoxes(
  */
 export async function arrangeMeshes(params: {
   store: SceneStore;
-  app: AppState;
+  app: { getSnapshot(): { readonly items: readonly Item[] } };
   items: readonly Item[];
   plate: BuildPlate;
   pause?: Pause;

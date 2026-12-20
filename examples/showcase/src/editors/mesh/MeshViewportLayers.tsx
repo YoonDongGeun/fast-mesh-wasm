@@ -64,21 +64,21 @@ export function MeshViewportSceneLayers(ctx: ViewportSceneContext) {
       ) : null}
       {/* Mask paint owns the pointer while armed (like sculpt, it disarms the gizmo's claim); sculpt wins when both arm. */}
       {maskPaint && sculpt === null ? <MaskLayer app={app} scene={scene} maskTracker={maskTracker} /> : null}
-      <SceneSlices app={app} loader={loader} scene={scene} />
-      <SceneVolume app={app} loader={loader} scene={scene} />
+      <SceneSlices loader={loader} scene={scene} />
+      <SceneVolume loader={loader} scene={scene} />
       <InspectLayers scene={scene} items={items} />
       <FaceSelectionLayer app={app} store={store} />
       <DeformHandlesLayer app={app} store={store} />
-      <MetrologyOverlaysLayer app={app} store={store} />
+      <MetrologyOverlaysLayer store={store} />
       <HollowPlaceToolsLayer store={store} />
       <LatticePreviewLayer store={store} />
       <PlacementPicksLayer store={store} />
       <AlignToolsLayer store={store} />
       <SurfacePathLayer store={store} />
-      <PolylineLayer app={app} />
-      <CreatePreviewLayer app={app} />
+      <PolylineLayer />
+      <CreatePreviewLayer />
       <TextPreviewLayer />
-      <BuildPlateLayer app={app} />
+      <BuildPlateLayer />
       <ReliefPreviewLayer />
       <PlaneCutPreviewLayer items={items} />
       <SegmentCutLayer items={items} scene={scene} />
