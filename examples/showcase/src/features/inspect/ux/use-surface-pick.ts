@@ -6,19 +6,22 @@
 import type { Scene } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
+import { useEditor } from "../../../editor-core/react";
 import { raycastVisibleSurface } from "../../../viewport/ux/surface-raycast";
-import { useViewportInteraction } from "../../../viewport/ux/use-viewport-interaction";
+import { useInputSlot } from "../../../viewport/ux/use-viewport-interaction";
 import { queueSurfaceTap } from "./surface-path-actions";
 import { type SurfacePathHost, surfacePathOf, useSurfacePath } from "./surface-paths";
 
 /** Takes the canvas's taps while a geodesic or path pick is armed (via PointerRouter). */
 export function useSurfacePickPointer(host: SurfacePathHost, store: SceneStore): void {
+  const editor = useEditor();
   const armed = useSurfacePath(host, (s) => s.armed !== null);
 
-  useViewportInteraction(
+  useInputSlot(
+    editor.inputs.modal,
+    "surfacePathPick",
     {
       id: "surface-path-pick",
-      layer: "modal",
       owner: "surfacePathPick",
       onTap(sample) {
         const s = surfacePathOf(host).getSnapshot();

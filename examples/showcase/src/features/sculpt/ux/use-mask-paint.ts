@@ -8,9 +8,9 @@
 import { useThree } from "@react-three/fiber";
 import type { MeshHandle, Scene } from "fast-mesh-wasm";
 import {
-  type InteractionHandler,
   type PointerDispatchContext,
   type PointerRay,
+  type SlotInteractionHandler,
 } from "fast-mesh-wasm/editor";
 import { useScene, useSelection } from "fast-mesh-wasm/react";
 import { meshState } from "fast-mesh-wasm/store";
@@ -231,9 +231,8 @@ export function useMaskPaint(params: {
         });
     };
 
-    const handler: InteractionHandler<InteractionKind> = {
+    const handler: SlotInteractionHandler<InteractionKind> = {
       id: "mask-paint",
-      layer: "modal",
       owner: "maskPaint",
       onPointer(sample, ctx) {
         const pointerId = sample.pointerId ?? 0;
@@ -341,7 +340,7 @@ export function useMaskPaint(params: {
       },
     };
 
-    const unregister = editor.pointer.register(handler);
+    const unregister = editor.inputs.modal.bindSlot("maskPaint", handler);
     return () => {
       alive = false;
       clearTimeout(timer);

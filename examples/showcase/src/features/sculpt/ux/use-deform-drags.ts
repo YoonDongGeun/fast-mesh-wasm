@@ -11,7 +11,7 @@ import { type RefObject, useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { useEditor } from "../../../editor-core/react";
 import type { Wave6DeformState } from "../../../editor-core/state/types";
-import { useViewportInteraction } from "../../../viewport/ux/use-viewport-interaction";
+import { useInputSlot } from "../../../viewport/ux/use-viewport-interaction";
 import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 import { dragProtection } from "./deform-protection";
 import {
@@ -84,7 +84,7 @@ export function useFfdCageDrag(
   },
 ): { hoveredCp: number | null; activeCp: number | null } {
   const { store, activeTool, activeMesh, hasLattice, cpMeshRefs, deformRef, maskRef } = input;
-  const { toolState } = useEditor();
+  const { toolState, inputs } = useEditor();
   const { camera, raycaster, invalidate } = input.three;
   const runtime = useViewportRuntime();
   const [hoveredCp, setHoveredCp] = useState<number | null>(null);
@@ -122,12 +122,12 @@ export function useFfdCageDrag(
     };
   }, [active, activeMesh]);
 
-  useViewportInteraction(
+  useInputSlot(
+    inputs.modal,
+    "deformCage",
     {
       id: "deform-ffd-cage",
-      layer: "modal",
       owner: "wave6Deform",
-      priority: 10,
       onPointer(sample, ctx) {
         if (activeMesh === null) {
           return "pass";
@@ -287,7 +287,7 @@ export function useFfdCageDrag(
  */
 export function useSurfaceDeformDrag(input: DeformDragInput): KelvinletPreview | null {
   const { store, activeTool, activeMesh, deformRef, maskRef } = input;
-  const { toolState } = useEditor();
+  const { toolState, inputs } = useEditor();
   const { camera, raycaster, invalidate } = input.three;
   const runtime = useViewportRuntime();
   const [kelvinletPreview, setKelvinletPreview] = useState<KelvinletPreview | null>(null);
@@ -337,12 +337,12 @@ export function useSurfaceDeformDrag(input: DeformDragInput): KelvinletPreview |
     };
   }, [active, activeTool, activeMesh]);
 
-  useViewportInteraction(
+  useInputSlot(
+    inputs.modal,
+    "deformSurface",
     {
       id: "deform-surface-drag",
-      layer: "modal",
       owner: "wave6Deform",
-      priority: 10,
       onPointer(sample, ctx) {
         const tool = activeTool;
         if (activeMesh === null || !active) {

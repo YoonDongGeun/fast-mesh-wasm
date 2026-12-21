@@ -375,4 +375,65 @@ describe("CanvasInputAdapter & ThreeViewportAdapter", () => {
     editor.dispose();
     canvas.remove();
   });
+
+  it("exposes adapter.camera, syncs navigationLock in either bind/attach order, forwards focusOn, and restores headless fallback on detach", () => {
+    // Case 1: bindViewport() BEFORE editor.scene.attach(adapter)
+    const first = makeSetup();
+    expect(first.adapter.camera).toBeDefined();
+    const releasePreLock = first.editor.scene.camera.lockNavigation("pre-attach-lock");
+    const unbind1 = first.adapter.bindViewport({
+      canvas: first.canvas,
+      getCamera: () => first.camera,
+      orbit: first.fakeOrbit,
+    });
+    expect(first.fakeOrbit.enabled).toBe(true);
+    const detach1 = first.editor.scene.attach(first.adapter);
+    expect(first.editor.scene.camera.active).toBe(first.adapter.camera);
+    expect(first.fakeOrbit.enabled).toBe(false);
+    releasePreLock();
+    expect(first.fakeOrbit.enabled).toBe(true);
+
+    const releaseWhileAttached = first.editor.scene.camera.lockNavigation("tool-lock");
+    expect(first.fakeOrbit.enabled).toBe(false);
+
+    const mesh = first.store.addMesh(new Float64Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), new Uint32Array([0, 1, 2]));
+    first.editor.scene.camera.focusOn(mesh, [0, 0, 1]);
+    expect(first.editor.view.getSnapshot().focusRequest?.mesh).toBe(mesh);
+
+    // Detaching while locked restores headless fallback CameraPort and unlocks detached orbit
+    detach1();
+    expect(first.fakeOrbit.enabled).toBe(true);
+    expect(first.editor.scene.camera.active).not.toBeNull();
+    expect(first.editor.scene.camera.active).not.toBe(first.adapter.camera);
+    const mesh2 = first.store.addMesh(new Float64Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), new Uint32Array([0, 1, 2]));
+    first.editor.scene.camera.focusOn(mesh2, [1, 0, 0]);
+    expect(first.editor.view.getSnapshot().focusRequest?.mesh).toBe(mesh2);
+
+    releaseWhileAttached();
+    unbind1();
+    first.editor.dispose();
+    first.canvas.remove();
+
+    // Case 2: bindViewport() AFTER editor.scene.attach(adapter)
+    const second = makeSetup();
+    const detach2 = second.editor.scene.attach(second.adapter);
+    const releaseBeforeBind = second.editor.scene.camera.lockNavigation("locked-before-bind");
+    const unbind2 = second.adapter.bindViewport({
+      canvas: second.canvas,
+      getCamera: () => second.camera,
+      orbit: second.fakeOrbit,
+    });
+    expect(second.fakeOrbit.enabled).toBe(false);
+    releaseBeforeBind();
+    expect(second.fakeOrbit.enabled).toBe(true);
+    const releaseAfterBind = second.editor.scene.camera.lockNavigation("locked-after-bind");
+    expect(second.fakeOrbit.enabled).toBe(false);
+    releaseAfterBind();
+    expect(second.fakeOrbit.enabled).toBe(true);
+
+    unbind2();
+    detach2();
+    second.editor.dispose();
+    second.canvas.remove();
+  });
 });

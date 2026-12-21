@@ -16,6 +16,7 @@ import { EditorProvider } from "../src/editor-core/react";
 import { ThreeViewportAdapter } from "../src/viewport/ux/three-viewport-adapter";
 import { type ContextMenuHit, useContextMenuRaycast } from "../src/viewport/ux/use-context-menu-raycast";
 import { useViewportSelectionTap } from "../src/viewport/ux/use-selection-clicks";
+import { useInputSlot } from "../src/viewport/ux/use-viewport-interaction";
 import { ViewportRuntimeProvider } from "../src/viewport/ux/viewport-runtime";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -265,5 +266,80 @@ describe("Stage 2 PointerRouter integration (selection tap & context menu)", () 
     await flushMicrotasks();
     expect(ctxPan.defaultPrevented).toBe(true);
     expect(opened).toHaveLength(1);
+  });
+
+  it("useInputSlot guards dragging/multiTouch (unless ignoreDragGuard is true) and preserves slot precedence", async () => {
+    const scene = createMockSceneWithRaycast(() => null);
+    const store = createSceneStore(scene);
+    const editor = new Editor({ store });
+    const canvas = makeCanvas();
+    const camera = new THREE.PerspectiveCamera(45, 400 / 300, 0.1, 100);
+    camera.position.set(0, 0, 5);
+    camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld();
+    const fakeOrbit = { enabled: true } as unknown as TrackballControls;
+    const adapter = new ThreeViewportAdapter({ editor });
+    const detach = editor.scene.attach(adapter);
+    const unbind = adapter.bindViewport({ canvas, getCamera: () => camera, orbit: fakeOrbit });
+    cleanups.push(() => {
+      unbind();
+      detach();
+      editor.dispose();
+    });
+
+    const events: string[] = [];
+    function SlotHarness() {
+      // Mount lower-priority slot first to prove precedence comes from InputGroup slot order.
+      useInputSlot(editor.inputs.scene, "hoverRay", {
+        id: "test-hover",
+        onPointer: (s) => {
+          if (s.phase === "move") {
+            events.push("hoverRay");
+          }
+          return "pass";
+        },
+      }, { ignoreDragGuard: true });
+      useInputSlot(editor.inputs.scene, "selectionTap", {
+        id: "test-selection",
+        onPointer: (s) => {
+          if (s.phase === "move") {
+            events.push("selectionTap");
+          }
+          return "pass";
+        },
+      });
+      return null;
+    }
+
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    cleanups.push(() => act(() => root.unmount()));
+    await act(async () => {
+      root.render(
+        <EditorProvider editor={editor}>
+          <ViewportRuntimeProvider runtime={adapter.runtime}>
+            <SlotHarness />
+          </ViewportRuntimeProvider>
+        </EditorProvider>,
+      );
+    });
+
+    // Idle: selectionTap runs before hoverRay despite mounting later.
+    canvas.dispatchEvent(pointerEvent("pointermove", { clientX: 100, clientY: 100, pointerId: 1 }));
+    expect(events).toEqual(["selectionTap", "hoverRay"]);
+
+    // Dragging: default slot suppressed, ignoreDragGuard slot still receives move.
+    events.length = 0;
+    adapter.runtime.setDragging(true);
+    canvas.dispatchEvent(pointerEvent("pointermove", { clientX: 110, clientY: 100, pointerId: 1 }));
+    expect(events).toEqual(["hoverRay"]);
+
+    // Multi-touch: even ignoreDragGuard slot is suppressed.
+    events.length = 0;
+    adapter.runtime.setDragging(false);
+    adapter.runtime.multiTouch = true;
+    canvas.dispatchEvent(pointerEvent("pointermove", { clientX: 120, clientY: 100, pointerId: 1 }));
+    expect(events).toEqual([]);
+    adapter.runtime.multiTouch = false;
   });
 });

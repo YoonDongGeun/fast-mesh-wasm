@@ -1,9 +1,9 @@
 // Viewport-layer 3D right-click raycast hook for the context menu.
-// Routes through `editor.pointer` (`onContextMenu`).
+// Routes through `editor.inputs.scene` (`"contextMenu"` slot).
 import type { MeshHandle, Scene } from "fast-mesh-wasm";
 import type { PointerRay } from "fast-mesh-wasm/editor";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
-import { type MouseEvent, type PointerEvent, useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useEditor } from "../../editor-core/react";
 import type { Item } from "../../editor-core/state/types";
 import { selectMesh } from "../../shared/domain/selection";
@@ -22,10 +22,7 @@ export function useContextMenuRaycast(options: {
   select: (mesh: MeshHandle | null) => void;
   onOpen: (menu: ContextMenuHit) => void;
   runtime?: ViewportRuntime;
-}): {
-  onStagePointerDown: (e: PointerEvent<HTMLElement>) => void;
-  onStageContextMenu: (e: MouseEvent<HTMLElement>) => void;
-} {
+}): void {
   const { scene, itemCount, selection, select, onOpen } = options;
   const editor = useEditor();
   const { document: doc } = editor;
@@ -65,18 +62,12 @@ export function useContextMenuRaycast(options: {
   openForRayRef.current = openForRay;
 
   useEffect(() => {
-    return editor.pointer.register({
+    return editor.inputs.scene.bindSlot("contextMenu", {
       id: "viewport-context-menu",
-      layer: "default",
       onContextMenu(sample) {
         openForRayRef.current(sample.clientX, sample.clientY, sample.ray?.() ?? null);
         return true;
       },
     });
   }, [editor]);
-
-  const onStagePointerDown = useCallback((_e: PointerEvent<HTMLElement>) => {}, []);
-  const onStageContextMenu = useCallback((_e: MouseEvent<HTMLElement>) => {}, []);
-
-  return { onStagePointerDown, onStageContextMenu };
 }

@@ -10,7 +10,7 @@ import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useEffect, useRef } from "react";
 import { useDocument, useEditor } from "../../../editor-core/react";
 import type { Wave6PrintPrepState } from "../../../editor-core/state/types";
-import { useViewportInteraction } from "../../../viewport/ux/use-viewport-interaction";
+import { useInputSlot } from "../../../viewport/ux/use-viewport-interaction";
 import { executeDrainHoleAtHit, executePlaceStampAtHit, getPlaceAlignToNormal } from "./print-prep-ops";
 import { computeHitPointAndWorldNormal, orientationFromSurfaceNormal } from "./surface-orientation";
 
@@ -149,10 +149,11 @@ export function usePrintPrepPointerTool(args: {
     return { mesh: hit.mesh, item, point: resolved.point, normal: resolved.normal };
   };
 
-  useViewportInteraction(
+  useInputSlot(
+    editor.inputs.modal,
+    "printPrep",
     {
       id: "print-prep-tool",
-      layer: "modal",
       owner: "wave6PrintPrep",
       onPointer(sample) {
         if (sample.phase === "leave") {

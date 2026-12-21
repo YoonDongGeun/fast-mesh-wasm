@@ -7,8 +7,9 @@ import type { MeshHandle, RayHit, Scene } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useRef } from "react";
+import { useEditor } from "../../../editor-core/react";
 import { localHitPoint, raycastVisibleSurface } from "../../../viewport/ux/surface-raycast";
-import { useViewportInteraction } from "../../../viewport/ux/use-viewport-interaction";
+import { useInputSlot } from "../../../viewport/ux/use-viewport-interaction";
 import { type AlignToolHost, alignToolOf, useAlignTool } from "./align-state";
 import { addLandmark, type LandmarkSet, nextLandmarkSide } from "./align-tools";
 
@@ -43,13 +44,15 @@ export function landLandmarkHit(
 
 /** Takes the canvas's taps while landmark pairs are being picked (via PointerRouter). */
 export function useLandmarkPickPointer(host: AlignToolHost, store: SceneStore): void {
+  const editor = useEditor();
   const armed = useAlignTool(host, (s) => s.landmarks?.picking === true);
   const busyRef = useRef(false);
 
-  useViewportInteraction(
+  useInputSlot(
+    editor.inputs.modal,
+    "landmarkPick",
     {
       id: "align-landmark-pick",
-      layer: "modal",
       owner: "alignLandmarkPick",
       onTap(sample) {
         if (busyRef.current) {

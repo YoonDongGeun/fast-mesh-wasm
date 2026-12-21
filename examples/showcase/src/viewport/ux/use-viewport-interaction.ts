@@ -1,13 +1,12 @@
-// Shared React bridge for registering layered viewport interactions on
-// `editor.pointer` (PointerRouter).
-import { type InteractionHandler } from "fast-mesh-wasm/editor";
+// Shared React bridge for binding layered viewport interactions to declared
+// `InputGroup` slots on `editor.inputs`.
+import type { InputGroup, SlotInteractionHandler } from "fast-mesh-wasm/editor";
 import { useEffect, useRef } from "react";
 import type { InteractionKind } from "../../editor-core/pointer-router";
-import { useEditor } from "../../editor-core/react";
 import { useViewportRuntime } from "./viewport-runtime";
 
-export interface UseViewportInteractionOptions {
-  /** Only register while active (default: `true`). */
+export interface UseInputSlotOptions {
+  /** Only bind while active (default: `true`). */
   readonly active?: boolean;
   /** Mouse tap slop override (retained for API compatibility). */
   readonly tapSlopPx?: number;
@@ -21,16 +20,17 @@ export interface UseViewportInteractionOptions {
 }
 
 /**
- * Registers an `InteractionHandler<InteractionKind>` on the active `Editor`'s
- * `PointerRouter`. Handler callbacks always read the latest closure without
+ * Binds a `SlotInteractionHandler<InteractionKind>` to a declared slot on an
+ * `InputGroup`. Handler callbacks always read the latest closure without
  * re-registering listeners.
  */
-export function useViewportInteraction(
-  handler: InteractionHandler<InteractionKind>,
-  options: UseViewportInteractionOptions = {},
+export function useInputSlot<TSlot extends string>(
+  group: InputGroup<TSlot, InteractionKind>,
+  slot: TSlot,
+  handler: SlotInteractionHandler<InteractionKind>,
+  options: UseInputSlotOptions = {},
 ): void {
   const { active = true, ignoreDragGuard = false } = options;
-  const editor = useEditor();
   const runtime = useViewportRuntime();
   const handlerRef = useRef(handler);
   handlerRef.current = handler;
@@ -40,12 +40,11 @@ export function useViewportInteraction(
       return;
     }
 
-    const proxy: InteractionHandler<InteractionKind> = {
-      id: handler.id,
-      layer: handler.layer,
-      priority: handler.priority,
-      owner: handler.owner,
-      locksNavigation: handler.locksNavigation,
+    const proxy: SlotInteractionHandler<InteractionKind> = {
+      ...(handler.id !== undefined ? { id: handler.id } : {}),
+      ...(handler.owner !== undefined ? { owner: handler.owner } : {}),
+      ...(handler.inheritOwner !== undefined ? { inheritOwner: handler.inheritOwner } : {}),
+      ...(handler.locksNavigation !== undefined ? { locksNavigation: handler.locksNavigation } : {}),
       enabled: () => {
         if ((!ignoreDragGuard && runtime.dragging) || runtime.multiTouch) {
           return false;
@@ -63,6 +62,6 @@ export function useViewportInteraction(
         : {}),
     };
 
-    return editor.pointer.register(proxy);
-  }, [active, editor, handler.id, handler.layer, handler.locksNavigation, handler.owner, handler.priority, ignoreDragGuard, runtime]);
+    return group.bindSlot(slot, proxy);
+  }, [active, group, handler.id, handler.inheritOwner, handler.locksNavigation, handler.owner, ignoreDragGuard, runtime, slot]);
 }

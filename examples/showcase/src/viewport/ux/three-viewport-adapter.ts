@@ -5,7 +5,14 @@
 import type * as THREE from "three";
 import type { TrackballControls } from "three/addons/controls/TrackballControls.js";
 import type { CameraPreset, CameraStep } from "../../editor-core/state/types";
-import type { CameraPort, Editor, EditorDocument, EditorScene, ViewportRenderer } from "../../editor-core";
+import {
+  type CameraPort,
+  createViewCameraPort,
+  type Editor,
+  type EditorDocument,
+  type EditorScene,
+  type ViewportRenderer,
+} from "../../editor-core";
 import { CanvasInputAdapter } from "./canvas-input-adapter";
 import { getMeshMaterialCache, type MeshMaterialCache } from "./mesh-material-cache";
 import { defaultViewportRuntime, ViewportRuntime } from "./viewport-runtime";
@@ -30,22 +37,38 @@ export class ThreeViewportAdapter implements ViewportRenderer<CameraPreset, Came
   readonly id = "three-r3f";
   readonly materials: MeshMaterialCache;
   readonly runtime: ViewportRuntime;
-  readonly camera?: CameraPort<CameraPreset, CameraStep>;
+  readonly camera: CameraPort<CameraPreset, CameraStep>;
   readonly #editor: Editor;
   readonly #ownMaterials: boolean;
   readonly #ownRuntime: boolean;
   #attachedScene: EditorScene<CameraPreset, CameraStep> | null = null;
   #viewport: ViewportCanvasBinding | null = null;
   #inputAdapter: CanvasInputAdapter | null = null;
+  #navigationEnabled = true;
   #disposed = false;
 
   constructor(options: ThreeViewportAdapterOptions) {
     this.materials = getMeshMaterialCache(options.document ?? options.editor.document);
     this.runtime = options.runtime ?? new ViewportRuntime();
     this.#ownRuntime = options.runtime === undefined;
-    this.camera = options.camera;
     this.#editor = options.editor;
     this.#ownMaterials = options.ownMaterials ?? false;
+    const baseCamera = options.camera ?? createViewCameraPort(options.editor.view);
+    this.camera = {
+      focusOn: (mesh, dir) => baseCamera.focusOn(mesh, dir),
+      resetView: () => baseCamera.resetView(),
+      ...(baseCamera.focusBox ? { focusBox: (box, dir) => baseCamera.focusBox!(box, dir) } : {}),
+      ...(baseCamera.requestPreset ? { requestPreset: (preset) => baseCamera.requestPreset!(preset) } : {}),
+      ...(baseCamera.requestDirection
+        ? { requestDirection: (dir, up) => baseCamera.requestDirection!(dir, up) }
+        : {}),
+      ...(baseCamera.requestStep ? { requestStep: (step) => baseCamera.requestStep!(step) } : {}),
+      setNavigationEnabled: (enabled) => {
+        this.#navigationEnabled = enabled;
+        baseCamera.setNavigationEnabled?.(enabled);
+        this.#syncOrbitEnabled();
+      },
+    };
   }
 
   /** Active `CanvasInputAdapter`, mounted while both the scene and canvas are attached. */
@@ -74,28 +97,19 @@ export class ThreeViewportAdapter implements ViewportRenderer<CameraPreset, Came
 
   attach(scene: EditorScene<CameraPreset, CameraStep>): () => void {
     this.#attachedScene = scene;
-    const offLock = scene.camera.navigationLock.onChange(() => {
-      this.#syncOrbitEnabled();
-    });
     const editor = this.#editor;
-    let offDrag: (() => void) | null = null;
-    if (editor !== null) {
-      const onDrag = (dragging: boolean) => editor.pointer.setDragging(dragging);
-      this.runtime.dragListeners.add(onDrag);
-      editor.pointer.setDragging(this.runtime.dragging);
-      offDrag = () => {
-        this.runtime.dragListeners.delete(onDrag);
-        editor.pointer.setDragging(false);
-      };
-    }
+    const onDrag = (dragging: boolean) => editor.pointer.setDragging(dragging);
+    this.runtime.dragListeners.add(onDrag);
+    editor.pointer.setDragging(this.runtime.dragging);
     this.#syncInputAdapter();
     this.#syncOrbitEnabled();
     return () => {
-      offLock();
-      offDrag?.();
+      this.runtime.dragListeners.delete(onDrag);
+      editor.pointer.setDragging(false);
       this.#teardownInputAdapter();
       if (this.#attachedScene === scene) {
         this.#attachedScene = null;
+        this.#navigationEnabled = true;
       }
       this.#syncOrbitEnabled();
     };
@@ -119,7 +133,7 @@ export class ThreeViewportAdapter implements ViewportRenderer<CameraPreset, Came
 
   #syncInputAdapter(): void {
     this.#teardownInputAdapter();
-    if (this.#disposed || this.#editor === null || this.#attachedScene === null || this.#viewport === null) {
+    if (this.#disposed || this.#attachedScene === null || this.#viewport === null) {
       return;
     }
     const { canvas, getCamera } = this.#viewport;
@@ -145,8 +159,7 @@ export class ThreeViewportAdapter implements ViewportRenderer<CameraPreset, Came
     if (orbit === null || orbit === undefined) {
       return;
     }
-    const locked = this.#attachedScene?.camera.navigationLocked ?? false;
-    orbit.enabled = !locked;
+    orbit.enabled = this.#attachedScene === null ? true : this.#navigationEnabled;
   }
 }
 

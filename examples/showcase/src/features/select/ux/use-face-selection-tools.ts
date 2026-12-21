@@ -10,7 +10,7 @@ import { useEffect, useRef } from "react";
 import type * as THREE from "three";
 import { useEditor } from "../../../editor-core/react";
 import type { Item, Wave6SelectState } from "../../../editor-core/state/types";
-import { useViewportInteraction } from "../../../viewport/ux/use-viewport-interaction";
+import { useInputSlot } from "../../../viewport/ux/use-viewport-interaction";
 import { setFaceSelectionMarquee } from "./face-selection-marquee";
 import {
   applyScreenFaceSelection,
@@ -66,7 +66,7 @@ export function useFaceSelectionTools(
   gl: THREE.WebGLRenderer,
   activeTool: Wave6SelectState["activeTool"],
 ): void {
-  const { document, toolState } = useEditor();
+  const { document, toolState, inputs } = useEditor();
   const dragRef = useRef<DragState | null>(null);
   const brushBusyRef = useRef(false);
   const queuedBrushRef = useRef<{ clientX: number; clientY: number; ray: PointerRay | null } | null>(null);
@@ -197,10 +197,11 @@ export function useFaceSelectionTools(
     }
   };
 
-  useViewportInteraction(
+  useInputSlot(
+    inputs.modal,
+    "faceSelect",
     {
       id: "face-selection-tool",
-      layer: "modal",
       owner: "wave6Select",
       onPointer(sample, ctx) {
         if (sample.phase === "down") {

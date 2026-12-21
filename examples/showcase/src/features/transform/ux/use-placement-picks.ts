@@ -7,8 +7,9 @@ import type { MeshHandle, RayHit, Scene, Vec3 } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useRef } from "react";
+import { useEditor } from "../../../editor-core/react";
 import { raycastVisibleSurface } from "../../../viewport/ux/surface-raycast";
-import { useViewportInteraction } from "../../../viewport/ux/use-viewport-interaction";
+import { useInputSlot } from "../../../viewport/ux/use-viewport-interaction";
 import { placeMesh, worldTriangleNormal } from "./placement-helpers";
 import { addPlacementHit, placementForPick, type PlacementToolHost, pickReport, placementToolOf, usePlacementTool } from "./placement-picks";
 
@@ -48,13 +49,15 @@ export function landPlacementHit(
 
 /** Takes the canvas's taps while a placement pick is armed (via PointerRouter). */
 export function usePlacementPickPointer(host: PlacementToolHost, store: SceneStore): void {
+  const editor = useEditor();
   const armed = usePlacementTool(host, (s) => s.pick !== null);
   const busyRef = useRef(false);
 
-  useViewportInteraction(
+  useInputSlot(
+    editor.inputs.modal,
+    "placementPick",
     {
       id: "placement-pick",
-      layer: "modal",
       owner: "placementPick",
       onTap(sample) {
         if (busyRef.current) {

@@ -5,9 +5,10 @@ import type { Scene } from "fast-mesh-wasm";
 import type { PointerRay } from "fast-mesh-wasm/editor";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useEffect, useRef } from "react";
+import { useEditor } from "../../editor-core/react";
 import { HOVER_PERIOD_MS, nearestCorner } from "./surface-raycast";
 import { tapSlop } from "./touch";
-import { useViewportInteraction } from "./use-viewport-interaction";
+import { useInputSlot } from "./use-viewport-interaction";
 import { useViewportRuntime } from "./viewport-runtime";
 
 /**
@@ -19,6 +20,7 @@ import { useViewportRuntime } from "./viewport-runtime";
  * the canvas and on unmount.
  */
 export function useHoverRay(scene: Scene | WorkerScene): void {
+  const editor = useEditor();
   const runtime = useViewportRuntime();
   const stateRef = useRef<{
     alive: boolean;
@@ -92,11 +94,11 @@ export function useHoverRay(scene: Scene | WorkerScene): void {
       });
   };
 
-  useViewportInteraction(
+  useInputSlot(
+    editor.inputs.scene,
+    "hoverRay",
     {
       id: "hover-ray",
-      layer: "default",
-      priority: -10,
       onPointer(sample) {
       const st = stateRef.current;
       if (sample.phase === "move") {

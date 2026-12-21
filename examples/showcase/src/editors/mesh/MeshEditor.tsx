@@ -202,15 +202,14 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
   );
 
   // Delegate 3D right-click raycasting to the viewport adapter hook (zero Three.js in UI shell).
-  const { onStagePointerDown: handleStagePointerDown, onStageContextMenu: handleStageContextMenu } =
-    useContextMenuRaycast({
-      scene: engine.scene,
-      itemCount: items.length,
-      selection,
-      select,
-      onOpen: setVpMenu,
-      runtime: viewportRuntime,
-    });
+  useContextMenuRaycast({
+    scene: engine.scene,
+    itemCount: items.length,
+    selection,
+    select,
+    onOpen: setVpMenu,
+    runtime: viewportRuntime,
+  });
 
   const hasDrawer = activeTool !== null && rightVisible;
   const isMenuIsolated =
@@ -245,8 +244,6 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
 
         <main
           className={`mesh-viewport-stage viewport${hasDrawer ? " has-drawer" : ""}`}
-          onPointerDown={handleStagePointerDown}
-          onContextMenu={handleStageContextMenu}
         >
           {!leftVisible ? (
             <button

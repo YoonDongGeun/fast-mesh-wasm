@@ -12,7 +12,7 @@ import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useEditor, useToolState } from "../../../editor-core/react";
 import type { Item } from "../../../editor-core/state/types";
-import { useViewportInteraction } from "../../../viewport/ux/use-viewport-interaction";
+import { useInputSlot } from "../../../viewport/ux/use-viewport-interaction";
 import {
   computeScreenLineCutPlane,
   nearestVertexOfTriangle,
@@ -40,11 +40,12 @@ export function SegmentCutLayer(props: {
     return (sel !== null ? items.find((i) => i.mesh === sel) : undefined) ?? items[0] ?? null;
   }, [items, seg.mesh, store]);
 
-  // Capture clean viewport taps when armed (routed through PointerRouter).
-  useViewportInteraction(
+  // Capture clean viewport taps when armed (routed through InputGroup slot).
+  useInputSlot(
+    editor.inputs.modal,
+    "segmentCut",
     {
       id: "segment-cut-pick",
-      layer: "modal",
       owner: "segmentCut",
       onTap(sample) {
         if (activeItem === null) {
