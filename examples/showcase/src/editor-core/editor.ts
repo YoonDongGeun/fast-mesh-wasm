@@ -45,7 +45,7 @@ export class Editor extends BaseEditorCore<EditorDocument, ActiveToolId, Interac
     const view = options.view ?? new EditorView();
     const workspace = options.workspace ?? new EditorWorkspace();
     const toolState = options.toolState ?? new EditorTools();
-    const document = options.document ?? new EditorDocument({
+    const doc = options.document ?? new EditorDocument({
       onHistoryNotice: (text) => workspace.setHistoryNotice(text),
       getCollisionMode: () => toolState.getSnapshot().collisionMode,
     });
@@ -53,7 +53,7 @@ export class Editor extends BaseEditorCore<EditorDocument, ActiveToolId, Interac
       store: options.store,
       pointer: new ShowcasePointerRouter(toolState, workspace),
       runnerOptions: {
-        onAfterCancel: () => document.syncMeshes(options.store),
+        onAfterCancel: () => doc.syncMeshes(options.store),
         onError: (err, opts) =>
           workspace.showToast(`${opts.label} failed: ${err instanceof Error ? err.message : String(err)}`, "warn"),
       },
@@ -61,8 +61,8 @@ export class Editor extends BaseEditorCore<EditorDocument, ActiveToolId, Interac
     this.view = view;
     this.workspace = workspace;
     this.toolState = toolState;
-    this.document = document;
-    this.state = document;
+    this.document = doc;
+    this.state = doc;
     this.inputs = createShowcaseInputs(this.pointer, this.lifetime);
     this.commandBus = new CommandBus((tool) => this.openTool(tool));
 
