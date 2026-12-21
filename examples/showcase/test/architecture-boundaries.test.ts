@@ -29,6 +29,10 @@ function relPath(file: string): string {
   return relative(SHOWCASE_SRC, file).replace(/\\/g, "/");
 }
 
+function stripComments(source: string): string {
+  return source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/[^\n]*/g, "$1");
+}
+
 function collectImports(source: string): string[] {
   const specs: string[] = [];
   const re = /(?:import|export)\s+(?:type\s+)?(?:[\s\S]*?\s+from\s+)?["']([^"']+)["']|import\(\s*["']([^"']+)["']\s*\)/g;
@@ -558,9 +562,16 @@ describe("showcase architecture boundaries", () => {
     expect(violations).toEqual([]);
   });
 
-  it("keeps editor-core/editor.ts thin (<= 220 lines)", () => {
-    const editorLines = readFileSync(join(SHOWCASE_SRC, "editor-core/editor.ts"), "utf8").split(/\r?\n/).length;
-    expect(editorLines).toBeLessThanOrEqual(220);
+  it("keeps editor-core/editor.ts thin (<= 150 lines) and extending BaseEditorCore", () => {
+    const editorSrc = readFileSync(join(SHOWCASE_SRC, "editor-core/editor.ts"), "utf8");
+    const editorLines = editorSrc.split(/\r?\n/).length;
+    expect(editorLines).toBeLessThanOrEqual(150);
+
+    const clean = stripComments(editorSrc);
+    expect(clean).toMatch(
+      /import\s*\{[^}]*\bBaseEditorCore\b[^}]*\}\s*from\s*["']fast-mesh-wasm\/editor["']/,
+    );
+    expect(clean).toMatch(/\bexport\s+class\s+Editor\s+extends\s+BaseEditorCore\b/);
   });
 
   it("keeps every editor-core/commands/ module focused (<= 250 lines) and free of run-in-one-step", () => {
@@ -684,6 +695,60 @@ describe("showcase architecture boundaries", () => {
       const domMatch = findForbiddenDomGlobal(clean);
       if (domMatch !== null) {
         violations.push(`${rel}: forbidden DOM global reference "${domMatch}"`);
+      }
+    }
+    expect(violations).toEqual([]);
+  });
+
+  it("forbids direct editor.pointer.register() calls in features/ and viewport/ (use editor.inputs slots)", () => {
+    const violations: string[] = [];
+    for (const file of allFiles) {
+      const rel = relPath(file);
+      if (!rel.startsWith("features/") && !rel.startsWith("viewport/")) {
+        continue;
+      }
+      const clean = stripComments(readFileSync(file, "utf8"));
+      if (/\beditor\s*\??\.\s*pointer\s*\??\.\s*register\s*\(/.test(clean)) {
+        violations.push(`${rel}: direct editor.pointer.register() bypasses declarative editor.inputs InputGroup slots`);
+      }
+    }
+    expect(violations).toEqual([]);
+  });
+
+  it("forbids removed legacy shims (HistoryTrackerLegacyTarget, onStagePointerDown, onStageContextMenu, useViewportInteraction) in src/", () => {
+    const legacyShimRe = /\b(?:HistoryTrackerLegacyTarget|onStagePointerDown|onStageContextMenu|useViewportInteraction)\b/;
+    const violations: string[] = [];
+    for (const file of allFiles) {
+      const rel = relPath(file);
+      const clean = stripComments(readFileSync(file, "utf8"));
+      const match = legacyShimRe.exec(clean);
+      if (match !== null) {
+        violations.push(`${rel}: forbidden legacy shim reference "${match[0]}"`);
+      }
+    }
+    expect(violations).toEqual([]);
+  });
+
+  it("keeps SDK BaseEditorCore and InputGroup free of React, DOM, Three.js, R3F, and WASM imports", () => {
+    const sdkEditorDir = resolve(SHOWCASE_SRC, "../../../packages/fast-mesh-wasm/src/editor");
+    const sdkFiles = ["input-group.ts", "editor-core.ts"] as const;
+    const forbiddenSdkImport =
+      /^(react|react-dom|three|@react-three\/|fast-mesh-wasm\/(react|r3f|three))|(?:^|\/)(?:react|r3f|three|wasm|wasm-threads|web|node|worker)(?:\/|$)|-wasm(?:\.[jt]s)?$|\.wasm(?:\?.*)?$/;
+
+    const violations: string[] = [];
+    for (const fileName of sdkFiles) {
+      const fullPath = join(sdkEditorDir, fileName);
+      expect(existsSync(fullPath)).toBe(true);
+      const src = readFileSync(fullPath, "utf8");
+      const clean = stripComments(src);
+      for (const spec of collectImports(clean)) {
+        if (forbiddenSdkImport.test(spec)) {
+          violations.push(`packages/fast-mesh-wasm/src/editor/${fileName}: forbidden import "${spec}"`);
+        }
+      }
+      const domMatch = findForbiddenDomGlobal(clean);
+      if (domMatch !== null) {
+        violations.push(`packages/fast-mesh-wasm/src/editor/${fileName}: forbidden DOM global "${domMatch}"`);
       }
     }
     expect(violations).toEqual([]);
