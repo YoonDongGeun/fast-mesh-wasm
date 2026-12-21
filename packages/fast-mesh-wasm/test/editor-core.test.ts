@@ -37,6 +37,7 @@ const SAMPLE: PointerSample = {
 };
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
