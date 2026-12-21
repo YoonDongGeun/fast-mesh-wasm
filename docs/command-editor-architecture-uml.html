@@ -777,7 +777,7 @@
       <strong style="font-size:0.8rem;margin-bottom:2px;">계층 색상 규칙</strong>
       <div class="legend-row"><span class="swatch" style="background:var(--ui-bg);border-color:var(--ui);"></span>React Thin View / Shell / Palette</div>
       <div class="legend-row"><span class="swatch" style="background:var(--core-bg);border-color:var(--core);"></span>editor-core/ &amp; 30 Micro-Modules</div>
-      <div class="legend-row"><span class="swatch" style="background:var(--domain-bg);border-color:var(--domain);"></span>EditorDocument · View · Workspace · Tools</div>
+      <div class="legend-row"><span class="swatch" style="background:var(--domain-bg);border-color:var(--domain);"></span>EditorDocument · View · Tools</div>
       <div class="legend-row"><span class="swatch" style="background:var(--sdk-bg);border-color:var(--sdk);"></span>SDK fast-mesh-wasm/editor</div>
       <div class="legend-row"><span class="swatch" style="background:var(--wasm-bg);border-color:var(--wasm);"></span>SceneStore · Worker stepsEnded · Rust</div>
       <div class="legend-row"><span class="swatch" style="background:var(--danger-bg);border-color:var(--danger);"></span>CI 금지 의존성 경계</div>
@@ -802,19 +802,19 @@
           <div class="fact-desc">타입드 헤드리스 커맨드 (extrudeFaces 포함)</div>
         </div>
         <div class="fact-cell">
-          <div class="fact-val">141L / ≤240L</div>
+          <div class="fact-val">130L / ≤240L</div>
           <div class="fact-desc">Editor (extends BaseEditorCore) · 30개 명령 모듈</div>
         </div>
         <div class="fact-cell">
           <div class="fact-val">3 / 18</div>
-          <div class="fact-desc">ShowcaseInputs 그룹 · 선언적 슬롯 핸들러</div>
+          <div class="fact-desc">editor.pointer 그룹 · 선언적 슬롯 핸들러</div>
         </div>
         <div class="fact-cell">
           <div class="fact-val">1877 / 908 / 1549</div>
           <div class="fact-desc">v2 기준 Rust(60) · SDK(66) · Showcase(170)</div>
         </div>
         <div class="fact-cell">
-          <div class="fact-val">24</div>
+          <div class="fact-val">25</div>
           <div class="fact-desc">CI 아키텍처 경계 자동 잠금 가드</div>
         </div>
       </div>
@@ -1048,7 +1048,7 @@
           <div class="pattern-en">FACADE</div>
           <h4>퍼사드 패턴</h4>
           <div class="pattern-where">Editor (editor.ts)</div>
-          <p>4개 스토어·커맨드·라우터·툴·히스토리 복잡성을 <code>editor.commands.*</code> / <code>editor.undo()</code> 단일 창구로 감춥니다.</p>
+          <p>3개 스토어·커맨드·단일 라우터·툴·히스토리 복잡성을 <code>editor.commands.*</code> / <code>editor.undo()</code> 단일 창구로 감춥니다.</p>
         </div>
         <div class="pattern-card pc-ui" data-pattern-card="command">
           <div class="pattern-en">COMMAND (INVOCATION)</div>
@@ -1137,7 +1137,7 @@
 
             <g class="node-clickable" data-layer="react-bridge">
               <rect x="30" y="128" width="1060" height="58" rx="6" fill="var(--sheet)" stroke="var(--ui)" stroke-width="1.4" stroke-dasharray="6 3"/>
-              <text x="48" y="152" font-size="13.5" font-weight="750">Thin React Bridge · examples/showcase/src/editor-core/react.tsx (100L — 유일한 React 의존 파일)</text>
+              <text x="48" y="152" font-size="13.5" font-weight="750">Thin React Bridge · examples/showcase/src/editor-core/react.tsx (94L — 유일한 React 의존 파일)</text>
               <text x="48" y="172" font-size="11.5" class="mono muted">EditorProvider · useEditor() · useCommandRunner(editor) · useEditorStore(store, select) · useRegisterCommands(handlers) [useOptionalEditor 삭제]</text>
             </g>
 
@@ -1148,7 +1148,7 @@
             <g class="node-clickable" data-layer="editor-core">
               <rect x="30" y="228" width="1060" height="114" rx="6" fill="var(--core-bg)" stroke="var(--core)" stroke-width="1.8"/>
               <text x="48" y="252" font-size="14.5" font-weight="780">Layer 2 · Thin Headless Editor Core (examples/showcase/src/editor-core/)</text>
-              <text x="48" y="272" font-size="11.5" class="mono muted">Editor extends BaseEditorCore (141L ≤ 150L) · ShowcaseInputs (18 slots) · CommandBus (141L) · installHistoryTracker (197L)</text>
+              <text x="48" y="272" font-size="11.5" class="mono muted">Editor extends BaseEditorCore (130L ≤ 140L) · editor.pointer (18 slots) · CommandBus (141L) · installHistoryTracker (197L)</text>
 
               <rect x="48" y="286" width="194" height="42" rx="4" fill="var(--sheet)" stroke="var(--core-bd)"/>
               <text x="58" y="304" font-size="12" font-weight="700" class="mono">commands/scene/*</text>
@@ -1173,9 +1173,9 @@
 
             <g class="node-clickable" data-layer="editor-doc">
               <rect x="30" y="368" width="375" height="90" rx="6" fill="var(--domain-bg)" stroke="var(--domain)" stroke-width="1.6"/>
-              <text x="46" y="391" font-size="13.5" font-weight="750">EditorDocument (SSOT) + 3 Peer Stores</text>
+              <text x="46" y="391" font-size="13.5" font-weight="750">EditorDocument (SSOT) + 2 Peer Stores</text>
               <text x="46" y="410" font-size="10.8" class="mono muted">editor-core/document/editor-document.ts (643L)</text>
-              <text x="46" y="427" font-size="10.5" class="mono muted">editor-core/state/{editor-view,workspace,tools}.ts</text>
+              <text x="46" y="427" font-size="10.5" class="mono muted">editor-core/state/{editor-view,editor-tools}.ts</text>
               <text x="46" y="446" font-size="10.8" fill="var(--core)" font-weight="650">삭제 시 모든 파생 참조 1회 원자적 정리</text>
             </g>
 
@@ -1208,7 +1208,7 @@
               <rect x="405" y="486" width="375" height="118" rx="6" fill="var(--wasm-bg)" stroke="var(--wasm)" stroke-width="1.8"/>
               <text x="423" y="510" font-size="14" font-weight="780">fast-mesh-wasm/{store,worker,scene}</text>
               <text x="423" y="530" font-size="11" class="mono muted">SceneStore: skipEmpty · settleStep()</text>
-              <text x="423" y="548" font-size="11" class="mono muted">WorkerEngine: stepsEnded[{rev, committed}]</text>
+              <text x="423" y="548" font-size="11" class="mono muted">runEngine/serveEngine: stepsEnded[{rev, committed}]</text>
               <text x="423" y="566" font-size="11" class="mono muted">WorkerScene: undoCount/redoCount + field RPC</text>
               <text x="423" y="586" font-size="11" class="muted">commit-before-undo 엄격 순서 보장</text>
             </g>
@@ -1249,8 +1249,8 @@
           <span class="inspector-path">examples/showcase/src/editor-core/</span>
         </div>
         <p>
-          <code>Editor</code>(141L ≤ 150L, <code>extends BaseEditorCore</code>)가 <code>document</code>(<code>EditorDocument</code>), <code>view</code>(<code>EditorView</code>),
-          <code>workspace</code>(<code>EditorWorkspace</code>), <code>toolState</code>(<code>EditorTools</code>), <code>inputs</code>(<code>ShowcaseInputs</code> 3그룹 · 18슬롯),
+          <code>Editor</code>(130L ≤ 140L, <code>extends BaseEditorCore</code>)가 3개 스토어 — <code>document</code>(<code>EditorDocument</code>), <code>view</code>(<code>EditorView</code>, 뷰포트 + 셸 통합),
+          <code>toolState</code>(<code>EditorTools</code>) — 와 통합 <code>pointer</code>(<code>ShowcasePointerRouter</code> 3그룹 · 18슬롯),
           <code>commands</code>(30개 마이크로 모듈, 46개 커맨드), <code>commandBus</code>를 단일 <code>AbortSignal</code>로 통합합니다.
         </p>
       </div>
@@ -1373,20 +1373,20 @@
 
               <rect x="334" y="392" width="388" height="292" rx="4" fill="var(--sheet)" stroke="var(--core)" stroke-width="2"/>
               <rect x="334" y="392" width="388" height="34" rx="4" fill="var(--core-bg)" stroke="var(--core)" stroke-width="2"/>
-              <text x="528" y="414" text-anchor="middle" font-size="14" font-weight="780" class="mono">Editor (141L ≤ 150L · extends BaseEditorCore)</text>
+              <text x="528" y="414" text-anchor="middle" font-size="14" font-weight="780" class="mono">Editor (130L ≤ 140L · extends BaseEditorCore)</text>
               <line x1="334" y1="538" x2="722" y2="538" stroke="var(--rule)"/>
               <text x="346" y="444" font-size="11" class="mono">+ readonly document: EditorDocument (alias state)</text>
-              <text x="346" y="460" font-size="11" class="mono">+ readonly view: EditorView / workspace: EditorWorkspace</text>
+              <text x="346" y="460" font-size="11" class="mono">+ readonly view: EditorView (뷰포트 + 셸 통합)</text>
               <text x="346" y="476" font-size="11" class="mono">+ readonly toolState: EditorTools</text>
               <text x="346" y="492" font-size="11" class="mono">+ readonly store / runner / commands / commandBus</text>
-              <text x="346" y="508" font-size="11" class="mono">+ readonly pointer / scene / tools / lifetime</text>
+              <text x="346" y="508" font-size="11" class="mono">+ readonly pointer (ShowcasePointerRouter 18슬롯)</text>
               <text x="346" y="524" font-size="11" class="mono">+ get busy / selectedMesh / selectedItem / selectedItems</text>
               <text x="346" y="556" font-size="11" class="mono">+ select(mesh, additive?) / clearSelection()</text>
               <text x="346" y="572" font-size="11" class="mono">+ openTool / toggleTool / closeTool / cancelTool()</text>
               <text x="346" y="588" font-size="11" class="mono">+ registerCommand(cmd, signal?) / getCommand(id)</text>
               <text x="346" y="604" font-size="11" class="mono">+ undo() / redo()   // runner.busy 시 즉시 차단</text>
               <text x="346" y="620" font-size="11" class="mono">+ resetDisplaySettings() / onDispose(fn) / dispose()</text>
-              <text x="346" y="646" font-size="10.5" class="muted">AppState 완전 삭제 · 4개 독립 스토어 직접 소유</text>
+              <text x="346" y="646" font-size="10.5" class="muted">AppState 완전 삭제 · 3개 독립 스토어 직접 소유</text>
               <text x="346" y="664" font-size="10.5" class="muted">onItemRemoved → toolState.dropItem() 자동 정리</text>
 
               <rect x="36" y="396" width="252" height="148" rx="4" fill="var(--sheet)" stroke="var(--core)" stroke-width="1.6"/>
@@ -1410,7 +1410,7 @@
 
               <rect x="772" y="400" width="372" height="156" rx="4" fill="var(--sheet)" stroke="var(--ui)" stroke-width="1.6"/>
               <rect x="772" y="400" width="372" height="36" rx="4" fill="var(--ui-bg)" stroke="var(--ui)" stroke-width="1.6"/>
-              <text x="958" y="414" text-anchor="middle" font-size="10" class="mono muted">«module · React adapter (100L)»</text>
+              <text x="958" y="414" text-anchor="middle" font-size="10" class="mono muted">«module · React adapter (94L)»</text>
               <text x="958" y="429" text-anchor="middle" font-size="12.5" font-weight="750" class="mono">editor-core/react.tsx</text>
               <text x="784" y="454" font-size="11" class="mono">+ &lt;EditorProvider editor /&gt;</text>
               <text x="784" y="471" font-size="11" class="mono">+ useEditor(): Editor</text>
@@ -1471,9 +1471,9 @@
               <text x="806" y="38" text-anchor="middle" font-size="10" class="mono muted">«peer ExternalStores»</text>
               <text x="806" y="53" text-anchor="middle" font-size="12" font-weight="750" class="mono">editor-core/state/*</text>
               <text x="702" y="78" font-size="10.5" class="mono">· external-store.ts (32L)</text>
-              <text x="702" y="96" font-size="10.5" class="mono">· editor-view.ts (354L)</text>
-              <text x="702" y="114" font-size="10.5" class="mono">· editor-workspace.ts (183L)</text>
-              <text x="702" y="132" font-size="10.5" class="mono">· editor-tools.ts (464L)</text>
+              <text x="702" y="96" font-size="10.5" class="mono">· editor-view.ts (547L)</text>
+              <text x="702" y="114" font-size="10.5" class="mono">· editor-tools.ts (464L)</text>
+              <text x="702" y="132" font-size="10.5" fill="var(--core)" font-weight="650">3-store 통합 완료</text>
 
               <rect x="946" y="24" width="212" height="132" rx="4" fill="var(--sheet)" stroke="var(--domain)" stroke-width="1.5"/>
               <rect x="946" y="24" width="212" height="36" rx="4" fill="var(--domain-bg)" stroke="var(--domain)" stroke-width="1.5"/>
@@ -1627,7 +1627,7 @@
               <rect x="822" y="42" width="322" height="240" rx="4" fill="var(--sheet)" stroke="var(--wasm)" stroke-width="1.6"/>
               <rect x="822" y="42" width="322" height="38" rx="4" fill="var(--wasm-bg)" stroke="var(--wasm)" stroke-width="1.6"/>
               <text x="983" y="57" text-anchor="middle" font-size="10" class="mono muted">«Worker Engine (3025L) + Rust/WASM»</text>
-              <text x="983" y="72" text-anchor="middle" font-size="13.5" font-weight="780" class="mono">WorkerEngine &amp; WasmScene</text>
+              <text x="983" y="72" text-anchor="middle" font-size="13.5" font-weight="780" class="mono">runEngine / serveEngine &amp; WasmScene</text>
               <line x1="822" y1="146" x2="1144" y2="146" stroke="var(--rule)"/>
               <text x="834" y="98" font-size="10.8" class="mono" fill="var(--core)" font-weight="700">Rust History::end() -&gt; Result&lt;bool&gt;</text>
               <text x="834" y="114" font-size="10.8" class="mono">Rust undo_count() / redo_count()</text>
@@ -1641,7 +1641,7 @@
 
               <rect x="36" y="346" width="530" height="236" rx="4" fill="var(--sheet)" stroke="var(--domain)" stroke-width="1.7"/>
               <rect x="36" y="346" width="530" height="36" rx="4" fill="var(--domain-bg)" stroke="var(--domain)" stroke-width="1.7"/>
-              <text x="301" y="369" text-anchor="middle" font-size="13.5" font-weight="780" class="mono">v2 4-Store (AppState Facade 제거)</text>
+              <text x="301" y="369" text-anchor="middle" font-size="13.5" font-weight="780" class="mono">3-Store 통합 구조 (AppState 제거)</text>
 
               <rect x="52" y="396" width="242" height="78" rx="4" fill="var(--sheet-alt)" stroke="var(--rule)"/>
               <text x="64" y="416" font-size="12" font-weight="700" class="mono">EditorDocument (643L)</text>
@@ -1650,29 +1650,22 @@
               <text x="64" y="466" font-size="10.2" class="mono muted">boolPair · alignPair · group</text>
 
               <rect x="308" y="396" width="242" height="78" rx="4" fill="var(--sheet-alt)" stroke="var(--rule)"/>
-              <text x="320" y="416" font-size="12" font-weight="700" class="mono">EditorView (354L)</text>
-              <text x="320" y="434" font-size="10.2" class="mono muted">theme · wireframe · shading</text>
-              <text x="320" y="450" font-size="10.2" class="mono muted">camera requests · units</text>
-              <text x="320" y="466" font-size="10.2" class="mono muted">rightVisible · displaySettings</text>
+              <text x="320" y="416" font-size="12" font-weight="700" class="mono">EditorTools (464L)</text>
+              <text x="320" y="434" font-size="10.2" class="mono muted">sculpt · segmentCut · select</text>
+              <text x="320" y="450" font-size="10.2" class="mono muted">collisionMode (죽은 미러 제거)</text>
+              <text x="320" y="466" font-size="10.2" class="mono muted">dropItem() 자동 정리</text>
 
-              <rect x="52" y="488" width="242" height="78" rx="4" fill="var(--sheet-alt)" stroke="var(--rule)"/>
-              <text x="64" y="508" font-size="12" font-weight="700" class="mono">EditorWorkspace (183L)</text>
-              <text x="64" y="526" font-size="10.2" class="mono muted">activeTool · toast · historyNotice</text>
-              <text x="64" y="542" font-size="10.2" class="mono muted">commandPaletteOpen</text>
-              <text x="64" y="558" font-size="10.2" class="mono muted">historyStack: {steps, cursor}</text>
-
-              <rect x="308" y="488" width="242" height="78" rx="4" fill="var(--sheet-alt)" stroke="var(--rule)"/>
-              <text x="320" y="508" font-size="12" font-weight="700" class="mono">EditorTools (464L)</text>
-              <text x="320" y="526" font-size="10.2" class="mono muted">sculpt · segmentCut · select</text>
-              <text x="320" y="542" font-size="10.2" class="mono muted">collisionMode (죽은 미러 제거)</text>
-              <text x="320" y="558" font-size="10.2" class="mono muted">dropItem() 자동 정리</text>
+              <rect x="52" y="488" width="498" height="78" rx="4" fill="var(--sheet-alt)" stroke="var(--core-bd)"/>
+              <text x="64" y="508" font-size="12" font-weight="700" class="mono">EditorView (547L · 뷰포트 + 셸 통합)</text>
+              <text x="64" y="528" font-size="10.2" class="mono muted">theme · wireframe · shading · camera requests · units · rightVisible · displaySettings</text>
+              <text x="64" y="548" font-size="10.2" class="mono muted">activeTool · openTool() (원자 갱신) · toast · historyNotice · historyStack: {steps, cursor}</text>
 
               <rect x="616" y="346" width="528" height="108" rx="4" fill="var(--sheet)" stroke="var(--core)" stroke-width="1.6"/>
               <rect x="616" y="346" width="528" height="32" rx="4" fill="var(--core-bg)" stroke="var(--core)" stroke-width="1.6"/>
-              <text x="880" y="367" text-anchor="middle" font-size="12.5" font-weight="750" class="mono">installHistoryTracker(store, { document, workspace })</text>
-              <text x="630" y="398" font-size="10.8" class="mono">store.onHistory("commit") → push(meta.label, meta.detail) to workspace</text>
+              <text x="880" y="367" text-anchor="middle" font-size="12.5" font-weight="750" class="mono">installHistoryTracker(store, { document, view })</text>
+              <text x="630" y="398" font-size="10.8" class="mono">store.onHistory("commit") → push(meta.label, meta.detail) to view</text>
               <text x="630" y="416" font-size="10.8" class="mono">store.onHistory("undo" | "redo" | "clear" | "cancel") → cursor 동기화</text>
-              <text x="630" y="434" font-size="10.4" class="muted">214L · 0-변경 연산은 Worker stepsEnded(committed:false)로 commit 자체가 미발행</text>
+              <text x="630" y="434" font-size="10.4" class="muted">197L · 0-변경 연산은 Worker stepsEnded(committed:false)로 commit 자체가 미발행</text>
 
               <rect x="616" y="474" width="528" height="108" rx="4" fill="var(--sheet)" stroke="var(--domain)" stroke-width="1.6"/>
               <rect x="616" y="474" width="528" height="32" rx="4" fill="var(--domain-bg)" stroke="var(--domain)" stroke-width="1.6"/>
@@ -1690,7 +1683,7 @@
         </div>
 
         <div class="plate-caption" id="class-caption">
-          <strong>3-A 해설:</strong> <code>Editor</code>(141L ≤ 150L)는 SDK <code>BaseEditorCore</code>를 상속해 수명·도구·명령·<code>NavigationLock</code> 보일러플레이트를 재사용하고, <code>ShowcaseInputs</code>(18슬롯) 및 4개 스토어를 직접 소유합니다. <code>CommandRunner</code>(405L)는 <code>skipEmpty: true</code>·<code>onHistory("cancel")</code>·<code>settleStep()</code>을 내장해 별도 <code>runInOneStep</code> 헬퍼를 완전히 제거했습니다.
+          <strong>3-A 해설:</strong> <code>Editor</code>(130L ≤ 140L)는 SDK <code>BaseEditorCore</code>를 상속해 수명·도구·명령·<code>NavigationLock</code> 보일러플레이트를 재사용하고, 통합 <code>ShowcasePointerRouter</code>(18슬롯) 및 3개 스토어를 직접 소유합니다. <code>CommandRunner</code>(405L)는 <code>skipEmpty: true</code>·<code>onHistory("cancel")</code>·<code>settleStep()</code>을 내장해 별도 <code>runInOneStep</code> 헬퍼를 완전히 제거했습니다.
         </div>
       </div>
     </section>
@@ -1751,7 +1744,7 @@
               <line x1="847" y1="54" x2="847" y2="495" stroke="var(--rule-strong)" stroke-dasharray="5 4"/>
 
               <rect x="954" y="18" width="144" height="36" rx="4" fill="var(--core-bg)" stroke="var(--core)"/>
-              <text x="1026" y="41" text-anchor="middle" font-size="11.5" font-weight="700" class="mono">EditorWorkspace</text>
+              <text x="1026" y="41" text-anchor="middle" font-size="11.5" font-weight="700" class="mono">EditorView</text>
               <line x1="1026" y1="54" x2="1026" y2="495" stroke="var(--rule-strong)" stroke-dasharray="5 4"/>
 
               <rect x="281" y="84" width="10" height="378" fill="var(--core-bg)" stroke="var(--core)"/>
@@ -1828,7 +1821,7 @@
               <line x1="676" y1="54" x2="676" y2="565" stroke="var(--rule-strong)" stroke-dasharray="5 4"/>
 
               <rect x="788" y="18" width="150" height="36" rx="4" fill="var(--wasm-bg)" stroke="var(--wasm)"/>
-              <text x="863" y="41" text-anchor="middle" font-size="11.2" font-weight="700" class="mono">WorkerEngine</text>
+              <text x="863" y="41" text-anchor="middle" font-size="11.2" font-weight="700" class="mono">runEngine</text>
               <line x1="863" y1="54" x2="863" y2="565" stroke="var(--rule-strong)" stroke-dasharray="5 4"/>
 
               <rect x="966" y="18" width="134" height="36" rx="4" fill="var(--wasm-bg)" stroke="var(--wasm)"/>
@@ -2109,9 +2102,9 @@
 
     <!-- Section 6: Boundary Guards & File Map -->
     <section class="chapter" id="boundaries">
-      <h2>6. 자동화된 아키텍처 경계 가드 (24개) &amp; 파일 맵</h2>
+      <h2>6. 자동화된 아키텍처 경계 가드 (25개) &amp; 파일 맵</h2>
       <p class="prose">
-        <code>examples/showcase/test/architecture-boundaries.test.ts</code>(756L)의 <strong>24개 CI 가드</strong>가
+        <code>examples/showcase/test/architecture-boundaries.test.ts</code>(776L)의 <strong>25개 CI 가드</strong>가
         4계층 추상화 및 클린 아키텍처 불변식을 영구 잠급니다.
       </p>
 
@@ -2122,7 +2115,7 @@
         </div>
         <div class="guard-box">
           <h4>2. BaseEditorCore · 슬롯 입력 · 크기 상한</h4>
-          <p><code>editor-core/editor.ts ≤ 150L</code>(현재 141L) 및 <code>extends BaseEditorCore</code>, <code>features/</code>·<code>viewport/</code>의 직접 <code>editor.pointer.register()</code> 0건(전량 <code>editor.inputs</code> 슬롯), <code>commands/**/*.ts ≤ 250L</code>(최대 240L)을 검증합니다.</p>
+          <p><code>editor-core/editor.ts ≤ 140L</code>(현재 130L) 및 <code>extends BaseEditorCore</code>, <code>features/</code>·<code>viewport/</code>의 직접 <code>editor.pointer.register()</code> 0건(전량 <code>editor.pointer.{modal,handles,scene}</code> 슬롯), <code>commands/**/*.ts ≤ 250L</code>(최대 240L)을 검증합니다.</p>
         </div>
         <div class="guard-box">
           <h4>3. Headless 순수성 &amp; Worker E2E</h4>
@@ -2150,19 +2143,19 @@
             <tr>
               <td><code>packages/fast-mesh-wasm/src/editor/editor-core.ts</code></td>
               <td><span class="tag tag-sdk">SDK editor</span></td>
-              <td class="mono">200</td>
+              <td class="mono">208</td>
               <td><code>EditorCore</code> 인터페이스 + 재사용 가능한 추상 <code>BaseEditorCore</code> (수명·도구·명령·<code>NavigationLock</code> 자동 연결)</td>
             </tr>
             <tr>
               <td><code>packages/fast-mesh-wasm/src/editor/input-group.ts</code></td>
               <td><span class="tag tag-sdk">SDK editor</span></td>
-              <td class="mono">233</td>
+              <td class="mono">261</td>
               <td>선언적 슬롯 우선순위 <code>InputGroup</code> (마운트 순서 독립 · 늦은 바인딩 · <code>owner</code> 상속)</td>
             </tr>
             <tr>
               <td><code>packages/fast-mesh-wasm/src/editor/tool-manager.ts</code></td>
               <td><span class="tag tag-sdk">SDK editor</span></td>
-              <td class="mono">206</td>
+              <td class="mono">210</td>
               <td><code>ToolManager</code> · <code>ToolDefinition.input?</code> (세션 수명 연동 <code>InputGroup</code> 자동 부착)</td>
             </tr>
             <tr>
@@ -2175,25 +2168,25 @@
               <td><code>packages/fast-mesh-wasm/src/worker/{client,engine,protocol}.ts</code></td>
               <td><span class="tag tag-wasm">SDK worker</span></td>
               <td class="mono">4,919 / 3,025 / 811</td>
-              <td><code>stepsEnded: {rev, committed}[]</code>, <code>undoCount</code>/<code>redoCount</code>, 네이티브 필드 RPC</td>
+              <td><code>runEngine</code>/<code>serveEngine</code>, <code>stepsEnded: {rev, committed}[]</code>, <code>undoCount</code>/<code>redoCount</code></td>
             </tr>
             <tr>
               <td><code>examples/showcase/src/editor-core/editor.ts</code></td>
               <td><span class="tag tag-core">editor-core</span></td>
-              <td class="mono">141</td>
-              <td>Thin <code>Editor extends BaseEditorCore</code> (≤ 150L CI 잠금) — 4개 독립 스토어·<code>inputs</code>·<code>commands</code> 통합</td>
+              <td class="mono">130</td>
+              <td>Thin <code>Editor extends BaseEditorCore</code> (≤ 140L CI 잠금) — 3개 독립 스토어·통합 <code>pointer</code>·<code>commands</code> 통합</td>
             </tr>
             <tr>
-              <td><code>examples/showcase/src/editor-core/input-groups.ts</code></td>
+              <td><code>examples/showcase/src/editor-core/pointer-router.ts</code></td>
               <td><span class="tag tag-core">editor-core</span></td>
-              <td class="mono">98</td>
-              <td><code>ShowcaseInputs</code> (<code>modal</code> 12 / <code>handles</code> 3 / <code>scene</code> 3 = 18슬롯) + <code>createViewCameraPort</code></td>
+              <td class="mono">134</td>
+              <td><code>ShowcasePointerRouter</code> — <code>modal</code> 12 / <code>handles</code> 3 / <code>scene</code> 3 = 18슬롯 직접 소유</td>
             </tr>
             <tr>
               <td><code>examples/showcase/src/editor-core/react.tsx</code></td>
               <td><span class="tag tag-ui">React bridge</span></td>
-              <td class="mono">100</td>
-              <td><code>EditorProvider</code>, <code>useEditor</code>, <code>useCommandRunner</code>, <code>useEditorStore</code> (<code>useOptionalEditor</code> 삭제)</td>
+              <td class="mono">94</td>
+              <td><code>EditorProvider</code>, <code>useEditor</code>, <code>useDocument</code>, <code>useView</code>, <code>useToolState</code>, <code>useCommandRunner</code></td>
             </tr>
             <tr>
               <td><code>examples/showcase/src/editor-core/document/editor-document.ts</code></td>
@@ -2208,16 +2201,16 @@
               <td>Undo 복원 파킹 헬퍼 및 문서 스냅샷 타입 정의</td>
             </tr>
             <tr>
-              <td><code>examples/showcase/src/editor-core/state/{editor-view,workspace,tools}.ts</code></td>
+              <td><code>examples/showcase/src/editor-core/state/{editor-view,editor-tools}.ts</code></td>
               <td><span class="tag tag-domain">Peer Stores</span></td>
-              <td class="mono">354 / 183 / 464</td>
-              <td>뷰/작업공간/도구 독립 외부 스토어 (죽은 미러 제거 완료)</td>
+              <td class="mono">547 / 464</td>
+              <td>뷰·셸·이력 통합 <code>EditorView</code>(<code>openTool</code> 원자 갱신) 및 도구 설정 <code>EditorTools</code></td>
             </tr>
             <tr>
               <td><code>examples/showcase/src/editor-core/history-stack.ts</code></td>
               <td><span class="tag tag-core">editor-core</span></td>
               <td class="mono">197</td>
-              <td><code>installHistoryTracker(store, { document, workspace })</code> (레거시 심 삭제)</td>
+              <td><code>installHistoryTracker(store, { document, view })</code> (레거시 심 삭제)</td>
             </tr>
             <tr>
               <td><code>examples/showcase/src/viewport/ux/use-viewport-interaction.ts</code></td>
@@ -2228,7 +2221,7 @@
             <tr>
               <td><code>examples/showcase/src/viewport/ux/three-viewport-adapter.ts</code></td>
               <td><span class="tag tag-ui">Viewport</span></td>
-              <td class="mono">181</td>
+              <td class="mono">194</td>
               <td><code>ThreeViewportAdapter</code> — 구체 <code>readonly camera: CameraPort</code>로 <code>CameraBridge</code> 직결</td>
             </tr>
             <tr>
@@ -2252,8 +2245,8 @@
             <tr>
               <td><code>examples/showcase/test/{architecture-boundaries,editor-commands,editor-document}.test.ts</code></td>
               <td><span class="tag tag-danger">CI Guard</span></td>
-              <td class="mono">756 / 859 / 256</td>
-              <td>경계 가드 24개 + 순수 Node 실제 WASM(Scene &amp; WorkerScene) E2E 9개 + 문서 정리 단위 4개</td>
+              <td class="mono">776 / 859 / 256</td>
+              <td>경계 가드 25개 + 순수 Node 실제 WASM(Scene &amp; WorkerScene) E2E 9개 + 문서 정리 단위 4개</td>
             </tr>
           </tbody>
         </table>
@@ -2298,7 +2291,7 @@
     </section>
 
     <footer class="colophon">
-      <span>fast-mesh-wasm · Clean Editor Architecture (BaseEditorCore · InputGroup · 141L Editor)</span>
+      <span>fast-mesh-wasm · Clean Editor Architecture (BaseEditorCore · 3-Store · 130L Editor)</span>
       <span>Standalone Offline HTML · Inline SVG UML 2.5 · Cross-linked with editor-reference.html · 46 Commands</span>
     </footer>
   </main>
@@ -2340,7 +2333,7 @@
     'react-ui': {
       title: '1. React UI · 패턴: Observer 구독 + Command 호출자',
       path: 'examples/showcase/src/{app/App.tsx, editor-core/react.tsx, editors/mesh/*, features/*/ui/*}',
-      desc: '화면 표현만 담당하는 얇은 뷰입니다. 버튼·단축키·CommandPalette 모두 editor.commands.*.execute()를 호출하고, editor-core/react.tsx(useDocument/useView/useWorkspace/useToolState/useCommandRunner)와 fast-mesh-wasm/react(useSelection/useStoreSelector)가 useSyncExternalStore로 바뀐 슬라이스만 구독합니다.'
+      desc: '화면 표현만 담당하는 얇은 뷰입니다. 버튼·단축키·CommandPalette 모두 editor.commands.*.execute()를 호출하고, editor-core/react.tsx(useDocument/useView/useToolState/useCommandRunner)와 fast-mesh-wasm/react(useSelection/useStoreSelector)가 useSyncExternalStore로 바뀐 슬라이스만 구독합니다.'
     },
     'canvas': {
       title: '2. React <Canvas/> (3D 뷰포트) · 패턴: Adapter + Observer',
@@ -2349,8 +2342,8 @@
     },
     'editor-core': {
       title: '3. Headless Editor Core · 패턴: Facade · Command · Observer · Chain · State',
-      path: 'examples/showcase/src/editor-core/{editor.ts (141L), input-groups.ts (18 slots), document/editor-document.ts, state/*, commands/**/*.ts, pointer-router.ts}',
-      desc: 'React·DOM·Three.js 0%인 순수 TypeScript 두뇌입니다. Editor 퍼사드가 4개 ExternalStore(0ms 동기 알림), 46개 커맨드(30개 마이크로 모듈) + CommandRunner, PointerRouter(modal > handle > default 책임 연쇄), ToolManager(툴별 전략 교체)를 단일 AbortSignal 수명주기로 통합합니다.'
+      path: 'examples/showcase/src/editor-core/{editor.ts (130L), pointer-router.ts (18 slots), document/editor-document.ts, state/{editor-view,editor-tools}.ts, commands/**/*.ts}',
+      desc: 'React·DOM·Three.js 0%인 순수 TypeScript 두뇌입니다. Editor 퍼사드가 3개 ExternalStore(0ms 동기 알림), 46개 커맨드(30개 마이크로 모듈) + CommandRunner, ShowcasePointerRouter(modal > handle > default 책임 연쇄 + 18슬롯), ToolManager(툴별 전략 교체)를 단일 AbortSignal 수명주기로 통합합니다.'
     },
     'renderer-port': {
       title: '4. Renderer 인터페이스 · 패턴: Port & Adapter (Hexagonal)',
@@ -2372,8 +2365,8 @@
   const PATTERNS = {
     facade: {
       title: 'Facade (퍼사드 패턴) — Editor',
-      path: 'examples/showcase/src/editor-core/editor.ts (141L · extends BaseEditorCore)',
-      desc: '4개 외부 스토어, CommandRunner, 46개 커맨드, PointerRouter, ToolManager, EditorScene, SceneStore가 얽힌 내부 조립을 UI가 몰라도 되도록 editor.commands.*, editor.undo(), editor.select() 같은 단일 진입점으로 감춥니다.'
+      path: 'examples/showcase/src/editor-core/editor.ts (130L · extends BaseEditorCore)',
+      desc: '3개 외부 스토어, CommandRunner, 46개 커맨드, ShowcasePointerRouter, ToolManager, EditorScene, SceneStore가 얽힌 내부 조립을 UI가 몰라도 되도록 editor.commands.*, editor.undo(), editor.select() 같은 단일 진입점으로 감춥니다.'
     },
     command: {
       title: 'Command (커맨드 패턴 — 실행 캡슐화) — EditorCommand + CommandRunner',
@@ -2506,17 +2499,17 @@
     },
     'react-bridge': {
       title: 'Thin React Bridge (유일한 React 진입점)',
-      path: 'examples/showcase/src/editor-core/react.tsx (100L)',
+      path: 'examples/showcase/src/editor-core/react.tsx (94L)',
       desc: 'EditorProvider, useEditor(), useCommandRunner(), useEditorStore() (useSyncExternalStore), useRegisterCommands()를 제공합니다. useOptionalEditor는 제거되었습니다.'
     },
     'editor-core': {
       title: 'Layer 2 · Thin Headless Editor Core & 30 Micro-Modules',
       path: 'examples/showcase/src/editor-core/{editor.ts, command-bus.ts, commands/**/*.ts}',
-      desc: 'Editor(141L ≤ 150L · extends BaseEditorCore)가 4개 스토어, ShowcaseInputs(18슬롯), commands(30개 도메인 마이크로 모듈 / 32개 .ts / 최대 240L / 46개 커맨드), commandBus를 단일 AbortSignal로 소유합니다.'
+      desc: 'Editor(130L ≤ 140L · extends BaseEditorCore)가 3개 스토어, 통합 ShowcasePointerRouter(18슬롯), commands(30개 도메인 마이크로 모듈 / 32개 .ts / 최대 240L / 46개 커맨드), commandBus를 단일 AbortSignal로 소유합니다.'
     },
     'editor-doc': {
-      title: 'EditorDocument (SSOT) + 3 Peer ExternalStores',
-      path: 'examples/showcase/src/editor-core/{document/editor-document.ts, state/editor-{view,workspace,tools}.ts}',
+      title: 'EditorDocument (SSOT) + 2 Peer ExternalStores',
+      path: 'examples/showcase/src/editor-core/{document/editor-document.ts, state/editor-{view,tools}.ts}',
       desc: 'EditorDocument(643L)가 items, parking, symmetry, surfaceField(+overlay/activeField/summary), 8-필드 metrology, boolPair, alignPair, collision, group을 단일 소유하며 메시 삭제 시 단 1회 알림으로 원자적 정리합니다.'
     },
     'shared-domain': {
@@ -2537,7 +2530,7 @@
     'sdk-store-worker': {
       title: 'fast-mesh-wasm/{store,worker,scene}',
       path: 'packages/fast-mesh-wasm/src/{store/store.ts, worker/{client,engine,protocol}.ts}',
-      desc: 'SceneStore가 skipEmpty + settleStep() + undoCount/redoCount를 제공하고, WorkerEngine이 stepsEnded[{rev, committed}]를 배치 응답에 실어 commit-before-undo 순서를 엄격 보장합니다.'
+      desc: 'SceneStore가 skipEmpty + settleStep() + undoCount/redoCount를 제공하고, worker/engine.ts의 runEngine/serveEngine이 stepsEnded[{rev, committed}]를 배치 응답에 실어 commit-before-undo 순서를 엄격 보장합니다.'
     },
     'rust-wasm': {
       title: 'Rust / WASM Geometry & History Engine',
@@ -2564,7 +2557,7 @@
   // Tab switcher
   const CAPTIONS = {
     class: {
-      'sdk-core': '<strong>3-A 해설:</strong> <code>Editor</code>(141L ≤ 150L)는 SDK <code>BaseEditorCore</code>를 상속해 수명·도구·명령·<code>NavigationLock</code> 보일러플레이트를 재사용하고, <code>ShowcaseInputs</code>(18슬롯) 및 4개 스토어를 직접 소유합니다. <code>CommandRunner</code>(405L)는 <code>skipEmpty: true</code>·<code>onHistory("cancel")</code>·<code>settleStep()</code>을 내장해 별도 <code>runInOneStep</code> 헬퍼를 완전히 제거했습니다.',
+      'sdk-core': '<strong>3-A 해설:</strong> <code>Editor</code>(130L ≤ 140L)는 SDK <code>BaseEditorCore</code>를 상속해 수명·도구·명령·<code>NavigationLock</code> 보일러플레이트를 재사용하고, 통합 <code>ShowcasePointerRouter</code>(18슬롯) 및 3개 스토어를 직접 소유합니다. <code>CommandRunner</code>(405L)는 <code>skipEmpty: true</code>·<code>onHistory("cancel")</code>·<code>settleStep()</code>을 내장해 별도 <code>runInOneStep</code> 헬퍼를 완전히 제거했습니다.',
       'domains': '<strong>3-B 해설:</strong> 5개 도메인이 총 30개 마이크로 모듈(32개 .ts, 최대 240L)로 분리되었습니다. <code>boolPair</code>·<code>alignPair</code>·<code>symmetry</code>·<code>surfaceField</code>·8-필드 <code>metrology</code>가 모두 <code>EditorDocument</code>로 집약되었고 <code>modeling:extrude-faces</code>가 신규 편입되었습니다.',
       'worker-timeline': '<strong>3-C 해설:</strong> Rust <code>History::end() -&gt; Result&lt;bool&gt;</code>가 Worker <code>stepsEnded</code>로 전달되고, <code>SceneStore.settleStep()</code>이 이를 대기한 뒤에만 <code>onHistory("commit")</code>을 발행합니다.'
     },
