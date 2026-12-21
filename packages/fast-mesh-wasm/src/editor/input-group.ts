@@ -37,8 +37,8 @@ export type SlotInteractionHandler<TOwner extends string = string> = Omit<
 
 interface AttachedRouter<TOwner extends string> {
   readonly router: PointerRouter<TOwner>;
-  readonly detach: () => void;
-  readonly cleanupSignal?: () => void;
+  refCount: number;
+  readonly cleanups: Set<() => void>;
 }
 
 interface SlotBinding<TSlot extends string, TOwner extends string> {
@@ -65,7 +65,7 @@ export class InputGroup<
   readonly #slots: readonly TSlot[];
   readonly #priorities = new Map<TSlot, number>();
   readonly #bindings = new Map<TSlot, SlotBinding<TSlot, TOwner>>();
-  readonly #routers = new Set<AttachedRouter<TOwner>>();
+  readonly #routers = new Map<PointerRouter<TOwner>, AttachedRouter<TOwner>>();
   #disposed = false;
 
   constructor(options: InputGroupOptions<TSlot, TOwner>) {
@@ -125,9 +125,11 @@ export class InputGroup<
       return () => {};
     }
 
-    const previous = this.#bindings.get(slot);
-    if (previous !== undefined) {
-      previous.unbind();
+    while (this.#bindings.has(slot)) {
+      this.#bindings.get(slot)!.unbind();
+    }
+    if (this.#disposed) {
+      return () => {};
     }
 
     const resolved = this.#resolveHandler(slot, priority, handler);
@@ -152,7 +154,7 @@ export class InputGroup<
     };
 
     this.#bindings.set(slot, binding);
-    for (const attached of this.#routers) {
+    for (const attached of this.#routers.values()) {
       routerCleanups.set(attached, attached.router.register(resolved));
     }
     signal?.addEventListener("abort", unbind, { once: true });
@@ -167,33 +169,54 @@ export class InputGroup<
     if (this.#disposed || signal?.aborted) {
       return () => {};
     }
+    let attached = this.#routers.get(router);
+    if (attached === undefined) {
+      attached = {
+        router,
+        refCount: 0,
+        cleanups: new Set(),
+      };
+      this.#routers.set(router, attached);
+      for (const slot of this.#slots) {
+        const binding = this.#bindings.get(slot);
+        if (binding !== undefined) {
+          binding.routerCleanups.set(attached, router.register(binding.handler));
+        }
+      }
+    }
+    const entry = attached;
+    entry.refCount += 1;
+    let active = true;
+    const removeSignal = signal ? () => signal.removeEventListener("abort", detach) : undefined;
     const detach = () => {
-      if (!this.#routers.delete(attached)) {
+      if (!active) {
         return;
       }
-      attached.cleanupSignal?.();
+      active = false;
+      if (removeSignal !== undefined) {
+        entry.cleanups.delete(removeSignal);
+        removeSignal();
+      }
+      if (this.#routers.get(router) !== entry) {
+        return;
+      }
+      entry.refCount -= 1;
+      if (entry.refCount > 0) {
+        return;
+      }
+      this.#routers.delete(router);
       for (const binding of this.#bindings.values()) {
-        const unregister = binding.routerCleanups.get(attached);
+        const unregister = binding.routerCleanups.get(entry);
         if (unregister !== undefined) {
-          binding.routerCleanups.delete(attached);
+          binding.routerCleanups.delete(entry);
           unregister();
         }
       }
     };
-    const attached: AttachedRouter<TOwner> = {
-      router,
-      detach,
-      cleanupSignal: signal ? () => signal.removeEventListener("abort", detach) : undefined,
-    };
-
-    this.#routers.add(attached);
-    for (const slot of this.#slots) {
-      const binding = this.#bindings.get(slot);
-      if (binding !== undefined) {
-        binding.routerCleanups.set(attached, router.register(binding.handler));
-      }
+    if (removeSignal !== undefined) {
+      entry.cleanups.add(removeSignal);
+      signal?.addEventListener("abort", detach, { once: true });
     }
-    signal?.addEventListener("abort", detach, { once: true });
     return detach;
   }
 
@@ -206,9 +229,14 @@ export class InputGroup<
     for (const binding of [...this.#bindings.values()]) {
       binding.unbind();
     }
-    for (const attached of [...this.#routers]) {
-      attached.detach();
+    for (const attached of [...this.#routers.values()]) {
+      for (const cleanup of [...attached.cleanups]) {
+        cleanup();
+      }
+      attached.cleanups.clear();
+      attached.refCount = 0;
     }
+    this.#routers.clear();
   }
 
   #resolveHandler(

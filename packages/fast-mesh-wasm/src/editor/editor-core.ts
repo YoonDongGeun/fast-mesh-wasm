@@ -85,9 +85,9 @@ export abstract class BaseEditorCore<
     this.pointer.attachNavigationLock(this.scene.camera.navigationLock);
     this.tools = new ToolManager<TToolId, this>();
     this.runner = new CommandRunner({
+      ...options.runnerOptions,
       host: this.store,
       lifetime: this.lifetime,
-      ...options.runnerOptions,
     });
   }
 
@@ -137,13 +137,21 @@ export abstract class BaseEditorCore<
 
   undo(): void {
     if (!this.runner.busy) {
-      this.pointer.afterStroke(() => this.store.undo());
+      this.pointer.afterStroke(() => {
+        if (!this.runner.busy && !this.#disposed) {
+          this.store.undo();
+        }
+      });
     }
   }
 
   redo(): void {
     if (!this.runner.busy) {
-      this.pointer.afterStroke(() => this.store.redo());
+      this.pointer.afterStroke(() => {
+        if (!this.runner.busy && !this.#disposed) {
+          this.store.redo();
+        }
+      });
     }
   }
 

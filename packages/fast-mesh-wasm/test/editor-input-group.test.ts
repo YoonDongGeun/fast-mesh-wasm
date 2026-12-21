@@ -283,4 +283,97 @@ describe("InputGroup", () => {
     r1.dispose();
     r2.dispose();
   });
+
+  it("ref-counts duplicate attach(router) calls so handlers register once and stay active until all detach handles run", () => {
+    const router = new PointerRouter();
+    const group = new InputGroup({
+      id: "refcount",
+      layer: "modal",
+      slots: ["action"] as const,
+    });
+
+    const onPointer = vi.fn(() => "pass" as const);
+    group.bindSlot("action", { onPointer });
+
+    const detach1 = group.attach(router);
+    const detach2 = group.attach(router);
+
+    // Duplicate attach must register handlers only once.
+    router.dispatchPointer(DOWN);
+    expect(onPointer).toHaveBeenCalledTimes(1);
+
+    // Calling detach1 twice must decrement refCount only once, leaving router attached.
+    detach1();
+    detach1();
+    router.dispatchPointer(DOWN);
+    expect(onPointer).toHaveBeenCalledTimes(2);
+
+    // Calling detach2 drops refCount to 0 and unregisters handlers.
+    detach2();
+    detach2();
+    router.dispatchPointer(DOWN);
+    expect(onPointer).toHaveBeenCalledTimes(2);
+
+    group.dispose();
+    router.dispose();
+  });
+
+  it("cleans up synchronous reentrant bindSlot calls triggered by onCaptureLost('unregister')", () => {
+    const router = new PointerRouter();
+    const group = new InputGroup({
+      id: "reentrant",
+      layer: "handle",
+      slots: ["primary"] as const,
+    });
+    group.attach(router);
+
+    const log: string[] = [];
+    const h3 = {
+      onPointer: () => {
+        log.push("h3");
+        return "pass" as const;
+      },
+    };
+    const h2 = {
+      onPointer: () => {
+        log.push("h2");
+        return "pass" as const;
+      },
+    };
+    const h1 = {
+      onPointer: (s: PointerSample) => {
+        log.push(`h1:${s.phase}`);
+        return s.phase === "down" ? ("capture" as const) : ("consume" as const);
+      },
+      onCaptureLost: (reason: string) => {
+        log.push(`h1:lost:${reason}`);
+        if (reason === "unregister") {
+          group.bindSlot("primary", h3);
+        }
+      },
+    };
+
+    group.bindSlot("primary", h1);
+    expect(router.dispatchPointer(DOWN)).toBe("capture");
+    expect(log).toEqual(["h1:down"]);
+
+    // Replacing h1 triggers h1.onCaptureLost("unregister"), which reentrantly binds h3.
+    const unbindH2 = group.bindSlot("primary", h2);
+    expect(log).toEqual(["h1:down", "h1:lost:unregister"]);
+    expect(group.isBound("primary")).toBe(true);
+
+    // Only h2 may remain registered on the router (zero orphaned h3).
+    log.length = 0;
+    router.dispatchPointer(DOWN);
+    expect(log).toEqual(["h2"]);
+
+    // Unbinding h2 leaves zero handlers on the router.
+    log.length = 0;
+    unbindH2();
+    router.dispatchPointer(DOWN);
+    expect(log).toEqual([]);
+
+    group.dispose();
+    router.dispose();
+  });
 });

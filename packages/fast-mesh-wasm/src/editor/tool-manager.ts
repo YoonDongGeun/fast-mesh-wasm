@@ -93,6 +93,7 @@ export class ToolManager<TToolId extends string = string, TEditor extends ToolHo
     if (this.#active?.definition.id === id) {
       return;
     }
+    const hadActive = this.#active !== null;
     this.#teardown(false);
     if (id === null) {
       this.#notify();
@@ -123,6 +124,9 @@ export class ToolManager<TToolId extends string = string, TEditor extends ToolHo
       }
       if (!controller.signal.aborted) {
         controller.abort();
+      }
+      if (hadActive) {
+        this.#notify();
       }
       throw err;
     }

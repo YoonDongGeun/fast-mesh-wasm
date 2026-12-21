@@ -12,6 +12,7 @@ import {
   CameraBridge,
   type CameraPort,
   CleanupRegistry,
+  type CommandRunnerOptions,
   type EditorCommand,
   type EditorCore,
   EditorScene,
@@ -713,6 +714,58 @@ describe("ToolManager & EditorCore", () => {
     scene.dispose();
   });
 
+  it("notifies ToolManager subscribers when switching from an active tool to a throwing open() and detaches the failed tool's input", () => {
+    type ToolId = "a" | "b";
+    const scene = new EditorScene();
+    const pointer = new PointerRouter();
+    const editor = { scene, pointer };
+    const tools = new ToolManager<ToolId, typeof editor>();
+
+    const bHit = vi.fn(() => "consume" as const);
+    const inputB = new InputGroup({
+      id: "tool-b-input",
+      layer: "modal",
+      slots: ["stroke"] as const,
+    });
+    inputB.bindSlot("stroke", { onPointer: bHit });
+
+    const boom = new Error("open failed");
+    tools.register({
+      id: "a",
+      open: () => ({}),
+    });
+    tools.register({
+      id: "b",
+      input: inputB,
+      open: () => {
+        throw boom;
+      },
+    });
+
+    const observed: Array<{ activeId: ToolId | null; dispatch: string }> = [];
+    tools.subscribe(() => {
+      observed.push({
+        activeId: tools.activeId,
+        dispatch: pointer.dispatchPointer(SAMPLE),
+      });
+    });
+
+    tools.syncActive(editor, "a");
+    expect(observed).toEqual([{ activeId: "a", dispatch: "pass" }]);
+
+    observed.length = 0;
+    expect(() => tools.syncActive(editor, "b")).toThrow(boom);
+    expect(tools.activeId).toBeNull();
+    expect(observed).toEqual([{ activeId: null, dispatch: "pass" }]);
+    expect(pointer.dispatchPointer(SAMPLE)).toBe("pass");
+    expect(bHit).not.toHaveBeenCalled();
+
+    inputB.dispose();
+    tools.dispose();
+    pointer.dispose();
+    scene.dispose();
+  });
+
   it("provides BaseEditorCore with navigation lock wiring, command registry, busy/stroke-guarded undo/redo, and ordered idempotent disposal", async () => {
     type MyTool = "sculpt";
     type MyOwner = "sculpt";
@@ -844,6 +897,114 @@ describe("ToolManager & EditorCore", () => {
       "cleanup:2",
       "cleanup:1",
     ]);
+  });
+
+  it("re-checks !runner.busy inside deferred undo/redo afterStroke callbacks", async () => {
+    const storeCalls: string[] = [];
+    const mockStore = {
+      getSnapshot: () => ({ selection: null }),
+      beginStep: () => storeCalls.push("begin"),
+      endStep: () => {
+        storeCalls.push("end");
+        return true;
+      },
+      cancelStep: () => storeCalls.push("cancel"),
+      recordEntry: () => storeCalls.push("entry"),
+      undo: () => storeCalls.push("undo"),
+      redo: () => storeCalls.push("redo"),
+    } as unknown as SceneStore;
+
+    class TestEditor extends BaseEditorCore<{ activeTool: null }, string, string> {
+      readonly state = { activeTool: null };
+      select(): void {}
+      clearSelection(): void {}
+      openTool(): void {}
+      closeTool(): void {}
+      cancelTool(): void {}
+    }
+
+    const ed = new TestEditor({ store: mockStore });
+    let landDeferred!: () => void;
+    const deferredLanding = new Promise<void>((resolve) => {
+      landDeferred = resolve;
+    });
+    ed.pointer.setStroking(false, deferredLanding);
+    ed.undo();
+    ed.redo();
+    expect(storeCalls).toEqual([]);
+
+    let finishPendingCmd!: () => void;
+    const pendingCmd = ed.runner.run({ label: "PendingCmd", recordHistory: false }, () =>
+      new Promise<void>((resolve) => {
+        finishPendingCmd = resolve;
+      }),
+    );
+    expect(ed.busy).toBe(true);
+
+    landDeferred();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(storeCalls).toEqual([]);
+
+    finishPendingCmd();
+    await pendingCmd;
+    ed.dispose();
+  });
+
+  it("ignores forged host and lifetime keys in untyped runnerOptions", () => {
+    const storeCalls: string[] = [];
+    const mockStore = {
+      getSnapshot: () => ({ selection: null }),
+      beginStep: () => storeCalls.push("begin"),
+      endStep: () => {
+        storeCalls.push("end");
+        return true;
+      },
+      cancelStep: () => storeCalls.push("cancel"),
+      recordEntry: () => storeCalls.push("entry"),
+      undo: () => storeCalls.push("undo"),
+      redo: () => storeCalls.push("redo"),
+    } as unknown as SceneStore;
+
+    class TestEditor extends BaseEditorCore<{ activeTool: null }, string, string> {
+      readonly state = { activeTool: null };
+      select(): void {}
+      clearSelection(): void {}
+      openTool(): void {}
+      closeTool(): void {}
+      cancelTool(): void {}
+    }
+
+    const fakeHostCalls: string[] = [];
+    const fakeHost = {
+      beginStep: () => fakeHostCalls.push("fake:begin"),
+      endStep: () => {
+        fakeHostCalls.push("fake:end");
+        return true;
+      },
+      cancelStep: () => fakeHostCalls.push("fake:cancel"),
+      recordEntry: () => fakeHostCalls.push("fake:entry"),
+    };
+    const fakeAc = new AbortController();
+    const forgedEd = new TestEditor({
+      store: mockStore,
+      runnerOptions: { host: fakeHost, lifetime: fakeAc.signal } as unknown as Omit<
+        CommandRunnerOptions,
+        "host" | "lifetime"
+      >,
+    });
+
+    const forgedRuns = vi.fn();
+    forgedEd.runner.runSync({ label: "RealHostOp" }, forgedRuns);
+    expect(storeCalls).toEqual(["begin", "end"]);
+    expect(fakeHostCalls).toEqual([]);
+
+    fakeAc.abort();
+    forgedEd.runner.runSync({ label: "AfterFakeAbort" }, forgedRuns);
+    expect(forgedRuns).toHaveBeenCalledTimes(2);
+    expect(storeCalls).toEqual(["begin", "end", "begin", "end"]);
+    expect(fakeHostCalls).toEqual([]);
+    forgedEd.dispose();
   });
 });
 
