@@ -1,0 +1,2720 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>fast-mesh-wasm 클린 에디터 아키텍처 &amp; UML 명세 (BaseEditorCore · InputGroup)</title>
+  <style>
+    :root {
+      --ground: #f7f9fb;
+      --sheet: #ffffff;
+      --sheet-alt: #f1f5f9;
+      --grid-line: rgba(14, 27, 42, 0.045);
+      --ink: #0e1b2a;
+      --ink-sub: #475a6e;
+      --ink-faint: #6c7f93;
+      --rule: #d5dfe9;
+      --rule-strong: #9bb0c4;
+
+      --sdk: #0f62fe;
+      --sdk-bg: #edf5ff;
+      --sdk-bd: #8cb7ff;
+
+      --core: #0d7a5f;
+      --core-bg: #e7f6f1;
+      --core-bd: #7ecbb6;
+
+      --wasm: #6e40c9;
+      --wasm-bg: #f3edff;
+      --wasm-bd: #bca0f5;
+
+      --ui: #c25700;
+      --ui-bg: #fff3e6;
+      --ui-bd: #f0b27a;
+
+      --danger: #c42b3b;
+      --danger-bg: #fdecee;
+      --danger-bd: #eb9da6;
+
+      --domain: #2d5a7b;
+      --domain-bg: #eef4f8;
+      --domain-bd: #9dbbd0;
+
+      --sans: "Pretendard", "SUIT", "Apple SD Gothic Neo", "Malgun Gothic", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --mono: "JetBrains Mono", "IBM Plex Mono", "Cascadia Code", ui-monospace, SFMono-Regular, Consolas, monospace;
+      --radius: 8px;
+      --shadow-sheet: 0 1px 2px rgba(14, 27, 42, 0.04), 0 6px 20px rgba(14, 27, 42, 0.04);
+    }
+
+    [data-theme="dark"] {
+      --ground: #0c121a;
+      --sheet: #121a24;
+      --sheet-alt: #182230;
+      --grid-line: rgba(180, 208, 238, 0.05);
+      --ink: #e4edf7;
+      --ink-sub: #9cb0c5;
+      --ink-faint: #7589a0;
+      --rule: #253446;
+      --rule-strong: #465d78;
+
+      --sdk: #6ea8ff;
+      --sdk-bg: #13233b;
+      --sdk-bd: #2e5999;
+
+      --core: #42cfa9;
+      --core-bg: #102a25;
+      --core-bd: #246b5a;
+
+      --wasm: #b794f6;
+      --wasm-bg: #221738;
+      --wasm-bd: #5a3c94;
+
+      --ui: #f5a15b;
+      --ui-bg: #2e1d10;
+      --ui-bd: #854d1e;
+
+      --danger: #f27482;
+      --danger-bg: #33161b;
+      --danger-bd: #8a313c;
+
+      --domain: #7bb4db;
+      --domain-bg: #152533;
+      --domain-bd: #355a75;
+
+      --shadow-sheet: 0 2px 12px rgba(0, 0, 0, 0.35);
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--ground);
+      color: var(--ink);
+      font-family: var(--sans);
+      font-size: 15px;
+      line-height: 1.65;
+      word-break: keep-all;
+    }
+
+    code, pre, .mono { font-family: var(--mono); }
+    p code, li code, td code {
+      background: var(--sheet-alt);
+      border: 1px solid var(--rule);
+      padding: 0.1em 0.4em;
+      border-radius: 4px;
+      font-size: 0.84em;
+      color: var(--ink);
+    }
+
+    header.masthead {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: color-mix(in srgb, var(--sheet) 92%, transparent);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--rule);
+    }
+    .masthead-inner {
+      max-width: 1460px;
+      margin: 0 auto;
+      padding: 10px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .doc-id {
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .doc-id strong {
+      font-size: 1rem;
+      font-weight: 750;
+      letter-spacing: -0.02em;
+    }
+    .doc-ref {
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      color: var(--ink-sub);
+      padding: 2px 8px;
+      border: 1px solid var(--rule);
+      border-radius: 4px;
+      background: var(--sheet-alt);
+    }
+    .masthead-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .btn-subtle {
+      font-family: var(--sans);
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--ink);
+      background: var(--sheet);
+      border: 1px solid var(--rule);
+      border-radius: 6px;
+      padding: 5px 11px;
+      cursor: pointer;
+    }
+    .btn-subtle:hover {
+      border-color: var(--rule-strong);
+      background: var(--sheet-alt);
+    }
+    .btn-subtle:focus-visible, a:focus-visible, input:focus-visible {
+      outline: 2px solid var(--sdk);
+      outline-offset: 2px;
+    }
+
+    .shell {
+      max-width: 1460px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: 236px minmax(0, 1fr);
+      gap: 0;
+    }
+
+    aside.rail {
+      position: sticky;
+      top: 53px;
+      height: calc(100vh - 53px);
+      overflow-y: auto;
+      padding: 24px 18px 32px;
+      border-right: 1px solid var(--rule);
+      background: var(--ground);
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+    .rail-group-title {
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--ink-faint);
+      margin: 0 0 8px 8px;
+    }
+    nav.toc {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    nav.toc a {
+      display: block;
+      padding: 6px 10px;
+      border-radius: 6px;
+      font-size: 0.86rem;
+      color: var(--ink-sub);
+      text-decoration: none;
+      border-left: 2px solid transparent;
+    }
+    nav.toc a:hover {
+      color: var(--ink);
+      background: var(--sheet-alt);
+    }
+    nav.toc a.active {
+      color: var(--sdk);
+      font-weight: 650;
+      background: var(--sdk-bg);
+      border-left-color: var(--sdk);
+    }
+
+    .legend {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      padding: 12px;
+      background: var(--sheet);
+      border: 1px solid var(--rule);
+      border-radius: var(--radius);
+      font-size: 0.8rem;
+    }
+    .legend-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--ink-sub);
+    }
+    .swatch {
+      width: 11px;
+      height: 11px;
+      border-radius: 2px;
+      flex: 0 0 11px;
+      border: 1.5px solid transparent;
+    }
+
+    main.canvas {
+      padding: 32px 36px 80px;
+      min-width: 0;
+    }
+
+    section.chapter {
+      margin-bottom: 56px;
+      scroll-margin-top: 72px;
+    }
+    section.chapter > h2 {
+      margin: 0 0 10px;
+      font-size: 1.48rem;
+      font-weight: 780;
+      letter-spacing: -0.025em;
+      padding-bottom: 10px;
+      border-bottom: 2px solid var(--ink);
+    }
+    .prose {
+      max-width: 74ch;
+      color: var(--ink-sub);
+      margin: 0 0 18px;
+    }
+
+    .opening {
+      padding-bottom: 28px;
+      margin-bottom: 42px;
+      border-bottom: 1px solid var(--rule);
+    }
+    .opening h1 {
+      margin: 0 0 12px;
+      font-size: 2.15rem;
+      font-weight: 820;
+      line-height: 1.2;
+      letter-spacing: -0.03em;
+    }
+    .opening .lead {
+      max-width: 74ch;
+      font-size: 1.02rem;
+      color: var(--ink-sub);
+      margin: 0 0 22px;
+    }
+
+    .fact-strip {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      border: 1px solid var(--rule);
+      border-radius: var(--radius);
+      background: var(--sheet);
+      overflow: hidden;
+    }
+    .fact-cell {
+      padding: 14px 16px;
+      border-right: 1px solid var(--rule);
+    }
+    .fact-cell:last-child { border-right: none; }
+    .fact-val {
+      font-family: var(--mono);
+      font-size: 1.22rem;
+      font-weight: 750;
+      color: var(--ink);
+      line-height: 1.2;
+    }
+    .fact-desc {
+      margin-top: 4px;
+      font-size: 0.79rem;
+      color: var(--ink-sub);
+    }
+
+    .compare-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+      margin: 20px 0 28px;
+    }
+    .compare-panel {
+      background: var(--sheet);
+      border: 1px solid var(--rule);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+    }
+    .compare-panel.after {
+      border-color: var(--core-bd);
+      border-left: 4px solid var(--core);
+    }
+    .compare-panel.before {
+      border-left: 4px solid var(--rule-strong);
+    }
+    .compare-panel h3 {
+      margin: 0 0 10px;
+      font-size: 1rem;
+      font-weight: 720;
+    }
+    .compare-panel ul {
+      margin: 0;
+      padding-left: 18px;
+      color: var(--ink-sub);
+      font-size: 0.9rem;
+    }
+    .compare-panel li { margin-bottom: 6px; }
+
+    .plate {
+      background: var(--sheet);
+      border: 1px solid var(--rule);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-sheet);
+      overflow: hidden;
+      margin: 18px 0 24px;
+    }
+    .plate-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 16px;
+      background: var(--sheet-alt);
+      border-bottom: 1px solid var(--rule);
+      flex-wrap: wrap;
+    }
+    .plate-title {
+      font-size: 0.9rem;
+      font-weight: 700;
+      color: var(--ink);
+    }
+    .plate-tabs {
+      display: flex;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+    .tab-btn {
+      font-family: var(--sans);
+      font-size: 0.82rem;
+      font-weight: 600;
+      padding: 5px 11px;
+      border-radius: 5px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--ink-sub);
+      cursor: pointer;
+    }
+    .tab-btn:hover {
+      color: var(--ink);
+      background: var(--sheet);
+    }
+    .tab-btn.active {
+      background: var(--sheet);
+      color: var(--sdk);
+      border-color: var(--sdk-bd);
+    }
+    .zoom-bar {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .zoom-btn {
+      font-family: var(--mono);
+      font-size: 0.74rem;
+      padding: 3px 7px;
+      border-radius: 4px;
+      border: 1px solid var(--rule);
+      background: var(--sheet);
+      color: var(--ink-sub);
+      cursor: pointer;
+    }
+    .zoom-btn:hover, .zoom-btn.active {
+      border-color: var(--sdk);
+      color: var(--sdk);
+    }
+
+    .plate-viewport {
+      overflow: auto;
+      padding: 18px;
+      background-color: var(--sheet);
+      background-image:
+        linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+      background-size: 20px 20px;
+    }
+    .plate-viewport svg {
+      display: block;
+      margin: 0 auto;
+      transform-origin: top left;
+      height: auto;
+      max-width: none;
+    }
+    .plate-caption {
+      padding: 12px 16px;
+      border-top: 1px solid var(--rule);
+      background: var(--sheet-alt);
+      font-size: 0.86rem;
+      color: var(--ink-sub);
+    }
+    .plate-caption strong { color: var(--ink); }
+
+    .node-clickable { cursor: pointer; }
+    .node-clickable:hover > rect:first-of-type {
+      filter: brightness(0.97);
+      stroke-width: 2.2;
+    }
+
+    .inspector {
+      border: 1px solid var(--rule);
+      border-left: 4px solid var(--sdk);
+      border-radius: var(--radius);
+      background: var(--sheet);
+      padding: 14px 18px;
+      margin-top: 14px;
+    }
+    .inspector-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 6px;
+    }
+    .inspector-title {
+      font-weight: 740;
+      font-size: 0.96rem;
+    }
+    .inspector-path {
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      color: var(--ink-sub);
+    }
+    .inspector p {
+      margin: 0;
+      font-size: 0.88rem;
+      color: var(--ink-sub);
+    }
+
+    .table-tools {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+    .filter-pills {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .pill {
+      font-family: var(--sans);
+      font-size: 0.8rem;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--rule);
+      background: var(--sheet);
+      color: var(--ink-sub);
+      cursor: pointer;
+    }
+    .pill.active {
+      background: var(--ink);
+      color: var(--sheet);
+      border-color: var(--ink);
+    }
+    .search-input {
+      font-family: var(--mono);
+      font-size: 0.84rem;
+      padding: 6px 11px;
+      border: 1px solid var(--rule);
+      border-radius: 6px;
+      background: var(--sheet);
+      color: var(--ink);
+      min-width: 240px;
+    }
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--rule);
+      border-radius: var(--radius);
+      background: var(--sheet);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.86rem;
+    }
+    thead th {
+      text-align: left;
+      padding: 10px 12px;
+      background: var(--sheet-alt);
+      border-bottom: 1px solid var(--rule);
+      font-weight: 700;
+      color: var(--ink);
+      white-space: nowrap;
+    }
+    tbody td {
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--rule);
+      vertical-align: top;
+      color: var(--ink-sub);
+    }
+    tbody tr:last-child td { border-bottom: none; }
+    tbody tr:hover { background: var(--sheet-alt); }
+    .tag {
+      display: inline-block;
+      font-family: var(--mono);
+      font-size: 0.74rem;
+      font-weight: 650;
+      padding: 1px 7px;
+      border-radius: 4px;
+      border: 1px solid transparent;
+      white-space: nowrap;
+    }
+    .tag-sdk { background: var(--sdk-bg); color: var(--sdk); border-color: var(--sdk-bd); }
+    .tag-core { background: var(--core-bg); color: var(--core); border-color: var(--core-bd); }
+    .tag-wasm { background: var(--wasm-bg); color: var(--wasm); border-color: var(--wasm-bd); }
+    .tag-ui { background: var(--ui-bg); color: var(--ui); border-color: var(--ui-bd); }
+    .tag-danger { background: var(--danger-bg); color: var(--danger); border-color: var(--danger-bd); }
+    .tag-domain { background: var(--domain-bg); color: var(--domain); border-color: var(--domain-bd); }
+
+    .guard-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+      margin: 16px 0 24px;
+    }
+    .guard-box {
+      background: var(--sheet);
+      border: 1px solid var(--rule);
+      border-top: 3px solid var(--danger);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+    }
+    .guard-box h4 {
+      margin: 0 0 6px;
+      font-size: 0.92rem;
+      font-weight: 720;
+    }
+    .guard-box p {
+      margin: 0;
+      font-size: 0.84rem;
+      color: var(--ink-sub);
+    }
+
+    .hidden { display: none !important; }
+
+    /* Interactive Runtime Blueprint flow highlighting */
+    .flow-bar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .flow-pill {
+      font-family: var(--sans);
+      font-size: 0.79rem;
+      font-weight: 650;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--rule);
+      background: var(--sheet);
+      color: var(--ink-sub);
+      cursor: pointer;
+      transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+    }
+    .flow-pill:hover { color: var(--ink); border-color: var(--rule-strong); }
+    .flow-pill.active[data-flow-btn="all"] { background: var(--ink); color: var(--sheet); border-color: var(--ink); }
+    .flow-pill.active[data-flow-btn="sync"] { background: var(--ui); color: #fff; border-color: var(--ui); }
+    .flow-pill.active[data-flow-btn="input"] { background: var(--core); color: #fff; border-color: var(--core); }
+    .flow-pill.active[data-flow-btn="render"] { background: var(--sdk); color: #fff; border-color: var(--sdk); }
+    .flow-pill.active[data-flow-btn="async"] { background: var(--wasm); color: #fff; border-color: var(--wasm); }
+
+    #svg-runtime .rt-node,
+    #svg-runtime .rt-edge {
+      transition: opacity 0.18s ease, filter 0.18s ease;
+    }
+    #svg-runtime[data-active-flow]:not([data-active-flow="all"]) .rt-node,
+    #svg-runtime[data-active-flow]:not([data-active-flow="all"]) .rt-edge {
+      opacity: 0.18;
+    }
+    #svg-runtime[data-active-flow="sync"] [data-flows~="sync"],
+    #svg-runtime[data-active-flow="input"] [data-flows~="input"],
+    #svg-runtime[data-active-flow="render"] [data-flows~="render"],
+    #svg-runtime[data-active-flow="async"] [data-flows~="async"] {
+      opacity: 1 !important;
+    }
+    @keyframes flowDash {
+      to { stroke-dashoffset: -28; }
+    }
+    #svg-runtime[data-active-flow]:not([data-active-flow="all"]) .rt-edge.is-focused path,
+    #svg-runtime[data-active-flow]:not([data-active-flow="all"]) .rt-edge.is-focused line {
+      stroke-width: 2.8 !important;
+      stroke-dasharray: 8 6;
+      animation: flowDash 0.9s linear infinite;
+    }
+
+    .flow-cards {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin: 16px 0 6px;
+    }
+    .pattern-card {
+      background: var(--sheet);
+      border: 1px solid var(--rule);
+      border-top: 3px solid var(--sdk);
+      border-radius: var(--radius);
+      padding: 12px 14px;
+      cursor: pointer;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.12s ease;
+    }
+    .pattern-card:hover {
+      border-color: var(--rule-strong);
+      box-shadow: var(--shadow-sheet);
+      transform: translateY(-1px);
+    }
+    .pattern-card.active {
+      box-shadow: 0 0 0 2px var(--sdk);
+    }
+    .pattern-card.pc-core { border-top-color: var(--core); }
+    .pattern-card.pc-ui { border-top-color: var(--ui); }
+    .pattern-card.pc-sdk { border-top-color: var(--sdk); }
+    .pattern-card.pc-wasm { border-top-color: var(--wasm); }
+    .pattern-en {
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: var(--ink-faint);
+      letter-spacing: 0.02em;
+    }
+    .pattern-card h4 {
+      margin: 2px 0 4px;
+      font-size: 0.92rem;
+      font-weight: 760;
+      color: var(--ink);
+    }
+    .pattern-where {
+      font-family: var(--mono);
+      font-size: 0.74rem;
+      color: var(--sdk);
+      margin-bottom: 6px;
+      word-break: break-all;
+    }
+    .pattern-card p {
+      margin: 0;
+      font-size: 0.81rem;
+      line-height: 1.5;
+      color: var(--ink-sub);
+    }
+    .subsection-title {
+      margin: 22px 0 6px;
+      font-size: 1.05rem;
+      font-weight: 760;
+      color: var(--ink);
+    }
+    #svg-runtime[data-active-pattern] .rt-node,
+    #svg-runtime[data-active-pattern] .rt-edge {
+      opacity: 0.2;
+    }
+    #svg-runtime[data-active-pattern] .is-pattern-hit {
+      opacity: 1 !important;
+    }
+
+    svg text {
+      font-family: var(--sans);
+      fill: var(--ink);
+    }
+    svg text.mono {
+      font-family: var(--mono);
+    }
+    svg text.muted {
+      fill: var(--ink-sub);
+    }
+
+    footer.colophon {
+      margin-top: 48px;
+      padding-top: 18px;
+      border-top: 1px solid var(--rule);
+      font-size: 0.82rem;
+      color: var(--ink-faint);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    @media (max-width: 1060px) {
+      .shell { grid-template-columns: 1fr; }
+      aside.rail {
+        position: static;
+        height: auto;
+        border-right: none;
+        border-bottom: 1px solid var(--rule);
+      }
+      main.canvas { padding: 24px 18px 64px; }
+      .fact-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .fact-cell { border-bottom: 1px solid var(--rule); }
+      .compare-grid, .guard-grid { grid-template-columns: 1fr; }
+      .flow-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+  </style>
+</head>
+<body>
+
+<header class="masthead">
+  <div class="masthead-inner">
+    <div class="doc-id">
+      <strong>fast-mesh-wasm 클린 에디터 아키텍처 v2 &amp; UML</strong>
+      <span class="doc-ref">PR #311 &amp; #312 Merged</span>
+      <span class="doc-ref">Refinement · BaseEditorCore · InputGroup</span>
+    </div>
+    <div class="masthead-controls">
+      <a class="btn-subtle" href="./editor-reference.html" style="text-decoration:none;color:var(--core);border-color:var(--core-bd);background:var(--core-bg);">4단계 추상화 구조도 보기 ↗</a>
+      <button type="button" class="btn-subtle" id="theme-toggle">다크 모드 전환</button>
+    </div>
+  </div>
+</header>
+
+<div class="shell">
+  <aside class="rail" aria-label="문서 목차">
+    <div>
+      <p class="rail-group-title">목차</p>
+      <nav class="toc" id="toc">
+        <a href="#overview" class="active">0. v2 아키텍처 개요 &amp; 진화</a>
+        <a href="#runtime-blueprint">1. 한눈에 보는 큰 그림 &amp; 디자인 패턴</a>
+        <a href="#layers">2. 계층 의존성 &amp; 경계 맵</a>
+        <a href="#uml-classes">3. UML 클래스 다이어그램</a>
+        <a href="#uml-sequence">4. UML 시퀀스 다이어그램</a>
+        <a href="#uml-state">5. CommandRunner 상태 머신</a>
+        <a href="#boundaries">6. 강제 경계 가드 &amp; 파일 맵</a>
+        <a href="#catalog">7. 46개 헤드리스 커맨드 카탈로그</a>
+      </nav>
+    </div>
+
+    <div class="legend" aria-label="계층 색상 범례">
+      <strong style="font-size:0.8rem;margin-bottom:2px;">계층 색상 규칙</strong>
+      <div class="legend-row"><span class="swatch" style="background:var(--ui-bg);border-color:var(--ui);"></span>React Thin View / Shell / Palette</div>
+      <div class="legend-row"><span class="swatch" style="background:var(--core-bg);border-color:var(--core);"></span>editor-core/ &amp; 30 Micro-Modules</div>
+      <div class="legend-row"><span class="swatch" style="background:var(--domain-bg);border-color:var(--domain);"></span>EditorDocument · View · Workspace · Tools</div>
+      <div class="legend-row"><span class="swatch" style="background:var(--sdk-bg);border-color:var(--sdk);"></span>SDK fast-mesh-wasm/editor</div>
+      <div class="legend-row"><span class="swatch" style="background:var(--wasm-bg);border-color:var(--wasm);"></span>SceneStore · Worker stepsEnded · Rust</div>
+      <div class="legend-row"><span class="swatch" style="background:var(--danger-bg);border-color:var(--danger);"></span>CI 금지 의존성 경계</div>
+    </div>
+  </aside>
+
+  <main class="canvas">
+    <div class="opening" id="overview">
+      <h1>클린 에디터 아키텍처 v2 — 단일 진실 원천 &amp; 마이크로 모듈</h1>
+      <p class="lead">
+        PR #311에서 시작된 커맨드 중심 에디터를 한 단계 더 단순화하고, SDK <strong><code>BaseEditorCore</code></strong>와 선언적 <strong><code>InputGroup</code></strong>(18슬롯)으로 4계층 추상화를 완성했습니다.
+        레거시 <code>AppState</code>/<code>app/state/</code>/<code>useApp</code>/<code>useOptionalEditor</code>/<code>runInOneStep</code> 및 <code>HistoryTrackerLegacyTarget</code>을 완전히 제거하고,
+        <strong><code>EditorDocument</code></strong>를 모든 문서 메타·파생 상태의 단일 진실 원천(SSOT)으로,
+        <strong>Rust <code>History::end() -&gt; Result&lt;bool&gt;</code> + Worker <code>stepsEnded</code></strong>를 0-변경 억제 단일 엔진으로,
+        <strong>30개 도메인 마이크로 모듈(<code>≤ 240L</code>)</strong>과 <strong>46개 타입드 헤드리스 커맨드</strong>로 재편한 라이브 코드 명세입니다.
+        빠른 시각 요약은 <a href="./editor-reference.html" style="color:var(--core);font-weight:700;text-decoration:none;">4단계 추상화 구조도 보기 ↗</a>에서 확인할 수 있습니다.
+      </p>
+
+      <div class="fact-strip">
+        <div class="fact-cell">
+          <div class="fact-val">46</div>
+          <div class="fact-desc">타입드 헤드리스 커맨드 (extrudeFaces 포함)</div>
+        </div>
+        <div class="fact-cell">
+          <div class="fact-val">141L / ≤240L</div>
+          <div class="fact-desc">Editor (extends BaseEditorCore) · 30개 명령 모듈</div>
+        </div>
+        <div class="fact-cell">
+          <div class="fact-val">3 / 18</div>
+          <div class="fact-desc">ShowcaseInputs 그룹 · 선언적 슬롯 핸들러</div>
+        </div>
+        <div class="fact-cell">
+          <div class="fact-val">1877 / 908 / 1549</div>
+          <div class="fact-desc">v2 기준 Rust(60) · SDK(66) · Showcase(170)</div>
+        </div>
+        <div class="fact-cell">
+          <div class="fact-val">24</div>
+          <div class="fact-desc">CI 아키텍처 경계 자동 잠금 가드</div>
+        </div>
+      </div>
+
+      <div class="compare-grid">
+        <div class="compare-panel before">
+          <h3>v1 (PR #311 · 80e8494) 이후 남은 부채</h3>
+          <ul>
+            <li><code>app/state/</code>의 <code>AppState</code>·<code>useApp</code>·<code>useOptionalEditor</code>가 <code>EditorDocument</code>·<code>Editor</code>와 이중으로 존재.</li>
+            <li><code>commands/*-commands.ts</code> 대형 단일 파일(최대 995L) + 수동 <code>markNoOp()</code>/<code>positionsDigest</code> + <code>run-in-one-step.ts</code>(132L) 우회.</li>
+            <li>메시 삭제 시 <code>symmetry</code>, <code>surfaceField</code>, <code>metrology</code>, <code>boolPair</code>, <code>alignPair</code> 정리가 여러 store의 <code>#reconcileHandles</code>에 분산.</li>
+            <li>4개 도메인에 12개의 얇은 pass-through React 훅이 잔존.</li>
+          </ul>
+        </div>
+        <div class="compare-panel after">
+          <h3>v2 (feat/clean-editor-v2 · 7fd7ef5) 최종 상태</h3>
+          <ul>
+            <li><code>app/state/</code>·<code>AppState</code>·<code>useApp</code>·<code>useOptionalEditor</code> <strong>완전 삭제</strong> (<code>src/</code>·<code>test/</code> 0건 CI 잠금).</li>
+            <li>Rust <code>History::end() -&gt; Result&lt;bool&gt;</code>, <code>undo_count()</code>, <code>redo_count()</code> + Worker <code>stepsEnded</code> + <code>SceneStore.settleStep()</code> + <code>CommandRunner</code> <code>skipEmpty: true</code>로 0-변경 커밋을 엔진에서 근본 차단.</li>
+            <li><code>EditorDocument</code>(643L)가 items·parking·<code>symmetry</code>·<code>surfaceField</code>·8-필드 <code>metrology</code>·<code>boolPair</code>·<code>alignPair</code>·<code>collision</code>·<code>group</code>를 소유하고 삭제 시 <strong>단 1회 알림</strong>으로 원자적 정리.</li>
+            <li><code>commands/{scene,modeling,repair,transform,inspect}/*</code> 30개 마이크로 모듈(총 32 파일, 최대 240L) + <code>modeling:extrude-faces</code> 추가 + 12개 pass-through 훅 해체.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- Section 1: Simple Big Picture & Design Patterns -->
+    <section class="chapter" id="runtime-blueprint">
+      <h2>1. 한눈에 보는 큰 그림 &amp; 적용된 디자인 패턴</h2>
+      <p class="prose">
+        전체 시스템은 딱 <strong>6개 블록</strong>과 <strong>4개의 큰 흐름</strong>으로 나뉩니다.
+        상단 버튼으로 흐름을 하나씩 켜보거나, 블록 또는 아래 <strong>디자인 패턴 카드</strong>를 클릭하면 해당 부분이 다이어그램에서 바로 강조되고 상세 파일 경로가 표시됩니다.
+      </p>
+
+      <div class="plate">
+        <div class="plate-bar">
+          <div class="flow-bar" role="group" aria-label="핵심 흐름 하이라이트">
+            <button type="button" class="flow-pill active" data-flow-btn="all">전체 보기</button>
+            <button type="button" class="flow-pill" data-flow-btn="sync">① React ↔ Editor 싱크</button>
+            <button type="button" class="flow-pill" data-flow-btn="input">② Canvas 입력 인터랙션</button>
+            <button type="button" class="flow-pill" data-flow-btn="render">③ Renderer 물체 그리기</button>
+            <button type="button" class="flow-pill" data-flow-btn="async">④ 비동기 WASM Worker</button>
+          </div>
+          <div class="zoom-bar" data-zoom-target="svg-runtime">
+            <button type="button" class="zoom-btn" data-zoom="0.8">80%</button>
+            <button type="button" class="zoom-btn active" data-zoom="1">100%</button>
+            <button type="button" class="zoom-btn" data-zoom="1.2">120%</button>
+          </div>
+        </div>
+
+        <div class="plate-viewport">
+          <svg id="svg-runtime" data-active-flow="all" width="1120" height="656" viewBox="0 0 1120 656" role="img" aria-label="6개 핵심 블록으로 단순화한 전체 런타임 구조도">
+            <defs>
+              <marker id="rt-arr-ui" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 1 L 8 5 L 0 9 z" fill="var(--ui)"/>
+              </marker>
+              <marker id="rt-arr-core" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 1 L 8 5 L 0 9 z" fill="var(--core)"/>
+              </marker>
+              <marker id="rt-arr-sdk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 1 L 8 5 L 0 9 z" fill="var(--sdk)"/>
+              </marker>
+              <marker id="rt-arr-wasm" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 1 L 8 5 L 0 9 z" fill="var(--wasm)"/>
+              </marker>
+            </defs>
+
+            <!-- OUTER FRAME: React wrapping UI + <Canvas/> -->
+            <rect x="24" y="10" width="1052" height="168" rx="10" fill="var(--sheet-alt)" stroke="var(--ui-bd)" stroke-width="1.5" stroke-dasharray="6 4"/>
+            <text x="42" y="29" font-size="11.8" font-weight="760" fill="var(--ui)">브라우저 메인 스레드 · React가 UI와 &lt;Canvas/&gt;를 함께 감싼 구조 (&lt;SceneProvider&gt; → &lt;EditorProvider&gt; → &lt;App/&gt;)</text>
+
+            <!-- BOX 1: React UI -->
+            <g class="rt-node node-clickable" data-rt="react-ui" data-flows="sync async" data-patterns="observer command">
+              <rect x="42" y="40" width="472" height="124" rx="8" fill="var(--ui-bg)" stroke="var(--ui)" stroke-width="1.8"/>
+              <text x="60" y="66" font-size="15" font-weight="800">1. React UI (버튼 · 패널 · 트리 · 팔레트)</text>
+              <text x="60" y="90" font-size="12" class="muted">• 로직 0% — 버튼 클릭 시 커맨드 실행(execute)만 호출</text>
+              <text x="60" y="110" font-size="12" class="muted">• useSyncExternalStore로 바뀐 상태 슬라이스만 자동 리렌더</text>
+              <rect x="60" y="126" width="128" height="24" rx="12" fill="var(--sheet)" stroke="var(--ui-bd)"/>
+              <text x="124" y="142" text-anchor="middle" font-size="10.8" font-weight="700" fill="var(--ui)">Observer 구독</text>
+              <rect x="198" y="126" width="144" height="24" rx="12" fill="var(--sheet)" stroke="var(--ui-bd)"/>
+              <text x="270" y="142" text-anchor="middle" font-size="10.8" font-weight="700" fill="var(--ui)">Command 호출자</text>
+            </g>
+
+            <!-- BOX 2: <Canvas/> -->
+            <g class="rt-node node-clickable" data-rt="canvas" data-flows="input render async" data-patterns="adapter observer chain">
+              <rect x="548" y="40" width="510" height="124" rx="8" fill="var(--sdk-bg)" stroke="var(--sdk)" stroke-width="1.8"/>
+              <text x="566" y="66" font-size="15" font-weight="800">2. React &lt;Canvas/&gt; (3D 뷰포트 · Three.js / R3F)</text>
+              <text x="566" y="90" font-size="12" class="muted">• 입력: 마우스·터치·휠을 받아 Editor로 전달 (60Hz 리렌더 0)</text>
+              <text x="566" y="110" font-size="12" class="muted">• 출력: &lt;FastMesh&gt;가 바뀐 정점 범위만 GPU에 증분 렌더링</text>
+              <rect x="566" y="126" width="154" height="24" rx="12" fill="var(--sheet)" stroke="var(--sdk-bd)"/>
+              <text x="643" y="142" text-anchor="middle" font-size="10.8" font-weight="700" fill="var(--sdk)">Adapter (DOM/Three)</text>
+              <rect x="730" y="126" width="166" height="24" rx="12" fill="var(--sheet)" stroke="var(--sdk-bd)"/>
+              <text x="813" y="142" text-anchor="middle" font-size="10.8" font-weight="700" fill="var(--sdk)">Observer (onChanges)</text>
+            </g>
+
+            <!-- HEADLESS BOUNDARY LINE -->
+            <line x1="20" y1="242" x2="1100" y2="242" stroke="var(--danger)" stroke-width="1.7" stroke-dasharray="8 5"/>
+            <rect x="290" y="231" width="540" height="22" rx="4" fill="var(--danger-bg)" stroke="var(--danger-bd)"/>
+            <text x="560" y="246" text-anchor="middle" font-size="11.2" font-weight="740" fill="var(--danger)">HEADLESS 경계 — 이하 React · DOM · Three.js 0% (순수 TypeScript · Node 실행 가능)</text>
+
+            <!-- BOX 3: Headless Editor Core -->
+            <g class="rt-node node-clickable" data-rt="editor-core" data-flows="sync input render async" data-patterns="facade command observer chain state">
+              <rect x="42" y="268" width="692" height="152" rx="8" fill="var(--core-bg)" stroke="var(--core)" stroke-width="2"/>
+              <text x="60" y="294" font-size="15.5" font-weight="800">3. Headless Editor Core (에디터 두뇌 · 순수 TypeScript)</text>
+              <text x="60" y="319" font-size="12.2" class="muted">• 상태 즉시 변경 (0ms): 문서·뷰·작업공간·도구 상태를 즉시 바꾸고 구독자에게 알림</text>
+              <text x="60" y="340" font-size="12.2" class="muted">• 커맨드 &amp; 잠금: 46개 커맨드 실행 + Undo/Redo 조율 + 실행 중 중복 클릭 차단(busy)</text>
+              <text x="60" y="361" font-size="12.2" class="muted">• 입력 분배 &amp; 툴 전환: modal → handle → default 순으로 입력 처리, 툴별 전략 자동 교체</text>
+              <rect x="60" y="378" width="84" height="24" rx="12" fill="var(--sheet)" stroke="var(--core-bd)"/>
+              <text x="102" y="394" text-anchor="middle" font-size="10.6" font-weight="700" fill="var(--core)">Facade</text>
+              <rect x="152" y="378" width="96" height="24" rx="12" fill="var(--sheet)" stroke="var(--core-bd)"/>
+              <text x="200" y="394" text-anchor="middle" font-size="10.6" font-weight="700" fill="var(--core)">Command</text>
+              <rect x="256" y="378" width="92" height="24" rx="12" fill="var(--sheet)" stroke="var(--core-bd)"/>
+              <text x="302" y="394" text-anchor="middle" font-size="10.6" font-weight="700" fill="var(--core)">Observer</text>
+              <rect x="356" y="378" width="166" height="24" rx="12" fill="var(--sheet)" stroke="var(--core-bd)"/>
+              <text x="439" y="394" text-anchor="middle" font-size="10.6" font-weight="700" fill="var(--core)">Chain of Responsibility</text>
+              <rect x="530" y="378" width="114" height="24" rx="12" fill="var(--sheet)" stroke="var(--core-bd)"/>
+              <text x="587" y="394" text-anchor="middle" font-size="10.6" font-weight="700" fill="var(--core)">State / Strategy</text>
+            </g>
+
+            <!-- BOX 4: Renderer Port Interface -->
+            <g class="rt-node node-clickable" data-rt="renderer-port" data-flows="input render" data-patterns="adapter observer">
+              <rect x="778" y="268" width="280" height="152" rx="8" fill="var(--sdk-bg)" stroke="var(--sdk)" stroke-width="1.8"/>
+              <text x="796" y="294" font-size="15" font-weight="800">4. Renderer 인터페이스</text>
+              <text x="796" y="319" font-size="12" class="mono" fill="var(--sdk)" font-weight="700">ViewportRenderer · CameraPort</text>
+              <text x="796" y="342" font-size="12" class="muted">• Editor는 Three.js를 전혀 모름</text>
+              <text x="796" y="362" font-size="12" class="muted">• 카메라·잠금·어댑터를 추상 포트로 연결</text>
+              <rect x="796" y="378" width="132" height="24" rx="12" fill="var(--sheet)" stroke="var(--sdk-bd)"/>
+              <text x="862" y="394" text-anchor="middle" font-size="10.6" font-weight="700" fill="var(--sdk)">Port &amp; Adapter</text>
+            </g>
+
+            <!-- BOX 5: SceneStore -->
+            <g class="rt-node node-clickable" data-rt="scene-store" data-flows="sync render async" data-patterns="command observer memento">
+              <rect x="42" y="484" width="452" height="152" rx="8" fill="var(--wasm-bg)" stroke="var(--wasm)" stroke-width="1.8"/>
+              <text x="60" y="510" font-size="15" font-weight="800">5. SceneStore (단일 Undo/Redo 타임라인)</text>
+              <text x="60" y="535" font-size="12" class="muted">• JS 메타(이름·잠금)와 Rust 지오메트리를 한 스텝에 통합</text>
+              <text x="60" y="556" font-size="12" class="muted">• 매 프레임(rAF) 변경분만 &lt;Canvas/&gt;와 React로 전파</text>
+              <text x="60" y="577" font-size="12" class="muted">• 별도 JS Undo 스택 0개 · commit-before-undo 순서 보장</text>
+              <rect x="60" y="594" width="102" height="24" rx="12" fill="var(--sheet)" stroke="var(--wasm-bd)"/>
+              <text x="111" y="610" text-anchor="middle" font-size="10.6" font-weight="700" fill="var(--wasm)">Observer</text>
+              <rect x="172" y="594" width="142" height="24" rx="12" fill="var(--sheet)" stroke="var(--wasm-bd)"/>
+              <text x="243" y="610" text-anchor="middle" font-size="10.6" font-weight="700" fill="var(--wasm)">Unit of Work (Step)</text>
+            </g>
+
+            <!-- BOX 6: WASM Worker + Rust + Rayon -->
+            <g class="rt-node node-clickable" data-rt="wasm-worker" data-flows="async" data-patterns="proxy memento">
+              <rect x="586" y="484" width="472" height="152" rx="8" fill="var(--wasm-bg)" stroke="var(--wasm)" stroke-width="2" stroke-dasharray="7 4"/>
+              <text x="604" y="510" font-size="15" font-weight="800" fill="var(--wasm)">6. WASM Worker + Rust + Rayon (백그라운드 연산)</text>
+              <text x="604" y="535" font-size="12" class="muted">• 무거운 기하 계산(Boolean·Remesh·Repair)을 비동기 병렬 실행</text>
+              <text x="604" y="556" font-size="12" class="muted">• 메인 스레드 UI·카메라 60fps 유지 (?local 시 로컬 교체 가능)</text>
+              <text x="604" y="577" font-size="12" class="muted">• Rust History가 델타만 저장하고 0-변경 유령 스텝 자동 차단</text>
+              <rect x="604" y="594" width="118" height="24" rx="12" fill="var(--sheet)" stroke="var(--wasm-bd)"/>
+              <text x="663" y="610" text-anchor="middle" font-size="10.6" font-weight="700" fill="var(--wasm)">Proxy (RPC)</text>
+              <rect x="732" y="594" width="136" height="24" rx="12" fill="var(--sheet)" stroke="var(--wasm-bd)"/>
+              <text x="800" y="610" text-anchor="middle" font-size="10.6" font-weight="700" fill="var(--wasm)">Memento / Delta</text>
+            </g>
+
+            <!-- ==================== 4 BIG CLEAN FLOWS (ZERO CLUTTER) ==================== -->
+
+            <!-- FLOW 1 (sync): React <-> Editor -->
+            <g class="rt-edge" data-flows="sync" data-patterns="observer">
+              <path d="M 164 268 L 164 168" fill="none" stroke="var(--ui)" stroke-width="2.4" marker-end="url(#rt-arr-ui)"/>
+              <rect x="44" y="196" width="240" height="22" rx="4" fill="var(--sheet)" stroke="var(--ui-bd)"/>
+              <text x="164" y="211" text-anchor="middle" font-size="10.4" font-weight="740" fill="var(--ui)">① 상태 자동 싱크 (useSyncExternalStore)</text>
+            </g>
+
+            <g class="rt-edge" data-flows="sync async" data-patterns="command facade">
+              <path d="M 412 164 L 412 264" fill="none" stroke="var(--ui)" stroke-width="2.4" marker-end="url(#rt-arr-ui)"/>
+              <rect x="322" y="196" width="180" height="22" rx="4" fill="var(--sheet)" stroke="var(--ui-bd)"/>
+              <text x="412" y="211" text-anchor="middle" font-size="10.4" font-weight="740" fill="var(--ui)">① 명령 실행 (Command)</text>
+            </g>
+
+            <!-- FLOW 2 (input): Canvas -> Editor -->
+            <g class="rt-edge" data-flows="input" data-patterns="chain adapter state">
+              <path d="M 656 164 L 656 264" fill="none" stroke="var(--core)" stroke-width="2.4" marker-end="url(#rt-arr-core)"/>
+              <rect x="558" y="196" width="196" height="22" rx="4" fill="var(--sheet)" stroke="var(--core-bd)"/>
+              <text x="656" y="211" text-anchor="middle" font-size="10.4" font-weight="740" fill="var(--core)">② 포인터·터치 입력 (책임 연쇄)</text>
+            </g>
+
+            <!-- FLOW 3 (render): Editor <-> Renderer Port <-> Canvas & SceneStore -> Canvas -->
+            <g class="rt-edge" data-flows="render input" data-patterns="adapter observer">
+              <path d="M 734 344 L 774 344" fill="none" stroke="var(--sdk)" stroke-width="2.3" marker-start="url(#rt-arr-sdk)" marker-end="url(#rt-arr-sdk)"/>
+              <path d="M 918 268 L 918 168" fill="none" stroke="var(--sdk)" stroke-width="2.4" marker-end="url(#rt-arr-sdk)"/>
+              <rect x="820" y="196" width="196" height="22" rx="4" fill="var(--sheet)" stroke="var(--sdk-bd)"/>
+              <text x="918" y="211" text-anchor="middle" font-size="10.4" font-weight="740" fill="var(--sdk)">③ 카메라·재질·잠금 어댑터</text>
+            </g>
+
+            <g class="rt-edge" data-flows="render async" data-patterns="observer">
+              <path d="M 432 484 L 432 452 L 1094 452 L 1094 102 L 1062 102" fill="none" stroke="var(--sdk)" stroke-width="2.3" marker-start="url(#rt-arr-sdk)" marker-end="url(#rt-arr-sdk)"/>
+              <rect x="562" y="441" width="328" height="22" rx="4" fill="var(--sheet)" stroke="var(--sdk-bd)"/>
+              <text x="726" y="456" text-anchor="middle" font-size="10.4" font-weight="740" fill="var(--sdk)">③ 매 프레임(rAF) 바뀐 정점만 GPU 전달 (&lt;FastMesh&gt;)</text>
+            </g>
+
+            <!-- FLOW 4 (async): Editor <-> SceneStore <-> WASM Worker -->
+            <g class="rt-edge" data-flows="async sync" data-patterns="command memento">
+              <path d="M 244 420 L 244 480" fill="none" stroke="var(--wasm)" stroke-width="2.4" marker-start="url(#rt-arr-wasm)" marker-end="url(#rt-arr-wasm)"/>
+              <rect x="78" y="441" width="332" height="22" rx="4" fill="var(--sheet)" stroke="var(--wasm-bd)"/>
+              <text x="244" y="456" text-anchor="middle" font-size="10.4" font-weight="740" fill="var(--wasm)">④ 동기 메타 + 비동기 기하 (단일 Undo/Redo 스텝)</text>
+            </g>
+
+            <g class="rt-edge" data-flows="async" data-patterns="proxy memento">
+              <path d="M 494 542 L 582 542" fill="none" stroke="var(--wasm)" stroke-width="2.4" marker-end="url(#rt-arr-wasm)"/>
+              <path d="M 586 588 L 498 588" fill="none" stroke="var(--wasm)" stroke-width="2.4" marker-end="url(#rt-arr-wasm)"/>
+              <rect x="502" y="518" width="76" height="19" rx="4" fill="var(--sheet)" stroke="var(--wasm-bd)"/>
+              <text x="540" y="531" text-anchor="middle" font-size="9.6" font-weight="740" fill="var(--wasm)">비동기 RPC</text>
+              <rect x="502" y="595" width="76" height="19" rx="4" fill="var(--sheet)" stroke="var(--wasm-bd)"/>
+              <text x="540" y="608" text-anchor="middle" font-size="9.6" font-weight="740" fill="var(--wasm)">stepsEnded</text>
+            </g>
+          </svg>
+        </div>
+        <div class="plate-caption" id="runtime-flow-caption">
+          <strong>3초 핵심 요약:</strong> <strong>React</strong>는 화면과 <code>&lt;Canvas/&gt;</code>를 감쌀 뿐이고,
+          모든 로직은 헤드리스 <strong>Editor</strong>(두뇌)가 담당합니다.
+          상태 변화는 <code>useSyncExternalStore</code>로 즉시(0ms) UI에 반영되고, 무거운 3D 계산은 <strong>WASM Worker</strong>로 비동기 처리한 뒤
+          <strong>SceneStore</strong> 단일 타임라인을 통해 GPU(<code>&lt;FastMesh&gt;</code>)와 UI에 함께 반영됩니다.
+        </div>
+      </div>
+
+      <div class="inspector" id="runtime-inspector" aria-live="polite">
+        <div class="inspector-head">
+          <span class="inspector-title">위 6개 블록이나 아래 디자인 패턴 카드를 클릭해 상세 구현을 확인하세요</span>
+          <span class="inspector-path">클릭 시 실제 클래스 · 파일 경로 · 패턴 역할 표시</span>
+        </div>
+        <p>
+          큰 그림에서 복잡한 파일 경로는 숨겨두었습니다. 궁금한 블록이나 디자인 패턴을 누르면 해당 영역이 도면에서 강조됩니다.
+        </p>
+      </div>
+
+      <h3 class="subsection-title">적용된 디자인 패턴 한눈에 보기 (클릭하면 위 도면에서 위치 강조)</h3>
+      <div class="flow-cards">
+        <div class="pattern-card pc-core" data-pattern-card="facade">
+          <div class="pattern-en">FACADE</div>
+          <h4>퍼사드 패턴</h4>
+          <div class="pattern-where">Editor (editor.ts)</div>
+          <p>4개 스토어·커맨드·라우터·툴·히스토리 복잡성을 <code>editor.commands.*</code> / <code>editor.undo()</code> 단일 창구로 감춥니다.</p>
+        </div>
+        <div class="pattern-card pc-ui" data-pattern-card="command">
+          <div class="pattern-en">COMMAND (INVOCATION)</div>
+          <h4>커맨드 패턴 (실행 캡슐화)</h4>
+          <div class="pattern-where">EditorCommand · CommandRunner</div>
+          <p>46개 동작을 <code>{ canExecute, execute }</code>로 캡슐화해 버튼·단축키·팔레트를 통일합니다. <em>(Undo 스택 본체는 Rust 메멘토이며, JS 메타만 <code>recordEntry({undo,redo})</code>로 연결)</em></p>
+        </div>
+        <div class="pattern-card pc-ui" data-pattern-card="observer">
+          <div class="pattern-en">OBSERVER</div>
+          <h4>옵저버 패턴</h4>
+          <div class="pattern-where">ExternalStore · useSyncExternalStore</div>
+          <p>상태·지오메트리(<code>onChanges</code>)·카메라 잠금 변화를 구독자에게 푸시해 필요한 React 슬라이스와 GPU 버퍼만 즉시 갱신합니다.</p>
+        </div>
+        <div class="pattern-card pc-core" data-pattern-card="chain">
+          <div class="pattern-en">CHAIN OF RESPONSIBILITY</div>
+          <h4>책임 연쇄 패턴</h4>
+          <div class="pattern-where">PointerRouter (modal → handle → default)</div>
+          <p>캔버스 포인터 이벤트를 우선순위 체인으로 넘기며 각 핸들러가 <code>pass</code> / <code>consume</code> / <code>capture</code>를 결정합니다.</p>
+        </div>
+        <div class="pattern-card pc-sdk" data-pattern-card="adapter">
+          <div class="pattern-en">PORT &amp; ADAPTER</div>
+          <h4>포트 · 어댑터 패턴</h4>
+          <div class="pattern-where">ViewportRenderer ↔ ThreeViewportAdapter</div>
+          <p>Editor에서 Three.js와 DOM을 완전히 분리합니다. <code>CanvasInputAdapter</code>가 DOM 이벤트를, <code>ThreeViewportAdapter</code>가 렌더러를 변환합니다.</p>
+        </div>
+        <div class="pattern-card pc-wasm" data-pattern-card="proxy">
+          <div class="pattern-en">PROXY (ASYNC RPC)</div>
+          <h4>프록시 패턴</h4>
+          <div class="pattern-where">WorkerScene ↔ Scene (SceneLike)</div>
+          <p>백그라운드 Web Worker + Rayon 연산을 로컬 씬과 같은 인터페이스로 감싸 메인 스레드 60fps를 유지합니다.</p>
+        </div>
+        <div class="pattern-card pc-core" data-pattern-card="state">
+          <div class="pattern-en">STATE / STRATEGY</div>
+          <h4>상태 · 전략 패턴</h4>
+          <div class="pattern-where">ToolManager · CommandRunner FSM</div>
+          <p>활성 툴 전환 시 입력·미리보기·취소·정리 전략을 통째로 교체하고, 실행기 상태 머신으로 중복 실행을 차단합니다.</p>
+        </div>
+        <div class="pattern-card pc-wasm" data-pattern-card="memento">
+          <div class="pattern-en">DELTA MEMENTO (UNDO/REDO 본체)</div>
+          <h4>델타 메멘토 패턴</h4>
+          <div class="pattern-where">Rust History (Patch/Placement/Park)</div>
+          <p>실제 Undo/Redo 스택 본체입니다. Rust가 커맨드 대신 <code>Patch</code>·<code>Placement{old,new}</code>·파킹 델타를 쌓아 역연산 없이 즉시 복원하고, 0-변경 스텝은 자동 폐기합니다.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 2: Layer Architecture -->
+    <section class="chapter" id="layers">
+      <h2>2. 시스템 계층 아키텍처 &amp; 의존성 경계</h2>
+      <p class="prose">
+        의존성은 오직 위에서 아래로만 흐릅니다. <code>editor-core/</code>(<code>react.tsx</code> 제외)와
+        <code>packages/fast-mesh-wasm/src/editor/</code>는 React, Three.js, R3F, <code>fast-mesh-wasm/{react,r3f,three}</code>, DOM 전역 없이 순수 Node에서 동작합니다.
+        각 계층 박스를 클릭하면 실제 파일 경로와 v2 책임을 확인할 수 있습니다.
+      </p>
+
+      <div class="plate">
+        <div class="plate-bar">
+          <span class="plate-title">Architecture Layer Map — v2 단방향 의존성 &amp; CI 경계선</span>
+          <div class="zoom-bar" data-zoom-target="svg-layers">
+            <button type="button" class="zoom-btn" data-zoom="0.8">80%</button>
+            <button type="button" class="zoom-btn active" data-zoom="1">100%</button>
+            <button type="button" class="zoom-btn" data-zoom="1.2">120%</button>
+          </div>
+        </div>
+        <div class="plate-viewport">
+          <svg id="svg-layers" width="1120" height="630" viewBox="0 0 1120 630" role="img" aria-label="v2 시스템 계층 아키텍처 다이어그램">
+            <defs>
+              <marker id="arr-down" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 1 L 8 5 L 0 9 z" fill="var(--ink-sub)"/>
+              </marker>
+            </defs>
+
+            <g class="node-clickable" data-layer="ui-shell">
+              <rect x="30" y="20" width="760" height="84" rx="6" fill="var(--ui-bg)" stroke="var(--ui)" stroke-width="1.6"/>
+              <text x="48" y="44" font-size="14" font-weight="750">Layer 1 · Thin React Views, Shell, Menus &amp; CommandPalette</text>
+              <text x="48" y="64" font-size="11.5" class="mono muted">features/*/ui/*.tsx · editors/mesh/{MeshEditor,SceneTreePanel,*ContextMenu} · shell/ux/command-registry.ts</text>
+              <text x="48" y="86" font-size="12" class="muted">12개 pass-through 훅 해체 완료 · useEditor() + useEditorStore() + editor.commands.* 직결 (useApp 0건)</text>
+            </g>
+
+            <g class="node-clickable" data-layer="viewport">
+              <rect x="820" y="20" width="270" height="84" rx="6" fill="var(--ui-bg)" stroke="var(--ui)" stroke-width="1.6"/>
+              <text x="836" y="44" font-size="14" font-weight="750">Viewport / Three.js Adapter</text>
+              <text x="836" y="64" font-size="11" class="mono muted">viewport/{ui,ux}/* · R3F Overlays</text>
+              <text x="836" y="86" font-size="11.5" class="muted">CanvasInputAdapter → PointerRouter</text>
+            </g>
+
+            <g class="node-clickable" data-layer="react-bridge">
+              <rect x="30" y="128" width="1060" height="58" rx="6" fill="var(--sheet)" stroke="var(--ui)" stroke-width="1.4" stroke-dasharray="6 3"/>
+              <text x="48" y="152" font-size="13.5" font-weight="750">Thin React Bridge · examples/showcase/src/editor-core/react.tsx (100L — 유일한 React 의존 파일)</text>
+              <text x="48" y="172" font-size="11.5" class="mono muted">EditorProvider · useEditor() · useCommandRunner(editor) · useEditorStore(store, select) · useRegisterCommands(handlers) [useOptionalEditor 삭제]</text>
+            </g>
+
+            <line x1="20" y1="204" x2="1100" y2="204" stroke="var(--danger)" stroke-width="1.8" stroke-dasharray="8 5"/>
+            <rect x="320" y="192" width="480" height="24" rx="4" fill="var(--danger-bg)" stroke="var(--danger-bd)"/>
+            <text x="560" y="208" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--danger)">HEADLESS 경계: 이하 React · Three.js · R3F · DOM · features/ · AppState 0%</text>
+
+            <g class="node-clickable" data-layer="editor-core">
+              <rect x="30" y="228" width="1060" height="114" rx="6" fill="var(--core-bg)" stroke="var(--core)" stroke-width="1.8"/>
+              <text x="48" y="252" font-size="14.5" font-weight="780">Layer 2 · Thin Headless Editor Core (examples/showcase/src/editor-core/)</text>
+              <text x="48" y="272" font-size="11.5" class="mono muted">Editor extends BaseEditorCore (141L ≤ 150L) · ShowcaseInputs (18 slots) · CommandBus (141L) · installHistoryTracker (197L)</text>
+
+              <rect x="48" y="286" width="194" height="42" rx="4" fill="var(--sheet)" stroke="var(--core-bd)"/>
+              <text x="58" y="304" font-size="12" font-weight="700" class="mono">commands/scene/*</text>
+              <text x="58" y="320" font-size="10.5" class="muted">5 files · 13 cmds</text>
+
+              <rect x="254" y="286" width="204" height="42" rx="4" fill="var(--sheet)" stroke="var(--core-bd)"/>
+              <text x="264" y="304" font-size="12" font-weight="700" class="mono">commands/modeling/*</text>
+              <text x="264" y="320" font-size="10.5" class="muted">8 files · 11 cmds (+extrudeFaces)</text>
+
+              <rect x="470" y="286" width="194" height="42" rx="4" fill="var(--sheet)" stroke="var(--core-bd)"/>
+              <text x="480" y="304" font-size="12" font-weight="700" class="mono">commands/repair/*</text>
+              <text x="480" y="320" font-size="10.5" class="muted">6 files · 8 cmds (max 240L)</text>
+
+              <rect x="676" y="286" width="200" height="42" rx="4" fill="var(--sheet)" stroke="var(--core-bd)"/>
+              <text x="686" y="304" font-size="12" font-weight="700" class="mono">commands/transform/*</text>
+              <text x="686" y="320" font-size="10.5" class="muted">6 files · 8 cmds (Doc SSOT)</text>
+
+              <rect x="888" y="286" width="184" height="42" rx="4" fill="var(--sheet)" stroke="var(--core-bd)"/>
+              <text x="898" y="304" font-size="12" font-weight="700" class="mono">commands/inspect/*</text>
+              <text x="898" y="320" font-size="10.5" class="muted">5 files · 6 cmds (Doc SSOT)</text>
+            </g>
+
+            <g class="node-clickable" data-layer="editor-doc">
+              <rect x="30" y="368" width="375" height="90" rx="6" fill="var(--domain-bg)" stroke="var(--domain)" stroke-width="1.6"/>
+              <text x="46" y="391" font-size="13.5" font-weight="750">EditorDocument (SSOT) + 3 Peer Stores</text>
+              <text x="46" y="410" font-size="10.8" class="mono muted">editor-core/document/editor-document.ts (643L)</text>
+              <text x="46" y="427" font-size="10.5" class="mono muted">editor-core/state/{editor-view,workspace,tools}.ts</text>
+              <text x="46" y="446" font-size="10.8" fill="var(--core)" font-weight="650">삭제 시 모든 파생 참조 1회 원자적 정리</text>
+            </g>
+
+            <g class="node-clickable" data-layer="shared-domain">
+              <rect x="425" y="368" width="305" height="90" rx="6" fill="var(--domain-bg)" stroke="var(--domain)" stroke-width="1.5"/>
+              <text x="441" y="391" font-size="13.5" font-weight="750">Pure Shared Domain Helpers</text>
+              <text x="441" y="410" font-size="10.8" class="mono muted">shared/domain/{repair-options,</text>
+              <text x="441" y="427" font-size="10.8" class="mono muted">healer-metrics,align-types,placement-math}</text>
+              <text x="441" y="446" font-size="10.8" class="muted">features/ 상향 import 0% 보장</text>
+            </g>
+
+            <g class="node-clickable" data-layer="engine-ops">
+              <rect x="750" y="368" width="340" height="90" rx="6" fill="var(--domain-bg)" stroke="var(--domain)" stroke-width="1.5"/>
+              <text x="766" y="391" font-size="13.5" font-weight="750">Engine Ops (Worker 직접 실행)</text>
+              <text x="766" y="410" font-size="10.8" class="mono muted">engine/ops/{boolean,modeling,surface-field,</text>
+              <text x="766" y="427" font-size="10.8" class="mono muted">placement,align,mesh-snapshot}-ops.ts</text>
+              <text x="766" y="446" font-size="10.8" fill="var(--core)" font-weight="650">new Scene() 임시 생성 0건 (CI 가드)</text>
+            </g>
+
+            <g class="node-clickable" data-layer="sdk-editor">
+              <rect x="30" y="486" width="350" height="118" rx="6" fill="var(--sdk-bg)" stroke="var(--sdk)" stroke-width="1.8"/>
+              <text x="48" y="510" font-size="14" font-weight="780">fast-mesh-wasm/editor (공개 SDK)</text>
+              <text x="48" y="530" font-size="11" class="mono muted">CommandRunner (405L) · skipEmpty: true</text>
+              <text x="48" y="548" font-size="11" class="mono muted">StepHost.{onHistory, settleStep}</text>
+              <text x="48" y="566" font-size="11" class="mono muted">EditorCore (40L) · PointerRouter · ToolManager</text>
+              <text x="48" y="586" font-size="11" class="muted">순수 TypeScript (React·DOM·Three 0%)</text>
+            </g>
+
+            <g class="node-clickable" data-layer="sdk-store-worker">
+              <rect x="405" y="486" width="375" height="118" rx="6" fill="var(--wasm-bg)" stroke="var(--wasm)" stroke-width="1.8"/>
+              <text x="423" y="510" font-size="14" font-weight="780">fast-mesh-wasm/{store,worker,scene}</text>
+              <text x="423" y="530" font-size="11" class="mono muted">SceneStore: skipEmpty · settleStep()</text>
+              <text x="423" y="548" font-size="11" class="mono muted">WorkerEngine: stepsEnded[{rev, committed}]</text>
+              <text x="423" y="566" font-size="11" class="mono muted">WorkerScene: undoCount/redoCount + field RPC</text>
+              <text x="423" y="586" font-size="11" class="muted">commit-before-undo 엄격 순서 보장</text>
+            </g>
+
+            <g class="node-clickable" data-layer="rust-wasm">
+              <rect x="805" y="486" width="285" height="118" rx="6" fill="var(--wasm-bg)" stroke="var(--wasm)" stroke-width="1.8"/>
+              <text x="823" y="510" font-size="14" font-weight="780">Rust / WASM Engine</text>
+              <text x="823" y="530" font-size="11" class="mono muted">crates/fast-mesh-{store,scene,wasm}</text>
+              <text x="823" y="550" font-size="11" class="mono" fill="var(--core)" font-weight="700">History::end() -&gt; Result&lt;bool&gt;</text>
+              <text x="823" y="568" font-size="11" class="mono muted">undo_count() / redo_count()</text>
+              <text x="823" y="586" font-size="11" class="muted">256MiB 델타 + 0-변경 엔진 레벨 억제</text>
+            </g>
+
+            <line x1="410" y1="104" x2="410" y2="124" stroke="var(--ink-sub)" stroke-width="1.5" marker-end="url(#arr-down)"/>
+            <line x1="955" y1="104" x2="955" y2="124" stroke="var(--ink-sub)" stroke-width="1.5" marker-end="url(#arr-down)"/>
+            <line x1="560" y1="186" x2="560" y2="224" stroke="var(--ink-sub)" stroke-width="1.5" marker-end="url(#arr-down)"/>
+
+            <line x1="215" y1="342" x2="215" y2="364" stroke="var(--ink-sub)" stroke-width="1.5" marker-end="url(#arr-down)"/>
+            <line x1="575" y1="342" x2="575" y2="364" stroke="var(--ink-sub)" stroke-width="1.5" marker-end="url(#arr-down)"/>
+            <line x1="920" y1="342" x2="920" y2="364" stroke="var(--ink-sub)" stroke-width="1.5" marker-end="url(#arr-down)"/>
+
+            <line x1="215" y1="458" x2="215" y2="482" stroke="var(--ink-sub)" stroke-width="1.5" marker-end="url(#arr-down)"/>
+            <line x1="575" y1="458" x2="575" y2="482" stroke="var(--ink-sub)" stroke-width="1.5" marker-end="url(#arr-down)"/>
+            <line x1="920" y1="458" x2="920" y2="482" stroke="var(--ink-sub)" stroke-width="1.5" marker-end="url(#arr-down)"/>
+
+            <line x1="380" y1="545" x2="401" y2="545" stroke="var(--ink-sub)" stroke-width="1.5" marker-end="url(#arr-down)"/>
+            <line x1="780" y1="545" x2="801" y2="545" stroke="var(--ink-sub)" stroke-width="1.5" marker-end="url(#arr-down)"/>
+          </svg>
+        </div>
+        <div class="plate-caption">
+          <strong>안내:</strong> 위 다이어그램의 계층 박스를 클릭하면 아래 인스펙터에 v2 파일 구성과 경계 제약이 표시됩니다.
+        </div>
+      </div>
+
+      <div class="inspector" id="layer-inspector" aria-live="polite">
+        <div class="inspector-head">
+          <span class="inspector-title">Layer 2 · Thin Headless Editor Core</span>
+          <span class="inspector-path">examples/showcase/src/editor-core/</span>
+        </div>
+        <p>
+          <code>Editor</code>(141L ≤ 150L, <code>extends BaseEditorCore</code>)가 <code>document</code>(<code>EditorDocument</code>), <code>view</code>(<code>EditorView</code>),
+          <code>workspace</code>(<code>EditorWorkspace</code>), <code>toolState</code>(<code>EditorTools</code>), <code>inputs</code>(<code>ShowcaseInputs</code> 3그룹 · 18슬롯),
+          <code>commands</code>(30개 마이크로 모듈, 46개 커맨드), <code>commandBus</code>를 단일 <code>AbortSignal</code>로 통합합니다.
+        </p>
+      </div>
+    </section>
+
+    <!-- Section 3: UML Class Diagrams -->
+    <section class="chapter" id="uml-classes">
+      <h2>3. UML 클래스 다이어그램 (UML 2.5)</h2>
+      <p class="prose">
+        실제 <code>feat/clean-editor-v2</code> TypeScript·Rust API 시그니처를 3장의 UML 2.5 도면으로 정리했습니다.
+      </p>
+
+      <div class="plate">
+        <div class="plate-bar">
+          <div class="plate-tabs" role="tablist" aria-label="UML 클래스 다이어그램 선택">
+            <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab-group="class" data-tab="sdk-core">3-A. SDK CommandRunner &amp; Thin Editor</button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab-group="class" data-tab="domains">3-B. 30 Micro-Modules &amp; EditorDocument</button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab-group="class" data-tab="worker-timeline">3-C. Rust end_step · Worker stepsEnded · Store</button>
+          </div>
+          <div class="zoom-bar" data-zoom-target="class-zoom-scope">
+            <button type="button" class="zoom-btn" data-zoom="0.8">80%</button>
+            <button type="button" class="zoom-btn active" data-zoom="1">100%</button>
+            <button type="button" class="zoom-btn" data-zoom="1.2">120%</button>
+          </div>
+        </div>
+
+        <div class="plate-viewport" id="class-zoom-scope">
+          <div data-panel-group="class" data-panel="sdk-core">
+            <svg width="1180" height="720" viewBox="0 0 1180 720" role="img" aria-label="UML 클래스 다이어그램 3-A: SDK CommandRunner와 Thin Editor">
+              <defs>
+                <marker id="uml-tri" viewBox="0 0 14 12" refX="12" refY="6" markerWidth="11" markerHeight="10" orient="auto">
+                  <path d="M 1 1 L 12 6 L 1 11 Z" fill="var(--sheet)" stroke="var(--ink)" stroke-width="1.4"/>
+                </marker>
+                <marker id="uml-comp" viewBox="0 0 16 10" refX="2" refY="5" markerWidth="12" markerHeight="8" orient="auto">
+                  <path d="M 1 5 L 7 1 L 13 5 L 7 9 Z" fill="var(--ink)"/>
+                </marker>
+                <marker id="uml-arrow" viewBox="0 0 12 10" refX="10" refY="5" markerWidth="9" markerHeight="8" orient="auto">
+                  <path d="M 1 1 L 10 5 L 1 9" fill="none" stroke="var(--ink-sub)" stroke-width="1.5"/>
+                </marker>
+              </defs>
+
+              <rect x="18" y="16" width="1144" height="312" rx="6" fill="none" stroke="var(--sdk-bd)" stroke-width="1.4" stroke-dasharray="6 4"/>
+              <rect x="18" y="16" width="230" height="24" rx="4" fill="var(--sdk-bg)" stroke="var(--sdk-bd)"/>
+              <text x="28" y="32" font-size="11.5" font-weight="700" class="mono" fill="var(--sdk)">package fast-mesh-wasm/editor</text>
+
+              <rect x="36" y="54" width="244" height="134" rx="4" fill="var(--sheet)" stroke="var(--sdk)" stroke-width="1.6"/>
+              <rect x="36" y="54" width="244" height="38" rx="4" fill="var(--sdk-bg)" stroke="var(--sdk)" stroke-width="1.6"/>
+              <text x="158" y="69" text-anchor="middle" font-size="10.5" class="mono muted">«interface · v2»</text>
+              <text x="158" y="85" text-anchor="middle" font-size="13" font-weight="750" class="mono">StepHost</text>
+              <text x="46" y="109" font-size="10.8" class="mono">+ beginStep(meta?): void</text>
+              <text x="46" y="125" font-size="10.8" class="mono">+ endStep(): void</text>
+              <text x="46" y="141" font-size="10.8" class="mono">+ cancelStep(): void</text>
+              <text x="46" y="157" font-size="10.8" class="mono">+ recordEntry(entry): void</text>
+              <text x="46" y="173" font-size="10.8" class="mono" fill="var(--core)" font-weight="700">+ onHistory? / settleStep?()</text>
+
+              <rect x="36" y="204" width="244" height="108" rx="4" fill="var(--sheet)" stroke="var(--sdk)" stroke-width="1.6"/>
+              <rect x="36" y="204" width="244" height="36" rx="4" fill="var(--sdk-bg)" stroke="var(--sdk)" stroke-width="1.6"/>
+              <text x="158" y="218" text-anchor="middle" font-size="10" class="mono muted">«interface»</text>
+              <text x="158" y="233" text-anchor="middle" font-size="12.5" font-weight="750" class="mono">EditorCommand&lt;A, R&gt;</text>
+              <text x="46" y="257" font-size="11" class="mono">+ readonly id: string</text>
+              <text x="46" y="273" font-size="11" class="mono">+ readonly label: string</text>
+              <text x="46" y="289" font-size="11" class="mono">+ canExecute(...a): boolean</text>
+              <text x="46" y="305" font-size="11" class="mono">+ execute(...a): R | Promise&lt;R&gt;</text>
+
+              <rect x="316" y="54" width="338" height="258" rx="4" fill="var(--sheet)" stroke="var(--sdk)" stroke-width="1.8"/>
+              <rect x="316" y="54" width="338" height="34" rx="4" fill="var(--sdk-bg)" stroke="var(--sdk)" stroke-width="1.8"/>
+              <text x="485" y="76" text-anchor="middle" font-size="13.5" font-weight="780" class="mono">CommandRunner (405L)</text>
+              <line x1="316" y1="168" x2="654" y2="168" stroke="var(--rule)"/>
+              <text x="328" y="106" font-size="11" class="mono">- #host: StepHost</text>
+              <text x="328" y="122" font-size="11" class="mono">- #busy / #disposed / #activeRun</text>
+              <text x="328" y="138" font-size="11" class="mono" fill="var(--core)" font-weight="700">- beginStep({ skipEmpty: true })</text>
+              <text x="328" y="154" font-size="11" class="mono" fill="var(--core)" font-weight="700">- onHistory("cancel") 이중 취소 방지</text>
+              <text x="328" y="186" font-size="11" class="mono">+ get busy() / disposed(): boolean</text>
+              <text x="328" y="202" font-size="11" class="mono">+ getSnapshot(): CommandRunnerSnapshot</text>
+              <text x="328" y="218" font-size="11" class="mono">+ subscribe(listener): () =&gt; void</text>
+              <text x="328" y="234" font-size="11" class="mono">+ clearError(): void</text>
+              <text x="328" y="250" font-size="11" class="mono">+ runSync&lt;T&gt;(opts, body): T | undefined</text>
+              <text x="328" y="266" font-size="11" class="mono">+ run&lt;T&gt;(opts, body): Promise&lt;T|undef&gt;</text>
+              <text x="328" y="282" font-size="10.5" class="mono" fill="var(--core)">  // await host.settleStep?.() 후 return</text>
+              <text x="328" y="298" font-size="11" class="mono">+ dispose(): void</text>
+
+              <rect x="688" y="54" width="218" height="104" rx="4" fill="var(--sheet)" stroke="var(--sdk)" stroke-width="1.4"/>
+              <rect x="688" y="54" width="218" height="36" rx="4" fill="var(--sdk-bg)" stroke="var(--sdk)" stroke-width="1.4"/>
+              <text x="797" y="68" text-anchor="middle" font-size="10" class="mono muted">«interface»</text>
+              <text x="797" y="83" text-anchor="middle" font-size="12" font-weight="750" class="mono">CommandRunContext</text>
+              <text x="698" y="108" font-size="11" class="mono">+ signal: AbortSignal</text>
+              <text x="698" y="125" font-size="11" class="mono">+ recordEntry(e): void</text>
+              <text x="698" y="142" font-size="11" class="mono">+ markNoOp(): void (JS-only)</text>
+
+              <rect x="688" y="176" width="218" height="136" rx="4" fill="var(--sheet)" stroke="var(--sdk)" stroke-width="1.4"/>
+              <rect x="688" y="176" width="218" height="36" rx="4" fill="var(--sdk-bg)" stroke="var(--sdk)" stroke-width="1.4"/>
+              <text x="797" y="190" text-anchor="middle" font-size="10" class="mono muted">«interface»</text>
+              <text x="797" y="205" text-anchor="middle" font-size="11.5" font-weight="750" class="mono">CommandRunnerSnapshot</text>
+              <text x="698" y="230" font-size="11" class="mono">+ busy: boolean</text>
+              <text x="698" y="247" font-size="11" class="mono">+ activeId: string | null</text>
+              <text x="698" y="264" font-size="11" class="mono">+ activeLabel: string|null</text>
+              <text x="698" y="281" font-size="11" class="mono">+ lastError: {id,msg,at}</text>
+              <text x="698" y="298" font-size="10.5" class="muted">Object.freeze() 불변 스냅샷</text>
+
+              <rect x="932" y="54" width="212" height="258" rx="4" fill="var(--sheet)" stroke="var(--sdk)" stroke-width="1.6"/>
+              <rect x="932" y="54" width="212" height="38" rx="4" fill="var(--sdk-bg)" stroke="var(--sdk)" stroke-width="1.6"/>
+              <text x="1038" y="69" text-anchor="middle" font-size="10.5" class="mono muted">«interface · +BaseEditorCore»</text>
+              <text x="1038" y="85" text-anchor="middle" font-size="13" font-weight="750" class="mono">EditorCore</text>
+              <line x1="932" y1="208" x2="1144" y2="208" stroke="var(--rule)"/>
+              <text x="942" y="110" font-size="11" class="mono">+ store: SceneStore</text>
+              <text x="942" y="126" font-size="11" class="mono">+ state: TState</text>
+              <text x="942" y="142" font-size="11" class="mono">+ pointer: PointerRouter</text>
+              <text x="942" y="158" font-size="11" class="mono">+ scene: EditorScene</text>
+              <text x="942" y="174" font-size="11" class="mono">+ tools: ToolManager</text>
+              <text x="942" y="190" font-size="11" class="mono">+ runner?: CommandRunner</text>
+              <text x="942" y="226" font-size="11" class="mono">+ select(mesh, add?)</text>
+              <text x="942" y="242" font-size="11" class="mono">+ openTool / closeTool()</text>
+              <text x="942" y="258" font-size="11" class="mono">+ undo() / redo()</text>
+              <text x="942" y="274" font-size="11" class="mono">+ onDispose(fn)</text>
+              <text x="942" y="290" font-size="11" class="mono">+ dispose(): void</text>
+
+              <rect x="18" y="352" width="1144" height="350" rx="6" fill="none" stroke="var(--core-bd)" stroke-width="1.4" stroke-dasharray="6 4"/>
+              <rect x="18" y="352" width="320" height="24" rx="4" fill="var(--core-bg)" stroke="var(--core-bd)"/>
+              <text x="28" y="368" font-size="11.5" font-weight="700" class="mono" fill="var(--core)">package showcase/src/editor-core (v2)</text>
+
+              <rect x="334" y="392" width="388" height="292" rx="4" fill="var(--sheet)" stroke="var(--core)" stroke-width="2"/>
+              <rect x="334" y="392" width="388" height="34" rx="4" fill="var(--core-bg)" stroke="var(--core)" stroke-width="2"/>
+              <text x="528" y="414" text-anchor="middle" font-size="14" font-weight="780" class="mono">Editor (141L ≤ 150L · extends BaseEditorCore)</text>
+              <line x1="334" y1="538" x2="722" y2="538" stroke="var(--rule)"/>
+              <text x="346" y="444" font-size="11" class="mono">+ readonly document: EditorDocument (alias state)</text>
+              <text x="346" y="460" font-size="11" class="mono">+ readonly view: EditorView / workspace: EditorWorkspace</text>
+              <text x="346" y="476" font-size="11" class="mono">+ readonly toolState: EditorTools</text>
+              <text x="346" y="492" font-size="11" class="mono">+ readonly store / runner / commands / commandBus</text>
+              <text x="346" y="508" font-size="11" class="mono">+ readonly pointer / scene / tools / lifetime</text>
+              <text x="346" y="524" font-size="11" class="mono">+ get busy / selectedMesh / selectedItem / selectedItems</text>
+              <text x="346" y="556" font-size="11" class="mono">+ select(mesh, additive?) / clearSelection()</text>
+              <text x="346" y="572" font-size="11" class="mono">+ openTool / toggleTool / closeTool / cancelTool()</text>
+              <text x="346" y="588" font-size="11" class="mono">+ registerCommand(cmd, signal?) / getCommand(id)</text>
+              <text x="346" y="604" font-size="11" class="mono">+ undo() / redo()   // runner.busy 시 즉시 차단</text>
+              <text x="346" y="620" font-size="11" class="mono">+ resetDisplaySettings() / onDispose(fn) / dispose()</text>
+              <text x="346" y="646" font-size="10.5" class="muted">AppState 완전 삭제 · 4개 독립 스토어 직접 소유</text>
+              <text x="346" y="664" font-size="10.5" class="muted">onItemRemoved → toolState.dropItem() 자동 정리</text>
+
+              <rect x="36" y="396" width="252" height="148" rx="4" fill="var(--sheet)" stroke="var(--core)" stroke-width="1.6"/>
+              <rect x="36" y="396" width="252" height="36" rx="4" fill="var(--core-bg)" stroke="var(--core)" stroke-width="1.6"/>
+              <text x="162" y="410" text-anchor="middle" font-size="10" class="mono muted">«interface · 46 cmds»</text>
+              <text x="162" y="425" text-anchor="middle" font-size="12.5" font-weight="750" class="mono">ShowcaseCommands</text>
+              <text x="48" y="449" font-size="11" class="mono">+ scene (5 files · 13 cmds)</text>
+              <text x="48" y="465" font-size="11" class="mono">+ modeling (8 files · 11 cmds)</text>
+              <text x="48" y="481" font-size="11" class="mono">+ repair (6 files · 8 cmds)</text>
+              <text x="48" y="497" font-size="11" class="mono">+ transform (6 files · 8 cmds)</text>
+              <text x="48" y="513" font-size="11" class="mono">+ inspect (5 files · 6 cmds)</text>
+              <text x="48" y="531" font-size="11" class="mono">+ dispose(): void</text>
+
+              <rect x="36" y="566" width="252" height="118" rx="4" fill="var(--sheet)" stroke="var(--core)" stroke-width="1.5"/>
+              <rect x="36" y="566" width="252" height="32" rx="4" fill="var(--core-bg)" stroke="var(--core)" stroke-width="1.5"/>
+              <text x="162" y="587" text-anchor="middle" font-size="12.5" font-weight="750" class="mono">CommandBus (141L)</text>
+              <text x="48" y="615" font-size="11" class="mono">+ register(id, handler, sig?)</text>
+              <text x="48" y="632" font-size="11" class="mono">+ dispatch(id, {openTool?})</text>
+              <text x="48" y="649" font-size="11" class="mono">+ clearPending() / dispose()</text>
+              <text x="48" y="669" font-size="10.5" class="muted">픽 모드/UI 패널 지연 트리거 전용</text>
+
+              <rect x="772" y="400" width="372" height="156" rx="4" fill="var(--sheet)" stroke="var(--ui)" stroke-width="1.6"/>
+              <rect x="772" y="400" width="372" height="36" rx="4" fill="var(--ui-bg)" stroke="var(--ui)" stroke-width="1.6"/>
+              <text x="958" y="414" text-anchor="middle" font-size="10" class="mono muted">«module · React adapter (100L)»</text>
+              <text x="958" y="429" text-anchor="middle" font-size="12.5" font-weight="750" class="mono">editor-core/react.tsx</text>
+              <text x="784" y="454" font-size="11" class="mono">+ &lt;EditorProvider editor /&gt;</text>
+              <text x="784" y="471" font-size="11" class="mono">+ useEditor(): Editor</text>
+              <text x="784" y="488" font-size="11" class="mono">+ useCommandRunner(ed?): CommandRunnerSnapshot</text>
+              <text x="784" y="505" font-size="11" class="mono">+ useEditorStore(store, select): S</text>
+              <text x="784" y="522" font-size="11" class="mono">+ useRegisterCommands(handlers): void</text>
+              <text x="784" y="539" font-size="10.5" fill="var(--danger)">useOptionalEditor 삭제됨 (CI 가드 잠금)</text>
+
+              <rect x="772" y="576" width="372" height="108" rx="4" fill="var(--sheet)" stroke="var(--core)" stroke-width="1.4"/>
+              <rect x="772" y="576" width="372" height="34" rx="4" fill="var(--core-bg)" stroke="var(--core)" stroke-width="1.4"/>
+              <text x="958" y="590" text-anchor="middle" font-size="10" class="mono muted">«interface · cycle breaker»</text>
+              <text x="958" y="604" text-anchor="middle" font-size="12" font-weight="750" class="mono">CommandContext (define-command.ts)</text>
+              <text x="784" y="628" font-size="11" class="mono">+ store, document, view, toolState, runner</text>
+              <text x="784" y="645" font-size="11" class="mono">+ lifetime, selectedMesh, selectedItem(s)</text>
+              <text x="784" y="662" font-size="11" class="mono">+ select(mesh, additive?): void</text>
+
+              <line x1="316" y1="118" x2="284" y2="118" stroke="var(--ink-sub)" stroke-width="1.4" marker-end="url(#uml-arrow)"/>
+              <line x1="654" y1="106" x2="684" y2="106" stroke="var(--ink-sub)" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#uml-arrow)"/>
+              <line x1="654" y1="226" x2="684" y2="226" stroke="var(--ink-sub)" stroke-width="1.4" marker-end="url(#uml-arrow)"/>
+              <path d="M 650 392 L 650 370 L 1038 370 L 1038 316" fill="none" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="5 3" marker-end="url(#uml-tri)"/>
+              <line x1="485" y1="392" x2="485" y2="316" stroke="var(--ink)" stroke-width="1.5" marker-start="url(#uml-comp)" marker-end="url(#uml-arrow)"/>
+              <line x1="334" y1="470" x2="292" y2="470" stroke="var(--ink)" stroke-width="1.5" marker-start="url(#uml-comp)" marker-end="url(#uml-arrow)"/>
+              <line x1="334" y1="624" x2="292" y2="624" stroke="var(--ink)" stroke-width="1.5" marker-start="url(#uml-comp)" marker-end="url(#uml-arrow)"/>
+              <line x1="722" y1="630" x2="768" y2="630" stroke="var(--ink)" stroke-width="1.4" stroke-dasharray="5 3" marker-end="url(#uml-tri)"/>
+              <line x1="772" y1="474" x2="726" y2="474" stroke="var(--ink-sub)" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#uml-arrow)"/>
+            </svg>
+          </div>
+
+          <div data-panel-group="class" data-panel="domains" class="hidden">
+            <svg width="1180" height="720" viewBox="0 0 1180 720" role="img" aria-label="UML 클래스 다이어그램 3-B: 30개 명령 마이크로 모듈과 EditorDocument">
+              <defs>
+                <marker id="uml-arrow-b" viewBox="0 0 12 10" refX="10" refY="5" markerWidth="9" markerHeight="8" orient="auto">
+                  <path d="M 1 1 L 10 5 L 1 9" fill="none" stroke="var(--ink-sub)" stroke-width="1.5"/>
+                </marker>
+              </defs>
+
+              <rect x="30" y="24" width="356" height="132" rx="4" fill="var(--sheet)" stroke="var(--domain)" stroke-width="1.7"/>
+              <rect x="30" y="24" width="356" height="36" rx="4" fill="var(--domain-bg)" stroke="var(--domain)" stroke-width="1.7"/>
+              <text x="208" y="38" text-anchor="middle" font-size="10" class="mono muted">«SSOT · ExternalStore (643L)»</text>
+              <text x="208" y="53" text-anchor="middle" font-size="12.5" font-weight="750" class="mono">EditorDocument</text>
+              <text x="42" y="78" font-size="10.5" class="mono">items · meshGroups · multi · checks · polylines</text>
+              <text x="42" y="95" font-size="10.5" class="mono">collision · group · symmetry · boolPair · alignPair</text>
+              <text x="42" y="112" font-size="10.5" class="mono">surfaceField · activeField · surfaceFieldValues</text>
+              <text x="42" y="129" font-size="10.5" class="mono">metrology (8 fields) · #parked · #pendingDetaches</text>
+              <text x="42" y="146" font-size="10" fill="var(--core)" font-weight="700">removeMesh() → computeRemovedDependentsPatch() (1 알림)</text>
+
+              <rect x="414" y="24" width="248" height="132" rx="4" fill="var(--sheet)" stroke="var(--sdk)" stroke-width="1.6"/>
+              <rect x="414" y="24" width="248" height="36" rx="4" fill="var(--sdk-bg)" stroke="var(--sdk)" stroke-width="1.6"/>
+              <text x="538" y="38" text-anchor="middle" font-size="10" class="mono muted">«commands/define-command.ts (50L)»</text>
+              <text x="538" y="53" text-anchor="middle" font-size="11.5" font-weight="750" class="mono">defineSync / AsyncCommand</text>
+              <text x="426" y="78" font-size="10.5" class="mono">SyncEditorCommand&lt;A, R&gt;</text>
+              <text x="426" y="96" font-size="10.5" class="mono">AsyncEditorCommand&lt;A, R&gt;</text>
+              <text x="426" y="114" font-size="10.5" class="mono">CommandContext (narrow port)</text>
+              <text x="426" y="138" font-size="10" fill="var(--danger)">run-in-one-step.ts 삭제됨 (0건)</text>
+
+              <rect x="690" y="24" width="232" height="132" rx="4" fill="var(--sheet)" stroke="var(--domain)" stroke-width="1.5"/>
+              <rect x="690" y="24" width="232" height="36" rx="4" fill="var(--domain-bg)" stroke="var(--domain)" stroke-width="1.5"/>
+              <text x="806" y="38" text-anchor="middle" font-size="10" class="mono muted">«peer ExternalStores»</text>
+              <text x="806" y="53" text-anchor="middle" font-size="12" font-weight="750" class="mono">editor-core/state/*</text>
+              <text x="702" y="78" font-size="10.5" class="mono">· external-store.ts (32L)</text>
+              <text x="702" y="96" font-size="10.5" class="mono">· editor-view.ts (354L)</text>
+              <text x="702" y="114" font-size="10.5" class="mono">· editor-workspace.ts (183L)</text>
+              <text x="702" y="132" font-size="10.5" class="mono">· editor-tools.ts (464L)</text>
+
+              <rect x="946" y="24" width="212" height="132" rx="4" fill="var(--sheet)" stroke="var(--domain)" stroke-width="1.5"/>
+              <rect x="946" y="24" width="212" height="36" rx="4" fill="var(--domain-bg)" stroke="var(--domain)" stroke-width="1.5"/>
+              <text x="1052" y="38" text-anchor="middle" font-size="10" class="mono muted">«pure domain helpers»</text>
+              <text x="1052" y="53" text-anchor="middle" font-size="12" font-weight="750" class="mono">shared/domain/*</text>
+              <text x="958" y="78" font-size="10.5" class="mono">· repair-options.ts (105L)</text>
+              <text x="958" y="96" font-size="10.5" class="mono">· healer-metrics.ts (511L)</text>
+              <text x="958" y="114" font-size="10.5" class="mono">· align-types.ts (28L)</text>
+              <text x="958" y="132" font-size="10.5" class="mono">· placement-math.ts (524L)</text>
+
+              <!-- 5 Micro-Module Domain Packages -->
+              <rect x="24" y="206" width="218" height="484" rx="4" fill="var(--sheet)" stroke="var(--core)" stroke-width="1.7"/>
+              <rect x="24" y="206" width="218" height="42" rx="4" fill="var(--core-bg)" stroke="var(--core)" stroke-width="1.7"/>
+              <text x="133" y="224" text-anchor="middle" font-size="12" font-weight="780" class="mono">commands/scene/*</text>
+              <text x="133" y="240" text-anchor="middle" font-size="10" class="mono muted">5 files · 13 cmds · ≤157L</text>
+              <text x="34" y="268" font-size="10.2" class="mono muted">index.ts (93L)</text>
+              <text x="34" y="285" font-size="10.2" class="mono muted">metadata.ts (157L)</text>
+              <text x="34" y="302" font-size="10.2" class="mono muted">lifecycle.ts (89L)</text>
+              <text x="34" y="319" font-size="10.2" class="mono muted">groups.ts (120L)</text>
+              <text x="34" y="336" font-size="10.2" class="mono muted">visibility.ts (69L)</text>
+              <line x1="24" y1="352" x2="242" y2="352" stroke="var(--rule)"/>
+              <text x="34" y="372" font-size="10.3" class="mono">rename / setLocked</text>
+              <text x="34" y="389" font-size="10.3" class="mono">setColor / setShadingOverride</text>
+              <text x="34" y="406" font-size="10.3" class="mono">duplicate / mirror / remove</text>
+              <text x="34" y="423" font-size="10.3" class="mono">create/rename/removeGroup</text>
+              <text x="34" y="440" font-size="10.3" class="mono">toggleVisible / isolate / showAll</text>
+              <text x="34" y="476" font-size="10.2" class="muted">· EditorDocument 직접 조작</text>
+              <text x="34" y="492" font-size="10.2" class="muted">· ctx.recordEntry() 통합 기록</text>
+
+              <rect x="254" y="206" width="224" height="484" rx="4" fill="var(--sheet)" stroke="var(--core)" stroke-width="1.7"/>
+              <rect x="254" y="206" width="224" height="42" rx="4" fill="var(--core-bg)" stroke="var(--core)" stroke-width="1.7"/>
+              <text x="366" y="224" text-anchor="middle" font-size="12" font-weight="780" class="mono">commands/modeling/*</text>
+              <text x="366" y="240" text-anchor="middle" font-size="10" class="mono muted">8 files · 11 cmds · ≤236L</text>
+              <text x="264" y="268" font-size="10.2" class="mono muted">index (176L) · state (236L)</text>
+              <text x="264" y="285" font-size="10.2" class="mono muted">format (208L) · boolean (138L)</text>
+              <text x="264" y="302" font-size="10.2" class="mono muted">plane-cut (40L) · offset-shell (93L)</text>
+              <text x="264" y="319" font-size="10.2" class="mono muted">simplify-remesh (146L)</text>
+              <text x="264" y="336" font-size="10.2" class="mono muted">hull-extrude (152L)</text>
+              <line x1="254" y1="352" x2="478" y2="352" stroke="var(--rule)"/>
+              <text x="264" y="372" font-size="10.3" class="mono">boolean / batchBoolean</text>
+              <text x="264" y="389" font-size="10.3" class="mono">planeCut / offset / shell</text>
+              <text x="264" y="406" font-size="10.3" class="mono">simplify / subdivide / remesh</text>
+              <text x="264" y="423" font-size="10.3" class="mono">convexHull / extrudeBase</text>
+              <text x="264" y="440" font-size="10.3" class="mono" fill="var(--core)" font-weight="700">extrudeFaces [NEW v2]</text>
+              <text x="264" y="476" font-size="10.2" class="muted">· boolPair → EditorDocument</text>
+              <text x="264" y="492" font-size="10.2" class="muted">· 수동 markNoOp / digest 0건</text>
+              <text x="264" y="508" font-size="10.2" class="muted">· Rust end_step() 자동 억제</text>
+
+              <rect x="490" y="206" width="216" height="484" rx="4" fill="var(--sheet)" stroke="var(--core)" stroke-width="1.7"/>
+              <rect x="490" y="206" width="216" height="42" rx="4" fill="var(--core-bg)" stroke="var(--core)" stroke-width="1.7"/>
+              <text x="598" y="224" text-anchor="middle" font-size="12" font-weight="780" class="mono">commands/repair/*</text>
+              <text x="598" y="240" text-anchor="middle" font-size="10" class="mono muted">6 files · 8 cmds · ≤240L</text>
+              <text x="500" y="268" font-size="10.2" class="mono muted">index (240L) · state (161L)</text>
+              <text x="500" y="285" font-size="10.2" class="mono muted">format (119L) · auto-repair (123L)</text>
+              <text x="500" y="302" font-size="10.2" class="mono muted">ops-and-holes (164L)</text>
+              <text x="500" y="319" font-size="10.2" class="mono muted">cleanup-and-wrap (153L)</text>
+              <line x1="490" y1="352" x2="706" y2="352" stroke="var(--rule)"/>
+              <text x="500" y="372" font-size="10.3" class="mono">autoRepair / runOp</text>
+              <text x="500" y="389" font-size="10.3" class="mono">fillAllHoles / fillHole</text>
+              <text x="500" y="406" font-size="10.3" class="mono">bridgePartialArcs</text>
+              <text x="500" y="423" font-size="10.3" class="mono">denoise / delaunayFlips / wrap</text>
+              <text x="500" y="476" font-size="10.2" class="muted">· onHistory(undo/redo) 시</text>
+              <text x="500" y="492" font-size="10.2" class="muted">  report &amp; healerDelta 초기화</text>
+              <text x="500" y="508" font-size="10.2" class="muted">· pass-through 훅 해체 완료</text>
+
+              <rect x="718" y="206" width="222" height="484" rx="4" fill="var(--sheet)" stroke="var(--core)" stroke-width="1.7"/>
+              <rect x="718" y="206" width="222" height="42" rx="4" fill="var(--core-bg)" stroke="var(--core)" stroke-width="1.7"/>
+              <text x="829" y="224" text-anchor="middle" font-size="12" font-weight="780" class="mono">commands/transform/*</text>
+              <text x="829" y="240" text-anchor="middle" font-size="10" class="mono muted">6 files · 8 cmds · ≤187L</text>
+              <text x="728" y="268" font-size="10.2" class="mono muted">index (134L) · state (107L)</text>
+              <text x="728" y="285" font-size="10.2" class="mono muted">format (24L) · align (187L)</text>
+              <text x="728" y="302" font-size="10.2" class="mono muted">symmetry (123L)</text>
+              <text x="728" y="319" font-size="10.2" class="mono muted">placement (112L)</text>
+              <line x1="718" y1="352" x2="940" y2="352" stroke="var(--rule)"/>
+              <text x="728" y="372" font-size="10.3" class="mono">icpAlign / multistageAlign</text>
+              <text x="728" y="389" font-size="10.3" class="mono">landmarkAlign</text>
+              <text x="728" y="406" font-size="10.3" class="mono">detectSymmetry</text>
+              <text x="728" y="423" font-size="10.3" class="mono">mirrorAcrossSymmetry</text>
+              <text x="728" y="440" font-size="10.3" class="mono">moveToOrigin{Center,Bottom}</text>
+              <text x="728" y="457" font-size="10.3" class="mono">applyTransform</text>
+              <text x="728" y="492" font-size="10.2" class="muted">· symmetry/alignPair → Document</text>
+              <text x="728" y="508" font-size="10.2" class="muted">· plane.mesh 생존 검증 (fc93df4)</text>
+
+              <rect x="952" y="206" width="206" height="484" rx="4" fill="var(--sheet)" stroke="var(--core)" stroke-width="1.7"/>
+              <rect x="952" y="206" width="206" height="42" rx="4" fill="var(--core-bg)" stroke="var(--core)" stroke-width="1.7"/>
+              <text x="1055" y="224" text-anchor="middle" font-size="12" font-weight="780" class="mono">commands/inspect/*</text>
+              <text x="1055" y="240" text-anchor="middle" font-size="10" class="mono muted">5 files · 6 cmds · ≤223L</text>
+              <text x="962" y="268" font-size="10.2" class="mono muted">index (133L) · format (118L)</text>
+              <text x="962" y="285" font-size="10.2" class="mono muted">surface-field (223L)</text>
+              <text x="962" y="302" font-size="10.2" class="mono muted">primitive-fit (133L)</text>
+              <text x="962" y="319" font-size="10.2" class="mono muted">contours-measure (143L)</text>
+              <line x1="952" y1="352" x2="1158" y2="352" stroke="var(--rule)"/>
+              <text x="962" y="372" font-size="10.3" class="mono">applySurfaceField</text>
+              <text x="962" y="389" font-size="10.3" class="mono">clearSurfaceField</text>
+              <text x="962" y="406" font-size="10.3" class="mono">fitPrimitive</text>
+              <text x="962" y="423" font-size="10.3" class="mono">alignToFittedPrimitive</text>
+              <text x="962" y="440" font-size="10.3" class="mono">sliceContours</text>
+              <text x="962" y="457" font-size="10.3" class="mono">measureSelected</text>
+              <text x="962" y="492" font-size="10.2" class="muted">· surfaceField + 8-field</text>
+              <text x="962" y="508" font-size="10.2" class="muted">  metrology → Document SSOT</text>
+
+              <path d="M 208 156 L 208 182 L 1055 182" fill="none" stroke="var(--domain)" stroke-width="1.4"/>
+              <line x1="133" y1="182" x2="133" y2="202" stroke="var(--domain)" stroke-width="1.3" marker-end="url(#uml-arrow-b)"/>
+              <line x1="366" y1="182" x2="366" y2="202" stroke="var(--domain)" stroke-width="1.3" marker-end="url(#uml-arrow-b)"/>
+              <line x1="598" y1="182" x2="598" y2="202" stroke="var(--domain)" stroke-width="1.3" marker-end="url(#uml-arrow-b)"/>
+              <line x1="829" y1="182" x2="829" y2="202" stroke="var(--domain)" stroke-width="1.3" marker-end="url(#uml-arrow-b)"/>
+              <line x1="1055" y1="182" x2="1055" y2="202" stroke="var(--domain)" stroke-width="1.3" marker-end="url(#uml-arrow-b)"/>
+            </svg>
+          </div>
+
+          <div data-panel-group="class" data-panel="worker-timeline" class="hidden">
+            <svg width="1180" height="620" viewBox="0 0 1180 620" role="img" aria-label="UML 클래스 다이어그램 3-C: Rust end_step과 Worker stepsEnded 및 단일 타임라인">
+              <defs>
+                <marker id="uml-arrow-c" viewBox="0 0 12 10" refX="10" refY="5" markerWidth="9" markerHeight="8" orient="auto">
+                  <path d="M 1 1 L 10 5 L 1 9" fill="none" stroke="var(--ink-sub)" stroke-width="1.5"/>
+                </marker>
+              </defs>
+
+              <rect x="36" y="42" width="330" height="240" rx="4" fill="var(--sheet)" stroke="var(--wasm)" stroke-width="1.9"/>
+              <rect x="36" y="42" width="330" height="38" rx="4" fill="var(--wasm-bg)" stroke="var(--wasm)" stroke-width="1.9"/>
+              <text x="201" y="57" text-anchor="middle" font-size="10" class="mono muted">«implements StepHost · store.ts (2151L)»</text>
+              <text x="201" y="72" text-anchor="middle" font-size="13.5" font-weight="780" class="mono">SceneStore</text>
+              <line x1="36" y1="146" x2="366" y2="146" stroke="var(--rule)"/>
+              <text x="48" y="98" font-size="10.8" class="mono">+ readonly scene: Scene | WorkerScene</text>
+              <text x="48" y="114" font-size="10.8" class="mono">- #stepSkipEmpty: boolean</text>
+              <text x="48" y="130" font-size="10.8" class="mono">- #pendingStepCommits: Array&lt;{rev,ops,meta}&gt;</text>
+              <text x="48" y="164" font-size="10.8" class="mono">+ beginStep({ label?, detail?, skipEmpty? })</text>
+              <text x="48" y="180" font-size="10.8" class="mono">+ endStep() / cancelStep() / clearHistory()</text>
+              <text x="48" y="196" font-size="10.8" class="mono" fill="var(--core)" font-weight="700">+ settleStep(): Promise&lt;void&gt;</text>
+              <text x="48" y="212" font-size="10.8" class="mono">+ getSnapshot(): { undoCount, redoCount, ... }</text>
+              <text x="48" y="228" font-size="10.8" class="mono">+ recordEntry() / onHistory() / undo() / redo()</text>
+              <text x="48" y="254" font-size="10.2" class="muted">skipEmpty: true 시 Rust/Worker committed===true</text>
+              <text x="48" y="270" font-size="10.2" class="muted">확인 후에만 onHistory("commit") 발행</text>
+
+              <rect x="424" y="42" width="340" height="240" rx="4" fill="var(--sheet)" stroke="var(--wasm)" stroke-width="1.7"/>
+              <rect x="424" y="42" width="340" height="38" rx="4" fill="var(--wasm-bg)" stroke="var(--wasm)" stroke-width="1.7"/>
+              <text x="594" y="57" text-anchor="middle" font-size="10" class="mono muted">«Worker RPC Client · client.ts (4919L)»</text>
+              <text x="594" y="72" text-anchor="middle" font-size="13.5" font-weight="780" class="mono">WorkerScene</text>
+              <line x1="424" y1="146" x2="764" y2="146" stroke="var(--rule)"/>
+              <text x="436" y="98" font-size="10.8" class="mono" fill="var(--core)" font-weight="700">+ get undoCount(): number</text>
+              <text x="436" y="114" font-size="10.8" class="mono" fill="var(--core)" font-weight="700">+ get redoCount(): number</text>
+              <text x="436" y="130" font-size="10.8" class="mono">- #history: {canUndo,canRedo,undoCount,redoCount}</text>
+              <text x="436" y="164" font-size="10.8" class="mono">+ onStepEnded → stepsEnded[] 수신</text>
+              <text x="436" y="180" font-size="10.8" class="mono">+ flushStep(rev): Promise&lt;void&gt;</text>
+              <text x="436" y="196" font-size="10.8" class="mono">+ inspect.add{Distance,Thickness,Curvature}Field</text>
+              <text x="436" y="212" font-size="10.8" class="mono">+ extrudeFaces() / boolean.* / repair.*</text>
+              <text x="436" y="236" font-size="10.2" class="muted">protocol.ts (811L):</text>
+              <text x="436" y="252" font-size="10.2" class="mono muted">stepsEnded?: { rev: number; committed: boolean }[]</text>
+              <text x="436" y="268" font-size="10.2" class="mono muted">history: { canUndo, canRedo, undoCount?, redoCount? }</text>
+
+              <rect x="822" y="42" width="322" height="240" rx="4" fill="var(--sheet)" stroke="var(--wasm)" stroke-width="1.6"/>
+              <rect x="822" y="42" width="322" height="38" rx="4" fill="var(--wasm-bg)" stroke="var(--wasm)" stroke-width="1.6"/>
+              <text x="983" y="57" text-anchor="middle" font-size="10" class="mono muted">«Worker Engine (3025L) + Rust/WASM»</text>
+              <text x="983" y="72" text-anchor="middle" font-size="13.5" font-weight="780" class="mono">WorkerEngine &amp; WasmScene</text>
+              <line x1="822" y1="146" x2="1144" y2="146" stroke="var(--rule)"/>
+              <text x="834" y="98" font-size="10.8" class="mono" fill="var(--core)" font-weight="700">Rust History::end() -&gt; Result&lt;bool&gt;</text>
+              <text x="834" y="114" font-size="10.8" class="mono">Rust undo_count() / redo_count()</text>
+              <text x="834" y="130" font-size="10.8" class="mono">engine.ts: b.stepsEnded.push({rev, committed})</text>
+              <text x="834" y="164" font-size="10.8" class="mono">- #scene.endStep(): boolean</text>
+              <text x="834" y="180" font-size="10.8" class="mono">- #scene.undoCount() / redoCount()</text>
+              <text x="834" y="196" font-size="10.8" class="mono">- 배치 결과에 history + stepsEnded 동봉</text>
+              <text x="834" y="220" font-size="10.2" class="muted">canUndo가 true→true로 불변이어도</text>
+              <text x="834" y="236" font-size="10.2" class="muted">외곽 endStep의 commit 여부를 정확히 전달</text>
+              <text x="834" y="256" font-size="10.2" class="muted">→ 0-변경 스텝은 committed: false</text>
+
+              <rect x="36" y="346" width="530" height="236" rx="4" fill="var(--sheet)" stroke="var(--domain)" stroke-width="1.7"/>
+              <rect x="36" y="346" width="530" height="36" rx="4" fill="var(--domain-bg)" stroke="var(--domain)" stroke-width="1.7"/>
+              <text x="301" y="369" text-anchor="middle" font-size="13.5" font-weight="780" class="mono">v2 4-Store (AppState Facade 제거)</text>
+
+              <rect x="52" y="396" width="242" height="78" rx="4" fill="var(--sheet-alt)" stroke="var(--rule)"/>
+              <text x="64" y="416" font-size="12" font-weight="700" class="mono">EditorDocument (643L)</text>
+              <text x="64" y="434" font-size="10.2" class="mono muted">items · parking · symmetry</text>
+              <text x="64" y="450" font-size="10.2" class="mono muted">surfaceField · metrology(8)</text>
+              <text x="64" y="466" font-size="10.2" class="mono muted">boolPair · alignPair · group</text>
+
+              <rect x="308" y="396" width="242" height="78" rx="4" fill="var(--sheet-alt)" stroke="var(--rule)"/>
+              <text x="320" y="416" font-size="12" font-weight="700" class="mono">EditorView (354L)</text>
+              <text x="320" y="434" font-size="10.2" class="mono muted">theme · wireframe · shading</text>
+              <text x="320" y="450" font-size="10.2" class="mono muted">camera requests · units</text>
+              <text x="320" y="466" font-size="10.2" class="mono muted">rightVisible · displaySettings</text>
+
+              <rect x="52" y="488" width="242" height="78" rx="4" fill="var(--sheet-alt)" stroke="var(--rule)"/>
+              <text x="64" y="508" font-size="12" font-weight="700" class="mono">EditorWorkspace (183L)</text>
+              <text x="64" y="526" font-size="10.2" class="mono muted">activeTool · toast · historyNotice</text>
+              <text x="64" y="542" font-size="10.2" class="mono muted">commandPaletteOpen</text>
+              <text x="64" y="558" font-size="10.2" class="mono muted">historyStack: {steps, cursor}</text>
+
+              <rect x="308" y="488" width="242" height="78" rx="4" fill="var(--sheet-alt)" stroke="var(--rule)"/>
+              <text x="320" y="508" font-size="12" font-weight="700" class="mono">EditorTools (464L)</text>
+              <text x="320" y="526" font-size="10.2" class="mono muted">sculpt · segmentCut · select</text>
+              <text x="320" y="542" font-size="10.2" class="mono muted">collisionMode (죽은 미러 제거)</text>
+              <text x="320" y="558" font-size="10.2" class="mono muted">dropItem() 자동 정리</text>
+
+              <rect x="616" y="346" width="528" height="108" rx="4" fill="var(--sheet)" stroke="var(--core)" stroke-width="1.6"/>
+              <rect x="616" y="346" width="528" height="32" rx="4" fill="var(--core-bg)" stroke="var(--core)" stroke-width="1.6"/>
+              <text x="880" y="367" text-anchor="middle" font-size="12.5" font-weight="750" class="mono">installHistoryTracker(store, { document, workspace })</text>
+              <text x="630" y="398" font-size="10.8" class="mono">store.onHistory("commit") → push(meta.label, meta.detail) to workspace</text>
+              <text x="630" y="416" font-size="10.8" class="mono">store.onHistory("undo" | "redo" | "clear" | "cancel") → cursor 동기화</text>
+              <text x="630" y="434" font-size="10.4" class="muted">214L · 0-변경 연산은 Worker stepsEnded(committed:false)로 commit 자체가 미발행</text>
+
+              <rect x="616" y="474" width="528" height="108" rx="4" fill="var(--sheet)" stroke="var(--domain)" stroke-width="1.6"/>
+              <rect x="616" y="474" width="528" height="32" rx="4" fill="var(--domain-bg)" stroke="var(--domain)" stroke-width="1.6"/>
+              <text x="880" y="495" text-anchor="middle" font-size="12.5" font-weight="750" class="mono">engine/ops/* (직접 Worker 실행 — new Scene() 0건)</text>
+              <text x="630" y="524" font-size="10.8" class="mono">boolean-ops (210L) · modeling-ops (386L) · surface-field-ops (353L)</text>
+              <text x="630" y="542" font-size="10.8" class="mono">align-ops (103L) · placement-ops (96L) · mesh-snapshot (402L)</text>
+              <text x="630" y="562" font-size="10.4" class="muted">extrudeFaces / planeCut / boolean / surfaceField 모두 Worker 직접 실행</text>
+
+              <line x1="366" y1="158" x2="420" y2="158" stroke="var(--ink-sub)" stroke-width="1.6" marker-end="url(#uml-arrow-c)"/>
+              <line x1="764" y1="158" x2="818" y2="158" stroke="var(--ink-sub)" stroke-width="1.6" marker-end="url(#uml-arrow-c)"/>
+              <line x1="201" y1="282" x2="201" y2="342" stroke="var(--ink-sub)" stroke-width="1.5" marker-end="url(#uml-arrow-c)"/>
+              <path d="M 310 282 L 310 314 L 880 314 L 880 342" fill="none" stroke="var(--core)" stroke-width="1.5" marker-end="url(#uml-arrow-c)"/>
+            </svg>
+          </div>
+        </div>
+
+        <div class="plate-caption" id="class-caption">
+          <strong>3-A 해설:</strong> <code>Editor</code>(141L ≤ 150L)는 SDK <code>BaseEditorCore</code>를 상속해 수명·도구·명령·<code>NavigationLock</code> 보일러플레이트를 재사용하고, <code>ShowcaseInputs</code>(18슬롯) 및 4개 스토어를 직접 소유합니다. <code>CommandRunner</code>(405L)는 <code>skipEmpty: true</code>·<code>onHistory("cancel")</code>·<code>settleStep()</code>을 내장해 별도 <code>runInOneStep</code> 헬퍼를 완전히 제거했습니다.
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 4: UML Sequence Diagrams -->
+    <section class="chapter" id="uml-sequence">
+      <h2>4. UML 시퀀스 다이어그램 (v2 실행 플로우)</h2>
+      <p class="prose">
+        동기 메타데이터 변경, <code>skipEmpty</code> + <code>stepsEnded</code> 기반 비동기 지오메트리 연산,
+        헤드리스 <code>CommandPalette</code>, 그리고 즉시 <code>editor.undo()</code>가 <code>commit</code> 이후에 순서대로 실행되는 통합 타임라인을 확인합니다.
+      </p>
+
+      <div class="plate">
+        <div class="plate-bar">
+          <div class="plate-tabs" role="tablist" aria-label="UML 시퀀스 다이어그램 선택">
+            <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab-group="seq" data-tab="sync">4-A. 동기 메타 커맨드 (recordEntry)</button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab-group="seq" data-tab="async">4-B. 비동기 연산 · stepsEnded · settleStep</button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab-group="seq" data-tab="palette">4-C. 헤드리스 CommandPalette &amp; SSOT</button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab-group="seq" data-tab="undo">4-D. 즉시 Undo/Redo &amp; 원자적 삭제</button>
+          </div>
+          <div class="zoom-bar" data-zoom-target="seq-zoom-scope">
+            <button type="button" class="zoom-btn" data-zoom="0.8">80%</button>
+            <button type="button" class="zoom-btn active" data-zoom="1">100%</button>
+            <button type="button" class="zoom-btn" data-zoom="1.2">120%</button>
+          </div>
+        </div>
+
+        <div class="plate-viewport" id="seq-zoom-scope">
+          <div data-panel-group="seq" data-panel="sync">
+            <svg width="1120" height="520" viewBox="0 0 1120 520" role="img" aria-label="시퀀스 다이어그램 4-A: 동기 메타 커맨드">
+              <defs>
+                <marker id="seq-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="7" orient="auto">
+                  <path d="M 0 1 L 8 5 L 0 9 z" fill="var(--ink)"/>
+                </marker>
+                <marker id="seq-ret" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="7" orient="auto">
+                  <path d="M 1 1 L 8 5 L 1 9" fill="none" stroke="var(--ink-sub)" stroke-width="1.5"/>
+                </marker>
+              </defs>
+
+              <rect x="24" y="18" width="150" height="36" rx="4" fill="var(--ui-bg)" stroke="var(--ui)"/>
+              <text x="99" y="41" text-anchor="middle" font-size="12" font-weight="700">SceneTreeRow</text>
+              <line x1="99" y1="54" x2="99" y2="495" stroke="var(--rule-strong)" stroke-dasharray="5 4"/>
+
+              <rect x="206" y="18" width="160" height="36" rx="4" fill="var(--core-bg)" stroke="var(--core)"/>
+              <text x="286" y="41" text-anchor="middle" font-size="11.5" font-weight="700" class="mono">scene/metadata.ts</text>
+              <line x1="286" y1="54" x2="286" y2="495" stroke="var(--rule-strong)" stroke-dasharray="5 4"/>
+
+              <rect x="398" y="18" width="160" height="36" rx="4" fill="var(--sdk-bg)" stroke="var(--sdk)"/>
+              <text x="478" y="41" text-anchor="middle" font-size="12" font-weight="700" class="mono">CommandRunner</text>
+              <line x1="478" y1="54" x2="478" y2="495" stroke="var(--rule-strong)" stroke-dasharray="5 4"/>
+
+              <rect x="590" y="18" width="150" height="36" rx="4" fill="var(--wasm-bg)" stroke="var(--wasm)"/>
+              <text x="665" y="41" text-anchor="middle" font-size="12" font-weight="700" class="mono">SceneStore</text>
+              <line x1="665" y1="54" x2="665" y2="495" stroke="var(--rule-strong)" stroke-dasharray="5 4"/>
+
+              <rect x="772" y="18" width="150" height="36" rx="4" fill="var(--domain-bg)" stroke="var(--domain)"/>
+              <text x="847" y="41" text-anchor="middle" font-size="11.5" font-weight="700" class="mono">EditorDocument</text>
+              <line x1="847" y1="54" x2="847" y2="495" stroke="var(--rule-strong)" stroke-dasharray="5 4"/>
+
+              <rect x="954" y="18" width="144" height="36" rx="4" fill="var(--core-bg)" stroke="var(--core)"/>
+              <text x="1026" y="41" text-anchor="middle" font-size="11.5" font-weight="700" class="mono">EditorWorkspace</text>
+              <line x1="1026" y1="54" x2="1026" y2="495" stroke="var(--rule-strong)" stroke-dasharray="5 4"/>
+
+              <rect x="281" y="84" width="10" height="378" fill="var(--core-bg)" stroke="var(--core)"/>
+              <rect x="473" y="114" width="10" height="332" fill="var(--sdk-bg)" stroke="var(--sdk)"/>
+              <rect x="660" y="156" width="10" height="248" fill="var(--wasm-bg)" stroke="var(--wasm)"/>
+
+              <line x1="99" y1="88" x2="278" y2="88" stroke="var(--ink)" stroke-width="1.5" marker-end="url(#seq-arr)"/>
+              <text x="188" y="81" text-anchor="middle" font-size="11" class="mono">rename.execute("Crown")</text>
+
+              <line x1="291" y1="118" x2="470" y2="118" stroke="var(--ink)" stroke-width="1.5" marker-end="url(#seq-arr)"/>
+              <text x="380" y="111" text-anchor="middle" font-size="11" class="mono">runSync({id:"scene:rename"}, body)</text>
+
+              <rect x="404" y="130" width="150" height="20" rx="3" fill="var(--sdk-bg)" stroke="var(--sdk-bd)"/>
+              <text x="479" y="144" text-anchor="middle" font-size="10" class="mono">busy=true → notify()</text>
+
+              <line x1="483" y1="164" x2="657" y2="164" stroke="var(--ink)" stroke-width="1.5" marker-end="url(#seq-arr)"/>
+              <text x="570" y="157" text-anchor="middle" font-size="10.5" class="mono">beginStep({label, skipEmpty:true})</text>
+
+              <rect x="260" y="182" width="836" height="236" rx="4" fill="none" stroke="var(--rule-strong)" stroke-width="1.2"/>
+              <rect x="260" y="182" width="50" height="20" fill="var(--sheet-alt)" stroke="var(--rule-strong)"/>
+              <text x="285" y="196" text-anchor="middle" font-size="10.5" font-weight="700" class="mono">alt</text>
+              <text x="320" y="196" font-size="10.5" class="mono muted">[trimmed === prevName (JS 무변경)]</text>
+
+              <line x1="291" y1="220" x2="470" y2="220" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#seq-arr)"/>
+              <text x="380" y="213" text-anchor="middle" font-size="10.5" class="mono">ctx.markNoOp()</text>
+              <line x1="483" y1="240" x2="657" y2="240" stroke="var(--danger)" stroke-width="1.4" marker-end="url(#seq-arr)"/>
+              <text x="570" y="233" text-anchor="middle" font-size="10.5" class="mono" fill="var(--danger)">cancelStep() (0 히스토리)</text>
+
+              <line x1="260" y1="258" x2="1096" y2="258" stroke="var(--rule-strong)" stroke-dasharray="6 4"/>
+              <text x="272" y="274" font-size="10.5" class="mono muted">[이름 변경됨]</text>
+
+              <line x1="291" y1="296" x2="844" y2="296" stroke="var(--ink)" stroke-width="1.5" marker-end="url(#seq-arr)"/>
+              <text x="568" y="289" text-anchor="middle" font-size="11" class="mono">document.renameMesh(mesh, "Crown")</text>
+
+              <line x1="291" y1="328" x2="657" y2="328" stroke="var(--ink)" stroke-width="1.5" marker-end="url(#seq-arr)"/>
+              <text x="474" y="321" text-anchor="middle" font-size="11" class="mono">ctx.recordEntry({ undo, redo, bytes })</text>
+
+              <line x1="483" y1="364" x2="657" y2="364" stroke="var(--ink)" stroke-width="1.5" marker-end="url(#seq-arr)"/>
+              <text x="570" y="357" text-anchor="middle" font-size="11" class="mono">endStep() → committed: true</text>
+
+              <line x1="670" y1="396" x2="1022" y2="396" stroke="var(--core)" stroke-width="1.5" marker-end="url(#seq-arr)"/>
+              <text x="846" y="389" text-anchor="middle" font-size="10.5" class="mono" fill="var(--core)">onHistory("commit") → historyStack.cursor++</text>
+
+              <rect x="404" y="428" width="150" height="20" rx="3" fill="var(--sdk-bg)" stroke="var(--sdk-bd)"/>
+              <text x="479" y="442" text-anchor="middle" font-size="10" class="mono">busy=false → notify()</text>
+
+              <line x1="281" y1="464" x2="103" y2="464" stroke="var(--ink-sub)" stroke-width="1.4" stroke-dasharray="5 3" marker-end="url(#seq-ret)"/>
+              <text x="192" y="457" text-anchor="middle" font-size="10.5" class="muted">단일 콜스택 내 동기 반환</text>
+            </svg>
+          </div>
+
+          <div data-panel-group="seq" data-panel="async" class="hidden">
+            <svg width="1120" height="590" viewBox="0 0 1120 590" role="img" aria-label="시퀀스 다이어그램 4-B: 비동기 지오메트리 연산과 stepsEnded 및 settleStep">
+              <defs>
+                <marker id="seq-arr-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="7" orient="auto">
+                  <path d="M 0 1 L 8 5 L 0 9 z" fill="var(--ink)"/>
+                </marker>
+              </defs>
+
+              <rect x="20" y="18" width="170" height="36" rx="4" fill="var(--core-bg)" stroke="var(--core)"/>
+              <text x="105" y="41" text-anchor="middle" font-size="11.2" font-weight="700" class="mono">modeling/*.ts</text>
+              <line x1="105" y1="54" x2="105" y2="565" stroke="var(--rule-strong)" stroke-dasharray="5 4"/>
+
+              <rect x="220" y="18" width="160" height="36" rx="4" fill="var(--sdk-bg)" stroke="var(--sdk)"/>
+              <text x="300" y="41" text-anchor="middle" font-size="11.5" font-weight="700" class="mono">CommandRunner</text>
+              <line x1="300" y1="54" x2="300" y2="565" stroke="var(--rule-strong)" stroke-dasharray="5 4"/>
+
+              <rect x="414" y="18" width="150" height="36" rx="4" fill="var(--wasm-bg)" stroke="var(--wasm)"/>
+              <text x="489" y="41" text-anchor="middle" font-size="11.5" font-weight="700" class="mono">SceneStore</text>
+              <line x1="489" y1="54" x2="489" y2="565" stroke="var(--rule-strong)" stroke-dasharray="5 4"/>
+
+              <rect x="598" y="18" width="156" height="36" rx="4" fill="var(--domain-bg)" stroke="var(--domain)"/>
+              <text x="676" y="41" text-anchor="middle" font-size="11.2" font-weight="700" class="mono">engine/ops/*</text>
+              <line x1="676" y1="54" x2="676" y2="565" stroke="var(--rule-strong)" stroke-dasharray="5 4"/>
+
+              <rect x="788" y="18" width="150" height="36" rx="4" fill="var(--wasm-bg)" stroke="var(--wasm)"/>
+              <text x="863" y="41" text-anchor="middle" font-size="11.2" font-weight="700" class="mono">WorkerEngine</text>
+              <line x1="863" y1="54" x2="863" y2="565" stroke="var(--rule-strong)" stroke-dasharray="5 4"/>
+
+              <rect x="966" y="18" width="134" height="36" rx="4" fill="var(--wasm-bg)" stroke="var(--wasm)"/>
+              <text x="1033" y="41" text-anchor="middle" font-size="11.2" font-weight="700" class="mono">Rust History</text>
+              <line x1="1033" y1="54" x2="1033" y2="565" stroke="var(--rule-strong)" stroke-dasharray="5 4"/>
+
+              <line x1="105" y1="88" x2="296" y2="88" stroke="var(--ink)" stroke-width="1.5" marker-end="url(#seq-arr-b)"/>
+              <text x="200" y="81" text-anchor="middle" font-size="10.8" class="mono">runner.run({id, label}, body)</text>
+
+              <line x1="304" y1="122" x2="485" y2="122" stroke="var(--ink)" stroke-width="1.5" marker-end="url(#seq-arr-b)"/>
+              <text x="394" y="115" text-anchor="middle" font-size="10.5" class="mono">onHistory("cancel") 구독 + beginStep({skipEmpty:true})</text>
+
+              <line x1="105" y1="158" x2="672" y2="158" stroke="var(--ink)" stroke-width="1.5" marker-end="url(#seq-arr-b)"/>
+              <text x="388" y="151" text-anchor="middle" font-size="10.8" class="mono">await runSimplify / runPlaneCut / runExtrudeFaces</text>
+
+              <line x1="676" y1="192" x2="859" y2="192" stroke="var(--wasm)" stroke-width="1.5" marker-end="url(#seq-arr-b)"/>
+              <text x="767" y="185" text-anchor="middle" font-size="10.5" class="mono" fill="var(--wasm)">Worker 직접 실행 (임시 Scene 0)</text>
+
+              <rect x="250" y="218" width="846" height="292" rx="4" fill="none" stroke="var(--rule-strong)" stroke-width="1.2"/>
+              <rect x="250" y="218" width="50" height="20" fill="var(--sheet-alt)" stroke="var(--rule-strong)"/>
+              <text x="275" y="232" text-anchor="middle" font-size="10.5" font-weight="700" class="mono">alt</text>
+              <text x="310" y="232" font-size="10.5" class="mono muted">[dispose() abort / throw 예외]</text>
+
+              <line x1="304" y1="262" x2="485" y2="262" stroke="var(--danger)" stroke-width="1.5" marker-end="url(#seq-arr-b)"/>
+              <text x="394" y="255" text-anchor="middle" font-size="10.5" class="mono" fill="var(--danger)">cancelStep() + syncMeshes() (이중 취소 차단)</text>
+
+              <line x1="250" y1="284" x2="1096" y2="284" stroke="var(--rule-strong)" stroke-dasharray="6 4"/>
+              <text x="262" y="302" font-size="10.5" class="mono muted">[정상 종료 → endStep() → await store.settleStep()]</text>
+
+              <line x1="304" y1="328" x2="485" y2="328" stroke="var(--ink)" stroke-width="1.5" marker-end="url(#seq-arr-b)"/>
+              <text x="394" y="321" text-anchor="middle" font-size="10.5" class="mono">endStep() + await settleStep()</text>
+
+              <line x1="489" y1="358" x2="1029" y2="358" stroke="var(--wasm)" stroke-width="1.5" marker-end="url(#seq-arr-b)"/>
+              <text x="759" y="351" text-anchor="middle" font-size="10.8" class="mono" fill="var(--wasm)">Rust History::end() -&gt; Result&lt;bool&gt;</text>
+
+              <line x1="863" y1="392" x2="493" y2="392" stroke="var(--core)" stroke-width="1.5" marker-end="url(#seq-arr-b)"/>
+              <text x="678" y="385" text-anchor="middle" font-size="10.5" class="mono" fill="var(--core)">stepsEnded: [{ rev, committed }] + { undoCount, redoCount }</text>
+
+              <rect x="278" y="410" width="540" height="40" rx="3" fill="var(--core-bg)" stroke="var(--core-bd)"/>
+              <text x="548" y="427" text-anchor="middle" font-size="10.4" class="mono">committed === false → commit 미발행 (수동 markNoOp 0건)</text>
+              <text x="548" y="443" text-anchor="middle" font-size="10.4" class="mono">committed === true → onHistory("commit") 발행 → resolve(settleStep)</text>
+
+              <line x1="300" y1="480" x2="109" y2="480" stroke="var(--ink-sub)" stroke-width="1.4" stroke-dasharray="5 3" marker-end="url(#seq-arr-b)"/>
+              <text x="205" y="473" text-anchor="middle" font-size="10.5" class="muted">Promise resolve 시점에 commit 이미 완료 보장</text>
+
+              <rect x="214" y="524" width="360" height="24" rx="3" fill="var(--sheet-alt)" stroke="var(--rule)"/>
+              <text x="394" y="540" text-anchor="middle" font-size="10.5" class="mono">finally: busy=false · listeners 정리</text>
+            </svg>
+          </div>
+
+          <div data-panel-group="seq" data-panel="palette" class="hidden">
+            <svg width="1120" height="460" viewBox="0 0 1120 460" role="img" aria-label="시퀀스 다이어그램 4-C: 헤드리스 CommandPalette와 EditorDocument SSOT">
+              <defs>
+                <marker id="seq-arr-c" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="7" orient="auto">
+                  <path d="M 0 1 L 8 5 L 0 9 z" fill="var(--ink)"/>
+                </marker>
+              </defs>
+
+              <rect x="24" y="18" width="166" height="36" rx="4" fill="var(--ui-bg)" stroke="var(--ui)"/>
+              <text x="107" y="41" text-anchor="middle" font-size="12" font-weight="700">CommandPalette</text>
+              <line x1="107" y1="54" x2="107" y2="435" stroke="var(--rule-strong)" stroke-dasharray="5 4"/>
+
+              <rect x="228" y="18" width="174" height="36" rx="4" fill="var(--ui-bg)" stroke="var(--ui)"/>
+              <text x="315" y="41" text-anchor="middle" font-size="12" font-weight="700" class="mono">command-registry.ts</text>
+              <line x1="315" y1="54" x2="315" y2="435" stroke="var(--rule-strong)" stroke-dasharray="5 4"/>
+
+              <rect x="440" y="18" width="194" height="36" rx="4" fill="var(--core-bg)" stroke="var(--core)"/>
+              <text x="537" y="41" text-anchor="middle" font-size="11.5" font-weight="700" class="mono">editor.commands.*</text>
+              <line x1="537" y1="54" x2="537" y2="435" stroke="var(--rule-strong)" stroke-dasharray="5 4"/>
+
+              <rect x="672" y="18" width="174" height="36" rx="4" fill="var(--domain-bg)" stroke="var(--domain)"/>
+              <text x="759" y="41" text-anchor="middle" font-size="11.5" font-weight="700" class="mono">EditorDocument (SSOT)</text>
+              <line x1="759" y1="54" x2="759" y2="435" stroke="var(--rule-strong)" stroke-dasharray="5 4"/>
+
+              <rect x="884" y="18" width="212" height="36" rx="4" fill="var(--ui-bg)" stroke="var(--ui)"/>
+              <text x="990" y="41" text-anchor="middle" font-size="11.5" font-weight="700">Thin Panel (미마운트 가능)</text>
+              <line x1="990" y1="54" x2="990" y2="435" stroke="var(--rule-strong)" stroke-dasharray="5 4"/>
+
+              <line x1="990" y1="90" x2="763" y2="90" stroke="var(--ink)" stroke-width="1.5" marker-end="url(#seq-arr-c)"/>
+              <text x="876" y="83" text-anchor="middle" font-size="10.5" class="mono">useEditor() 직결 (pass-through 훅 0)</text>
+
+              <line x1="107" y1="138" x2="311" y2="138" stroke="var(--ink)" stroke-width="1.5" marker-end="url(#seq-arr-c)"/>
+              <text x="209" y="131" text-anchor="middle" font-size="11" class="mono">buildCommandPaletteItems(ctx)</text>
+
+              <line x1="315" y1="174" x2="533" y2="174" stroke="var(--ink)" stroke-width="1.5" marker-end="url(#seq-arr-c)"/>
+              <text x="424" y="167" text-anchor="middle" font-size="10.5" class="mono">cmd.canExecute() 즉시 조회</text>
+
+              <rect x="330" y="190" width="380" height="24" rx="3" fill="var(--core-bg)" stroke="var(--core-bd)"/>
+              <text x="520" y="206" text-anchor="middle" font-size="10.5" class="mono">잠금·busy 상태 즉시 반영 (패널 마운트 불필요)</text>
+
+              <line x1="107" y1="252" x2="533" y2="252" stroke="var(--core)" stroke-width="1.7" marker-end="url(#seq-arr-c)"/>
+              <text x="320" y="245" text-anchor="middle" font-size="11" class="mono" fill="var(--core)">extrudeFaces / align / repair execute()</text>
+
+              <line x1="537" y1="288" x2="755" y2="288" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#seq-arr-c)"/>
+              <text x="646" y="281" text-anchor="middle" font-size="10.5" class="mono">boolPair / alignPair / symmetry / metrology 갱신</text>
+
+              <line x1="990" y1="348" x2="763" y2="348" stroke="var(--ink)" stroke-width="1.5" marker-end="url(#seq-arr-c)"/>
+              <text x="876" y="341" text-anchor="middle" font-size="10.5" class="mono">패널 재마운트 → useEditorStore(document) 구독</text>
+
+              <rect x="650" y="372" width="440" height="36" rx="4" fill="var(--sheet-alt)" stroke="var(--rule)"/>
+              <text x="870" y="394" text-anchor="middle" font-size="11" class="muted">단일 진실 원천: 패널 언마운트·리마운트 시에도 상태 100% 일치</text>
+            </svg>
+          </div>
+
+          <div data-panel-group="seq" data-panel="undo" class="hidden">
+            <svg width="1120" height="470" viewBox="0 0 1120 470" role="img" aria-label="시퀀스 다이어그램 4-D: 즉시 Undo/Redo와 원자적 삭제">
+              <defs>
+                <marker id="seq-arr-d" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="7" orient="auto">
+                  <path d="M 0 1 L 8 5 L 0 9 z" fill="var(--ink)"/>
+                </marker>
+              </defs>
+
+              <rect x="24" y="18" width="150" height="36" rx="4" fill="var(--ui-bg)" stroke="var(--ui)"/>
+              <text x="99" y="41" text-anchor="middle" font-size="12" font-weight="700">Caller / Ctrl+Z</text>
+              <line x1="99" y1="54" x2="99" y2="445" stroke="var(--rule-strong)" stroke-dasharray="5 4"/>
+
+              <rect x="210" y="18" width="136" height="36" rx="4" fill="var(--core-bg)" stroke="var(--core)"/>
+              <text x="278" y="41" text-anchor="middle" font-size="12" font-weight="700" class="mono">Editor</text>
+              <line x1="278" y1="54" x2="278" y2="445" stroke="var(--rule-strong)" stroke-dasharray="5 4"/>
+
+              <rect x="382" y="18" width="150" height="36" rx="4" fill="var(--sdk-bg)" stroke="var(--sdk)"/>
+              <text x="457" y="41" text-anchor="middle" font-size="12" font-weight="700" class="mono">PointerRouter</text>
+              <line x1="457" y1="54" x2="457" y2="445" stroke="var(--rule-strong)" stroke-dasharray="5 4"/>
+
+              <rect x="568" y="18" width="156" height="36" rx="4" fill="var(--wasm-bg)" stroke="var(--wasm)"/>
+              <text x="646" y="41" text-anchor="middle" font-size="12" font-weight="700" class="mono">SceneStore / WASM</text>
+              <line x1="646" y1="54" x2="646" y2="445" stroke="var(--rule-strong)" stroke-dasharray="5 4"/>
+
+              <rect x="760" y="18" width="156" height="36" rx="4" fill="var(--domain-bg)" stroke="var(--domain)"/>
+              <text x="838" y="41" text-anchor="middle" font-size="11.5" font-weight="700" class="mono">EditorDocument</text>
+              <line x1="838" y1="54" x2="838" y2="445" stroke="var(--rule-strong)" stroke-dasharray="5 4"/>
+
+              <rect x="946" y="18" width="152" height="36" rx="4" fill="var(--core-bg)" stroke="var(--core)"/>
+              <text x="1022" y="41" text-anchor="middle" font-size="11.2" font-weight="700" class="mono">commands/repair</text>
+              <line x1="1022" y1="54" x2="1022" y2="445" stroke="var(--rule-strong)" stroke-dasharray="5 4"/>
+
+              <line x1="99" y1="88" x2="274" y2="88" stroke="var(--ink)" stroke-width="1.5" marker-end="url(#seq-arr-d)"/>
+              <text x="186" y="81" text-anchor="middle" font-size="10.5" class="mono">await cmd.execute(); editor.undo()</text>
+
+              <rect x="210" y="108" width="886" height="316" rx="4" fill="none" stroke="var(--rule-strong)" stroke-width="1.2"/>
+              <rect x="210" y="108" width="50" height="20" fill="var(--sheet-alt)" stroke="var(--rule-strong)"/>
+              <text x="235" y="122" text-anchor="middle" font-size="10.5" font-weight="700" class="mono">alt</text>
+              <text x="270" y="122" font-size="10.5" class="mono muted">[this.runner.busy === true]</text>
+
+              <rect x="234" y="138" width="260" height="24" rx="3" fill="var(--danger-bg)" stroke="var(--danger-bd)"/>
+              <text x="364" y="154" text-anchor="middle" font-size="10.5" class="mono" fill="var(--danger)">즉시 return (비동기 커맨드 중 타임라인 보호)</text>
+
+              <line x1="210" y1="178" x2="1096" y2="178" stroke="var(--rule-strong)" stroke-dasharray="6 4"/>
+              <text x="224" y="194" font-size="10.5" class="mono muted">[idle · settleStep() 완료로 commit이 undo보다 항상 선행]</text>
+
+              <line x1="278" y1="218" x2="453" y2="218" stroke="var(--ink)" stroke-width="1.5" marker-end="url(#seq-arr-d)"/>
+              <text x="365" y="211" text-anchor="middle" font-size="11" class="mono">afterStroke(() =&gt; store.undo())</text>
+
+              <line x1="457" y1="250" x2="642" y2="250" stroke="var(--ink)" stroke-width="1.5" marker-end="url(#seq-arr-d)"/>
+              <text x="550" y="243" text-anchor="middle" font-size="11" class="mono">store.undo() (undoCount--, redoCount++)</text>
+
+              <rect x="572" y="266" width="148" height="24" rx="3" fill="var(--wasm-bg)" stroke="var(--wasm-bd)"/>
+              <text x="646" y="282" text-anchor="middle" font-size="10.5" class="mono">Rust 델타 지오메트리 복원</text>
+
+              <line x1="646" y1="316" x2="834" y2="316" stroke="var(--ink)" stroke-width="1.5" marker-end="url(#seq-arr-d)"/>
+              <text x="740" y="309" text-anchor="middle" font-size="10.5" class="mono">entry.undo() + #parked 복원 / 삭제 시 1회 정리</text>
+
+              <line x1="646" y1="354" x2="1018" y2="354" stroke="var(--core)" stroke-width="1.5" marker-end="url(#seq-arr-d)"/>
+              <text x="832" y="347" text-anchor="middle" font-size="10.5" class="mono" fill="var(--core)">onHistory("undo") → clearReport() &amp; healerDelta=null</text>
+
+              <rect x="568" y="382" width="460" height="26" rx="3" fill="var(--sheet-alt)" stroke="var(--rule)"/>
+              <text x="798" y="399" text-anchor="middle" font-size="10.5" class="muted">WorkerScene에서도 commit → undo 순서 100% 보장 (editor-commands.test.ts 검증)</text>
+            </svg>
+          </div>
+        </div>
+
+        <div class="plate-caption" id="seq-caption">
+          <strong>4-A 해설:</strong> 동기 메타 커맨드는 <code>CommandRunner.runSync()</code>로 <code>SceneStore.beginStep({ label, skipEmpty: true })</code>과 <code>ctx.recordEntry()</code>를 단일 콜스택에서 수행해 Rust 지오메트리와 동일한 타임라인에 기록됩니다.
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 5: UML State Machine -->
+    <section class="chapter" id="uml-state">
+      <h2>5. CommandRunner 상태 머신 다이어그램 (v2)</h2>
+      <p class="prose">
+        <code>CommandRunner</code>(405L)는 단일 실행(<code>busy</code>), <code>skipEmpty: true</code> + <code>settleStep()</code> 기반 0-변경 억제,
+        외부 취소 감시(<code>onHistory("cancel")</code>), 예외 롤백, 그리고 <code>dispose()</code> 즉시 중단을 결정적으로 제어합니다.
+      </p>
+
+      <div class="plate">
+        <div class="plate-bar">
+          <span class="plate-title">UML State Machine — CommandRunner &amp; Rust/Worker stepsEnded 트랜잭션 수명주기</span>
+          <div class="zoom-bar" data-zoom-target="svg-state">
+            <button type="button" class="zoom-btn" data-zoom="0.8">80%</button>
+            <button type="button" class="zoom-btn active" data-zoom="1">100%</button>
+            <button type="button" class="zoom-btn" data-zoom="1.2">120%</button>
+          </div>
+        </div>
+        <div class="plate-viewport">
+          <svg id="svg-state" width="1120" height="440" viewBox="0 0 1120 440" role="img" aria-label="v2 CommandRunner 상태 머신 다이어그램">
+            <defs>
+              <marker id="st-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="7" orient="auto">
+                <path d="M 0 1 L 8 5 L 0 9 z" fill="var(--ink)"/>
+              </marker>
+              <marker id="st-err" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="7" orient="auto">
+                <path d="M 0 1 L 8 5 L 0 9 z" fill="var(--danger)"/>
+              </marker>
+            </defs>
+
+            <circle cx="44" cy="120" r="10" fill="var(--ink)"/>
+            <line x1="54" y1="120" x2="104" y2="120" stroke="var(--ink)" stroke-width="1.6" marker-end="url(#st-arr)"/>
+
+            <rect x="108" y="76" width="176" height="88" rx="14" fill="var(--core-bg)" stroke="var(--core)" stroke-width="2"/>
+            <text x="196" y="102" text-anchor="middle" font-size="14" font-weight="780" class="mono">Idle</text>
+            <line x1="108" y1="112" x2="284" y2="112" stroke="var(--core-bd)"/>
+            <text x="120" y="132" font-size="10.5" class="mono">busy = false</text>
+            <text x="120" y="148" font-size="10.5" class="mono">activeRun = null</text>
+
+            <path d="M 155 76 C 155 36, 237 36, 237 72" fill="none" stroke="var(--ink-sub)" stroke-width="1.3" marker-end="url(#st-arr)"/>
+            <text x="196" y="34" text-anchor="middle" font-size="10.5" class="mono muted">clearError() / notify()</text>
+
+            <line x1="284" y1="120" x2="394" y2="120" stroke="var(--ink)" stroke-width="1.6" marker-end="url(#st-arr)"/>
+            <text x="339" y="104" text-anchor="middle" font-size="10.5" class="mono">run / runSync</text>
+            <text x="339" y="138" text-anchor="middle" font-size="9.5" class="muted">skipEmpty: true</text>
+
+            <rect x="398" y="54" width="294" height="132" rx="14" fill="var(--sdk-bg)" stroke="var(--sdk)" stroke-width="2"/>
+            <text x="545" y="80" text-anchor="middle" font-size="13.5" font-weight="780" class="mono">Running (Single-Flight)</text>
+            <line x1="398" y1="90" x2="692" y2="90" stroke="var(--sdk-bd)"/>
+            <text x="412" y="110" font-size="10.8" class="mono">busy = true · activeId · activeLabel</text>
+            <text x="412" y="128" font-size="10.8" class="mono">onHistory("cancel") 감시 활성</text>
+            <text x="412" y="146" font-size="10.8" class="mono">do / body(ctx) &amp; recordEntry()</text>
+            <text x="412" y="164" font-size="10.5" fill="var(--danger)">재진입/Undo 차단 · abort 즉시 롤백</text>
+
+            <rect x="782" y="20" width="302" height="66" rx="10" fill="var(--core-bg)" stroke="var(--core)" stroke-width="1.5"/>
+            <text x="933" y="42" text-anchor="middle" font-size="12.2" font-weight="750" class="mono">Settled (committed: true)</text>
+            <text x="794" y="64" font-size="10.2" class="mono">endStep() + settleStep() → commit 발행 → Idle</text>
+
+            <rect x="782" y="102" width="302" height="68" rx="10" fill="var(--ui-bg)" stroke="var(--ui)" stroke-width="1.5"/>
+            <text x="933" y="124" text-anchor="middle" font-size="12.2" font-weight="750" class="mono">Dropped (0-Change / No-Op)</text>
+            <text x="794" y="144" font-size="10.1" class="mono">Rust end_step()==false | markNoOp()</text>
+            <text x="794" y="160" font-size="10.1" class="mono">commit 미발행 (cursor 불변) → Idle</text>
+
+            <rect x="782" y="186" width="302" height="74" rx="10" fill="var(--danger-bg)" stroke="var(--danger)" stroke-width="1.5"/>
+            <text x="933" y="209" text-anchor="middle" font-size="12.2" font-weight="750" class="mono" fill="var(--danger)">Fail (Error Rollback)</text>
+            <text x="794" y="229" font-size="10.2" class="mono">cancelStep() + syncMeshes()</text>
+            <text x="794" y="246" font-size="10.2" class="mono">lastError 기록 + warn 토스트 → Idle</text>
+
+            <path d="M 692 86 L 736 86 L 736 53 L 778 53" fill="none" stroke="var(--core)" stroke-width="1.5" marker-end="url(#st-arr)"/>
+            <text x="736" y="46" text-anchor="middle" font-size="9.5" class="mono muted">true</text>
+
+            <line x1="692" y1="135" x2="778" y2="135" stroke="var(--ui)" stroke-width="1.5" marker-end="url(#st-arr)"/>
+            <text x="736" y="127" text-anchor="middle" font-size="9.5" class="mono muted">false</text>
+
+            <path d="M 692 164 L 736 164 L 736 222 L 778 222" fill="none" stroke="var(--danger)" stroke-width="1.5" marker-end="url(#st-err)"/>
+            <text x="736" y="214" text-anchor="middle" font-size="9.5" class="mono" fill="var(--danger)">throw</text>
+
+            <path d="M 933 260 L 933 294 L 196 294 L 196 168" fill="none" stroke="var(--ink-sub)" stroke-width="1.4" stroke-dasharray="5 3" marker-end="url(#st-arr)"/>
+            <text x="565" y="287" text-anchor="middle" font-size="10.5" class="mono muted">finally: busy=false · activeId=null · notify()</text>
+
+            <rect x="398" y="332" width="330" height="82" rx="14" fill="var(--sheet-alt)" stroke="var(--ink)" stroke-width="1.8"/>
+            <text x="563" y="358" text-anchor="middle" font-size="14" font-weight="780" class="mono">Disposed</text>
+            <line x1="398" y1="368" x2="728" y2="368" stroke="var(--rule)"/>
+            <text x="412" y="387" font-size="10.5" class="mono">controller.abort() → cancelStep()</text>
+            <text x="412" y="403" font-size="10.5" class="mono">settleStep() 해제 · 에러 토스트 억제</text>
+
+            <circle cx="804" cy="373" r="12" fill="none" stroke="var(--ink)" stroke-width="1.8"/>
+            <circle cx="804" cy="373" r="7" fill="var(--ink)"/>
+            <line x1="728" y1="373" x2="788" y2="373" stroke="var(--ink)" stroke-width="1.5" marker-end="url(#st-arr)"/>
+
+            <path d="M 150 164 L 150 373 L 394 373" fill="none" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#st-arr)"/>
+            <text x="272" y="364" text-anchor="middle" font-size="10.5" class="mono">dispose() / lifetime abort</text>
+
+            <path d="M 545 186 L 545 328" fill="none" stroke="var(--danger)" stroke-width="1.5" marker-end="url(#st-err)"/>
+            <text x="620" y="258" text-anchor="middle" font-size="10.5" class="mono" fill="var(--danger)">dispose() 중 중단</text>
+          </svg>
+        </div>
+        <div class="plate-caption">
+          <strong>핵심 불변식:</strong> Rust <code>History::end()</code>와 Worker <code>stepsEnded</code>가 0-변경 스텝을 엔진에서 걸러내므로, <code>commands/*</code>가 수동 <code>positionsDigest</code>나 report 필드 비교로 <code>markNoOp()</code>을 중복 구현하지 않습니다. (JS-only 메타 무변경은 <code>ctx.markNoOp()</code> 유지.)
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 6: Boundary Guards & File Map -->
+    <section class="chapter" id="boundaries">
+      <h2>6. 자동화된 아키텍처 경계 가드 (24개) &amp; 파일 맵</h2>
+      <p class="prose">
+        <code>examples/showcase/test/architecture-boundaries.test.ts</code>(756L)의 <strong>24개 CI 가드</strong>가
+        4계층 추상화 및 클린 아키텍처 불변식을 영구 잠급니다.
+      </p>
+
+      <div class="guard-grid">
+        <div class="guard-box">
+          <h4>1. 레거시 상태·훅·심 전면 차단</h4>
+          <p><code>app/state/</code> 부재와 함께 <code>AppState</code>·<code>useApp</code>·<code>useOptionalEditor</code> 0건, <code>HistoryTrackerLegacyTarget</code>·<code>onStagePointerDown</code>·<code>onStageContextMenu</code>·<code>useViewportInteraction</code> 0건을 잠급니다.</p>
+        </div>
+        <div class="guard-box">
+          <h4>2. BaseEditorCore · 슬롯 입력 · 크기 상한</h4>
+          <p><code>editor-core/editor.ts ≤ 150L</code>(현재 141L) 및 <code>extends BaseEditorCore</code>, <code>features/</code>·<code>viewport/</code>의 직접 <code>editor.pointer.register()</code> 0건(전량 <code>editor.inputs</code> 슬롯), <code>commands/**/*.ts ≤ 250L</code>(최대 240L)을 검증합니다.</p>
+        </div>
+        <div class="guard-box">
+          <h4>3. Headless 순수성 &amp; Worker E2E</h4>
+          <p>SDK <code>BaseEditorCore</code>·<code>InputGroup</code> 및 <code>editor-core/</code>(<code>react.tsx</code> 제외)의 React/Three/R3F/DOM/WASM 유입, <code>engine/ops/</code>의 <code>new Scene()</code>을 차단하고, <code>editor-commands.test.ts</code>가 실제 WASM <code>Scene</code> + <code>WorkerScene</code>을 검증합니다.</p>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>모듈 / 파일</th>
+              <th>계층</th>
+              <th>라인</th>
+              <th>역할 및 v2 계약</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>packages/fast-mesh-wasm/src/editor/command-runner.ts</code></td>
+              <td><span class="tag tag-sdk">SDK editor</span></td>
+              <td class="mono">405</td>
+              <td><code>CommandRunner</code>, <code>StepHost.{onHistory, settleStep}</code>, <code>skipEmpty: true</code> 기본 트랜잭션</td>
+            </tr>
+            <tr>
+              <td><code>packages/fast-mesh-wasm/src/editor/editor-core.ts</code></td>
+              <td><span class="tag tag-sdk">SDK editor</span></td>
+              <td class="mono">200</td>
+              <td><code>EditorCore</code> 인터페이스 + 재사용 가능한 추상 <code>BaseEditorCore</code> (수명·도구·명령·<code>NavigationLock</code> 자동 연결)</td>
+            </tr>
+            <tr>
+              <td><code>packages/fast-mesh-wasm/src/editor/input-group.ts</code></td>
+              <td><span class="tag tag-sdk">SDK editor</span></td>
+              <td class="mono">233</td>
+              <td>선언적 슬롯 우선순위 <code>InputGroup</code> (마운트 순서 독립 · 늦은 바인딩 · <code>owner</code> 상속)</td>
+            </tr>
+            <tr>
+              <td><code>packages/fast-mesh-wasm/src/editor/tool-manager.ts</code></td>
+              <td><span class="tag tag-sdk">SDK editor</span></td>
+              <td class="mono">206</td>
+              <td><code>ToolManager</code> · <code>ToolDefinition.input?</code> (세션 수명 연동 <code>InputGroup</code> 자동 부착)</td>
+            </tr>
+            <tr>
+              <td><code>packages/fast-mesh-wasm/src/store/{store,host}.ts</code></td>
+              <td><span class="tag tag-wasm">SDK store</span></td>
+              <td class="mono">2,151 / 354</td>
+              <td><code>HistoryStepMeta.skipEmpty</code>, <code>settleStep()</code>, 스냅샷 <code>undoCount</code>/<code>redoCount</code></td>
+            </tr>
+            <tr>
+              <td><code>packages/fast-mesh-wasm/src/worker/{client,engine,protocol}.ts</code></td>
+              <td><span class="tag tag-wasm">SDK worker</span></td>
+              <td class="mono">4,919 / 3,025 / 811</td>
+              <td><code>stepsEnded: {rev, committed}[]</code>, <code>undoCount</code>/<code>redoCount</code>, 네이티브 필드 RPC</td>
+            </tr>
+            <tr>
+              <td><code>examples/showcase/src/editor-core/editor.ts</code></td>
+              <td><span class="tag tag-core">editor-core</span></td>
+              <td class="mono">141</td>
+              <td>Thin <code>Editor extends BaseEditorCore</code> (≤ 150L CI 잠금) — 4개 독립 스토어·<code>inputs</code>·<code>commands</code> 통합</td>
+            </tr>
+            <tr>
+              <td><code>examples/showcase/src/editor-core/input-groups.ts</code></td>
+              <td><span class="tag tag-core">editor-core</span></td>
+              <td class="mono">98</td>
+              <td><code>ShowcaseInputs</code> (<code>modal</code> 12 / <code>handles</code> 3 / <code>scene</code> 3 = 18슬롯) + <code>createViewCameraPort</code></td>
+            </tr>
+            <tr>
+              <td><code>examples/showcase/src/editor-core/react.tsx</code></td>
+              <td><span class="tag tag-ui">React bridge</span></td>
+              <td class="mono">100</td>
+              <td><code>EditorProvider</code>, <code>useEditor</code>, <code>useCommandRunner</code>, <code>useEditorStore</code> (<code>useOptionalEditor</code> 삭제)</td>
+            </tr>
+            <tr>
+              <td><code>examples/showcase/src/editor-core/document/editor-document.ts</code></td>
+              <td><span class="tag tag-domain">Document SSOT</span></td>
+              <td class="mono">643</td>
+              <td>items·parking·<code>symmetry</code>·<code>surfaceField</code>·8-필드 <code>metrology</code>·<code>boolPair</code>·<code>alignPair</code> 원자적 삭제 정리</td>
+            </tr>
+            <tr>
+              <td><code>examples/showcase/src/editor-core/document/{mesh-parking,types}.ts</code></td>
+              <td><span class="tag tag-domain">Document SSOT</span></td>
+              <td class="mono">348 / 81</td>
+              <td>Undo 복원 파킹 헬퍼 및 문서 스냅샷 타입 정의</td>
+            </tr>
+            <tr>
+              <td><code>examples/showcase/src/editor-core/state/{editor-view,workspace,tools}.ts</code></td>
+              <td><span class="tag tag-domain">Peer Stores</span></td>
+              <td class="mono">354 / 183 / 464</td>
+              <td>뷰/작업공간/도구 독립 외부 스토어 (죽은 미러 제거 완료)</td>
+            </tr>
+            <tr>
+              <td><code>examples/showcase/src/editor-core/history-stack.ts</code></td>
+              <td><span class="tag tag-core">editor-core</span></td>
+              <td class="mono">197</td>
+              <td><code>installHistoryTracker(store, { document, workspace })</code> (레거시 심 삭제)</td>
+            </tr>
+            <tr>
+              <td><code>examples/showcase/src/viewport/ux/use-viewport-interaction.ts</code></td>
+              <td><span class="tag tag-ui">Viewport</span></td>
+              <td class="mono">67</td>
+              <td><code>useInputSlot(group, slot, handler)</code> — 18개 뷰포트 핸들러 단일 슬롯 브리지</td>
+            </tr>
+            <tr>
+              <td><code>examples/showcase/src/viewport/ux/three-viewport-adapter.ts</code></td>
+              <td><span class="tag tag-ui">Viewport</span></td>
+              <td class="mono">181</td>
+              <td><code>ThreeViewportAdapter</code> — 구체 <code>readonly camera: CameraPort</code>로 <code>CameraBridge</code> 직결</td>
+            </tr>
+            <tr>
+              <td><code>examples/showcase/src/editor-core/commands/{define-command,index}.ts</code></td>
+              <td><span class="tag tag-core">commands</span></td>
+              <td class="mono">50 / 124</td>
+              <td><code>CommandContext</code>·<code>defineSync/AsyncCommand</code>·<code>ShowcaseCommands</code> 조립 컨테이너</td>
+            </tr>
+            <tr>
+              <td><code>examples/showcase/src/editor-core/commands/{scene,modeling,repair,transform,inspect}/*</code></td>
+              <td><span class="tag tag-core">commands</span></td>
+              <td class="mono">30 files (≤ 240L)</td>
+              <td>도메인별 마이크로 모듈 30개 (총 32 <code>.ts</code> 파일, 최대 <code>repair/index.ts</code> 240L)</td>
+            </tr>
+            <tr>
+              <td><code>examples/showcase/src/engine/ops/*.ts</code></td>
+              <td><span class="tag tag-domain">engine/ops</span></td>
+              <td class="mono">8 files</td>
+              <td>Worker 직접 연산 (<code>new Scene()</code> 0건 CI 잠금)</td>
+            </tr>
+            <tr>
+              <td><code>examples/showcase/test/{architecture-boundaries,editor-commands,editor-document}.test.ts</code></td>
+              <td><span class="tag tag-danger">CI Guard</span></td>
+              <td class="mono">756 / 859 / 256</td>
+              <td>경계 가드 24개 + 순수 Node 실제 WASM(Scene &amp; WorkerScene) E2E 9개 + 문서 정리 단위 4개</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Section 7: 46-Command Catalog -->
+    <section class="chapter" id="catalog">
+      <h2>7. 46개 헤드리스 커맨드 카탈로그 (v2 1:1 검증)</h2>
+      <p class="prose">
+        <code>examples/showcase/src/editor-core/commands/**/*.ts</code>에 정의된 46개 <code>id</code>와 1:1 일치하는 전체 명세입니다.
+        (v2에서 <code>modeling:extrude-faces</code>가 헤드리스 통합 타임라인으로 편입되었습니다.)
+      </p>
+
+      <div class="table-tools">
+        <div class="filter-pills" id="domain-filters" role="group" aria-label="도메인 필터">
+          <button type="button" class="pill active" data-domain="all">전체 (46)</button>
+          <button type="button" class="pill" data-domain="scene">scene (13)</button>
+          <button type="button" class="pill" data-domain="modeling">modeling (11)</button>
+          <button type="button" class="pill" data-domain="repair">repair (8)</button>
+          <button type="button" class="pill" data-domain="transform">transform (8)</button>
+          <button type="button" class="pill" data-domain="inspect">inspect (6)</button>
+        </div>
+        <input type="search" class="search-input" id="cmd-search" placeholder="커맨드 ID, 모듈, 정책 검색..." aria-label="커맨드 검색" />
+      </div>
+
+      <div class="table-wrap">
+        <table id="cmd-table">
+          <thead>
+            <tr>
+              <th>Command ID</th>
+              <th>접근 경로</th>
+              <th>실행</th>
+              <th>히스토리</th>
+              <th>잠금 메시</th>
+              <th>구현 모듈 &amp; 특이사항</th>
+            </tr>
+          </thead>
+          <tbody id="cmd-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <footer class="colophon">
+      <span>fast-mesh-wasm · Clean Editor Architecture (BaseEditorCore · InputGroup · 141L Editor)</span>
+      <span>Standalone Offline HTML · Inline SVG UML 2.5 · Cross-linked with editor-reference.html · 46 Commands</span>
+    </footer>
+  </main>
+</div>
+
+<script>
+  // Theme toggle
+  const themeBtn = document.getElementById('theme-toggle');
+  themeBtn.addEventListener('click', () => {
+    const html = document.documentElement;
+    const isDark = html.getAttribute('data-theme') === 'dark';
+    html.setAttribute('data-theme', isDark ? 'light' : 'dark');
+    themeBtn.textContent = isDark ? '다크 모드 전환' : '라이트 모드 전환';
+  });
+
+  // Active TOC highlight on scroll
+  const tocLinks = Array.from(document.querySelectorAll('#toc a'));
+  const sections = tocLinks.map(a => document.querySelector(a.getAttribute('href'))).filter(Boolean);
+  const onScroll = () => {
+    const y = window.scrollY + 110;
+    let current = sections[0];
+    for (const s of sections) {
+      if (s.offsetTop <= y) current = s;
+    }
+    tocLinks.forEach(a => a.classList.toggle('active', current && a.getAttribute('href') === '#' + current.id));
+  };
+  window.addEventListener('scroll', onScroll, { passive: true });
+
+  // Big Picture flow focus, 6-box inspector & 8-pattern highlighter
+  const FLOW_CAPTIONS = {
+    all: '<strong>3초 핵심 요약:</strong> <strong>React</strong>는 화면과 <code>&lt;Canvas/&gt;</code>를 감쌀 뿐이고, 모든 로직은 헤드리스 <strong>Editor</strong>(두뇌)가 담당합니다. 상태 변화는 <code>useSyncExternalStore</code>로 즉시(0ms) UI에 반영되고, 무거운 3D 계산은 <strong>WASM Worker</strong>로 비동기 처리한 뒤 <strong>SceneStore</strong> 단일 타임라인을 통해 GPU(<code>&lt;FastMesh&gt;</code>)와 UI에 함께 반영됩니다.',
+    sync: '<strong>① React ↔ Editor 싱크 (옵저버 + 커맨드):</strong> UI 버튼은 <code>editor.commands.*.execute()</code>만 호출하고, Editor 스토어와 SceneStore가 변경을 발행하면 React는 <code>useSyncExternalStore</code>(<code>useDocument</code>/<code>useView</code>/<code>useSelection</code>)로 바뀐 슬라이스만 즉시 리렌더합니다.',
+    input: '<strong>② Canvas 입력 인터랙션 (어댑터 + 책임 연쇄 + 상태):</strong> <code>CanvasInputAdapter</code>가 브라우저 마우스·터치·휠을 표준 포인터 샘플로 변환해 <code>PointerRouter</code>로 넘기면 <code>modal → handle → default</code> 순으로 처리됩니다. 60Hz 드래그·호버 상태는 <code>ViewportRuntime</code>에 격리해 React 리렌더가 발생하지 않습니다.',
+    render: '<strong>③ Renderer 물체 그리기 (포트/어댑터 + 옵저버):</strong> <code>Editor</code>는 Three.js 대신 <code>ViewportRenderer</code>/<code>CameraPort</code> 인터페이스만 호출합니다. 실제 물체는 <code>&lt;FrameDriver&gt;</code>가 매 rAF <code>commitFrame()</code>을 호출할 때 <code>&lt;FastMesh&gt;</code>/<code>bindMesh()</code>가 <code>onChanges</code>의 바뀐 정점만 <code>THREE.BufferGeometry</code>에 복사해 그립니다.',
+    async: '<strong>④ 비동기 WASM Worker 연산 (커맨드 + 프록시 + 메멘토):</strong> 실행 즉시 <code>CommandRunner</code>가 <code>busy=true</code>를 동기 반영하고, 무거운 연산은 <code>WorkerScene</code>(프록시 RPC)으로 Rust/WASM + Rayon 풀에 위임합니다. 완료 시 <code>History::end()</code> 결과가 <code>stepsEnded</code>로 돌아와 단일 Undo/Redo 타임라인에 합류합니다.'
+  };
+
+  const RUNTIME_NODES = {
+    'react-ui': {
+      title: '1. React UI · 패턴: Observer 구독 + Command 호출자',
+      path: 'examples/showcase/src/{app/App.tsx, editor-core/react.tsx, editors/mesh/*, features/*/ui/*}',
+      desc: '화면 표현만 담당하는 얇은 뷰입니다. 버튼·단축키·CommandPalette 모두 editor.commands.*.execute()를 호출하고, editor-core/react.tsx(useDocument/useView/useWorkspace/useToolState/useCommandRunner)와 fast-mesh-wasm/react(useSelection/useStoreSelector)가 useSyncExternalStore로 바뀐 슬라이스만 구독합니다.'
+    },
+    'canvas': {
+      title: '2. React <Canvas/> (3D 뷰포트) · 패턴: Adapter + Observer',
+      path: 'examples/showcase/src/viewport/{ui/Viewport.tsx, ux/canvas-input-adapter.ts, ux/three-viewport-adapter.ts, ux/viewport-runtime.ts}',
+      desc: 'React가 감싼 R3F <Canvas/>입니다. 입력 쪽은 CanvasInputAdapter(capture-phase, FingerTracker, Lazy 3D Ray)와 60Hz ViewportRuntime(리렌더 0회)이 맡고, 출력 쪽은 <FrameDriver>(useFrameDriver) + <FastMesh>/bindMesh()가 SceneStore.onChanges의 dirty 정점만 GPU에 복사합니다.'
+    },
+    'editor-core': {
+      title: '3. Headless Editor Core · 패턴: Facade · Command · Observer · Chain · State',
+      path: 'examples/showcase/src/editor-core/{editor.ts (141L), input-groups.ts (18 slots), document/editor-document.ts, state/*, commands/**/*.ts, pointer-router.ts}',
+      desc: 'React·DOM·Three.js 0%인 순수 TypeScript 두뇌입니다. Editor 퍼사드가 4개 ExternalStore(0ms 동기 알림), 46개 커맨드(30개 마이크로 모듈) + CommandRunner, PointerRouter(modal > handle > default 책임 연쇄), ToolManager(툴별 전략 교체)를 단일 AbortSignal 수명주기로 통합합니다.'
+    },
+    'renderer-port': {
+      title: '4. Renderer 인터페이스 · 패턴: Port & Adapter (Hexagonal)',
+      path: 'packages/fast-mesh-wasm/src/editor/editor-scene.ts ↔ examples/showcase/src/viewport/ux/three-viewport-adapter.ts',
+      desc: 'EditorScene은 추상 포트인 ViewportRenderer(attach/detach)와 CameraPort(focusOn/resetView/setNavigationEnabled)만 의존합니다. 실제 브라우저에서는 ThreeViewportAdapter가 구체 readonly camera: CameraPort를 제공해 CameraBridge가 NavigationLock·TrackballControls·MeshMaterialCache를 직접 동기화합니다.'
+    },
+    'scene-store': {
+      title: '5. SceneStore · 패턴: Observer + Unit of Work (단일 타임라인)',
+      path: 'packages/fast-mesh-wasm/src/store/store.ts',
+      desc: 'JS 메타 델타(recordEntry)와 Rust 지오메트리 변이를 beginStep({ skipEmpty: true }) ~ endStep() ~ settleStep() 한 스텝으로 묶어 단일 Undo/Redo 타임라인을 유지합니다. 매 rAF commitFrame() 시 바뀐 정점/선택만 onChanges와 subscribe()로 전파합니다.'
+    },
+    'wasm-worker': {
+      title: '6. WASM Worker + Rust + Rayon · 패턴: Proxy (RPC) + Memento / Delta',
+      path: 'packages/fast-mesh-wasm/src/worker/{client.ts, engine.ts} · crates/fast-mesh-{store,scene,ops,wasm}/',
+      desc: 'WorkerScene이 로컬 Scene과 동일한 SceneLike 인터페이스로 postMessage/SharedArrayBuffer RPC를 대리(Proxy)해 UI 60fps를 유지합니다. Rust History(256MiB)가 변경 델타만 저장(Memento)하고 History::end() -> Result<bool>로 0-변경 스텝을 자동 차단한 뒤 stepsEnded로 회신합니다.'
+    }
+  };
+
+  const PATTERNS = {
+    facade: {
+      title: 'Facade (퍼사드 패턴) — Editor',
+      path: 'examples/showcase/src/editor-core/editor.ts (141L · extends BaseEditorCore)',
+      desc: '4개 외부 스토어, CommandRunner, 46개 커맨드, PointerRouter, ToolManager, EditorScene, SceneStore가 얽힌 내부 조립을 UI가 몰라도 되도록 editor.commands.*, editor.undo(), editor.select() 같은 단일 진입점으로 감춥니다.'
+    },
+    command: {
+      title: 'Command (커맨드 패턴 — 실행 캡슐화) — EditorCommand + CommandRunner',
+      path: 'packages/fast-mesh-wasm/src/editor/command-runner.ts · examples/showcase/src/editor-core/commands/**/*.ts',
+      desc: '46개 기능을 { id, label, canExecute, execute } 객체로 캡슐화해 UI 버튼·단축키·CommandPalette 호출 경로를 하나로 통일합니다. 중요한 점: Command 인스턴스 자체를 Undo 스택에 쌓지 않습니다! 지오메트리 Undo/Redo는 Rust 델타 메멘토가 맡고, Rust에 없는 JS 메타데이터(이름·잠금·그룹)만 recordEntry({ undo, redo }) 작은 콜백 엔트리로 같은 스텝에 끼워 넣습니다.'
+    },
+    observer: {
+      title: 'Observer (옵저버 패턴) — ExternalStore · useSyncExternalStore · onChanges · NavigationLock',
+      path: 'examples/showcase/src/editor-core/{state/external-store.ts, react.tsx} · packages/fast-mesh-wasm/src/{store/store.ts, editor/navigation-lock.ts}',
+      desc: '상태가 바뀌면 subscribe() 리스너에게 즉시 알립니다. React는 useSyncExternalStore로 바뀐 슬라이스만 리렌더하고, <FastMesh>는 SceneStore.onChanges를 구독해 바뀐 정점만 GPU에 업로드하며, CameraBridge가 NavigationLock 변경을 ThreeViewportAdapter.camera.setNavigationEnabled()로 직접 푸시합니다.'
+    },
+    chain: {
+      title: 'Chain of Responsibility (책임 연쇄 패턴) — PointerRouter',
+      path: 'packages/fast-mesh-wasm/src/editor/pointer-router.ts · examples/showcase/src/editor-core/pointer-router.ts',
+      desc: '캔버스 포인터 이벤트를 modal(스컬프트·피킹) → handle(기즈모·단면 핸들) → default(기본 선택) 순서대로 넘깁니다. 각 핸들러는 "pass"(다음으로 넘김), "consume"(처리 완료), "capture"(포인터 독점 + 카메라 자동 잠금) 중 하나를 반환합니다.'
+    },
+    adapter: {
+      title: 'Port & Adapter (포트 / 어댑터 패턴) — ViewportRenderer · CameraPort · CanvasInputAdapter',
+      path: 'packages/fast-mesh-wasm/src/editor/editor-scene.ts · examples/showcase/src/viewport/ux/{three-viewport-adapter,canvas-input-adapter}.ts',
+      desc: 'Headless Editor는 추상 포트(ViewportRenderer, CameraPort)만 의존하고 Three.js/DOM을 전혀 모릅니다. CanvasInputAdapter가 브라우저 DOM 이벤트를 PointerSample로, ThreeViewportAdapter가 카메라·재질·잠금을 Three.js로 어댑팅합니다.'
+    },
+    proxy: {
+      title: 'Proxy (프록시 / 비동기 RPC 패턴) — WorkerScene ↔ Scene',
+      path: 'packages/fast-mesh-wasm/src/worker/client.ts · packages/fast-mesh-wasm/src/scene-like.ts',
+      desc: 'SceneStore와 engine/ops/*는 로컬 동기 Scene(?local)인지 백그라운드 WorkerScene인지 구분하지 않고 동일한 SceneLike 계약을 호출합니다. WorkerScene이 postMessage/SAB 배치 전송과 stepsEnded 동기화를 투명하게 대리합니다.'
+    },
+    state: {
+      title: 'State / Strategy (상태 · 전략 패턴) — ToolManager & CommandRunner FSM',
+      path: 'packages/fast-mesh-wasm/src/editor/{tool-manager.ts, command-runner.ts} · examples/showcase/src/editor-core/tool-manager.ts',
+      desc: '활성 툴(sculpt, planeCut, segmentCut, align 등)을 바꾸면 ToolManager가 이전 툴의 dispose()를 호출하고 새 툴 세션(입력·미리보기·Escape cancel 전략)을 교체합니다. CommandRunner는 Idle → Running → Settling 상태 머신으로 중복 실행을 차단합니다.'
+    },
+    memento: {
+      title: 'Delta Memento (델타 메멘토 패턴 — 실제 Undo/Redo 스택 본체) — Rust History & MeshParking',
+      path: 'crates/fast-mesh-scene/src/history.rs · examples/showcase/src/editor-core/document/mesh-parking.ts',
+      desc: '실제 Undo/Redo 스택은 Rust History의 델타 메멘토(Step { changes: Vec<Change> })입니다. Boolean/Simplify 같은 커맨드 객체나 역연산 로직을 쌓지 않고, Change::Edit(Patch), Change::Placement{old,new}, Add/Remove 파킹, JS 엔트리 토큰(Change::App(id))만 256MiB 버젯 안에 쌓아 Undo 시 역계산 없이 즉시 복원합니다. History::end() -> Result<bool>이 0-변경 스텝을 자동 폐기합니다.'
+    }
+  };
+
+  const svgRuntime = document.getElementById('svg-runtime');
+  const runtimeCaption = document.getElementById('runtime-flow-caption');
+  const runtimeInspector = document.getElementById('runtime-inspector');
+
+  function clearPatternMode() {
+    if (!svgRuntime) return;
+    svgRuntime.removeAttribute('data-active-pattern');
+    svgRuntime.querySelectorAll('.is-pattern-hit').forEach(el => el.classList.remove('is-pattern-hit'));
+    document.querySelectorAll('[data-pattern-card]').forEach(c => c.classList.remove('active'));
+  }
+
+  function setRuntimeFlow(flow) {
+    if (!svgRuntime) return;
+    clearPatternMode();
+    svgRuntime.setAttribute('data-active-flow', flow);
+    document.querySelectorAll('[data-flow-btn]').forEach(b => {
+      b.classList.toggle('active', b.dataset.flowBtn === flow);
+    });
+    svgRuntime.querySelectorAll('.rt-edge').forEach(edge => {
+      const flows = (edge.dataset.flows || '').split(/\s+/);
+      edge.classList.toggle('is-focused', flow !== 'all' && flows.includes(flow));
+    });
+    if (runtimeCaption && FLOW_CAPTIONS[flow]) {
+      runtimeCaption.innerHTML = FLOW_CAPTIONS[flow];
+    }
+  }
+
+  function setRuntimePattern(pattern) {
+    if (!svgRuntime) return;
+    const already = svgRuntime.getAttribute('data-active-pattern') === pattern;
+    if (already) {
+      setRuntimeFlow('all');
+      return;
+    }
+    svgRuntime.setAttribute('data-active-flow', 'all');
+    document.querySelectorAll('[data-flow-btn]').forEach(b => b.classList.toggle('active', b.dataset.flowBtn === 'all'));
+    svgRuntime.querySelectorAll('.rt-edge').forEach(e => e.classList.remove('is-focused'));
+    svgRuntime.setAttribute('data-active-pattern', pattern);
+    svgRuntime.querySelectorAll('.rt-node, .rt-edge').forEach(el => {
+      const list = (el.dataset.patterns || '').split(/\s+/);
+      el.classList.toggle('is-pattern-hit', list.includes(pattern));
+    });
+    document.querySelectorAll('[data-pattern-card]').forEach(c => {
+      c.classList.toggle('active', c.dataset.patternCard === pattern);
+    });
+    const info = PATTERNS[pattern];
+    if (info && runtimeInspector) {
+      runtimeInspector.innerHTML = `
+        <div class="inspector-head">
+          <span class="inspector-title">${info.title}</span>
+          <span class="inspector-path">${info.path}</span>
+        </div>
+        <p>${info.desc}</p>
+      `;
+    }
+  }
+
+  document.querySelectorAll('[data-flow-btn]').forEach(btn => {
+    btn.addEventListener('click', () => setRuntimeFlow(btn.dataset.flowBtn));
+  });
+  document.querySelectorAll('[data-pattern-card]').forEach(card => {
+    card.addEventListener('click', () => {
+      setRuntimePattern(card.dataset.patternCard);
+      svgRuntime?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+  });
+  document.querySelectorAll('[data-rt]').forEach(el => {
+    el.addEventListener('click', () => {
+      const info = RUNTIME_NODES[el.dataset.rt];
+      if (!info || !runtimeInspector) return;
+      runtimeInspector.innerHTML = `
+        <div class="inspector-head">
+          <span class="inspector-title">${info.title}</span>
+          <span class="inspector-path">${info.path}</span>
+        </div>
+        <p>${info.desc}</p>
+      `;
+    });
+  });
+
+  // Layer inspector
+  const LAYERS = {
+    'ui-shell': {
+      title: 'Layer 1 · Thin React Views, Shell, Menus & CommandPalette',
+      path: 'examples/showcase/src/{features/*/ui, editors/mesh, shell/ux/command-registry.ts}',
+      desc: '12개 pass-through 훅 해체 및 AppState/useApp/useOptionalEditor 완전 삭제 완료. 모든 패널·메뉴·단축키·CommandPalette가 useEditor() + useEditorStore() + editor.commands.*를 직접 사용합니다.'
+    },
+    'viewport': {
+      title: 'Viewport / Three.js Adapter',
+      path: 'examples/showcase/src/viewport/{ui,ux}/*',
+      desc: 'Three.js 렌더링과 캔버스 입력을 담당합니다. CanvasInputAdapter가 PointerRouter(modal > handle > default)와 NavigationLock으로 단일 라우팅합니다.'
+    },
+    'react-bridge': {
+      title: 'Thin React Bridge (유일한 React 진입점)',
+      path: 'examples/showcase/src/editor-core/react.tsx (100L)',
+      desc: 'EditorProvider, useEditor(), useCommandRunner(), useEditorStore() (useSyncExternalStore), useRegisterCommands()를 제공합니다. useOptionalEditor는 제거되었습니다.'
+    },
+    'editor-core': {
+      title: 'Layer 2 · Thin Headless Editor Core & 30 Micro-Modules',
+      path: 'examples/showcase/src/editor-core/{editor.ts, command-bus.ts, commands/**/*.ts}',
+      desc: 'Editor(141L ≤ 150L · extends BaseEditorCore)가 4개 스토어, ShowcaseInputs(18슬롯), commands(30개 도메인 마이크로 모듈 / 32개 .ts / 최대 240L / 46개 커맨드), commandBus를 단일 AbortSignal로 소유합니다.'
+    },
+    'editor-doc': {
+      title: 'EditorDocument (SSOT) + 3 Peer ExternalStores',
+      path: 'examples/showcase/src/editor-core/{document/editor-document.ts, state/editor-{view,workspace,tools}.ts}',
+      desc: 'EditorDocument(643L)가 items, parking, symmetry, surfaceField(+overlay/activeField/summary), 8-필드 metrology, boolPair, alignPair, collision, group을 단일 소유하며 메시 삭제 시 단 1회 알림으로 원자적 정리합니다.'
+    },
+    'shared-domain': {
+      title: 'Pure Shared Domain Helpers',
+      path: 'examples/showcase/src/shared/domain/*.ts',
+      desc: '순수 도메인 계산 로직을 보관해 editor-core/와 commands/가 features/를 상향 import하지 않도록 분리합니다.'
+    },
+    'engine-ops': {
+      title: 'Engine Ops (직접 Worker 실행 계층)',
+      path: 'examples/showcase/src/engine/ops/*.ts',
+      desc: 'boolean, planeCut, extrudeFaces, surfaceField, placement, align 연산을 WorkerScene/SceneStore에서 직접 실행합니다. 임시 new Scene() 폴백 0건이 CI로 잠겨 있습니다.'
+    },
+    'sdk-editor': {
+      title: 'fast-mesh-wasm/editor (공개 SDK 서브패스)',
+      path: 'packages/fast-mesh-wasm/src/editor/{command-runner,editor-core,editor-scene,pointer-router,...}.ts',
+      desc: '순수 TypeScript 오케스트레이션 SDK. CommandRunner(405L)가 StepHost.{onHistory, settleStep} 및 skipEmpty: true 트랜잭션을 기본 제공합니다.'
+    },
+    'sdk-store-worker': {
+      title: 'fast-mesh-wasm/{store,worker,scene}',
+      path: 'packages/fast-mesh-wasm/src/{store/store.ts, worker/{client,engine,protocol}.ts}',
+      desc: 'SceneStore가 skipEmpty + settleStep() + undoCount/redoCount를 제공하고, WorkerEngine이 stepsEnded[{rev, committed}]를 배치 응답에 실어 commit-before-undo 순서를 엄격 보장합니다.'
+    },
+    'rust-wasm': {
+      title: 'Rust / WASM Geometry & History Engine',
+      path: 'crates/fast-mesh-{store,scene,wasm}/',
+      desc: 'History::end() -> Result<bool>, undo_count(), redo_count()가 WASM으로 노출되어 0-변경 연산을 엔진 레벨에서 억제합니다.'
+    }
+  };
+
+  const layerInspector = document.getElementById('layer-inspector');
+  document.querySelectorAll('[data-layer]').forEach(el => {
+    el.addEventListener('click', () => {
+      const info = LAYERS[el.dataset.layer];
+      if (!info) return;
+      layerInspector.innerHTML = `
+        <div class="inspector-head">
+          <span class="inspector-title">${info.title}</span>
+          <span class="inspector-path">${info.path}</span>
+        </div>
+        <p>${info.desc}</p>
+      `;
+    });
+  });
+
+  // Tab switcher
+  const CAPTIONS = {
+    class: {
+      'sdk-core': '<strong>3-A 해설:</strong> <code>Editor</code>(141L ≤ 150L)는 SDK <code>BaseEditorCore</code>를 상속해 수명·도구·명령·<code>NavigationLock</code> 보일러플레이트를 재사용하고, <code>ShowcaseInputs</code>(18슬롯) 및 4개 스토어를 직접 소유합니다. <code>CommandRunner</code>(405L)는 <code>skipEmpty: true</code>·<code>onHistory("cancel")</code>·<code>settleStep()</code>을 내장해 별도 <code>runInOneStep</code> 헬퍼를 완전히 제거했습니다.',
+      'domains': '<strong>3-B 해설:</strong> 5개 도메인이 총 30개 마이크로 모듈(32개 .ts, 최대 240L)로 분리되었습니다. <code>boolPair</code>·<code>alignPair</code>·<code>symmetry</code>·<code>surfaceField</code>·8-필드 <code>metrology</code>가 모두 <code>EditorDocument</code>로 집약되었고 <code>modeling:extrude-faces</code>가 신규 편입되었습니다.',
+      'worker-timeline': '<strong>3-C 해설:</strong> Rust <code>History::end() -&gt; Result&lt;bool&gt;</code>가 Worker <code>stepsEnded</code>로 전달되고, <code>SceneStore.settleStep()</code>이 이를 대기한 뒤에만 <code>onHistory("commit")</code>을 발행합니다.'
+    },
+    seq: {
+      'sync': '<strong>4-A 해설:</strong> 동기 메타 커맨드는 <code>CommandRunner.runSync()</code>로 <code>SceneStore.beginStep({ label, skipEmpty: true })</code>과 <code>ctx.recordEntry()</code>를 단일 콜스택에서 수행해 Rust 지오메트리와 동일한 타임라인에 기록됩니다.',
+      'async': '<strong>4-B 해설:</strong> <code>planeCut</code>(오프셋 미스), <code>simplify</code>(과대 타깃), <code>fillHoles</code>(방수 메시) 같은 0-변경 연산은 Rust <code>end_step() == false</code> → Worker <code>stepsEnded(committed: false)</code>로 자동 억제됩니다.',
+      'palette': '<strong>4-C 해설:</strong> <code>command-registry.ts</code>가 <code>editor.commands.*</code>에 직결되어 패널 마운트 여부와 무관하게 <code>canExecute()</code> 비활성화 및 헤드리스 실행이 동작합니다.',
+      'undo': '<strong>4-D 해설:</strong> <code>await cmd.execute()</code>가 <code>settleStep()</code> 이후에 resolve하므로 직후 호출한 <code>editor.undo()</code>가 Worker 환경에서도 항상 <code>commit</code> 이후에 실행됩니다.'
+    }
+  };
+
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const group = btn.dataset.tabGroup;
+      const tab = btn.dataset.tab;
+      document.querySelectorAll(`.tab-btn[data-tab-group="${group}"]`).forEach(b => {
+        const active = b === btn;
+        b.classList.toggle('active', active);
+        b.setAttribute('aria-selected', String(active));
+      });
+      document.querySelectorAll(`[data-panel-group="${group}"]`).forEach(p => {
+        p.classList.toggle('hidden', p.dataset.panel !== tab);
+      });
+      const cap = document.getElementById(group + '-caption');
+      if (cap && CAPTIONS[group] && CAPTIONS[group][tab]) {
+        cap.innerHTML = CAPTIONS[group][tab];
+      }
+    });
+  });
+
+  // Zoom controls for SVG plates
+  document.querySelectorAll('.zoom-bar').forEach(bar => {
+    const targetId = bar.dataset.zoomTarget;
+    bar.querySelectorAll('.zoom-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const z = parseFloat(btn.dataset.zoom);
+        bar.querySelectorAll('.zoom-btn').forEach(b => b.classList.toggle('active', b === btn));
+        const target = document.getElementById(targetId);
+        if (!target) return;
+        const svgs = target.tagName.toLowerCase() === 'svg' ? [target] : Array.from(target.querySelectorAll('svg'));
+        svgs.forEach(svg => {
+          const baseW = parseFloat(svg.getAttribute('viewBox').split(' ')[2]);
+          svg.style.width = Math.round(baseW * z) + 'px';
+        });
+      });
+    });
+  });
+
+  // 46-Command Catalog (1:1 verified with examples/showcase/src/editor-core/commands/**/*.ts)
+  const COMMANDS = [
+    // Scene (13)
+    { domain:'scene', id:'scene:rename', path:'commands.scene.rename', mode:'sync', hist:'recordEntry', lock:'허용', note:'scene/metadata.ts · 동일 이름 시 markNoOp()' },
+    { domain:'scene', id:'scene:set-locked', path:'commands.scene.setLocked', mode:'sync', hist:'recordEntry', lock:'허용', note:'scene/metadata.ts · 잠금 설정/해제 단일 Undo 스텝' },
+    { domain:'scene', id:'scene:set-color', path:'commands.scene.setColor', mode:'sync', hist:'recordEntry', lock:'허용', note:'scene/metadata.ts · 메시 색상 메타데이터 변경' },
+    { domain:'scene', id:'scene:set-shading-override', path:'commands.scene.setShadingOverride', mode:'sync', hist:'recordEntry', lock:'허용', note:'scene/metadata.ts · 메시별 진단 셰이딩 오버라이드' },
+    { domain:'scene', id:'scene:duplicate', path:'commands.scene.duplicate', mode:'sync', hist:'WASM+JS', lock:'허용', note:'scene/lifecycle.ts · 비파괴 복제 (새 Item 반환)' },
+    { domain:'scene', id:'scene:mirror', path:'commands.scene.mirror', mode:'async', hist:'WASM', lock:'차단', note:'scene/lifecycle.ts · liveVertexIds===0 시 markNoOp()' },
+    { domain:'scene', id:'scene:remove', path:'commands.scene.remove', mode:'sync', hist:'WASM+JS', lock:'차단', note:'scene/lifecycle.ts · 원자적 파생 참조 1회 정리 + 파킹 복원' },
+    { domain:'scene', id:'scene:create-group', path:'commands.scene.createGroup', mode:'sync', hist:'recordEntry', lock:'허용', note:'scene/groups.ts · NamedGroup 생성' },
+    { domain:'scene', id:'scene:rename-group', path:'commands.scene.renameGroup', mode:'sync', hist:'recordEntry', lock:'허용', note:'scene/groups.ts · id 기준 그룹 이름 변경' },
+    { domain:'scene', id:'scene:remove-group', path:'commands.scene.removeGroup', mode:'sync', hist:'recordEntry', lock:'허용', note:'scene/groups.ts · id 기준 그룹 삭제' },
+    { domain:'scene', id:'scene:toggle-visible', path:'commands.scene.toggleVisible', mode:'sync', hist:'no-history', lock:'허용', note:'scene/visibility.ts · 표시/숨김 토글 (recordHistory:false)' },
+    { domain:'scene', id:'scene:isolate', path:'commands.scene.isolate', mode:'sync', hist:'no-history', lock:'허용', note:'scene/visibility.ts · 선택 메시만 단독 표시' },
+    { domain:'scene', id:'scene:show-all', path:'commands.scene.showAll', mode:'sync', hist:'no-history', lock:'허용', note:'scene/visibility.ts · 모든 메시 다시 표시' },
+
+    // Modeling (11)
+    { domain:'modeling', id:'modeling:boolean', path:'commands.modeling.boolean', mode:'async', hist:'skipEmpty', lock:'조건부', note:'modeling/boolean.ts · boolPair → EditorDocument SSOT' },
+    { domain:'modeling', id:'modeling:batch-boolean', path:'commands.modeling.batchBoolean', mode:'async', hist:'skipEmpty', lock:'조건부', note:'modeling/boolean.ts · keepInputs=true 시 잠금 입력 허용' },
+    { domain:'modeling', id:'modeling:plane-cut', path:'commands.modeling.planeCut', mode:'async', hist:'skipEmpty', lock:'차단', note:'modeling/plane-cut.ts (40L) · Rust end_step() 0-변경 억제' },
+    { domain:'modeling', id:'modeling:offset', path:'commands.modeling.offset', mode:'async', hist:'skipEmpty', lock:'차단', note:'modeling/offset-shell.ts · 수동 markNoOp 0건' },
+    { domain:'modeling', id:'modeling:shell', path:'commands.modeling.shell', mode:'async', hist:'skipEmpty', lock:'차단', note:'modeling/offset-shell.ts · 수동 markNoOp 0건' },
+    { domain:'modeling', id:'modeling:simplify', path:'commands.modeling.simplify', mode:'async', hist:'skipEmpty', lock:'차단', note:'modeling/simplify-remesh.ts · Rust end_step() 자동 억제' },
+    { domain:'modeling', id:'modeling:subdivide', path:'commands.modeling.subdivide', mode:'async', hist:'skipEmpty', lock:'차단', note:'modeling/simplify-remesh.ts · Loop 세분화 실행' },
+    { domain:'modeling', id:'modeling:remesh', path:'commands.modeling.remesh', mode:'async', hist:'skipEmpty', lock:'차단', note:'modeling/simplify-remesh.ts · positionsDigest 제거 완료' },
+    { domain:'modeling', id:'modeling:convex-hull', path:'commands.modeling.convexHull', mode:'async', hist:'skipEmpty', lock:'허용', note:'modeling/hull-extrude.ts · 비파괴 신규 볼록껍질 메시' },
+    { domain:'modeling', id:'modeling:extrude-base', path:'commands.modeling.extrudeBase', mode:'async', hist:'skipEmpty', lock:'차단', note:'modeling/hull-extrude.ts · 오픈 경계 베이스 압출' },
+    { domain:'modeling', id:'modeling:extrude-faces', path:'commands.modeling.extrudeFaces', mode:'async', hist:'skipEmpty', lock:'차단', note:'modeling/hull-extrude.ts · [NEW v2] 선택 삼각형 헤드리스 압출 + Undo/Redo' },
+
+    // Repair (8)
+    { domain:'repair', id:'repair:auto', path:'commands.repair.autoRepair', mode:'async', hist:'skipEmpty', lock:'차단', note:'repair/auto-repair.ts · healer-metrics 델타 보존' },
+    { domain:'repair', id:'repair:run-op', path:'commands.repair.runOp', mode:'async', hist:'skipEmpty', lock:'차단', note:'repair/ops-and-holes.ts · 단일 RepairOp 실행' },
+    { domain:'repair', id:'repair:fill-all-holes', path:'commands.repair.fillAllHoles', mode:'async', hist:'skipEmpty', lock:'차단', note:'repair/ops-and-holes.ts · G0/G1/G2 전체 구멍 채우기' },
+    { domain:'repair', id:'repair:fill-hole', path:'commands.repair.fillHole', mode:'async', hist:'skipEmpty', lock:'차단', note:'repair/ops-and-holes.ts · 특정 루프 연속성 채우기' },
+    { domain:'repair', id:'repair:bridge-partial-arcs', path:'commands.repair.bridgePartialArcs', mode:'async', hist:'skipEmpty', lock:'차단', note:'repair/ops-and-holes.ts · 두 경계 호 브릿지' },
+    { domain:'repair', id:'repair:denoise', path:'commands.repair.denoise', mode:'async', hist:'skipEmpty', lock:'차단', note:'repair/cleanup-and-wrap.ts · 선택 영역(region) 지원' },
+    { domain:'repair', id:'repair:delaunay-flips', path:'commands.repair.delaunayFlips', mode:'async', hist:'skipEmpty', lock:'차단', note:'repair/cleanup-and-wrap.ts · 이면각 제한 플립' },
+    { domain:'repair', id:'repair:wrap', path:'commands.repair.wrap', mode:'async', hist:'skipEmpty', lock:'허용', note:'repair/cleanup-and-wrap.ts · 비파괴 닫힌 외피 메시' },
+
+    // Transform (8)
+    { domain:'transform', id:'transform:icp-align', path:'commands.transform.icpAlign', mode:'async', hist:'skipEmpty', lock:'차단', note:'transform/align.ts · alignPair → EditorDocument SSOT' },
+    { domain:'transform', id:'transform:multistage-align', path:'commands.transform.multistageAlign', mode:'async', hist:'skipEmpty', lock:'차단', note:'transform/align.ts · 다단계 정합 (runInOneStep 제거)' },
+    { domain:'transform', id:'transform:landmark-align', path:'commands.transform.landmarkAlign', mode:'async', hist:'skipEmpty', lock:'차단', note:'transform/align.ts · 랜드마크 쌍 정합' },
+    { domain:'transform', id:'transform:detect-symmetry', path:'commands.transform.detectSymmetry', mode:'async', hist:'read-only', lock:'허용', note:'transform/symmetry.ts · document.symmetry SSOT 갱신' },
+    { domain:'transform', id:'transform:mirror-across-symmetry', path:'commands.transform.mirrorAcrossSymmetry', mode:'async', hist:'skipEmpty', lock:'차단', note:'transform/symmetry.ts · plane.mesh 생존 검증' },
+    { domain:'transform', id:'transform:move-to-origin-center', path:'commands.transform.moveToOriginCenter', mode:'sync', hist:'skipEmpty', lock:'차단', note:'transform/placement.ts · 바운딩 중심 원점 이동' },
+    { domain:'transform', id:'transform:move-to-origin-bottom', path:'commands.transform.moveToOriginBottom', mode:'sync', hist:'skipEmpty', lock:'차단', note:'transform/placement.ts · upAxis 기준 바닥면 정렬' },
+    { domain:'transform', id:'transform:apply-transform', path:'commands.transform.applyTransform', mode:'async', hist:'skipEmpty', lock:'차단', note:'transform/placement.ts · 배치를 정점에 베이크' },
+
+    // Inspect (6)
+    { domain:'inspect', id:'inspect:apply-surface-field', path:'commands.inspect.applySurfaceField', mode:'async', hist:'read-only', lock:'허용', note:'inspect/surface-field.ts · document.surfaceField SSOT' },
+    { domain:'inspect', id:'inspect:clear-surface-field', path:'commands.inspect.clearSurfaceField', mode:'sync', hist:'read-only', lock:'허용', note:'inspect/surface-field.ts · 활성 필드/오버레이 초기화' },
+    { domain:'inspect', id:'inspect:fit-primitive', path:'commands.inspect.fitPrimitive', mode:'async', hist:'read-only', lock:'허용', note:'inspect/primitive-fit.ts · document.metrology SSOT' },
+    { domain:'inspect', id:'inspect:align-to-fitted-primitive', path:'commands.inspect.alignToFittedPrimitive', mode:'async', hist:'skipEmpty', lock:'차단', note:'inspect/primitive-fit.ts · 피팅 프리미티브 기준 정렬' },
+    { domain:'inspect', id:'inspect:slice-contours', path:'commands.inspect.sliceContours', mode:'async', hist:'read-only', lock:'허용', note:'inspect/contours-measure.ts · 단면 등고선 슬라이스' },
+    { domain:'inspect', id:'inspect:measure-selected', path:'commands.inspect.measureSelected', mode:'async', hist:'read-only', lock:'허용', note:'inspect/contours-measure.ts · 부피·표면적·BBox 계측' }
+  ];
+
+  let activeDomain = 'all';
+  const tbody = document.getElementById('cmd-tbody');
+  const searchInput = document.getElementById('cmd-search');
+
+  function renderCommands() {
+    const q = searchInput.value.trim().toLowerCase();
+    const rows = COMMANDS.filter(c => {
+      if (activeDomain !== 'all' && c.domain !== activeDomain) return false;
+      if (!q) return true;
+      return (c.id + ' ' + c.path + ' ' + c.mode + ' ' + c.hist + ' ' + c.lock + ' ' + c.note).toLowerCase().includes(q);
+    });
+    tbody.innerHTML = rows.map(c => {
+      const modeTag = c.mode === 'sync' ? '<span class="tag tag-core">sync</span>' : '<span class="tag tag-sdk">async</span>';
+      const histTag = c.hist === 'read-only' || c.hist === 'no-history'
+        ? `<span class="tag tag-domain">${c.hist}</span>`
+        : `<span class="tag tag-wasm">${c.hist}</span>`;
+      const lockTag = c.lock === '차단'
+        ? '<span class="tag tag-danger">차단</span>'
+        : c.lock === '조건부'
+          ? '<span class="tag tag-ui">조건부</span>'
+          : '<span class="tag tag-core">허용</span>';
+      return `
+        <tr>
+          <td class="mono" style="font-weight:650;color:var(--ink);white-space:nowrap;">${c.id}</td>
+          <td class="mono" style="font-size:0.8rem;">${c.path}</td>
+          <td>${modeTag}</td>
+          <td>${histTag}</td>
+          <td>${lockTag}</td>
+          <td>${c.note}</td>
+        </tr>
+      `;
+    }).join('');
+  }
+
+  document.querySelectorAll('#domain-filters .pill').forEach(btn => {
+    btn.addEventListener('click', () => {
+      activeDomain = btn.dataset.domain;
+      document.querySelectorAll('#domain-filters .pill').forEach(b => b.classList.toggle('active', b === btn));
+      renderCommands();
+    });
+  });
+  searchInput.addEventListener('input', renderCommands);
+  renderCommands();
+</script>
+</body>
+</html>
