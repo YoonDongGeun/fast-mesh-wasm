@@ -1310,7 +1310,7 @@
         [42, 'class', 'ShowcasePointerRouter', '도메인 오너 해석', 'toolState · workspace', 'examples/showcase/src/editor-core/pointer-router.ts:25', 'editor'],
         [43, 'class', 'PointerRouter', '레이어 입력 분배', 'modal > handle > default', 'packages/fast-mesh-wasm/src/editor/pointer-router.ts:178', 'editor', 'key'],
         [44, 'class', 'InputGroup', '선언적 슬롯 그룹', 'slots[] · bindSlot()', 'packages/fast-mesh-wasm/src/editor/input-group.ts:56', 'editor', 'key'],
-        [45, 'interface', 'InteractionHandler', '포인터 처리 규약', 'onPointerDown()', 'packages/fast-mesh-wasm/src/editor/pointer-router.ts:118', 'editor', 'contract'],
+        [45, 'interface', 'InteractionHandler', '포인터 처리 규약', 'onPointer() · onTap()', 'packages/fast-mesh-wasm/src/editor/pointer-router.ts:118', 'editor', 'contract'],
         [52, 'interface', 'ShowcaseInputs', '쇼케이스 3그룹', 'modal · handles · scene', 'examples/showcase/src/editor-core/input-groups.ts:44', 'editor', 'contract'],
         [53, 'class', 'EditorScene', '장면 · 포트 연결', 'camera · cleanup · attach()', 'packages/fast-mesh-wasm/src/editor/editor-scene.ts:127', 'editor'],
         [54, 'class', 'CameraBridge', '카메라 스택 브리지', 'navigationLock · attach()', 'packages/fast-mesh-wasm/src/editor/editor-scene.ts:35', 'editor'],
@@ -1318,7 +1318,7 @@
 
         // Zone 3: Renderer · Three / R3F (cols 6-7, rows 0-5)
         [6, 'interface', 'ViewportRenderer', '렌더러 포트 계약', 'id · camera? · attach()', 'packages/fast-mesh-wasm/src/editor/editor-scene.ts:117', 'renderer', 'contract'],
-        [7, 'interface', 'CameraPort', '카메라 포트 계약', 'focusOn() · setNavigation()', 'packages/fast-mesh-wasm/src/editor/editor-scene.ts:18', 'renderer', 'contract'],
+        [7, 'interface', 'CameraPort', '카메라 포트 계약', 'focusOn() · setNavigationEnabled()', 'packages/fast-mesh-wasm/src/editor/editor-scene.ts:18', 'renderer', 'contract'],
         [16, 'class', 'ThreeViewportAdapter', 'Three.js 어댑터', 'readonly camera: CameraPort', 'examples/showcase/src/viewport/ux/three-viewport-adapter.ts:36', 'renderer', 'key'],
         [17, 'class', 'CanvasInputAdapter', 'DOM→포인터 변환', 'PointerSample · dispatch()', 'examples/showcase/src/viewport/ux/canvas-input-adapter.ts:63', 'renderer'],
         [26, 'class', 'ViewportRuntime', '뷰포트 격리 런타임', 'dragging · multiTouch', 'examples/showcase/src/viewport/ux/viewport-runtime.ts:19', 'renderer'],
@@ -1687,7 +1687,7 @@
         { x: 548, y: 820, cls: 'contract', kind: 'interface', name: 'ToolSession', purpose: '현재 도구 세션', api: 'cancel() · dispose()', source: 'packages/fast-mesh-wasm/src/editor/tool-manager.ts:27' },
         { x: 884, y: 820, cls: 'wasm', kind: 'class', name: 'SceneStore', purpose: '단일 상태 · 이력 허브', api: 'beginStep() · endStep()', source: 'packages/fast-mesh-wasm/src/store/store.ts:104' },
         { x: 1220, y: 820, cls: 'wasm', kind: 'struct', name: 'History (Rust)', purpose: '델타 메멘토 Undo/Redo', api: 'Patch · Placement · Park', source: 'crates/fast-mesh-scene/src/history.rs:288' },
-        { x: 1556, y: 820, cls: 'contract', kind: 'interface', name: 'InteractionHandler', purpose: '포인터 이벤트 처리', api: 'onPointerDown()', source: 'packages/fast-mesh-wasm/src/editor/pointer-router.ts:118' },
+        { x: 1556, y: 820, cls: 'contract', kind: 'interface', name: 'InteractionHandler', purpose: '포인터 이벤트 처리', api: 'onPointer() · onTap()', source: 'packages/fast-mesh-wasm/src/editor/pointer-router.ts:118' },
       ];
 
       function renderTools() {
