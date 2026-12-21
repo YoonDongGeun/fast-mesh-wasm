@@ -839,11 +839,10 @@
       >
         <title id="ovTitle">fast-mesh-wasm · 3D 에디터 전체 구조</title>
         <desc id="ovDesc">
-          React는 명령 실행을 Editor에 전달하고 3개 스토어(EditorDocument,
-          EditorView, EditorTools)를 구독합니다. Editor는 도구·커맨드 실행과
-          Canvas 입력 분배를 맡고, Renderer는 Three.js와 FastMesh로 결과를
-          그립니다. 아래 WASM Engine은 SceneStore, Worker, Rust 델타 메멘토
-          이력을 단일 타임라인으로 제공합니다.
+          React는 명령 실행을 Editor에 전달하고 3개 상태 저장소(EditorDocument,
+          EditorView, EditorTools)를 구독합니다. Editor는 도구·명령 실행과
+          Canvas 입력 처리를 맡고, Renderer는 Three.js로 3D 화면을 그립니다.
+          아래 WASM Engine은 메시 연산, 장면 저장, Undo/Redo를 담당합니다.
         </desc>
         <defs>
           <marker
@@ -899,15 +898,15 @@
             fill="#007d91"
           />
           <text x="176" y="61" class="ov-name" fill="#ffffff">Editor</text>
-          <text x="176" y="152" class="ov-role">도구 · 커맨드 실행</text>
-          <text x="176" y="202" class="ov-role">입력 분배</text>
+          <text x="176" y="152" class="ov-role">도구 · 명령 실행</text>
+          <text x="176" y="202" class="ov-role">입력 처리</text>
         </g>
 
         <g transform="translate(1176 200)">
           <rect class="ov-box" width="352" height="248" rx="14" fill="#ffffff" />
           <path d="M0 92V14Q0 0 14 0H338Q352 0 352 14V92Z" fill="#edf3f7" />
           <text x="176" y="61" class="ov-name">Renderer</text>
-          <text x="176" y="152" class="ov-role">Three.js · &lt;FastMesh&gt;</text>
+          <text x="176" y="152" class="ov-role">3D 렌더링 (Three.js)</text>
           <text x="176" y="202" class="ov-role">카메라 제어</text>
         </g>
 
@@ -935,7 +934,7 @@
           />
           <text x="328" y="34" class="ov-name-wasm">WASM Engine</text>
           <text x="328" y="87" class="ov-role-wasm">
-            SceneStore · Worker · Rust 델타 메멘토
+            메시 연산 · 장면 저장 · Undo/Redo
           </text>
         </g>
 
@@ -947,10 +946,10 @@
         <text class="ov-label" x="652" y="584" text-anchor="end">클릭 · 드래그</text>
 
         <path class="ov-arrow" d="M868 452V516" marker-start="url(#tip)" />
-        <text class="ov-label" x="888" y="492" text-anchor="start">RPC · 단일 이력</text>
+        <text class="ov-label" x="888" y="492" text-anchor="start">연산 · 이력</text>
 
         <path class="ov-arrow" d="M1284 518V452" />
-        <text class="ov-label" x="1264" y="492" text-anchor="end">증분 버퍼</text>
+        <text class="ov-label" x="1264" y="492" text-anchor="end">변경된 메시</text>
 
         <path class="ov-arrow" d="M1478 449V702" />
         <text class="ov-label" x="1456" y="676" text-anchor="end">3D 표시</text>
@@ -1004,7 +1003,7 @@
         <rect width="1600" height="900" fill="#ffffff" />
         <text x="72" y="92" class="if-title">공통 인터페이스</text>
         <text x="72" y="145" class="if-summary">
-          UI · 에디터 · 렌더러 · WASM 엔진은 6개 핵심 계약으로만 통신합니다.
+          화면 · 에디터 · 렌더러 · 엔진은 6개 인터페이스로만 연결됩니다.
         </text>
         <g transform="translate(1284 62)">
           <polygon
@@ -1024,60 +1023,60 @@
 
         <!-- Top row (3 cards, w=376, h=226, gaps=164) — inline geometry avoids <use> shadow CSS var bug -->
         <g class="if-card" transform="translate(72 236)">
-          <title>React 얇은 뷰는 useSyncExternalStore 기반 훅으로 3개 스토어의 바뀐 슬라이스만 구독합니다. (editor-core/react.tsx)</title>
+          <title>React UI는 useSyncExternalStore 기반 훅으로 3개 상태 저장소의 바뀐 값만 구독합니다. (editor-core/react.tsx)</title>
           <rect class="if-body" width="376" height="226" rx="14" />
           <path class="if-head" d="M0 100V14Q0 0 14 0H362Q376 0 376 14V100Z" />
           <text x="188" y="34" class="if-kind">«UI»</text>
           <text x="188" y="75" class="if-name">React · Hooks</text>
-          <text x="188" y="150" class="if-role">상태 구독 및 패널 렌더링</text>
+          <text x="188" y="150" class="if-role">화면 표시 · 상태 구독</text>
           <text x="188" y="192" class="if-method">useDocument · useView</text>
         </g>
         <g class="if-card key" transform="translate(612 236)">
-          <title>SDK BaseEditorCore가 수명·도구·명령·NavigationLock 보일러플레이트를 제공하고 Editor(130L)가 3개 스토어와 pointer를 조합합니다.</title>
+          <title>SDK BaseEditorCore가 도구·명령·입력·종료 정리를 제공하고, 쇼케이스 Editor(130줄)가 3개 상태 저장소와 pointer를 조합합니다.</title>
           <rect class="if-body" width="376" height="226" rx="14" />
           <path class="if-head" d="M0 100V14Q0 0 14 0H362Q376 0 376 14V100Z" />
           <text x="188" y="34" class="if-kind">«abstract»</text>
           <text x="188" y="75" class="if-name">BaseEditorCore</text>
-          <text x="188" y="150" class="if-role">명령 · 도구 · 입력 · 수명 통합</text>
+          <text x="188" y="150" class="if-role">도구 · 명령 · 입력 총괄</text>
           <text x="188" y="192" class="if-method">commands · undo · tools</text>
         </g>
         <g class="if-card contract" transform="translate(1152 236)">
-          <title>ThreeViewportAdapter가 ViewportRenderer와 CameraPort를 구현해 Three.js·TrackballControls를 격리합니다.</title>
+          <title>ThreeViewportAdapter가 ViewportRenderer와 CameraPort를 구현해 Three.js·카메라 제어를 UI와 분리합니다.</title>
           <rect class="if-body" width="376" height="226" rx="14" />
           <path class="if-head" d="M0 100V14Q0 0 14 0H362Q376 0 376 14V100Z" />
           <text x="188" y="34" class="if-kind">«interface»</text>
           <text x="188" y="75" class="if-name-sm">ViewportRenderer</text>
-          <text x="188" y="150" class="if-role">3D 어댑터와 카메라 포트</text>
+          <text x="188" y="150" class="if-role">3D 뷰포트 · 카메라 연결</text>
           <text x="188" y="192" class="if-method">attach · CameraPort</text>
         </g>
 
         <!-- Bottom row (3 cards) -->
         <g class="if-card contract" transform="translate(72 600)">
-          <title>선언적 슬롯 순서만으로 포인터 우선순위를 결정합니다. ShowcasePointerRouter가 modal(12)·handles(3)·scene(3)을 소유합니다.</title>
+          <title>슬롯 목록 순서대로 마우스·터치 우선순위를 정합니다. ShowcasePointerRouter가 modal(12)·handles(3)·scene(3)을 소유합니다.</title>
           <rect class="if-body" width="376" height="226" rx="14" />
           <path class="if-head" d="M0 100V14Q0 0 14 0H362Q376 0 376 14V100Z" />
           <text x="188" y="34" class="if-kind">«class»</text>
           <text x="188" y="75" class="if-name">InputGroup</text>
-          <text x="188" y="150" class="if-role">선언적 입력 슬롯 우선순위</text>
+          <text x="188" y="150" class="if-role">입력 우선순위 관리</text>
           <text x="188" y="192" class="if-method">slots · bindSlot</text>
         </g>
         <g class="if-card contract" transform="translate(612 600)">
-          <title>EditorCommand는 호출 캡슐화(Command 패턴)를 담당하며, ToolDefinition은 선택적 입력 그룹(input?)과 세션 생성을 정의합니다.</title>
+          <title>EditorCommand는 개별 편집 기능 실행 규격이며, ToolDefinition은 도구 활성화 시 필요한 입력과 정리를 정의합니다.</title>
           <rect class="if-body" width="376" height="226" rx="14" />
           <path class="if-head" d="M0 100V14Q0 0 14 0H362Q376 0 376 14V100Z" />
           <text x="188" y="34" class="if-kind">«interface»</text>
           <text x="188" y="75" class="if-name-sm">EditorCommand</text>
-          <text x="188" y="150" class="if-role">커맨드 실행 · 도구 계약</text>
+          <text x="188" y="150" class="if-role">기능 실행 · 도구 규격</text>
           <text x="188" y="192" class="if-method">canExecute · execute</text>
         </g>
         <g class="if-card wasm-contract" transform="translate(1152 600)">
-          <title>SceneStore가 StepHost를 구현하고 SceneLike를 감쌉니다. WorkerScene은 SceneLike를 구현하며, 실제 Undo/Redo는 Rust History 델타 메멘토가 수행합니다.</title>
+          <title>SceneStore가 StepHost를 구현하고 SceneLike를 감쌉니다. WorkerScene은 SceneLike를 구현하며, 실제 Undo/Redo는 Rust History가 변경분을 기록해 처리합니다.</title>
           <rect class="if-body" width="376" height="226" rx="14" />
           <path class="if-head" d="M0 100V14Q0 0 14 0H362Q376 0 376 14V100Z" />
           <text x="188" y="34" class="if-kind">«interface»</text>
           <text x="188" y="75" class="if-name-sm">SceneLike · StepHost</text>
-          <text x="188" y="150" class="if-role">단일 이력 · Rust 델타</text>
-          <text x="188" y="192" class="if-method">SceneStore · Rust 델타</text>
+          <text x="188" y="150" class="if-role">장면 저장 · 실행 취소</text>
+          <text x="188" y="192" class="if-method">SceneStore · WorkerScene</text>
         </g>
 
         <!-- Clean non-overlapping arrows -->
@@ -1091,14 +1090,14 @@
         <text class="if-method" x="1070" y="381">EditorScene</text>
 
         <path class="if-arrow" d="M260 598V532H680V467" />
-        <text class="if-label" x="470" y="514">슬롯 분배</text>
+        <text class="if-label" x="470" y="514">입력 전달</text>
 
         <path class="if-arrow" d="M800 464V595" />
         <rect x="734" y="514" width="132" height="32" rx="6" fill="#ffffff" />
         <text class="if-label" x="800" y="538">등록 · 실행</text>
 
         <path class="if-arrow" d="M920 464V532H1340V595" />
-        <text class="if-label" x="1130" y="514">트랜잭션 · 이력</text>
+        <text class="if-label" x="1130" y="514">변경 · 이력</text>
 
         <path class="if-arrow" d="M610 713H453" />
         <text class="if-label" x="530" y="694">입력 연결</text>
@@ -1121,11 +1120,11 @@
       >
         <title id="toolsTitle">fast-mesh-wasm · 도구 &amp; 커맨드 구조</title>
         <desc id="toolsSummary">
-          왼쪽은 5개 커맨드 도메인(46개 커맨드, 30개 마이크로 모듈)과 통합
-          editor.pointer의 3개 InputGroup(modal 12, handles 3, scene 3 = 18슬롯)을
-          보여줍니다. 오른쪽 UML은 3-Store(EditorDocument, EditorView,
+          왼쪽은 5개 커맨드 도메인(46개 기능 명령, 30개 모듈)과 통합
+          editor.pointer의 3개 입력 그룹(modal 12, handles 3, scene 3 = 18슬롯)을
+          보여줍니다. 오른쪽 UML은 상태 저장소 3개(EditorDocument, EditorView,
           EditorTools), ShowcasePointerRouter, ToolManager, CommandRunner,
-          ThreeViewportAdapter, SceneStore, Rust History(델타 메멘토)를
+          ThreeViewportAdapter, SceneStore, Rust History(Undo/Redo)의 관계를
           명확히 분리합니다.
         </desc>
         <defs>
@@ -1177,7 +1176,7 @@
         <rect width="1920" height="1080" fill="#ffffff" />
         <text x="64" y="94" class="t-title">도구 &amp; 커맨드 구조</text>
         <text x="64" y="150" class="t-summary">
-          Command 실행과 Rust 델타 이력을 분리하고, 18개 입력을 3개 InputGroup으로 선언합니다.
+          기능 실행(Command)과 Undo/Redo를 분리하고, 18개 입력을 3개 그룹으로 정리합니다.
         </text>
         <g transform="translate(1596 58)">
           <polygon
@@ -1274,17 +1273,17 @@
         <path class="t-bridge" d="M694 806V762H1296V692" />
         <path class="link" d="M694 806V762H1296V692" />
 
-        <!-- SceneStore owns Rust History (Delta Memento) -->
+        <!-- SceneStore owns Rust History (Undo/Redo) -->
         <path class="owns-wasm" d="M1512 892H1552" />
 
         <g id="sharedClasses"></g>
         <g id="toolsLabels">
-          <rect x="988" y="201" width="240" height="30" rx="6" fill="#ffffff" />
-          <text class="t-edge-label" x="1108" y="222">46개 커맨드 «Command»</text>
-          <rect x="1064" y="1013" width="264" height="30" rx="6" fill="#ffffff" />
-          <text class="t-edge-label" x="1196" y="1034">3개 인스턴스 · 18슬롯 배선</text>
+          <rect x="1028" y="201" width="160" height="30" rx="6" fill="#ffffff" />
+          <text class="t-edge-label" x="1108" y="222">46개 기능 명령</text>
+          <rect x="1076" y="1013" width="240" height="30" rx="6" fill="#ffffff" />
+          <text class="t-edge-label" x="1196" y="1034">3개 입력 그룹 · 18개 슬롯</text>
           <text class="t-edge-label-sm" x="1534" y="314">실행</text>
-          <text class="t-edge-label" x="694" y="468">3 stores</text>
+          <text class="t-edge-label" x="694" y="468">상태 3개</text>
           <text class="t-edge-label" x="1030" y="468">tools</text>
           <rect x="1244" y="458" width="76" height="24" rx="4" fill="#ffffff" />
           <text class="t-edge-label" x="1282" y="476">pointer</text>
@@ -1292,7 +1291,7 @@
           <text class="t-edge-label-sm" x="1534" y="588">3그룹</text>
           <text class="t-edge-label" x="1030" y="724">register · open</text>
           <text class="t-edge-label" x="836" y="762">CanvasInputAdapter</text>
-          <text class="t-edge-label-sm" x="1534" y="876">델타</text>
+          <text class="t-edge-label-sm" x="1534" y="876">이력</text>
         </g>
       </svg>
 
@@ -1394,7 +1393,7 @@
           <rect x="36" y="148" width="768" height="72" rx="11" fill="#e1eaf2" />
           <text x="64" y="197" class="c-zone">React &amp; Hooks</text>
           <text x="776" y="194" class="c-subtitle" text-anchor="end">
-            화면 · 3-Store 구독
+            화면 · 상태 구독
           </text>
 
           <!-- Zone 2: Editor Core (cols 2-4) -->
@@ -1402,7 +1401,7 @@
           <rect x="828" y="148" width="1152" height="72" rx="11" fill="#007d91" />
           <text x="856" y="197" class="c-zone" fill="#ffffff">Editor Core</text>
           <text x="1952" y="194" class="c-subtitle" fill="#e4fcff" text-anchor="end">
-            3스토어 · 단일 pointer · 커맨드 · 도구 수명
+            상태 3개 · 입력 · 명령 · 도구 관리
           </text>
 
           <!-- Zone 3: Renderer (cols 5-6) -->
@@ -1410,7 +1409,7 @@
           <rect x="2004" y="148" width="768" height="72" rx="11" fill="#e1eaf2" />
           <text x="2032" y="197" class="c-zone">Renderer</text>
           <text x="2744" y="194" class="c-subtitle" text-anchor="end">
-            Three.js · R3F · &lt;FastMesh&gt;
+            Three.js · R3F · 3D 화면
           </text>
 
           <!-- Zone 4: WASM & Worker (cols 7-8) -->
@@ -1418,32 +1417,32 @@
           <rect x="2796" y="148" width="768" height="72" rx="11" fill="#5c468d" />
           <text x="2824" y="197" class="c-zone" fill="#ffffff">WASM &amp; Worker</text>
           <text x="3536" y="194" class="c-subtitle" fill="#efe9ff" text-anchor="end">
-            SceneStore · Worker · 델타 메멘토
+            메시 연산 · 저장 · Undo/Redo
           </text>
 
           <!-- Subtle balanced zone annotation cards (non-node footnotes) -->
           <g transform="translate(70 924)">
             <rect width="700" height="314" rx="12" fill="#ffffff" stroke="#c8d7e1" stroke-width="2" />
-            <text x="30" y="50" class="note-title">3-Store 슬라이스 구독 규칙</text>
-            <text x="30" y="96" class="note-body">• useSyncExternalStore + Object.is 비교로 바뀐 슬라이스만 리렌더</text>
-            <text x="30" y="136" class="note-body">• EditorView가 뷰포트 + 셸(activeTool · historyStack)을 통합 소유</text>
-            <text x="30" y="176" class="note-body">• openTool()이 activeTool과 rightVisible을 단일 알림으로 원자 갱신</text>
+            <text x="30" y="50" class="note-title">상태 구독 방식 (최소 리렌더)</text>
+            <text x="30" y="96" class="note-body">• useSyncExternalStore로 바뀐 값만 감지해 필요한 패널만 다시 그림</text>
+            <text x="30" y="136" class="note-body">• EditorView 하나가 화면 설정·열린 도구·이력 목록을 함께 관리</text>
+            <text x="30" y="176" class="note-body">• openTool()이 도구 전환과 오른쪽 패널 열기를 한 번에 갱신</text>
             <text x="30" y="232" class="note-code">useDocument · useView · useToolState</text>
             <text x="30" y="268" class="note-sub">EditorContext · SceneProvider · useSelection · useCommandRunner</text>
           </g>
 
           <g transform="translate(2038 1111)">
             <rect width="700" height="126" rx="12" fill="#ffffff" stroke="#c8d7e1" stroke-width="2" />
-            <text x="28" y="46" class="note-title">증분 GPU 버퍼 업로드</text>
+            <text x="28" y="46" class="note-title">바뀐 부분만 GPU 반영</text>
             <text x="28" y="84" class="note-code-wasm" style="fill:#264b65">onChanges dirty range → BufferGeometry 부분 복사</text>
-            <text x="28" y="109" class="note-body">60Hz 드래그·호버 상태는 ViewportRuntime에 격리 (React 리렌더 0)</text>
+            <text x="28" y="109" class="note-body">60Hz 드래그·호버는 React를 거치지 않고 뷰포트에서 직접 처리</text>
           </g>
 
           <g transform="translate(2830 1111)">
             <rect width="700" height="126" rx="12" fill="#ffffff" stroke="#c6b8e0" stroke-width="2" />
-            <text x="28" y="46" class="note-title" style="fill:#3b2868">Delta Memento (Command 스택 아님)</text>
-            <text x="28" y="84" class="note-code-wasm">Change::Edit(Patch) · Placement{old,new} · Add/Remove</text>
-            <text x="28" y="109" class="note-body">History::end() -&gt; Result&lt;bool&gt;가 0-변경 유령 스텝 자동 차단</text>
+            <text x="28" y="46" class="note-title" style="fill:#3b2868">변경분 기반 Undo/Redo (Rust History)</text>
+            <text x="28" y="84" class="note-code-wasm">바뀐 정점(Patch) · 위치(Placement) · 추가/삭제만 가볍게 기록</text>
+            <text x="28" y="109" class="note-body">실제 변경이 없는 빈 작업은 이력에 쌓이지 않도록 자동 차단</text>
           </g>
 
           <!-- Bottom Strip: Commands & unified editor.pointer InputGroups -->
@@ -1454,7 +1453,7 @@
             5개 커맨드 도메인 (46 cmds · 30모듈) &amp; editor.pointer 3개 그룹 (18슬롯)
           </text>
           <text x="3536" y="1373" class="c-subtitle" text-anchor="end" fill="#4f3a80">
-            Command = 호출 캡슐화 · Rust History = 실제 Undo/Redo 델타 메멘토
+            Command = 기능 실행 단위 · Rust History = 변경분 기반 Undo/Redo
           </text>
         </g>
 
@@ -1479,49 +1478,49 @@
       // 37 curated core nodes across 4 zones (cols 0-1 React, 2-4 Editor, 5-6 Renderer, 7-8 WASM).
       const nodes = [
         // Zone 1: React & Hooks (cols 0-1, 6 core nodes)
-        [0, 'component', 'App', '앱 셸 루트', 'engine · loader · editor', 'examples/showcase/src/app/App.tsx:33', 'web'],
-        [1, 'component', 'EditorProvider', '에디터 컨텍스트', 'editor · children', 'examples/showcase/src/editor-core/react.tsx:27', 'web'],
-        [10, 'hook', 'useDocument', '문서 슬라이스 훅', 'EditorDocumentSnapshot', 'examples/showcase/src/editor-core/react.tsx:41', 'web'],
-        [11, 'hook', 'useView', '뷰 · 셸 · 이력 훅', 'EditorViewSnapshot', 'examples/showcase/src/editor-core/react.tsx:46', 'web'],
-        [20, 'hook', 'useToolState', '도구 파라미터 훅', 'EditorToolsSnapshot', 'examples/showcase/src/editor-core/react.tsx:51', 'web'],
-        [21, 'component', 'MeshEditorWorkspace', '메시 작업공간 UI', 'panels · viewport', 'examples/showcase/src/editors/mesh/MeshEditor.tsx:45', 'web'],
+        [0, 'component', 'App', '앱 최상위 루트', 'engine · loader · editor', 'examples/showcase/src/app/App.tsx:33', 'web'],
+        [1, 'component', 'EditorProvider', '에디터 공유 컨텍스트', 'editor · children', 'examples/showcase/src/editor-core/react.tsx:27', 'web'],
+        [10, 'hook', 'useDocument', '문서 상태 훅', 'EditorDocumentSnapshot', 'examples/showcase/src/editor-core/react.tsx:41', 'web'],
+        [11, 'hook', 'useView', '화면·이력 상태 훅', 'EditorViewSnapshot', 'examples/showcase/src/editor-core/react.tsx:46', 'web'],
+        [20, 'hook', 'useToolState', '도구 설정 훅', 'EditorToolsSnapshot', 'examples/showcase/src/editor-core/react.tsx:51', 'web'],
+        [21, 'component', 'MeshEditorWorkspace', '메시 작업 화면', 'panels · viewport', 'examples/showcase/src/editors/mesh/MeshEditor.tsx:45', 'web'],
 
         // Zone 2: Editor Core (cols 2-4, rows 0-4 = 15 core nodes)
-        [2, 'class', 'Editor', '쇼케이스 루트 (130L)', 'pointer · view · commands', 'examples/showcase/src/editor-core/editor.ts:30', 'editor', 'key'],
+        [2, 'class', 'Editor', '에디터 진입점 (130L)', 'pointer · view · commands', 'examples/showcase/src/editor-core/editor.ts:30', 'editor', 'key'],
         [3, 'abstract', 'BaseEditorCore', 'SDK 공통 코어', 'tools · runner · pointer', 'packages/fast-mesh-wasm/src/editor/editor-core.ts:61', 'editor', 'key'],
-        [4, 'class', 'CommandBus', '팔레트·단축키 버스', 'register() · dispatch()', 'examples/showcase/src/editor-core/command-bus.ts:34', 'editor'],
-        [12, 'class', 'EditorDocument', '문서 SSOT', 'items · parking · meta', 'examples/showcase/src/editor-core/document/editor-document.ts:198', 'editor', 'key'],
-        [13, 'class', 'EditorView', '뷰 · 셸 · 이력 통합', 'openTool() · preset', 'examples/showcase/src/editor-core/state/editor-view.ts:225', 'editor', 'key'],
-        [14, 'class', 'EditorTools', '도구 파라미터 스토어', 'sculpt · mask · collision', 'examples/showcase/src/editor-core/state/editor-tools.ts:223', 'editor'],
-        [22, 'class', 'CommandRunner', '트랜잭션 실행기', 'run() · runSync() · busy', 'packages/fast-mesh-wasm/src/editor/command-runner.ts:83', 'editor', 'key'],
-        [23, 'interface', 'EditorCommand', '커맨드 계약', 'canExecute() · execute()', 'packages/fast-mesh-wasm/src/editor/command-runner.ts:21', 'editor', 'contract'],
-        [24, 'class', 'ToolManager', '도구 수명 관리', 'register() · syncActive()', 'packages/fast-mesh-wasm/src/editor/tool-manager.ts:51', 'editor'],
-        [32, 'interface', 'ToolDefinition', '도구 등록 규약', 'id · input? · open()', 'packages/fast-mesh-wasm/src/editor/tool-manager.ts:35', 'editor', 'contract'],
-        [33, 'class', 'EditorScene', '장면 · 카메라 연결', 'camera · cleanup · attach()', 'packages/fast-mesh-wasm/src/editor/editor-scene.ts:127', 'editor'],
-        [34, 'class', 'NavigationLock', '오빗 잠금 가드', 'acquire() · onChange()', 'packages/fast-mesh-wasm/src/editor/navigation-lock.ts:19', 'editor'],
-        [42, 'class', 'ShowcasePointerRouter', '단일 입력 (18슬롯)', 'modal · handles · scene', 'examples/showcase/src/editor-core/pointer-router.ts:60', 'editor', 'key'],
-        [43, 'class', 'PointerRouter', '레이어 입력 분배', 'modal > handle > default', 'packages/fast-mesh-wasm/src/editor/pointer-router.ts:178', 'editor', 'key'],
-        [44, 'class', 'InputGroup', '선언적 슬롯 그룹', 'slots[] · bindSlot()', 'packages/fast-mesh-wasm/src/editor/input-group.ts:56', 'editor', 'key'],
+        [4, 'class', 'CommandBus', '팔레트·단축키 실행', 'register() · dispatch()', 'examples/showcase/src/editor-core/command-bus.ts:34', 'editor'],
+        [12, 'class', 'EditorDocument', '문서·선택 상태', 'items · parking · meta', 'examples/showcase/src/editor-core/document/editor-document.ts:198', 'editor', 'key'],
+        [13, 'class', 'EditorView', '화면·패널·이력 통합', 'openTool() · preset', 'examples/showcase/src/editor-core/state/editor-view.ts:225', 'editor', 'key'],
+        [14, 'class', 'EditorTools', '도구 설정 상태', 'sculpt · mask · collision', 'examples/showcase/src/editor-core/state/editor-tools.ts:223', 'editor'],
+        [22, 'class', 'CommandRunner', '명령 실행·잠금 관리', 'run() · runSync() · busy', 'packages/fast-mesh-wasm/src/editor/command-runner.ts:83', 'editor', 'key'],
+        [23, 'interface', 'EditorCommand', '개별 기능 명령', 'canExecute() · execute()', 'packages/fast-mesh-wasm/src/editor/command-runner.ts:21', 'editor', 'contract'],
+        [24, 'class', 'ToolManager', '도구 전환·정리', 'register() · syncActive()', 'packages/fast-mesh-wasm/src/editor/tool-manager.ts:51', 'editor'],
+        [32, 'interface', 'ToolDefinition', '도구 정의 규격', 'id · input? · open()', 'packages/fast-mesh-wasm/src/editor/tool-manager.ts:35', 'editor', 'contract'],
+        [33, 'class', 'EditorScene', '장면·카메라 연결', 'camera · cleanup · attach()', 'packages/fast-mesh-wasm/src/editor/editor-scene.ts:127', 'editor'],
+        [34, 'class', 'NavigationLock', '드래그 중 카메라 잠금', 'acquire() · onChange()', 'packages/fast-mesh-wasm/src/editor/navigation-lock.ts:19', 'editor'],
+        [42, 'class', 'ShowcasePointerRouter', '입력 분배 (18슬롯)', 'modal · handles · scene', 'examples/showcase/src/editor-core/pointer-router.ts:60', 'editor', 'key'],
+        [43, 'class', 'PointerRouter', '레이어별 입력 분배', 'modal > handle > default', 'packages/fast-mesh-wasm/src/editor/pointer-router.ts:178', 'editor', 'key'],
+        [44, 'class', 'InputGroup', '입력 우선순위 그룹', 'slots[] · bindSlot()', 'packages/fast-mesh-wasm/src/editor/input-group.ts:56', 'editor', 'key'],
 
         // Zone 3: Renderer · Three / R3F (cols 5-6, rows 0-3 = 8 core nodes)
-        [5, 'interface', 'ViewportRenderer', '렌더러 포트 계약', 'id · camera? · attach()', 'packages/fast-mesh-wasm/src/editor/editor-scene.ts:117', 'renderer', 'contract'],
-        [6, 'interface', 'CameraPort', '카메라 포트 계약', 'setNavigationEnabled()', 'packages/fast-mesh-wasm/src/editor/editor-scene.ts:18', 'renderer', 'contract'],
+        [5, 'interface', 'ViewportRenderer', '렌더러 연결 규격', 'id · camera? · attach()', 'packages/fast-mesh-wasm/src/editor/editor-scene.ts:117', 'renderer', 'contract'],
+        [6, 'interface', 'CameraPort', '카메라 제어 규격', 'setNavigationEnabled()', 'packages/fast-mesh-wasm/src/editor/editor-scene.ts:18', 'renderer', 'contract'],
         [15, 'class', 'ThreeViewportAdapter', 'Three.js 어댑터', 'readonly camera: CameraPort', 'examples/showcase/src/viewport/ux/three-viewport-adapter.ts:36', 'renderer', 'key'],
-        [16, 'class', 'CanvasInputAdapter', 'DOM→포인터 변환', 'PointerSample · dispatch()', 'examples/showcase/src/viewport/ux/canvas-input-adapter.ts:63', 'renderer'],
-        [25, 'component', 'Viewport', 'R3F 캔버스 호스트', 'Canvas · Orbit · Adapter', 'examples/showcase/src/viewport/ui/Viewport.tsx:64', 'renderer'],
-        [26, 'hook', 'useInputSlot', '슬롯 바인딩 훅', 'group.bindSlot(slot)', 'examples/showcase/src/viewport/ux/use-viewport-interaction.ts:27', 'renderer'],
-        [35, 'component', 'FastMesh', '증분 버퍼 메시', 'onChanges dirty upload', 'packages/fast-mesh-wasm/src/r3f/index.ts:189', 'renderer'],
-        [36, 'function', 'bindMesh', '지오메트리 바인딩', 'SceneLike · MeshHandle', 'packages/fast-mesh-wasm/src/three/mesh.ts:220', 'renderer'],
+        [16, 'class', 'CanvasInputAdapter', '마우스·터치 변환', 'PointerSample · dispatch()', 'examples/showcase/src/viewport/ux/canvas-input-adapter.ts:63', 'renderer'],
+        [25, 'component', 'Viewport', '3D 캔버스 영역', 'Canvas · Orbit · Adapter', 'examples/showcase/src/viewport/ui/Viewport.tsx:64', 'renderer'],
+        [26, 'hook', 'useInputSlot', '입력 슬롯 연결 훅', 'group.bindSlot(slot)', 'examples/showcase/src/viewport/ux/use-viewport-interaction.ts:27', 'renderer'],
+        [35, 'component', 'FastMesh', '부분 갱신 3D 메시', 'onChanges dirty upload', 'packages/fast-mesh-wasm/src/r3f/index.ts:189', 'renderer'],
+        [36, 'function', 'bindMesh', '메시 지오메트리 연결', 'SceneLike · MeshHandle', 'packages/fast-mesh-wasm/src/three/mesh.ts:220', 'renderer'],
 
         // Zone 4: WASM & Worker (cols 7-8, rows 0-3 = 8 core nodes)
-        [7, 'class', 'SceneStore', '단일 상태·이력 허브', 'beginStep() · endStep()', 'packages/fast-mesh-wasm/src/store/store.ts:104', 'wasm', 'key-wasm'],
-        [8, 'interface', 'SceneLike', '엔진 공통 계약', 'SceneDomainsLike', 'packages/fast-mesh-wasm/src/scene-like.ts:66', 'wasm', 'contract'],
-        [17, 'interface', 'StepHost', '트랜잭션 호스트', 'recordEntry() · settleStep()', 'packages/fast-mesh-wasm/src/editor/command-runner.ts:9', 'wasm', 'contract'],
-        [18, 'class', 'WorkerScene', '비동기 Worker 프록시', 'implements SceneLike', 'packages/fast-mesh-wasm/src/worker/client.ts:543', 'wasm'],
-        [27, 'function', 'runEngine', 'Worker RPC 루프', 'runEngine(port, opts)', 'packages/fast-mesh-wasm/src/worker/engine.ts:226', 'wasm'],
-        [28, 'function', 'serveEngine', 'Worker 부트스트랩', 'serveEngine(endpoint)', 'packages/fast-mesh-wasm/src/worker/engine.ts:262', 'wasm'],
-        [37, 'struct', 'WasmScene', 'Rust WASM 장면', 'wasm-bindgen · Rayon', 'crates/fast-mesh-wasm/src/scene.rs:55', 'wasm'],
-        [38, 'struct', 'History', '델타 메멘토 스택', 'undo() · redo() · end()', 'crates/fast-mesh-scene/src/history.rs:288', 'wasm', 'key-wasm'],
+        [7, 'class', 'SceneStore', '장면 상태·이력 허브', 'beginStep() · endStep()', 'packages/fast-mesh-wasm/src/store/store.ts:104', 'wasm', 'key-wasm'],
+        [8, 'interface', 'SceneLike', '엔진 공통 인터페이스', 'SceneDomainsLike', 'packages/fast-mesh-wasm/src/scene-like.ts:66', 'wasm', 'contract'],
+        [17, 'interface', 'StepHost', '이력 단계 기록 규격', 'recordEntry() · settleStep()', 'packages/fast-mesh-wasm/src/editor/command-runner.ts:9', 'wasm', 'contract'],
+        [18, 'class', 'WorkerScene', '백그라운드 Worker 연결', 'implements SceneLike', 'packages/fast-mesh-wasm/src/worker/client.ts:543', 'wasm'],
+        [27, 'function', 'runEngine', 'Worker 요청 처리', 'runEngine(port, opts)', 'packages/fast-mesh-wasm/src/worker/engine.ts:226', 'wasm'],
+        [28, 'function', 'serveEngine', 'Worker 시작 진입점', 'serveEngine(endpoint)', 'packages/fast-mesh-wasm/src/worker/engine.ts:262', 'wasm'],
+        [37, 'struct', 'WasmScene', 'Rust WASM 메시 엔진', 'wasm-bindgen · Rayon', 'crates/fast-mesh-wasm/src/scene.rs:55', 'wasm'],
+        [38, 'struct', 'History', '변경분 Undo/Redo', 'undo() · redo() · end()', 'crates/fast-mesh-scene/src/history.rs:288', 'wasm', 'key-wasm'],
       ];
 
       // 5 Command Domains (46 commands total) verified on disk.
@@ -1640,8 +1639,8 @@
       const classStructCount = nodes.filter((n) => n[1] === 'class' || n[1] === 'abstract' || n[1] === 'struct').length;
       const ifaceCount = nodes.filter((n) => n[1] === 'interface').length;
       document.getElementById('counts').textContent =
-        '클래스·구조체 ' + classStructCount + ' · 인터페이스 ' + ifaceCount +
-        ' 포함 · 핵심 심볼 ' + nodes.length + '개 + 도메인 5개 · 슬롯 18개';
+        '핵심 심볼 ' + nodes.length + '개 (클래스·구조체 ' + classStructCount +
+        ' · 인터페이스 ' + ifaceCount + ') + 명령 도메인 5개 · 입력 슬롯 18개';
 
       for (const [id, kind, name, role, member, source, tier, highlight = ''] of nodes) {
         const col = id % 10;
@@ -1856,19 +1855,19 @@
 
       const sharedSpecs = [
         // Row 0 (y=244, h=168)
-        { x: 548, y: 244, h: 168, cls: 'key', kind: 'class', name: 'Editor', purpose: '쇼케이스 루트 (130L)', api: '3 stores · pointer · bus', source: 'examples/showcase/src/editor-core/editor.ts:30' },
-        { x: 884, y: 244, h: 168, cls: 'key', kind: 'abstract', name: 'BaseEditorCore', purpose: 'SDK 공통 코어', api: 'tools · runner · pointer', source: 'packages/fast-mesh-wasm/src/editor/editor-core.ts:61' },
-        { x: 1220, y: 244, h: 168, cls: 'editor', kind: 'class', name: 'CommandRunner', purpose: 'Command 실행기', api: 'run() · runSync() · busy', source: 'packages/fast-mesh-wasm/src/editor/command-runner.ts:83' },
-        { x: 1556, y: 244, h: 168, cls: 'contract', kind: 'interface', name: 'EditorCommand', purpose: '호출 캡슐화 규약', api: 'canExecute() · execute()', source: 'packages/fast-mesh-wasm/src/editor/command-runner.ts:21' },
+        { x: 548, y: 244, h: 168, cls: 'key', kind: 'class', name: 'Editor', purpose: '에디터 진입점 (130줄)', api: '3 stores · pointer · bus', source: 'examples/showcase/src/editor-core/editor.ts:30' },
+        { x: 884, y: 244, h: 168, cls: 'key', kind: 'abstract', name: 'BaseEditorCore', purpose: '공통 코어 (SDK)', api: 'tools · runner · pointer', source: 'packages/fast-mesh-wasm/src/editor/editor-core.ts:61' },
+        { x: 1220, y: 244, h: 168, cls: 'editor', kind: 'class', name: 'CommandRunner', purpose: '명령 실행기', api: 'run() · runSync() · busy', source: 'packages/fast-mesh-wasm/src/editor/command-runner.ts:83' },
+        { x: 1556, y: 244, h: 168, cls: 'contract', kind: 'interface', name: 'EditorCommand', purpose: '개별 기능 명령', api: 'canExecute() · execute()', source: 'packages/fast-mesh-wasm/src/editor/command-runner.ts:21' },
         // Row 1 (y=520, h=168) — [1,0] is rendered separately as the 3-Store composite card
-        { x: 884, y: 520, h: 168, cls: 'editor', kind: 'class', name: 'ToolManager', purpose: '도구 생명주기 관리', api: 'register() · syncActive()', source: 'packages/fast-mesh-wasm/src/editor/tool-manager.ts:51' },
-        { x: 1220, y: 520, h: 168, cls: 'key', kind: 'class', name: 'ShowcasePointerRouter', smallName: true, purpose: '단일 입력 라우터 (18슬롯)', api: 'modal · handles · scene', source: 'examples/showcase/src/editor-core/pointer-router.ts:60' },
-        { x: 1556, y: 520, h: 168, cls: 'key', kind: 'class', name: 'InputGroup', purpose: '선언적 슬롯 우선순위', api: 'slots[] · bindSlot()', source: 'packages/fast-mesh-wasm/src/editor/input-group.ts:56' },
+        { x: 884, y: 520, h: 168, cls: 'editor', kind: 'class', name: 'ToolManager', purpose: '도구 전환 · 정리', api: 'register() · syncActive()', source: 'packages/fast-mesh-wasm/src/editor/tool-manager.ts:51' },
+        { x: 1220, y: 520, h: 168, cls: 'key', kind: 'class', name: 'ShowcasePointerRouter', smallName: true, purpose: '입력 분배 라우터 (18개)', api: 'modal · handles · scene', source: 'examples/showcase/src/editor-core/pointer-router.ts:60' },
+        { x: 1556, y: 520, h: 168, cls: 'key', kind: 'class', name: 'InputGroup', purpose: '입력 우선순위 그룹', api: 'slots[] · bindSlot()', source: 'packages/fast-mesh-wasm/src/editor/input-group.ts:56' },
         // Row 2 (y=808, h=168)
-        { x: 548, y: 808, h: 168, cls: 'renderer', kind: 'class', name: 'ThreeViewportAdapter', smallName: true, purpose: 'Three.js · CameraPort', api: 'attach() · camera', source: 'examples/showcase/src/viewport/ux/three-viewport-adapter.ts:36' },
-        { x: 884, y: 808, h: 168, cls: 'contract', kind: 'interface', name: 'ToolDefinition', purpose: '도구 등록 규약', api: 'id · input? · open()', source: 'packages/fast-mesh-wasm/src/editor/tool-manager.ts:35' },
-        { x: 1220, y: 808, h: 168, cls: 'wasm', kind: 'class', name: 'SceneStore', purpose: '단일 상태 · 이력 허브', api: 'beginStep() · endStep()', source: 'packages/fast-mesh-wasm/src/store/store.ts:104' },
-        { x: 1556, y: 808, h: 168, cls: 'wasm', kind: 'struct', name: 'History (Rust)', purpose: '델타 메멘토 Undo/Redo', api: 'Patch · Placement · Park', source: 'crates/fast-mesh-scene/src/history.rs:288' },
+        { x: 548, y: 808, h: 168, cls: 'renderer', kind: 'class', name: 'ThreeViewportAdapter', smallName: true, purpose: 'Three.js 뷰포트 연결', api: 'attach() · camera', source: 'examples/showcase/src/viewport/ux/three-viewport-adapter.ts:36' },
+        { x: 884, y: 808, h: 168, cls: 'contract', kind: 'interface', name: 'ToolDefinition', purpose: '도구 정의', api: 'id · input? · open()', source: 'packages/fast-mesh-wasm/src/editor/tool-manager.ts:35' },
+        { x: 1220, y: 808, h: 168, cls: 'wasm', kind: 'class', name: 'SceneStore', purpose: '장면 상태 · 이력 관리', api: 'beginStep() · endStep()', source: 'packages/fast-mesh-wasm/src/store/store.ts:104' },
+        { x: 1556, y: 808, h: 168, cls: 'wasm', kind: 'struct', name: 'History (Rust)', purpose: '변경분 저장 · Undo/Redo', api: 'undo() · redo() · end()', source: 'crates/fast-mesh-scene/src/history.rs:288' },
       ];
 
       function renderTools() {
@@ -1918,10 +1917,10 @@
         );
         drawT(storesCard, 'rect', { class: 't-body', width: 292, height: 176, rx: 12 });
         drawT(storesCard, 'path', { class: 't-head', d: 'M0 44V12Q0 0 12 0H280Q292 0 292 12V44Z' });
-        drawT(storesCard, 'text', { class: 't-kind', x: 146, y: 28, 'font-weight': 700 }, '«3 stores · SSOT»');
+        drawT(storesCard, 'text', { class: 't-kind', x: 146, y: 28, 'font-weight': 700 }, '«상태 저장소 3개»');
         const storeItems = [
-          ['EditorDocument', '문서 메타'],
-          ['EditorView', '뷰 · 셸 · 이력'],
+          ['EditorDocument', '문서 · 선택'],
+          ['EditorView', '화면 · 패널 · 이력'],
           ['EditorTools', '도구 설정'],
         ];
         storeItems.forEach(([sname, srole], idx) => {
