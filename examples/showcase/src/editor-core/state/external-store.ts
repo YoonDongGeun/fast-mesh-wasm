@@ -1,5 +1,5 @@
 // Minimal framework-agnostic external store base for `useSyncExternalStore`.
-// Keeps each showcase state domain (`EditorDocument`, `EditorView`, `EditorWorkspace`,
+// Keeps each showcase state domain (`EditorDocument`, `EditorView`,
 // `EditorTools`) isolated so changes in one domain never wake subscribers of another.
 // Zero React, DOM, or Three.js imports; React binding `useStoreSlice` lives in `editor-core/react.tsx`.
 

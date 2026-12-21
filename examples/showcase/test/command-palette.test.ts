@@ -60,7 +60,7 @@ describe("CommandPalette & hierarchical scene tree state (#235)", () => {
     const repairTab = cmds.find((c) => c.id === "tab:repair");
     expect(repairTab).toBeDefined();
     repairTab!.run();
-    expect(editor.workspace.getSnapshot().activeTab).toBe("repair");
+    expect(editor.view.getSnapshot().activeTab).toBe("repair");
 
     const backface = cmds.find((c) => c.id === "shading:backfaceWarning");
     expect(backface).toBeDefined();
@@ -156,11 +156,11 @@ describe("CommandPalette & hierarchical scene tree state (#235)", () => {
     editor.commands.scene.setLocked.execute(false);
     const ready = build();
     const originBottom = ready.find((c) => c.id === "placement:origin-bottom")!;
-    expect(editor.workspace.getSnapshot().activeTool).toBeNull();
+    expect(editor.view.getSnapshot().activeTool).toBeNull();
     originBottom.run();
 
     // Runs synchronously through editor.commands.transform.moveToOriginBottom without opening the drawer.
-    expect(editor.workspace.getSnapshot().activeTool).toBeNull();
+    expect(editor.view.getSnapshot().activeTool).toBeNull();
     const t = store.scene.placement(item.mesh).translation;
     expect(t[0]).toBeCloseTo(-0.5, 5);
     expect(t[1]).toBeCloseTo(-0.5, 5);

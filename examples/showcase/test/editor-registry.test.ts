@@ -91,14 +91,14 @@ describe("EditorRegistry & Editor switching", () => {
 
   it("tracks activeEditor, activeTool toggle, and clears planeCutPreview when leaving planeCut via Editor", () => {
     const { editor } = createTestEditor();
-    expect(editor.workspace.getSnapshot().activeEditor).toBe("mesh");
-    expect(editor.workspace.getSnapshot().activeTool).toBeNull();
+    expect(editor.view.getSnapshot().activeEditor).toBe("mesh");
+    expect(editor.view.getSnapshot().activeTool).toBeNull();
 
-    editor.workspace.setActiveEditor("voxel");
-    expect(editor.workspace.getSnapshot().activeEditor).toBe("voxel");
+    editor.view.setActiveEditor("voxel");
+    expect(editor.view.getSnapshot().activeEditor).toBe("voxel");
 
     editor.toggleTool("planeCut");
-    expect(editor.workspace.getSnapshot().activeTool).toBe("planeCut");
+    expect(editor.view.getSnapshot().activeTool).toBe("planeCut");
 
     editor.toolState.setPlaneCutPreview({
       mesh: {} as never,
@@ -110,7 +110,7 @@ describe("EditorRegistry & Editor switching", () => {
 
     // Toggling the same tool closes it and clears planeCutPreview via ToolManager
     editor.toggleTool("planeCut");
-    expect(editor.workspace.getSnapshot().activeTool).toBeNull();
+    expect(editor.view.getSnapshot().activeTool).toBeNull();
     expect(editor.toolState.getSnapshot().planeCutPreview).toBeNull();
     editor.dispose();
   });
@@ -160,7 +160,7 @@ describe("EditorRegistry & Editor switching", () => {
 
     // Switching to Voxel workspace renders VoxelEditorWorkspace
     await act(async () => {
-      editor.workspace.setActiveEditor("voxel");
+      editor.view.setActiveEditor("voxel");
     });
     expect(container.querySelector('[data-editor-workspace="voxel"]')).not.toBeNull();
   });

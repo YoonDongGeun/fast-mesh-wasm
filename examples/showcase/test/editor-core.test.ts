@@ -18,7 +18,7 @@ import {
   CleanupRegistry,
   Editor,
   type EditorCore,
-  EditorWorkspace,
+  EditorView,
   HANDLE_INPUT_SLOTS,
   MODAL_INPUT_SLOTS,
   SCENE_INPUT_SLOTS,
@@ -155,7 +155,7 @@ describe("Editor lifecycle, ToolManager, PointerRouter, and EditorScene", () => 
     expect(editor.scene.cleanup.overlayCount).toBe(1);
 
     editor.cancelTool();
-    expect(editor.workspace.getSnapshot().activeTool).toBeNull();
+    expect(editor.view.getSnapshot().activeTool).toBeNull();
     expect(editor.tools.activeId).toBeNull();
     expect(activeSignal!.aborted).toBe(true);
     expect(editor.scene.cleanup.overlayCount).toBe(0);
@@ -271,7 +271,7 @@ describe("Editor lifecycle, ToolManager, PointerRouter, and EditorScene", () => 
 
   it("clears planeCutPreview and segmentCut.armed cleanly via Editor.tools on switch, close, cancel, and dispose", () => {
     const { store, editor } = makeEditor();
-    const { toolState, workspace } = editor;
+    const { toolState, view } = editor;
     const mesh = store.addMesh(TRI_POS, TRI_IDX);
 
     // 1. Switching away from planeCut clears planeCutPreview.
@@ -293,13 +293,13 @@ describe("Editor lifecycle, ToolManager, PointerRouter, and EditorScene", () => 
     toolState.patchSegmentCut({ armed: true, mode: "seeds" });
     editor.cancelTool();
     expect(toolState.getSnapshot().segmentCut.armed).toBe(false);
-    expect(workspace.getSnapshot().activeTool).toBeNull();
+    expect(view.getSnapshot().activeTool).toBeNull();
 
-    // 4. Plain EditorWorkspace.setActiveTool without Editor stays a pure setter (does not clear tool state).
-    const orphanWorkspace = new EditorWorkspace();
-    orphanWorkspace.setActiveTool("planeCut");
+    // 4. Plain EditorView.setActiveTool without Editor stays a pure setter (does not clear tool state).
+    const orphanView = new EditorView();
+    orphanView.setActiveTool("planeCut");
     toolState.setPlaneCutPreview({ mesh, axis: "x", offset: 0, customNormal: [1, 0, 0] });
-    orphanWorkspace.setActiveTool(null);
+    orphanView.setActiveTool(null);
     expect(toolState.getSnapshot().planeCutPreview).not.toBeNull();
 
     // 5. editor.dispose() disposes active tool session cleanly.
@@ -475,6 +475,26 @@ describe("Editor lifecycle, ToolManager, PointerRouter, and EditorScene", () => 
     expect(editor.pointer.modal.isBound("sculpt")).toBe(false);
     expect(editor.pointer.handles.isBound("planeCut")).toBe(false);
     expect(editor.pointer.scene.isBound("hoverRay")).toBe(false);
+    editor.dispose();
+  });
+
+  it("exposes 3 peer stores (no workspace) with workspace fields on editor.view", () => {
+    const { editor } = makeEditor();
+    expect("workspace" in editor).toBe(false);
+    const snap = editor.view.getSnapshot() as unknown as Record<string, unknown>;
+    for (const key of [
+      "activeEditor",
+      "activeTab",
+      "activeTool",
+      "toast",
+      "commandPaletteOpen",
+      "jobs",
+      "historyStack",
+      "historyOpen",
+      "historyNotice",
+    ]) {
+      expect(key in snap, `expected ${key} on editor.view.getSnapshot()`).toBe(true);
+    }
     editor.dispose();
   });
 });

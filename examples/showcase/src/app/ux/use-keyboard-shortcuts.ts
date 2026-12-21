@@ -40,7 +40,7 @@ export function useKeyboardShortcuts(opts: {
       const key = e.key.toLowerCase();
       if ((e.ctrlKey || e.metaKey) && key === "k") {
         e.preventDefault();
-        editor.workspace.setCommandPaletteOpen(!editor.workspace.getSnapshot().commandPaletteOpen);
+        editor.view.setCommandPaletteOpen(!editor.view.getSnapshot().commandPaletteOpen);
         return;
       }
       // Typing in a field (the opacity slider, say) is not a shortcut.
@@ -70,20 +70,20 @@ export function useKeyboardShortcuts(opts: {
         editor.scene.camera.requestPreset(cameraPresetForKey(e.code, e.shiftKey)!);
       } else if (key === "/") {
         e.preventDefault();
-        editor.workspace.setCommandPaletteOpen(true);
+        editor.view.setCommandPaletteOpen(true);
       } else if (key === "?") {
         setHelpOpen((v) => !v);
       } else if (key === "escape") {
-        const ws = editor.workspace.getSnapshot();
-        if (ws.commandPaletteOpen) {
-          editor.workspace.setCommandPaletteOpen(false);
+        const v = editor.view.getSnapshot();
+        if (v.commandPaletteOpen) {
+          editor.view.setCommandPaletteOpen(false);
         } else if (helpOpen) {
           setHelpOpen(false);
         } else if (tourStep !== null) {
           endTour();
         } else if (editor.pointer.dismiss()) {
           // Highest-priority armed viewport interaction disarmed (#307).
-        } else if (ws.activeTool !== null) {
+        } else if (v.activeTool !== null) {
           editor.closeTool();
         } else {
           editor.clearSelection();

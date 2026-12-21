@@ -9,7 +9,7 @@ import { MESH_EXTENSIONS } from "../../../io/mesh-extensions";
 import { PHANTOM_NAMES, type PhantomKind } from "../../../io/phantom";
 import { SAMPLE_NAMES, type SampleKind } from "../../../io/vtkjs";
 import type { Item } from "../../../editor-core/document/types";
-import { useDocument, useEditor, useToolState, useView, useWorkspace } from "../../../editor-core/react";
+import { useDocument, useEditor, useToolState, useView } from "../../../editor-core/react";
 import type { DiagnosticShadingMode } from "../../../editor-core/state/types";
 import type { MirrorAxis } from "../../../engine/workbench-ops";
 import { useMeshPreview } from "./mesh-preview";
@@ -46,7 +46,7 @@ export function MeshList(props: {
   const store = useScene();
   const [selection] = useSelection();
   const items = useDocument((s) => s.items);
-  const jobs = useWorkspace((s) => s.jobs);
+  const jobs = useView((s) => s.jobs);
   const decimateOnLoad = useView((s) => s.decimateOnLoad);
   const meshGroups = useDocument((s) => s.meshGroups);
   const ruler = useToolState((s) => s.ruler);
@@ -163,7 +163,7 @@ export function MeshList(props: {
                   Cancel
                 </button>
               ) : job.phase === "error" ? (
-                <button type="button" className="icon" aria-label="Dismiss" onClick={() => editor.workspace.dropJob(job.id)}>
+                <button type="button" className="icon" aria-label="Dismiss" onClick={() => editor.view.dropJob(job.id)}>
                   ×
                 </button>
               ) : null}
@@ -274,7 +274,7 @@ export function MeshList(props: {
                   type="button"
                   onClick={() => {
                     onFocus(v.mesh);
-                    editor.workspace.setActiveTab("volume");
+                    editor.view.setActiveTab("volume");
                   }}
                 >
                   Open CT
@@ -287,7 +287,7 @@ export function MeshList(props: {
                 <span className="tree-extra-name">
                   Normal ({inspectSection.plane.normal.map((n) => n.toFixed(1)).join(", ")})
                 </span>
-                <button type="button" onClick={() => editor.workspace.setActiveTab("inspect")}>
+                <button type="button" onClick={() => editor.view.setActiveTab("inspect")}>
                   Inspect
                 </button>
               </li>

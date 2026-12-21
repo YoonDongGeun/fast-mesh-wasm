@@ -160,7 +160,7 @@ describe("Wave 6 Shell Slot Routing, CommandPalette & Lazy Wasm Safety", () => {
     await act(async () => {
       selectTab.click();
     });
-    expect(editor.workspace.getSnapshot().activeTab).toBe("select");
+    expect(editor.view.getSnapshot().activeTab).toBe("select");
     expect(container.querySelector('[data-tool-btn="faceSelect"]')).not.toBeNull();
 
     const lassoBtn = container.querySelector<HTMLButtonElement>('[data-select-tool="lasso"]')!;
@@ -248,7 +248,7 @@ describe("Wave 6 Shell Slot Routing, CommandPalette & Lazy Wasm Safety", () => {
     const drainCmd = cmds.find((c) => c.id === "tool:print-drain-hole");
     expect(drainCmd).toBeDefined();
     drainCmd!.run();
-    expect(editor.workspace.getSnapshot().activeTab).toBe("edit");
+    expect(editor.view.getSnapshot().activeTab).toBe("edit");
     expect(editor.toolState.getSnapshot().wave6.printPrep.activeTool).toBe("drainHole");
   });
 });

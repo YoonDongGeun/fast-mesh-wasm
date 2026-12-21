@@ -188,7 +188,7 @@ describe("#294 Segment & Cut on WorkerScene", () => {
 
 function segPort(editor: ReturnType<typeof createTestEditor>["editor"]) {
   const doc = editor.document;
-  const ws = editor.workspace;
+  const ws = editor.view;
   return {
     adoptSceneMesh: (...a: Parameters<typeof doc.adoptSceneMesh>) => doc.adoptSceneMesh(...a),
     setItemColor: (...a: Parameters<typeof doc.setItemColor>) => doc.setItemColor(...a),

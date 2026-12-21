@@ -176,11 +176,6 @@ export {
   EditorView,
   type EditorViewSnapshot,
 } from "./state/editor-view";
-export {
-  createInitialEditorWorkspace,
-  EditorWorkspace,
-  type EditorWorkspaceSnapshot,
-} from "./state/editor-workspace";
 export { ExternalStore, type ReadableStore } from "./state/external-store";
 export {
   registerBuiltinTools,

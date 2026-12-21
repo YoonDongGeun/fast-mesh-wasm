@@ -511,7 +511,7 @@ describe.each([
     keepCurves(h.editor.document, h.store, [{ points: ring, closed: false }], "E");
     await h.settle();
     expect(names(h)).toEqual(["A", "B", "C", "E"]);
-    expect(h.editor.workspace.getSnapshot().historyNotice?.text).toContain("The last change cannot be undone");
+    expect(h.editor.view.getSnapshot().historyNotice?.text).toContain("The last change cannot be undone");
     h.store.undo();
     await h.settle();
     expect(names(h)).toEqual(["A", "B", "C", "E"]);

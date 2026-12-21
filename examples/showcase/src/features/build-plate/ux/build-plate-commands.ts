@@ -2,12 +2,10 @@
 // arrange (through the panel's own button), and go to Multi-Clone.
 import type { CommandPaletteItem, Editor } from "../../../editor-core";
 import type { EditorView } from "../../../editor-core/state/editor-view";
-import type { EditorWorkspace } from "../../../editor-core/state/editor-workspace";
 
 export type BuildPlateViewPort = Pick<EditorView, "getSnapshot" | "setBuildPlate">;
 export interface BuildPlateCommandHost {
-  readonly view: BuildPlateViewPort;
-  readonly workspace: Pick<EditorWorkspace, "setActiveTab">;
+  readonly view: BuildPlateViewPort & Pick<EditorView, "setActiveTab">;
 }
 
 export function toggleBuildPlate(view: BuildPlateViewPort): void {
@@ -35,7 +33,7 @@ export function buildPlateCommands(
       keywords: "build plate arrange pack nest layout footprint spacing drop floor print",
       disabled: !hasItems,
       run: () => {
-        host.workspace.setActiveTab("home");
+        host.view.setActiveTab("home");
         editor?.commandBus.dispatch("action:build-plate-arrange", { openTool: "buildPlate" });
       },
     },
@@ -46,7 +44,7 @@ export function buildPlateCommands(
       keywords: "multi clone copies duplicate array grid linear pattern repeat rows columns spacing",
       disabled: !hasSelection,
       run: () => {
-        host.workspace.setActiveTab("home");
+        host.view.setActiveTab("home");
         editor?.commandBus.dispatch("tool:multi-clone", { openTool: "buildPlate" });
       },
     },

@@ -336,9 +336,9 @@ describe("the text stamp", () => {
   it("arms Place Mesh with the text, conforming, on the Mesh Edit tab", () => {
     const { editor } = createTestEditor();
     editor.toolState.updateWave6((prev) => ({ ...prev, select: { ...prev.select, activeTool: "brush" } }));
-    armTextStamp({ toolState: editor.toolState, workspace: editor.workspace }, { ...TEXT, text: "Hi" }, "engraveSubtract");
+    armTextStamp({ toolState: editor.toolState, view: editor.view }, { ...TEXT, text: "Hi" }, "engraveSubtract");
     const snap = editor.toolState.getSnapshot();
-    expect(editor.workspace.getSnapshot().activeTab).toBe("edit");
+    expect(editor.view.getSnapshot().activeTab).toBe("edit");
     expect(snap.wave6.select.activeTool).toBeNull();
     expect(snap.wave6.printPrep.activeTool).toBe("placeStamp");
     expect(snap.wave6.printPrep.placeParams).toMatchObject({

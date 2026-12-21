@@ -91,7 +91,7 @@ export function useSculptStroke(params: {
   const { scene, sculpt, remesh, liveRemesh, maskTracker, ball } = params;
   const runtime = useViewportRuntime();
   const editor = useEditor();
-  const { document, toolState, workspace } = editor;
+  const { document, toolState, view } = editor;
   const store = useScene();
   const [selection, select] = useSelection();
   const camera = useThree((s) => s.camera);
@@ -856,7 +856,7 @@ export function useSculptStroke(params: {
                       ? "Split"
                       : "Vertex";
                   const targetName = itemsRef.current.find((i) => i.mesh === mesh)?.name;
-                  workspace.setPendingHistoryLabel(`Sculpt · ${prettyOp} (${modeTag})`, targetName);
+                  view.setPendingHistoryLabel(`Sculpt · ${prettyOp} (${modeTag})`, targetName);
                   if (dyntopoRef.current) {
                     const opts = buildDyntopoOptions(
                       dyntopoModeRef.current,
@@ -982,5 +982,5 @@ export function useSculptStroke(params: {
       endStroke();
       hideBall();
     };
-  }, [scene, camera, gl, store, ball, document, toolState, workspace, maskTracker, runtime, editor]);
+  }, [scene, camera, gl, store, ball, document, toolState, view, maskTracker, runtime, editor]);
 }

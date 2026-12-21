@@ -346,17 +346,17 @@ describe("InteractionController (#307)", () => {
   });
 
   it("resolves and applies contextual workspace auto-switch targets", () => {
-    const { editor, workspace, toolState } = createTestEditor();
-    workspace.setActiveEditor("voxel");
-    workspace.setActiveTab("volume");
+    const { editor, view, toolState } = createTestEditor();
+    view.setActiveEditor("voxel");
+    view.setActiveTab("volume");
 
     armKind(editor, "sculpt");
     const sculptTarget = getInteractionWorkspaceTarget(toolState.getSnapshot(), "sculpt");
     expect(sculptTarget).toEqual({ editor: "mesh", tab: "sculpt", tool: "sculpt" });
-    applyWorkspaceTarget(workspace, sculptTarget!);
-    expect(workspace.getSnapshot().activeEditor).toBe("mesh");
-    expect(workspace.getSnapshot().activeTab).toBe("sculpt");
-    expect(workspace.getSnapshot().activeTool).toBe("sculpt");
+    applyWorkspaceTarget(view, sculptTarget!);
+    expect(view.getSnapshot().activeEditor).toBe("mesh");
+    expect(view.getSnapshot().activeTab).toBe("sculpt");
+    expect(view.getSnapshot().activeTool).toBe("sculpt");
 
     toolState.setSculpt(null);
     toolState.setInspectTool("ruler");

@@ -60,7 +60,7 @@ function countLiveTriangles(editor: Editor, mesh: MeshHandle): number {
 }
 
 function historySnapshot(editor: Editor) {
-  return editor.workspace.getSnapshot().historyStack;
+  return editor.view.getSnapshot().historyStack;
 }
 
 const editors: Editor[] = [];

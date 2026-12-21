@@ -38,11 +38,11 @@ export class LatticePreviewState {
 const states = new WeakMap<object, LatticePreviewState>();
 
 function previewKey(target: object): object {
-  const ws = (target as { workspace?: unknown }).workspace;
-  return ws !== null && typeof ws === "object" ? ws : target;
+  const view = (target as { view?: unknown }).view;
+  return view !== null && typeof view === "object" ? view : target;
 }
 
-/** The lattice preview of `app` (or `editor` / `editor.workspace`), made on first use. */
+/** The lattice preview of `app` (or `editor` / `editor.view`), made on first use. */
 export function latticePreviewOf(app: object): LatticePreviewState {
   const key = previewKey(app);
   let state = states.get(key);

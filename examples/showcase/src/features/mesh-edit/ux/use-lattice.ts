@@ -10,7 +10,7 @@ import type { LatticePlan } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { useEffect, useRef, useState } from "react";
 import type { Item } from "../../../editor-core/state/types";
-import { useEditor, useWorkspace } from "../../../editor-core/react";
+import { useEditor, useView } from "../../../editor-core/react";
 import { fillLattice, planLattice, previewLattice } from "../../../engine/workbench-ops";
 import type { LengthUnit } from "../../../shared/ux/units";
 import { worldExtent } from "../../../shared/domain/repair-metrics";
@@ -48,7 +48,7 @@ export function useLattice(args: {
   const { store, activeItem, units } = args;
   const editor = useEditor();
   const shown = latticePreviewOf(editor);
-  const open = useWorkspace((s) => s.activeTab === "edit");
+  const open = useView((s) => s.activeTab === "edit");
   const [settings, setSettings] = useState<LatticeSettings>(DEFAULT_LATTICE_SETTINGS);
   const [extent, setExtent] = useState(0);
   const [plan, setPlan] = useState<{ plan: LatticePlan | null; error: LatticeLine | null }>({ plan: null, error: null });

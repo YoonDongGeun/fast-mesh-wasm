@@ -6,7 +6,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { EditorDocument } from "../src/editor-core/document/editor-document";
-import { EditorProvider, useDocument, useToolState, useWorkspace } from "../src/editor-core/react";
+import { EditorProvider, useDocument, useToolState, useView } from "../src/editor-core/react";
 import { SceneTreePanel } from "../src/editors/mesh/SceneTreePanel";
 import { createTestEditor } from "./helpers/editor-harness";
 import { GroupMode } from "../src/features/collision/ui/GroupMode";
@@ -228,14 +228,14 @@ describe("Shift-Select Right-Click Analyze Groups & Sculpt Topology Modes", () =
     const mock = createAnalyzeMockScene();
     const store = createSceneStore(mock.scene);
     const contactGroupSpy = vi.spyOn(store, "setContactGroup");
-    const { editor, document: doc, workspace, toolState } = createTestEditor({ store, followStore: false, trackHistory: false });
+    const { editor, document: doc, view, toolState } = createTestEditor({ store, followStore: false, trackHistory: false });
     const upper = addSampleMesh(doc, store, "UpperJaw.stl");
     const lower = addSampleMesh(doc, store, "LowerJaw.stl");
     const scan = addSampleMesh(doc, store, "ArchBase.stl");
 
     function Harness() {
       const items = useDocument((s) => s.items);
-      const activeTool = useWorkspace((s) => s.activeTool);
+      const activeTool = useView((s) => s.activeTool);
       const collisionMode = useToolState((s) => s.collisionMode);
       const group = useDocument((s) => s.group);
       const heat = contactHeatmap({ depth: 0.5, gap: 0.5, tolerance: 0.02, exactDepth: true });
@@ -321,7 +321,7 @@ describe("Shift-Select Right-Click Analyze Groups & Sculpt Topology Modes", () =
     await act(async () => {
       tuneBtn.click();
     });
-    expect(workspace.getSnapshot().activeTool).toBe("collision");
+    expect(view.getSnapshot().activeTool).toBe("collision");
     expect(toolState.getSnapshot().collisionMode).toBe("group");
     expect(contactGroupSpy).toHaveBeenCalledWith("showcase", expect.objectContaining({ meshes: [upper.mesh, scan.mesh] }));
 

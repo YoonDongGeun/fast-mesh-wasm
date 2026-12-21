@@ -3,13 +3,13 @@
 // dims undone redoable steps, and lets the user jump directly to any step.
 import { useEffect, useRef } from "react";
 import { useUndoRedo } from "../../app/ux/use-undo-redo";
-import { useEditor, useWorkspace } from "../../editor-core/react";
+import { useEditor, useView } from "../../editor-core/react";
 import { Icon } from "../../shared/ui/Icons";
 
 export function HistoryBar() {
-  const { workspace } = useEditor();
-  const open = useWorkspace((s) => s.historyOpen);
-  const stack = useWorkspace((s) => s.historyStack);
+  const { view } = useEditor();
+  const open = useView((s) => s.historyOpen);
+  const stack = useView((s) => s.historyStack);
   const { canUndo, canRedo, undo, redo } = useUndoRedo();
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -70,7 +70,7 @@ export function HistoryBar() {
             className="scene-row-icon"
             data-action="close-history"
             aria-label="Hide history bar"
-            onClick={() => workspace.setHistoryOpen(false)}
+            onClick={() => view.setHistoryOpen(false)}
           >
             <Icon name="close" size={13} />
           </button>

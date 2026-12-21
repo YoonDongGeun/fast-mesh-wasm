@@ -1,5 +1,5 @@
-// Verifies real runtime store isolation across the 4 independent external stores
-// (`EditorDocument`, `EditorView`, `EditorWorkspace`, `EditorTools`) composed by `Editor`.
+// Verifies real runtime store isolation across the 3 independent external stores
+// (`EditorDocument`, `EditorView`, `EditorTools`) composed by `Editor`.
 import type { MeshHandle } from "fast-mesh-wasm";
 import { createSceneStore } from "fast-mesh-wasm/store";
 import { describe, expect, it, vi } from "vitest";
@@ -12,67 +12,58 @@ import { createTestEditor } from "./helpers/editor-harness";
 
 const MESH_A = 10 as unknown as MeshHandle;
 
-describe("Editor 4-store separation (EditorDocument / EditorView / EditorWorkspace / EditorTools)", () => {
+describe("Editor 3-store separation (EditorDocument / EditorView / EditorTools)", () => {
   it("notifies only the mutated domain store", () => {
-    const { editor, document: doc, view, workspace, toolState } = createTestEditor();
+    const { editor, document: doc, view, toolState } = createTestEditor();
     const onDoc = vi.fn();
     const onView = vi.fn();
-    const onWorkspace = vi.fn();
     const onTools = vi.fn();
 
     doc.subscribe(onDoc);
     view.subscribe(onView);
-    workspace.subscribe(onWorkspace);
     toolState.subscribe(onTools);
 
-    // 1. Mutate EditorTools only -> Document, View, Workspace stay silent.
+    // 1. Mutate EditorTools only -> Document and View stay silent.
     toolState.setMaskPaint(true);
     expect(onTools).toHaveBeenCalledTimes(1);
     expect(onDoc).toHaveBeenCalledTimes(0);
     expect(onView).toHaveBeenCalledTimes(0);
-    expect(onWorkspace).toHaveBeenCalledTimes(0);
     expect(toolState.getSnapshot().maskPaint).toBe(true);
 
-    // 2. Mutate EditorView only -> Document, Workspace, EditorTools stay silent.
+    // 2. Mutate EditorView display pref -> Document and EditorTools stay silent.
     view.setGizmoMode("rotate");
     expect(onView).toHaveBeenCalledTimes(1);
     expect(onDoc).toHaveBeenCalledTimes(0);
-    expect(onWorkspace).toHaveBeenCalledTimes(0);
     expect(onTools).toHaveBeenCalledTimes(1);
     expect(view.getSnapshot().gizmoMode).toBe("rotate");
 
-    // 3. Mutate EditorWorkspace only -> Document, View, EditorTools stay silent.
-    workspace.showToast("Saved", "success");
-    expect(onWorkspace).toHaveBeenCalledTimes(1);
+    // 3. Mutate EditorView shell field -> Document and EditorTools stay silent.
+    view.showToast("Saved", "success");
+    expect(onView).toHaveBeenCalledTimes(2);
     expect(onDoc).toHaveBeenCalledTimes(0);
-    expect(onView).toHaveBeenCalledTimes(1);
     expect(onTools).toHaveBeenCalledTimes(1);
-    expect(workspace.getSnapshot().toast?.message).toBe("Saved");
+    expect(view.getSnapshot().toast?.message).toBe("Saved");
 
-    // 4. Mutate EditorDocument only -> View, Workspace, EditorTools stay silent.
+    // 4. Mutate EditorDocument only -> View and EditorTools stay silent.
     doc.setMulti([MESH_A]);
     expect(onDoc).toHaveBeenCalledTimes(1);
-    expect(onView).toHaveBeenCalledTimes(1);
-    expect(onWorkspace).toHaveBeenCalledTimes(1);
+    expect(onView).toHaveBeenCalledTimes(2);
     expect(onTools).toHaveBeenCalledTimes(1);
     expect(doc.getSnapshot().multi).toEqual([MESH_A]);
 
     editor.dispose();
   });
 
-  it("reveals right panel when opening a tool while hidden", () => {
-    const { editor, view, workspace } = createTestEditor();
+  it("reveals right panel atomically when opening a tool while hidden", () => {
+    const { editor, view } = createTestEditor();
     view.setRightVisible(false);
 
-    const onWorkspace = vi.fn();
     const onView = vi.fn();
-    workspace.subscribe(onWorkspace);
     view.subscribe(onView);
 
     editor.openTool("planeCut");
-    expect(onWorkspace).toHaveBeenCalledTimes(1);
     expect(onView).toHaveBeenCalledTimes(1);
-    expect(workspace.getSnapshot().activeTool).toBe("planeCut");
+    expect(view.getSnapshot().activeTool).toBe("planeCut");
     expect(view.getSnapshot().rightVisible).toBe(true);
 
     editor.dispose();
@@ -216,5 +207,50 @@ describe("Editor 4-store separation (EditorDocument / EditorView / EditorWorkspa
     expect("setSurfaceField" in (toolState as unknown as Record<string, unknown>)).toBe(false);
     expect("setSurfaceFieldValues" in (toolState as unknown as Record<string, unknown>)).toBe(false);
     dispose();
+  });
+
+  it("atomically opens a tool and reveals rightVisible in exactly 1 view notification", () => {
+    const { editor, view } = createTestEditor();
+    view.setRightVisible(false);
+
+    const onView = vi.fn();
+    view.subscribe(onView);
+
+    editor.openTool("sculpt");
+    expect(onView).toHaveBeenCalledTimes(1);
+    expect(view.getSnapshot().activeTool).toBe("sculpt");
+    expect(view.getSnapshot().rightVisible).toBe(true);
+
+    editor.dispose();
+  });
+
+  it("preserves activeTool, toast, jobs, and historyStack on resetDisplaySettings()", () => {
+    const { editor, view } = createTestEditor();
+    view.setTheme("light");
+    view.setActiveEditor("voxel");
+    view.setActiveTab("repair");
+    view.setActiveTool("sculpt");
+    view.showToast("Saved", "success");
+    view.setCommandPaletteOpen(true);
+    view.setJob({ id: 1, name: "part.stl", phase: "reading", progress: 0.5 });
+    view.pushHistoryStep("Remesh");
+    view.setHistoryOpen(true);
+    view.setHistoryNotice("Too large to undo");
+
+    editor.resetDisplaySettings();
+
+    const snap = view.getSnapshot();
+    expect(snap.theme).toBe("dark");
+    expect(snap.activeEditor).toBe("voxel");
+    expect(snap.activeTab).toBe("repair");
+    expect(snap.activeTool).toBe("sculpt");
+    expect(snap.toast?.message).toBe("Saved");
+    expect(snap.commandPaletteOpen).toBe(true);
+    expect(snap.jobs).toHaveLength(1);
+    expect(snap.historyStack.steps).toHaveLength(1);
+    expect(snap.historyOpen).toBe(true);
+    expect(snap.historyNotice).toEqual({ text: "Too large to undo" });
+
+    editor.dispose();
   });
 });

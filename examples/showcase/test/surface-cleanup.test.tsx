@@ -293,6 +293,6 @@ describe("Denoise and Delaunay flips in the repair panel", () => {
     expect(find(null).every((c) => c.disabled)).toBe(true);
     act(() => find(item.mesh)[1].run());
     await flush();
-    expect(editor.workspace.getSnapshot().activeTab).toBe("repair");
+    expect(editor.view.getSnapshot().activeTab).toBe("repair");
   });
 });

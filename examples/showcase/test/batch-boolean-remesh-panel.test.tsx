@@ -214,7 +214,7 @@ describe("Mesh Edit tool strip", () => {
       ["remesh", "[data-isotropic-section]"],
     ] as const) {
       await click(host.querySelector(`[data-tool-btn="${tool}"]`));
-      expect(editor.workspace.getSnapshot().activeTool).toBe(tool);
+      expect(editor.view.getSnapshot().activeTool).toBe(tool);
       expect(host.querySelector<HTMLElement>(section)).not.toBeNull();
     }
   });

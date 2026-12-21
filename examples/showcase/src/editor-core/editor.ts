@@ -1,5 +1,5 @@
 // Headless showcase Editor extending `BaseEditorCore` from `fast-mesh-wasm/editor`.
-// Adds domain state (`document`, `view`, `workspace`, `toolState`),
+// Adds domain state (`document`, `view`, `toolState`),
 // `CommandBus`, and `ShowcaseCommands`. `pointer` owns the declarative `InputGroup`s.
 import type { MeshHandle } from "fast-mesh-wasm";
 import { BaseEditorCore } from "fast-mesh-wasm/editor";
@@ -14,7 +14,6 @@ import type { InteractionKind } from "./interaction-controller";
 import { ShowcasePointerRouter } from "./pointer-router";
 import { EditorTools } from "./state/editor-tools";
 import { createViewCameraPort, EditorView } from "./state/editor-view";
-import { EditorWorkspace } from "./state/editor-workspace";
 import type { ActiveToolId, CameraPreset, CameraStep } from "./state/types";
 import { registerBuiltinTools } from "./tool-manager";
 
@@ -22,7 +21,6 @@ export interface EditorOptions {
   readonly store: SceneStore;
   readonly document?: EditorDocument;
   readonly view?: EditorView;
-  readonly workspace?: EditorWorkspace;
   readonly toolState?: EditorTools;
   readonly followStore?: boolean;
   readonly trackHistory?: boolean;
@@ -33,7 +31,6 @@ export class Editor extends BaseEditorCore<EditorDocument, ActiveToolId, Interac
   readonly document: EditorDocument;
   readonly state: EditorDocument;
   readonly view: EditorView;
-  readonly workspace: EditorWorkspace;
   readonly toolState: EditorTools;
   declare readonly pointer: ShowcasePointerRouter;
   readonly commandBus: CommandBus;
@@ -41,23 +38,21 @@ export class Editor extends BaseEditorCore<EditorDocument, ActiveToolId, Interac
 
   constructor(options: EditorOptions) {
     const view = options.view ?? new EditorView();
-    const workspace = options.workspace ?? new EditorWorkspace();
     const toolState = options.toolState ?? new EditorTools();
     const doc = options.document ?? new EditorDocument({
-      onHistoryNotice: (text) => workspace.setHistoryNotice(text),
+      onHistoryNotice: (text) => view.setHistoryNotice(text),
       getCollisionMode: () => toolState.getSnapshot().collisionMode,
     });
     super({
       store: options.store,
-      pointer: new ShowcasePointerRouter(toolState, workspace),
+      pointer: new ShowcasePointerRouter(toolState, view),
       runnerOptions: {
         onAfterCancel: () => doc.syncMeshes(options.store),
         onError: (err, opts) =>
-          workspace.showToast(`${opts.label} failed: ${err instanceof Error ? err.message : String(err)}`, "warn"),
+          view.showToast(`${opts.label} failed: ${err instanceof Error ? err.message : String(err)}`, "warn"),
       },
     });
     this.view = view;
-    this.workspace = workspace;
     this.toolState = toolState;
     this.document = doc;
     this.state = doc;
@@ -66,12 +61,12 @@ export class Editor extends BaseEditorCore<EditorDocument, ActiveToolId, Interac
     this.onDispose(this.scene.camera.attach(createViewCameraPort(this.view)));
     if (options.followStore !== false) this.onDispose(this.document.follow(this.store));
     if (options.trackHistory !== false) {
-      this.onDispose(installHistoryTracker(this.store, { document: this.document, workspace: this.workspace }));
+      this.onDispose(installHistoryTracker(this.store, { document: this.document, view: this.view }));
     }
     if (options.registerBuiltinTools !== false) this.onDispose(registerBuiltinTools(this));
 
     let prevItems = this.document.getSnapshot().items;
-    let prevTool = this.workspace.getSnapshot().activeTool;
+    let prevTool = this.view.getSnapshot().activeTool;
     let prevOwner = this.pointer.activeOwner;
     if (prevTool !== null) this.tools.syncActive(this, prevTool);
     this.onDispose(this.document.onItemRemoved((item) => this.toolState.dropItem(item)));
@@ -79,8 +74,8 @@ export class Editor extends BaseEditorCore<EditorDocument, ActiveToolId, Interac
       const items = this.document.getSnapshot().items;
       if (items !== prevItems) { prevItems = items; this.scene.cleanup.syncLiveMeshes(items.map((i) => i.mesh)); }
     }));
-    this.onDispose(this.workspace.subscribe(() => {
-      const tool = this.workspace.getSnapshot().activeTool;
+    this.onDispose(this.view.subscribe(() => {
+      const tool = this.view.getSnapshot().activeTool;
       if (tool !== prevTool) { prevTool = tool; this.tools.syncActive(this, tool); }
     }));
     this.onDispose(this.toolState.subscribe(() => {
@@ -110,18 +105,16 @@ export class Editor extends BaseEditorCore<EditorDocument, ActiveToolId, Interac
   clearSelection(): void { this.select(null, false); }
 
   openTool(tool: ActiveToolId | null): void {
-    const needReveal = tool !== null && !this.view.getSnapshot().rightVisible;
-    this.workspace.setActiveTool(tool);
-    if (needReveal) this.view.setRightVisible(true);
+    this.view.openTool(tool);
   }
   toggleTool(tool: ActiveToolId): void {
-    const open = this.workspace.getSnapshot().activeTool === tool && this.view.getSnapshot().rightVisible;
-    this.openTool(open ? null : tool);
+    const { activeTool, rightVisible } = this.view.getSnapshot();
+    this.openTool(activeTool === tool && rightVisible ? null : tool);
   }
   closeTool(): void { this.openTool(null); }
   cancelTool(): void {
     this.tools.cancel();
-    if (this.workspace.getSnapshot().activeTool !== null) this.openTool(null);
+    if (this.view.getSnapshot().activeTool !== null) this.openTool(null);
   }
 
   resetDisplaySettings(): void {

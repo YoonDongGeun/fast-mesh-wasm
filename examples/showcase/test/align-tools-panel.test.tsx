@@ -461,7 +461,7 @@ describe("align commands (#253)", () => {
     const cmds = buildCommandPaletteItems(ctx).filter((c) => c.id.startsWith("align:"));
     expect(cmds.map((c) => c.id)).toEqual(["align:landmarks-pick", "align:multistage-run", "align:symmetry-detect"]);
     await act(async () => cmds[0].run());
-    expect(editor.workspace.getSnapshot().activeTab).toBe("align");
+    expect(editor.view.getSnapshot().activeTab).toBe("align");
     expect(alignToolOf(editor).getSnapshot().landmarks?.picking).toBe(true);
     const one = buildCommandPaletteItems({ ...ctx, items: ctx.items.slice(0, 1) });
     expect(one.find((c) => c.id === "align:landmarks-pick")?.disabled).toBe(true);

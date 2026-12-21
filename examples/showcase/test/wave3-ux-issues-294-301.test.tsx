@@ -431,7 +431,7 @@ describe("#295, #296, #297, #298, #299 — Mesh Editor UX Overhaul Panels & View
     await act(async () => {
       (host.querySelector('[data-vqb-action="segment"]') as HTMLButtonElement).click();
     });
-    expect(editor.workspace.getSnapshot().activeTool).toBe("segmentCut");
+    expect(editor.view.getSnapshot().activeTool).toBe("segmentCut");
 
     expect(host.querySelector('[data-transform-card="center"]')).not.toBeNull();
     expect(host.querySelector('[data-transform-card="lay-flat"]')).not.toBeNull();
@@ -537,7 +537,7 @@ describe("#300 & #301 — Voxel HU Presets / Crosshair Readouts & Quick Tool Sea
     const scene = new Scene();
     const store = createSceneStore(scene);
     const { editor } = createTestEditor({ store });
-    editor.workspace.setActiveEditor("voxel");
+    editor.view.setActiveEditor("voxel");
     cleanups.push(() => {
       store.dispose();
       scene.free();
@@ -627,12 +627,12 @@ describe("#300 & #301 — Voxel HU Presets / Crosshair Readouts & Quick Tool Sea
     const segMatches = filterCommands(cmds, "segment");
     expect(segMatches[0]?.id).toBe("tool:segment-cut");
     segMatches[0].run();
-    expect(editor.workspace.getSnapshot().activeTool).toBe("segmentCut");
+    expect(editor.view.getSnapshot().activeTool).toBe("segmentCut");
 
     const voxelMatches = filterCommands(cmds, "voxel");
     expect(voxelMatches.some((c) => c.id === "editor:voxel")).toBe(true);
     voxelMatches.find((c) => c.id === "editor:voxel")!.run();
-    expect(editor.workspace.getSnapshot().activeEditor).toBe("voxel");
+    expect(editor.view.getSnapshot().activeEditor).toBe("voxel");
 
     const hollowMatches = filterCommands(cmds, "hollow");
     expect(hollowMatches.some((c) => c.id === "tool:hollow-mesh")).toBe(true);
@@ -660,7 +660,7 @@ describe("#300 & #301 — Voxel HU Presets / Crosshair Readouts & Quick Tool Sea
 
 function segPort(editor: Editor) {
   const doc = editor.document;
-  const ws = editor.workspace;
+  const ws = editor.view;
   return {
     adoptSceneMesh: (...a: Parameters<typeof doc.adoptSceneMesh>) => doc.adoptSceneMesh(...a),
     setItemColor: (...a: Parameters<typeof doc.setItemColor>) => doc.setItemColor(...a),

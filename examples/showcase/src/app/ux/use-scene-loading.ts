@@ -54,7 +54,7 @@ export function useSceneLoading(opts: {
   focusOn: (mesh: MeshHandle, dir?: Vec3, box?: FrameBox) => void;
 }) {
   const { scene, loader, select, focusOn } = opts;
-  const { document: doc, workspace } = useEditor();
+  const { document: doc, view } = useEditor();
 
   // `?big` loads the ~1M-triangle demo variants (see io/big-file.ts).
   const demoBig = useMemo(() => {
@@ -74,13 +74,13 @@ export function useSceneLoading(opts: {
         if (last !== undefined) {
           if (last.volumeId !== null) {
             selectMesh(doc, select, null, last.mesh, false);
-            workspace.setActiveEditor("voxel");
+            view.setActiveEditor("voxel");
           }
           focusOn(last.mesh);
         }
       });
     },
-    [doc, workspace, loader, focusOn, select],
+    [doc, view, loader, focusOn, select],
   );
 
   // ---- Boot: clean Mesh Editor with demo meshes, unless ?voxel or ?sample is given ----
@@ -104,7 +104,7 @@ export function useSceneLoading(opts: {
     }
 
     if (wantVoxel) {
-      workspace.setActiveEditor("voxel");
+      view.setActiveEditor("voxel");
       void loader.loadSample(sampleKind).then((added) => {
         const last = added.at(-1);
         if (last === undefined || last.volumeId === null) {
@@ -121,7 +121,7 @@ export function useSceneLoading(opts: {
           });
       });
     } else {
-      workspace.setActiveEditor("mesh");
+      view.setActiveEditor("mesh");
       void loader.loadDemo(demoBig).then((added) => {
         const first = added[0];
         if (first !== undefined) {
@@ -130,7 +130,7 @@ export function useSceneLoading(opts: {
         }
       });
     }
-  }, [doc, workspace, scene, loader, focusOn, select, demoBig]);
+  }, [doc, view, scene, loader, focusOn, select, demoBig]);
 
   const loadPhantom = (phantom: PhantomKind) => {
     void loader.loadDicomDemo(phantom).then((added) => {
@@ -138,7 +138,7 @@ export function useSceneLoading(opts: {
       if (last !== undefined) {
         selectMesh(doc, select, null, last.mesh, false);
         if (last.volumeId !== null) {
-          workspace.setActiveEditor("voxel");
+          view.setActiveEditor("voxel");
         }
         focusOn(last.mesh);
       }
@@ -150,7 +150,7 @@ export function useSceneLoading(opts: {
       if (last !== undefined) {
         selectMesh(doc, select, null, last.mesh, false);
         if (last.volumeId !== null) {
-          workspace.setActiveEditor("voxel");
+          view.setActiveEditor("voxel");
         }
         focusOn(last.mesh);
       }

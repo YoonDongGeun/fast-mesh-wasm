@@ -337,9 +337,9 @@ describe("the polyline panel", () => {
     const { editor, store, container, item } = await mount();
     expect(tabMatchesSlot("edit", "polylines") && tabMatchesSlot("inspect", "polylines")).toBe(true);
     expect(tabMatchesSlot("sculpt", "polylines")).toBe(false);
-    await act(async () => editor.workspace.setActiveTab("edit"));
+    await act(async () => editor.view.setActiveTab("edit"));
     q(container, '[data-tool-btn="polylines"]');
-    await act(async () => editor.workspace.setActiveTab("inspect"));
+    await act(async () => editor.view.setActiveTab("inspect"));
     q(container, '[data-tool-btn="inspectMetrology"]');
     const commands = () =>
       buildCommandPaletteItems({
@@ -361,14 +361,14 @@ describe("the polyline panel", () => {
     expect(command("tube").disabled).toBe(true);
     await act(async () => void keepCurves(editor.document, store, [SQUARE], "Cut"));
     expect(command("tube").disabled).toBe(false);
-    await act(async () => editor.workspace.setActiveTab("inspect"));
+    await act(async () => editor.view.setActiveTab("inspect"));
     await act(async () => command("offset").run());
     // It shows on the tab that was open.
-    expect(editor.workspace.getSnapshot().activeTab).toBe("inspect");
+    expect(editor.view.getSnapshot().activeTab).toBe("inspect");
     expect(editor.document.getSnapshot().polylines).toHaveLength(2);
-    await act(async () => editor.workspace.setActiveTab("home"));
+    await act(async () => editor.view.setActiveTab("home"));
     await act(async () => command("simplify").run());
-    expect(editor.workspace.getSnapshot().activeTab).toBe("edit");
+    expect(editor.view.getSnapshot().activeTab).toBe("edit");
     expect(report(container)).toContain("Simplify: ");
     const ids = commands().map((c) => c.id);
     expect(new Set(ids).size).toBe(ids.length);

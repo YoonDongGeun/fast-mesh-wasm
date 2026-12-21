@@ -86,7 +86,7 @@ const SCULPT_TOOLS: readonly { tool: SculptTool; label: string; keywords: string
 /** Every command for `ctx`, in registry order (the palette ranks them per query). */
 export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPaletteItem[] {
   const { editor, items, selection } = ctx;
-  const { document: doc, view, workspace, toolState } = editor;
+  const { document: doc, view, toolState } = editor;
   const cmds: CommandPaletteItem[] = [];
 
   for (const t of TAB_LABELS) {
@@ -95,7 +95,7 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       title: t.label,
       category: "Tab",
       keywords: t.keywords,
-      run: () => workspace.setActiveTab(t.tab),
+      run: () => view.setActiveTab(t.tab),
     });
   }
 
@@ -133,8 +133,8 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       disabled: sculptTarget === null,
       run: () => {
         if (sculptTarget === null) return;
-        workspace.setActiveEditor("mesh");
-        workspace.setActiveTab("sculpt");
+        view.setActiveEditor("mesh");
+        view.setActiveTab("sculpt");
         editor.openTool("sculpt");
         const snap = toolState.getSnapshot();
         const cur = snap.sculpt;
@@ -154,8 +154,8 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
 
   // Direct quick-jump tool commands (#301): jump straight into the tool drawer or editor.
   const openMeshTool = (tab: WorkbenchTab, tool: ActiveToolId) => {
-    workspace.setActiveEditor("mesh");
-    workspace.setActiveTab(tab);
+    view.setActiveEditor("mesh");
+    view.setActiveTab(tab);
     editor.openTool(tool);
   };
 
@@ -235,22 +235,22 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       title: "Workspace: Voxel / DICOM CT Editor",
       category: "Tab",
       keywords: "voxel dicom ct mpr slice hu preset isosurface volume",
-      run: () => workspace.setActiveEditor("voxel"),
+      run: () => view.setActiveEditor("voxel"),
     },
     {
       id: "editor:mesh",
       title: "Workspace: 3D Mesh Editor",
       category: "Tab",
       keywords: "mesh 3d editor workspace viewport",
-      run: () => workspace.setActiveEditor("mesh"),
+      run: () => view.setActiveEditor("mesh"),
     },
   );
 
   cmds.push(...createPrimitiveCommands(editor));
   cmds.push(...textCommands(editor));
-  cmds.push(...buildPlateCommands({ view, workspace }, items.length > 0, selection !== null, editor));
-  cmds.push(...polylineCommands({ document: doc, workspace }, editor));
-  cmds.push(...reliefCommands(workspace, editor));
+  cmds.push(...buildPlateCommands({ view }, items.length > 0, selection !== null, editor));
+  cmds.push(...polylineCommands({ document: doc, view }, editor));
+  cmds.push(...reliefCommands(view, editor));
 
   cmds.push(
     {
@@ -262,7 +262,7 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
         toolState.setSculpt(null);
         toolState.setMaskPaint(false);
         toolState.disarmWave6Tools();
-        workspace.setActiveTab("select");
+        view.setActiveTab("select");
       },
     },
     {
@@ -276,7 +276,7 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
         toolState.setMaskPaint(false);
         toolState.disarmWave6Tools();
         ctx.onSetMode("translate");
-        workspace.setActiveTab("select");
+        view.setActiveTab("select");
       },
     },
     {
@@ -290,7 +290,7 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
         toolState.setMaskPaint(false);
         toolState.disarmWave6Tools();
         ctx.onSetMode("rotate");
-        workspace.setActiveTab("select");
+        view.setActiveTab("select");
       },
     },
     {
@@ -304,7 +304,7 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
         toolState.setMaskPaint(false);
         toolState.disarmWave6Tools();
         ctx.onSetMode("scale");
-        workspace.setActiveTab("select");
+        view.setActiveTab("select");
       },
     },
     {
@@ -321,7 +321,7 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
           deform: { ...prev.deform, activeTool: null },
           printPrep: { ...prev.printPrep, activeTool: null },
         }));
-        workspace.setActiveTab("select");
+        view.setActiveTab("select");
       },
     },
     {
@@ -338,7 +338,7 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
           deform: { ...prev.deform, activeTool: null },
           printPrep: { ...prev.printPrep, activeTool: null },
         }));
-        workspace.setActiveTab("select");
+        view.setActiveTab("select");
       },
     },
     {
@@ -355,7 +355,7 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
           deform: { ...prev.deform, activeTool: null },
           printPrep: { ...prev.printPrep, activeTool: null },
         }));
-        workspace.setActiveTab("select");
+        view.setActiveTab("select");
       },
     },
     {
@@ -365,7 +365,7 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       keywords:
         "select face criteria area facing camera overhang self intersecting degenerate sliver orientation inverted boundary sharp dihedral contact touching components",
       run: () => {
-        workspace.setActiveTab("select");
+        view.setActiveTab("select");
       },
     },
     {
@@ -374,7 +374,7 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       category: "Tool",
       keywords: "extrude faces selection push pull pocket boss wall normal direction distance",
       run: () => {
-        workspace.setActiveTab("edit");
+        view.setActiveTab("edit");
       },
     },
     {
@@ -383,7 +383,7 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       category: "Tool",
       keywords: "extrude base boundary loop open surface solid flat plane cap pedestal floor",
       run: () => {
-        workspace.setActiveTab("edit");
+        view.setActiveTab("edit");
       },
     },
     {
@@ -396,7 +396,7 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
           ...prev,
           deform: { ...prev.deform, algorithm: "ffd" },
         }));
-        workspace.setActiveTab("sculpt");
+        view.setActiveTab("sculpt");
       },
     },
     {
@@ -409,7 +409,7 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
           ...prev,
           deform: { ...prev.deform, algorithm: "arap" },
         }));
-        workspace.setActiveTab("sculpt");
+        view.setActiveTab("sculpt");
       },
     },
     {
@@ -422,7 +422,7 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
           ...prev,
           deform: { ...prev.deform, algorithm: "kelvinlet" },
         }));
-        workspace.setActiveTab("sculpt");
+        view.setActiveTab("sculpt");
       },
     },
     {
@@ -435,7 +435,7 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
           ...prev,
           deform: { ...prev.deform, algorithm: "xpbd" },
         }));
-        workspace.setActiveTab("sculpt");
+        view.setActiveTab("sculpt");
       },
     },
     {
@@ -444,7 +444,7 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       category: "Tool",
       keywords: "lattice infill gyroid schwarz diamond minimal surface lightweight fill cavity hollow walls cell print prep",
       run: () => {
-        workspace.setActiveTab("edit");
+        view.setActiveTab("edit");
       },
     },
     {
@@ -461,7 +461,7 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
           deform: { ...prev.deform, activeTool: null },
           printPrep: { ...prev.printPrep, activeTool: "drainHole" },
         }));
-        workspace.setActiveTab("edit");
+        view.setActiveTab("edit");
       },
     },
     {
@@ -478,7 +478,7 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
           deform: { ...prev.deform, activeTool: null },
           printPrep: { ...prev.printPrep, activeTool: "placeStamp" },
         }));
-        workspace.setActiveTab("edit");
+        view.setActiveTab("edit");
       },
     },
     {
@@ -487,7 +487,7 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       category: "Tool",
       keywords: "repair wrap envelope watertight closed manifold gap hole voxel remesh broken scan merge parts",
       run: () => {
-        workspace.setActiveTab("repair");
+        view.setActiveTab("repair");
       },
     },
     {
@@ -496,7 +496,7 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       category: "Tool",
       keywords: "points cloud xyz ply pcd pts sor ror voxel normals poisson bpa reconstruct",
       run: () => {
-        workspace.setActiveTab("align");
+        view.setActiveTab("align");
       },
     },
     {
@@ -505,7 +505,7 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       category: "Tool",
       keywords: "collision response rigid cut soft deform passthrough rule drag",
       run: () => {
-        workspace.setActiveTab("align");
+        view.setActiveTab("align");
       },
     },
     {
@@ -514,7 +514,7 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       category: "Tool",
       keywords: "inspect fit primitive plane sphere cylinder cone datum align",
       run: () => {
-        workspace.setActiveTab("inspect");
+        view.setActiveTab("inspect");
       },
     },
     {
@@ -523,7 +523,7 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       category: "Tool",
       keywords: "inspect contours slice svg dxf perimeter area",
       run: () => {
-        workspace.setActiveTab("inspect");
+        view.setActiveTab("inspect");
       },
     },
     {
@@ -539,7 +539,7 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       category: "Tool",
       keywords: "geodesic surface distance source iso line contour path shortest length loop trim split cut curve",
       run: () => {
-        workspace.setActiveTab("inspect");
+        view.setActiveTab("inspect");
         focusElement("[data-inspect-geodesic]");
       },
     },
@@ -549,7 +549,7 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       category: "Tool",
       keywords: "inspect ruler measure distance two points",
       run: () => {
-        workspace.setActiveTab("inspect");
+        view.setActiveTab("inspect");
         toolState.setInspectTool("ruler");
       },
     },
@@ -559,7 +559,7 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       category: "Tool",
       keywords: "inspect angle measure three points vertex degrees",
       run: () => {
-        workspace.setActiveTab("inspect");
+        view.setActiveTab("inspect");
         toolState.setInspectTool("angle");
       },
     },
@@ -589,7 +589,7 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       category: "Tool",
       keywords: "inspect section cut slice cross",
       run: () => {
-        workspace.setActiveTab("inspect");
+        view.setActiveTab("inspect");
         toolState.setInspectTool("section");
       },
     },
@@ -666,7 +666,7 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       keywords: c.keywords,
       disabled: isDisabled,
       run: () => {
-        workspace.setActiveTab("select");
+        view.setActiveTab("select");
         if (headlessCmd !== undefined) {
           if (selection !== null) {
             void headlessCmd.execute(selection);
@@ -695,7 +695,7 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       keywords: c.keywords,
       disabled: isDisabled,
       run: () => {
-        workspace.setActiveTab("align");
+        view.setActiveTab("align");
         if (isMultistage) {
           void editor.commands.transform.multistageAlign.execute();
         } else if (isSymmetry) {
@@ -717,7 +717,7 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       keywords: c.keywords,
       disabled: selection === null || !cmd.canExecute({ mesh: selection }),
       run: () => {
-        workspace.setActiveTab("repair");
+        view.setActiveTab("repair");
         if (selection !== null) {
           void (c.op === "denoise"
             ? editor.commands.repair.denoise.execute({ mesh: selection })
@@ -736,7 +736,7 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       run: () => {
         ctx.onSelectItem(item.mesh);
         if (item.volumeId !== null) {
-          workspace.setActiveTab("volume");
+          view.setActiveTab("volume");
         }
       },
     });

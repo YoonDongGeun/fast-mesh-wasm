@@ -118,7 +118,7 @@ function makeTwoOpenSquares(): { positions: Float64Array; indices: Uint32Array }
 }
 
 function historySnapshot(editor: Editor) {
-  return editor.workspace.getSnapshot().historyStack;
+  return editor.view.getSnapshot().historyStack;
 }
 
 function countLiveTriangles(editor: Editor, mesh: MeshHandle): number {

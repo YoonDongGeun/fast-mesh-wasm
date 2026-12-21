@@ -47,7 +47,7 @@ async function mount(): Promise<{ editor: Editor; store: SceneStore; scene: Scen
   const store = createSceneStore(scene);
   const { editor } = createTestEditor({ store, followStore: false, trackHistory: false });
   editor.document.follow(store);
-  editor.workspace.setActiveTab("edit");
+  editor.view.setActiveTab("edit");
   const container = document.createElement("div");
   document.body.appendChild(container);
   let root: Root;

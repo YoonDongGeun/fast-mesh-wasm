@@ -68,7 +68,7 @@ async function mount(
 }
 
 const toolstrip = (editor: Editor, activeTab: "edit" = "edit") => {
-  editor.workspace.setActiveTab(activeTab);
+  editor.view.setActiveTab(activeTab);
   return createElement(MeshToolStrip, { key: "strip"});
 };
 
@@ -156,7 +156,7 @@ describe("Text dialog", () => {
     let prep = editor.toolState.getSnapshot().wave6.printPrep;
     expect(prep.activeTool).toBe("placeStamp");
     expect(prep.placeParams).toMatchObject({ stampSource: "text", mode: "embedUnion", conformToSurface: true, text: { text: "Hi" } });
-    expect(editor.workspace.getSnapshot().activeTab).toBe("edit");
+    expect(editor.view.getSnapshot().activeTab).toBe("edit");
 
     await act(async () => textDialogOf(editor).open());
     dialog = q<HTMLElement>(container, "[data-panel=text-tool]");

@@ -157,8 +157,8 @@ describe("Headless Item & MeshMaterialCache (#308)", () => {
 });
 
 describe("Editor domain slices (#308)", () => {
-  it("EditorDocument + EditorWorkspace manage items, collision, groups, jobs, and history stack", () => {
-    const { document: doc, workspace } = createTestEditor();
+  it("EditorDocument + EditorView manage items, collision, groups, jobs, and history stack", () => {
+    const { document: doc, view } = createTestEditor();
     const m1 = 1 as unknown as MeshHandle;
     const m2 = 2 as unknown as MeshHandle;
     doc.listMesh(m1, { name: "Alpha", triangles: 10, center: [0, 0, 0], radius: 1 });
@@ -187,19 +187,19 @@ describe("Editor domain slices (#308)", () => {
     expect(analyzeId).not.toBeNull();
     expect(doc.getSnapshot().meshGroups.find((g) => g.id === analyzeId)?.colored).toBe(true);
 
-    workspace.pushHistoryStep("Step 1", "detail");
-    workspace.pushHistoryStep("Step 2");
-    expect(workspace.getSnapshot().historyStack.steps).toHaveLength(2);
-    expect(workspace.getSnapshot().historyStack.cursor).toBe(2);
-    workspace.moveHistoryCursor(-1);
-    expect(workspace.getSnapshot().historyStack.cursor).toBe(1);
-    workspace.resetHistoryStack();
-    expect(workspace.getSnapshot().historyStack).toEqual({ steps: [], cursor: 0 });
+    view.pushHistoryStep("Step 1", "detail");
+    view.pushHistoryStep("Step 2");
+    expect(view.getSnapshot().historyStack.steps).toHaveLength(2);
+    expect(view.getSnapshot().historyStack.cursor).toBe(2);
+    view.moveHistoryCursor(-1);
+    expect(view.getSnapshot().historyStack.cursor).toBe(1);
+    view.resetHistoryStack();
+    expect(view.getSnapshot().historyStack).toEqual({ steps: [], cursor: 0 });
 
-    workspace.setJob({ id: 7, name: "demo.stl", phase: "reading", progress: 0.5 });
-    expect(workspace.getSnapshot().jobs).toHaveLength(1);
-    workspace.dropJob(7);
-    expect(workspace.getSnapshot().jobs).toHaveLength(0);
+    view.setJob({ id: 7, name: "demo.stl", phase: "reading", progress: 0.5 });
+    expect(view.getSnapshot().jobs).toHaveLength(1);
+    view.dropJob(7);
+    expect(view.getSnapshot().jobs).toHaveLength(0);
   });
 
   it("EditorView manages display prefs, camera requests, units, and settings round-trip", () => {
@@ -249,7 +249,7 @@ describe("Editor domain slices (#308)", () => {
   it("EditorTools manages active tool transitions, sculpt bounds, overlays, and mesh cleanup", () => {
     const scene = new Scene();
     const store = createSceneStore(scene);
-    const { editor, document: doc, view, workspace, toolState } = createTestEditor({ store, trackHistory: false });
+    const { editor, document: doc, view, toolState } = createTestEditor({ store, trackHistory: false });
     cleanups.push(
       () => editor.dispose(),
       () => {
@@ -269,13 +269,13 @@ describe("Editor domain slices (#308)", () => {
     toolState.patchSegmentCut({ armed: true, mesh: item.mesh });
     view.setRightVisible(false);
     editor.openTool("repair");
-    expect(workspace.getSnapshot().activeTool).toBe("repair");
+    expect(view.getSnapshot().activeTool).toBe("repair");
     expect(view.getSnapshot().rightVisible).toBe(true);
     expect(toolState.getSnapshot().planeCutPreview).toBeNull();
     expect(toolState.getSnapshot().segmentCut.armed).toBe(false);
 
     editor.toggleTool("repair");
-    expect(workspace.getSnapshot().activeTool).toBeNull();
+    expect(view.getSnapshot().activeTool).toBeNull();
 
     toolState.setSculptDyntopoDetail(5);
     expect(toolState.getSnapshot().sculptDyntopoDetail).toBe(2);
@@ -291,10 +291,10 @@ describe("Editor domain slices (#308)", () => {
 
     doc.setSurfaceField({ mode: "thickness", mesh: item.mesh });
     toolState.focusDefect(item.mesh, [1, 2, 3], 0.5);
-    workspace.showToast("Saved", "success");
-    expect(workspace.getSnapshot().toast?.message).toBe("Saved");
-    workspace.clearToast(workspace.getSnapshot().toast!.id);
-    expect(workspace.getSnapshot().toast).toBeNull();
+    view.showToast("Saved", "success");
+    expect(view.getSnapshot().toast?.message).toBe("Saved");
+    view.clearToast(view.getSnapshot().toast!.id);
+    expect(view.getSnapshot().toast).toBeNull();
 
     // Removing the mesh clears tool-slice references pointing to it
     doc.removeMesh(store, item, { undoable: false });

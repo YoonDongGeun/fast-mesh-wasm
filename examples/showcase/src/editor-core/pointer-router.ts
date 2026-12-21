@@ -1,5 +1,5 @@
 // Showcase specialization of `PointerRouter<InteractionKind>` from `fast-mesh-wasm/editor`.
-// Reads `EditorTools` and `EditorWorkspace` directly (zero `app/` imports) and owns
+// Reads `EditorTools` and `EditorView` directly (zero `app/` imports) and owns
 // the declarative `modal`, `handles`, and `scene` `InputGroup`s.
 import { InputGroup, PointerRouter } from "fast-mesh-wasm/editor";
 import {
@@ -18,7 +18,7 @@ import {
   type WorkspaceTarget,
 } from "./interaction-controller";
 import type { EditorTools, EditorToolsSnapshot } from "./state/editor-tools";
-import type { EditorWorkspace } from "./state/editor-workspace";
+import type { EditorView } from "./state/editor-view";
 
 /** Priority-ordered modal tool slots (highest precedence first). */
 export const MODAL_INPUT_SLOTS = [
@@ -62,12 +62,12 @@ export class ShowcasePointerRouter extends PointerRouter<InteractionKind> {
   readonly handles: InputGroup<HandleInputSlot, InteractionKind>;
   readonly scene: InputGroup<SceneInputSlot, InteractionKind>;
   readonly #toolState: EditorTools;
-  readonly #workspace: EditorWorkspace;
+  readonly #view: EditorView;
 
-  constructor(toolState: EditorTools, workspace: EditorWorkspace) {
+  constructor(toolState: EditorTools, view: EditorView) {
     super(() => getActiveInteraction(toolState.getSnapshot()));
     this.#toolState = toolState;
-    this.#workspace = workspace;
+    this.#view = view;
     this.modal = new InputGroup<ModalInputSlot, InteractionKind>({
       id: "showcase-modal",
       layer: "modal",
@@ -127,8 +127,8 @@ export class ShowcasePointerRouter extends PointerRouter<InteractionKind> {
     return getInteractionWorkspaceTarget(this.#toolState.getSnapshot(), kind);
   }
 
-  /** Applies a contextual workspace target to the editor workspace. */
+  /** Applies a contextual workspace target to the editor view. */
   applyWorkspaceTarget(target: WorkspaceTarget): void {
-    applyWorkspaceTarget(this.#workspace, target);
+    applyWorkspaceTarget(this.#view, target);
   }
 }

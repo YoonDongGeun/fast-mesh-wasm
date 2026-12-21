@@ -102,44 +102,44 @@ describe("whenFetched", () => {
 
   it("runs at once with nothing on its way", () => {
     const run = vi.fn();
-    whenFetched(createTestEditor().workspace, run);
+    whenFetched(createTestEditor().view, run);
     expect(run).toHaveBeenCalledTimes(1);
   });
 
   it("waits for the mesh that is being fetched, not for its parsing", () => {
     const { editor } = createTestEditor();
-    editor.workspace.setJob(job({}));
+    editor.view.setJob(job({}));
     const run = vi.fn();
-    whenFetched(editor.workspace, run);
-    editor.workspace.setJob(job({ phase: "parsing" }));
+    whenFetched(editor.view, run);
+    editor.view.setJob(job({ phase: "parsing" }));
     expect(run).not.toHaveBeenCalled();
-    editor.workspace.setJob(job({ phase: "parsing", progress: 0.4 }));
+    editor.view.setJob(job({ phase: "parsing", progress: 0.4 }));
     expect(run).toHaveBeenCalledTimes(1);
-    editor.workspace.setJob(job({ phase: "done", progress: 1 }));
+    editor.view.setJob(job({ phase: "done", progress: 1 }));
     expect(run).toHaveBeenCalledTimes(1);
   });
 
   it("does not wait for what was asked for after it", () => {
     const { editor } = createTestEditor();
-    editor.workspace.setJob(job({}));
+    editor.view.setJob(job({}));
     const run = vi.fn();
-    whenFetched(editor.workspace, run);
+    whenFetched(editor.view, run);
     // Queued behind the first in the parser's Worker.
-    editor.workspace.setJob(job({ id: 2, name: "demo" }));
+    editor.view.setJob(job({ id: 2, name: "demo" }));
     expect(run).not.toHaveBeenCalled();
-    editor.workspace.setJob(job({ phase: "parsing", progress: 0.4 }));
+    editor.view.setJob(job({ phase: "parsing", progress: 0.4 }));
     expect(run).toHaveBeenCalledTimes(1);
   });
 
   it("does not wait for a failed or finished load, nor for ever", () => {
     vi.useFakeTimers();
     const { editor } = createTestEditor();
-    editor.workspace.setJob(job({ phase: "error" }));
+    editor.view.setJob(job({ phase: "error" }));
     const now = vi.fn();
-    whenFetched(editor.workspace, now);
+    whenFetched(editor.view, now);
     expect(now).toHaveBeenCalledTimes(1);
 
-    const slow = createTestEditor().workspace;
+    const slow = createTestEditor().view;
     slow.setJob(job({ id: 2 }));
     const later = vi.fn();
     whenFetched(slow, later);
@@ -152,10 +152,10 @@ describe("whenFetched", () => {
   it("can be cancelled", () => {
     vi.useFakeTimers();
     const { editor } = createTestEditor();
-    editor.workspace.setJob(job({}));
+    editor.view.setJob(job({}));
     const run = vi.fn();
-    whenFetched(editor.workspace, run)();
-    editor.workspace.setJob(job({ progress: 0.5 }));
+    whenFetched(editor.view, run)();
+    editor.view.setJob(job({ progress: 0.5 }));
     vi.advanceTimersByTime(10_000);
     expect(run).not.toHaveBeenCalled();
   });

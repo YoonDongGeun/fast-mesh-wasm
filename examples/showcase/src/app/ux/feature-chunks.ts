@@ -7,8 +7,8 @@
 // is mounted as before (hidden ones too). A tab's chunks load at once when it is
 // hovered, focused or opened.
 import { useEffect } from "react";
-import { useEditor, useWorkspace } from "../../editor-core/react";
-import type { EditorWorkspace } from "../../editor-core/state/editor-workspace";
+import { useEditor, useView } from "../../editor-core/react";
+import type { EditorView } from "../../editor-core/state/editor-view";
 import type { WorkbenchTab } from "../../editor-core/state/types";
 import { LazyChunk } from "../../shared/ux/lazy-chunk";
 
@@ -82,10 +82,10 @@ const FETCH_TIMEOUT_MS = 5000;
  * its way over the network, or after a while: while its bytes are still to
  * come, it has made no progress. Returns the function that cancels it.
  */
-export function whenFetched(workspace: Pick<EditorWorkspace, "getSnapshot" | "subscribe">, run: () => void): () => void {
-  const boot = workspace.getSnapshot().jobs[0]?.id;
+export function whenFetched(view: Pick<EditorView, "getSnapshot" | "subscribe">, run: () => void): () => void {
+  const boot = view.getSnapshot().jobs[0]?.id;
   const fetching = () =>
-    workspace
+    view
       .getSnapshot()
       .jobs.some((j) => j.id === boot && j.phase !== "done" && j.phase !== "error" && (j.progress ?? 0) === 0);
   if (!fetching()) {
@@ -100,7 +100,7 @@ export function whenFetched(workspace: Pick<EditorWorkspace, "getSnapshot" | "su
     stop();
     run();
   };
-  const off = workspace.subscribe(() => {
+  const off = view.subscribe(() => {
     if (!fetching()) {
       go();
     }
@@ -115,18 +115,18 @@ export function whenFetched(workspace: Pick<EditorWorkspace, "getSnapshot" | "su
  * is back.
  */
 export function useFeatureChunks(): void {
-  const { workspace } = useEditor();
-  const tab = useWorkspace((s) => s.activeTab);
+  const { view } = useEditor();
+  const tab = useView((s) => s.activeTab);
   useEffect(() => preloadTab(tab), [tab]);
   useEffect(() => {
     const load = () => void loadAll();
     let cancel = whenIdle(() => {
-      cancel = whenFetched(workspace, load);
+      cancel = whenFetched(view, load);
     });
     window.addEventListener("online", load);
     return () => {
       cancel();
       window.removeEventListener("online", load);
     };
-  }, [workspace]);
+  }, [view]);
 }

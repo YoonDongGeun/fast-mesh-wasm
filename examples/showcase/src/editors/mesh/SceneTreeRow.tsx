@@ -4,7 +4,7 @@ import { useMeshDisplay, useScene, useSelection } from "fast-mesh-wasm/react";
 import { type MouseEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useCommandRunner, useDocument, useEditor } from "../../editor-core/react";
-import type { EditorWorkspace } from "../../editor-core/state/editor-workspace";
+import type { EditorView } from "../../editor-core/state/editor-view";
 import type { DiagnosticShadingMode, Item } from "../../editor-core/state/types";
 import { useMeshPreview } from "../../features/home/ui/mesh-preview";
 import { clickRow, formatCount, useTriangleCount } from "../../features/home/ux/mesh-list";
@@ -241,7 +241,7 @@ export function SceneTreeRow(props: SceneTreeRowProps) {
               title="Open in Voxel / DICOM Editor"
               onClick={(e) => {
                 e.stopPropagation();
-                selectMeshThenVoxel(editor.workspace, select, selection, item.mesh);
+                selectMeshThenVoxel(editor.view, select, selection, item.mesh);
               }}
             >
               CT
@@ -319,7 +319,7 @@ export function SceneTreeRow(props: SceneTreeRowProps) {
 }
 
 export function selectMeshThenVoxel(
-  workspace: Pick<EditorWorkspace, "setActiveEditor">,
+  view: Pick<EditorView, "setActiveEditor">,
   select: (m: Item["mesh"] | null) => void,
   current: Item["mesh"] | null,
   mesh: Item["mesh"],
@@ -327,5 +327,5 @@ export function selectMeshThenVoxel(
   if (current !== mesh) {
     select(mesh);
   }
-  workspace.setActiveEditor("voxel");
+  view.setActiveEditor("voxel");
 }

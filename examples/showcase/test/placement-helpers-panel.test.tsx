@@ -264,7 +264,7 @@ describe("placement helpers panel (#256)", () => {
       "placement:apply-transform",
     ]);
     await act(async () => cmds[0].run());
-    expect(editor.workspace.getSnapshot().activeTab).toBe("select");
+    expect(editor.view.getSnapshot().activeTab).toBe("select");
     expect(bounds(scene, item)).toEqual({ min: [-1, -2, -3], max: [1, 2, 3] });
     expect(buildCommandPaletteItems({ ...ctx, selection: null }).find((c) => c.id === "placement:lay-flat")?.disabled).toBe(true);
   });

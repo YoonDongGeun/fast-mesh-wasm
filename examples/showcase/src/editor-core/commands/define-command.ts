@@ -6,14 +6,12 @@ import type { SceneStore } from "fast-mesh-wasm/store";
 import type { EditorDocument, Item } from "../document/editor-document";
 import type { EditorTools } from "../state/editor-tools";
 import type { EditorView } from "../state/editor-view";
-import type { EditorWorkspace } from "../state/editor-workspace";
 
 /** Narrow editor contract consumed by headless domain command modules. */
 export interface CommandContext {
   readonly store: SceneStore;
   readonly document: EditorDocument;
   readonly view: EditorView;
-  readonly workspace: EditorWorkspace;
   readonly toolState: EditorTools;
   readonly runner: CommandRunner;
   readonly lifetime: AbortSignal;

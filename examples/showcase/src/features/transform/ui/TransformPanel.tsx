@@ -72,7 +72,7 @@ export function TransformPanel(props: {
       .execute(axis, selectedItem.mesh)
       .then((ok) => {
         if (ok === true) {
-          editor.workspace.showToast(
+          editor.view.showToast(
             `Mirrored "${selectedItem.name}" across ${axis.toUpperCase()} (Ctrl+Z to undo)`,
             "success",
           );
@@ -80,7 +80,7 @@ export function TransformPanel(props: {
         }
         const nextError = editor.runner.getSnapshot().lastError;
         if (nextError !== null && nextError !== prevError && nextError.id === "scene:mirror") {
-          editor.workspace.showToast(`Mirror failed: ${nextError.message}`, "warn");
+          editor.view.showToast(`Mirror failed: ${nextError.message}`, "warn");
         }
       })
       .finally(() => setMirrorBusy(false));

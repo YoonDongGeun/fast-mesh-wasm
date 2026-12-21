@@ -21,7 +21,7 @@ export function dyntopoDetailLabel(mode: DyntopoMode, detail: number, meshRadius
 }
 
 export function useSculptInspector(selection: MeshHandle | null) {
-  const { toolState, workspace } = useEditor();
+  const { toolState, view } = useEditor();
   const store = useScene();
   const sculpt = useToolState((s) => s.sculpt);
   const maskPaint = useToolState((s) => s.maskPaint);
@@ -66,7 +66,7 @@ export function useSculptInspector(selection: MeshHandle | null) {
   const exitToSelect = () => {
     toolState.setSculpt(null);
     toolState.setMaskPaint(false);
-    workspace.setActiveTab("select");
+    view.setActiveTab("select");
   };
 
   return {

@@ -4,7 +4,7 @@
 import { useScene, useSelection } from "fast-mesh-wasm/react";
 import { useState } from "react";
 import { preloadTab } from "../../app/ux/feature-chunks";
-import { useDocument, useEditor, useView, useWorkspace } from "../../editor-core/react";
+import { useDocument, useEditor, useView } from "../../editor-core/react";
 import type { ActiveToolId, WorkbenchTab } from "../../editor-core/state/types";
 import { createDialogOf } from "../../features/home/ux/create-dialog-state";
 import { reliefDialogOf } from "../../features/mesh-edit/ux/relief-dialog-state";
@@ -121,8 +121,8 @@ function resolveCategory(activeTab: WorkbenchTab, activeTool: ActiveToolId | nul
 }
 
 export function MeshTopTools({ editor }: EditorContextProps) {
-  const activeTab = useWorkspace((s) => s.activeTab);
-  const activeTool = useWorkspace((s) => s.activeTool);
+  const activeTab = useView((s) => s.activeTab);
+  const activeTool = useView((s) => s.activeTool);
   const simpleMode = useView((s) => s.simpleMode);
   const current = resolveCategory(activeTab, activeTool);
 
@@ -144,7 +144,7 @@ export function MeshTopTools({ editor }: EditorContextProps) {
 
   const pickCategory = (cat: CategoryMeta) => {
     preloadTab(cat.preload);
-    editor.workspace.setActiveTab(cat.preload);
+    editor.view.setActiveTab(cat.preload);
     const tools = CATEGORY_TOOLS[cat.id];
     if (tools.length === 1) {
       editor.openTool(tools[0].tool);
@@ -178,8 +178,8 @@ export function MeshToolStrip() {
   const store = useScene();
   const [selection] = useSelection();
   const items = useDocument((s) => s.items);
-  const activeTab = useWorkspace((s) => s.activeTab);
-  const activeTool = useWorkspace((s) => s.activeTool);
+  const activeTab = useView((s) => s.activeTab);
+  const activeTool = useView((s) => s.activeTool);
   const simpleMode = useView((s) => s.simpleMode);
   const [repairBusy, setRepairBusy] = useState<string | null>(null);
   const category = resolveCategory(activeTab, activeTool);
@@ -194,9 +194,9 @@ export function MeshToolStrip() {
     if (targetMesh === null || repairBusy !== null) return;
     setRepairBusy(key);
     void Promise.resolve(store.repair(targetMesh, op))
-      .then(() => editor.workspace.showToast(`${label} applied (Ctrl+Z to undo)`, "success"))
+      .then(() => editor.view.showToast(`${label} applied (Ctrl+Z to undo)`, "success"))
       .catch((err: unknown) =>
-        editor.workspace.showToast(`${label} failed: ${err instanceof Error ? err.message : String(err)}`, "warn"),
+        editor.view.showToast(`${label} failed: ${err instanceof Error ? err.message : String(err)}`, "warn"),
       )
       .finally(() => setRepairBusy(null));
   };

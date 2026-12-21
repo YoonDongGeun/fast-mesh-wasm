@@ -24,7 +24,7 @@ export interface EditorFileActions {
  * Slim host props passed to registered editor workspaces and top toolbars.
  * Scene selection, undo/redo, wireframe, gizmo mode, and camera focus/reset
  * are read directly from `useScene()`, `useEditor()`, `useDocument()`, `useView()`,
- * `useWorkspace()`, and `useToolState()`.
+ * and `useToolState()`.
  */
 export interface EditorContextProps {
   readonly editor: Editor;

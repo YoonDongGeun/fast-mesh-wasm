@@ -5,13 +5,13 @@
 // app/ux/use-keyboard-shortcuts.ts); a second window listener here toggled it
 // again on the same keypress, so Ctrl+K opened and closed it at once.
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
-import { useWorkspace } from "../../editor-core/react";
+import { useView } from "../../editor-core/react";
 import { buildCommandPaletteItems, type CommandPaletteContext, type CommandPaletteItem } from "./command-registry";
 import { filterCommands } from "./command-search";
 
 export function useCommandPalette(ctx: CommandPaletteContext) {
-  const { workspace } = ctx.editor;
-  const open = useWorkspace((s) => s.commandPaletteOpen);
+  const { view } = ctx.editor;
+  const open = useView((s) => s.commandPaletteOpen);
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -35,19 +35,19 @@ export function useCommandPalette(ctx: CommandPaletteContext) {
     setActiveIndex(0);
   }, [query]);
 
-  const close = () => workspace.setCommandPaletteOpen(false);
+  const close = () => view.setCommandPaletteOpen(false);
 
   /** Closes the palette and runs `cmd`, unless it is missing or disabled. */
   const execute = (cmd: CommandPaletteItem | undefined) => {
     if (!cmd || cmd.disabled) return;
-    workspace.setCommandPaletteOpen(false);
+    view.setCommandPaletteOpen(false);
     cmd.run();
   };
 
   const onInputKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Escape") {
       e.preventDefault();
-      workspace.setCommandPaletteOpen(false);
+      view.setCommandPaletteOpen(false);
     } else if (e.key === "ArrowDown") {
       e.preventDefault();
       setActiveIndex((i) => (filtered.length === 0 ? 0 : (i + 1) % filtered.length));
