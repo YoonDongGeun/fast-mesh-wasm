@@ -100,22 +100,11 @@ function describeOperation(
   }
 }
 
-/** Structural target accepted by `installHistoryTracker` (satisfied by `Editor`). */
-export interface HistoryTrackerLegacyTarget {
-  getSnapshot(): {
-    readonly items: readonly { readonly mesh: MeshHandle; readonly name: string }[];
-    readonly historyStack: { readonly steps: readonly unknown[] };
-  };
-  subscribe(listener: () => void): () => void;
-  pushHistoryStep(label: string, detail?: string): void;
-  moveHistoryCursor(delta: number): void;
-  resetHistoryStack(): void;
-  consumePendingHistoryLabel?(): { label: string; detail?: string } | null;
-}
-
-export type HistoryTrackerTarget =
-  | { readonly document: EditorDocument; readonly workspace: EditorWorkspace }
-  | HistoryTrackerLegacyTarget;
+/** Structural target accepted by `installHistoryTracker`. */
+export type HistoryTrackerTarget = {
+  readonly document: EditorDocument;
+  readonly workspace: EditorWorkspace;
+};
 
 /**
  * Subscribes to `store.onHistory(...)` so every committed step pushes a
@@ -128,19 +117,13 @@ export function installHistoryTracker(store: SceneStore, target: HistoryTrackerT
   }
   trackedStores.add(store);
 
-  const isSplit = "document" in target && "workspace" in target;
-  const getItems = () => (isSplit ? target.document.getSnapshot().items : target.getSnapshot().items);
-  const subscribeItems = (listener: () => void) =>
-    isSplit ? target.document.subscribe(listener) : target.subscribe(listener);
-  const getStepsLength = () =>
-    isSplit ? target.workspace.getSnapshot().historyStack.steps.length : target.getSnapshot().historyStack.steps.length;
-  const pushStep = (label: string, detail?: string) =>
-    isSplit ? target.workspace.pushHistoryStep(label, detail) : target.pushHistoryStep(label, detail);
-  const moveCursor = (delta: number) =>
-    isSplit ? target.workspace.moveHistoryCursor(delta) : target.moveHistoryCursor(delta);
-  const resetStack = () => (isSplit ? target.workspace.resetHistoryStack() : target.resetHistoryStack());
-  const consumeOverride = () =>
-    isSplit ? target.workspace.consumePendingHistoryLabel() : (target.consumePendingHistoryLabel?.() ?? null);
+  const getItems = () => target.document.getSnapshot().items;
+  const subscribeItems = (listener: () => void) => target.document.subscribe(listener);
+  const getStepsLength = () => target.workspace.getSnapshot().historyStack.steps.length;
+  const pushStep = (label: string, detail?: string) => target.workspace.pushHistoryStep(label, detail);
+  const moveCursor = (delta: number) => target.workspace.moveHistoryCursor(delta);
+  const resetStack = () => target.workspace.resetHistoryStack();
+  const consumeOverride = () => target.workspace.consumePendingHistoryLabel();
 
   const knownNames = new WeakMap<MeshHandle, string>();
   const syncMeshNames = () => {

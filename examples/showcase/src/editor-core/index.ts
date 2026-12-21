@@ -1,6 +1,8 @@
 // Headless editor-core entry point (React-free, DOM-free, Three.js-free),
 // built on `fast-mesh-wasm/editor`.
 export {
+  BaseEditorCore,
+  type BaseEditorCoreOptions,
   CameraBridge,
   type CameraFocusBox,
   type CameraPort,
@@ -16,6 +18,8 @@ export {
   type EditorCommand,
   type EditorCore,
   EditorScene,
+  InputGroup,
+  type InputGroupOptions,
   type InteractionHandler,
   type InteractionLayer,
   NavigationLock,
@@ -28,6 +32,7 @@ export {
   PointerRouter,
   type PointerSample,
   type ReleaseLock,
+  type SlotInteractionHandler,
   type StepHost,
   type TapSample,
   type ToolContext,
@@ -124,11 +129,21 @@ export {
   type EditorDocumentSnapshot,
 } from "./document/editor-document";
 export { Editor, type EditorOptions } from "./editor";
+export {
+  createShowcaseInputs,
+  createViewCameraPort,
+  HANDLE_INPUT_SLOTS,
+  type HandleInputSlot,
+  MODAL_INPUT_SLOTS,
+  type ModalInputSlot,
+  SCENE_INPUT_SLOTS,
+  type SceneInputSlot,
+  type ShowcaseInputs,
+} from "./input-groups";
 export { createLoaderPort, createProjectPort, type IoPortHost } from "./io-adapters";
 export {
   describeRepairOp,
   describeSculptOp,
-  type HistoryTrackerLegacyTarget,
   type HistoryTrackerTarget,
   installHistoryTracker,
 } from "./history-stack";
