@@ -562,10 +562,10 @@ describe("showcase architecture boundaries", () => {
     expect(violations).toEqual([]);
   });
 
-  it("keeps editor-core/editor.ts thin (<= 150 lines) and extending BaseEditorCore", () => {
+  it("keeps editor-core/editor.ts thin (<= 140 lines) and extending BaseEditorCore", () => {
     const editorSrc = readFileSync(join(SHOWCASE_SRC, "editor-core/editor.ts"), "utf8");
     const editorLines = editorSrc.split(/\r?\n/).length;
-    expect(editorLines).toBeLessThanOrEqual(150);
+    expect(editorLines).toBeLessThanOrEqual(140);
 
     const clean = stripComments(editorSrc);
     expect(clean).toMatch(
@@ -700,7 +700,7 @@ describe("showcase architecture boundaries", () => {
     expect(violations).toEqual([]);
   });
 
-  it("forbids direct editor.pointer.register() calls in features/ and viewport/ (use editor.inputs slots)", () => {
+  it("forbids direct editor.pointer.register() calls in features/ and viewport/ (use editor.pointer.{modal,handles,scene} slots)", () => {
     const violations: string[] = [];
     for (const file of allFiles) {
       const rel = relPath(file);
@@ -709,7 +709,7 @@ describe("showcase architecture boundaries", () => {
       }
       const clean = stripComments(readFileSync(file, "utf8"));
       if (/\beditor\s*\??\.\s*pointer\s*\??\.\s*register\s*\(/.test(clean)) {
-        violations.push(`${rel}: direct editor.pointer.register() bypasses declarative editor.inputs InputGroup slots`);
+        violations.push(`${rel}: direct editor.pointer.register() bypasses declarative editor.pointer.{modal,handles,scene} InputGroup slots`);
       }
     }
     expect(violations).toEqual([]);
@@ -729,9 +729,29 @@ describe("showcase architecture boundaries", () => {
     expect(violations).toEqual([]);
   });
 
-  it("keeps SDK BaseEditorCore and InputGroup free of React, DOM, Three.js, R3F, and WASM imports", () => {
+  it("forbids EditorWorkspace, useWorkspace, ShowcaseInputs, and editor.inputs across showcase src and test", () => {
+    expect(existsSync(join(SHOWCASE_SRC, "editor-core/state/editor-workspace.ts"))).toBe(false);
+    expect(existsSync(join(SHOWCASE_SRC, "editor-core/input-groups.ts"))).toBe(false);
+
+    const legacyRe = /\bEditorWorkspace\b|\buseWorkspace\b|\bShowcaseInputs\b|\beditor\s*\??\.\s*inputs\b/;
+    const violations: string[] = [];
+    for (const file of [...walkTsFiles(SHOWCASE_SRC, true), ...walkTsFiles(SHOWCASE_TEST, true)]) {
+      const normalized = file.replace(/\\/g, "/");
+      if (normalized.endsWith("/architecture-boundaries.test.ts")) {
+        continue;
+      }
+      const clean = stripComments(readFileSync(file, "utf8"));
+      const match = legacyRe.exec(clean);
+      if (match !== null) {
+        violations.push(`${relative(SHOWCASE_SRC, file).replace(/\\/g, "/")}: forbidden legacy ref "${match[0]}"`);
+      }
+    }
+    expect(violations).toEqual([]);
+  });
+
+  it("keeps SDK BaseEditorCore, InputGroup, and ToolManager free of React, DOM, Three.js, R3F, and WASM imports", () => {
     const sdkEditorDir = resolve(SHOWCASE_SRC, "../../../packages/fast-mesh-wasm/src/editor");
-    const sdkFiles = ["input-group.ts", "editor-core.ts"] as const;
+    const sdkFiles = ["input-group.ts", "editor-core.ts", "tool-manager.ts"] as const;
     const forbiddenSdkImport =
       /^(react|react-dom|three|@react-three\/|fast-mesh-wasm\/(react|r3f|three))|(?:^|\/)(?:react|r3f|three|wasm|wasm-threads|web|node|worker)(?:\/|$)|-wasm(?:\.[jt]s)?$|\.wasm(?:\?.*)?$/;
 
