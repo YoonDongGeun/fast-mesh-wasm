@@ -660,7 +660,7 @@
           <rect class="box" width="352" height="220" rx="14" fill="#ffffff" />
           <path d="M0 84V14Q0 0 14 0H338Q352 0 352 14V84Z" fill="#edf3f7" />
           <text x="176" y="56" class="name">React</text>
-          <text x="176" y="140" class="role">화면 구성</text>
+          <text x="176" y="140" class="role">화면</text>
           <text x="176" y="182" class="role">useSyncExternalStore</text>
         </g>
 
@@ -679,8 +679,8 @@
             fill="#007d91"
           />
           <text x="176" y="56" class="name" fill="#ffffff">Editor</text>
-          <text x="176" y="140" class="role">상태 · 커맨드</text>
-          <text x="176" y="182" class="role">입력 분배</text>
+          <text x="176" y="140" class="role">커맨드</text>
+          <text x="176" y="182" class="role">입력</text>
         </g>
 
         <!-- Renderer -->
@@ -745,10 +745,8 @@
             stroke-width="2"
           />
           <path d="M408 0V112" stroke="#b8cbd7" stroke-width="2" />
-          <text class="surface" x="204" y="66">패널 · 트리</text>
-          <text class="surface" x="932" y="66">
-            &lt;Canvas/&gt; · 3D 작업 영역
-          </text>
+          <text class="surface" x="204" y="66">도구 패널</text>
+          <text class="surface" x="932" y="66">&lt;Canvas/&gt;</text>
         </g>
       </svg>
 
@@ -1533,7 +1531,7 @@
       vert(30, 40);
       vert(40, 50);
       horiz(50, 51);
-      edge(51, 'r', 36, 'l', 'ref', [[737, 1212], [737, 1122], [2153, 1122], [2153, 852]], 0, 0, true);
+      edge(51, 'r', 36, 'l', 'ref', [[737, 1212], [737, 1122], [2154, 1122], [2154, 852]], 0, 0, true);
       wlabel(1445, 1122, '<Viewport/>');
 
       // Zone 2: Editor Core ownership & inheritance
@@ -1558,14 +1556,14 @@
       edge(52, 't', 44, 'b', 'ref', [[914, 1140], [1622, 1140]]);
       horiz(53, 54, 'owns');
       horiz(54, 55, 'owns');
-      edge(53, 't', 35, 'b', 'owns', [[1304, 1106], [1799, 1106], [1799, 930], [1976, 930]], 36, 0);
+      edge(53, 't', 35, 'b', 'owns', [[1304, 1106], [1790, 1106], [1790, 930], [1976, 930]], 36, 0);
       // NavigationLock auto-wired to PointerRouter
       edge(43, 'b', 55, 't', 'ref', [[1232, 1126], [1976, 1126]], -36, 0, true);
       wlabel(1622, 1126, 'attachNavigationLock');
 
       // EditorScene -> ViewportRenderer & CameraBridge -> CameraPort
-      edge(53, 'r', 6, 'l', 'ref', [[1445, 1212], [1445, 1284], [2144, 1284], [2144, 312]], 0, 0, true);
-      edge(54, 'r', 7, 'l', 'ref', [[1799, 1212], [1799, 1296], [2158, 1296], [2158, 412], [2507, 412], [2507, 312]], 0, 0, true);
+      edge(53, 'r', 6, 'l', 'ref', [[1445, 1236], [1445, 1284], [2144, 1284], [2144, 312]], 24, 0, true);
+      edge(54, 'r', 7, 'l', 'ref', [[1799, 1236], [1799, 1296], [2174, 1296], [2174, 412], [2520, 412], [2520, 312]], 24, 0, true);
 
       // Zone 3: Renderer · Three / R3F
       edge(16, 't', 6, 'b', 'impl');
@@ -1578,16 +1576,16 @@
       vert(37, 47);
       vert(47, 57);
       vert(46, 56);
-      edge(46, 'l', 44, 'r', 'ref', [[2153, 1032], [2153, 942], [1799, 942], [1799, 1032]], 0, 0, true);
+      edge(46, 'l', 44, 'r', 'ref', [[2164, 1032], [2164, 942], [1810, 942], [1810, 1008]], 0, -24, true);
       wlabel(1976, 942, 'useInputSlot → bindSlot');
-      edge(17, 'b', 43, 'r', 'ref', [[2684, 566], [2132, 566], [2132, 958], [1445, 958], [1445, 1032]], 0, 0, true);
+      edge(17, 'b', 43, 'r', 'ref', [[2684, 566], [2132, 566], [2132, 958], [1445, 958], [1445, 1008]], 0, -24, true);
 
       // Zone 4: WASM Engine & Worker
       horiz(8, 9, 'impl');
       vert(8, 18, 'impl');
-      edge(23, 'r', 18, 'l', 'ref', [[1445, 672], [1445, 402], [2861, 402], [2861, 492]], 0, 0, true);
+      edge(23, 'r', 18, 'l', 'ref', [[1445, 648], [1445, 402], [2852, 402], [2852, 492]], -24, 0, true);
       wlabel(2153, 402, 'StepHost (beginStep / endStep)');
-      edge(8, 'b', 28, 't', 'ref', [[3038, 386], [2872, 386], [2872, 596], [3038, 596]]);
+      edge(8, 'b', 28, 't', 'ref', [[3038, 386], [2880, 386], [2880, 596], [3038, 596]]);
       edge(28, 'r', 9, 'r', 'impl', [[3215, 672], [3215, 582], [3550, 582], [3550, 312]]);
       horiz(28, 29);
       vert(29, 39);
@@ -1596,8 +1594,8 @@
       horiz(48, 49, 'owns-wasm');
       vert(48, 58, 'owns-wasm');
       edge(19, 'r', 59, 'r', 'ref', [[3558, 492], [3558, 1212]]);
-      edge(47, 'r', 8, 'l', 'ref', [[2861, 1032], [2861, 312]], 0, 0, true);
-      wlabel(2861, 672, 'onChanges');
+      edge(47, 'r', 8, 'l', 'ref', [[2866, 1032], [2866, 312]], 0, 0, true);
+      wlabel(2866, 672, 'onChanges');
 
       // Render bottom strip: 5 Command Domain cards + 3 InputGroup Slot tables
       const cmdBanner = draw(bottomLayer, 'g', {});
