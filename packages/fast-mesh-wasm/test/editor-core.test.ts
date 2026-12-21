@@ -8,11 +8,14 @@
 import { existsSync, readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  BaseEditorCore,
   CameraBridge,
   type CameraPort,
   CleanupRegistry,
+  type EditorCommand,
   type EditorCore,
   EditorScene,
+  InputGroup,
   NavigationLock,
   type PointerCaptureInfo,
   PointerRouter,
@@ -625,6 +628,221 @@ describe("ToolManager & EditorCore", () => {
     core.dispose();
     expect(core.disposed).toBe(true);
     expect(core.lifetime.aborted).toBe(true);
+  });
+
+  it("attaches ToolDefinition.input to editor.pointer on open and detaches on switch, close, cancel, and dispose even if session.dispose throws", () => {
+    const reported: unknown[] = [];
+    vi.stubGlobal("reportError", (err: unknown) => reported.push(err));
+
+    type ToolId = "draw" | "erase";
+    const scene = new EditorScene();
+    const pointer = new PointerRouter();
+    const editor = { scene, pointer };
+    const tools = new ToolManager<ToolId, typeof editor>();
+
+    const drawHit = vi.fn(() => "consume" as const);
+    const eraseHit = vi.fn(() => "consume" as const);
+    const drawInput = new InputGroup({
+      id: "draw-input",
+      layer: "modal",
+      slots: ["stroke"] as const,
+    });
+    drawInput.bindSlot("stroke", { onPointer: drawHit });
+
+    const eraseInput = new InputGroup({
+      id: "erase-input",
+      layer: "modal",
+      slots: ["stroke"] as const,
+    });
+    eraseInput.bindSlot("stroke", { onPointer: eraseHit });
+
+    const boom = new Error("session dispose boom");
+    tools.register({
+      id: "draw",
+      input: drawInput,
+      open: () => ({
+        dispose: () => {
+          throw boom;
+        },
+      }),
+    });
+    tools.register({
+      id: "erase",
+      input: eraseInput,
+      open: () => ({}),
+    });
+
+    // Before opening any tool, nothing is attached.
+    expect(pointer.dispatchPointer(SAMPLE)).toBe("pass");
+
+    // Open draw -> drawInput attached.
+    tools.syncActive(editor, "draw");
+    expect(pointer.dispatchPointer(SAMPLE)).toBe("consume");
+    expect(drawHit).toHaveBeenCalledTimes(1);
+    expect(eraseHit).toHaveBeenCalledTimes(0);
+
+    // Switch to erase -> drawInput detached even though draw session.dispose throws.
+    tools.syncActive(editor, "erase");
+    expect(reported).toEqual([boom]);
+    expect(pointer.dispatchPointer(SAMPLE)).toBe("consume");
+    expect(drawHit).toHaveBeenCalledTimes(1);
+    expect(eraseHit).toHaveBeenCalledTimes(1);
+
+    // Cancel -> eraseInput detached.
+    tools.cancel();
+    expect(pointer.dispatchPointer(SAMPLE)).toBe("pass");
+
+    // Re-open draw then close -> detached even with throwing dispose.
+    tools.syncActive(editor, "draw");
+    expect(pointer.dispatchPointer(SAMPLE)).toBe("consume");
+    expect(drawHit).toHaveBeenCalledTimes(2);
+    tools.close();
+    expect(pointer.dispatchPointer(SAMPLE)).toBe("pass");
+
+    // Re-open erase then tools.dispose -> detached.
+    tools.syncActive(editor, "erase");
+    expect(pointer.dispatchPointer(SAMPLE)).toBe("consume");
+    expect(eraseHit).toHaveBeenCalledTimes(2);
+    tools.dispose();
+    expect(pointer.dispatchPointer(SAMPLE)).toBe("pass");
+
+    drawInput.dispose();
+    eraseInput.dispose();
+    pointer.dispose();
+    scene.dispose();
+  });
+
+  it("provides BaseEditorCore with navigation lock wiring, command registry, busy/stroke-guarded undo/redo, and ordered idempotent disposal", async () => {
+    type MyTool = "sculpt";
+    type MyOwner = "sculpt";
+    const meshA = 42 as unknown as MeshHandle;
+    const storeCalls: string[] = [];
+    const mockStore = {
+      getSnapshot: () => ({ selection: meshA }),
+      beginStep: () => storeCalls.push("begin"),
+      endStep: () => {
+        storeCalls.push("end");
+        return true;
+      },
+      cancelStep: () => storeCalls.push("cancel"),
+      recordEntry: () => storeCalls.push("entry"),
+      undo: () => storeCalls.push("undo"),
+      redo: () => storeCalls.push("redo"),
+    } as unknown as SceneStore;
+
+    const events: string[] = [];
+    class TestEditor extends BaseEditorCore<{ activeTool: MyTool | null }, MyTool, MyOwner> {
+      readonly state: { activeTool: MyTool | null } = { activeTool: null };
+
+      select(): void {}
+      clearSelection(): void {}
+      openTool(tool: MyTool | null): void {
+        this.state.activeTool = tool;
+        this.tools.syncActive(this, tool);
+      }
+      closeTool(): void {
+        this.openTool(null);
+      }
+      cancelTool(): void {
+        this.tools.cancel();
+        this.state.activeTool = null;
+      }
+      protected override onBeforeDispose(): void {
+        events.push(`beforeDispose:aborted=${this.lifetime.aborted}`);
+      }
+    }
+
+    const ed = new TestEditor({ store: mockStore });
+
+    // Navigation lock is automatically attached to scene.camera.navigationLock.
+    ed.pointer.register({
+      id: "lock-test",
+      layer: "handle",
+      onPointer: (s) => (s.phase === "down" ? "capture" : "consume"),
+    });
+    expect(ed.scene.camera.navigationLocked).toBe(false);
+    expect(ed.pointer.dispatchPointer({ ...SAMPLE, phase: "down", pointerId: 1 })).toBe("capture");
+    expect(ed.scene.camera.navigationLocked).toBe(true);
+    ed.pointer.dispatchPointer({ ...SAMPLE, phase: "up", pointerId: 1 });
+    expect(ed.scene.camera.navigationLocked).toBe(false);
+
+    // Exposes selectedMesh, busy, lifetime, disposed.
+    expect(ed.selectedMesh).toBe(meshA);
+    expect(ed.busy).toBe(false);
+    expect(ed.disposed).toBe(false);
+    expect(ed.lifetime.aborted).toBe(false);
+
+    // Command registry with AbortSignal.
+    const cmdAc = new AbortController();
+    const cmdA: EditorCommand<[], void> = {
+      id: "a",
+      label: "A",
+      canExecute: () => true,
+      execute: () => {},
+    };
+    const cmdB: EditorCommand<[], void> = {
+      id: "b",
+      label: "B",
+      canExecute: () => true,
+      execute: () => {},
+    };
+    ed.registerCommand(cmdA);
+    ed.registerCommand(cmdB, cmdAc.signal);
+    expect(ed.getCommand("a")).toBe(cmdA);
+    expect(ed.getCommand("b")).toBe(cmdB);
+    cmdAc.abort();
+    expect(ed.getCommand("b")).toBeUndefined();
+    expect(ed.getCommand("a")).toBe(cmdA);
+
+    // Undo / redo guarded by !runner.busy and pointer.afterStroke.
+    ed.undo();
+    ed.redo();
+    expect(storeCalls).toEqual(["undo", "redo"]);
+
+    storeCalls.length = 0;
+    ed.pointer.setStroking(true, null);
+    ed.undo();
+    ed.redo();
+    expect(storeCalls).toEqual([]);
+
+    let land!: () => void;
+    const landing = new Promise<void>((resolve) => {
+      land = resolve;
+    });
+    ed.pointer.setStroking(false, landing);
+    ed.undo();
+    expect(storeCalls).toEqual([]);
+    land();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(storeCalls).toEqual(["undo"]);
+
+    // Guarded when runner is busy.
+    storeCalls.length = 0;
+    ed.runner.runSync({ label: "BusyOp" }, () => {
+      expect(ed.busy).toBe(true);
+      ed.undo();
+      ed.redo();
+    });
+    expect(storeCalls).toEqual(["begin", "end"]);
+
+    // Disposal order: onBeforeDispose (before lifetime abort) -> lifetime abort -> reverse cleanups -> commands cleared.
+    ed.lifetime.addEventListener("abort", () => events.push("lifetime:abort"));
+    ed.onDispose(() => events.push("cleanup:1"));
+    ed.onDispose(() => events.push("cleanup:2"));
+
+    ed.dispose();
+    ed.dispose(); // idempotent
+
+    expect(ed.disposed).toBe(true);
+    expect(ed.lifetime.aborted).toBe(true);
+    expect(ed.getCommand("a")).toBeUndefined();
+    expect(events).toEqual([
+      "beforeDispose:aborted=false",
+      "lifetime:abort",
+      "cleanup:2",
+      "cleanup:1",
+    ]);
   });
 });
 
