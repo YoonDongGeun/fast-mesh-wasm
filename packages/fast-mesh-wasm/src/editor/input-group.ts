@@ -128,7 +128,7 @@ export class InputGroup<
     while (this.#bindings.has(slot)) {
       this.#bindings.get(slot)!.unbind();
     }
-    if (this.#disposed) {
+    if (this.#disposed || signal?.aborted) {
       return () => {};
     }
 
@@ -177,11 +177,31 @@ export class InputGroup<
         cleanups: new Set(),
       };
       this.#routers.set(router, attached);
-      for (const slot of this.#slots) {
-        const binding = this.#bindings.get(slot);
-        if (binding !== undefined) {
-          binding.routerCleanups.set(attached, router.register(binding.handler));
+      const registered: SlotBinding<TSlot, TOwner>[] = [];
+      try {
+        for (const slot of this.#slots) {
+          const binding = this.#bindings.get(slot);
+          if (binding !== undefined) {
+            const unregister = router.register(binding.handler);
+            binding.routerCleanups.set(attached, unregister);
+            registered.push(binding);
+          }
         }
+      } catch (err) {
+        this.#routers.delete(router);
+        for (let i = registered.length - 1; i >= 0; i -= 1) {
+          const binding = registered[i];
+          const unregister = binding.routerCleanups.get(attached);
+          if (unregister !== undefined) {
+            binding.routerCleanups.delete(attached);
+            try {
+              unregister();
+            } catch {
+              // Preserve the original registration error during rollback.
+            }
+          }
+        }
+        throw err;
       }
     }
     const entry = attached;
@@ -205,7 +225,7 @@ export class InputGroup<
         return;
       }
       this.#routers.delete(router);
-      for (const binding of this.#bindings.values()) {
+      for (const binding of [...this.#bindings.values()]) {
         const unregister = binding.routerCleanups.get(entry);
         if (unregister !== undefined) {
           binding.routerCleanups.delete(entry);

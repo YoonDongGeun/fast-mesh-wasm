@@ -376,4 +376,92 @@ describe("InputGroup", () => {
     group.dispose();
     router.dispose();
   });
+
+  it("does not register replacement handler when onCaptureLost('unregister') synchronously aborts replacement signal", () => {
+    const router = new PointerRouter();
+    const group = new InputGroup({
+      id: "reentrant-abort",
+      layer: "handle",
+      slots: ["primary"] as const,
+    });
+    group.attach(router);
+
+    const ac2 = new AbortController();
+    const h2Pointer = vi.fn(() => "pass" as const);
+    const h1 = {
+      onPointer: (s: PointerSample) => (s.phase === "down" ? ("capture" as const) : ("consume" as const)),
+      onCaptureLost: (reason: string) => {
+        if (reason === "unregister") {
+          ac2.abort();
+        }
+      },
+    };
+
+    group.bindSlot("primary", h1);
+    expect(router.dispatchPointer(DOWN)).toBe("capture");
+
+    const unbindH2 = group.bindSlot("primary", { onPointer: h2Pointer }, ac2.signal);
+    expect(ac2.signal.aborted).toBe(true);
+    expect(group.isBound("primary")).toBe(false);
+    expect(router.dispatchPointer(DOWN)).toBe("pass");
+    expect(h2Pointer).not.toHaveBeenCalled();
+
+    unbindH2();
+    group.dispose();
+    router.dispose();
+  });
+
+  it("rolls back already-registered slots and router entry if router.register() throws during attach()", () => {
+    const router = new PointerRouter();
+    const group = new InputGroup({
+      id: "rollback",
+      layer: "handle",
+      slots: ["first", "second"] as const,
+    });
+
+    const firstHit = vi.fn(() => "pass" as const);
+    const secondHit = vi.fn(() => "pass" as const);
+    group.bindSlot("first", { onPointer: firstHit });
+    group.bindSlot("second", { onPointer: secondHit });
+
+    const originalRegister = router.register.bind(router);
+    const unregisterSpies: ReturnType<typeof vi.fn>[] = [];
+    const boom = new Error("register failed");
+    let callCount = 0;
+    let shouldThrow = true;
+
+    vi.spyOn(router, "register").mockImplementation((handler) => {
+      callCount += 1;
+      if (shouldThrow && callCount === 2) {
+        throw boom;
+      }
+      const unreg = originalRegister(handler);
+      const wrapped = vi.fn(() => unreg());
+      unregisterSpies.push(wrapped);
+      return wrapped;
+    });
+
+    expect(() => group.attach(router)).toThrow(boom);
+    // First slot was rolled back cleanly and router must not invoke it.
+    expect(unregisterSpies).toHaveLength(1);
+    expect(unregisterSpies[0]).toHaveBeenCalledTimes(1);
+    router.dispatchPointer(DOWN);
+    expect(firstHit).not.toHaveBeenCalled();
+    expect(secondHit).not.toHaveBeenCalled();
+
+    // No zombie refCount: 0 entry remains, so a subsequent attach() registers both slots cleanly.
+    shouldThrow = false;
+    const detach = group.attach(router);
+    router.dispatchPointer(DOWN);
+    expect(firstHit).toHaveBeenCalledTimes(1);
+    expect(secondHit).toHaveBeenCalledTimes(1);
+
+    detach();
+    router.dispatchPointer(DOWN);
+    expect(firstHit).toHaveBeenCalledTimes(1);
+    expect(secondHit).toHaveBeenCalledTimes(1);
+
+    group.dispose();
+    router.dispose();
+  });
 });

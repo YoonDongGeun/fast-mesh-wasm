@@ -105,12 +105,13 @@ export class ToolManager<TToolId extends string = string, TEditor extends ToolHo
       return;
     }
     const controller = new AbortController();
-    const detachInput =
-      definition.input !== undefined && editor.pointer !== undefined
-        ? definition.input.attach(editor.pointer, controller.signal)
-        : null;
+    let detachInput: (() => void) | null = null;
     let session: ToolSession;
     try {
+      detachInput =
+        definition.input !== undefined && editor.pointer !== undefined
+          ? definition.input.attach(editor.pointer, controller.signal)
+          : null;
       session = definition.open({
         editor,
         signal: controller.signal,

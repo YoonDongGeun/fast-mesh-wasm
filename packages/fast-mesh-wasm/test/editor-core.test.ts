@@ -766,6 +766,57 @@ describe("ToolManager & EditorCore", () => {
     scene.dispose();
   });
 
+  it("aborts controller signal, clears activeId, and notifies subscribers when switching to a tool whose input.attach() throws", () => {
+    type ToolId = "a" | "b";
+    const scene = new EditorScene();
+    const pointer = new PointerRouter();
+    const editor = { scene, pointer };
+    const tools = new ToolManager<ToolId, typeof editor>();
+
+    const inputB = new InputGroup({
+      id: "tool-b-attach-throw",
+      layer: "modal",
+      slots: ["stroke"] as const,
+    });
+    const boom = new Error("attach failed");
+    let capturedSignal: AbortSignal | undefined;
+    vi.spyOn(inputB, "attach").mockImplementation((_router, signal) => {
+      capturedSignal = signal;
+      throw boom;
+    });
+
+    const openB = vi.fn(() => ({}));
+    tools.register({
+      id: "a",
+      open: () => ({}),
+    });
+    tools.register({
+      id: "b",
+      input: inputB,
+      open: openB,
+    });
+
+    const observed: Array<ToolId | null> = [];
+    tools.subscribe(() => {
+      observed.push(tools.activeId);
+    });
+
+    tools.syncActive(editor, "a");
+    expect(observed).toEqual(["a"]);
+
+    observed.length = 0;
+    expect(() => tools.syncActive(editor, "b")).toThrow(boom);
+    expect(capturedSignal?.aborted).toBe(true);
+    expect(openB).not.toHaveBeenCalled();
+    expect(tools.activeId).toBeNull();
+    expect(observed).toEqual([null]);
+
+    inputB.dispose();
+    tools.dispose();
+    pointer.dispose();
+    scene.dispose();
+  });
+
   it("provides BaseEditorCore with navigation lock wiring, command registry, busy/stroke-guarded undo/redo, and ordered idempotent disposal", async () => {
     type MyTool = "sculpt";
     type MyOwner = "sculpt";

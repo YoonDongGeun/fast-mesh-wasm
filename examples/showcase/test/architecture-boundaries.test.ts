@@ -729,11 +729,11 @@ describe("showcase architecture boundaries", () => {
     expect(violations).toEqual([]);
   });
 
-  it("forbids EditorWorkspace, useWorkspace, ShowcaseInputs, and editor.inputs across showcase src and test", () => {
+  it("forbids EditorWorkspace, useWorkspace, ShowcaseInputs, editor.inputs, and editor.workspace across showcase src and test", () => {
     expect(existsSync(join(SHOWCASE_SRC, "editor-core/state/editor-workspace.ts"))).toBe(false);
     expect(existsSync(join(SHOWCASE_SRC, "editor-core/input-groups.ts"))).toBe(false);
 
-    const legacyRe = /\bEditorWorkspace\b|\buseWorkspace\b|\bShowcaseInputs\b|\beditor\s*\??\.\s*inputs\b/;
+    const legacyRe = /\bEditorWorkspace\b|\buseWorkspace\b|\bShowcaseInputs\b|\beditor\s*\??\.\s*inputs\b|\beditor\s*\??\.\s*workspace\b/;
     const violations: string[] = [];
     for (const file of [...walkTsFiles(SHOWCASE_SRC, true), ...walkTsFiles(SHOWCASE_TEST, true)]) {
       const normalized = file.replace(/\\/g, "/");
