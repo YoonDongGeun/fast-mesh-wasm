@@ -1,5 +1,5 @@
 // The vertex under the pointer, for the Group mode's hover tip (`runtime.hover`).
-// Routed through `PointerRouter` (`layer: "default"`, passive `"pass"` observer)
+// Routed through `editor.pointer.scene` (`"hoverRay"` slot, passive `"pass"` observer)
 // with zero direct canvas listeners.
 import type { Scene } from "fast-mesh-wasm";
 import type { PointerRay } from "fast-mesh-wasm/editor";
@@ -95,7 +95,7 @@ export function useHoverRay(scene: Scene | WorkerScene): void {
   };
 
   useInputSlot(
-    editor.inputs.scene,
+    editor.pointer.scene,
     "hoverRay",
     {
       id: "hover-ray",

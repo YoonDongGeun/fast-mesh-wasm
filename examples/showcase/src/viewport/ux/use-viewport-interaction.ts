@@ -1,5 +1,5 @@
 // Shared React bridge for binding layered viewport interactions to declared
-// `InputGroup` slots on `editor.inputs`.
+// `InputGroup` slots on `editor.pointer`.
 import type { InputGroup, SlotInteractionHandler } from "fast-mesh-wasm/editor";
 import { useEffect, useRef } from "react";
 import type { InteractionKind } from "../../editor-core/pointer-router";

@@ -436,4 +436,31 @@ describe("CanvasInputAdapter & ThreeViewportAdapter", () => {
     second.editor.dispose();
     second.canvas.remove();
   });
+
+  it("restores orbit.enabled = true when bindViewport() cleanup runs while navigationLock is held", () => {
+    const { editor, canvas, camera, fakeOrbit, adapter } = makeSetup();
+    const detach = editor.scene.attach(adapter);
+    const unbind = adapter.bindViewport({ canvas, getCamera: () => camera, orbit: fakeOrbit });
+
+    const releaseLock = editor.scene.camera.lockNavigation("tool-lock");
+    expect(fakeOrbit.enabled).toBe(false);
+
+    unbind();
+    expect(fakeOrbit.enabled).toBe(true);
+    expect(editor.scene.camera.navigationLocked).toBe(true);
+
+    const orbit2 = { enabled: true } as unknown as TrackballControls;
+    const unbind2 = adapter.bindViewport({ canvas, getCamera: () => camera, orbit: orbit2 });
+    expect(orbit2.enabled).toBe(false);
+    expect(fakeOrbit.enabled).toBe(true);
+
+    releaseLock();
+    expect(orbit2.enabled).toBe(true);
+    expect(fakeOrbit.enabled).toBe(true);
+
+    unbind2();
+    detach();
+    editor.dispose();
+    canvas.remove();
+  });
 });

@@ -1,7 +1,7 @@
 // Interactive 3D cutting plane preview & drag handle for Plane Cut:
 // renders a translucent preview quad + perimeter frame + center sphere handle
 // over the active mesh and lets the user drag directly along the normal axis.
-// Routed through `PointerRouter` (`layer: "handle"`): capture automatically
+// Routed through `editor.pointer.handles` (`"planeCut"` slot): capture automatically
 // locks camera navigation via `NavigationLock`.
 import { useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
@@ -100,7 +100,7 @@ export function PlaneCutPreviewLayer(props: { items: readonly Item[] }) {
   }, [preview === null || item === null]);
 
   useInputSlot(
-    editor.inputs.handles,
+    editor.pointer.handles,
     "planeCut",
     {
       id: "plane-cut-handle",

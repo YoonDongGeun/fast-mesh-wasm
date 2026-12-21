@@ -129,17 +129,6 @@ export {
   type EditorDocumentSnapshot,
 } from "./document/editor-document";
 export { Editor, type EditorOptions } from "./editor";
-export {
-  createShowcaseInputs,
-  createViewCameraPort,
-  HANDLE_INPUT_SLOTS,
-  type HandleInputSlot,
-  MODAL_INPUT_SLOTS,
-  type ModalInputSlot,
-  SCENE_INPUT_SLOTS,
-  type SceneInputSlot,
-  type ShowcaseInputs,
-} from "./input-groups";
 export { createLoaderPort, createProjectPort, type IoPortHost } from "./io-adapters";
 export {
   describeRepairOp,
@@ -167,7 +156,15 @@ export {
   type InteractionWorkspaceHost,
   type WorkspaceTarget,
 } from "./interaction-controller";
-export { ShowcasePointerRouter } from "./pointer-router";
+export {
+  HANDLE_INPUT_SLOTS,
+  type HandleInputSlot,
+  MODAL_INPUT_SLOTS,
+  type ModalInputSlot,
+  SCENE_INPUT_SLOTS,
+  type SceneInputSlot,
+  ShowcasePointerRouter,
+} from "./pointer-router";
 export {
   createInitialEditorTools,
   EditorTools,
@@ -175,6 +172,7 @@ export {
 } from "./state/editor-tools";
 export {
   createInitialEditorView,
+  createViewCameraPort,
   EditorView,
   type EditorViewSnapshot,
 } from "./state/editor-view";

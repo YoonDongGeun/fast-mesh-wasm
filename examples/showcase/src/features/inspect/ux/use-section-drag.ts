@@ -3,7 +3,7 @@
 // the section normal, and the hit's travel along the normal moves the
 // plane. Engine commits through the store are throttled; the app state
 // (and so the drawing) follows every move.
-// Routed through `PointerRouter` (`layer: "handle"`): capture automatically
+// Routed through `editor.pointer.handles` (`"sectionDrag"` slot): capture automatically
 // locks camera navigation via `NavigationLock`.
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { useEffect, useRef } from "react";
@@ -99,7 +99,7 @@ export function useSectionDrag(
     };
   }, []);
 
-  useInputSlot(editor.inputs.handles, "sectionDrag", {
+  useInputSlot(editor.pointer.handles, "sectionDrag", {
     id: "section-plane-handle",
     onPointer(sample, ctx) {
       const canvas = gl.domElement;

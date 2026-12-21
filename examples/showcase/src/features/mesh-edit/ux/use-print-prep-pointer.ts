@@ -2,7 +2,7 @@
 // armed, hovering raycasts the visible, unlocked meshes (never the scene
 // stamp itself) and stands the preview on the surface, and a tap (not a
 // drag, not a pinch) punches the hole or places the stamp there, one op at
-// a time. Routed through `PointerRouter` (`layer: "modal"`, `owner: "wave6PrintPrep"`).
+// a time. Routed through `editor.pointer.modal` (`"printPrep"` slot, `owner: "wave6PrintPrep"`).
 import type { MeshHandle, Scene, Vec3 } from "fast-mesh-wasm";
 import type { PointerRay } from "fast-mesh-wasm/editor";
 import type { SceneStore } from "fast-mesh-wasm/store";
@@ -150,7 +150,7 @@ export function usePrintPrepPointerTool(args: {
   };
 
   useInputSlot(
-    editor.inputs.modal,
+    editor.pointer.modal,
     "printPrep",
     {
       id: "print-prep-tool",

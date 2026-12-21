@@ -2,7 +2,7 @@
 // control point on a camera-facing plane, and the ARAP Pin / Handle, XPBD Pin
 // and Kelvinlet Drag tools on the active mesh's surface. A drag solves once,
 // on release. Presses that miss pass through so camera navigation keeps working.
-// Routed through `PointerRouter` (`layer: "modal"`, `owner: "wave6Deform"`):
+// Routed through `editor.pointer.modal` (`"deformCage"` / `"deformSurface"` slots, `owner: "wave6Deform"`):
 // capture automatically locks camera navigation via `NavigationLock`.
 import type { RootState } from "@react-three/fiber";
 import type { FfdLatticeData, MeshHandle } from "fast-mesh-wasm";
@@ -84,7 +84,7 @@ export function useFfdCageDrag(
   },
 ): { hoveredCp: number | null; activeCp: number | null } {
   const { store, activeTool, activeMesh, hasLattice, cpMeshRefs, deformRef, maskRef } = input;
-  const { toolState, inputs } = useEditor();
+  const { toolState, pointer } = useEditor();
   const { camera, raycaster, invalidate } = input.three;
   const runtime = useViewportRuntime();
   const [hoveredCp, setHoveredCp] = useState<number | null>(null);
@@ -123,7 +123,7 @@ export function useFfdCageDrag(
   }, [active, activeMesh]);
 
   useInputSlot(
-    inputs.modal,
+    pointer.modal,
     "deformCage",
     {
       id: "deform-ffd-cage",
@@ -287,7 +287,7 @@ export function useFfdCageDrag(
  */
 export function useSurfaceDeformDrag(input: DeformDragInput): KelvinletPreview | null {
   const { store, activeTool, activeMesh, deformRef, maskRef } = input;
-  const { toolState, inputs } = useEditor();
+  const { toolState, pointer } = useEditor();
   const { camera, raycaster, invalidate } = input.three;
   const runtime = useViewportRuntime();
   const [kelvinletPreview, setKelvinletPreview] = useState<KelvinletPreview | null>(null);
@@ -338,7 +338,7 @@ export function useSurfaceDeformDrag(input: DeformDragInput): KelvinletPreview |
   }, [active, activeTool, activeMesh]);
 
   useInputSlot(
-    inputs.modal,
+    pointer.modal,
     "deformSurface",
     {
       id: "deform-surface-drag",

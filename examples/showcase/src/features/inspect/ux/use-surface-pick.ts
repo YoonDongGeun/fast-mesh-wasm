@@ -18,7 +18,7 @@ export function useSurfacePickPointer(host: SurfacePathHost, store: SceneStore):
   const armed = useSurfacePath(host, (s) => s.armed !== null);
 
   useInputSlot(
-    editor.inputs.modal,
+    editor.pointer.modal,
     "surfacePathPick",
     {
       id: "surface-path-pick",

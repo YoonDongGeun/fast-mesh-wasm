@@ -1,6 +1,6 @@
 // Headless showcase Editor extending `BaseEditorCore` from `fast-mesh-wasm/editor`.
-// Adds domain state (`document`, `view`, `workspace`, `toolState`), declarative
-// `ShowcaseInputs`, `CommandBus`, and `ShowcaseCommands`.
+// Adds domain state (`document`, `view`, `workspace`, `toolState`),
+// `CommandBus`, and `ShowcaseCommands`. `pointer` owns the declarative `InputGroup`s.
 import type { MeshHandle } from "fast-mesh-wasm";
 import { BaseEditorCore } from "fast-mesh-wasm/editor";
 import type { SceneStore } from "fast-mesh-wasm/store";
@@ -10,11 +10,10 @@ import { CommandBus } from "./command-bus";
 import { createShowcaseCommands, type ShowcaseCommands } from "./commands";
 import { EditorDocument, type Item } from "./document/editor-document";
 import { installHistoryTracker } from "./history-stack";
-import { createShowcaseInputs, createViewCameraPort, type ShowcaseInputs } from "./input-groups";
 import type { InteractionKind } from "./interaction-controller";
 import { ShowcasePointerRouter } from "./pointer-router";
 import { EditorTools } from "./state/editor-tools";
-import { EditorView } from "./state/editor-view";
+import { createViewCameraPort, EditorView } from "./state/editor-view";
 import { EditorWorkspace } from "./state/editor-workspace";
 import type { ActiveToolId, CameraPreset, CameraStep } from "./state/types";
 import { registerBuiltinTools } from "./tool-manager";
@@ -37,7 +36,6 @@ export class Editor extends BaseEditorCore<EditorDocument, ActiveToolId, Interac
   readonly workspace: EditorWorkspace;
   readonly toolState: EditorTools;
   declare readonly pointer: ShowcasePointerRouter;
-  readonly inputs: ShowcaseInputs;
   readonly commandBus: CommandBus;
   readonly commands: ShowcaseCommands;
 
@@ -63,7 +61,6 @@ export class Editor extends BaseEditorCore<EditorDocument, ActiveToolId, Interac
     this.toolState = toolState;
     this.document = doc;
     this.state = doc;
-    this.inputs = createShowcaseInputs(this.pointer, this.lifetime);
     this.commandBus = new CommandBus((tool) => this.openTool(tool));
 
     this.onDispose(this.scene.camera.attach(createViewCameraPort(this.view)));
@@ -135,7 +132,6 @@ export class Editor extends BaseEditorCore<EditorDocument, ActiveToolId, Interac
 
   protected override onBeforeDispose(): void {
     this.commands.dispose();
-    this.inputs.dispose();
     this.commandBus.dispose();
   }
 }

@@ -1,7 +1,7 @@
 // The mask paint: its pointer loop (press-and-hold paints the protected
 // region into the sculpt mask). When it disarms, and the live-mask cache it
 // shares with the sculpt stroke, are in use-mask-tracker.ts.
-// Routed through `PointerRouter` (`layer: "modal"`, `owner: "maskPaint"`):
+// Routed through `editor.pointer.modal` (`"maskPaint"` slot, `owner: "maskPaint"`):
 // uses deferred `ctx.claimCapture()` after async BVH raycast so presses on
 // empty space keep camera navigation working while hits lock navigation via
 // `NavigationLock`.
@@ -340,7 +340,7 @@ export function useMaskPaint(params: {
       },
     };
 
-    const unregister = editor.inputs.modal.bindSlot("maskPaint", handler);
+    const unregister = editor.pointer.modal.bindSlot("maskPaint", handler);
     return () => {
       alive = false;
       clearTimeout(timer);

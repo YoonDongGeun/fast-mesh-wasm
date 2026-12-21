@@ -974,7 +974,7 @@ export function useSculptStroke(params: {
       },
     };
 
-    const unregister = editor.inputs.modal.bindSlot("sculpt", handler);
+    const unregister = editor.pointer.modal.bindSlot("sculpt", handler);
     return () => {
       alive = false;
       clearTimeout(timer);

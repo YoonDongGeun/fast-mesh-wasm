@@ -309,19 +309,20 @@ describe("Editor lifecycle, ToolManager, PointerRouter, and EditorScene", () => 
     expect(toolState.getSnapshot().planeCutPreview).toBeNull();
   });
 
-  it("extends BaseEditorCore and exposes declarative modal (12), handles (3), and scene (3) InputGroups", () => {
+  it("extends BaseEditorCore and exposes declarative modal (12), handles (3), and scene (3) InputGroups on editor.pointer", () => {
     const { editor } = makeEditor();
     expect(editor).toBeInstanceOf(BaseEditorCore);
-    expect(editor.inputs.modal.slots).toEqual(MODAL_INPUT_SLOTS);
-    expect(editor.inputs.modal.slots).toHaveLength(12);
-    expect(editor.inputs.handles.slots).toEqual(HANDLE_INPUT_SLOTS);
-    expect(editor.inputs.handles.slots).toHaveLength(3);
-    expect(editor.inputs.scene.slots).toEqual(SCENE_INPUT_SLOTS);
-    expect(editor.inputs.scene.slots).toHaveLength(3);
+    expect("inputs" in editor).toBe(false);
+    expect(editor.pointer.modal.slots).toEqual(MODAL_INPUT_SLOTS);
+    expect(editor.pointer.modal.slots).toHaveLength(12);
+    expect(editor.pointer.handles.slots).toEqual(HANDLE_INPUT_SLOTS);
+    expect(editor.pointer.handles.slots).toHaveLength(3);
+    expect(editor.pointer.scene.slots).toEqual(SCENE_INPUT_SLOTS);
+    expect(editor.pointer.scene.slots).toHaveLength(3);
     editor.dispose();
   });
 
-  it("dispatches ShowcaseInputs strictly in declared slot precedence order regardless of bind order", () => {
+  it("dispatches editor.pointer InputGroups strictly in declared slot precedence order regardless of bind order", () => {
     const { editor } = makeEditor();
     const sample = { phase: "down" as const, clientX: 10, clientY: 20, button: 0, shiftKey: false, pointerType: "mouse" };
     const tapSample = {
@@ -336,7 +337,7 @@ describe("Editor lifecycle, ToolManager, PointerRouter, and EditorScene", () => 
 
     // 1. Modal slots: bind deformSurface before deformCage -> deformCage still runs first.
     const modalOrder: string[] = [];
-    editor.inputs.modal.bindSlot("deformSurface", {
+    editor.pointer.modal.bindSlot("deformSurface", {
       id: "deform-surface-drag",
       owner: "wave6Deform",
       onPointer: () => {
@@ -344,7 +345,7 @@ describe("Editor lifecycle, ToolManager, PointerRouter, and EditorScene", () => 
         return false;
       },
     });
-    editor.inputs.modal.bindSlot("deformCage", {
+    editor.pointer.modal.bindSlot("deformCage", {
       id: "deform-ffd-cage",
       owner: "wave6Deform",
       onPointer: () => {
@@ -359,21 +360,21 @@ describe("Editor lifecycle, ToolManager, PointerRouter, and EditorScene", () => 
 
     // 2. Handle slots: bind sliceDrag, sectionDrag, planeCut -> planeCut > sectionDrag > sliceDrag.
     const handleOrder: string[] = [];
-    editor.inputs.handles.bindSlot("sliceDrag", {
+    editor.pointer.handles.bindSlot("sliceDrag", {
       id: "ct-slice-handle",
       onPointer: () => {
         handleOrder.push("sliceDrag");
         return false;
       },
     });
-    editor.inputs.handles.bindSlot("sectionDrag", {
+    editor.pointer.handles.bindSlot("sectionDrag", {
       id: "section-plane-handle",
       onPointer: () => {
         handleOrder.push("sectionDrag");
         return false;
       },
     });
-    editor.inputs.handles.bindSlot("planeCut", {
+    editor.pointer.handles.bindSlot("planeCut", {
       id: "plane-cut-handle",
       onPointer: () => {
         handleOrder.push("planeCut");
@@ -386,7 +387,7 @@ describe("Editor lifecycle, ToolManager, PointerRouter, and EditorScene", () => 
     // 3. Scene slots: bind hoverRay, contextMenu, selectionTap -> selectionTap > contextMenu > hoverRay.
     const scenePointerOrder: string[] = [];
     const sceneTapOrder: string[] = [];
-    editor.inputs.scene.bindSlot("hoverRay", {
+    editor.pointer.scene.bindSlot("hoverRay", {
       id: "hover-ray",
       onPointer: () => {
         scenePointerOrder.push("hoverRay");
@@ -397,7 +398,7 @@ describe("Editor lifecycle, ToolManager, PointerRouter, and EditorScene", () => 
         return false;
       },
     });
-    editor.inputs.scene.bindSlot("contextMenu", {
+    editor.pointer.scene.bindSlot("contextMenu", {
       id: "viewport-context-menu",
       onPointer: () => {
         scenePointerOrder.push("contextMenu");
@@ -408,7 +409,7 @@ describe("Editor lifecycle, ToolManager, PointerRouter, and EditorScene", () => 
         return false;
       },
     });
-    editor.inputs.scene.bindSlot("selectionTap", {
+    editor.pointer.scene.bindSlot("selectionTap", {
       id: "viewport-selection-tap",
       onPointer: () => {
         scenePointerOrder.push("selectionTap");
@@ -427,15 +428,15 @@ describe("Editor lifecycle, ToolManager, PointerRouter, and EditorScene", () => 
     editor.dispose();
   });
 
-  it("disposes editor.inputs on editor.dispose() so bound slot handlers stop receiving events", () => {
+  it("disposes editor.pointer InputGroups on editor.dispose() so bound slot handlers stop receiving events", () => {
     const { editor } = makeEditor();
     const modalFn = vi.fn(() => true);
     const handleFn = vi.fn(() => true);
     const sceneFn = vi.fn(() => true);
 
-    editor.inputs.modal.bindSlot("sculpt", { owner: "sculpt", onPointer: modalFn });
-    editor.inputs.handles.bindSlot("planeCut", { onPointer: handleFn });
-    editor.inputs.scene.bindSlot("hoverRay", { onPointer: sceneFn });
+    editor.pointer.modal.bindSlot("sculpt", { owner: "sculpt", onPointer: modalFn });
+    editor.pointer.handles.bindSlot("planeCut", { onPointer: handleFn });
+    editor.pointer.scene.bindSlot("hoverRay", { onPointer: sceneFn });
 
     const sample = { phase: "down" as const, clientX: 5, clientY: 5, button: 0, shiftKey: false, pointerType: "mouse" };
     expect(editor.pointer.dispatch(sample)).toBe(true);
@@ -443,9 +444,9 @@ describe("Editor lifecycle, ToolManager, PointerRouter, and EditorScene", () => 
 
     editor.dispose();
 
-    expect(editor.inputs.modal.isBound("sculpt")).toBe(false);
-    expect(editor.inputs.handles.isBound("planeCut")).toBe(false);
-    expect(editor.inputs.scene.isBound("hoverRay")).toBe(false);
+    expect(editor.pointer.modal.isBound("sculpt")).toBe(false);
+    expect(editor.pointer.handles.isBound("planeCut")).toBe(false);
+    expect(editor.pointer.scene.isBound("hoverRay")).toBe(false);
     expect(editor.pointer.dispatch(sample)).toBe(false);
     expect(modalFn).not.toHaveBeenCalled();
     expect(handleFn).toHaveBeenCalledTimes(1);

@@ -89,6 +89,9 @@ export class ThreeViewportAdapter implements ViewportRenderer<CameraPreset, Came
     this.#syncOrbitEnabled();
     return () => {
       if (this.#viewport === binding) {
+        if (binding.orbit !== null && binding.orbit !== undefined) {
+          binding.orbit.enabled = true;
+        }
         this.#viewport = null;
         this.#teardownInputAdapter();
       }

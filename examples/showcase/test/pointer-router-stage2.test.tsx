@@ -290,7 +290,7 @@ describe("Stage 2 PointerRouter integration (selection tap & context menu)", () 
     const events: string[] = [];
     function SlotHarness() {
       // Mount lower-priority slot first to prove precedence comes from InputGroup slot order.
-      useInputSlot(editor.inputs.scene, "hoverRay", {
+      useInputSlot(editor.pointer.scene, "hoverRay", {
         id: "test-hover",
         onPointer: (s) => {
           if (s.phase === "move") {
@@ -299,7 +299,7 @@ describe("Stage 2 PointerRouter integration (selection tap & context menu)", () 
           return "pass";
         },
       }, { ignoreDragGuard: true });
-      useInputSlot(editor.inputs.scene, "selectionTap", {
+      useInputSlot(editor.pointer.scene, "selectionTap", {
         id: "test-selection",
         onPointer: (s) => {
           if (s.phase === "move") {

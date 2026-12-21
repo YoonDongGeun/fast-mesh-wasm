@@ -42,7 +42,7 @@ export function SegmentCutLayer(props: {
 
   // Capture clean viewport taps when armed (routed through InputGroup slot).
   useInputSlot(
-    editor.inputs.modal,
+    editor.pointer.modal,
     "segmentCut",
     {
       id: "segment-cut-pick",

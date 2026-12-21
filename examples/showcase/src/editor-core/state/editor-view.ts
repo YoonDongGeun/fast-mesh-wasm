@@ -3,6 +3,7 @@
 // scale indicator, axis basis, heatmap display sliders, units, decimate-on-load,
 // simple mode, and build plate. Zero React, DOM, or Three.js imports.
 import type { MeshHandle } from "fast-mesh-wasm";
+import type { CameraPort } from "fast-mesh-wasm/editor";
 import { type BuildPlate, DEFAULT_BUILD_PLATE } from "../../shared/domain/build-plate";
 import {
   clampSidebarWidth,
@@ -351,4 +352,16 @@ export class EditorView extends ExternalStore<EditorViewSnapshot> {
       buildPlate: { ...settings.buildPlate },
     });
   }
+}
+
+/** Adapts `EditorView` camera requests into a `CameraPort` for headless or Three.js use. */
+export function createViewCameraPort(view: EditorView): CameraPort<CameraPreset, CameraStep> {
+  return {
+    focusOn: (mesh, dir) => view.requestFocus(mesh, dir),
+    focusBox: (box, dir) => view.requestFocus(null, dir, box),
+    resetView: () => view.requestResetView(),
+    requestPreset: (preset) => view.requestCameraPreset(preset),
+    requestDirection: (dir, up) => view.requestCameraDirection(dir, up),
+    requestStep: (step) => view.requestCameraStep(step),
+  };
 }

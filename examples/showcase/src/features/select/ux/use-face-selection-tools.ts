@@ -2,7 +2,7 @@
 // publish the 2D marquee and select by screen shape on release, the brush
 // paints sphere dabs along the stroke, and crease and shell select from a
 // seed triangle under the press.
-// Routed through `PointerRouter` (`layer: "modal"`, `owner: "wave6Select"`):
+// Routed through `editor.pointer.modal` (`"faceSelect"` slot, `owner: "wave6Select"`):
 // capture automatically locks camera navigation via `NavigationLock`.
 import type { PointerRay, ViewportRect } from "fast-mesh-wasm/editor";
 import type { SceneStore } from "fast-mesh-wasm/store";
@@ -57,7 +57,7 @@ type DragState =
     };
 
 /**
- * Registers the armed face-selection tool on `PointerRouter` (`layer: "modal"`).
+ * Registers the armed face-selection tool on `editor.pointer.modal` (`"faceSelect"` slot).
  * Disarming or losing capture clears the marquee and releases camera navigation.
  */
 export function useFaceSelectionTools(
@@ -66,7 +66,7 @@ export function useFaceSelectionTools(
   gl: THREE.WebGLRenderer,
   activeTool: Wave6SelectState["activeTool"],
 ): void {
-  const { document, toolState, inputs } = useEditor();
+  const { document, toolState, pointer } = useEditor();
   const dragRef = useRef<DragState | null>(null);
   const brushBusyRef = useRef(false);
   const queuedBrushRef = useRef<{ clientX: number; clientY: number; ray: PointerRay | null } | null>(null);
@@ -198,7 +198,7 @@ export function useFaceSelectionTools(
   };
 
   useInputSlot(
-    inputs.modal,
+    pointer.modal,
     "faceSelect",
     {
       id: "face-selection-tool",

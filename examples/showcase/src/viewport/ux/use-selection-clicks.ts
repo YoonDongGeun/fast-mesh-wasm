@@ -72,7 +72,7 @@ export function useViewportSelectionTap(params: {
       return store.getSnapshot().meshes.get(mesh)?.desired.visible ?? true;
     };
 
-    const offBrushPick = editor.inputs.modal.bindSlot("brushPick", {
+    const offBrushPick = editor.pointer.modal.bindSlot("brushPick", {
       id: "brush-center-pick",
       owner: "brushPick",
       enabled: () => {
@@ -104,7 +104,7 @@ export function useViewportSelectionTap(params: {
       },
     });
 
-    const offSelection = editor.inputs.scene.bindSlot("selectionTap", {
+    const offSelection = editor.pointer.scene.bindSlot("selectionTap", {
       id: "viewport-selection-tap",
       onTap(sample) {
         const cur = stateRef.current;

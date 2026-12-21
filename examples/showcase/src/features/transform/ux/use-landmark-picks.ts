@@ -49,7 +49,7 @@ export function useLandmarkPickPointer(host: AlignToolHost, store: SceneStore): 
   const busyRef = useRef(false);
 
   useInputSlot(
-    editor.inputs.modal,
+    editor.pointer.modal,
     "landmarkPick",
     {
       id: "align-landmark-pick",

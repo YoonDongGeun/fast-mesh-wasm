@@ -1,5 +1,5 @@
 // Viewport-layer 3D right-click raycast hook for the context menu.
-// Routes through `editor.inputs.scene` (`"contextMenu"` slot).
+// Routes through `editor.pointer.scene` (`"contextMenu"` slot).
 import type { MeshHandle, Scene } from "fast-mesh-wasm";
 import type { PointerRay } from "fast-mesh-wasm/editor";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
@@ -62,7 +62,7 @@ export function useContextMenuRaycast(options: {
   openForRayRef.current = openForRay;
 
   useEffect(() => {
-    return editor.inputs.scene.bindSlot("contextMenu", {
+    return editor.pointer.scene.bindSlot("contextMenu", {
       id: "viewport-context-menu",
       onContextMenu(sample) {
         openForRayRef.current(sample.clientX, sample.clientY, sample.ray?.() ?? null);

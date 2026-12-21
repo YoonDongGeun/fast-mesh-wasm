@@ -54,7 +54,7 @@ export function usePlacementPickPointer(host: PlacementToolHost, store: SceneSto
   const busyRef = useRef(false);
 
   useInputSlot(
-    editor.inputs.modal,
+    editor.pointer.modal,
     "placementPick",
     {
       id: "placement-pick",
