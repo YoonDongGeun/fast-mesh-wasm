@@ -1071,7 +1071,7 @@
           <text x="188" y="192" class="if-method">canExecute · execute</text>
         </g>
         <g class="if-card wasm-contract" transform="translate(1152 600)">
-          <title>SceneStore·WorkerScene이 SceneLike/StepHost를 충족하고, 실제 Undo/Redo는 Rust History 델타 메멘토가 수행합니다.</title>
+          <title>SceneStore가 StepHost를 구현하고 SceneLike를 감쌉니다. WorkerScene은 SceneLike를 구현하며, 실제 Undo/Redo는 Rust History 델타 메멘토가 수행합니다.</title>
           <rect class="if-body" width="376" height="226" rx="14" />
           <path class="if-head" d="M0 100V14Q0 0 14 0H362Q376 0 376 14V100Z" />
           <text x="188" y="34" class="if-kind">«interface»</text>
@@ -1094,7 +1094,8 @@
         <text class="if-label" x="470" y="514">슬롯 분배</text>
 
         <path class="if-arrow" d="M800 464V595" />
-        <text class="if-label" x="800" y="538" stroke="#ffffff" stroke-width="8" paint-order="stroke">등록 · 실행</text>
+        <rect x="734" y="514" width="132" height="32" rx="6" fill="#ffffff" />
+        <text class="if-label" x="800" y="538">등록 · 실행</text>
 
         <path class="if-arrow" d="M920 464V532H1340V595" />
         <text class="if-label" x="1130" y="514">트랜잭션 · 이력</text>
@@ -1244,17 +1245,10 @@
           d="M484 277H514V216H1702V239"
           marker-end="url(#toolsTriangle)"
         />
-        <text class="t-edge-label" x="1108" y="216">
-          46개 커맨드 «Command»
-        </text>
         <path
-          class="realizes"
+          class="link"
           d="M484 958H514V1028H1876V604H1852"
-          marker-end="url(#toolsTriangle)"
         />
-        <text class="t-edge-label" x="1196" y="1028">
-          pointer.{modal, handles, scene} · 18슬롯 배선
-        </text>
 
         <!-- Right UML connections (labels drawn in top layer after cards so halos are never occluded) -->
         <!-- Row 0: Editor -> BaseEditorCore -> CommandRunner -> EditorCommand -->
@@ -1285,10 +1279,15 @@
 
         <g id="sharedClasses"></g>
         <g id="toolsLabels">
+          <rect x="988" y="201" width="240" height="30" rx="6" fill="#ffffff" />
+          <text class="t-edge-label" x="1108" y="222">46개 커맨드 «Command»</text>
+          <rect x="1064" y="1013" width="264" height="30" rx="6" fill="#ffffff" />
+          <text class="t-edge-label" x="1196" y="1034">3개 인스턴스 · 18슬롯 배선</text>
           <text class="t-edge-label-sm" x="1534" y="314">실행</text>
           <text class="t-edge-label" x="694" y="468">3 stores</text>
           <text class="t-edge-label" x="1030" y="468">tools</text>
-          <text class="t-edge-label" x="1226" y="474">pointer</text>
+          <rect x="1244" y="458" width="76" height="24" rx="4" fill="#ffffff" />
+          <text class="t-edge-label" x="1282" y="476">pointer</text>
           <text class="t-edge-label" x="1282" y="440">StepHost</text>
           <text class="t-edge-label-sm" x="1534" y="588">3그룹</text>
           <text class="t-edge-label" x="1030" y="724">register · open</text>
@@ -1638,10 +1637,11 @@
       const linksLayer = document.getElementById('links');
       const bottomLayer = document.getElementById('bottomStrip');
 
-      const typeKinds = new Set(['class', 'abstract', 'struct']);
-      const typeCount = nodes.filter((n) => typeKinds.has(n[1])).length;
+      const classStructCount = nodes.filter((n) => n[1] === 'class' || n[1] === 'abstract' || n[1] === 'struct').length;
+      const ifaceCount = nodes.filter((n) => n[1] === 'interface').length;
       document.getElementById('counts').textContent =
-        '타입 ' + typeCount + '개 포함 · 핵심 심볼 ' + nodes.length + '개 + 도메인 5개 · 슬롯 18개';
+        '클래스·구조체 ' + classStructCount + ' · 인터페이스 ' + ifaceCount +
+        ' 포함 · 핵심 심볼 ' + nodes.length + '개 + 도메인 5개 · 슬롯 18개';
 
       for (const [id, kind, name, role, member, source, tier, highlight = ''] of nodes) {
         const col = id % 10;
@@ -1700,7 +1700,20 @@
         const down = boxes.get(b).y > boxes.get(a).y;
         edge(a, down ? 'b' : 't', b, down ? 't' : 'b', kind);
       }
-      const wlabel = (x, y, text) => draw(linksLayer, 'text', { x, y, class: 'wire-label' }, text);
+      const wlabel = (x, y, text) => {
+        const el = draw(linksLayer, 'text', { x, y: y + 5, class: 'wire-label', stroke: 'none' }, text);
+        const w = el.getComputedTextLength ? el.getComputedTextLength() : text.length * 9;
+        const padX = 8;
+        const rect = document.createElementNS(svg.namespaceURI, 'rect');
+        rect.setAttribute('x', String(x - w / 2 - padX));
+        rect.setAttribute('y', String(y - 12));
+        rect.setAttribute('width', String(w + padX * 2));
+        rect.setAttribute('height', '24');
+        rect.setAttribute('rx', '4');
+        rect.setAttribute('fill', '#ffffff');
+        linksLayer.insertBefore(rect, el);
+        return el;
+      };
 
       // Zone 1: React & Hooks
       horiz(0, 1);
@@ -1714,7 +1727,7 @@
 
       // Zone 2: Editor Core (3 stores, CommandRunner, ToolManager, EditorScene, unified ShowcasePointerRouter)
       horiz(2, 3, 'is');
-      horiz(3, 4, 'ref');
+      edge(2, 't', 4, 't', 'owns', [[1020, 248], [1788, 248]]);
       edge(2, 'b', 12, 't', 'owns');
       edge(2, 'b', 13, 't', 'owns', [[1064, 424], [1314, 424]], 44, -90);
       edge(2, 'b', 14, 't', 'owns', [[1108, 408], [1788, 408]], 88, 0);
@@ -1726,31 +1739,32 @@
       horiz(33, 34, 'owns');
       edge(2, 'l', 42, 'l', 'owns', [[844, 362], [844, 1174]], 28, 0);
       horiz(42, 43, 'is');
-      edge(43, 'r', 44, 'l', 'owns');
+      edge(42, 'b', 44, 'b', 'owns', [[1020, 1254], [1788, 1254]]);
+      edge(44, 'l', 43, 'r', 'ref');
       edge(34, 'b', 43, 't', 'ref', [[1788, 1054], [1404, 1054]], 0, 0, true);
       wlabel(1694, 1054, 'attachNavigationLock');
 
-      // Zone 2 -> Zone 3 port edges (routed cleanly outside NavigationLock)
-      edge(33, 'r', 5, 'l', 'ref', [[1580, 990], [1580, 1264], [1984, 1264], [1984, 334]], 26, 0, true);
+      // Zone 2 -> Zone 3 port edges (routed cleanly outside NavigationLock & bottom ShowcasePointerRouter rail)
+      edge(33, 'r', 5, 'l', 'ref', [[1580, 990], [1580, 1274], [1984, 1274], [1984, 334]], 26, 0, true);
       edge(33, 'r', 6, 'l', 'ref', [[1596, 938], [1596, 886], [1998, 886], [1998, 432], [2388, 432], [2388, 334]], -26, 0, true);
 
       // Zone 3: Renderer · Three / R3F
       edge(15, 't', 5, 'b', 'impl');
       edge(15, 'r', 6, 'b', 'ref', [[2388, 512], [2388, 446], [2580, 446]], -32, 0);
       horiz(15, 16, 'owns');
-      vert(15, 25, 'owns');
+      vert(25, 15, 'owns');
       vert(25, 35);
       horiz(35, 36);
       edge(25, 'r', 26, 'l', 'ref');
       edge(26, 'r', 44, 'r', 'ref', [[2758, 754], [2758, 1070], [1966, 1070], [1966, 1174]], 0, 0, true);
       wlabel(2388, 1070, 'useInputSlot → bindSlot');
-      edge(16, 'b', 43, 'r', 'ref', [[2580, 646], [2024, 646], [2024, 1086], [1448, 1086]], 0, 44, true);
+      edge(16, 'b', 43, 'r', 'ref', [[2580, 668], [2024, 668], [2024, 1086], [1448, 1086]], 0, 44, true);
 
       // Zone 4: WASM & Worker
-      horiz(7, 8, 'impl');
+      horiz(7, 8, 'owns');
       vert(7, 17, 'impl');
-      edge(22, 'r', 17, 'l', 'ref', [[1216, 720], [1216, 626], [2768, 626], [2768, 544]], -34, 0, true);
-      wlabel(2004, 626, 'StepHost (beginStep / endStep)');
+      edge(22, 'r', 17, 'l', 'ref', [[1216, 720], [1216, 636], [2768, 636], [2768, 544]], -34, 0, true);
+      wlabel(2004, 636, 'StepHost (beginStep / endStep)');
       edge(7, 'b', 18, 't', 'ref', [[3032, 424], [3372, 424]], 44, 0);
       edge(18, 'r', 8, 'r', 'impl', [[3548, 544], [3548, 334]]);
       edge(18, 'b', 27, 't', 'ref', [[3372, 650], [2988, 650]]);
