@@ -84,13 +84,19 @@ export class ThreeViewportAdapter implements ViewportRenderer<CameraPreset, Came
     if (this.#disposed) {
       return () => {};
     }
+    const prevOrbit = this.#viewport?.orbit ?? this.runtime.orbit;
+    const nextOrbit = binding.orbit ?? this.runtime.orbit;
+    if (prevOrbit !== null && prevOrbit !== undefined && prevOrbit !== nextOrbit) {
+      prevOrbit.enabled = true;
+    }
     this.#viewport = binding;
     this.#syncInputAdapter();
     this.#syncOrbitEnabled();
     return () => {
       if (this.#viewport === binding) {
-        if (binding.orbit !== null && binding.orbit !== undefined) {
-          binding.orbit.enabled = true;
+        const orbit = binding.orbit ?? this.runtime.orbit;
+        if (orbit !== null && orbit !== undefined) {
+          orbit.enabled = true;
         }
         this.#viewport = null;
         this.#teardownInputAdapter();
@@ -123,6 +129,10 @@ export class ThreeViewportAdapter implements ViewportRenderer<CameraPreset, Came
       return;
     }
     this.#disposed = true;
+    const orbit = this.#viewport?.orbit ?? this.runtime.orbit;
+    if (orbit !== null && orbit !== undefined) {
+      orbit.enabled = true;
+    }
     this.#teardownInputAdapter();
     this.#viewport = null;
     this.#attachedScene = null;

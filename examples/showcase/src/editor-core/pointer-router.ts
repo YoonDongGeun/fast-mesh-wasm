@@ -89,10 +89,10 @@ export class ShowcasePointerRouter extends PointerRouter<InteractionKind> {
   }
 
   override dispose(): void {
+    super.dispose();
     this.modal.dispose();
     this.handles.dispose();
     this.scene.dispose();
-    super.dispose();
   }
 
   get activeOwners(): readonly InteractionKind[] {

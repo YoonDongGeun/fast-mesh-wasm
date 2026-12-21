@@ -452,4 +452,29 @@ describe("Editor lifecycle, ToolManager, PointerRouter, and EditorScene", () => 
     expect(handleFn).toHaveBeenCalledTimes(1);
     expect(sceneFn).not.toHaveBeenCalled();
   });
+
+  it("reports 'dispose' (not 'unregister') to active capture and clears all 3 groups on standalone pointer.dispose()", () => {
+    const { editor } = makeEditor();
+    const lostReasons: string[] = [];
+    const handleFn = vi.fn(() => "capture" as const);
+
+    editor.pointer.modal.bindSlot("sculpt", { owner: "sculpt", onPointer: () => "pass" });
+    editor.pointer.handles.bindSlot("planeCut", {
+      onPointer: handleFn,
+      onCaptureLost: (reason) => lostReasons.push(reason),
+    });
+    editor.pointer.scene.bindSlot("hoverRay", { onPointer: () => "pass" });
+
+    const sample = { phase: "down" as const, clientX: 5, clientY: 5, button: 0, shiftKey: false, pointerType: "mouse" };
+    expect(editor.pointer.dispatchPointer(sample)).toBe("capture");
+    expect(editor.pointer.activeCapture).not.toBeNull();
+
+    editor.pointer.dispose();
+
+    expect(lostReasons).toEqual(["dispose"]);
+    expect(editor.pointer.modal.isBound("sculpt")).toBe(false);
+    expect(editor.pointer.handles.isBound("planeCut")).toBe(false);
+    expect(editor.pointer.scene.isBound("hoverRay")).toBe(false);
+    editor.dispose();
+  });
 });
