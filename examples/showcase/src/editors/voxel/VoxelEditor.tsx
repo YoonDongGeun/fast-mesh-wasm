@@ -89,7 +89,7 @@ type FocusCallback = (
 
 export function VoxelEditorWorkspace(props: EditorContextProps) {
   const { editor, loader, files } = props;
-  const { document: doc, view, workspace } = editor;
+  const { document: doc, view } = editor;
   const { loadPhantom: onLoadPhantom, loadSample: onLoadSample } = files;
   const onFocus: FocusCallback = (mesh, dir, box) => view.requestFocus(mesh, dir, box);
   const store = useScene();
@@ -141,7 +141,7 @@ export function VoxelEditorWorkspace(props: EditorContextProps) {
         onOpenMesh={(mesh) => {
           selectMesh(doc, select, selection, mesh, false);
           onFocus(mesh);
-          workspace.setActiveEditor("mesh");
+          view.setActiveEditor("mesh");
         }}
       />
 
@@ -295,7 +295,7 @@ function VoxelLoadedWorkspace(props: {
   onFocus: FocusCallback;
 }) {
   const { loader, payload, volumeId, initialPreset, select, onFocus } = props;
-  const { document: doc, workspace, toolState } = useEditor();
+  const { document: doc, view, toolState } = useEditor();
   const {
     live,
     display,
@@ -394,7 +394,7 @@ function VoxelLoadedWorkspace(props: {
         onOpenExtractedMesh={(addedItem) => {
           selectMesh(doc, select, null, addedItem.mesh, false);
           onFocus(addedItem.mesh);
-          workspace.setActiveEditor("mesh");
+          view.setActiveEditor("mesh");
         }}
       />
     </>

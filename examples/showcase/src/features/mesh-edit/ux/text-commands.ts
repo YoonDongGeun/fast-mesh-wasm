@@ -5,7 +5,7 @@ import type { CommandPaletteItem, Editor } from "../../../editor-core";
 import { textDialogOf } from "./text-dialog-state";
 import { armTextStamp } from "./text-stamp-arm";
 
-type TextCommandsTarget = Pick<Editor, "toolState" | "workspace">;
+type TextCommandsTarget = Pick<Editor, "toolState" | "view">;
 
 export function textCommands(target: TextCommandsTarget): CommandPaletteItem[] {
   const words = "text letters lettering label font word type 3d";

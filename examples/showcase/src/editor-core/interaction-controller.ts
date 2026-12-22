@@ -25,7 +25,7 @@ export interface InteractionToolsHost {
   patchSegmentCut(patch: Partial<EditorToolsSnapshot["segmentCut"]>): void;
 }
 
-/** Minimal workspace port satisfied by `EditorWorkspace`. */
+/** Minimal workspace port satisfied by `EditorView`. */
 export interface InteractionWorkspaceHost {
   setActiveEditor(editor: string): void;
   setActiveTab(tab: WorkbenchTab): void;

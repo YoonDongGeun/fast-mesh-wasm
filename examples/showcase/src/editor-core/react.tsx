@@ -5,7 +5,6 @@ import type { EditorDocumentSnapshot } from "./document/types";
 import type { Editor } from "./editor";
 import type { EditorToolsSnapshot } from "./state/editor-tools";
 import type { EditorViewSnapshot } from "./state/editor-view";
-import type { EditorWorkspaceSnapshot } from "./state/editor-workspace";
 import type { ReadableStore } from "./state/external-store";
 
 const EditorContext = createContext<Editor | null>(null);
@@ -46,11 +45,6 @@ export function useDocument<S>(select: (snap: EditorDocumentSnapshot) => S): S {
 /** Subscribes to a selected slice of `editor.view`. */
 export function useView<S>(select: (snap: EditorViewSnapshot) => S): S {
   return useStoreSlice(useEditor().view, select);
-}
-
-/** Subscribes to a selected slice of `editor.workspace`. */
-export function useWorkspace<S>(select: (snap: EditorWorkspaceSnapshot) => S): S {
-  return useStoreSlice(useEditor().workspace, select);
 }
 
 /** Subscribes to a selected slice of `editor.toolState`. */

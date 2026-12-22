@@ -178,7 +178,7 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
     await act(async () => {
       voxelSwitch.click();
     });
-    expect(editor.workspace.getSnapshot().activeEditor).toBe("voxel");
+    expect(editor.view.getSnapshot().activeEditor).toBe("voxel");
   });
 
   it("renders AddMenuPopover via Portal into document.body so Scene Tree overflow never clips it", async () => {
@@ -243,7 +243,7 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
     } as unknown as Scene;
     const store = createSceneStore(mockScene);
     const { editor } = createTestEditor({ store, followStore: false, trackHistory: false  });
-    editor.workspace.setActiveTab("inspect");
+    editor.view.setActiveTab("inspect");
 
     const container = document.createElement("div");
     document.body.appendChild(container);
@@ -286,7 +286,7 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
     await act(async () => {
       secBtn.click();
     });
-    expect(editor.workspace.getSnapshot().activeTool).toBe("inspectSection");
+    expect(editor.view.getSnapshot().activeTool).toBe("inspectSection");
 
     // Focused Measure view shows ruler/angle/query cards without Primitive Fit or Contour Slices clutter
     expect(container.querySelector('[data-action="inspect-ruler"]')).not.toBeNull();
@@ -644,29 +644,29 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
     const exitBtn = document.body.querySelector('[data-action="vp-ctx-sculpt-exit"]') as HTMLButtonElement;
     await act(async () => exitBtn.click());
     expect(editor.toolState.getSnapshot().sculpt).toBeNull();
-    expect(editor.workspace.getSnapshot().toast?.message).toContain("Exited Sculpt");
+    expect(editor.view.getSnapshot().toast?.message).toContain("Exited Sculpt");
   });
 
   it("manages transient toasts and auto-reveals rightVisible when opening a tool", () => {
     const { editor, dispose } = createTestEditor();
     cleanups.push(dispose);
-    editor.workspace.showToast("Auto Heal applied", "success");
-    const t = editor.workspace.getSnapshot().toast;
+    editor.view.showToast("Auto Heal applied", "success");
+    const t = editor.view.getSnapshot().toast;
     expect(t?.message).toBe("Auto Heal applied");
     expect(t?.kind).toBe("success");
 
     // Mismatched id does not clear newer toast
-    editor.workspace.clearToast((t?.id ?? 0) + 99);
-    expect(editor.workspace.getSnapshot().toast).not.toBeNull();
-    editor.workspace.clearToast(t?.id);
-    expect(editor.workspace.getSnapshot().toast).toBeNull();
+    editor.view.clearToast((t?.id ?? 0) + 99);
+    expect(editor.view.getSnapshot().toast).not.toBeNull();
+    editor.view.clearToast(t?.id);
+    expect(editor.view.getSnapshot().toast).toBeNull();
 
     // Hiding right panel then opening a tool reveals it again
     editor.openTool("repair");
     editor.view.setRightVisible(false);
     expect(editor.view.getSnapshot().rightVisible).toBe(false);
     editor.openTool("boolean");
-    expect(editor.workspace.getSnapshot().activeTool).toBe("boolean");
+    expect(editor.view.getSnapshot().activeTool).toBe("boolean");
     expect(editor.view.getSnapshot().rightVisible).toBe(true);
   });
 

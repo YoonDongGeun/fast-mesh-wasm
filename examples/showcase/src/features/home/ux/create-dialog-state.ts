@@ -1,6 +1,6 @@
 // The Create dialog's shared state (#259): whether it is open, the shape it
 // opened on, and the live preview the viewport layer draws (the generated
-// mesh and where it would land). One per app, kept beside the EditorWorkspace
+// mesh and where it would land). One per app, kept beside the EditorView
 // rather than in it: the ribbon, the command palette, the dialog and the
 // viewport layer reach it through `createDialogOf(app)`.
 import type { PrimitiveMesh, PrimitiveShapeKind } from "fast-mesh-wasm";
@@ -73,11 +73,11 @@ export class CreateDialogState {
 const states = new WeakMap<object, CreateDialogState>();
 
 function dialogKey(target: object): object {
-  const ws = (target as { workspace?: unknown }).workspace;
-  return ws !== null && typeof ws === "object" ? ws : target;
+  const view = (target as { view?: unknown }).view;
+  return view !== null && typeof view === "object" ? view : target;
 }
 
-/** The Create dialog state of `app` (or `editor` / `editor.workspace`), made on first use. */
+/** The Create dialog state of `app` (or `editor` / `editor.view`), made on first use. */
 export function createDialogOf(app: object): CreateDialogState {
   const key = dialogKey(app);
   let state = states.get(key);

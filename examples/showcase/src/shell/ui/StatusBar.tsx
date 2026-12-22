@@ -3,7 +3,7 @@
 // and whether the page is cross-origin isolated; on an error its message
 // and Restart (a new Worker that replays the scene).
 import { useSceneStatus } from "fast-mesh-wasm/react";
-import { useDocument, useEditor, useView, useWorkspace } from "../../editor-core/react";
+import { useDocument, useEditor, useView } from "../../editor-core/react";
 import type { Engine } from "../../engine/types";
 import { useHistoryNotice } from "../ux/use-history-notice";
 import { useSceneRestart } from "../ux/use-scene-restart";
@@ -13,7 +13,7 @@ export function StatusBar(props: { engine: Engine }) {
   const editor = useEditor();
   const { status, error } = useSceneStatus();
   const items = useDocument((s) => s.items);
-  const loading = useWorkspace((s) => s.jobs.filter((j) => j.phase !== "done" && j.phase !== "error").length);
+  const loading = useView((s) => s.jobs.filter((j) => j.phase !== "done" && j.phase !== "error").length);
   const { restarting, restart } = useSceneRestart();
   const { notice, dismiss } = useHistoryNotice();
   // The persisted display settings, and the reset that restores them.
@@ -21,8 +21,8 @@ export function StatusBar(props: { engine: Engine }) {
   const leftVisible = useView((s) => s.leftVisible);
   const rightVisible = useView((s) => s.rightVisible);
   const units = useView((s) => s.units);
-  const historyOpen = useWorkspace((s) => s.historyOpen);
-  const historyStack = useWorkspace((s) => s.historyStack);
+  const historyOpen = useView((s) => s.historyOpen);
+  const historyStack = useView((s) => s.historyStack);
   const activeStep = historyStack.cursor > 0 ? historyStack.steps[historyStack.cursor - 1] : null;
 
   const label = restarting ? "Restarting…" : status === "error" ? "Error" : status === "computing" ? "Computing…" : "Ready";
@@ -44,7 +44,7 @@ export function StatusBar(props: { engine: Engine }) {
         data-action="toggle-history"
         aria-expanded={historyOpen}
         aria-pressed={historyOpen}
-        onClick={() => editor.workspace.setHistoryOpen(!historyOpen)}
+        onClick={() => editor.view.setHistoryOpen(!historyOpen)}
         title="Show or hide the step-by-step Undo/Redo history stack"
       >
         <span>History</span>

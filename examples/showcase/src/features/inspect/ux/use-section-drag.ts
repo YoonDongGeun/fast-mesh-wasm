@@ -3,14 +3,15 @@
 // the section normal, and the hit's travel along the normal moves the
 // plane. Engine commits through the store are throttled; the app state
 // (and so the drawing) follows every move.
-// Routed through `PointerRouter` (`layer: "handle"`): capture automatically
+// Routed through `editor.pointer.handles` (`"sectionDrag"` slot): capture automatically
 // locks camera navigation via `NavigationLock`.
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
+import { useEditor } from "../../../editor-core/react";
 import type { EditorTools } from "../../../editor-core/state/editor-tools";
 import { dragPlaneNormal, planeHit } from "../../ct/ux/slice-drag";
-import { useViewportInteraction } from "../../../viewport/ux/use-viewport-interaction";
+import { useInputSlot } from "../../../viewport/ux/use-viewport-interaction";
 import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 import { normalTravel } from "./inspect-tools";
 
@@ -37,6 +38,7 @@ export function useSectionDrag(
   gl: THREE.WebGLRenderer,
   gizmo: SectionGizmoTarget,
 ): void {
+  const editor = useEditor();
   const toolState = (): SectionDragToolStatePort => ("toolState" in host ? host.toolState : host.tools);
   const runtime = useViewportRuntime();
   const casterRef = useRef(new THREE.Raycaster());
@@ -97,10 +99,8 @@ export function useSectionDrag(
     };
   }, []);
 
-  useViewportInteraction({
+  useInputSlot(editor.pointer.handles, "sectionDrag", {
     id: "section-plane-handle",
-    layer: "handle",
-    priority: 10,
     onPointer(sample, ctx) {
       const canvas = gl.domElement;
       const caster = casterRef.current;

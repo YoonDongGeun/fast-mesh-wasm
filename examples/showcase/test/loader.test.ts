@@ -158,7 +158,7 @@ describe("worker-side decimate-on-load (#198)", () => {
     const reqId = (posted[0] as { id: number }).id;
 
     emit({ kind: "progress", id: reqId, phase: "decimating", fraction: 0.84 });
-    expect(editor.workspace.getSnapshot().jobs[0]).toMatchObject({ id: reqId, phase: "decimating", progress: 0.84 });
+    expect(editor.view.getSnapshot().jobs[0]).toMatchObject({ id: reqId, phase: "decimating", progress: 0.84 });
 
     emit({
       kind: "meshes",
@@ -181,12 +181,12 @@ describe("worker-side decimate-on-load (#198)", () => {
     const items = await pending;
     expect(items).toHaveLength(1);
     expect(repair).not.toHaveBeenCalled();
-    expect(editor.workspace.getSnapshot().jobs[0]).toMatchObject({
+    expect(editor.view.getSnapshot().jobs[0]).toMatchObject({
       id: reqId,
       phase: "done",
       progress: 1,
     });
-    expect(editor.workspace.getSnapshot().jobs[0]?.summary).toContain("decimated 1.00 M → 100,000");
+    expect(editor.view.getSnapshot().jobs[0]?.summary).toContain("decimated 1.00 M → 100,000");
   });
 
   it("cancels cleanly mid-decimating without adding a mesh", async () => {
@@ -196,13 +196,13 @@ describe("worker-side decimate-on-load (#198)", () => {
     const reqId = (posted[0] as { id: number }).id;
 
     emit({ kind: "progress", id: reqId, phase: "decimating", fraction: 0.78 });
-    expect(editor.workspace.getSnapshot().jobs[0]?.phase).toBe("decimating");
+    expect(editor.view.getSnapshot().jobs[0]?.phase).toBe("decimating");
 
     loader.cancelJob(reqId);
     const items = await pending;
     expect(items).toEqual([]);
     expect(store.addMesh).not.toHaveBeenCalled();
     expect(posted.some((r) => r.kind === "cancel" && r.id === reqId)).toBe(true);
-    expect(editor.workspace.getSnapshot().jobs[0]).toMatchObject({ id: reqId, phase: "error", message: "cancelled" });
+    expect(editor.view.getSnapshot().jobs[0]).toMatchObject({ id: reqId, phase: "error", message: "cancelled" });
   });
 });

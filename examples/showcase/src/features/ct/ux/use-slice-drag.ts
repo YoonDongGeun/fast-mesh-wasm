@@ -1,14 +1,14 @@
 // Dragging the MPR slice quads through the main scene by their corner
 // balls: the pointer handling that turns a press on a ball and the pull
 // after it into slice steps on the linked MPR state.
-// Routed through `PointerRouter` (`layer: "handle"`): capture automatically
+// Routed through `editor.pointer.handles` (`"sliceDrag"` slot): capture automatically
 // locks camera navigation via `NavigationLock`.
 import { useThree } from "@react-three/fiber";
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { useEditor } from "../../../editor-core/react";
 import type { VolumePayload } from "../../../io/protocol";
-import { useViewportInteraction } from "../../../viewport/ux/use-viewport-interaction";
+import { useInputSlot } from "../../../viewport/ux/use-viewport-interaction";
 import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 import type { SceneSliceQuads } from "../ui/SceneSlices";
 import { clampSlice, dragPlaneNormal, planeHit, sliceSteps } from "./slice-drag";
@@ -33,7 +33,7 @@ type SliceDragState = {
  * slice view follows). Camera navigation locks automatically on capture.
  */
 export function useSliceDrag(quads: SceneSliceQuads, payload: VolumePayload | null, active: boolean): void {
-  const { toolState } = useEditor();
+  const { toolState, pointer } = useEditor();
   const runtime = useViewportRuntime();
   const camera = useThree((s) => s.camera);
   const gl = useThree((s) => s.gl);
@@ -58,10 +58,8 @@ export function useSliceDrag(quads: SceneSliceQuads, payload: VolumePayload | nu
     };
   }, []);
 
-  useViewportInteraction({
+  useInputSlot(pointer.handles, "sliceDrag", {
     id: "ct-slice-handle",
-    layer: "handle",
-    priority: 5,
     onPointer(sample, ctx) {
       const canvas = gl.domElement;
       const caster = casterRef.current;

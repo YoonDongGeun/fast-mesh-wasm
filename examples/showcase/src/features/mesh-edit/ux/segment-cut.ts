@@ -9,7 +9,7 @@ import type { CutReport, MeshHandle, Scene, SectionPlane, Vec3 } from "fast-mesh
 import type { SceneStore } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import type { EditorDocument } from "../../../editor-core/document/editor-document";
-import type { EditorWorkspace } from "../../../editor-core/state/editor-workspace";
+import type { EditorView } from "../../../editor-core/state/editor-view";
 import type { Item } from "../../../editor-core/state/types";
 
 /** Narrow structural port satisfied by `Editor` document & workspace methods. */
@@ -18,7 +18,7 @@ export type SegmentCutPort = {
   setItemColor: EditorDocument["setItemColor"];
   removeMesh: EditorDocument["removeMesh"];
   getSnapshot(): { readonly items: readonly Item[] };
-  pushHistoryStep: EditorWorkspace["pushHistoryStep"];
+  pushHistoryStep: EditorView["pushHistoryStep"];
 };
 
 export interface SegmentSeed {

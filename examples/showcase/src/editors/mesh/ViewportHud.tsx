@@ -41,7 +41,7 @@ export function ViewportHud(props: {
               <button type="button" data-action="empty-demo-meshes" onClick={onLoadDemo}>
                 <Icon name="cube" size={14} /> Demo Meshes
               </button>
-              <button type="button" data-action="empty-open-voxel" onClick={() => editor.workspace.setActiveEditor("voxel")}>
+              <button type="button" data-action="empty-open-voxel" onClick={() => editor.view.setActiveEditor("voxel")}>
                 <Icon name="volume" size={14} /> Voxel / CT Editor
               </button>
             </div>

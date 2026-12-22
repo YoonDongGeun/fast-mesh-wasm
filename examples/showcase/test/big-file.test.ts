@@ -120,11 +120,11 @@ describe("EditorDocument large-file jobs", () => {
 
   it("job_progress_and_summary_round_trip", () => {
     const { editor } = createTestEditor();
-    editor.workspace.setJob({ id: 7, name: "big.stl", phase: "parsing", progress: 0.5 });
-    expect(editor.workspace.getSnapshot().jobs).toEqual([{ id: 7, name: "big.stl", phase: "parsing", progress: 0.5 }]);
-    editor.workspace.setJob({ id: 7, name: "big.stl", phase: "decimating", progress: 0.8 });
-    expect(editor.workspace.getSnapshot().jobs).toEqual([{ id: 7, name: "big.stl", phase: "decimating", progress: 0.8 }]);
-    editor.workspace.setJob({ id: 7, name: "big.stl", phase: "done", progress: 1, summary: "big.stl: 1.00 M in 2.3 s" });
-    expect(editor.workspace.getSnapshot().jobs[0]?.summary).toBe("big.stl: 1.00 M in 2.3 s");
+    editor.view.setJob({ id: 7, name: "big.stl", phase: "parsing", progress: 0.5 });
+    expect(editor.view.getSnapshot().jobs).toEqual([{ id: 7, name: "big.stl", phase: "parsing", progress: 0.5 }]);
+    editor.view.setJob({ id: 7, name: "big.stl", phase: "decimating", progress: 0.8 });
+    expect(editor.view.getSnapshot().jobs).toEqual([{ id: 7, name: "big.stl", phase: "decimating", progress: 0.8 }]);
+    editor.view.setJob({ id: 7, name: "big.stl", phase: "done", progress: 1, summary: "big.stl: 1.00 M in 2.3 s" });
+    expect(editor.view.getSnapshot().jobs[0]?.summary).toBe("big.stl: 1.00 M in 2.3 s");
   });
 });

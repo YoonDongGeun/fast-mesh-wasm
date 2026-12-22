@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { MeshHandle } from "fast-mesh-wasm";
 import { useScene, useSelection, useStoreSelector } from "fast-mesh-wasm/react";
 import { meshState } from "fast-mesh-wasm/store";
-import { useDocument, useToolState, useView, useWorkspace } from "../../editor-core/react";
+import { useDocument, useToolState, useView } from "../../editor-core/react";
 import type { ActiveToolId, Item } from "../../editor-core/state/types";
 import { VOLUME_PRESETS } from "../../features/ct/ux/volume-presets";
 import { CollisionControllerProvider } from "../../features/collision/ux/collision-controller";
@@ -44,7 +44,7 @@ import "./mesh-editor.css";
 
 export function MeshEditorWorkspace(props: EditorContextProps) {
   const { editor, engine, loader, files } = props;
-  const { document: doc, view, workspace, toolState } = editor;
+  const { document: doc, view, toolState } = editor;
 
   const store = useScene();
   const [selection, select] = useSelection();
@@ -75,9 +75,9 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
   );
   const multi = useDocument((s) => s.multi);
   const meshGroups = useDocument((s) => s.meshGroups);
-  const activeTool = useWorkspace((s) => s.activeTool);
+  const activeTool = useView((s) => s.activeTool);
   const rightVisible = useView((s) => s.rightVisible);
-  const toast = useWorkspace((s) => s.toast);
+  const toast = useView((s) => s.toast);
   const shadingMode = useView((s) => s.shadingMode);
   const ortho = useView((s) => s.cameraProjection === "orthographic");
   const grouped = useToolState((s) => s.collisionMode === "group");
@@ -91,9 +91,9 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
       return;
     }
     const id = toast.id;
-    const timer = window.setTimeout(() => workspace.clearToast(id), 4500);
+    const timer = window.setTimeout(() => view.clearToast(id), 4500);
     return () => window.clearTimeout(timer);
-  }, [workspace, toast]);
+  }, [view, toast]);
 
   const hiddenCount = useStoreSelector((s) =>
     items.reduce((n, item) => (meshState(s, item.mesh).desired.visible ? n : n + 1), 0),
@@ -186,31 +186,30 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
         editor.select(targets[0].mesh, false);
       }
       if (tool === "sculpt") {
-        workspace.setActiveTab("sculpt");
+        view.setActiveTab("sculpt");
       } else if (tool === "repair") {
-        workspace.setActiveTab("repair");
+        view.setActiveTab("repair");
       } else if (tool === "planeCut" || tool === "segmentCut" || tool === "simplify") {
-        workspace.setActiveTab("edit");
+        view.setActiveTab("edit");
       } else if (tool === "inspect") {
-        workspace.setActiveTab("inspect");
+        view.setActiveTab("inspect");
       } else if (tool === "export") {
-        workspace.setActiveTab("home");
+        view.setActiveTab("home");
       }
       editor.openTool(tool);
     },
-    [editor, workspace, selection],
+    [editor, view, selection],
   );
 
   // Delegate 3D right-click raycasting to the viewport adapter hook (zero Three.js in UI shell).
-  const { onStagePointerDown: handleStagePointerDown, onStageContextMenu: handleStageContextMenu } =
-    useContextMenuRaycast({
-      scene: engine.scene,
-      itemCount: items.length,
-      selection,
-      select,
-      onOpen: setVpMenu,
-      runtime: viewportRuntime,
-    });
+  useContextMenuRaycast({
+    scene: engine.scene,
+    itemCount: items.length,
+    selection,
+    select,
+    onOpen: setVpMenu,
+    runtime: viewportRuntime,
+  });
 
   const hasDrawer = activeTool !== null && rightVisible;
   const isMenuIsolated =
@@ -245,8 +244,6 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
 
         <main
           className={`mesh-viewport-stage viewport${hasDrawer ? " has-drawer" : ""}`}
-          onPointerDown={handleStagePointerDown}
-          onContextMenu={handleStageContextMenu}
         >
           {!leftVisible ? (
             <button
@@ -322,7 +319,7 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
                   for (const m of handles) {
                     store.setDisplay(m, { visible: true });
                   }
-                  workspace.showToast(`Created analyze group "${baseName}"`, "success");
+                  view.showToast(`Created analyze group "${baseName}"`, "success");
                 }
               }}
               onOpenBoolean={() => {
@@ -330,7 +327,7 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
                   const pair = vpMenu.targets.map((t) => t.mesh);
                   editor.select(pair[0], false);
                   doc.setMulti(pair);
-                  workspace.setActiveTab("edit");
+                  view.setActiveTab("edit");
                   editor.openTool("boolean");
                 }
               }}
@@ -340,7 +337,7 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
               onIsolate={(targets) => {
                 if (editor.runner.busy) return;
                 editor.commands.scene.isolate.execute(targets.map((t) => t.mesh));
-                workspace.showToast(
+                view.showToast(
                   targets.length === 1 ? `Isolated "${targets[0].name}"` : `Isolated ${targets.length} meshes`,
                   "info",
                 );
@@ -348,13 +345,13 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
               onShowAll={() => {
                 if (editor.runner.busy) return;
                 editor.commands.scene.showAll.execute();
-                workspace.showToast("All meshes visible", "info");
+                view.showToast("All meshes visible", "info");
               }}
               onHide={(targets) => {
                 for (const t of targets) {
                   store.setDisplay(t.mesh, { visible: false });
                 }
-                workspace.showToast(
+                view.showToast(
                   targets.length === 1 ? `Hidden "${targets[0].name}"` : `Hidden ${targets.length} meshes`,
                   "info",
                 );
@@ -363,12 +360,12 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
                 for (const t of targets) {
                   editor.commands.scene.setLocked.execute(locked, t.mesh);
                 }
-                workspace.showToast(locked ? "Transform locked" : "Transform unlocked", "info");
+                view.showToast(locked ? "Transform locked" : "Transform unlocked", "info");
               }}
               onDuplicate={(item) => {
                 const cloned = editor.commands.scene.duplicate.execute(item.mesh);
                 if (cloned !== undefined) {
-                  workspace.showToast(`Duplicated "${item.name}"`, "success");
+                  view.showToast(`Duplicated "${item.name}"`, "success");
                 }
               }}
               onMirror={(item) => {
@@ -378,18 +375,18 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
                 const prevError = editor.runner.getSnapshot().lastError;
                 void editor.commands.scene.mirror.execute("x", item.mesh).then((ok) => {
                   if (ok === true) {
-                    workspace.showToast(`Mirrored "${item.name}" across X (Ctrl+Z to undo)`, "success");
+                    view.showToast(`Mirrored "${item.name}" across X (Ctrl+Z to undo)`, "success");
                     return;
                   }
                   const nextError = editor.runner.getSnapshot().lastError;
                   if (nextError !== null && nextError !== prevError && nextError.id === "scene:mirror") {
-                    workspace.showToast(`Mirror failed: ${nextError.message}`, "warn");
+                    view.showToast(`Mirror failed: ${nextError.message}`, "warn");
                   }
                 });
               }}
               onRemove={(targets) => {
                 editor.commands.scene.remove.execute(targets.map((t) => t.mesh));
-                workspace.showToast(
+                view.showToast(
                   targets.length === 1
                     ? `Removed "${targets[0].name}" (Ctrl+Z to undo)`
                     : `Removed ${targets.length} meshes (Ctrl+Z to undo)`,
@@ -418,7 +415,7 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
                 type="button"
                 className="viewport-toast-close"
                 aria-label="Dismiss notification"
-                onClick={() => workspace.clearToast(toast.id)}
+                onClick={() => view.clearToast(toast.id)}
               >
                 <Icon name="close" size={12} />
               </button>

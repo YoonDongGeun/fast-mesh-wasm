@@ -1,5 +1,5 @@
 // Shared Vitest / React testing harness creating a headless `Editor`
-// (`EditorProvider` + `SceneProvider`) exposing `{ editor, document, view, workspace,
+// (`EditorProvider` + `SceneProvider`) exposing `{ editor, document, view,
 // toolState, store, scene, dispose }`.
 import type { Scene } from "fast-mesh-wasm";
 import { SceneProvider } from "fast-mesh-wasm/react";
@@ -12,7 +12,6 @@ import {
   type EditorOptions,
   type EditorTools,
   type EditorView,
-  type EditorWorkspace,
 } from "../../src/editor-core";
 import { EditorProvider } from "../../src/editor-core/react";
 
@@ -44,14 +43,13 @@ export interface TestEditorHarness {
   readonly editor: Editor;
   readonly document: EditorDocument;
   readonly view: EditorView;
-  readonly workspace: EditorWorkspace;
   readonly toolState: EditorTools;
   readonly store: SceneStore;
   readonly scene: Scene;
   readonly dispose: () => void;
 }
 
-/** Creates an isolated `{ editor, document, view, workspace, toolState, store, scene, dispose }` harness. */
+/** Creates an isolated `{ editor, document, view, toolState, store, scene, dispose }` harness. */
 export function createTestEditor(
   opts?: { store?: SceneStore } & Partial<Omit<EditorOptions, "store">>,
 ): TestEditorHarness {
@@ -61,7 +59,6 @@ export function createTestEditor(
     store,
     document: opts?.document,
     view: opts?.view,
-    workspace: opts?.workspace,
     toolState: opts?.toolState,
     followStore: opts?.followStore,
     trackHistory: opts?.trackHistory,
@@ -71,7 +68,6 @@ export function createTestEditor(
     editor,
     document: editor.document,
     view: editor.view,
-    workspace: editor.workspace,
     toolState: editor.toolState,
     store,
     scene,

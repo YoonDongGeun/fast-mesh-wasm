@@ -9,7 +9,7 @@ import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { Engine } from "../engine/types";
 import type { Loader } from "../io/loader";
 import { Editor } from "../editor-core";
-import { EditorProvider, useDocument, useToolState, useView, useWorkspace } from "../editor-core/react";
+import { EditorProvider, useDocument, useToolState, useView } from "../editor-core/react";
 import type { FocusRequest, GizmoMode } from "../editor-core/state/types";
 import { MESH_EXTENSIONS } from "../io/mesh-extensions";
 import { getEditor, useEditors, type EditorContextProps } from "../shell/editors/registry";
@@ -42,7 +42,7 @@ export function App(props: { engine: Engine; loader: Loader; editor: Editor }) {
 function AppShellContent(props: { engine: Engine; loader: Loader; editorCore: Editor }) {
   const { engine, loader, editorCore } = props;
   const items = useDocument((s) => s.items);
-  const activeEditorId = useWorkspace((s) => s.activeEditor);
+  const activeEditorId = useView((s) => s.activeEditor);
   const editors = useEditors();
   const store = useScene();
   const [selection, select] = useSelection();

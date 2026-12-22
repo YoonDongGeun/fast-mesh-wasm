@@ -3,13 +3,13 @@
 // fields and reports are the one path.
 import type { CommandPaletteItem, Editor } from "../../../editor-core";
 import type { EditorDocument } from "../../../editor-core/document/editor-document";
-import type { EditorWorkspace } from "../../../editor-core/state/editor-workspace";
+import type { EditorView } from "../../../editor-core/state/editor-view";
 import type { WorkbenchTab } from "../../../editor-core/state/types";
 import { activePolylines } from "./polyline-list";
 
 export interface PolylineCommandHost {
   readonly document: Pick<EditorDocument, "getSnapshot">;
-  readonly workspace: Pick<EditorWorkspace, "getSnapshot" | "setActiveTab">;
+  readonly view: Pick<EditorView, "getSnapshot" | "setActiveTab">;
 }
 
 /** A tool's palette entry: the button it presses, and what it works on. */
@@ -44,8 +44,8 @@ export function polylineCommands(host: PolylineCommandHost, editor?: Editor): Co
   const none = activePolylines(s).length === 0;
   const show = (tab: WorkbenchTab) => {
     // The panel shows on both tabs: stay on the one that is open.
-    const now = host.workspace.getSnapshot().activeTab;
-    host.workspace.setActiveTab(tab === "edit" && now === "inspect" ? now : tab);
+    const now = host.view.getSnapshot().activeTab;
+    host.view.setActiveTab(tab === "edit" && now === "inspect" ? now : tab);
   };
   return [
     {

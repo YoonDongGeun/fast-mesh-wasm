@@ -84,11 +84,11 @@ export class ReliefDialogState {
 const states = new WeakMap<object, ReliefDialogState>();
 
 function dialogKey(target: object): object {
-  const ws = (target as { workspace?: unknown }).workspace;
-  return ws !== null && typeof ws === "object" ? ws : target;
+  const view = (target as { view?: unknown }).view;
+  return view !== null && typeof view === "object" ? view : target;
 }
 
-/** The Image to Relief dialog state of `app` (or `editor` / `editor.workspace`), made on first use. */
+/** The Image to Relief dialog state of `app` (or `editor` / `editor.view`), made on first use. */
 export function reliefDialogOf(app: object): ReliefDialogState {
   const key = dialogKey(app);
   let state = states.get(key);

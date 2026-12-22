@@ -100,7 +100,7 @@ describe("VoxelEditorWorkspace", () => {
   it("renders 2x2 MPR layout, switches layouts, steps slices by wheel, and extracts mesh to Mesh Editor", async () => {
     const store = createSceneStore(createMockScene());
     const { editor } = createTestEditor();
-    editor.workspace.setActiveEditor("voxel");
+    editor.view.setActiveEditor("voxel");
 
     const volItem = editor.document.addMesh(store, {
       name: "Head CT",
@@ -188,6 +188,6 @@ describe("VoxelEditorWorkspace", () => {
     await act(async () => {
       goMeshBtn.click();
     });
-    expect(editor.workspace.getSnapshot().activeEditor).toBe("mesh");
+    expect(editor.view.getSnapshot().activeEditor).toBe("mesh");
   });
 });

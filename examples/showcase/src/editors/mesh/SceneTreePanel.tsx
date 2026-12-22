@@ -9,7 +9,7 @@ import type { MeshHandle } from "fast-mesh-wasm";
 import { useScene, useSelection, useStoreSelector } from "fast-mesh-wasm/react";
 import { meshState } from "fast-mesh-wasm/store";
 import { useEffect, useRef, useState } from "react";
-import { useCommandRunner, useDocument, useEditor, useToolState, useView, useWorkspace } from "../../editor-core/react";
+import { useCommandRunner, useDocument, useEditor, useToolState, useView } from "../../editor-core/react";
 import type { ActiveToolId, Item } from "../../editor-core/state/types";
 import { useNamedGroups } from "../../features/collision/ux/use-named-groups";
 import { formatCount, LOAD_PHASE } from "../../features/home/ux/mesh-list";
@@ -34,13 +34,13 @@ export function SceneTreePanel(props: {
 }) {
   const { onLoad, onCancelLoad, onLoadPhantom, onLoadSample, onLoadDemo, onFocus, onFocusBox } = props;
   const editor = useEditor();
-  const { document: doc, view, workspace, toolState } = editor;
+  const { document: doc, view, toolState } = editor;
   const runner = useCommandRunner(editor);
   const store = useScene();
   const [selection] = useSelection();
   const items = useDocument((s) => s.items);
   const multi = useDocument((s) => s.multi);
-  const jobs = useWorkspace((s) => s.jobs);
+  const jobs = useView((s) => s.jobs);
   const simpleMode = useView((s) => s.simpleMode);
   const ruler = useToolState((s) => s.ruler);
   const inspectSection = useToolState((s) => s.inspectSection);
@@ -123,13 +123,13 @@ export function SceneTreePanel(props: {
       editor.select(targets[0].mesh, false);
     }
     if (tool === "sculpt") {
-      editor.workspace.setActiveTab("sculpt");
+      editor.view.setActiveTab("sculpt");
     } else if (tool === "repair") {
-      editor.workspace.setActiveTab("repair");
+      editor.view.setActiveTab("repair");
     } else if (tool === "planeCut") {
-      editor.workspace.setActiveTab("edit");
+      editor.view.setActiveTab("edit");
     } else if (tool === "transform") {
-      editor.workspace.setActiveTab("select");
+      editor.view.setActiveTab("select");
     }
     editor.openTool(tool);
   };
@@ -318,7 +318,7 @@ export function SceneTreePanel(props: {
                     ×
                   </button>
                 ) : (
-                  <button type="button" className="icon" onClick={() => workspace.dropJob(job.id)}>
+                  <button type="button" className="icon" onClick={() => view.dropJob(job.id)}>
                     ×
                   </button>
                 )}
@@ -522,7 +522,7 @@ export function SceneTreePanel(props: {
               const pair = ctxMenu.targets.map((t) => t.mesh);
               editor.select(pair[0], false);
               doc.setMulti(pair);
-              workspace.setActiveTab("edit");
+              view.setActiveTab("edit");
               editor.openTool("boolean");
             }
           }}

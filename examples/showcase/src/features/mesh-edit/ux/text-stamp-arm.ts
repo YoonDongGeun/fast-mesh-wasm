@@ -7,7 +7,7 @@ import type { TextParams } from "./text-params";
 /** The two ways text goes onto a surface. */
 export type TextStampMode = "embedUnion" | "engraveSubtract";
 
-export type ArmTextStampTarget = Pick<Editor, "toolState" | "workspace">;
+export type ArmTextStampTarget = Pick<Editor, "toolState" | "view">;
 
 /**
  * Arms Place Mesh with `text` as its stamp, in `mode`, conforming to the
@@ -27,5 +27,5 @@ export function armTextStamp(target: ArmTextStampTarget, text: TextParams, mode:
       placeParams: { ...prev.printPrep.placeParams, stampSource: "text", text: { ...text }, mode, conformToSurface: true },
     },
   }));
-  target.workspace.setActiveTab("edit");
+  target.view.setActiveTab("edit");
 }

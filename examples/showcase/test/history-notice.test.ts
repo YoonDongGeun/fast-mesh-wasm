@@ -89,7 +89,7 @@ function addBall(h: Harness, name: string, x = 0): Item {
   return h.editor.document.addMesh(h.store, { name, ...d, center: [x, 0, 0], radius: 1, volumeId: null, preset: null });
 }
 
-const notice = (h: Harness) => h.editor.workspace.getSnapshot().historyNotice?.text ?? null;
+const notice = (h: Harness) => h.editor.view.getSnapshot().historyNotice?.text ?? null;
 const items = (h: Harness) => h.editor.document.getSnapshot().items.map((i) => i.name);
 
 describe("the words", () => {
@@ -154,13 +154,13 @@ describe.each([
     expect(items(h)).toEqual(["Small"]);
 
     // Dismissed, and said again for the next.
-    h.editor.workspace.setHistoryNotice(null);
+    h.editor.view.setHistoryNotice(null);
     expect(notice(h)).toBeNull();
     h.editor.document.removeMesh(h.store, a);
     await h.settle();
     expect(notice(h)).toContain('Removing "Small" cannot be undone');
     // Opening a project or file removes for good on purpose.
-    h.editor.workspace.setHistoryNotice(null);
+    h.editor.view.setHistoryNotice(null);
     const c = addBall(h, "Third");
     await h.settle();
     h.editor.document.removeMesh(h.store, c, { undoable: false });

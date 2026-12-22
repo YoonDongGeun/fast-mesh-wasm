@@ -267,9 +267,9 @@ describe("Build Plate panel (#266)", () => {
     await act(async () => command("action:build-plate-toggle").run());
     expect(editor.view.getSnapshot().buildPlate.visible).toBe(true);
     expect(command("action:build-plate-toggle").title).toBe("Build Plate: Hide");
-    await act(async () => editor.workspace.setActiveTab("repair"));
+    await act(async () => editor.view.setActiveTab("repair"));
     await act(async () => command("action:build-plate-arrange").run());
-    expect(editor.workspace.getSnapshot().activeTab).toBe("home");
+    expect(editor.view.getSnapshot().activeTab).toBe("home");
     await vi.waitFor(() => expect(q(host, "[data-build-plate-report]").textContent).toBe("Arranged 1 mesh"));
     expect(bounds(scene, items[0]).min[2]).toBe(0);
     // jsdom has no layout to scroll.

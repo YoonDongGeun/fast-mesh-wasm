@@ -11,7 +11,7 @@ export {
   type EditorCommand,
   type StepHost,
 } from "./command-runner.js";
-export type { EditorCore } from "./editor-core.js";
+export { BaseEditorCore, type BaseEditorCoreOptions, type EditorCore } from "./editor-core.js";
 export {
   CameraBridge,
   type CameraFocusBox,
@@ -19,6 +19,11 @@ export {
   EditorScene,
   type ViewportRenderer,
 } from "./editor-scene.js";
+export {
+  InputGroup,
+  type InputGroupOptions,
+  type SlotInteractionHandler,
+} from "./input-group.js";
 export { NavigationLock, type ReleaseLock } from "./navigation-lock.js";
 export {
   type CaptureLostReason,

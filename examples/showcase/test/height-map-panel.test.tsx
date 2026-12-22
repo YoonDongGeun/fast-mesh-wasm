@@ -245,7 +245,7 @@ describe("image to relief dialog", () => {
     createElement(CreatePrimitiveDialog, { key: "c" }),
   ];
   const toolstrip = (editor: Editor) => {
-    editor.workspace.setActiveTab("edit");
+    editor.view.setActiveTab("edit");
     return createElement(MeshToolStrip, { key: "strip"});
   };
   const panelOf = (c: HTMLElement) => q<HTMLElement>(c, "[data-panel=image-to-relief]");
@@ -444,12 +444,12 @@ describe("image to relief dialog", () => {
 describe("command palette", () => {
   it("opens the dialog and shows the export section", async () => {
     const { editor } = await mount(() => []);
-    const commands = reliefCommands(editor.workspace, editor);
+    const commands = reliefCommands(editor.view, editor);
     expect(commands.map((c) => c.id)).toEqual(["action:image-to-relief", "action:export-height-map"]);
     commands[0].run();
     expect(reliefDialogOf(editor).getSnapshot().open).toBe(true);
-    editor.workspace.setActiveTab("inspect");
+    editor.view.setActiveTab("inspect");
     commands[1].run();
-    expect(editor.workspace.getSnapshot().activeTab).toBe("home");
+    expect(editor.view.getSnapshot().activeTab).toBe("home");
   });
 });

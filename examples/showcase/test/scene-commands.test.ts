@@ -52,7 +52,7 @@ function addTet(editor: Editor, name: string) {
 }
 
 function historySnapshot(editor: Editor) {
-  return editor.workspace.getSnapshot().historyStack;
+  return editor.view.getSnapshot().historyStack;
 }
 
 describe("SceneCommands", () => {

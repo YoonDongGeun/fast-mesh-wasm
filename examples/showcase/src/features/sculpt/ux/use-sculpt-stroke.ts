@@ -12,9 +12,9 @@ import type {
   VertexProtection,
 } from "fast-mesh-wasm";
 import {
-  type InteractionHandler,
   type PointerDispatchContext,
   type PointerRay,
+  type SlotInteractionHandler,
 } from "fast-mesh-wasm/editor";
 import { useScene, useSelection } from "fast-mesh-wasm/react";
 import { meshState } from "fast-mesh-wasm/store";
@@ -91,7 +91,7 @@ export function useSculptStroke(params: {
   const { scene, sculpt, remesh, liveRemesh, maskTracker, ball } = params;
   const runtime = useViewportRuntime();
   const editor = useEditor();
-  const { document, toolState, workspace } = editor;
+  const { document, toolState, view } = editor;
   const store = useScene();
   const [selection, select] = useSelection();
   const camera = useThree((s) => s.camera);
@@ -711,9 +711,8 @@ export function useSculptStroke(params: {
         );
     };
 
-    const handler: InteractionHandler<InteractionKind> = {
+    const handler: SlotInteractionHandler<InteractionKind> = {
       id: "sculpt-stroke",
-      layer: "modal",
       owner: "sculpt",
       onWheel(wheel) {
         if (!wheel.ctrlKey) {
@@ -857,7 +856,7 @@ export function useSculptStroke(params: {
                       ? "Split"
                       : "Vertex";
                   const targetName = itemsRef.current.find((i) => i.mesh === mesh)?.name;
-                  workspace.setPendingHistoryLabel(`Sculpt · ${prettyOp} (${modeTag})`, targetName);
+                  view.setPendingHistoryLabel(`Sculpt · ${prettyOp} (${modeTag})`, targetName);
                   if (dyntopoRef.current) {
                     const opts = buildDyntopoOptions(
                       dyntopoModeRef.current,
@@ -975,7 +974,7 @@ export function useSculptStroke(params: {
       },
     };
 
-    const unregister = editor.pointer.register(handler);
+    const unregister = editor.pointer.modal.bindSlot("sculpt", handler);
     return () => {
       alive = false;
       clearTimeout(timer);
@@ -983,5 +982,5 @@ export function useSculptStroke(params: {
       endStroke();
       hideBall();
     };
-  }, [scene, camera, gl, store, ball, document, toolState, workspace, maskTracker, runtime, editor]);
+  }, [scene, camera, gl, store, ball, document, toolState, view, maskTracker, runtime, editor]);
 }

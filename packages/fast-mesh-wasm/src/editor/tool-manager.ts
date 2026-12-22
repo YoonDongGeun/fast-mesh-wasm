@@ -2,13 +2,16 @@
 // Decouples tool open / cancel / dispose from UI mounting.
 import { reportListenerError } from "../core.js";
 import type { CleanupRegistry } from "./cleanup-registry.js";
+import type { InputGroup } from "./input-group.js";
+import type { PointerRouter } from "./pointer-router.js";
 
 /** Selection requirement hint declared by a tool definition. */
 export type ToolSelectionMode = "none" | "single" | "multiple";
 
-/** Minimal editor surface needed by {@link ToolManager} to supply `cleanup` to tool sessions. */
+/** Minimal editor surface needed by {@link ToolManager} to supply `cleanup` and optional `pointer` to tool sessions. */
 export interface ToolHost {
   readonly scene: { readonly cleanup: CleanupRegistry };
+  readonly pointer?: PointerRouter<any>;
 }
 
 /** Context passed to {@link ToolDefinition.open} when a tool becomes active. */
@@ -32,6 +35,8 @@ export interface ToolSession {
 export interface ToolDefinition<TToolId extends string = string, TEditor = ToolHost> {
   readonly id: TToolId;
   readonly selection?: ToolSelectionMode;
+  /** Optional InputGroup automatically attached to `editor.pointer` while this tool is active. */
+  readonly input?: InputGroup<any, any>;
   open(ctx: ToolContext<TEditor>): ToolSession;
 }
 
@@ -39,6 +44,7 @@ interface ActiveToolEntry<TToolId extends string, TEditor> {
   readonly definition: ToolDefinition<TToolId, TEditor>;
   readonly session: ToolSession;
   readonly controller: AbortController;
+  readonly detachInput: (() => void) | null;
 }
 
 /** Manages registered tool definitions and the active {@link ToolSession} lifecycle. */
@@ -87,6 +93,7 @@ export class ToolManager<TToolId extends string = string, TEditor extends ToolHo
     if (this.#active?.definition.id === id) {
       return;
     }
+    const hadActive = this.#active !== null;
     this.#teardown(false);
     if (id === null) {
       this.#notify();
@@ -98,12 +105,33 @@ export class ToolManager<TToolId extends string = string, TEditor extends ToolHo
       return;
     }
     const controller = new AbortController();
-    const session = definition.open({
-      editor,
-      signal: controller.signal,
-      cleanup: editor.scene.cleanup,
-    });
-    this.#active = { definition, session, controller };
+    let detachInput: (() => void) | null = null;
+    let session: ToolSession;
+    try {
+      detachInput =
+        definition.input !== undefined && editor.pointer !== undefined
+          ? definition.input.attach(editor.pointer, controller.signal)
+          : null;
+      session = definition.open({
+        editor,
+        signal: controller.signal,
+        cleanup: editor.scene.cleanup,
+      });
+    } catch (err) {
+      try {
+        detachInput?.();
+      } catch (detachErr) {
+        reportListenerError(detachErr);
+      }
+      if (!controller.signal.aborted) {
+        controller.abort();
+      }
+      if (hadActive) {
+        this.#notify();
+      }
+      throw err;
+    }
+    this.#active = { definition, session, controller, detachInput };
     this.#notify();
   }
 
@@ -146,20 +174,28 @@ export class ToolManager<TToolId extends string = string, TEditor extends ToolHo
       return;
     }
     this.#active = null;
-    if (cancelled) {
+    try {
+      if (cancelled) {
+        try {
+          current.session.cancel?.();
+        } catch (err) {
+          reportListenerError(err);
+        }
+      }
       try {
-        current.session.cancel?.();
+        current.session.dispose?.();
       } catch (err) {
         reportListenerError(err);
       }
-    }
-    try {
-      current.session.dispose?.();
-    } catch (err) {
-      reportListenerError(err);
-    }
-    if (!current.controller.signal.aborted) {
-      current.controller.abort();
+    } finally {
+      try {
+        current.detachInput?.();
+      } catch (err) {
+        reportListenerError(err);
+      }
+      if (!current.controller.signal.aborted) {
+        current.controller.abort();
+      }
     }
   }
 

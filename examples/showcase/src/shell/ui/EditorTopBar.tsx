@@ -3,7 +3,7 @@
 // - Center: Active editor's contextual TopTools
 // - Right: Undo/Redo, Command Search (Ctrl+K), Units, Theme, Help
 import { useUndoRedo } from "../../app/ux/use-undo-redo";
-import { useView, useWorkspace } from "../../editor-core/react";
+import { useView } from "../../editor-core/react";
 import { Icon } from "../../shared/ui/Icons";
 import { getEditor, useEditors, type EditorContextProps } from "../editors/registry";
 
@@ -11,7 +11,7 @@ export function EditorTopBar(props: EditorContextProps) {
   const { editor, onOpenHelp } = props;
   const { canUndo, canRedo, undo: onUndo, redo: onRedo } = useUndoRedo();
   const editors = useEditors();
-  const activeEditorId = useWorkspace((s) => s.activeEditor);
+  const activeEditorId = useView((s) => s.activeEditor);
   const simpleMode = useView((s) => s.simpleMode);
   const units = useView((s) => s.units);
   const theme = useView((s) => s.theme);
@@ -38,7 +38,7 @@ export function EditorTopBar(props: EditorContextProps) {
                 data-editor-switch={ed.id}
                 aria-selected={selected}
                 title={ed.description}
-                onClick={() => editor.workspace.setActiveEditor(ed.id)}
+                onClick={() => editor.view.setActiveEditor(ed.id)}
               >
                 <Icon name={ed.icon} size={14} />
                 <span>{ed.shortLabel}</span>
@@ -101,7 +101,7 @@ export function EditorTopBar(props: EditorContextProps) {
           type="button"
           className="topbar-search-btn"
           data-action="command-palette"
-          onClick={() => editor.workspace.setCommandPaletteOpen(true)}
+          onClick={() => editor.view.setCommandPaletteOpen(true)}
           title="Search commands & tools (Ctrl+K)"
         >
           <Icon name="search" size={13} />

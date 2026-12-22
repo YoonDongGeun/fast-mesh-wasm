@@ -99,7 +99,7 @@ describe("CommandBus", () => {
     const executed = vi.fn();
 
     expect(editor.commandBus.dispatch("repair:denoise", { openTool: "repair" })).toBe(true);
-    expect(editor.workspace.getSnapshot().activeTool).toBe("repair");
+    expect(editor.view.getSnapshot().activeTool).toBe("repair");
 
     editor.commandBus.register("repair:denoise", executed);
     expect(executed).toHaveBeenCalledTimes(1);

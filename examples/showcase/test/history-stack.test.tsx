@@ -114,39 +114,39 @@ describe("HistoryStackTracker & HistoryBar", () => {
 
     // 1. Placement
     store.setPlacement(item.mesh, { translation: [1, 0, 0], rotation: [0, 0, 0, 1], scale: [1, 1, 1] });
-    expect(editor.workspace.getSnapshot().historyStack.steps.map((s) => s.label)).toEqual(["Transform"]);
-    expect(editor.workspace.getSnapshot().historyStack.cursor).toBe(1);
+    expect(editor.view.getSnapshot().historyStack.steps.map((s) => s.label)).toEqual(["Transform"]);
+    expect(editor.view.getSnapshot().historyStack.cursor).toBe(1);
 
     // 2. Drag cancel records nothing; drag end records Transform
     const cancelledDrag = store.drag(item.mesh);
     cancelledDrag.move({ translation: [2, 0, 0], rotation: [0, 0, 0, 1], scale: [1, 1, 1] });
     cancelledDrag.cancel();
-    expect(editor.workspace.getSnapshot().historyStack.steps.length).toBe(1);
+    expect(editor.view.getSnapshot().historyStack.steps.length).toBe(1);
 
     const committedDrag = store.drag(item.mesh);
     committedDrag.end();
-    expect(editor.workspace.getSnapshot().historyStack.steps.length).toBe(2);
+    expect(editor.view.getSnapshot().historyStack.steps.length).toBe(2);
 
     // 3. Coalesced beginStep / endStep pushes 1 combined step
     store.beginStep();
     await store.repair(item.mesh, { op: "planeCut", plane: { normal: [0, 1, 0], offset: 0 }, cap: true, keepSide: "+" } as never);
     store.setPlacement(item.mesh, { translation: [0, 0, 0], rotation: [0, 0, 0, 1], scale: [1, 1, 1] });
     store.endStep();
-    expect(editor.workspace.getSnapshot().historyStack.steps.map((s) => s.label)).toEqual([
+    expect(editor.view.getSnapshot().historyStack.steps.map((s) => s.label)).toEqual([
       "Transform",
       "Transform",
       "Plane Cut",
     ]);
-    expect(editor.workspace.getSnapshot().historyStack.cursor).toBe(3);
+    expect(editor.view.getSnapshot().historyStack.cursor).toBe(3);
 
     // 4. Undo moves cursor back; new edit truncates redo branch
     store.undo();
     store.undo();
-    expect(editor.workspace.getSnapshot().historyStack.cursor).toBe(1);
+    expect(editor.view.getSnapshot().historyStack.cursor).toBe(1);
 
     await store.repair(item.mesh, { op: "simplify", targetTriangles: 1 } as never);
-    expect(editor.workspace.getSnapshot().historyStack.steps.map((s) => s.label)).toEqual(["Transform", "Simplify"]);
-    expect(editor.workspace.getSnapshot().historyStack.cursor).toBe(2);
+    expect(editor.view.getSnapshot().historyStack.steps.map((s) => s.label)).toEqual(["Transform", "Simplify"]);
+    expect(editor.view.getSnapshot().historyStack.cursor).toBe(2);
 
     uninstall();
     store.dispose();
@@ -170,7 +170,7 @@ describe("HistoryStackTracker & HistoryBar", () => {
     store.setPlacement(item.mesh, { translation: [1, 0, 0], rotation: [0, 0, 0, 1], scale: [1, 1, 1] });
     await store.repair(item.mesh, { op: "weld", tolerance: 0.01 } as never);
     await store.repair(item.mesh, { op: "fillHoles" } as never);
-    editor.workspace.setHistoryOpen(true);
+    editor.view.setHistoryOpen(true);
 
     const container = document.createElement("div");
     document.body.appendChild(container);
@@ -195,7 +195,7 @@ describe("HistoryStackTracker & HistoryBar", () => {
     await act(async () => {
       step1.click();
     });
-    expect(editor.workspace.getSnapshot().historyStack.cursor).toBe(1);
+    expect(editor.view.getSnapshot().historyStack.cursor).toBe(1);
     expect(container.querySelector('[data-history-step="2"]')?.classList.contains("is-undone")).toBe(true);
 
     // Jump forward to step 3 (Fill Holes) => 2 redos
@@ -203,7 +203,7 @@ describe("HistoryStackTracker & HistoryBar", () => {
     await act(async () => {
       step3.click();
     });
-    expect(editor.workspace.getSnapshot().historyStack.cursor).toBe(3);
+    expect(editor.view.getSnapshot().historyStack.cursor).toBe(3);
   });
 
   it("ignores housekeeping repair ops and coalesces multi-dab sculpt strokes into 1 labeled step", async () => {
@@ -224,17 +224,17 @@ describe("HistoryStackTracker & HistoryBar", () => {
     // Housekeeping ops captured at stroke start must not pollute the history stack.
     await store.repair(item.mesh, { op: "captureRestSizes", onlyIfMissing: true } as never);
     await store.repair(item.mesh, { op: "captureStrokeState", onlyIfMissing: false } as never);
-    expect(editor.workspace.getSnapshot().historyStack.steps).toEqual([]);
+    expect(editor.view.getSnapshot().historyStack.steps).toEqual([]);
 
     // Holding down sculpt brush paints many dabs inside one beginStep/endStep -> 1 step.
     store.beginStep();
-    editor.workspace.setPendingHistoryLabel("Sculpt · Inflate (Vertex)", item.name);
+    editor.view.setPendingHistoryLabel("Sculpt · Inflate (Vertex)", item.name);
     for (let i = 0; i < 12; i++) {
       await store.repair(item.mesh, { op: "sculptDab", brush: "inflate" } as never);
     }
     store.endStep();
 
-    const snap = editor.workspace.getSnapshot().historyStack;
+    const snap = editor.view.getSnapshot().historyStack;
     expect(snap.steps.length).toBe(1);
     expect(snap.steps[0].label).toBe("Sculpt · Inflate (Vertex)");
     expect(snap.steps[0].detail).toBe("SculptTarget");
@@ -242,7 +242,7 @@ describe("HistoryStackTracker & HistoryBar", () => {
 
     // One undo reverts the entire stroke.
     store.undo();
-    expect(editor.workspace.getSnapshot().historyStack.cursor).toBe(0);
+    expect(editor.view.getSnapshot().historyStack.cursor).toBe(0);
 
     uninstall();
     store.dispose();
@@ -293,42 +293,42 @@ describe("HistoryStackTracker & HistoryBar", () => {
     store.beginStep({ label: "Align Crown", detail: "Crown" });
     store.setPlacement(item.mesh, { translation: [1, 2, 3], rotation: [0, 0, 0, 1], scale: [1, 1, 1] });
     store.endStep();
-    expect(editor.workspace.getSnapshot().historyStack.steps.map((s) => ({ label: s.label, detail: s.detail }))).toEqual([
+    expect(editor.view.getSnapshot().historyStack.steps.map((s) => ({ label: s.label, detail: s.detail }))).toEqual([
       { label: "Align Crown", detail: "Crown" },
     ]);
 
     // cancelStep discards buffered ops and clears pending label
     store.beginStep();
-    editor.workspace.setPendingHistoryLabel("Cancelled Op", "Crown");
+    editor.view.setPendingHistoryLabel("Cancelled Op", "Crown");
     store.setPlacement(item.mesh, { translation: [4, 5, 6], rotation: [0, 0, 0, 1], scale: [1, 1, 1] });
     store.cancelStep();
-    expect(editor.workspace.getSnapshot().historyStack.steps).toHaveLength(1);
-    expect(editor.workspace.consumePendingHistoryLabel()).toBeNull();
+    expect(editor.view.getSnapshot().historyStack.steps).toHaveLength(1);
+    expect(editor.view.consumePendingHistoryLabel()).toBeNull();
 
     // removeMesh preserves mesh name even after app.follow removes item from items
     editor.document.removeMesh(store, item);
-    expect(editor.workspace.getSnapshot().historyStack.steps.at(-1)).toMatchObject({
+    expect(editor.view.getSnapshot().historyStack.steps.at(-1)).toMatchObject({
       label: "Remove Mesh",
       detail: "Crown",
     });
 
     // clearHistory resets the timeline
     store.clearHistory();
-    expect(editor.workspace.getSnapshot().historyStack).toEqual({ steps: [], cursor: 0 });
+    expect(editor.view.getSnapshot().historyStack).toEqual({ steps: [], cursor: 0 });
 
     // Calling the duplicate no-op uninstall does not remove the active tracker
     noopUninstall();
     store.recordEntry({ undo: () => {}, redo: () => {} });
-    expect(editor.workspace.getSnapshot().historyStack.steps.map((s) => s.label)).toEqual(["Scene Edit"]);
+    expect(editor.view.getSnapshot().historyStack.steps.map((s) => s.label)).toEqual(["Scene Edit"]);
 
     // Real uninstall removes tracking, and reinstalling works cleanly
     uninstall();
     store.recordEntry({ undo: () => {}, redo: () => {} });
-    expect(editor.workspace.getSnapshot().historyStack.steps).toHaveLength(1);
+    expect(editor.view.getSnapshot().historyStack.steps).toHaveLength(1);
 
     const reinstall = installHistoryTracker(store, editor);
     store.recordEntry({ undo: () => {}, redo: () => {} });
-    expect(editor.workspace.getSnapshot().historyStack.steps).toHaveLength(2);
+    expect(editor.view.getSnapshot().historyStack.steps).toHaveLength(2);
 
     reinstall();
     stopFollow();

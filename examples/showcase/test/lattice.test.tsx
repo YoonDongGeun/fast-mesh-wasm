@@ -154,7 +154,7 @@ describe("lattice settings, options and lines", () => {
     const entry = commands.find((c) => c.id === "tool:print-lattice");
     expect(entry?.keywords).toContain("gyroid");
     entry?.run();
-    expect(editor.workspace.getSnapshot().activeTab).toBe("edit");
+    expect(editor.view.getSnapshot().activeTab).toBe("edit");
   });
 });
 
@@ -179,7 +179,7 @@ function harness(): { scene: Scene; store: SceneStore; editor: Editor } {
   const scene = new Scene();
   const store = createSceneStore(scene);
   const { editor } = createTestEditor();
-  editor.workspace.setActiveTab("edit");
+  editor.view.setActiveTab("edit");
   cleanups.push(() => {
     store.dispose();
     scene.free();
@@ -409,7 +409,7 @@ describe("lattice section", () => {
     await type($<HTMLInputElement>("[data-lattice-voxel]"), "0.15");
     await click($("[data-lattice-preview]"));
     expect(latticePreviewOf(editor).getSnapshot()).not.toBeNull();
-    await act(async () => editor.workspace.setActiveTab("sculpt"));
+    await act(async () => editor.view.setActiveTab("sculpt"));
     expect(latticePreviewOf(editor).getSnapshot()).toBeNull();
     await act(async () => {
       scene.setPlacement(item.mesh, {
@@ -421,7 +421,7 @@ describe("lattice section", () => {
     });
     await rest();
     expect($("[data-lattice-plan]")?.textContent).toContain("(1728 mm³)");
-    await act(async () => editor.workspace.setActiveTab("edit"));
+    await act(async () => editor.view.setActiveTab("edit"));
     await rest();
     // Half as large: too coarse a voxel for the walls now.
     expect($("[data-lattice-plan]")?.textContent).toBe(

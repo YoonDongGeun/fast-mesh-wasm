@@ -2,7 +2,7 @@
 // armed, hovering raycasts the visible, unlocked meshes (never the scene
 // stamp itself) and stands the preview on the surface, and a tap (not a
 // drag, not a pinch) punches the hole or places the stamp there, one op at
-// a time. Routed through `PointerRouter` (`layer: "modal"`, `owner: "wave6PrintPrep"`).
+// a time. Routed through `editor.pointer.modal` (`"printPrep"` slot, `owner: "wave6PrintPrep"`).
 import type { MeshHandle, Scene, Vec3 } from "fast-mesh-wasm";
 import type { PointerRay } from "fast-mesh-wasm/editor";
 import type { SceneStore } from "fast-mesh-wasm/store";
@@ -10,7 +10,7 @@ import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useEffect, useRef } from "react";
 import { useDocument, useEditor } from "../../../editor-core/react";
 import type { Wave6PrintPrepState } from "../../../editor-core/state/types";
-import { useViewportInteraction } from "../../../viewport/ux/use-viewport-interaction";
+import { useInputSlot } from "../../../viewport/ux/use-viewport-interaction";
 import { executeDrainHoleAtHit, executePlaceStampAtHit, getPlaceAlignToNormal } from "./print-prep-ops";
 import { computeHitPointAndWorldNormal, orientationFromSurfaceNormal } from "./surface-orientation";
 
@@ -149,10 +149,11 @@ export function usePrintPrepPointerTool(args: {
     return { mesh: hit.mesh, item, point: resolved.point, normal: resolved.normal };
   };
 
-  useViewportInteraction(
+  useInputSlot(
+    editor.pointer.modal,
+    "printPrep",
     {
       id: "print-prep-tool",
-      layer: "modal",
       owner: "wave6PrintPrep",
       onPointer(sample) {
         if (sample.phase === "leave") {

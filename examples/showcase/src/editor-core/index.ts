@@ -1,6 +1,8 @@
 // Headless editor-core entry point (React-free, DOM-free, Three.js-free),
 // built on `fast-mesh-wasm/editor`.
 export {
+  BaseEditorCore,
+  type BaseEditorCoreOptions,
   CameraBridge,
   type CameraFocusBox,
   type CameraPort,
@@ -16,6 +18,8 @@ export {
   type EditorCommand,
   type EditorCore,
   EditorScene,
+  InputGroup,
+  type InputGroupOptions,
   type InteractionHandler,
   type InteractionLayer,
   NavigationLock,
@@ -28,6 +32,7 @@ export {
   PointerRouter,
   type PointerSample,
   type ReleaseLock,
+  type SlotInteractionHandler,
   type StepHost,
   type TapSample,
   type ToolContext,
@@ -128,7 +133,6 @@ export { createLoaderPort, createProjectPort, type IoPortHost } from "./io-adapt
 export {
   describeRepairOp,
   describeSculptOp,
-  type HistoryTrackerLegacyTarget,
   type HistoryTrackerTarget,
   installHistoryTracker,
 } from "./history-stack";
@@ -152,7 +156,15 @@ export {
   type InteractionWorkspaceHost,
   type WorkspaceTarget,
 } from "./interaction-controller";
-export { ShowcasePointerRouter } from "./pointer-router";
+export {
+  HANDLE_INPUT_SLOTS,
+  type HandleInputSlot,
+  MODAL_INPUT_SLOTS,
+  type ModalInputSlot,
+  SCENE_INPUT_SLOTS,
+  type SceneInputSlot,
+  ShowcasePointerRouter,
+} from "./pointer-router";
 export {
   createInitialEditorTools,
   EditorTools,
@@ -160,14 +172,10 @@ export {
 } from "./state/editor-tools";
 export {
   createInitialEditorView,
+  createViewCameraPort,
   EditorView,
   type EditorViewSnapshot,
 } from "./state/editor-view";
-export {
-  createInitialEditorWorkspace,
-  EditorWorkspace,
-  type EditorWorkspaceSnapshot,
-} from "./state/editor-workspace";
 export { ExternalStore, type ReadableStore } from "./state/external-store";
 export {
   registerBuiltinTools,

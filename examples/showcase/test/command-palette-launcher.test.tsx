@@ -76,20 +76,20 @@ describe("command palette launcher", () => {
   it("opens on Ctrl+K and closes on the next Ctrl+K", () => {
     const editor = mount();
     press({ key: "k", ctrlKey: true });
-    expect(editor.workspace.getSnapshot().commandPaletteOpen).toBe(true);
+    expect(editor.view.getSnapshot().commandPaletteOpen).toBe(true);
     press({ key: "k", ctrlKey: true });
-    expect(editor.workspace.getSnapshot().commandPaletteOpen).toBe(false);
+    expect(editor.view.getSnapshot().commandPaletteOpen).toBe(false);
   });
 
   it("opens on Cmd+K", () => {
     const editor = mount();
     press({ key: "k", metaKey: true });
-    expect(editor.workspace.getSnapshot().commandPaletteOpen).toBe(true);
+    expect(editor.view.getSnapshot().commandPaletteOpen).toBe(true);
   });
 
   it("opens on /", () => {
     const editor = mount();
     press({ key: "/" });
-    expect(editor.workspace.getSnapshot().commandPaletteOpen).toBe(true);
+    expect(editor.view.getSnapshot().commandPaletteOpen).toBe(true);
   });
 });

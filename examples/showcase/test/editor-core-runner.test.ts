@@ -190,7 +190,7 @@ describe("Editor runner, selection getters, undo guard, and command registry", (
       throw new Error("Non-manifold edge");
     });
 
-    const toast = editor.workspace.getSnapshot().toast;
+    const toast = editor.view.getSnapshot().toast;
     expect(toast).not.toBeNull();
     expect(toast?.kind).toBe("warn");
     expect(toast?.message).toContain("Remesh");
@@ -231,7 +231,7 @@ describe("Editor runner, selection getters, undo guard, and command registry", (
       const ed = useEditor();
       const snap = useCommandRunner();
       const nullSnap = useCommandRunner(null);
-      const tab = useEditorStore(ed.workspace, (s) => s.activeTab);
+      const tab = useEditorStore(ed.view, (s) => s.activeTab);
       latestBusy = snap.busy;
       latestLabel = snap.activeLabel;
       latestTab = `${tab}:${nullSnap.busy}`;
@@ -258,7 +258,7 @@ describe("Editor runner, selection getters, undo guard, and command registry", (
     expect(latestLabel).toBe("Smooth Mesh");
 
     await act(async () => {
-      rendered.editor.workspace.setActiveTab("repair");
+      rendered.editor.view.setActiveTab("repair");
     });
     expect(latestTab).toBe("repair:false");
 

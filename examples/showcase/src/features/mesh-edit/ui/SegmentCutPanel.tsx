@@ -38,7 +38,7 @@ export function SegmentCutPanel(props: { scene: Scene | WorkerScene }) {
       setItemColor: (m, c) => editor.document.setItemColor(m, c),
       getSnapshot: () => editor.document.getSnapshot(),
       removeMesh: (s, it, opts) => editor.document.removeMesh(s, it, opts),
-      pushHistoryStep: (l, d) => editor.workspace.pushHistoryStep(l, d),
+      pushHistoryStep: (l, d) => editor.view.pushHistoryStep(l, d),
     }),
     [editor],
   );
@@ -165,11 +165,11 @@ export function SegmentCutPanel(props: { scene: Scene | WorkerScene }) {
           ? `Split into 2 meshes (${cutReport.keptTriangles.toLocaleString()} + ${cutReport.removedTriangles.toLocaleString()} tris${addedItem ? ` · "${addedItem.name}"` : ""})`
           : `Kept ${cutReport.keptTriangles.toLocaleString()} tris (removed ${cutReport.removedTriangles.toLocaleString()})`;
       setReport({ text: msg });
-      editor.workspace.showToast(`${msg} (Ctrl+Z to undo)`, "success");
+      editor.view.showToast(`${msg} (Ctrl+Z to undo)`, "success");
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       setReport({ text: `Cut failed: ${message}`, error: true });
-      editor.workspace.showToast(`Cut failed: ${message}`, "warn");
+      editor.view.showToast(`Cut failed: ${message}`, "warn");
     } finally {
       setBusy(null);
     }
@@ -195,11 +195,11 @@ export function SegmentCutPanel(props: { scene: Scene | WorkerScene }) {
       });
       const msg = `Split into ${created.length} segments`;
       setReport({ text: `${msg} (${created.map((c) => c.name).join(", ")})` });
-      editor.workspace.showToast(`${msg} (Ctrl+Z to undo)`, "success");
+      editor.view.showToast(`${msg} (Ctrl+Z to undo)`, "success");
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       setReport({ text: `Segment split failed: ${message}`, error: true });
-      editor.workspace.showToast(`Segment split failed: ${message}`, "warn");
+      editor.view.showToast(`Segment split failed: ${message}`, "warn");
     } finally {
       setBusy(null);
     }
@@ -221,7 +221,7 @@ export function SegmentCutPanel(props: { scene: Scene | WorkerScene }) {
         selectedByMesh: { ...prev.select.selectedByMesh, [activeItem.id]: selected },
       },
     }));
-    editor.workspace.showToast(`Selected ${tris.length.toLocaleString()} faces from Segment ${seedIdx + 1}`, "info");
+    editor.view.showToast(`Selected ${tris.length.toLocaleString()} faces from Segment ${seedIdx + 1}`, "info");
   };
 
   const removeSeed = (seedId: number) => {

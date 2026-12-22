@@ -240,7 +240,7 @@ describe("headless editor command timeline E2E", () => {
     expect(s0.loops).toBe(0);
     expect(s0.name).toBe("Sphere");
     expect(s0.locked).toBe(false);
-    expect(editor.workspace.getSnapshot().historyStack.cursor).toBe(0);
+    expect(editor.view.getSnapshot().historyStack.cursor).toBe(0);
     snapshots.push(s0);
 
     // 1. Synchronous rename -> lock (Review Focus #1).
@@ -248,14 +248,14 @@ describe("headless editor command timeline E2E", () => {
     expect(editor.busy).toBe(false);
     const s1 = captureSnapshot(editor, scene, sphere.mesh);
     expect(s1).toEqual({ ...s0, name: "Crown" });
-    expect(editor.workspace.getSnapshot().historyStack.cursor).toBe(1);
+    expect(editor.view.getSnapshot().historyStack.cursor).toBe(1);
     snapshots.push(s1);
 
     editor.commands.scene.setLocked.execute(true);
     expect(editor.busy).toBe(false);
     const s2 = captureSnapshot(editor, scene, sphere.mesh);
     expect(s2).toEqual({ ...s1, locked: true });
-    expect(editor.workspace.getSnapshot().historyStack.cursor).toBe(2);
+    expect(editor.view.getSnapshot().historyStack.cursor).toBe(2);
     snapshots.push(s2);
 
     // 2. Lock guards block mutating commands while keeping unlock allowed (Review Focus #3).
@@ -268,7 +268,7 @@ describe("headless editor command timeline E2E", () => {
     expect(editor.busy).toBe(false);
     const s3 = captureSnapshot(editor, scene, sphere.mesh);
     expect(s3).toEqual({ ...s2, locked: false });
-    expect(editor.workspace.getSnapshot().historyStack.cursor).toBe(3);
+    expect(editor.view.getSnapshot().historyStack.cursor).toBe(3);
     snapshots.push(s3);
 
     await editor.commands.modeling.simplify.execute({ targetTriangles: 20 });
@@ -276,7 +276,7 @@ describe("headless editor command timeline E2E", () => {
     const s4 = captureSnapshot(editor, scene, sphere.mesh);
     expect(s4.tris).toBeLessThan(s3.tris);
     expect(s4.tris).toBeGreaterThan(0);
-    expect(editor.workspace.getSnapshot().historyStack.cursor).toBe(4);
+    expect(editor.view.getSnapshot().historyStack.cursor).toBe(4);
     snapshots.push(s4);
 
     // Leave the cut uncapped so it creates a genuine open boundary for autoRepair to fill.
@@ -286,7 +286,7 @@ describe("headless editor command timeline E2E", () => {
     const s5 = captureSnapshot(editor, scene, sphere.mesh);
     expect(s5.tris).not.toBe(s4.tris);
     expect(s5.loops).toBeGreaterThan(0);
-    expect(editor.workspace.getSnapshot().historyStack.cursor).toBe(5);
+    expect(editor.view.getSnapshot().historyStack.cursor).toBe(5);
     snapshots.push(s5);
 
     await editor.commands.repair.autoRepair.execute();
@@ -294,15 +294,15 @@ describe("headless editor command timeline E2E", () => {
     const s6 = captureSnapshot(editor, scene, sphere.mesh);
     expect(s6.tris).toBeGreaterThan(s5.tris);
     expect(s6.loops).toBe(0);
-    expect(editor.workspace.getSnapshot().historyStack.cursor).toBe(6);
+    expect(editor.view.getSnapshot().historyStack.cursor).toBe(6);
     snapshots.push(s6);
 
-    expect(editor.workspace.getSnapshot().historyStack.steps).toHaveLength(6);
+    expect(editor.view.getSnapshot().historyStack.steps).toHaveLength(6);
 
     // 4. Undo backward across every single step and verify geometry + metadata match exactly.
     for (let cursor = snapshots.length - 2; cursor >= 0; cursor--) {
       editor.undo();
-      expect(editor.workspace.getSnapshot().historyStack.cursor).toBe(cursor);
+      expect(editor.view.getSnapshot().historyStack.cursor).toBe(cursor);
       expect(captureSnapshot(editor, scene, sphere.mesh)).toEqual(snapshots[cursor]);
     }
     expect(scene.canUndo()).toBe(false);
@@ -310,7 +310,7 @@ describe("headless editor command timeline E2E", () => {
     // Redo forward across every single step and verify geometry + metadata match exactly.
     for (let cursor = 1; cursor < snapshots.length; cursor++) {
       editor.redo();
-      expect(editor.workspace.getSnapshot().historyStack.cursor).toBe(cursor);
+      expect(editor.view.getSnapshot().historyStack.cursor).toBe(cursor);
       expect(captureSnapshot(editor, scene, sphere.mesh)).toEqual(snapshots[cursor]);
     }
     expect(scene.canRedo()).toBe(false);
@@ -326,7 +326,7 @@ describe("headless editor command timeline E2E", () => {
     editor.commands.scene.rename.execute("StepTwo");
     editor.undo();
     expect(itemOf(editor, sphere.mesh).name).toBe("StepOne");
-    expect(editor.workspace.getSnapshot().historyStack.cursor).toBe(1);
+    expect(editor.view.getSnapshot().historyStack.cursor).toBe(1);
     expect(scene.canUndo()).toBe(true);
     expect(scene.canRedo()).toBe(true);
     const trisBefore = countLiveTriangles(scene, sphere.mesh);
@@ -359,7 +359,7 @@ describe("headless editor command timeline E2E", () => {
     editor.redo();
     expect(itemOf(editor, sphere.mesh).name).toBe("StepOne");
     expect(countLiveTriangles(scene, sphere.mesh)).toBe(trisBefore);
-    expect(editor.workspace.getSnapshot().historyStack.cursor).toBe(1);
+    expect(editor.view.getSnapshot().historyStack.cursor).toBe(1);
 
     release();
     await pending;
@@ -380,11 +380,11 @@ describe("headless editor command timeline E2E", () => {
     editor.select(sphere.mesh);
 
     const trisBefore = countLiveTriangles(scene, sphere.mesh);
-    const cursorBefore = editor.workspace.getSnapshot().historyStack.cursor;
+    const cursorBefore = editor.view.getSnapshot().historyStack.cursor;
     const emittedToasts: { message: string; kind: string }[] = [];
-    let lastToast = editor.workspace.getSnapshot().toast;
-    const unsubToast = editor.workspace.subscribe(() => {
-      const next = editor.workspace.getSnapshot().toast;
+    let lastToast = editor.view.getSnapshot().toast;
+    const unsubToast = editor.view.subscribe(() => {
+      const next = editor.view.getSnapshot().toast;
       if (next !== lastToast) {
         lastToast = next;
         if (next !== null) {
@@ -415,7 +415,7 @@ describe("headless editor command timeline E2E", () => {
       expect(cancelSpy).toHaveBeenCalledTimes(1);
       expect(countLiveTriangles(scene, sphere.mesh)).toBe(trisBefore);
       expect(itemOf(editor, sphere.mesh).name).toBe("Original");
-      expect(editor.workspace.getSnapshot().historyStack.cursor).toBe(cursorBefore);
+      expect(editor.view.getSnapshot().historyStack.cursor).toBe(cursorBefore);
       expect(editor.runner.busy).toBe(false);
       expect(editor.runner.getSnapshot().lastError?.id).toBe("test:throw");
       expect(editor.runner.getSnapshot().lastError?.message).toBe("boom during async op");
@@ -430,7 +430,7 @@ describe("headless editor command timeline E2E", () => {
       expect(editor.busy).toBe(false);
       expect(itemOf(editor, sphere.mesh).name).toBe("Recovered");
       expect(countLiveTriangles(scene, sphere.mesh)).toBeLessThan(trisBefore);
-      expect(editor.workspace.getSnapshot().historyStack.cursor).toBe(cursorBefore + 2);
+      expect(editor.view.getSnapshot().historyStack.cursor).toBe(cursorBefore + 2);
     } finally {
       cancelSpy.mockRestore();
       unsubToast();
@@ -443,7 +443,7 @@ describe("headless editor command timeline E2E", () => {
     editor.select(sphere.mesh);
 
     const trisBefore = countLiveTriangles(scene, sphere.mesh);
-    const cursorBefore = editor.workspace.getSnapshot().historyStack.cursor;
+    const cursorBefore = editor.view.getSnapshot().historyStack.cursor;
     const cancelSpy = vi.spyOn(store, "cancelStep");
     const unhandled: unknown[] = [];
     const onUnhandled = (reason: unknown) => {
@@ -501,7 +501,7 @@ describe("headless editor command timeline E2E", () => {
       expect(cancelSpy).toHaveBeenCalledTimes(1);
       expect(countLiveTriangles(scene, sphere.mesh)).toBe(trisBefore);
       expect(itemOf(editor, sphere.mesh).name).toBe("BeforeDispose");
-      expect(editor.workspace.getSnapshot().historyStack.cursor).toBe(cursorBefore);
+      expect(editor.view.getSnapshot().historyStack.cursor).toBe(cursorBefore);
       expect(editor.runner.busy).toBe(false);
       expect(editor.runner.disposed).toBe(true);
       expect(editor.disposed).toBe(true);
@@ -518,8 +518,8 @@ describe("headless editor command timeline E2E", () => {
     editor.select(sphere.mesh);
 
     expect(scene.canUndo()).toBe(false);
-    expect(editor.workspace.getSnapshot().historyStack.steps).toHaveLength(0);
-    expect(editor.workspace.getSnapshot().historyStack.cursor).toBe(0);
+    expect(editor.view.getSnapshot().historyStack.steps).toHaveLength(0);
+    expect(editor.view.getSnapshot().historyStack.cursor).toBe(0);
 
     // Asking to simplify a 216-tri sphere to 99999 triangles produces a 0-change report.
     const report = await editor.commands.modeling.simplify.execute({ targetTriangles: 99999 });
@@ -527,22 +527,22 @@ describe("headless editor command timeline E2E", () => {
     expect(report?.collapsed).toBe(0);
     expect(report?.trianglesRemoved).toBe(0);
     expect(scene.canUndo()).toBe(false);
-    expect(editor.workspace.getSnapshot().historyStack.steps).toHaveLength(0);
-    expect(editor.workspace.getSnapshot().historyStack.cursor).toBe(0);
+    expect(editor.view.getSnapshot().historyStack.steps).toHaveLength(0);
+    expect(editor.view.getSnapshot().historyStack.cursor).toBe(0);
 
     // After a real edit, another 0-change command still leaves cursor and steps unchanged.
     editor.commands.scene.rename.execute("Renamed");
     expect(scene.canUndo()).toBe(true);
-    expect(editor.workspace.getSnapshot().historyStack.steps).toHaveLength(1);
-    expect(editor.workspace.getSnapshot().historyStack.cursor).toBe(1);
+    expect(editor.view.getSnapshot().historyStack.steps).toHaveLength(1);
+    expect(editor.view.getSnapshot().historyStack.cursor).toBe(1);
 
     await editor.commands.modeling.simplify.execute({ targetTriangles: 99999 });
-    expect(editor.workspace.getSnapshot().historyStack.steps).toHaveLength(1);
-    expect(editor.workspace.getSnapshot().historyStack.cursor).toBe(1);
+    expect(editor.view.getSnapshot().historyStack.steps).toHaveLength(1);
+    expect(editor.view.getSnapshot().historyStack.cursor).toBe(1);
 
     editor.undo();
     expect(scene.canUndo()).toBe(false);
-    expect(editor.workspace.getSnapshot().historyStack.cursor).toBe(0);
+    expect(editor.view.getSnapshot().historyStack.cursor).toBe(0);
     expect(itemOf(editor, sphere.mesh).name).toBe("Sphere");
   });
 
@@ -567,15 +567,15 @@ describe("headless editor command timeline E2E", () => {
     expect(scene.undoCount()).toBe(0);
     expect(scene.canUndo()).toBe(false);
     expect(store.getSnapshot().undoCount).toBe(0);
-    expect(editor.workspace.getSnapshot().historyStack.steps).toHaveLength(0);
-    expect(editor.workspace.getSnapshot().historyStack.cursor).toBe(0);
+    expect(editor.view.getSnapshot().historyStack.steps).toHaveLength(0);
+    expect(editor.view.getSnapshot().historyStack.cursor).toBe(0);
 
     // 2. Command-level planeCut missing the mesh completely rolls back cleanly with 0 history steps.
     await editor.commands.modeling.planeCut.execute({ axis: "y", offset: 500, cap: true });
     expect(scene.undoCount()).toBe(0);
     expect(scene.canUndo()).toBe(false);
-    expect(editor.workspace.getSnapshot().historyStack.steps).toHaveLength(0);
-    expect(editor.workspace.getSnapshot().historyStack.cursor).toBe(0);
+    expect(editor.view.getSnapshot().historyStack.steps).toHaveLength(0);
+    expect(editor.view.getSnapshot().historyStack.cursor).toBe(0);
 
     // 3. Direct store.scene.repair (real WASM Scene) 0-change ops: fillHoles on watertight sphere + simplify with huge target.
     const holeReport = scene.repair(sphere.mesh, { op: "fillHoles", maxEdges: 100 });
@@ -589,8 +589,8 @@ describe("headless editor command timeline E2E", () => {
     expect(scene.undoCount()).toBe(0);
     expect(scene.canUndo()).toBe(false);
     expect(store.getSnapshot().undoCount).toBe(0);
-    expect(editor.workspace.getSnapshot().historyStack.steps).toHaveLength(0);
-    expect(editor.workspace.getSnapshot().historyStack.cursor).toBe(0);
+    expect(editor.view.getSnapshot().historyStack.steps).toHaveLength(0);
+    expect(editor.view.getSnapshot().historyStack.cursor).toBe(0);
 
     // 4. store.repair inside beginStep({ skipEmpty: true }) also suppresses 0-change commits.
     store.beginStep({ label: "No-op simplify", skipEmpty: true });
@@ -605,8 +605,8 @@ describe("headless editor command timeline E2E", () => {
     expect(scene.undoCount()).toBe(0);
     expect(scene.canUndo()).toBe(false);
     expect(store.getSnapshot().undoCount).toBe(0);
-    expect(editor.workspace.getSnapshot().historyStack.steps).toHaveLength(0);
-    expect(editor.workspace.getSnapshot().historyStack.cursor).toBe(0);
+    expect(editor.view.getSnapshot().historyStack.steps).toHaveLength(0);
+    expect(editor.view.getSnapshot().historyStack.cursor).toBe(0);
   });
 
   it("commits 0 history steps on real WASM WorkerScene and emits commit strictly before immediate editor.undo()", async () => {
@@ -640,16 +640,16 @@ describe("headless editor command timeline E2E", () => {
     expect(worker.undoCount).toBe(0);
     expect(worker.canUndo).toBe(false);
     expect(store.getSnapshot().undoCount).toBe(0);
-    expect(editor.workspace.getSnapshot().historyStack.steps).toHaveLength(0);
-    expect(editor.workspace.getSnapshot().historyStack.cursor).toBe(0);
+    expect(editor.view.getSnapshot().historyStack.steps).toHaveLength(0);
+    expect(editor.view.getSnapshot().historyStack.cursor).toBe(0);
 
     // 2. Command-level 0-change planeCut missing the mesh.
     await editor.commands.modeling.planeCut.execute({ axis: "y", offset: 500, cap: true });
     await settleWorker(store, worker, sphere.mesh);
     expect(worker.undoCount).toBe(0);
     expect(worker.canUndo).toBe(false);
-    expect(editor.workspace.getSnapshot().historyStack.steps).toHaveLength(0);
-    expect(editor.workspace.getSnapshot().historyStack.cursor).toBe(0);
+    expect(editor.view.getSnapshot().historyStack.steps).toHaveLength(0);
+    expect(editor.view.getSnapshot().historyStack.cursor).toBe(0);
 
     // 3. Direct WorkerScene store.scene.repair 0-change ops: fillHoles + simplify with huge target.
     const holeReport = await worker.repair(sphere.mesh, { op: "fillHoles", maxEdges: 100 });
@@ -663,8 +663,8 @@ describe("headless editor command timeline E2E", () => {
     await settleWorker(store, worker, sphere.mesh);
     expect(worker.undoCount).toBe(0);
     expect(worker.canUndo).toBe(false);
-    expect(editor.workspace.getSnapshot().historyStack.steps).toHaveLength(0);
-    expect(editor.workspace.getSnapshot().historyStack.cursor).toBe(0);
+    expect(editor.view.getSnapshot().historyStack.steps).toHaveLength(0);
+    expect(editor.view.getSnapshot().historyStack.cursor).toBe(0);
 
     // 4. WorkerScene store.repair inside beginStep({ skipEmpty: true }) suppresses 0-change commits via stepsEnded.
     store.beginStep({ label: "Worker no-op simplify", skipEmpty: true });
@@ -680,8 +680,8 @@ describe("headless editor command timeline E2E", () => {
     expect(worker.undoCount).toBe(0);
     expect(worker.canUndo).toBe(false);
     expect(store.getSnapshot().undoCount).toBe(0);
-    expect(editor.workspace.getSnapshot().historyStack.steps).toHaveLength(0);
-    expect(editor.workspace.getSnapshot().historyStack.cursor).toBe(0);
+    expect(editor.view.getSnapshot().historyStack.steps).toHaveLength(0);
+    expect(editor.view.getSnapshot().historyStack.cursor).toBe(0);
 
     // 4. Real mutating command followed immediately by editor.undo() (no timer delay).
     const mutated = await editor.commands.modeling.simplify.execute({ targetTriangles: 40 });
@@ -703,7 +703,7 @@ describe("headless editor command timeline E2E", () => {
     expect(worker.redoCount).toBe(1);
     expect(store.getSnapshot().undoCount).toBe(0);
     expect(store.getSnapshot().redoCount).toBe(1);
-    expect(editor.workspace.getSnapshot().historyStack.cursor).toBe(0);
+    expect(editor.view.getSnapshot().historyStack.cursor).toBe(0);
     expect(countLiveTriangles(worker as unknown as Scene, sphere.mesh)).toBe(trisBefore);
   });
 
@@ -726,11 +726,11 @@ describe("headless editor command timeline E2E", () => {
     const trisAfter = countLiveTriangles(scene, sphere.mesh);
     const positionsAfter = scene.views(sphere.mesh).positions().slice();
     expect(trisAfter).toBeGreaterThan(trisBefore);
-    expect(editor.workspace.getSnapshot().historyStack.cursor).toBe(1);
+    expect(editor.view.getSnapshot().historyStack.cursor).toBe(1);
     expect(scene.undoCount()).toBe(1);
 
     editor.undo();
-    expect(editor.workspace.getSnapshot().historyStack.cursor).toBe(0);
+    expect(editor.view.getSnapshot().historyStack.cursor).toBe(0);
     expect(scene.undoCount()).toBe(0);
     expect(scene.redoCount()).toBe(1);
     expect(countLiveTriangles(scene, sphere.mesh)).toBe(trisBefore);
@@ -741,7 +741,7 @@ describe("headless editor command timeline E2E", () => {
     }
 
     editor.redo();
-    expect(editor.workspace.getSnapshot().historyStack.cursor).toBe(1);
+    expect(editor.view.getSnapshot().historyStack.cursor).toBe(1);
     expect(scene.undoCount()).toBe(1);
     expect(scene.redoCount()).toBe(0);
     expect(countLiveTriangles(scene, sphere.mesh)).toBe(trisAfter);

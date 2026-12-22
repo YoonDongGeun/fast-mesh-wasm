@@ -1,0 +1,2034 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>fast-mesh-wasm · 3D 에디터 구조</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        --nav-height: 48px;
+        margin: 0;
+        background: #ffffff;
+        color: #132f41;
+        font-family:
+          'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', -apple-system,
+          BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      }
+      main {
+        min-height: calc(100vh - var(--nav-height));
+        min-height: calc(100svh - var(--nav-height));
+        display: grid;
+        place-items: center;
+      }
+      svg {
+        display: block;
+        width: min(100vw, (100svh - var(--nav-height)) * 16 / 9);
+        height: auto;
+        cursor: zoom-in;
+        fill: #132f41;
+      }
+      body.large main {
+        display: block;
+        place-items: normal;
+      }
+      body.large svg {
+        width: max(195vw, 2500px);
+        cursor: zoom-out;
+      }
+      body.large.focus-inputs svg {
+        width: 145vw;
+      }
+      nav {
+        height: var(--nav-height);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: clamp(8px, 2.8vw, 44px);
+        border-top: 1px solid #d8e2e9;
+        background: #ffffff;
+        padding: 0 12px;
+      }
+      nav a {
+        display: flex;
+        align-items: center;
+        height: 100%;
+        gap: 7px;
+        padding: 0 6px;
+        border-bottom: 3px solid transparent;
+        color: #40596a;
+        text-decoration: none;
+        font-size: 14.5px;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      nav span {
+        font-size: 11.5px;
+        font-variant-numeric: tabular-nums;
+        color: #6b8496;
+      }
+      nav a:hover,
+      nav a[aria-current] {
+        color: #00697b;
+        border-color: #007d91;
+      }
+      nav a[aria-current] span {
+        color: #007d91;
+      }
+      nav .nav-sep {
+        width: 1px;
+        height: 18px;
+        background: #d8e2e9;
+        flex: 0 0 1px;
+      }
+      nav a.nav-spec {
+        font-size: 13px;
+        font-weight: 560;
+        color: #5c468d;
+      }
+      nav a.nav-spec:hover {
+        color: #412d6d;
+        border-color: #8470ad;
+      }
+      body.large nav {
+        display: none;
+      }
+      @media (max-width: 640px) {
+        nav {
+          gap: 6px;
+        }
+        nav a {
+          font-size: 12.5px;
+          padding: 0 3px;
+        }
+        nav span,
+        nav .nav-sep,
+        nav a.nav-spec {
+          display: none;
+        }
+      }
+      nav a:focus-visible,
+      svg:focus-visible {
+        outline: 4px solid #00859a;
+        outline-offset: -5px;
+      }
+      svg[hidden] {
+        display: none;
+      }
+
+      /* Shared brand mark */
+      .brand-text {
+        font-family:
+          'SFMono-Regular', Consolas, 'Liberation Mono', ui-monospace, monospace;
+        font-size: 24px;
+        font-weight: 700;
+        letter-spacing: -0.4px;
+        fill: #1c3a4e;
+      }
+      .brand-text-lg {
+        font-family:
+          'SFMono-Regular', Consolas, 'Liberation Mono', ui-monospace, monospace;
+        font-size: 28px;
+        font-weight: 700;
+        letter-spacing: -0.4px;
+        fill: #1c3a4e;
+      }
+
+      /* ── Slide 01: Overview (1600×900) ── */
+      #overviewDiagram {
+        text-anchor: middle;
+        cursor: pointer;
+      }
+      #overviewDiagram .ov-title {
+        font-size: 54px;
+        font-weight: 760;
+        letter-spacing: -2px;
+        text-anchor: start;
+      }
+      #overviewDiagram .ov-name {
+        font-size: 42px;
+        font-weight: 730;
+        letter-spacing: -0.9px;
+      }
+      #overviewDiagram .ov-name-wasm {
+        font-size: 28px;
+        font-weight: 720;
+        letter-spacing: -0.5px;
+        fill: #ffffff;
+      }
+      #overviewDiagram .ov-role {
+        font-size: 27px;
+        font-weight: 560;
+        letter-spacing: -0.6px;
+        fill: #2d495c;
+      }
+      #overviewDiagram .ov-role-wasm {
+        font-size: 24px;
+        font-weight: 580;
+        letter-spacing: -0.45px;
+        fill: #3d2c69;
+      }
+      #overviewDiagram .ov-label {
+        font-size: 23px;
+        font-weight: 620;
+        letter-spacing: -0.5px;
+        fill: #40596a;
+      }
+      #overviewDiagram .ov-surface {
+        font-size: 28px;
+        font-weight: 650;
+        letter-spacing: -0.6px;
+        fill: #1c394c;
+      }
+      #overviewDiagram .ov-box {
+        stroke: #436077;
+        stroke-width: 2.4;
+      }
+      #overviewDiagram .ov-central {
+        stroke: #007d91;
+      }
+      #overviewDiagram .ov-wasm-box {
+        stroke: #5c468d;
+      }
+      #overviewDiagram .ov-arrow {
+        stroke: #40596a;
+        stroke-width: 3.4;
+        fill: none;
+        marker-end: url(#tip);
+      }
+
+      /* ── Slide 02: Interfaces (1600×900) ── */
+      #interfacesDiagram {
+        text-anchor: middle;
+        cursor: pointer;
+        --base: #ffffff;
+        --edge: #436077;
+        --tint: #edf3f7;
+        --ink: #40596a;
+      }
+      #interfacesDiagram .if-title {
+        font-size: 54px;
+        font-weight: 760;
+        letter-spacing: -2px;
+        text-anchor: start;
+      }
+      #interfacesDiagram .if-summary {
+        font-size: 26px;
+        letter-spacing: -0.55px;
+        font-weight: 530;
+        fill: #40596a;
+        text-anchor: start;
+      }
+      #interfacesDiagram .key {
+        --edge: #00697b;
+        --tint: #007d91;
+        --ink: #e4fcff;
+        --base: #f4fcfd;
+      }
+      #interfacesDiagram .contract {
+        --edge: #858dae;
+        --tint: #eeeffb;
+        --ink: #4b518e;
+      }
+      #interfacesDiagram .wasm-contract {
+        --edge: #8470ad;
+        --tint: #efeaf9;
+        --ink: #4f3a80;
+        --base: #fcfbfe;
+      }
+      #interfacesDiagram .if-body {
+        fill: var(--base);
+        stroke: var(--edge);
+        stroke-width: 2.3;
+      }
+      #interfacesDiagram .if-head {
+        fill: var(--tint);
+        stroke: var(--edge);
+        stroke-width: 2.3;
+      }
+      #interfacesDiagram .if-kind {
+        font:
+          560 18.5px 'Helvetica Neue',
+          Arial,
+          sans-serif;
+        fill: var(--ink);
+      }
+      #interfacesDiagram .if-name {
+        font-size: 32px;
+        font-weight: 720;
+        letter-spacing: -0.6px;
+        fill: #132f41;
+      }
+      #interfacesDiagram .if-name-sm {
+        font-size: 28px;
+        font-weight: 720;
+        letter-spacing: -0.55px;
+        fill: #132f41;
+      }
+      #interfacesDiagram .key .if-name {
+        fill: #ffffff;
+      }
+      #interfacesDiagram .contract .if-name,
+      #interfacesDiagram .contract .if-name-sm,
+      #interfacesDiagram .wasm-contract .if-name,
+      #interfacesDiagram .wasm-contract .if-name-sm {
+        fill: var(--ink);
+      }
+      #interfacesDiagram .if-role {
+        font-size: 24px;
+        font-weight: 600;
+        letter-spacing: -0.55px;
+        fill: #243f52;
+      }
+      #interfacesDiagram .if-method {
+        font:
+          19.5px 'SFMono-Regular',
+          Consolas,
+          'Liberation Mono',
+          monospace;
+        fill: #40596a;
+        letter-spacing: -0.45px;
+      }
+      #interfacesDiagram .if-method-edge {
+        font:
+          16.5px 'SFMono-Regular',
+          Consolas,
+          'Liberation Mono',
+          monospace;
+        fill: #40596a;
+        letter-spacing: -0.4px;
+      }
+      #interfacesDiagram .if-label {
+        font-size: 22px;
+        font-weight: 620;
+        fill: #40596a;
+        letter-spacing: -0.45px;
+      }
+      #interfacesDiagram .if-arrow {
+        stroke: #40596a;
+        stroke-width: 3.4;
+        fill: none;
+        marker-end: url(#interfaceTip);
+      }
+      #interfacesDiagram .if-card {
+        --base: #ffffff;
+        --edge: #436077;
+        --tint: #edf3f7;
+        --ink: #40596a;
+      }
+      #interfacesDiagram .if-card.key {
+        --edge: #00697b;
+        --tint: #007d91;
+        --ink: #e4fcff;
+        --base: #f4fcfd;
+      }
+      #interfacesDiagram .if-card.contract {
+        --edge: #858dae;
+        --tint: #eeeffb;
+        --ink: #4b518e;
+      }
+      #interfacesDiagram .if-card.wasm-contract {
+        --edge: #8470ad;
+        --tint: #efeaf9;
+        --ink: #4f3a80;
+        --base: #fcfbfe;
+      }
+
+      /* ── Slide 03: Tools & Commands (1920×1080) ── */
+      #toolsDiagram {
+        text-anchor: middle;
+        cursor: pointer;
+        --base: #ffffff;
+      }
+      #toolsDiagram .t-title {
+        font-size: 56px;
+        font-weight: 760;
+        letter-spacing: -2px;
+        text-anchor: start;
+      }
+      #toolsDiagram .t-summary {
+        font-size: 25.5px;
+        letter-spacing: -0.55px;
+        font-weight: 530;
+        fill: #40596a;
+        text-anchor: start;
+      }
+      #toolsDiagram .t-legend {
+        font-size: 21px;
+        font-weight: 600;
+        fill: #395465;
+        text-anchor: start;
+      }
+      #toolsDiagram .panel-title {
+        font-size: 24px;
+        font-weight: 720;
+        fill: #ffffff;
+        text-anchor: start;
+      }
+      #toolsDiagram .panel-meta {
+        font-size: 18px;
+        font-weight: 600;
+        fill: #e0f1f6;
+        text-anchor: end;
+      }
+      #toolsDiagram .panel-row-name {
+        font:
+          700 21px 'SFMono-Regular',
+          Consolas,
+          'Liberation Mono',
+          monospace;
+        fill: #132f41;
+        text-anchor: start;
+      }
+      #toolsDiagram .panel-row-count {
+        font:
+          650 17.5px 'SFMono-Regular',
+          Consolas,
+          'Liberation Mono',
+          monospace;
+        fill: #006879;
+        text-anchor: end;
+      }
+      #toolsDiagram .panel-row-desc {
+        font-size: 17.5px;
+        font-weight: 540;
+        fill: #4a6577;
+        text-anchor: start;
+      }
+      #toolsDiagram .shared-card {
+        --edge: #5499a1;
+        --tint: #dcf1f2;
+        --ink: #006879;
+        --base: #ffffff;
+        --name: #132f41;
+      }
+      #toolsDiagram .shared-card.key {
+        --edge: #00697b;
+        --tint: #007d91;
+        --ink: #e4fcff;
+        --base: #f4fcfd;
+        --name: #ffffff;
+      }
+      #toolsDiagram .shared-card.contract {
+        --edge: #858dae;
+        --tint: #eeeffb;
+        --ink: #4b518e;
+        --name: #383e75;
+      }
+      #toolsDiagram .shared-card.renderer {
+        --edge: #6f8ca1;
+        --tint: #e7f0f6;
+        --ink: #264b65;
+        --name: #142f41;
+      }
+      #toolsDiagram .shared-card.wasm {
+        --edge: #8470ad;
+        --tint: #efeaf9;
+        --ink: #4f3a80;
+        --base: #fcfbfe;
+        --name: #3b2868;
+      }
+      #toolsDiagram .t-body {
+        fill: var(--base);
+        stroke: var(--edge);
+        stroke-width: 2.2;
+      }
+      #toolsDiagram .t-head {
+        fill: var(--tint);
+        stroke: var(--edge);
+        stroke-width: 2.2;
+      }
+      #toolsDiagram .t-kind {
+        font:
+          560 16.5px 'Helvetica Neue',
+          Arial,
+          sans-serif;
+        fill: var(--ink);
+      }
+      #toolsDiagram .t-name {
+        font-size: 24px;
+        font-weight: 730;
+        letter-spacing: -0.55px;
+        fill: var(--name);
+      }
+      #toolsDiagram .t-name-sm {
+        font-size: 21px;
+        font-weight: 730;
+        letter-spacing: -0.5px;
+        fill: var(--name);
+      }
+      #toolsDiagram .t-purpose {
+        font-size: 19.5px;
+        font-weight: 620;
+        letter-spacing: -0.45px;
+        fill: #244052;
+      }
+      #toolsDiagram .t-api {
+        font:
+          16px 'SFMono-Regular',
+          Consolas,
+          'Liberation Mono',
+          monospace;
+        letter-spacing: -0.35px;
+        fill: #435f71;
+      }
+      #toolsDiagram .store-pill-name {
+        font:
+          700 17px 'SFMono-Regular',
+          Consolas,
+          'Liberation Mono',
+          monospace;
+        fill: #132f41;
+        text-anchor: start;
+      }
+      #toolsDiagram .store-pill-role {
+        font-size: 15px;
+        font-weight: 560;
+        fill: #486478;
+        text-anchor: end;
+      }
+      #toolsDiagram .t-edge-label {
+        text-anchor: middle;
+        font-size: 17px;
+        font-weight: 620;
+        fill: #395568;
+        stroke: #ffffff;
+        stroke-width: 7;
+        paint-order: stroke;
+        stroke-linejoin: round;
+      }
+      #toolsDiagram .t-edge-label-sm {
+        text-anchor: middle;
+        font-size: 13.5px;
+        font-weight: 660;
+        fill: #395568;
+        stroke: #ffffff;
+        stroke-width: 6;
+        paint-order: stroke;
+        stroke-linejoin: round;
+      }
+      #toolsDiagram .t-bridge {
+        fill: none;
+        stroke: #ffffff;
+        stroke-width: 10;
+        stroke-linejoin: round;
+      }
+      #toolsDiagram .link {
+        stroke: #486478;
+        fill: none;
+        stroke-width: 2.9;
+        stroke-linejoin: round;
+        marker-end: url(#toolsArrow);
+      }
+      #toolsDiagram .owns {
+        stroke: #007c8d;
+        fill: none;
+        stroke-width: 3;
+        stroke-linejoin: round;
+        marker-start: url(#toolsDiamond);
+      }
+      #toolsDiagram .owns-wasm {
+        stroke: #5c468d;
+        fill: none;
+        stroke-width: 3;
+        stroke-linejoin: round;
+        marker-start: url(#toolsDiamondWasm);
+      }
+      #toolsDiagram .inherits {
+        stroke: #606898;
+        fill: none;
+        stroke-width: 3;
+        stroke-linejoin: round;
+        marker-end: url(#toolsTriangle);
+      }
+      #toolsDiagram .realizes {
+        fill: none;
+        stroke: #606898;
+        stroke-width: 2.7;
+        stroke-dasharray: 8 6;
+        stroke-linejoin: round;
+      }
+
+      /* ── Slide 04: Classes Detail (3600×2025) ── */
+      #classesDiagram .c-title {
+        font-weight: 760;
+        font-size: 58px;
+        letter-spacing: -2.2px;
+      }
+      #classesDiagram .c-count {
+        font-weight: 540;
+        fill: #516b7b;
+        font-size: 28px;
+        letter-spacing: -0.5px;
+      }
+      #classesDiagram .c-legend {
+        font-weight: 580;
+        fill: #395465;
+        font-size: 25px;
+        letter-spacing: -0.4px;
+      }
+      #classesDiagram .c-zone {
+        font-weight: 720;
+        font-size: 36px;
+        letter-spacing: -0.6px;
+      }
+      #classesDiagram .c-zone-sm {
+        font-weight: 720;
+        font-size: 31px;
+        letter-spacing: -0.5px;
+      }
+      #classesDiagram .c-subtitle {
+        font-weight: 550;
+        font-size: 23.5px;
+        letter-spacing: -0.45px;
+      }
+      #classesDiagram .node {
+        --edge: #7192a4;
+        --tint: #e7f0f6;
+        --ink: #264b65;
+        --base: #ffffff;
+        --name: #142f41;
+      }
+      #classesDiagram .node.editor {
+        --edge: #5499a1;
+        --tint: #dcf1f2;
+        --ink: #006879;
+      }
+      #classesDiagram .node.renderer {
+        --edge: #6f8ca1;
+        --tint: #e7f0f6;
+        --ink: #264b65;
+      }
+      #classesDiagram .node.wasm {
+        --edge: #8470ad;
+        --tint: #efeaf9;
+        --ink: #4f3a80;
+        --base: #fcfbfe;
+      }
+      #classesDiagram .node.contract {
+        --edge: #858dae;
+        --tint: #eeeffb;
+        --ink: #4b518e;
+      }
+      #classesDiagram .node.key {
+        --edge: #00697b;
+        --tint: #007d91;
+        --name: #ffffff;
+        --ink: #e4fcff;
+        --base: #f4fcfd;
+      }
+      #classesDiagram .node.key-wasm {
+        --edge: #4e397c;
+        --tint: #5c468d;
+        --name: #ffffff;
+        --ink: #efe9ff;
+        --base: #f8f5fc;
+      }
+      #classesDiagram .body {
+        fill: var(--base);
+        stroke: var(--edge);
+        stroke-width: 2.3;
+      }
+      #classesDiagram .head {
+        fill: var(--tint);
+        stroke: var(--edge);
+        stroke-width: 2.3;
+      }
+      #classesDiagram .stereotype {
+        fill: var(--ink);
+        font:
+          580 16px 'Helvetica Neue',
+          Arial,
+          sans-serif;
+        letter-spacing: 0.1px;
+      }
+      #classesDiagram .role {
+        fill: var(--ink);
+        font-size: 16.5px;
+        font-weight: 620;
+        text-anchor: end;
+        letter-spacing: -0.35px;
+      }
+      #classesDiagram .name {
+        fill: var(--name);
+        font:
+          700 22.5px 'Helvetica Neue',
+          Arial,
+          sans-serif;
+        letter-spacing: -0.4px;
+        text-anchor: middle;
+      }
+      #classesDiagram .member {
+        font:
+          17px 'SFMono-Regular',
+          Consolas,
+          'Liberation Mono',
+          monospace;
+        letter-spacing: -0.35px;
+        text-anchor: middle;
+        fill: #294559;
+      }
+      #classesDiagram .note-title {
+        font-size: 20px;
+        font-weight: 700;
+        fill: #1b3d52;
+        letter-spacing: -0.4px;
+      }
+      #classesDiagram .note-body {
+        font-size: 17.5px;
+        font-weight: 530;
+        fill: #3d596b;
+        letter-spacing: -0.25px;
+      }
+      #classesDiagram .note-sub {
+        font-size: 16px;
+        font-weight: 520;
+        fill: #4f6a7d;
+        letter-spacing: -0.2px;
+      }
+      #classesDiagram .note-code {
+        font:
+          600 16.5px 'SFMono-Regular',
+          Consolas,
+          'Liberation Mono',
+          monospace;
+        fill: #006879;
+      }
+      #classesDiagram .note-code-wasm {
+        font:
+          600 16.5px 'SFMono-Regular',
+          Consolas,
+          'Liberation Mono',
+          monospace;
+        fill: #4f3a80;
+      }
+      #classesDiagram .strip-title {
+        font-size: 26px;
+        font-weight: 720;
+        fill: #132f41;
+        letter-spacing: -0.5px;
+      }
+      #classesDiagram .strip-title-inv {
+        font-size: 26px;
+        font-weight: 720;
+        fill: #ffffff;
+        letter-spacing: -0.5px;
+      }
+      #classesDiagram .strip-meta {
+        font:
+          18px 'SFMono-Regular',
+          Consolas,
+          'Liberation Mono',
+          monospace;
+        fill: #456072;
+      }
+      #classesDiagram .strip-meta-teal {
+        font:
+          18px 'SFMono-Regular',
+          Consolas,
+          'Liberation Mono',
+          monospace;
+        fill: #006879;
+      }
+      #classesDiagram .strip-meta-inv {
+        font:
+          18px 'SFMono-Regular',
+          Consolas,
+          'Liberation Mono',
+          monospace;
+        fill: #e0f8fb;
+      }
+      #classesDiagram .strip-note {
+        font-size: 19px;
+        font-weight: 560;
+        fill: #355163;
+        letter-spacing: -0.3px;
+      }
+      #classesDiagram .slot-pill-text {
+        font:
+          600 16.5px 'SFMono-Regular',
+          Consolas,
+          'Liberation Mono',
+          monospace;
+        fill: #16374b;
+      }
+      #classesDiagram .slot-rank {
+        font:
+          700 14.5px 'SFMono-Regular',
+          Consolas,
+          'Liberation Mono',
+          monospace;
+        fill: #ffffff;
+        text-anchor: middle;
+      }
+      #classesDiagram .wire {
+        stroke: #486478;
+        fill: none;
+        stroke-width: 2.8;
+        stroke-linejoin: round;
+        stroke-linecap: round;
+      }
+      #classesDiagram .bridge {
+        fill: none;
+        stroke: #ffffff;
+        stroke-width: 10;
+        stroke-linejoin: round;
+      }
+      #classesDiagram .wire.owns {
+        stroke: #007c8d;
+        stroke-width: 3.15;
+      }
+      #classesDiagram .wire.is {
+        stroke: #47527c;
+        stroke-width: 2.95;
+      }
+      #classesDiagram .wire.impl {
+        stroke: #535d93;
+        stroke-dasharray: 9 7;
+        stroke-width: 2.75;
+      }
+      #classesDiagram .wire.wasm-wire {
+        stroke: #5c468d;
+        stroke-width: 2.95;
+      }
+      #classesDiagram .wire-label {
+        font-size: 16.5px;
+        fill: #385468;
+        font-weight: 620;
+        stroke: #ffffff;
+        stroke-width: 8;
+        paint-order: stroke;
+        stroke-linejoin: round;
+        text-anchor: middle;
+      }
+      @page {
+        size: 320mm 180mm;
+        margin: 0;
+      }
+      @media print {
+        nav {
+          display: none;
+        }
+        body main,
+        body.large main {
+          display: block;
+          min-height: 0;
+        }
+        body main svg,
+        body.large main svg {
+          width: 100%;
+          outline: none;
+          print-color-adjust: exact;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <!-- Slide 01: Calm, symmetrical 2-second mental model (1600×900) -->
+      <svg
+        id="overviewDiagram"
+        hidden
+        tabindex="0"
+        xmlns="http://www.w3.org/2000/svg"
+        viewBox="0 0 1600 900"
+        role="img"
+        aria-labelledby="ovTitle ovDesc"
+      >
+        <title id="ovTitle">fast-mesh-wasm · 3D 에디터 전체 구조</title>
+        <desc id="ovDesc">
+          React는 명령 실행을 Editor에 전달하고 3개 상태 저장소(EditorDocument,
+          EditorView, EditorTools)를 구독합니다. Editor는 도구·명령 실행과
+          Canvas 입력 처리를 맡고, Renderer는 Three.js로 3D 화면을 그립니다.
+          아래 WASM Engine은 메시 연산, 장면 저장, Undo/Redo를 담당합니다.
+        </desc>
+        <defs>
+          <marker
+            id="tip"
+            markerWidth="17"
+            markerHeight="17"
+            refX="15"
+            refY="8.5"
+            orient="auto-start-reverse"
+            markerUnits="userSpaceOnUse"
+          >
+            <path d="M0 0 17 8.5 0 17Z" fill="#40596a" />
+          </marker>
+        </defs>
+        <rect width="1600" height="900" fill="#ffffff" />
+        <text x="72" y="106" class="ov-title">3D 에디터 구조</text>
+        <g transform="translate(1284 68)">
+          <polygon
+            points="0,34 17,4 34,34"
+            fill="#dcf1f2"
+            stroke="#007d91"
+            stroke-width="2.5"
+            stroke-linejoin="round"
+          />
+          <line x1="17" y1="4" x2="17" y2="34" stroke="#007d91" stroke-width="1.8" />
+          <line x1="8.5" y1="19" x2="25.5" y2="19" stroke="#007d91" stroke-width="1.8" />
+          <text x="48" y="28" class="brand-text" text-anchor="start">
+            fast-mesh-wasm
+          </text>
+        </g>
+        <path d="M72 152H1528" stroke="#d8e2e9" stroke-width="2" />
+
+        <!-- Top row: 3 equal-height symmetrical cards (y=200, h=248) -->
+        <g transform="translate(72 200)">
+          <rect class="ov-box" width="352" height="248" rx="14" fill="#ffffff" />
+          <path d="M0 92V14Q0 0 14 0H338Q352 0 352 14V92Z" fill="#edf3f7" />
+          <text x="176" y="61" class="ov-name">React</text>
+          <text x="176" y="152" class="ov-role">화면 구성</text>
+          <text x="176" y="202" class="ov-role">상태 구독</text>
+        </g>
+
+        <g transform="translate(624 200)">
+          <rect
+            class="ov-box ov-central"
+            width="352"
+            height="248"
+            rx="14"
+            fill="#f4fbfc"
+          />
+          <path
+            class="ov-box ov-central"
+            d="M0 92V14Q0 0 14 0H338Q352 0 352 14V92Z"
+            fill="#007d91"
+          />
+          <text x="176" y="61" class="ov-name" fill="#ffffff">Editor</text>
+          <text x="176" y="152" class="ov-role">도구 · 명령 실행</text>
+          <text x="176" y="202" class="ov-role">입력 처리</text>
+        </g>
+
+        <g transform="translate(1176 200)">
+          <rect class="ov-box" width="352" height="248" rx="14" fill="#ffffff" />
+          <path d="M0 92V14Q0 0 14 0H338Q352 0 352 14V92Z" fill="#edf3f7" />
+          <text x="176" y="61" class="ov-name">Renderer</text>
+          <text x="176" y="152" class="ov-role">3D 렌더링 (Three.js)</text>
+          <text x="176" y="202" class="ov-role">카메라 제어</text>
+        </g>
+
+        <!-- Horizontal arrows between top cards -->
+        <path class="ov-arrow" d="M426 286H619" />
+        <text class="ov-label" x="524" y="268">명령</text>
+        <path class="ov-arrow" d="M622 368H429" />
+        <text class="ov-label" x="524" y="350">구독</text>
+        <path class="ov-arrow" d="M978 327H1171" />
+        <text class="ov-label" x="1076" y="309">장면</text>
+
+        <!-- Middle foundation strip: centered cleanly between Editor & Renderer (zero crossing arrows!) -->
+        <g transform="translate(748 520)">
+          <rect
+            class="ov-box ov-wasm-box"
+            width="656"
+            height="110"
+            rx="14"
+            fill="#f7f5fc"
+          />
+          <path
+            class="ov-box ov-wasm-box"
+            d="M0 48V14Q0 0 14 0H642Q656 0 656 14V48Z"
+            fill="#5c468d"
+          />
+          <text x="328" y="34" class="ov-name-wasm">WASM Engine</text>
+          <text x="328" y="87" class="ov-role-wasm">
+            메시 연산 · 장면 저장 · Undo/Redo
+          </text>
+        </g>
+
+        <!-- Five straight vertical arrows (zero bends, zero crossings) -->
+        <path class="ov-arrow" d="M248 452V702" marker-start="url(#tip)" />
+        <text class="ov-label" x="270" y="584" text-anchor="start">클릭 · 상태</text>
+
+        <path class="ov-arrow" d="M674 706V452" />
+        <text class="ov-label" x="652" y="584" text-anchor="end">클릭 · 드래그</text>
+
+        <path class="ov-arrow" d="M868 452V516" marker-start="url(#tip)" />
+        <text class="ov-label" x="888" y="492" text-anchor="start">연산 · 이력</text>
+
+        <path class="ov-arrow" d="M1284 518V452" />
+        <text class="ov-label" x="1264" y="492" text-anchor="end">변경된 메시</text>
+
+        <path class="ov-arrow" d="M1478 449V702" />
+        <text class="ov-label" x="1456" y="676" text-anchor="end">3D 표시</text>
+
+        <!-- Bottom shared browser surface bar -->
+        <g transform="translate(72 708)">
+          <rect
+            width="1456"
+            height="116"
+            rx="14"
+            fill="#f3f6f9"
+            stroke="#b8cbd7"
+            stroke-width="2"
+          />
+          <path d="M376 0V116" stroke="#b8cbd7" stroke-width="2" />
+          <text class="ov-surface" x="188" y="68">도구 패널</text>
+          <text class="ov-surface" x="916" y="68">
+            &lt;Canvas/&gt; · 3D 작업 영역
+          </text>
+        </g>
+      </svg>
+
+      <!-- Slide 02: 6 Crisp Contract Cards (1600×900) -->
+      <svg
+        id="interfacesDiagram"
+        hidden
+        tabindex="0"
+        xmlns="http://www.w3.org/2000/svg"
+        viewBox="0 0 1600 900"
+        role="img"
+        aria-labelledby="ifTitle ifDesc"
+      >
+        <title id="ifTitle">fast-mesh-wasm · 공통 인터페이스</title>
+        <desc id="ifDesc">
+          React 훅, BaseEditorCore, ViewportRenderer, InputGroup, EditorCommand,
+          SceneLike · StepHost 6개 핵심 계약만으로 4계층을 느슨하게 결합합니다.
+        </desc>
+        <defs>
+          <marker
+            id="interfaceTip"
+            markerWidth="17"
+            markerHeight="17"
+            refX="15"
+            refY="8.5"
+            orient="auto"
+            markerUnits="userSpaceOnUse"
+          >
+            <path d="M0 0 17 8.5 0 17Z" fill="#40596a" />
+          </marker>
+        </defs>
+        <rect width="1600" height="900" fill="#ffffff" />
+        <text x="72" y="92" class="if-title">공통 인터페이스</text>
+        <text x="72" y="145" class="if-summary">
+          화면 · 에디터 · 렌더러 · 엔진은 6개 인터페이스로만 연결됩니다.
+        </text>
+        <g transform="translate(1284 62)">
+          <polygon
+            points="0,34 17,4 34,34"
+            fill="#dcf1f2"
+            stroke="#007d91"
+            stroke-width="2.5"
+            stroke-linejoin="round"
+          />
+          <line x1="17" y1="4" x2="17" y2="34" stroke="#007d91" stroke-width="1.8" />
+          <line x1="8.5" y1="19" x2="25.5" y2="19" stroke="#007d91" stroke-width="1.8" />
+          <text x="48" y="28" class="brand-text" text-anchor="start">
+            fast-mesh-wasm
+          </text>
+        </g>
+        <path d="M72 180H1528" stroke="#d8e2e9" stroke-width="2" />
+
+        <!-- Top row (3 cards, w=376, h=226, gaps=164) — inline geometry avoids <use> shadow CSS var bug -->
+        <g class="if-card" transform="translate(72 236)">
+          <title>React UI는 useSyncExternalStore 기반 훅으로 3개 상태 저장소의 바뀐 값만 구독합니다. (editor-core/react.tsx)</title>
+          <rect class="if-body" width="376" height="226" rx="14" />
+          <path class="if-head" d="M0 100V14Q0 0 14 0H362Q376 0 376 14V100Z" />
+          <text x="188" y="34" class="if-kind">«UI»</text>
+          <text x="188" y="75" class="if-name">React · Hooks</text>
+          <text x="188" y="150" class="if-role">화면 표시 · 상태 구독</text>
+          <text x="188" y="192" class="if-method">useDocument · useView</text>
+        </g>
+        <g class="if-card key" transform="translate(612 236)">
+          <title>SDK BaseEditorCore가 도구·명령·입력·종료 정리를 제공하고, 쇼케이스 Editor(130줄)가 3개 상태 저장소와 pointer를 조합합니다.</title>
+          <rect class="if-body" width="376" height="226" rx="14" />
+          <path class="if-head" d="M0 100V14Q0 0 14 0H362Q376 0 376 14V100Z" />
+          <text x="188" y="34" class="if-kind">«abstract»</text>
+          <text x="188" y="75" class="if-name">BaseEditorCore</text>
+          <text x="188" y="150" class="if-role">도구 · 명령 · 입력 총괄</text>
+          <text x="188" y="192" class="if-method">commands · undo · tools</text>
+        </g>
+        <g class="if-card contract" transform="translate(1152 236)">
+          <title>ThreeViewportAdapter가 ViewportRenderer와 CameraPort를 구현해 Three.js·카메라 제어를 UI와 분리합니다.</title>
+          <rect class="if-body" width="376" height="226" rx="14" />
+          <path class="if-head" d="M0 100V14Q0 0 14 0H362Q376 0 376 14V100Z" />
+          <text x="188" y="34" class="if-kind">«interface»</text>
+          <text x="188" y="75" class="if-name-sm">ViewportRenderer</text>
+          <text x="188" y="150" class="if-role">3D 뷰포트 · 카메라 연결</text>
+          <text x="188" y="192" class="if-method">attach · CameraPort</text>
+        </g>
+
+        <!-- Bottom row (3 cards) -->
+        <g class="if-card contract" transform="translate(72 600)">
+          <title>슬롯 목록 순서대로 마우스·터치 우선순위를 정합니다. ShowcasePointerRouter가 modal(12)·handles(3)·scene(3)을 소유합니다.</title>
+          <rect class="if-body" width="376" height="226" rx="14" />
+          <path class="if-head" d="M0 100V14Q0 0 14 0H362Q376 0 376 14V100Z" />
+          <text x="188" y="34" class="if-kind">«class»</text>
+          <text x="188" y="75" class="if-name">InputGroup</text>
+          <text x="188" y="150" class="if-role">입력 우선순위 관리</text>
+          <text x="188" y="192" class="if-method">slots · bindSlot</text>
+        </g>
+        <g class="if-card contract" transform="translate(612 600)">
+          <title>EditorCommand는 개별 편집 기능 실행 규격이며, ToolDefinition은 도구 활성화 시 필요한 입력과 정리를 정의합니다.</title>
+          <rect class="if-body" width="376" height="226" rx="14" />
+          <path class="if-head" d="M0 100V14Q0 0 14 0H362Q376 0 376 14V100Z" />
+          <text x="188" y="34" class="if-kind">«interface»</text>
+          <text x="188" y="75" class="if-name-sm">EditorCommand</text>
+          <text x="188" y="150" class="if-role">기능 실행 · 도구 규격</text>
+          <text x="188" y="192" class="if-method">canExecute · execute</text>
+        </g>
+        <g class="if-card wasm-contract" transform="translate(1152 600)">
+          <title>SceneStore가 StepHost를 구현하고 SceneLike를 감쌉니다. WorkerScene은 SceneLike를 구현하며, 실제 Undo/Redo는 Rust History가 변경분을 기록해 처리합니다.</title>
+          <rect class="if-body" width="376" height="226" rx="14" />
+          <path class="if-head" d="M0 100V14Q0 0 14 0H362Q376 0 376 14V100Z" />
+          <text x="188" y="34" class="if-kind">«interface»</text>
+          <text x="188" y="75" class="if-name-sm">SceneLike · StepHost</text>
+          <text x="188" y="150" class="if-role">장면 저장 · 실행 취소</text>
+          <text x="188" y="192" class="if-method">SceneStore · WorkerScene</text>
+        </g>
+
+        <!-- Clean non-overlapping arrows -->
+        <path class="if-arrow" d="M450 306H607" />
+        <text class="if-label" x="530" y="287">명령 실행</text>
+        <path class="if-arrow" d="M610 398H453" />
+        <text class="if-label" x="530" y="379">상태 변경</text>
+
+        <path class="if-arrow" d="M990 349H1147" />
+        <text class="if-label" x="1070" y="330">장면 · 카메라</text>
+        <text class="if-method" x="1070" y="381">EditorScene</text>
+
+        <path class="if-arrow" d="M260 598V532H680V467" />
+        <text class="if-label" x="470" y="514">입력 전달</text>
+
+        <path class="if-arrow" d="M800 464V595" />
+        <rect x="734" y="514" width="132" height="32" rx="6" fill="#ffffff" />
+        <text class="if-label" x="800" y="538">등록 · 실행</text>
+
+        <path class="if-arrow" d="M920 464V532H1340V595" />
+        <text class="if-label" x="1130" y="514">변경 · 이력</text>
+
+        <path class="if-arrow" d="M610 713H453" />
+        <text class="if-label" x="530" y="694">입력 연결</text>
+        <text class="if-method-edge" x="530" y="746">ToolDef.input</text>
+
+        <path class="if-arrow" d="M990 713H1147" />
+        <text class="if-label" x="1070" y="694">명령 위임</text>
+        <text class="if-method-edge" x="1070" y="746">begin · endStep</text>
+      </svg>
+
+      <!-- Slide 03: Command Domains, Unified editor.pointer & 3-Store UML (1920×1080) -->
+      <svg
+        id="toolsDiagram"
+        hidden
+        tabindex="0"
+        xmlns="http://www.w3.org/2000/svg"
+        viewBox="0 0 1920 1080"
+        role="img"
+        aria-labelledby="toolsTitle toolsSummary"
+      >
+        <title id="toolsTitle">fast-mesh-wasm · 도구 &amp; 커맨드 구조</title>
+        <desc id="toolsSummary">
+          왼쪽은 5개 커맨드 도메인(46개 기능 명령, 30개 모듈)과 통합
+          editor.pointer의 3개 입력 그룹(modal 12, handles 3, scene 3 = 18슬롯)을
+          보여줍니다. 오른쪽 UML은 상태 저장소 3개(EditorDocument, EditorView,
+          EditorTools), ShowcasePointerRouter, ToolManager, CommandRunner,
+          ThreeViewportAdapter, SceneStore, Rust History(Undo/Redo)의 관계를
+          명확히 분리합니다.
+        </desc>
+        <defs>
+          <marker
+            id="toolsArrow"
+            markerWidth="16"
+            markerHeight="16"
+            refX="14"
+            refY="8"
+            orient="auto"
+            markerUnits="userSpaceOnUse"
+          >
+            <path d="M2 2 14 8 2 14" fill="none" stroke="#486478" stroke-width="2.8" />
+          </marker>
+          <marker
+            id="toolsDiamond"
+            markerWidth="24"
+            markerHeight="16"
+            refX="0"
+            refY="8"
+            orient="auto"
+            markerUnits="userSpaceOnUse"
+          >
+            <path d="M0 8 12 1 24 8 12 15Z" fill="#007c8d" />
+          </marker>
+          <marker
+            id="toolsDiamondWasm"
+            markerWidth="24"
+            markerHeight="16"
+            refX="0"
+            refY="8"
+            orient="auto"
+            markerUnits="userSpaceOnUse"
+          >
+            <path d="M0 8 12 1 24 8 12 15Z" fill="#5c468d" />
+          </marker>
+          <marker
+            id="toolsTriangle"
+            markerWidth="20"
+            markerHeight="20"
+            refX="18"
+            refY="10"
+            orient="auto"
+            markerUnits="userSpaceOnUse"
+          >
+            <path d="M2 2 18 10 2 18Z" stroke="#606898" stroke-width="2.4" fill="#ffffff" />
+          </marker>
+        </defs>
+        <rect width="1920" height="1080" fill="#ffffff" />
+        <text x="64" y="94" class="t-title">도구 &amp; 커맨드 구조</text>
+        <text x="64" y="150" class="t-summary">
+          기능 실행(Command)과 Undo/Redo를 분리하고, 18개 입력을 3개 그룹으로 정리합니다.
+        </text>
+        <g transform="translate(1596 58)">
+          <polygon
+            points="0,34 17,4 34,34"
+            fill="#dcf1f2"
+            stroke="#007d91"
+            stroke-width="2.5"
+            stroke-linejoin="round"
+          />
+          <line x1="17" y1="4" x2="17" y2="34" stroke="#007d91" stroke-width="1.8" />
+          <line x1="8.5" y1="19" x2="25.5" y2="19" stroke="#007d91" stroke-width="1.8" />
+          <text x="48" y="28" class="brand-text" text-anchor="start">
+            fast-mesh-wasm
+          </text>
+        </g>
+
+        <!-- Clean, spacious legend (x=1304..1856) -->
+        <g transform="translate(1304 144)">
+          <path class="owns" d="M0 0h48" />
+          <text class="t-legend" x="62" y="7">소유</text>
+          <path class="link" d="M140 0h48" />
+          <text class="t-legend" x="202" y="7">참조</text>
+          <path class="inherits" d="M280 0h48" />
+          <text class="t-legend" x="342" y="7">상속</text>
+          <path class="realizes" d="M420 0h48" marker-end="url(#toolsTriangle)" />
+          <text class="t-legend" x="482" y="7">구현</text>
+        </g>
+        <path d="M64 192H1856" stroke="#d8e2e9" stroke-width="2" />
+
+        <!-- Left Panel A: 5 Command Domains -->
+        <rect
+          x="64"
+          y="244"
+          width="420"
+          height="376"
+          rx="14"
+          fill="#f3f7fa"
+          stroke="#b5c7d3"
+          stroke-width="2"
+        />
+        <path d="M64 310V258Q64 244 78 244H470Q484 244 484 258V310Z" fill="#294e66" />
+        <text x="86" y="286" class="panel-title">Editor.commands</text>
+        <text x="462" y="285" class="panel-meta">46 cmds · 30모듈</text>
+        <g id="domainList"></g>
+
+        <!-- Left Panel B: Unified editor.pointer (3 InputGroups) -->
+        <rect
+          x="64"
+          y="652"
+          width="420"
+          height="344"
+          rx="14"
+          fill="#f0f8f8"
+          stroke="#8ec2c8"
+          stroke-width="2"
+        />
+        <path d="M64 718V666Q64 652 78 652H470Q484 652 484 666V718Z" fill="#007d91" />
+        <text x="86" y="694" class="panel-title">Editor.pointer</text>
+        <text x="462" y="693" class="panel-meta">3그룹 · 18슬롯</text>
+        <g id="inputGroupList"></g>
+
+        <!-- Outer schematic rails connecting left panels to right UML -->
+        <path
+          class="realizes"
+          d="M484 277H514V216H1702V239"
+          marker-end="url(#toolsTriangle)"
+        />
+        <path
+          class="link"
+          d="M484 958H514V1028H1876V604H1852"
+        />
+
+        <!-- Right UML connections (labels drawn in top layer after cards so halos are never occluded) -->
+        <!-- Row 0: Editor -> BaseEditorCore -> CommandRunner -> EditorCommand -->
+        <path class="inherits" d="M840 328H880" />
+        <path class="owns" d="M1176 328H1217" />
+        <path class="link" d="M1512 328H1552" />
+
+        <!-- Row 0 -> Row 1 -->
+        <path class="owns" d="M694 414V514" />
+        <path class="owns" d="M1030 414V516" />
+        <path class="owns" d="M1086 414V474H1366V516" />
+
+        <!-- Row 1: ShowcasePointerRouter owns InputGroup -->
+        <path class="owns" d="M1512 604H1552" />
+
+        <!-- Row 1 -> Row 2: ToolManager -> ToolDefinition -->
+        <path class="link" d="M1030 688V804" />
+
+        <!-- CommandRunner -> SceneStore (StepHost) down clean col1/col2 gutter x=1198 -->
+        <path class="link" d="M1366 412V440H1198V780H1366V804" />
+
+        <!-- ThreeViewportAdapter -> ShowcasePointerRouter (bridge cleanly over x=1198) -->
+        <path class="t-bridge" d="M694 806V762H1296V692" />
+        <path class="link" d="M694 806V762H1296V692" />
+
+        <!-- SceneStore owns Rust History (Undo/Redo) -->
+        <path class="owns-wasm" d="M1512 892H1552" />
+
+        <g id="sharedClasses"></g>
+        <g id="toolsLabels">
+          <rect x="1028" y="201" width="160" height="30" rx="6" fill="#ffffff" />
+          <text class="t-edge-label" x="1108" y="222">46개 기능 명령</text>
+          <rect x="1076" y="1013" width="240" height="30" rx="6" fill="#ffffff" />
+          <text class="t-edge-label" x="1196" y="1034">3개 입력 그룹 · 18개 슬롯</text>
+          <text class="t-edge-label-sm" x="1534" y="314">실행</text>
+          <text class="t-edge-label" x="694" y="468">상태 3개</text>
+          <text class="t-edge-label" x="1030" y="468">tools</text>
+          <rect x="1244" y="458" width="76" height="24" rx="4" fill="#ffffff" />
+          <text class="t-edge-label" x="1282" y="476">pointer</text>
+          <text class="t-edge-label" x="1282" y="440">StepHost</text>
+          <text class="t-edge-label-sm" x="1534" y="588">3그룹</text>
+          <text class="t-edge-label" x="1030" y="724">register · open</text>
+          <text class="t-edge-label" x="836" y="762">CanvasInputAdapter</text>
+          <text class="t-edge-label-sm" x="1534" y="876">이력</text>
+        </g>
+      </svg>
+
+      <!-- Slide 04: Curated 37 Core Class Map (3600×2025) -->
+      <svg
+        id="classesDiagram"
+        xmlns="http://www.w3.org/2000/svg"
+        viewBox="0 0 3600 2025"
+        tabindex="0"
+        role="img"
+        aria-labelledby="heading description"
+      >
+        <title id="heading">fast-mesh-wasm · 3D 에디터 클래스 상세</title>
+        <desc id="description">
+          React &amp; Hooks(6), Editor Core(15 · 3스토어 및 통합
+          ShowcasePointerRouter), Renderer(8), WASM &amp; Worker(8) 4개 구역
+          핵심 37개 클래스와 하단 5개 커맨드 도메인(46 cmds) 및
+          editor.pointer 3개 InputGroup(18슬롯)을 실측 file:line 정보와 함께
+          보여줍니다. 클릭하거나 Enter로 확대하고 Esc로 전체 화면으로 돌아갑니다.
+        </desc>
+        <defs>
+          <marker
+            id="arrow"
+            markerUnits="userSpaceOnUse"
+            orient="auto"
+            refX="15"
+            refY="8.5"
+            markerWidth="18"
+            markerHeight="17"
+          >
+            <path d="M2 2 15 8.5 2 15" fill="none" stroke="#486478" stroke-width="2.8" />
+          </marker>
+          <marker
+            id="diamond"
+            markerUnits="userSpaceOnUse"
+            orient="auto"
+            refX="0"
+            refY="8.5"
+            markerWidth="25"
+            markerHeight="17"
+          >
+            <path d="M0 8.5 12 1 24 8.5 12 16Z" fill="#007c8d" />
+          </marker>
+          <marker
+            id="diamondWasm"
+            markerUnits="userSpaceOnUse"
+            orient="auto"
+            refX="0"
+            refY="8.5"
+            markerWidth="25"
+            markerHeight="17"
+          >
+            <path d="M0 8.5 12 1 24 8.5 12 16Z" fill="#5c468d" />
+          </marker>
+          <marker
+            id="triangle"
+            markerUnits="userSpaceOnUse"
+            orient="auto"
+            refX="19"
+            refY="11"
+            markerWidth="22"
+            markerHeight="22"
+          >
+            <path d="M2 2 19 11 2 20Z" fill="#ffffff" stroke="#47527c" stroke-width="2.5" />
+          </marker>
+        </defs>
+        <rect width="3600" height="2025" fill="#ffffff" />
+        <text x="48" y="92" class="c-title">3D 에디터 클래스 상세</text>
+        <text x="646" y="88" class="c-count" id="counts"></text>
+        <g class="c-legend" transform="translate(1820 76)">
+          <path class="wire owns" d="M0 0h70" marker-start="url(#diamond)" />
+          <text x="86" y="9">소유</text>
+          <path class="wire" d="M206 0h70" marker-end="url(#arrow)" />
+          <text x="292" y="9">참조 · 호출</text>
+          <path class="wire is" d="M484 0h70" marker-end="url(#triangle)" />
+          <text x="570" y="9">상속 · 확장</text>
+          <path class="wire impl" d="M762 0h70" marker-end="url(#triangle)" />
+          <text x="848" y="9">구현</text>
+        </g>
+        <g transform="translate(3202 52)">
+          <polygon
+            points="0,38 19,5 38,38"
+            fill="#dcf1f2"
+            stroke="#007d91"
+            stroke-width="2.8"
+            stroke-linejoin="round"
+          />
+          <line x1="19" y1="5" x2="19" y2="38" stroke="#007d91" stroke-width="2" />
+          <line x1="9.5" y1="21.5" x2="28.5" y2="21.5" stroke="#007d91" stroke-width="2" />
+          <text x="52" y="31" class="brand-text-lg" text-anchor="start">
+            fast-mesh-wasm
+          </text>
+        </g>
+
+        <!-- 4 Balanced Architectural Zones -->
+        <g id="zones">
+          <!-- Zone 1: React & Hooks (cols 0-1) -->
+          <rect x="36" y="148" width="768" height="1148" rx="14" fill="#f3f7fa" />
+          <rect x="36" y="148" width="768" height="72" rx="11" fill="#e1eaf2" />
+          <text x="64" y="197" class="c-zone">React &amp; Hooks</text>
+          <text x="776" y="194" class="c-subtitle" text-anchor="end">
+            화면 · 상태 구독
+          </text>
+
+          <!-- Zone 2: Editor Core (cols 2-4) -->
+          <rect x="828" y="148" width="1152" height="1148" rx="14" fill="#f0f8f8" />
+          <rect x="828" y="148" width="1152" height="72" rx="11" fill="#007d91" />
+          <text x="856" y="197" class="c-zone" fill="#ffffff">Editor Core</text>
+          <text x="1952" y="194" class="c-subtitle" fill="#e4fcff" text-anchor="end">
+            상태 3개 · 입력 · 명령 · 도구 관리
+          </text>
+
+          <!-- Zone 3: Renderer (cols 5-6) -->
+          <rect x="2004" y="148" width="768" height="1148" rx="14" fill="#f3f7fa" />
+          <rect x="2004" y="148" width="768" height="72" rx="11" fill="#e1eaf2" />
+          <text x="2032" y="197" class="c-zone">Renderer</text>
+          <text x="2744" y="194" class="c-subtitle" text-anchor="end">
+            Three.js · R3F · 3D 화면
+          </text>
+
+          <!-- Zone 4: WASM & Worker (cols 7-8) -->
+          <rect x="2796" y="148" width="768" height="1148" rx="14" fill="#f7f5fc" />
+          <rect x="2796" y="148" width="768" height="72" rx="11" fill="#5c468d" />
+          <text x="2824" y="197" class="c-zone" fill="#ffffff">WASM &amp; Worker</text>
+          <text x="3536" y="194" class="c-subtitle" fill="#efe9ff" text-anchor="end">
+            메시 연산 · 저장 · Undo/Redo
+          </text>
+
+          <!-- Subtle balanced zone annotation cards (non-node footnotes) -->
+          <g transform="translate(70 924)">
+            <rect width="700" height="314" rx="12" fill="#ffffff" stroke="#c8d7e1" stroke-width="2" />
+            <text x="30" y="50" class="note-title">상태 구독 방식 (최소 리렌더)</text>
+            <text x="30" y="96" class="note-body">• useSyncExternalStore로 바뀐 값만 감지해 필요한 패널만 다시 그림</text>
+            <text x="30" y="136" class="note-body">• EditorView 하나가 화면 설정·열린 도구·이력 목록을 함께 관리</text>
+            <text x="30" y="176" class="note-body">• openTool()이 도구 전환과 오른쪽 패널 열기를 한 번에 갱신</text>
+            <text x="30" y="232" class="note-code">useDocument · useView · useToolState</text>
+            <text x="30" y="268" class="note-sub">EditorContext · SceneProvider · useSelection · useCommandRunner</text>
+          </g>
+
+          <g transform="translate(2038 1111)">
+            <rect width="700" height="126" rx="12" fill="#ffffff" stroke="#c8d7e1" stroke-width="2" />
+            <text x="28" y="46" class="note-title">바뀐 부분만 GPU 반영</text>
+            <text x="28" y="84" class="note-code-wasm" style="fill:#264b65">onChanges dirty range → BufferGeometry 부분 복사</text>
+            <text x="28" y="109" class="note-body">60Hz 드래그·호버는 React를 거치지 않고 뷰포트에서 직접 처리</text>
+          </g>
+
+          <g transform="translate(2830 1111)">
+            <rect width="700" height="126" rx="12" fill="#ffffff" stroke="#c6b8e0" stroke-width="2" />
+            <text x="28" y="46" class="note-title" style="fill:#3b2868">변경분 기반 Undo/Redo (Rust History)</text>
+            <text x="28" y="84" class="note-code-wasm">바뀐 정점(Patch) · 위치(Placement) · 추가/삭제만 가볍게 기록</text>
+            <text x="28" y="109" class="note-body">실제 변경이 없는 빈 작업은 이력에 쌓이지 않도록 자동 차단</text>
+          </g>
+
+          <!-- Bottom Strip: Commands & unified editor.pointer InputGroups -->
+          <rect x="36" y="1332" width="3528" height="660" rx="14" fill="#f6f8fa" stroke="#d5dfe7" stroke-width="2" />
+          <rect x="36" y="1332" width="3528" height="64" rx="11" fill="#e6edf3" />
+          <text x="64" y="1374" class="c-zone-sm">Commands &amp; InputGroups</text>
+          <text x="504" y="1373" class="c-subtitle" fill="#466173">
+            5개 커맨드 도메인 (46 cmds · 30모듈) &amp; editor.pointer 3개 그룹 (18슬롯)
+          </text>
+          <text x="3536" y="1373" class="c-subtitle" text-anchor="end" fill="#4f3a80">
+            Command = 기능 실행 단위 · Rust History = 변경분 기반 Undo/Redo
+          </text>
+        </g>
+
+        <g id="links"></g>
+        <g id="nodes"></g>
+        <g id="bottomStrip"></g>
+      </svg>
+    </main>
+
+    <nav aria-label="에디터 구조도">
+      <a href="#overview"><span>01</span>전체 구조</a>
+      <a href="#interfaces"><span>02</span>공통 인터페이스</a>
+      <a href="#tools"><span>03</span>도구 &amp; 커맨드</a>
+      <a href="#classes"><span>04</span>클래스 상세</a>
+      <div class="nav-sep" aria-hidden="true"></div>
+      <a class="nav-spec" href="./command-editor-architecture-uml.html">상세 명세 ↗</a>
+    </nav>
+
+    <script>
+      // Verified post-Task-4 coordinates (checked programmatically against disk).
+      // [id (row*10 + col), kind, name, role, member, file:line, zoneTone, highlight?]
+      // 37 curated core nodes across 4 zones (cols 0-1 React, 2-4 Editor, 5-6 Renderer, 7-8 WASM).
+      const nodes = [
+        // Zone 1: React & Hooks (cols 0-1, 6 core nodes)
+        [0, 'component', 'App', '앱 최상위 루트', 'engine · loader · editor', 'examples/showcase/src/app/App.tsx:33', 'web'],
+        [1, 'component', 'EditorProvider', '에디터 공유 컨텍스트', 'editor · children', 'examples/showcase/src/editor-core/react.tsx:27', 'web'],
+        [10, 'hook', 'useDocument', '문서 상태 훅', 'EditorDocumentSnapshot', 'examples/showcase/src/editor-core/react.tsx:41', 'web'],
+        [11, 'hook', 'useView', '화면·이력 상태 훅', 'EditorViewSnapshot', 'examples/showcase/src/editor-core/react.tsx:46', 'web'],
+        [20, 'hook', 'useToolState', '도구 설정 훅', 'EditorToolsSnapshot', 'examples/showcase/src/editor-core/react.tsx:51', 'web'],
+        [21, 'component', 'MeshEditorWorkspace', '메시 작업 화면', 'panels · viewport', 'examples/showcase/src/editors/mesh/MeshEditor.tsx:45', 'web'],
+
+        // Zone 2: Editor Core (cols 2-4, rows 0-4 = 15 core nodes)
+        [2, 'class', 'Editor', '에디터 진입점 (130L)', 'pointer · view · commands', 'examples/showcase/src/editor-core/editor.ts:30', 'editor', 'key'],
+        [3, 'abstract', 'BaseEditorCore', 'SDK 공통 코어', 'tools · runner · pointer', 'packages/fast-mesh-wasm/src/editor/editor-core.ts:61', 'editor', 'key'],
+        [4, 'class', 'CommandBus', '팔레트·단축키 실행', 'register() · dispatch()', 'examples/showcase/src/editor-core/command-bus.ts:34', 'editor'],
+        [12, 'class', 'EditorDocument', '문서·선택 상태', 'items · parking · meta', 'examples/showcase/src/editor-core/document/editor-document.ts:198', 'editor', 'key'],
+        [13, 'class', 'EditorView', '화면·패널·이력 통합', 'openTool() · preset', 'examples/showcase/src/editor-core/state/editor-view.ts:225', 'editor', 'key'],
+        [14, 'class', 'EditorTools', '도구 설정 상태', 'sculpt · mask · collision', 'examples/showcase/src/editor-core/state/editor-tools.ts:223', 'editor'],
+        [22, 'class', 'CommandRunner', '명령 실행·잠금 관리', 'run() · runSync() · busy', 'packages/fast-mesh-wasm/src/editor/command-runner.ts:83', 'editor', 'key'],
+        [23, 'interface', 'EditorCommand', '개별 기능 명령', 'canExecute() · execute()', 'packages/fast-mesh-wasm/src/editor/command-runner.ts:21', 'editor', 'contract'],
+        [24, 'class', 'ToolManager', '도구 전환·정리', 'register() · syncActive()', 'packages/fast-mesh-wasm/src/editor/tool-manager.ts:51', 'editor'],
+        [32, 'interface', 'ToolDefinition', '도구 정의 규격', 'id · input? · open()', 'packages/fast-mesh-wasm/src/editor/tool-manager.ts:35', 'editor', 'contract'],
+        [33, 'class', 'EditorScene', '장면·카메라 연결', 'camera · cleanup · attach()', 'packages/fast-mesh-wasm/src/editor/editor-scene.ts:127', 'editor'],
+        [34, 'class', 'NavigationLock', '드래그 중 카메라 잠금', 'acquire() · onChange()', 'packages/fast-mesh-wasm/src/editor/navigation-lock.ts:19', 'editor'],
+        [42, 'class', 'ShowcasePointerRouter', '입력 분배 (18슬롯)', 'modal · handles · scene', 'examples/showcase/src/editor-core/pointer-router.ts:60', 'editor', 'key'],
+        [43, 'class', 'PointerRouter', '레이어별 입력 분배', 'modal > handle > default', 'packages/fast-mesh-wasm/src/editor/pointer-router.ts:178', 'editor', 'key'],
+        [44, 'class', 'InputGroup', '입력 우선순위 그룹', 'slots[] · bindSlot()', 'packages/fast-mesh-wasm/src/editor/input-group.ts:56', 'editor', 'key'],
+
+        // Zone 3: Renderer · Three / R3F (cols 5-6, rows 0-3 = 8 core nodes)
+        [5, 'interface', 'ViewportRenderer', '렌더러 연결 규격', 'id · camera? · attach()', 'packages/fast-mesh-wasm/src/editor/editor-scene.ts:117', 'renderer', 'contract'],
+        [6, 'interface', 'CameraPort', '카메라 제어 규격', 'setNavigationEnabled()', 'packages/fast-mesh-wasm/src/editor/editor-scene.ts:18', 'renderer', 'contract'],
+        [15, 'class', 'ThreeViewportAdapter', 'Three.js 어댑터', 'readonly camera: CameraPort', 'examples/showcase/src/viewport/ux/three-viewport-adapter.ts:36', 'renderer', 'key'],
+        [16, 'class', 'CanvasInputAdapter', '마우스·터치 변환', 'PointerSample · dispatch()', 'examples/showcase/src/viewport/ux/canvas-input-adapter.ts:63', 'renderer'],
+        [25, 'component', 'Viewport', '3D 캔버스 영역', 'Canvas · Orbit · Adapter', 'examples/showcase/src/viewport/ui/Viewport.tsx:64', 'renderer'],
+        [26, 'hook', 'useInputSlot', '입력 슬롯 연결 훅', 'group.bindSlot(slot)', 'examples/showcase/src/viewport/ux/use-viewport-interaction.ts:27', 'renderer'],
+        [35, 'component', 'FastMesh', '부분 갱신 3D 메시', 'onChanges dirty upload', 'packages/fast-mesh-wasm/src/r3f/index.ts:189', 'renderer'],
+        [36, 'function', 'bindMesh', '메시 지오메트리 연결', 'SceneLike · MeshHandle', 'packages/fast-mesh-wasm/src/three/mesh.ts:220', 'renderer'],
+
+        // Zone 4: WASM & Worker (cols 7-8, rows 0-3 = 8 core nodes)
+        [7, 'class', 'SceneStore', '장면 상태·이력 허브', 'beginStep() · endStep()', 'packages/fast-mesh-wasm/src/store/store.ts:104', 'wasm', 'key-wasm'],
+        [8, 'interface', 'SceneLike', '엔진 공통 인터페이스', 'SceneDomainsLike', 'packages/fast-mesh-wasm/src/scene-like.ts:66', 'wasm', 'contract'],
+        [17, 'interface', 'StepHost', '이력 단계 기록 규격', 'recordEntry() · settleStep()', 'packages/fast-mesh-wasm/src/editor/command-runner.ts:9', 'wasm', 'contract'],
+        [18, 'class', 'WorkerScene', '백그라운드 Worker 연결', 'implements SceneLike', 'packages/fast-mesh-wasm/src/worker/client.ts:543', 'wasm'],
+        [27, 'function', 'runEngine', 'Worker 요청 처리', 'runEngine(port, opts)', 'packages/fast-mesh-wasm/src/worker/engine.ts:226', 'wasm'],
+        [28, 'function', 'serveEngine', 'Worker 시작 진입점', 'serveEngine(endpoint)', 'packages/fast-mesh-wasm/src/worker/engine.ts:262', 'wasm'],
+        [37, 'struct', 'WasmScene', 'Rust WASM 메시 엔진', 'wasm-bindgen · Rayon', 'crates/fast-mesh-wasm/src/scene.rs:55', 'wasm'],
+        [38, 'struct', 'History', '변경분 Undo/Redo', 'undo() · redo() · end()', 'crates/fast-mesh-scene/src/history.rs:288', 'wasm', 'key-wasm'],
+      ];
+
+      // 5 Command Domains (46 commands total) verified on disk.
+      const commandDomains = [
+        {
+          id: 'scene',
+          cls: 'SceneCommands',
+          count: '13 cmds · 5 files',
+          desc: '메타 · 복제 · 미러 · 삭제 · 그룹 · 가시성',
+          files: 'metadata · lifecycle · visibility · groups',
+          source: 'examples/showcase/src/editor-core/commands/scene/index.ts:19',
+        },
+        {
+          id: 'modeling',
+          cls: 'ModelingCommands',
+          count: '11 cmds · 8 files',
+          desc: '불리언 · 평면 절단 · 오프셋 · 셸 · 압출 · 리메시',
+          files: 'boolean · plane-cut · offset-shell · hull-extrude',
+          source: 'examples/showcase/src/editor-core/commands/modeling/index.ts:50',
+        },
+        {
+          id: 'repair',
+          cls: 'RepairCommands',
+          count: '8 cmds · 6 files',
+          desc: '자동 복구 · 홀 채움 · 랩 · 디노이즈 · 플립',
+          files: 'auto-repair · ops-and-holes · cleanup-and-wrap',
+          source: 'examples/showcase/src/editor-core/commands/repair/index.ts:41',
+        },
+        {
+          id: 'transform',
+          cls: 'TransformCommands',
+          count: '8 cmds · 6 files',
+          desc: 'ICP · 랜드마크 · 다단계 정렬 · 배치 · 대칭 미러',
+          files: 'align · placement · symmetry',
+          source: 'examples/showcase/src/editor-core/commands/transform/index.ts:25',
+        },
+        {
+          id: 'inspect',
+          cls: 'InspectCommands',
+          count: '6 cmds · 5 files',
+          desc: '단면 컨투어 · 표면 필드 · 측정 · 프리미티브 피팅',
+          files: 'contours-measure · primitive-fit · surface-field',
+          source: 'examples/showcase/src/editor-core/commands/inspect/index.ts:25',
+        },
+      ];
+
+      // Unified editor.pointer InputGroups (18 slots total) verified on disk.
+      const inputGroups = [
+        {
+          id: 'modal',
+          layer: 'layer: "modal"',
+          constName: 'MODAL_INPUT_SLOTS',
+          source: 'examples/showcase/src/editor-core/pointer-router.ts:24',
+          slots: [
+            'deformCage', 'deformSurface', 'sculpt', 'maskPaint',
+            'faceSelect', 'segmentCut', 'printPrep', 'landmarkPick',
+            'placementPick', 'surfacePathPick', 'inspectPick', 'brushPick',
+          ],
+        },
+        {
+          id: 'handles',
+          layer: 'layer: "handle"',
+          constName: 'HANDLE_INPUT_SLOTS',
+          source: 'examples/showcase/src/editor-core/pointer-router.ts:40',
+          slots: ['planeCut', 'sectionDrag', 'sliceDrag'],
+        },
+        {
+          id: 'scene',
+          layer: 'layer: "default"',
+          constName: 'SCENE_INPUT_SLOTS',
+          source: 'examples/showcase/src/editor-core/pointer-router.ts:47',
+          slots: ['selectionTap', 'contextMenu', 'hoverRay'],
+        },
+      ];
+
+      const showcaseCommandsMeta = {
+        name: 'ShowcaseCommands',
+        source: 'examples/showcase/src/editor-core/commands/index.ts:14',
+      };
+
+      const svg = document.getElementById('classesDiagram');
+      function draw(parent, tag, attrs, content) {
+        const el = document.createElementNS(svg.namespaceURI, tag);
+        for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+        if (content !== undefined) el.textContent = content;
+        parent.append(el);
+        return el;
+      }
+
+      // Proportional font-size step-down only — NEVER squishes glyph aspect ratio!
+      function fitText(parent, className, value, x, y, maxWidth, extraAttrs = {}, minSize = 13) {
+        const el = draw(parent, 'text', { class: className, x, y, ...extraAttrs }, value);
+        if (el.getComputedTextLength && maxWidth > 0) {
+          const w = el.getComputedTextLength();
+          if (w > maxWidth) {
+            const cur = parseFloat(getComputedStyle(el).fontSize) || 18;
+            const next = Math.max(minSize, Math.floor(((cur * maxWidth) / w) * 10) / 10);
+            el.style.fontSize = next + 'px';
+          }
+        }
+        return el;
+      }
+
+      // Grid geometry for Slide 04: 9 generous columns across 4 zones
+      const COL_CENTERS = [228, 612, 1020, 1404, 1788, 2196, 2580, 2988, 3372];
+      const COL_X = (col) => COL_CENTERS[col];
+      const ROW_Y = (row) => 334 + 210 * row;
+      const HALF_W = 158;
+      const HALF_H = 63;
+
+      const boxes = new Map();
+      const nodesLayer = document.getElementById('nodes');
+      const linksLayer = document.getElementById('links');
+      const bottomLayer = document.getElementById('bottomStrip');
+
+      const classStructCount = nodes.filter((n) => n[1] === 'class' || n[1] === 'abstract' || n[1] === 'struct').length;
+      const ifaceCount = nodes.filter((n) => n[1] === 'interface').length;
+      document.getElementById('counts').textContent =
+        '핵심 심볼 ' + nodes.length + '개 (클래스·구조체 ' + classStructCount +
+        ' · 인터페이스 ' + ifaceCount + ') + 명령 도메인 5개 · 입력 슬롯 18개';
+
+      for (const [id, kind, name, role, member, source, tier, highlight = ''] of nodes) {
+        const col = id % 10;
+        const row = Math.floor(id / 10);
+        const x = COL_X(col);
+        const y = ROW_Y(row);
+        boxes.set(id, { x, y, half: HALF_W, hh: HALF_H });
+        const g = draw(nodesLayer, 'g', {
+          class: 'node ' + tier + (highlight ? ' ' + highlight : ''),
+          transform: 'translate(' + x + ' ' + y + ')',
+          'data-id': id,
+        });
+        draw(g, 'title', {}, name + ' · ' + role + '\n' + source);
+        // Inline card geometry directly (avoids <use> shadow-DOM CSS custom property fallback bug)
+        draw(g, 'rect', { class: 'body', x: -HALF_W, y: -HALF_H, width: HALF_W * 2, height: HALF_H * 2, rx: 10 });
+        draw(g, 'path', {
+          class: 'head',
+          d: 'M-' + HALF_W + ' 14V-' + (HALF_H - 10) + 'Q-' + HALF_W + ' -' + HALF_H + ' -' + (HALF_W - 10) + ' -' + HALF_H + 'H' + (HALF_W - 10) + 'Q' + HALF_W + ' -' + HALF_H + ' ' + HALF_W + ' -' + (HALF_H - 10) + 'V14Z',
+        });
+        fitText(g, 'stereotype', '«' + kind + '»', 16 - HALF_W, -38, 114);
+        fitText(g, 'role', role, HALF_W - 16, -38, 162);
+        fitText(g, 'name', name, 0, -2, HALF_W * 2 - 28, {}, 16);
+        fitText(g, 'member', member, 0, 41, HALF_W * 2 - 30, {}, 13);
+      }
+
+      function anchor(id, side, offset = 0) {
+        const { x, y, half, hh } = boxes.get(id);
+        switch (side) {
+          case 't': return [x + offset, y - hh - 2];
+          case 'b': return [x + offset, y + hh + 2];
+          case 'l': return [x - half - 2, y + offset];
+          case 'r': return [x + half + 2, y + offset];
+        }
+      }
+      function wire(points, kind = 'ref', bridge = false) {
+        const d = 'M' + points.map((p) => p.join(' ')).join('L');
+        if (bridge) draw(linksLayer, 'path', { class: 'bridge', d });
+        const attrs = { class: 'wire ' + kind, d };
+        if (kind === 'owns') attrs['marker-start'] = 'url(#diamond)';
+        else if (kind === 'owns-wasm') {
+          attrs.class = 'wire wasm-wire';
+          attrs['marker-start'] = 'url(#diamondWasm)';
+        } else {
+          attrs['marker-end'] = kind === 'ref' ? 'url(#arrow)' : 'url(#triangle)';
+        }
+        draw(linksLayer, 'path', attrs);
+      }
+      function edge(a, side, b, target, kind = 'ref', bends = [], offA = 0, offB = 0, bridge = false) {
+        wire([anchor(a, side, offA), ...bends, anchor(b, target, offB)], kind, bridge);
+      }
+      function horiz(a, b, kind = 'ref') {
+        const right = boxes.get(b).x > boxes.get(a).x;
+        edge(a, right ? 'r' : 'l', b, right ? 'l' : 'r', kind);
+      }
+      function vert(a, b, kind = 'ref') {
+        const down = boxes.get(b).y > boxes.get(a).y;
+        edge(a, down ? 'b' : 't', b, down ? 't' : 'b', kind);
+      }
+      const wlabel = (x, y, text) => {
+        const el = draw(linksLayer, 'text', { x, y: y + 5, class: 'wire-label', stroke: 'none' }, text);
+        const w = el.getComputedTextLength ? el.getComputedTextLength() : text.length * 9;
+        const padX = 8;
+        const rect = document.createElementNS(svg.namespaceURI, 'rect');
+        rect.setAttribute('x', String(x - w / 2 - padX));
+        rect.setAttribute('y', String(y - 12));
+        rect.setAttribute('width', String(w + padX * 2));
+        rect.setAttribute('height', '24');
+        rect.setAttribute('rx', '4');
+        rect.setAttribute('fill', '#ffffff');
+        linksLayer.insertBefore(rect, el);
+        return el;
+      };
+
+      // Zone 1: React & Hooks
+      horiz(0, 1);
+      vert(0, 10);
+      vert(1, 11);
+      vert(10, 20);
+      vert(11, 21);
+      edge(1, 'r', 2, 'l', 'ref');
+      edge(21, 'r', 25, 'l', 'ref', [[802, 754], [802, 858], [2016, 858], [2016, 754]], 0, 0, true);
+      wlabel(1404, 858, '<Viewport/>');
+
+      // Zone 2: Editor Core (3 stores, CommandRunner, ToolManager, EditorScene, unified ShowcasePointerRouter)
+      horiz(2, 3, 'is');
+      edge(2, 't', 4, 't', 'owns', [[1020, 248], [1788, 248]]);
+      edge(2, 'b', 12, 't', 'owns');
+      edge(2, 'b', 13, 't', 'owns', [[1064, 424], [1314, 424]], 44, -90);
+      edge(2, 'b', 14, 't', 'owns', [[1108, 408], [1788, 408]], 88, 0);
+      edge(3, 'b', 22, 't', 'owns', [[1360, 440], [1196, 440], [1196, 652], [1020, 652]], -44, 0);
+      horiz(22, 23);
+      edge(3, 'b', 24, 't', 'owns', [[1448, 440], [1596, 440], [1596, 652], [1788, 652]], 44, 0);
+      edge(24, 'b', 32, 't', 'ref', [[1788, 840], [1020, 840]]);
+      edge(3, 'b', 33, 't', 'owns', [[1404, 460], [1612, 460], [1612, 868], [1404, 868]]);
+      horiz(33, 34, 'owns');
+      edge(2, 'l', 42, 'l', 'owns', [[844, 362], [844, 1174]], 28, 0);
+      horiz(42, 43, 'is');
+      edge(42, 'b', 44, 'b', 'owns', [[1020, 1254], [1788, 1254]]);
+      edge(44, 'l', 43, 'r', 'ref');
+      edge(34, 'b', 43, 't', 'ref', [[1788, 1054], [1404, 1054]], 0, 0, true);
+      wlabel(1694, 1054, 'attachNavigationLock');
+
+      // Zone 2 -> Zone 3 port edges (routed cleanly outside NavigationLock & bottom ShowcasePointerRouter rail)
+      edge(33, 'r', 5, 'l', 'ref', [[1580, 990], [1580, 1274], [1984, 1274], [1984, 334]], 26, 0, true);
+      edge(33, 'r', 6, 'l', 'ref', [[1596, 938], [1596, 886], [1998, 886], [1998, 432], [2388, 432], [2388, 334]], -26, 0, true);
+
+      // Zone 3: Renderer · Three / R3F
+      edge(15, 't', 5, 'b', 'impl');
+      edge(15, 'r', 6, 'b', 'ref', [[2388, 512], [2388, 446], [2580, 446]], -32, 0);
+      horiz(15, 16, 'owns');
+      vert(25, 15, 'owns');
+      vert(25, 35);
+      horiz(35, 36);
+      edge(25, 'r', 26, 'l', 'ref');
+      edge(26, 'r', 44, 'r', 'ref', [[2758, 754], [2758, 1070], [1966, 1070], [1966, 1174]], 0, 0, true);
+      wlabel(2388, 1070, 'useInputSlot → bindSlot');
+      edge(16, 'b', 43, 'r', 'ref', [[2580, 668], [2024, 668], [2024, 1086], [1448, 1086]], 0, 44, true);
+
+      // Zone 4: WASM & Worker
+      horiz(7, 8, 'owns');
+      vert(7, 17, 'impl');
+      edge(22, 'r', 17, 'l', 'ref', [[1216, 720], [1216, 636], [2768, 636], [2768, 544]], -34, 0, true);
+      wlabel(2004, 636, 'StepHost (beginStep / endStep)');
+      edge(7, 'b', 18, 't', 'ref', [[3032, 424], [3372, 424]], 44, 0);
+      edge(18, 'r', 8, 'r', 'impl', [[3548, 544], [3548, 334]]);
+      edge(18, 'b', 27, 't', 'ref', [[3372, 650], [2988, 650]]);
+      horiz(27, 28);
+      edge(18, 'b', 37, 't', 'ref', [[3416, 668], [3180, 668], [3180, 864], [2988, 864]], 44, 0);
+      horiz(37, 38, 'owns-wasm');
+      edge(35, 'b', 7, 'l', 'ref', [[2196, 1050], [2784, 1050], [2784, 334]], 0, 0, true);
+      wlabel(2784, 650, 'onChanges');
+
+      // Bottom strip: 5 Command Domain cards + 3 editor.pointer InputGroup Slot cards
+      const cmdBanner = draw(bottomLayer, 'g', {});
+      draw(cmdBanner, 'title', {}, showcaseCommandsMeta.name + '\n' + showcaseCommandsMeta.source);
+
+      commandDomains.forEach((d, i) => {
+        const x = 60 + i * 702;
+        const y = 1424;
+        const w = 674;
+        const h = 238;
+        const g = draw(bottomLayer, 'g', { transform: 'translate(' + x + ' ' + y + ')', 'data-domain': d.id });
+        draw(g, 'title', {}, d.cls + ' · ' + d.count + '\n' + d.source);
+        draw(g, 'rect', { width: w, height: h, rx: 10, fill: '#ffffff', stroke: '#7d98aa', 'stroke-width': 2.2 });
+        draw(g, 'path', { d: 'M0 64V10Q0 0 10 0H' + (w - 10) + 'Q' + w + ' 0 ' + w + ' 10V64Z', fill: '#e6eff5', stroke: '#7d98aa', 'stroke-width': 2.2 });
+        draw(g, 'text', { x: 24, y: 42, class: 'strip-title' }, d.cls);
+        draw(g, 'text', { x: w - 24, y: 40, class: 'strip-meta', 'text-anchor': 'end' }, d.count);
+        draw(g, 'text', { x: 24, y: 112, class: 'strip-note' }, d.desc);
+        draw(g, 'text', { x: 24, y: 158, class: 'strip-meta-teal' }, d.files);
+        fitText(g, 'strip-meta', d.source, 24, 206, w - 48, {}, 14);
+      });
+
+      const groupGeoms = [
+        { x: 60, w: 1812, cols: 6 },
+        { x: 1902, w: 805, cols: 3 },
+        { x: 2737, w: 805, cols: 3 },
+      ];
+      inputGroups.forEach((grp, idx) => {
+        const { x, w, cols } = groupGeoms[idx];
+        const y = 1698;
+        const h = 262;
+        const g = draw(bottomLayer, 'g', {
+          class: 'input-group-card',
+          transform: 'translate(' + x + ' ' + y + ')',
+          'data-group': grp.id,
+        });
+        draw(g, 'title', {}, 'editor.pointer.' + grp.id + ' (' + grp.constName + ')\n' + grp.source);
+        draw(g, 'rect', { width: w, height: h, rx: 10, fill: '#f0f8f8', stroke: '#4d939b', 'stroke-width': 2.3 });
+        draw(g, 'path', { d: 'M0 62V10Q0 0 10 0H' + (w - 10) + 'Q' + w + ' 0 ' + w + ' 10V62Z', fill: '#007d91', stroke: '#00697b', 'stroke-width': 2.2 });
+        draw(g, 'text', { x: 24, y: 41, class: 'strip-title-inv' }, 'pointer.' + grp.id);
+        draw(g, 'text', { x: w - 24, y: 40, class: 'strip-meta-inv', 'text-anchor': 'end' }, grp.layer + ' · ' + grp.slots.length + ' slots');
+
+        const padX = 24;
+        const gapX = 14;
+        const pillW = (w - padX * 2 - gapX * (cols - 1)) / cols;
+        const pillH = grp.slots.length > 3 ? 64 : 112;
+        grp.slots.forEach((slotName, sIdx) => {
+          const c = sIdx % cols;
+          const r = Math.floor(sIdx / cols);
+          const px = padX + c * (pillW + gapX);
+          const py = grp.slots.length > 3 ? 88 + r * 82 : 106;
+          const priority = grp.slots.length - sIdx;
+          draw(g, 'rect', { x: px, y: py, width: pillW, height: pillH, rx: 8, fill: '#ffffff', stroke: '#84aeb5', 'stroke-width': 1.8 });
+          draw(g, 'rect', { x: px + 10, y: py + (pillH - 28) / 2, width: 42, height: 28, rx: 6, fill: sIdx === 0 ? '#007d91' : '#3d6377' });
+          draw(g, 'text', { x: px + 31, y: py + (pillH + 10) / 2, class: 'slot-rank' }, 'P' + priority);
+          fitText(g, 'slot-pill-text', slotName, px + 64, py + (pillH + 11) / 2, pillW - 78, {}, 13);
+        });
+      });
+
+      // Slide 03 dynamic list & 3-store + unified pointer UML cards
+      const toolsSvg = document.getElementById('toolsDiagram');
+      function drawT(parent, tag, attrs, content) {
+        const el = document.createElementNS(toolsSvg.namespaceURI, tag);
+        for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+        if (content !== undefined) el.textContent = content;
+        parent.append(el);
+        return el;
+      }
+      // Proportional font-size step-down only — zero glyph squishing!
+      function fitT(parent, className, value, x, y, maxWidth, minSize = 12.5) {
+        const el = drawT(parent, 'text', { class: className, x, y }, value);
+        if (el.getComputedTextLength && maxWidth > 0) {
+          const w = el.getComputedTextLength();
+          if (w > maxWidth) {
+            const cur = parseFloat(getComputedStyle(el).fontSize) || 18;
+            const next = Math.max(minSize, Math.floor(((cur * maxWidth) / w) * 10) / 10);
+            el.style.fontSize = next + 'px';
+          }
+        }
+        return el;
+      }
+
+      const sharedSpecs = [
+        // Row 0 (y=244, h=168)
+        { x: 548, y: 244, h: 168, cls: 'key', kind: 'class', name: 'Editor', purpose: '에디터 진입점 (130줄)', api: '3 stores · pointer · bus', source: 'examples/showcase/src/editor-core/editor.ts:30' },
+        { x: 884, y: 244, h: 168, cls: 'key', kind: 'abstract', name: 'BaseEditorCore', purpose: '공통 코어 (SDK)', api: 'tools · runner · pointer', source: 'packages/fast-mesh-wasm/src/editor/editor-core.ts:61' },
+        { x: 1220, y: 244, h: 168, cls: 'editor', kind: 'class', name: 'CommandRunner', purpose: '명령 실행기', api: 'run() · runSync() · busy', source: 'packages/fast-mesh-wasm/src/editor/command-runner.ts:83' },
+        { x: 1556, y: 244, h: 168, cls: 'contract', kind: 'interface', name: 'EditorCommand', purpose: '개별 기능 명령', api: 'canExecute() · execute()', source: 'packages/fast-mesh-wasm/src/editor/command-runner.ts:21' },
+        // Row 1 (y=520, h=168) — [1,0] is rendered separately as the 3-Store composite card
+        { x: 884, y: 520, h: 168, cls: 'editor', kind: 'class', name: 'ToolManager', purpose: '도구 전환 · 정리', api: 'register() · syncActive()', source: 'packages/fast-mesh-wasm/src/editor/tool-manager.ts:51' },
+        { x: 1220, y: 520, h: 168, cls: 'key', kind: 'class', name: 'ShowcasePointerRouter', smallName: true, purpose: '입력 분배 라우터 (18개)', api: 'modal · handles · scene', source: 'examples/showcase/src/editor-core/pointer-router.ts:60' },
+        { x: 1556, y: 520, h: 168, cls: 'key', kind: 'class', name: 'InputGroup', purpose: '입력 우선순위 그룹', api: 'slots[] · bindSlot()', source: 'packages/fast-mesh-wasm/src/editor/input-group.ts:56' },
+        // Row 2 (y=808, h=168)
+        { x: 548, y: 808, h: 168, cls: 'renderer', kind: 'class', name: 'ThreeViewportAdapter', smallName: true, purpose: 'Three.js 뷰포트 연결', api: 'attach() · camera', source: 'examples/showcase/src/viewport/ux/three-viewport-adapter.ts:36' },
+        { x: 884, y: 808, h: 168, cls: 'contract', kind: 'interface', name: 'ToolDefinition', purpose: '도구 정의', api: 'id · input? · open()', source: 'packages/fast-mesh-wasm/src/editor/tool-manager.ts:35' },
+        { x: 1220, y: 808, h: 168, cls: 'wasm', kind: 'class', name: 'SceneStore', purpose: '장면 상태 · 이력 관리', api: 'beginStep() · endStep()', source: 'packages/fast-mesh-wasm/src/store/store.ts:104' },
+        { x: 1556, y: 808, h: 168, cls: 'wasm', kind: 'struct', name: 'History (Rust)', purpose: '변경분 저장 · Undo/Redo', api: 'undo() · redo() · end()', source: 'crates/fast-mesh-scene/src/history.rs:288' },
+      ];
+
+      function renderTools() {
+        const domainList = document.getElementById('domainList');
+        const inputGroupList = document.getElementById('inputGroupList');
+        const sharedLayer = document.getElementById('sharedClasses');
+        if (sharedLayer.childElementCount) return;
+
+        commandDomains.forEach((d, idx) => {
+          const y = 310 + idx * 62;
+          const row = drawT(domainList, 'g', { transform: 'translate(64 ' + y + ')' });
+          drawT(row, 'title', {}, d.cls + '\n' + d.source);
+          if (idx > 0) drawT(row, 'path', { d: 'M18 0H402', stroke: '#cbd9e1', 'stroke-width': 1.5 });
+          drawT(row, 'text', { class: 'panel-row-name', x: 22, y: 27 }, d.id);
+          drawT(row, 'text', { class: 'panel-row-count', x: 398, y: 26 }, d.count);
+          drawT(row, 'text', { class: 'panel-row-desc', x: 22, y: 50 }, d.desc);
+        });
+
+        const inputSummaries = [
+          'deform · sculpt · mask · select · pick',
+          'planeCut > sectionDrag > sliceDrag',
+          'selectionTap · contextMenu · hoverRay',
+        ];
+        inputGroups.forEach((grp, idx) => {
+          const y = 718 + idx * 92;
+          const row = drawT(inputGroupList, 'g', { transform: 'translate(64 ' + y + ')' });
+          drawT(row, 'title', {}, grp.constName + '\n' + grp.source);
+          if (idx > 0) drawT(row, 'path', { d: 'M18 0H402', stroke: '#b2d3d8', 'stroke-width': 1.5 });
+          drawT(row, 'text', { class: 'panel-row-name', x: 22, y: 34 }, 'pointer.' + grp.id);
+          drawT(row, 'text', { class: 'panel-row-count', x: 398, y: 33 }, grp.slots.length + '슬롯');
+          fitT(row, 'panel-row-desc', inputSummaries[idx], 22, 67, 376);
+        });
+
+        // 3-Store composite card at [1,0] (x=548, y=516, w=292, h=176)
+        const storesCard = drawT(sharedLayer, 'g', {
+          class: 'shared-card editor',
+          transform: 'translate(548 516)',
+        });
+        drawT(
+          storesCard,
+          'title',
+          {},
+          '3 Consolidated ExternalStores\n' +
+            'EditorDocument: examples/showcase/src/editor-core/document/editor-document.ts:198\n' +
+            'EditorView: examples/showcase/src/editor-core/state/editor-view.ts:225\n' +
+            'EditorTools: examples/showcase/src/editor-core/state/editor-tools.ts:223',
+        );
+        drawT(storesCard, 'rect', { class: 't-body', width: 292, height: 176, rx: 12 });
+        drawT(storesCard, 'path', { class: 't-head', d: 'M0 44V12Q0 0 12 0H280Q292 0 292 12V44Z' });
+        drawT(storesCard, 'text', { class: 't-kind', x: 146, y: 28, 'font-weight': 700 }, '«상태 저장소 3개»');
+        const storeItems = [
+          ['EditorDocument', '문서 · 선택'],
+          ['EditorView', '화면 · 패널 · 이력'],
+          ['EditorTools', '도구 설정'],
+        ];
+        storeItems.forEach(([sname, srole], idx) => {
+          const py = 56 + idx * 38;
+          drawT(storesCard, 'rect', { x: 14, y: py, width: 264, height: 31, rx: 6, fill: '#f3f9fa', stroke: '#9fc4c9', 'stroke-width': 1.4 });
+          drawT(storesCard, 'text', { class: 'store-pill-name', x: 24, y: py + 21 }, sname);
+          drawT(storesCard, 'text', { class: 'store-pill-role', x: 268, y: py + 20 }, srole);
+        });
+
+        for (const s of sharedSpecs) {
+          const g = drawT(sharedLayer, 'g', {
+            class: 'shared-card ' + s.cls,
+            transform: 'translate(' + s.x + ' ' + s.y + ')',
+          });
+          drawT(g, 'title', {}, s.name + ' · ' + s.purpose + '\n' + s.source);
+          drawT(g, 'rect', { class: 't-body', width: 292, height: s.h, rx: 12 });
+          drawT(g, 'path', { class: 't-head', d: 'M0 78V12Q0 0 12 0H280Q292 0 292 12V78Z' });
+          fitT(g, 't-kind', '«' + s.kind + '»', 146, 27, 250);
+          fitT(g, s.smallName ? 't-name-sm' : 't-name', s.name, 146, 61, 260, 16);
+          fitT(g, 't-purpose', s.purpose, 146, 114, 260, 14);
+          fitT(g, 't-api', s.api, 146, 144, 260, 13);
+        }
+      }
+
+      // Click-to-zoom on Slide 04 centered on cursor
+      function zoom(fx, fy) {
+        const large = document.body.classList.toggle('large');
+        if (large) {
+          const box = svg.getBoundingClientRect();
+          window.scrollTo(
+            Math.max(0, fx * box.width - innerWidth / 2),
+            Math.max(0, fy * box.height - innerHeight / 2),
+          );
+        } else {
+          if (document.body.classList.contains('focus-inputs')) {
+            document.body.classList.remove('focus-inputs');
+            history.replaceState(null, '', '#classes');
+          }
+          window.scrollTo(0, 0);
+        }
+      }
+
+      svg.addEventListener('click', (e) => {
+        if (!window.getSelection().isCollapsed) return;
+        const r = svg.getBoundingClientRect();
+        zoom((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
+      });
+
+      const slides = Array.from(document.querySelectorAll('nav a[href^="#"]'), (link) => ({
+        link,
+        hash: link.hash,
+        diagram: document.getElementById(link.hash.slice(1) + 'Diagram'),
+      }));
+
+      for (const [index, { diagram }] of slides.entries()) {
+        if (diagram === svg) continue;
+        diagram.addEventListener('click', () => {
+          if (window.getSelection().isCollapsed && slides[index + 1]) {
+            location.hash = slides[index + 1].hash;
+          }
+        });
+      }
+
+      let currentSlide = 0;
+      function showSlide() {
+        const rawHash = location.hash;
+        const targetHash = rawHash === '#inputs' ? '#classes' : rawHash;
+        const idx = slides.findIndex((s) => s.hash === targetHash);
+        currentSlide = idx >= 0 ? idx : 0;
+        document.body.classList.remove('large', 'focus-inputs');
+        slides.forEach(({ diagram, link }, i) => {
+          diagram.toggleAttribute('hidden', i !== currentSlide);
+          if (i === currentSlide) link.setAttribute('aria-current', 'page');
+          else link.removeAttribute('aria-current');
+        });
+        if (slides[currentSlide].hash === '#tools') renderTools();
+        document.title = slides[currentSlide].diagram.querySelector('title').textContent;
+        if (rawHash === '#inputs') {
+          document.body.classList.add('focus-inputs');
+          zoom(0.5, 0.84);
+        } else {
+          window.scrollTo(0, 0);
+        }
+      }
+      showSlide();
+      window.addEventListener('hashchange', showSlide);
+      document.addEventListener('keydown', (e) => {
+        if (e.altKey || e.ctrlKey || e.metaKey) return;
+        if (e.key === 'Enter' && e.target.closest('a')) return;
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+          e.preventDefault();
+          const next = slides[currentSlide + (e.key === 'ArrowLeft' ? -1 : 1)];
+          if (next) location.hash = next.hash;
+          return;
+        }
+        if (slides[currentSlide].diagram !== svg) {
+          if (e.key === 'Enter' && slides[currentSlide + 1]) {
+            location.hash = slides[currentSlide + 1].hash;
+          }
+          return;
+        }
+        if (
+          e.key === 'Enter' ||
+          (e.key === 'Escape' && document.body.classList.contains('large'))
+        ) {
+          zoom(0.5, 0.5);
+        }
+      });
+    </script>
+  </body>
+</html>

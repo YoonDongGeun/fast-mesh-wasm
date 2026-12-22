@@ -164,7 +164,7 @@ describe("Workbench Tabs & Shell Slot Routing (#228)", () => {
     await act(async () => {
       sculptTabBtn.click();
     });
-    expect(editor.workspace.getSnapshot().activeTab).toBe("sculpt");
+    expect(editor.view.getSnapshot().activeTab).toBe("sculpt");
     expect(toolstrip?.querySelector('[data-tool-btn="sculpt"]')).not.toBeNull();
 
     // Arming sculpt then clicking Scale in ViewportQuickBar disarms sculpt cleanly.

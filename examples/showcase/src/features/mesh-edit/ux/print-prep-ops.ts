@@ -30,8 +30,8 @@ const ALLOWED_UP_AXES: readonly PlaceUpAxis[] = ["negZ", "posZ", "posY", "negY"]
 const alignToNormalByTarget = new WeakMap<object, boolean>();
 
 function alignKey(target: object): object {
-  const ws = (target as { workspace?: unknown }).workspace;
-  return ws !== null && typeof ws === "object" ? ws : target;
+  const view = (target as { view?: unknown }).view;
+  return view !== null && typeof view === "object" ? view : target;
 }
 
 export function getPlaceAlignToNormal(target: object): boolean {

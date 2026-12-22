@@ -201,9 +201,9 @@ describe("TransformCommands", () => {
     expect(scene.canUndo()).toBe(true);
 
     // Repeating is a no-op (no second undo entry).
-    const beforeNoOp = editor.workspace.getSnapshot().historyStack.cursor;
+    const beforeNoOp = editor.view.getSnapshot().historyStack.cursor;
     expect(editor.commands.transform.moveToOriginBottom.execute()).toBeNull();
-    expect(editor.workspace.getSnapshot().historyStack.cursor).toBe(beforeNoOp);
+    expect(editor.view.getSnapshot().historyStack.cursor).toBe(beforeNoOp);
 
     editor.undo();
     expect(scene.placement(box.mesh)).toEqual(original);
@@ -239,7 +239,7 @@ describe("TransformCommands", () => {
 
     const beforeBounds = bounds(scene, box);
     const beforePositions = Array.from(scene.views(box.mesh).positions());
-    const cursorBefore = editor.workspace.getSnapshot().historyStack.cursor;
+    const cursorBefore = editor.view.getSnapshot().historyStack.cursor;
 
     const applied = await editor.commands.transform.applyTransform.execute();
     expect(applied).toBe(true);
@@ -249,14 +249,14 @@ describe("TransformCommands", () => {
       scale: [1, 1, 1],
     });
     expect(bounds(scene, box)).toEqual(beforeBounds);
-    const cursorAfter = editor.workspace.getSnapshot().historyStack.cursor;
+    const cursorAfter = editor.view.getSnapshot().historyStack.cursor;
     expect(cursorAfter).toBe(cursorBefore + 1);
-    expect(editor.workspace.getSnapshot().historyStack.steps[cursorAfter - 1]?.label).toBe("Apply Transform");
+    expect(editor.view.getSnapshot().historyStack.steps[cursorAfter - 1]?.label).toBe("Apply Transform");
 
     // Calling again on identity placement is a no-op with no history entry added.
     const second = await editor.commands.transform.applyTransform.execute();
     expect(second).toBe(false);
-    expect(editor.workspace.getSnapshot().historyStack.cursor).toBe(cursorAfter);
+    expect(editor.view.getSnapshot().historyStack.cursor).toBe(cursorAfter);
 
     editor.undo();
     expect(scene.placement(box.mesh).translation).toEqual([5, -7, 2]);

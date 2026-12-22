@@ -1,7 +1,7 @@
 // On-demand single-tool floating right drawer for the Mesh Editor.
 // Renders nothing when `activeTool === null` so the 3D viewport stays wide open.
 import { useScene, useSelection } from "fast-mesh-wasm/react";
-import { useView, useWorkspace } from "../../editor-core/react";
+import { useView } from "../../editor-core/react";
 import type { ActiveToolId, GizmoMode } from "../../editor-core/state/types";
 import {
   AlignPanel,
@@ -60,7 +60,7 @@ export function ToolDrawer(props: EditorContextProps) {
   const [selection] = useSelection();
   const mode = useView((s) => s.gizmoMode);
   const onSetMode = (next: GizmoMode) => editor.view.setGizmoMode(next);
-  const activeTool = useWorkspace((s) => s.activeTool);
+  const activeTool = useView((s) => s.activeTool);
   const rightVisible = useView((s) => s.rightVisible);
   const drawerVisible = activeTool !== null && rightVisible;
 

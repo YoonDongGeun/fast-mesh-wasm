@@ -25,9 +25,8 @@ export function InspectLayers(props: { scene: Scene | WorkerScene; items: readon
   const editor = useEditor();
   const runtime = useViewportRuntime();
   useEffect(() => {
-    return editor.pointer.register({
+    return editor.pointer.modal.bindSlot("inspectPick", {
       id: "inspect-surface-pick",
-      layer: "modal",
       owner: "inspect",
       enabled: () => {
         const t = editor.toolState.getSnapshot().inspectTool;

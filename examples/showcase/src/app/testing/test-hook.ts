@@ -41,7 +41,7 @@ export function installTestHook(
   editor: Editor,
   loader?: { cancelJob(id: number): void },
 ): void {
-  const { document: doc, view, workspace, toolState } = editor;
+  const { document: doc, view, toolState } = editor;
   const runtime = () => getEditorViewportRuntime(editor);
   const nameOf = (m: unknown) => doc.getSnapshot().items.find((i) => i.mesh === m)?.name ?? null;
   const find = (name: string) => {
@@ -104,7 +104,7 @@ export function installTestHook(
       return { triangles: (shown?.walls.indices.length ?? 0) / 3, opacity: material?.opacity ?? null };
     },
     /** The status bar's notice that an action cannot be undone (#281), or null. */
-    historyNotice: () => workspace.getSnapshot().historyNotice?.text ?? null,
+    historyNotice: () => view.getSnapshot().historyNotice?.text ?? null,
     /** What the mesh's list picture cost, and how many were started and finished. */
     meshPreview: (name: string) => meshPreviewStats(find(name).mesh),
     /** Draws the mesh's list picture again now, as an edit would after its quiet time. */
@@ -120,7 +120,7 @@ export function installTestHook(
     /** A mesh's stored positions, as the engine holds them. */
     positions: (name: string) => Array.from(store.scene.views(find(name).mesh).positions()),
     indices: (name: string) => Array.from(store.scene.views(find(name).mesh).indices()),
-    jobs: () => workspace.getSnapshot().jobs.map((j) => ({ ...j })),
+    jobs: () => view.getSnapshot().jobs.map((j) => ({ ...j })),
     /** The large-file UX state: the decimate toggle and the URL thresholds. */
     bigFile: () => {
       let params = { warnTriangles: 500_000, decimateTriangles: 1_000_000, decimateTarget: 200_000 };

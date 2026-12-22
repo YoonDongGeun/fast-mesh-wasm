@@ -12,12 +12,16 @@ import type { ActiveToolId } from "../src/editor-core/state/types";
 import type { CameraPreset, CameraStep } from "../src/editor-core/state/types";
 import type { InteractionKind } from "../src/editor-core/interaction-controller";
 import {
+  BaseEditorCore,
   CameraBridge,
   type CameraPort,
   CleanupRegistry,
   Editor,
   type EditorCore,
-  EditorWorkspace,
+  EditorView,
+  HANDLE_INPUT_SLOTS,
+  MODAL_INPUT_SLOTS,
+  SCENE_INPUT_SLOTS,
   type ShowcaseToolDefinition,
   type ViewportRenderer,
 } from "../src/editor-core";
@@ -151,7 +155,7 @@ describe("Editor lifecycle, ToolManager, PointerRouter, and EditorScene", () => 
     expect(editor.scene.cleanup.overlayCount).toBe(1);
 
     editor.cancelTool();
-    expect(editor.workspace.getSnapshot().activeTool).toBeNull();
+    expect(editor.view.getSnapshot().activeTool).toBeNull();
     expect(editor.tools.activeId).toBeNull();
     expect(activeSignal!.aborted).toBe(true);
     expect(editor.scene.cleanup.overlayCount).toBe(0);
@@ -267,7 +271,7 @@ describe("Editor lifecycle, ToolManager, PointerRouter, and EditorScene", () => 
 
   it("clears planeCutPreview and segmentCut.armed cleanly via Editor.tools on switch, close, cancel, and dispose", () => {
     const { store, editor } = makeEditor();
-    const { toolState, workspace } = editor;
+    const { toolState, view } = editor;
     const mesh = store.addMesh(TRI_POS, TRI_IDX);
 
     // 1. Switching away from planeCut clears planeCutPreview.
@@ -289,13 +293,13 @@ describe("Editor lifecycle, ToolManager, PointerRouter, and EditorScene", () => 
     toolState.patchSegmentCut({ armed: true, mode: "seeds" });
     editor.cancelTool();
     expect(toolState.getSnapshot().segmentCut.armed).toBe(false);
-    expect(workspace.getSnapshot().activeTool).toBeNull();
+    expect(view.getSnapshot().activeTool).toBeNull();
 
-    // 4. Plain EditorWorkspace.setActiveTool without Editor stays a pure setter (does not clear tool state).
-    const orphanWorkspace = new EditorWorkspace();
-    orphanWorkspace.setActiveTool("planeCut");
+    // 4. Plain EditorView.setActiveTool without Editor stays a pure setter (does not clear tool state).
+    const orphanView = new EditorView();
+    orphanView.setActiveTool("planeCut");
     toolState.setPlaneCutPreview({ mesh, axis: "x", offset: 0, customNormal: [1, 0, 0] });
-    orphanWorkspace.setActiveTool(null);
+    orphanView.setActiveTool(null);
     expect(toolState.getSnapshot().planeCutPreview).not.toBeNull();
 
     // 5. editor.dispose() disposes active tool session cleanly.
@@ -303,5 +307,194 @@ describe("Editor lifecycle, ToolManager, PointerRouter, and EditorScene", () => 
     toolState.setPlaneCutPreview({ mesh, axis: "y", offset: 0, customNormal: [0, 1, 0] });
     editor.dispose();
     expect(toolState.getSnapshot().planeCutPreview).toBeNull();
+  });
+
+  it("extends BaseEditorCore and exposes declarative modal (12), handles (3), and scene (3) InputGroups on editor.pointer", () => {
+    const { editor } = makeEditor();
+    expect(editor).toBeInstanceOf(BaseEditorCore);
+    expect("inputs" in editor).toBe(false);
+    expect(editor.pointer.modal.slots).toEqual(MODAL_INPUT_SLOTS);
+    expect(editor.pointer.modal.slots).toHaveLength(12);
+    expect(editor.pointer.handles.slots).toEqual(HANDLE_INPUT_SLOTS);
+    expect(editor.pointer.handles.slots).toHaveLength(3);
+    expect(editor.pointer.scene.slots).toEqual(SCENE_INPUT_SLOTS);
+    expect(editor.pointer.scene.slots).toHaveLength(3);
+    editor.dispose();
+  });
+
+  it("dispatches editor.pointer InputGroups strictly in declared slot precedence order regardless of bind order", () => {
+    const { editor } = makeEditor();
+    const sample = { phase: "down" as const, clientX: 10, clientY: 20, button: 0, shiftKey: false, pointerType: "mouse" };
+    const tapSample = {
+      downX: 10,
+      downY: 20,
+      clientX: 10,
+      clientY: 20,
+      button: 0,
+      shiftKey: false,
+      pointerType: "mouse",
+    };
+
+    // 1. Modal slots: bind deformSurface before deformCage -> deformCage still runs first.
+    const modalOrder: string[] = [];
+    editor.pointer.modal.bindSlot("deformSurface", {
+      id: "deform-surface-drag",
+      owner: "wave6Deform",
+      onPointer: () => {
+        modalOrder.push("deformSurface");
+        return false;
+      },
+    });
+    editor.pointer.modal.bindSlot("deformCage", {
+      id: "deform-ffd-cage",
+      owner: "wave6Deform",
+      onPointer: () => {
+        modalOrder.push("deformCage");
+        return false;
+      },
+    });
+    editor.toolState.updateWave6((w) => ({ ...w, deform: { ...w.deform, activeTool: "ffdCage" } }));
+    editor.pointer.dispatch(sample);
+    expect(modalOrder).toEqual(["deformCage", "deformSurface"]);
+    editor.toolState.disarmWave6Tools();
+
+    // 2. Handle slots: bind sliceDrag, sectionDrag, planeCut -> planeCut > sectionDrag > sliceDrag.
+    const handleOrder: string[] = [];
+    editor.pointer.handles.bindSlot("sliceDrag", {
+      id: "ct-slice-handle",
+      onPointer: () => {
+        handleOrder.push("sliceDrag");
+        return false;
+      },
+    });
+    editor.pointer.handles.bindSlot("sectionDrag", {
+      id: "section-plane-handle",
+      onPointer: () => {
+        handleOrder.push("sectionDrag");
+        return false;
+      },
+    });
+    editor.pointer.handles.bindSlot("planeCut", {
+      id: "plane-cut-handle",
+      onPointer: () => {
+        handleOrder.push("planeCut");
+        return false;
+      },
+    });
+    editor.pointer.dispatch(sample);
+    expect(handleOrder).toEqual(["planeCut", "sectionDrag", "sliceDrag"]);
+
+    // 3. Scene slots: bind hoverRay, contextMenu, selectionTap -> selectionTap > contextMenu > hoverRay.
+    const scenePointerOrder: string[] = [];
+    const sceneTapOrder: string[] = [];
+    editor.pointer.scene.bindSlot("hoverRay", {
+      id: "hover-ray",
+      onPointer: () => {
+        scenePointerOrder.push("hoverRay");
+        return false;
+      },
+      onTap: () => {
+        sceneTapOrder.push("hoverRay");
+        return false;
+      },
+    });
+    editor.pointer.scene.bindSlot("contextMenu", {
+      id: "viewport-context-menu",
+      onPointer: () => {
+        scenePointerOrder.push("contextMenu");
+        return false;
+      },
+      onTap: () => {
+        sceneTapOrder.push("contextMenu");
+        return false;
+      },
+    });
+    editor.pointer.scene.bindSlot("selectionTap", {
+      id: "viewport-selection-tap",
+      onPointer: () => {
+        scenePointerOrder.push("selectionTap");
+        return false;
+      },
+      onTap: () => {
+        sceneTapOrder.push("selectionTap");
+        return false;
+      },
+    });
+    editor.pointer.dispatch(sample);
+    expect(scenePointerOrder).toEqual(["selectionTap", "contextMenu", "hoverRay"]);
+    editor.pointer.dispatchTap(tapSample);
+    expect(sceneTapOrder).toEqual(["selectionTap", "contextMenu", "hoverRay"]);
+
+    editor.dispose();
+  });
+
+  it("disposes editor.pointer InputGroups on editor.dispose() so bound slot handlers stop receiving events", () => {
+    const { editor } = makeEditor();
+    const modalFn = vi.fn(() => true);
+    const handleFn = vi.fn(() => true);
+    const sceneFn = vi.fn(() => true);
+
+    editor.pointer.modal.bindSlot("sculpt", { owner: "sculpt", onPointer: modalFn });
+    editor.pointer.handles.bindSlot("planeCut", { onPointer: handleFn });
+    editor.pointer.scene.bindSlot("hoverRay", { onPointer: sceneFn });
+
+    const sample = { phase: "down" as const, clientX: 5, clientY: 5, button: 0, shiftKey: false, pointerType: "mouse" };
+    expect(editor.pointer.dispatch(sample)).toBe(true);
+    expect(handleFn).toHaveBeenCalledTimes(1);
+
+    editor.dispose();
+
+    expect(editor.pointer.modal.isBound("sculpt")).toBe(false);
+    expect(editor.pointer.handles.isBound("planeCut")).toBe(false);
+    expect(editor.pointer.scene.isBound("hoverRay")).toBe(false);
+    expect(editor.pointer.dispatch(sample)).toBe(false);
+    expect(modalFn).not.toHaveBeenCalled();
+    expect(handleFn).toHaveBeenCalledTimes(1);
+    expect(sceneFn).not.toHaveBeenCalled();
+  });
+
+  it("reports 'dispose' (not 'unregister') to active capture and clears all 3 groups on standalone pointer.dispose()", () => {
+    const { editor } = makeEditor();
+    const lostReasons: string[] = [];
+    const handleFn = vi.fn(() => "capture" as const);
+
+    editor.pointer.modal.bindSlot("sculpt", { owner: "sculpt", onPointer: () => "pass" });
+    editor.pointer.handles.bindSlot("planeCut", {
+      onPointer: handleFn,
+      onCaptureLost: (reason) => lostReasons.push(reason),
+    });
+    editor.pointer.scene.bindSlot("hoverRay", { onPointer: () => "pass" });
+
+    const sample = { phase: "down" as const, clientX: 5, clientY: 5, button: 0, shiftKey: false, pointerType: "mouse" };
+    expect(editor.pointer.dispatchPointer(sample)).toBe("capture");
+    expect(editor.pointer.activeCapture).not.toBeNull();
+
+    editor.pointer.dispose();
+
+    expect(lostReasons).toEqual(["dispose"]);
+    expect(editor.pointer.modal.isBound("sculpt")).toBe(false);
+    expect(editor.pointer.handles.isBound("planeCut")).toBe(false);
+    expect(editor.pointer.scene.isBound("hoverRay")).toBe(false);
+    editor.dispose();
+  });
+
+  it("exposes 3 peer stores (no workspace) with workspace fields on editor.view", () => {
+    const { editor } = makeEditor();
+    expect("workspace" in editor).toBe(false);
+    const snap = editor.view.getSnapshot() as unknown as Record<string, unknown>;
+    for (const key of [
+      "activeEditor",
+      "activeTab",
+      "activeTool",
+      "toast",
+      "commandPaletteOpen",
+      "jobs",
+      "historyStack",
+      "historyOpen",
+      "historyNotice",
+    ]) {
+      expect(key in snap, `expected ${key} on editor.view.getSnapshot()`).toBe(true);
+    }
+    editor.dispose();
   });
 });

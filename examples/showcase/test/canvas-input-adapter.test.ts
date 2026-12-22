@@ -375,4 +375,163 @@ describe("CanvasInputAdapter & ThreeViewportAdapter", () => {
     editor.dispose();
     canvas.remove();
   });
+
+  it("exposes adapter.camera, syncs navigationLock in either bind/attach order, forwards focusOn, and restores headless fallback on detach", () => {
+    // Case 1: bindViewport() BEFORE editor.scene.attach(adapter)
+    const first = makeSetup();
+    expect(first.adapter.camera).toBeDefined();
+    const releasePreLock = first.editor.scene.camera.lockNavigation("pre-attach-lock");
+    const unbind1 = first.adapter.bindViewport({
+      canvas: first.canvas,
+      getCamera: () => first.camera,
+      orbit: first.fakeOrbit,
+    });
+    expect(first.fakeOrbit.enabled).toBe(true);
+    const detach1 = first.editor.scene.attach(first.adapter);
+    expect(first.editor.scene.camera.active).toBe(first.adapter.camera);
+    expect(first.fakeOrbit.enabled).toBe(false);
+    releasePreLock();
+    expect(first.fakeOrbit.enabled).toBe(true);
+
+    const releaseWhileAttached = first.editor.scene.camera.lockNavigation("tool-lock");
+    expect(first.fakeOrbit.enabled).toBe(false);
+
+    const mesh = first.store.addMesh(new Float64Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), new Uint32Array([0, 1, 2]));
+    first.editor.scene.camera.focusOn(mesh, [0, 0, 1]);
+    expect(first.editor.view.getSnapshot().focusRequest?.mesh).toBe(mesh);
+
+    // Detaching while locked restores headless fallback CameraPort and unlocks detached orbit
+    detach1();
+    expect(first.fakeOrbit.enabled).toBe(true);
+    expect(first.editor.scene.camera.active).not.toBeNull();
+    expect(first.editor.scene.camera.active).not.toBe(first.adapter.camera);
+    const mesh2 = first.store.addMesh(new Float64Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), new Uint32Array([0, 1, 2]));
+    first.editor.scene.camera.focusOn(mesh2, [1, 0, 0]);
+    expect(first.editor.view.getSnapshot().focusRequest?.mesh).toBe(mesh2);
+
+    releaseWhileAttached();
+    unbind1();
+    first.editor.dispose();
+    first.canvas.remove();
+
+    // Case 2: bindViewport() AFTER editor.scene.attach(adapter)
+    const second = makeSetup();
+    const detach2 = second.editor.scene.attach(second.adapter);
+    const releaseBeforeBind = second.editor.scene.camera.lockNavigation("locked-before-bind");
+    const unbind2 = second.adapter.bindViewport({
+      canvas: second.canvas,
+      getCamera: () => second.camera,
+      orbit: second.fakeOrbit,
+    });
+    expect(second.fakeOrbit.enabled).toBe(false);
+    releaseBeforeBind();
+    expect(second.fakeOrbit.enabled).toBe(true);
+    const releaseAfterBind = second.editor.scene.camera.lockNavigation("locked-after-bind");
+    expect(second.fakeOrbit.enabled).toBe(false);
+    releaseAfterBind();
+    expect(second.fakeOrbit.enabled).toBe(true);
+
+    unbind2();
+    detach2();
+    second.editor.dispose();
+    second.canvas.remove();
+  });
+
+  it("restores orbit.enabled = true when bindViewport() cleanup runs while navigationLock is held", () => {
+    const { editor, canvas, camera, fakeOrbit, adapter } = makeSetup();
+    const detach = editor.scene.attach(adapter);
+    const unbind = adapter.bindViewport({ canvas, getCamera: () => camera, orbit: fakeOrbit });
+
+    const releaseLock = editor.scene.camera.lockNavigation("tool-lock");
+    expect(fakeOrbit.enabled).toBe(false);
+
+    unbind();
+    expect(fakeOrbit.enabled).toBe(true);
+    expect(editor.scene.camera.navigationLocked).toBe(true);
+
+    const orbit2 = { enabled: true } as unknown as TrackballControls;
+    const unbind2 = adapter.bindViewport({ canvas, getCamera: () => camera, orbit: orbit2 });
+    expect(orbit2.enabled).toBe(false);
+    expect(fakeOrbit.enabled).toBe(true);
+
+    releaseLock();
+    expect(orbit2.enabled).toBe(true);
+    expect(fakeOrbit.enabled).toBe(true);
+
+    unbind2();
+    detach();
+    editor.dispose();
+    canvas.remove();
+  });
+
+  it("restores previous orbit on rebind overwrite while locked and ignores stale unbind", () => {
+    const { editor, canvas, camera, fakeOrbit: orbitA, adapter } = makeSetup();
+    const orbitB = { enabled: true } as unknown as TrackballControls;
+    const detach = editor.scene.attach(adapter);
+    const unbindA = adapter.bindViewport({ canvas, getCamera: () => camera, orbit: orbitA });
+
+    const releaseLock = editor.scene.camera.lockNavigation("tool-lock");
+    expect(orbitA.enabled).toBe(false);
+
+    const unbindB = adapter.bindViewport({ canvas, getCamera: () => camera, orbit: orbitB });
+    expect(orbitA.enabled).toBe(true);
+    expect(orbitB.enabled).toBe(false);
+
+    // Stale unbindA must not touch orbitB
+    unbindA();
+    expect(orbitA.enabled).toBe(true);
+    expect(orbitB.enabled).toBe(false);
+
+    releaseLock();
+    expect(orbitB.enabled).toBe(true);
+
+    unbindB();
+    detach();
+    editor.dispose();
+    canvas.remove();
+  });
+
+  it("restores orbit.enabled = true when adapter.dispose() runs while navigationLock is held", () => {
+    const { editor, canvas, camera, fakeOrbit, adapter } = makeSetup();
+    const detach = editor.scene.attach(adapter);
+    const unbind = adapter.bindViewport({ canvas, getCamera: () => camera, orbit: fakeOrbit });
+
+    const releaseLock = editor.scene.camera.lockNavigation("tool-lock");
+    expect(fakeOrbit.enabled).toBe(false);
+
+    adapter.dispose();
+    expect(fakeOrbit.enabled).toBe(true);
+
+    releaseLock();
+    unbind();
+    detach();
+    editor.dispose();
+    canvas.remove();
+  });
+
+  it("restores runtime.orbit.enabled = true on unbind and dispose when binding.orbit is omitted", () => {
+    const { editor, canvas, camera, adapter } = makeSetup();
+    const runtimeOrbit = { enabled: true } as unknown as TrackballControls;
+    adapter.runtime.orbit = runtimeOrbit;
+
+    const detach = editor.scene.attach(adapter);
+    const unbind = adapter.bindViewport({ canvas, getCamera: () => camera });
+    const releaseLock = editor.scene.camera.lockNavigation("tool-lock");
+    expect(runtimeOrbit.enabled).toBe(false);
+
+    unbind();
+    expect(runtimeOrbit.enabled).toBe(true);
+
+    const unbind2 = adapter.bindViewport({ canvas, getCamera: () => camera });
+    expect(runtimeOrbit.enabled).toBe(false);
+
+    adapter.dispose();
+    expect(runtimeOrbit.enabled).toBe(true);
+
+    releaseLock();
+    unbind2();
+    detach();
+    editor.dispose();
+    canvas.remove();
+  });
 });

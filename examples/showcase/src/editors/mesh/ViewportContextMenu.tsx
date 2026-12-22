@@ -291,7 +291,7 @@ export function ViewportContextMenu(props: ViewportContextMenuProps) {
             data-action="vp-ctx-sculpt-exit"
             onClick={() => {
               toolState.setSculpt(null);
-              editor.workspace.showToast("Exited Sculpt mode", "info");
+              editor.view.showToast("Exited Sculpt mode", "info");
               onClose();
             }}
           >
@@ -714,7 +714,7 @@ export function ViewportContextMenu(props: ViewportContextMenuProps) {
             data-action="vp-ctx-search"
             onClick={() => {
               onClose();
-              editor.workspace.setCommandPaletteOpen(true);
+              editor.view.setCommandPaletteOpen(true);
             }}
           >
             <Icon name="search" size={13} />

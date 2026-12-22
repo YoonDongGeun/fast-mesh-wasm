@@ -1,14 +1,14 @@
 // Interactive 3D cutting plane preview & drag handle for Plane Cut:
 // renders a translucent preview quad + perimeter frame + center sphere handle
 // over the active mesh and lets the user drag directly along the normal axis.
-// Routed through `PointerRouter` (`layer: "handle"`): capture automatically
+// Routed through `editor.pointer.handles` (`"planeCut"` slot): capture automatically
 // locks camera navigation via `NavigationLock`.
 import { useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useEditor, useToolState } from "../../../editor-core/react";
 import type { Item } from "../../../editor-core/state/types";
-import { useViewportInteraction } from "../../../viewport/ux/use-viewport-interaction";
+import { useInputSlot } from "../../../viewport/ux/use-viewport-interaction";
 
 function resolveNormal(axis: "x" | "y" | "z" | "custom", custom: readonly [number, number, number]): THREE.Vector3 {
   if (axis === "x") return new THREE.Vector3(1, 0, 0);
@@ -99,11 +99,11 @@ export function PlaneCutPreviewLayer(props: { items: readonly Item[] }) {
     };
   }, [preview === null || item === null]);
 
-  useViewportInteraction(
+  useInputSlot(
+    editor.pointer.handles,
+    "planeCut",
     {
       id: "plane-cut-handle",
-      layer: "handle",
-      priority: 15,
       onPointer(sample, ctx) {
         const cur = editor.toolState.getSnapshot().planeCutPreview;
         if (cur === null || item === null) {
