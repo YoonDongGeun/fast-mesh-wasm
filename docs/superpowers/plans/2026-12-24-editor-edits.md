@@ -215,7 +215,10 @@ class Edits { constructor(options: EditsOptions); /* 6.2절 */ dispose(): void }
 
 **Interfaces — Produces:** `installHistoryWatch(editor: Editor, report?: (message: string) => void): () => void`. 기본 `report`는 `console.error`. 규칙은 설계 11절 "실행 중 감시" 그대로(줄 100개, 메모리로 버린 단계 예외).
 
-- [ ] 어긋나게 만든 경우 한 번 알리고, 정상 흐름과 예외 두 가지에서는 알리지 않는다. `test-hook`에서 켠다. 커밋.
+- [x] 어긋나게 만든 경우 한 번 알리고, 정상 흐름과 예외 두 가지에서는 알리지 않는다. `test-hook`에서 켠다. 커밋.
+  - 단계 수로는 안 보이는 것도 알린다: 편집을 거치지 않은 변경(줄 이름이 `Edit`).
+  - 테스트 도우미의 `settle()`도 끝날 때마다 같은 비교를 한다.
+  - 함께 고친 것: 되돌린 단계가 되돌리기 메모리보다 커서 다시 실행할 수 없으면 그 줄도 사라진다.
 
 ### Task 17: 전체 확인
 

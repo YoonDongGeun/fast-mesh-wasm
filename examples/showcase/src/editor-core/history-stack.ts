@@ -9,29 +9,36 @@ export type HistoryRows = Pick<
   "pushHistoryStep" | "moveHistoryCursor" | "trimHistoryRedo" | "resetHistoryStack"
 >;
 
+/** The row of a step that no edit made: it went past `editor.edits`, which names every step. */
+export const UNNAMED_STEP = "Edit";
+
 /** Writes the rows of `store`'s history to `rows` until the returned function is called. */
 export function installHistoryTracker(store: SceneStore, rows: HistoryRows): () => void {
-  const trimRedo = () => rows.trimHistoryRedo(store.getSnapshot().redoCount);
+  /**
+   * Drops the undone rows the engine cannot redo any more, once it has
+   * answered: a cancelled edit that changed a mesh cost it all of them, and an
+   * undone step may be larger than the undo memory.
+   */
+  const trimRedo = () => {
+    if (store.stepPending) {
+      void store.settleStep().then(trimRedo);
+    } else {
+      rows.trimHistoryRedo(store.getSnapshot().redoCount);
+    }
+  };
   return store.onHistory((event) => {
     switch (event.type) {
       case "commit":
-        // `Edits` names every step: one without a name went past it, but must have its row.
-        rows.pushHistoryStep(event.meta?.label ?? "Edit", event.meta?.detail);
+        rows.pushHistoryStep(event.meta?.label ?? UNNAMED_STEP, event.meta?.detail);
         return;
       case "undo":
         rows.moveHistoryCursor(-1);
-        return;
+        return trimRedo();
       case "redo":
         rows.moveHistoryCursor(1);
-        return;
+        return trimRedo();
       case "cancel":
-        // A cancelled edit that changed a mesh cost the engine its redo steps.
-        if (store.stepPending) {
-          void store.settleStep().then(trimRedo);
-        } else {
-          trimRedo();
-        }
-        return;
+        return trimRedo();
       case "clear":
         rows.resetHistoryStack();
         return;

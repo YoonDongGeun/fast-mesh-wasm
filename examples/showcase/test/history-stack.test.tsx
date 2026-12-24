@@ -16,6 +16,7 @@ import { installHistoryTracker } from "../src/editor-core/history-stack";
 import { EditorProvider } from "../src/editor-core/react";
 import { HistoryBar } from "../src/shell/ui/HistoryBar";
 import { createTestEditor } from "./helpers/editor-harness";
+import { ball } from "./helpers/stroke-script";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -90,6 +91,17 @@ describe("the History rows", () => {
     expect([rows(), x()]).toEqual([[["Move", undefined]], 1]);
     store.clearHistory();
     expect(history()).toEqual({ steps: [], cursor: 0 });
+  });
+
+  it("lose an undone step that is too large for the undo memory: it cannot be redone", () => {
+    edit("Move", 1);
+    const { positions, indices } = ball();
+    editor.runner.runSync({ label: "Add Mesh" }, () => store.addMesh(positions, indices, { undoable: true }));
+    store.setHistoryBudget(10_000);
+    expect(rows()).toHaveLength(2);
+    store.undo();
+    expect(store.getSnapshot().redoCount).toBe(0);
+    expect([rows(), history().cursor]).toEqual([[["Move", undefined]], 1]);
   });
 
   it("are written until the tracker is taken off", () => {

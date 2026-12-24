@@ -14,6 +14,7 @@ import { parseBigFileParams } from "../../io/big-file";
 import { buildCollisionRows, readSectionContours } from "../../features/home/ux/export-actions";
 import { shadeProbe } from "./shade-probe";
 import { createProjectPort, type Editor } from "../../editor-core";
+import { installHistoryWatch } from "../../editor-core/history-watch";
 import { getMeshMaterialCache } from "../../viewport/ux/mesh-material-cache";
 import { getEditorViewportRuntime } from "../../viewport/ux/three-viewport-adapter";
 import { getSliceQuads } from "../../features/ct/ux/slice-quads-slot";
@@ -52,6 +53,7 @@ export function installTestHook(
     return item;
   };
   const projectPort = createProjectPort(editor);
+  editor.onDispose(installHistoryWatch(editor));
   const baseColors = new Map<unknown, THREE.Color>();
   const releases = new Map<"collision" | "group", () => void>();
   (globalThis as { __showcase?: unknown }).__showcase = {

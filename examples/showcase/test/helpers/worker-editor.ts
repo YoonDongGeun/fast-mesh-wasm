@@ -7,6 +7,7 @@ import { createSceneStore, type SceneStore } from "fast-mesh-wasm/store";
 import { createWorkerScene, type WorkerLike, type WorkerScene } from "fast-mesh-wasm/worker";
 import { Editor } from "../../src/editor-core";
 import type { Item } from "../../src/editor-core/document/editor-document";
+import { historyMistake } from "../../src/editor-core/history-watch";
 
 /** The engine Worker of the SDK's own tests, on `worker_threads`. */
 export class NodeWorker implements WorkerLike {
@@ -60,7 +61,7 @@ export interface WorkerEditor {
   /** Adds a cube of half size `s` around `center`, not undoable, as an opened file is. */
   addCube(name: string, s?: number, center?: readonly [number, number, number]): Item;
   counts(): Counts;
-  /** Until no edit is open, waiting or landing, and the engine answered everything. */
+  /** Until no edit is open, waiting or landing, and the engine answered everything: History must then agree with it. */
   settle(): Promise<void>;
   dispose(): void;
 }
@@ -118,8 +119,13 @@ export async function createWorkerEditor(): Promise<WorkerEditor> {
         await wait(4);
         if (!busy()) {
           // Once more: what just ended may have started something.
-          await wait(4);
+          await scene.generatePrimitive({ kind: "box" });
+          await wait(10);
           if (!busy()) {
+            const mistake = historyMistake(editor);
+            if (mistake !== null) {
+              throw new Error(mistake);
+            }
             return;
           }
         }

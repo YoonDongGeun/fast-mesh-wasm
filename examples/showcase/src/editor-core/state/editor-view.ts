@@ -163,6 +163,9 @@ export function nextCameraStepRequest(
   return { ...step, n: (prev?.n ?? 0) + 1 };
 }
 
+/** How many rows the History panel keeps: the oldest go first. */
+export const HISTORY_ROWS = 100;
+
 export function pushHistoryStepInMeta(
   cur: HistoryStackState,
   id: number,
@@ -177,12 +180,8 @@ export function pushHistoryStepInMeta(
     ...(detail === undefined ? {} : { detail }),
     at: now,
   };
-  const combined = [...base, nextStep];
-  const trimmed = combined.length > 100 ? combined.slice(combined.length - 100) : combined;
-  return {
-    steps: trimmed,
-    cursor: trimmed.length,
-  };
+  const steps = [...base, nextStep].slice(-HISTORY_ROWS);
+  return { steps, cursor: steps.length };
 }
 
 export function moveHistoryCursorInMeta(cur: HistoryStackState, delta: number): HistoryStackState | null {
