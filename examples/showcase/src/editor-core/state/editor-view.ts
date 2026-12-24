@@ -224,7 +224,6 @@ export function createInitialEditorView(initial: ShowcaseSettings = defaultSetti
 
 export class EditorView extends ExternalStore<EditorViewSnapshot> {
   #nextHistoryStep = 1;
-  #pendingHistoryLabel: { label: string; detail?: string } | null = null;
 
   constructor(initial: ShowcaseSettings = defaultSettings()) {
     super(createInitialEditorView(initial));
@@ -515,23 +514,10 @@ export class EditorView extends ExternalStore<EditorViewSnapshot> {
 
   /** Clears the history timeline (e.g. when a new project resets scene history). */
   resetHistoryStack(): void {
-    this.#pendingHistoryLabel = null;
     const { steps, cursor } = this.getSnapshot().historyStack;
     if (steps.length > 0 || cursor !== 0) {
       this.patch({ historyStack: { steps: [], cursor: 0 } });
     }
-  }
-
-  /** Registers an explicit label/detail override for the currently closing coalesced history step. */
-  setPendingHistoryLabel(label: string, detail?: string): void {
-    this.#pendingHistoryLabel = detail === undefined ? { label } : { label, detail };
-  }
-
-  /** Reads and clears any pending coalesced history step label override. */
-  consumePendingHistoryLabel(): { label: string; detail?: string } | null {
-    const pending = this.#pendingHistoryLabel;
-    this.#pendingHistoryLabel = null;
-    return pending;
   }
 
   /** Expands or collapses the bottom history stack tray. */

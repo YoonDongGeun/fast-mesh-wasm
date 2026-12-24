@@ -101,10 +101,9 @@ describe("undoable changes go through editor.edits", () => {
     expect(filesWith(/\b(?:beginStep|endStep|cancelStep)\s*(?:\?\.)?\s*\(/)).toEqual([]);
   });
 
-  it("names a step where its edit begins, and adds History rows only as steps are committed", () => {
+  it("adds History rows only as steps are committed", () => {
     const own = ["editor-core/history-stack.ts", "editor-core/state/editor-view.ts"];
-    const found = filesWith(/\b(?:setPendingHistoryLabel|consumePendingHistoryLabel|pushHistoryStep)\b/);
-    expect(found.filter((file) => !own.includes(file))).toEqual([]);
+    expect(filesWith(/\bpushHistoryStep\b/)).toEqual(own);
   });
 
   it("changes names, locks and groups of the document only in commands", () => {

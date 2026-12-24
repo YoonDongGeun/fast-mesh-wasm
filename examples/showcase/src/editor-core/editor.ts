@@ -60,7 +60,7 @@ export class Editor extends BaseEditorCore<EditorDocument, ActiveToolId, Interac
     this.onDispose(this.scene.camera.attach(createViewCameraPort(this.view)));
     if (options.followStore !== false) this.onDispose(this.document.follow(this.store));
     if (options.trackHistory !== false) {
-      this.onDispose(installHistoryTracker(this.store, { document: this.document, view: this.view }));
+      this.onDispose(installHistoryTracker(this.store, this.view));
     }
     if (options.registerBuiltinTools !== false) this.onDispose(registerBuiltinTools(this));
 

@@ -196,7 +196,18 @@ class Edits { constructor(options: EditsOptions); /* 6.2절 */ dispose(): void }
 
 ### Task 15: 옛 길을 지운다
 
-- [ ] `setPendingHistoryLabel`, `consumePendingHistoryLabel`과 관련 상태를 지운다. `NOT_YET`이 빈다. `describeOperation`이 아직 쓰이는지 보고, 이름 없는 확정이 남지 않았으면 지운다. 1절의 두 표를 줄마다 확인하는 `test/edits/problem-tables.test.tsx`가 PASS. 전체 테스트, `tsc`, 빌드 PASS. 커밋.
+- [x] `setPendingHistoryLabel`, `consumePendingHistoryLabel`과 관련 상태를 지운다. `NOT_YET`이 빈다. 이름 없는 확정이 남지 않아서 `describeOperation`도 지웠다. 편집을 거치지 않은 변경은 줄 이름이 `Edit`이 된다. 1절의 두 표를 줄마다 확인한다(아래). 전체 테스트, `tsc`, 빌드 PASS. 커밋.
+
+1절의 표는 줄마다 이미 만든 테스트가 있어서 `problem-tables.test.tsx`를 따로 두지 않았다. 대신 `test/edits/session.test.tsx`가 여러 일을 한 에디터에서 이어서 하고, 일마다 단계와 줄이 맞는지, History의 아무 자리로나 갔다 올 수 있는지 본다.
+
+| 표의 줄 | 확인하는 테스트(`test/edits/`) |
+|---|---|
+| 기즈모로 옮긴다 | `gizmo` |
+| Kelvinlet, 면 지우기, Hollow와 Drain Hole, 점군에서 만들기, 실패한 빠른 수리, 숫자 30번 문지르기, 이름 바꾸고 바로 실행 취소, History의 처음으로 | `session` |
+| 씨앗 분할하면서 원본을 지운다, 세 번째 조각에서 실패한다 | `one-shot-mesh-edit` |
+| 스트로크 도중에 다른 메시를 지운다 | `session`, `stroke` |
+| 명령이 도는 동안 브러시를 누른다, 스트로크 직후 바로 다시 누른다 | `stroke` |
+| 저장한 프로젝트를 열고 실행 취소한다 | `groups-project` |
 
 ### Task 16: 실행 중 감시
 

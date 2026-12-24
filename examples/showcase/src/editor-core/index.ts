@@ -135,12 +135,6 @@ export {
 export { Editor, type EditorOptions } from "./editor";
 export { createLoaderPort, createProjectPort, type IoPortHost } from "./io-adapters";
 export {
-  describeRepairOp,
-  describeSculptOp,
-  type HistoryTrackerTarget,
-  installHistoryTracker,
-} from "./history-stack";
-export {
   type ActiveInteraction,
   applyWorkspaceTarget,
   disarmForGizmoMode,

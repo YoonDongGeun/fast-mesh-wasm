@@ -58,6 +58,13 @@ const addBall = (): Item => {
   return item;
 };
 
+/** Puts `value` in a field, as typing it does. */
+const typeInto = (selector: string, value: string): void => {
+  const field = document.querySelector<HTMLInputElement>(selector)!;
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, value);
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+};
+
 /** The vertex of `positions` nearest to `at`. */
 const vertexAt = (positions: ArrayLike<number>, at: readonly number[]): number => {
   let vertex = 0;
@@ -100,11 +107,10 @@ describe("the modeling panel", () => {
 
   it("Fill with Lattice", async () => {
     w.addCube("Box", 5);
-    await expectOneEditPerClick(w, <ModelingPanel tool="lattice" />, "[data-lattice-run]", {
-      label: "Fill with Lattice",
-      detail: "Box",
-      failAt: [[w.scene, "latticeFill"]],
-    });
+    // Two cells along a side: the six of the default take the engine seconds.
+    const coarse = () => typeInto("[data-lattice-cell]", "5");
+    const edit = { label: "Fill with Lattice", detail: "Box", failAt: [[w.scene, "latticeFill"] as const] };
+    await expectOneEditPerClick(w, <ModelingPanel tool="lattice" />, "[data-lattice-run]", edit, coarse);
   });
 });
 

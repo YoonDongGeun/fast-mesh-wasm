@@ -177,7 +177,7 @@ const immediate = globalThis.setImmediate ?? ((run: () => void) => setTimeout(ru
 const settled = () => new Promise<void>((done) => immediate(done));
 
 /** The brushes as the viewport mounts them. */
-function Brushes({ scene, store }: { scene: WorkerScene; store: SceneStore }): ReactElement | null {
+export function Brushes({ scene, store }: { scene: WorkerScene; store: SceneStore }): ReactElement | null {
   const { sculpt, sculptRemesh, sculptLiveRemesh, maskPaint } = useToolState((s) => s);
   const items = useDocument((s) => s.items);
   useMaskPaintDisarm({ maskPaint, selection: store.getSnapshot().selection, items, hasEligibleMesh: true });
