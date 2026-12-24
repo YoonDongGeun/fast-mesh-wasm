@@ -63,7 +63,7 @@ describe("Editor 3-store separation (EditorDocument / EditorView / EditorTools)"
 
     editor.openTool("planeCut");
     expect(onView).toHaveBeenCalledTimes(1);
-    expect(view.getSnapshot().activeTool).toBe("planeCut");
+    expect(editor.toolbox.getSnapshot().tool).toBe("planeCut");
     expect(view.getSnapshot().rightVisible).toBe(true);
 
     editor.dispose();
@@ -218,18 +218,18 @@ describe("Editor 3-store separation (EditorDocument / EditorView / EditorTools)"
 
     editor.openTool("sculpt");
     expect(onView).toHaveBeenCalledTimes(1);
-    expect(view.getSnapshot().activeTool).toBe("sculpt");
+    expect(editor.toolbox.getSnapshot().tool).toBe("sculpt");
     expect(view.getSnapshot().rightVisible).toBe(true);
 
     editor.dispose();
   });
 
-  it("preserves activeTool, toast, jobs, and historyStack on resetDisplaySettings()", () => {
+  it("preserves the open tool, toast, jobs, and historyStack on resetDisplaySettings()", () => {
     const { editor, view } = createTestEditor();
     view.setTheme("light");
+    editor.openTool("sculpt");
     view.setActiveEditor("voxel");
     view.setActiveTab("repair");
-    view.setActiveTool("sculpt");
     view.showToast("Saved", "success");
     view.setCommandPaletteOpen(true);
     view.setJob({ id: 1, name: "part.stl", phase: "reading", progress: 0.5 });
@@ -243,7 +243,7 @@ describe("Editor 3-store separation (EditorDocument / EditorView / EditorTools)"
     expect(snap.theme).toBe("dark");
     expect(snap.activeEditor).toBe("voxel");
     expect(snap.activeTab).toBe("repair");
-    expect(snap.activeTool).toBe("sculpt");
+    expect(editor.toolbox.getSnapshot().tool).toBe("sculpt");
     expect(snap.toast?.message).toBe("Saved");
     expect(snap.commandPaletteOpen).toBe(true);
     expect(snap.jobs).toHaveLength(1);

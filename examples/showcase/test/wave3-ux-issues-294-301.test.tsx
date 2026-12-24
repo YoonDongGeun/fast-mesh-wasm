@@ -422,7 +422,7 @@ describe("#295, #296, #297, #298, #299 — Mesh Editor UX Overhaul Panels & View
     await act(async () => {
       (host.querySelector('[data-vqb-action="segment"]') as HTMLButtonElement).click();
     });
-    expect(editor.view.getSnapshot().activeTool).toBe("segmentCut");
+    expect(editor.toolbox.getSnapshot().tool).toBe("segmentCut");
 
     expect(host.querySelector('[data-transform-card="center"]')).not.toBeNull();
     expect(host.querySelector('[data-transform-card="lay-flat"]')).not.toBeNull();
@@ -618,7 +618,7 @@ describe("#300 & #301 — Voxel HU Presets / Crosshair Readouts & Quick Tool Sea
     const segMatches = filterCommands(cmds, "segment");
     expect(segMatches[0]?.id).toBe("tool:segment-cut");
     segMatches[0].run();
-    expect(editor.view.getSnapshot().activeTool).toBe("segmentCut");
+    expect(editor.toolbox.getSnapshot().tool).toBe("segmentCut");
 
     const voxelMatches = filterCommands(cmds, "voxel");
     expect(voxelMatches.some((c) => c.id === "editor:voxel")).toBe(true);
@@ -638,7 +638,7 @@ describe("#300 & #301 — Voxel HU Presets / Crosshair Readouts & Quick Tool Sea
         printTool: null,
         picking: false,
         segmentCut: { armed: true, mode: "seeds", pointCount: 3 },
-        activeTool: "segmentCut",
+        tool: "segmentCut",
         selected: true,
         coarse: false,
       }),

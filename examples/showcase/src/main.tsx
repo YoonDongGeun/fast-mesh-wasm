@@ -17,6 +17,7 @@ import type { Engine } from "./engine/types";
 import { Loader } from "./io/loader";
 import { loadSettings, saveSettings, settingsFromSnapshot } from "./shared/ux/settings";
 import { preloadTab } from "./app/ux/feature-chunks";
+import { installFeatureTools } from "./app/ux/feature-tools";
 import { historyBudgetParam } from "./app/ux/history-notice";
 import { createLoaderPort, Editor, EditorTools, EditorView } from "./editor-core";
 import { EditorProvider } from "./editor-core/react";
@@ -78,6 +79,7 @@ async function start(): Promise<void> {
     };
     editor.onDispose(editor.view.subscribe(persistSettings));
     editor.onDispose(editor.toolState.subscribe(persistSettings));
+    installFeatureTools(editor);
     const loader = new Loader(store, createLoaderPort(editor));
     root.render(
       <StrictMode>

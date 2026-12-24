@@ -286,7 +286,7 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
     await act(async () => {
       secBtn.click();
     });
-    expect(editor.view.getSnapshot().activeTool).toBe("inspectSection");
+    expect(editor.toolbox.getSnapshot().tool).toBe("inspectSection");
 
     // Focused Measure view shows ruler/angle/query cards without Primitive Fit or Contour Slices clutter
     expect(container.querySelector('[data-action="inspect-ruler"]')).not.toBeNull();
@@ -666,7 +666,7 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
     editor.view.setRightVisible(false);
     expect(editor.view.getSnapshot().rightVisible).toBe(false);
     editor.openTool("boolean");
-    expect(editor.view.getSnapshot().activeTool).toBe("boolean");
+    expect(editor.toolbox.getSnapshot().tool).toBe("boolean");
     expect(editor.view.getSnapshot().rightVisible).toBe(true);
   });
 

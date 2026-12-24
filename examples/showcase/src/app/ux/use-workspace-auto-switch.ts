@@ -45,7 +45,7 @@ export function useWorkspaceAutoSwitch(
       const kind = sculpt !== null ? "sculpt" : "maskPaint";
       const target = editor.pointer.getWorkspaceTarget(kind);
       if (target !== null) {
-        editor.pointer.applyWorkspaceTarget(target);
+        editor.openTool(target);
       }
     }
   }, [editor, sculpt, maskPaint]);
@@ -56,7 +56,7 @@ export function useWorkspaceAutoSwitch(
     if (was === null && inspectTool !== null) {
       const target = editor.pointer.getWorkspaceTarget("inspect");
       if (target !== null) {
-        editor.pointer.applyWorkspaceTarget(target);
+        editor.openTool(target);
       }
     }
   }, [editor, inspectTool]);
@@ -65,8 +65,6 @@ export function useWorkspaceAutoSwitch(
     const was = prevCollisionModeRef.current;
     prevCollisionModeRef.current = collisionMode;
     if (was !== collisionMode) {
-      editor.view.setActiveEditor("mesh");
-      editor.view.setActiveTab("align");
       editor.openTool("collision");
     }
   }, [editor, collisionMode]);

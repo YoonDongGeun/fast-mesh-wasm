@@ -168,37 +168,6 @@ export interface VolumeMpr {
   layout?: "quad" | "3d" | "slices";
 }
 
-export type ActiveToolId =
-  | "transform"
-  | "faceSelect"
-  | "placement"
-  | "repair"
-  | "boolean"
-  | "batchBoolean"
-  | "planeCut"
-  | "segmentCut"
-  | "offset"
-  | "extrude"
-  | "convexHull"
-  | "simplify"
-  | "remesh"
-  | "hollow"
-  | "lattice"
-  | "drain"
-  | "stamp"
-  | "polylines"
-  | "sculpt"
-  | "deform"
-  | "align"
-  | "collision"
-  | "points"
-  | "inspect"
-  | "inspectSection"
-  | "inspectMaps"
-  | "inspectMetrology"
-  | "buildPlate"
-  | "export";
-
 export interface PlaneCutPreview {
   mesh: MeshHandle;
   axis: "x" | "y" | "z" | "custom";
@@ -326,7 +295,16 @@ export type CameraStep =
 export type CameraStepRequest = CameraStep & { n: number };
 
 /** A workspace ribbon tab (#228). */
-export type WorkbenchTab = "home" | "select" | "repair" | "edit" | "sculpt" | "align" | "volume" | "inspect";
+export type WorkbenchTab =
+  | "home"
+  | "select"
+  | "repair"
+  | "edit"
+  | "sculpt"
+  | "align"
+  | "volume"
+  | "inspect"
+  | "print";
 
 /** Extended Mesh Healer defect overlay toggles (#235). */
 export type HealerOverlayKind = "selfIntersections" | "inverted" | "slivers";
@@ -611,8 +589,6 @@ export interface ToolStateSlice {
   activeEditor: string;
   /** Active workspace ribbon tab driving tier-2 shelf and single right inspector (#228). */
   activeTab: WorkbenchTab;
-  /** Active single-tool drawer id in the Mesh Editor (`null` when collapsed). */
-  activeTool: ActiveToolId | null;
   /** The brush-center pick in flight, if any. */
   brushPick: BrushPick | null;
   /** The sculpt brush armed on a mesh, if any: hover shows its ball, press-and-hold paints. */

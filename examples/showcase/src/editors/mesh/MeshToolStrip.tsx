@@ -1,129 +1,41 @@
-// Mesh Editor top category tabs (placed in EditorTopBar) and secondary contextual tool strip.
-// Supports both Full Mode (7 MeshInspector-style categories + 1-click Repair actions) and
-// Simple Mode (single calm bar with the 7 essential everyday mesh tools).
+// The mesh editor's tools: the category tabs in the top bar, and under it the
+// buttons of the category that shows, or of the few tools of simple mode. What
+// there is to show is in the tool catalog.
 import { useScene, useSelection } from "fast-mesh-wasm/react";
 import { preloadTab } from "../../app/ux/feature-chunks";
-import { useCommandRunner, useDocument, useEditor, useView } from "../../editor-core/react";
-import type { ActiveToolId, WorkbenchTab } from "../../editor-core/state/types";
+import { useCommandRunner, useDocument, useEditor, useStoreSlice, useView } from "../../editor-core/react";
+import type { WorkbenchTab } from "../../editor-core/state/types";
+import {
+  isPanelTool,
+  type PanelToolId,
+  SIMPLE_TOOLS,
+  TOOL_CATALOG,
+  toolEntry,
+  type ToolTab,
+  toolsOf,
+} from "../../editor-core/tool-catalog";
 import { createDialogOf } from "../../features/home/ux/create-dialog-state";
 import { reliefDialogOf } from "../../features/mesh-edit/ux/relief-dialog-state";
 import { textDialogOf } from "../../features/mesh-edit/ux/text-dialog-state";
 import type { EditorContextProps } from "../../shell/editors/registry";
 import { Icon, type IconName } from "../../shared/ui/Icons";
 
-type MeshCategory = Exclude<WorkbenchTab, "volume" | "home"> | "print";
-
-interface CategoryMeta {
-  id: MeshCategory;
-  label: string;
-  icon: IconName;
-  preload: WorkbenchTab;
-}
-
-const MESH_CATEGORIES: readonly CategoryMeta[] = [
-  { id: "select", label: "Select", icon: "select", preload: "select" },
-  { id: "repair", label: "Repair", icon: "wrench", preload: "repair" },
-  { id: "edit", label: "Edit", icon: "scissors", preload: "edit" },
-  { id: "sculpt", label: "Sculpt", icon: "brush", preload: "sculpt" },
-  { id: "align", label: "Align", icon: "target", preload: "align" },
-  { id: "inspect", label: "Inspect", icon: "ruler", preload: "inspect" },
-  { id: "print", label: "Print", icon: "grid", preload: "home" },
+const MESH_CATEGORIES: readonly { id: ToolTab; label: string; icon: IconName }[] = [
+  { id: "select", label: "Select", icon: "select" },
+  { id: "repair", label: "Repair", icon: "wrench" },
+  { id: "edit", label: "Edit", icon: "scissors" },
+  { id: "sculpt", label: "Sculpt", icon: "brush" },
+  { id: "align", label: "Align", icon: "target" },
+  { id: "inspect", label: "Inspect", icon: "ruler" },
+  { id: "print", label: "Print", icon: "grid" },
 ];
 
-interface ToolButtonDef {
-  tool: ActiveToolId;
-  label: string;
-  icon: IconName;
-  title: string;
-  preload?: WorkbenchTab;
-}
-
-const SIMPLE_TOOLS: readonly ToolButtonDef[] = [
-  { tool: "transform", label: "Transform", icon: "move", title: "Move, rotate & scale mesh", preload: "select" },
-  { tool: "repair", label: "Repair", icon: "wrench", title: "Analyze defects, auto heal & fill holes", preload: "repair" },
-  { tool: "segmentCut", label: "Segment / Cut", icon: "scissors", title: "2-Point Line Cut & Smart Curvature Seed Segmentation", preload: "edit" },
-  { tool: "planeCut", label: "Plane Cut", icon: "scissors", title: "Slice mesh with an interactive 3D plane", preload: "edit" },
-  { tool: "simplify", label: "Simplify", icon: "sliders", title: "Reduce triangle count or smooth subdivide", preload: "edit" },
-  { tool: "sculpt", label: "Sculpt", icon: "brush", title: "3D sculpting brushes & smooth", preload: "sculpt" },
-  { tool: "inspect", label: "Measure", icon: "ruler", title: "Point-to-point distance, angle & query", preload: "inspect" },
-  { tool: "export", label: "Export", icon: "download", title: "Export STL, OBJ, PLY or glTF", preload: "home" },
-];
-
-const CATEGORY_TOOLS: Record<MeshCategory, readonly ToolButtonDef[]> = {
-  select: [
-    { tool: "transform", label: "Transform", icon: "move", title: "Position, rotation & scale" },
-    { tool: "faceSelect", label: "Face Select", icon: "select", title: "Box, lasso, brush & shell face selection" },
-    { tool: "placement", label: "Placement", icon: "target", title: "Center, lay flat, align & bake placement" },
-  ],
-  repair: [
-    { tool: "repair", label: "Mesh Healer", icon: "wrench", title: "Open Mesh Healer & full repair inspector" },
-  ],
-  edit: [
-    { tool: "segmentCut", label: "Segment / Cut", icon: "scissors", title: "2-Point Screen-Line Cut & Multi-Point Smart Curvature / Geodesic Segmentation" },
-    { tool: "planeCut", label: "Plane Cut", icon: "scissors", title: "Slice mesh with an interactive 3D plane" },
-    { tool: "boolean", label: "Boolean", icon: "boolean", title: "Union, intersection or difference" },
-    { tool: "batchBoolean", label: "Multi-Bool", icon: "layers", title: "Combine multiple meshes" },
-    { tool: "offset", label: "Offset & Shell", icon: "shell", title: "Inflate/deflate or hollow shell thickness" },
-    { tool: "simplify", label: "Simplify / Subdivide", icon: "sliders", title: "Decimate triangle count or Loop subdivide" },
-    { tool: "remesh", label: "Remesh", icon: "grid", title: "Uniform isotropic remeshing" },
-    { tool: "extrude", label: "Extrude", icon: "arrowRight", title: "Extrude faces or solid base" },
-    { tool: "convexHull", label: "Convex Hull", icon: "cube", title: "Wrap selection in convex hull" },
-    { tool: "polylines", label: "Polylines", icon: "sparkles", title: "Surface curves, tubes & sweeps" },
-  ],
-  sculpt: [
-    { tool: "sculpt", label: "Sculpt Brushes", icon: "brush", title: "3D sculpting brushes, dyntopo & mask" },
-    { tool: "deform", label: "Deform (FFD / ARAP)", icon: "sliders", title: "Free-form lattice, ARAP, Kelvinlet & XPBD" },
-  ],
-  align: [
-    { tool: "align", label: "Align & ICP", icon: "target", title: "Landmark & automatic ICP registration" },
-    { tool: "collision", label: "Collision & Clearance", icon: "layers", title: "Pair clearance & contact group heatmaps" },
-    { tool: "points", label: "Point Cloud", icon: "sparkles", title: "Point cloud filtering & surface reconstruction" },
-  ],
-  inspect: [
-    { tool: "inspect", label: "Measure", icon: "ruler", title: "Point-to-point distance, angle & value probe" },
-    { tool: "inspectSection", label: "Section & Clip", icon: "scissors", title: "Cross-section plane & 3D clip box" },
-    { tool: "inspectMaps", label: "Color Maps", icon: "layers", title: "Deviation, thickness, curvature, overhang & quality heatmaps" },
-    { tool: "inspectMetrology", label: "Metrology", icon: "target", title: "Geodesic paths, primitive fitting & contour slices" },
-  ],
-  print: [
-    { tool: "hollow", label: "Hollow", icon: "shell", title: "Hollow part for resin/powder printing" },
-    { tool: "lattice", label: "Lattice", icon: "grid", title: "Internal gyroid/cubic lattice infill" },
-    { tool: "drain", label: "Drain Hole", icon: "target", title: "Punch drain holes with optional plug" },
-    { tool: "stamp", label: "Surface Stamp", icon: "sparkles", title: "Embed or engrave stamps & text" },
-    { tool: "buildPlate", label: "Build Plate", icon: "cube", title: "Arrange & multi-clone on print bed" },
-    { tool: "export", label: "Export", icon: "download", title: "Export STL, OBJ, PLY, glTF, DXF/SVG, height map" },
-  ],
-};
-
-function resolveCategory(activeTab: WorkbenchTab, activeTool: ActiveToolId | null): MeshCategory {
-  if (
-    activeTool === "hollow" ||
-    activeTool === "lattice" ||
-    activeTool === "drain" ||
-    activeTool === "stamp" ||
-    activeTool === "buildPlate" ||
-    activeTool === "export"
-  ) {
-    return "print";
-  }
-  if (
-    activeTool === "inspectSection" ||
-    activeTool === "inspectMaps" ||
-    activeTool === "inspectMetrology"
-  ) {
-    return "inspect";
-  }
-  if (activeTab === "home" || activeTab === "volume") {
-    return "select";
-  }
-  return activeTab;
-}
+/** The category to show: the tabs of the whole workspace have no tools of their own. */
+const categoryOf = (tab: WorkbenchTab): ToolTab => (tab === "home" || tab === "volume" ? "select" : tab);
 
 export function MeshTopTools({ editor }: EditorContextProps) {
-  const activeTab = useView((s) => s.activeTab);
-  const activeTool = useView((s) => s.activeTool);
+  const current = useView((s) => categoryOf(s.activeTab));
   const simpleMode = useView((s) => s.simpleMode);
-  const current = resolveCategory(activeTab, activeTool);
 
   if (simpleMode) {
     return (
@@ -141,14 +53,15 @@ export function MeshTopTools({ editor }: EditorContextProps) {
     );
   }
 
-  const pickCategory = (cat: CategoryMeta) => {
-    preloadTab(cat.preload);
-    editor.view.setActiveTab(cat.preload);
-    const tools = CATEGORY_TOOLS[cat.id];
-    if (tools.length === 1) {
-      editor.openTool(tools[0].tool);
-    } else if (activeTool !== null && !tools.some((t) => t.tool === activeTool)) {
-      editor.openTool(tools[0].tool);
+  /** A category with one tool opens it. An open tool of another category gives way to the first of this one. */
+  const pickCategory = (tab: ToolTab) => {
+    preloadTab(tab);
+    const tools = toolsOf(tab);
+    const { tool } = editor.toolbox.getSnapshot();
+    if (tools.length === 1 || (tool !== null && isPanelTool(tool) && !tools.includes(tool))) {
+      editor.openTool(tools[0]);
+    } else {
+      editor.view.setActiveTab(tab);
     }
   };
 
@@ -161,8 +74,8 @@ export function MeshTopTools({ editor }: EditorContextProps) {
           role="tab"
           data-ribbon-tab={cat.id}
           aria-selected={current === cat.id}
-          onPointerEnter={() => preloadTab(cat.preload)}
-          onClick={() => pickCategory(cat)}
+          onPointerEnter={() => preloadTab(cat.id)}
+          onClick={() => pickCategory(cat.id)}
         >
           <Icon name={cat.icon} size={14} />
           <span>{cat.label}</span>
@@ -177,12 +90,11 @@ export function MeshToolStrip() {
   const store = useScene();
   const [selection] = useSelection();
   const items = useDocument((s) => s.items);
-  const activeTab = useView((s) => s.activeTab);
-  const activeTool = useView((s) => s.activeTool);
+  const category = useView((s) => categoryOf(s.activeTab));
+  const openTool = useStoreSlice(editor.toolbox, (s) => s.tool);
   const simpleMode = useView((s) => s.simpleMode);
   const { busy, activeId } = useCommandRunner();
-  const category = resolveCategory(activeTab, activeTool);
-  const tools = simpleMode ? SIMPLE_TOOLS : CATEGORY_TOOLS[category];
+  const tools = simpleMode ? SIMPLE_TOOLS : toolsOf(category);
   const targetMesh = selection ?? items[0]?.mesh ?? null;
   const cannotRepair = targetMesh === null || busy;
 
@@ -203,25 +115,8 @@ export function MeshToolStrip() {
       data-mesh-toolstrip={simpleMode ? "simple" : category}
     >
       <div className="mesh-toolstrip-group">
-        {tools.map((t) => (
-          <button
-            key={t.tool}
-            type="button"
-            className="mesh-tool-btn"
-            data-tool-btn={t.tool}
-            aria-pressed={activeTool === t.tool}
-            title={t.title}
-            onPointerEnter={() => {
-              if (t.preload) preloadTab(t.preload);
-            }}
-            onClick={() => {
-              if (t.preload) preloadTab(t.preload);
-              editor.toggleTool(t.tool);
-            }}
-          >
-            <Icon name={t.icon} size={18} />
-            <span>{t.label}</span>
-          </button>
+        {tools.map((tool) => (
+          <ToolButton key={tool} tool={tool} simple={simpleMode} open={openTool === tool} />
         ))}
       </div>
 
@@ -339,5 +234,29 @@ export function MeshToolStrip() {
         </>
       ) : null}
     </div>
+  );
+}
+
+function ToolButton({ tool, simple, open }: { tool: PanelToolId; simple: boolean; open: boolean }) {
+  const editor = useEditor();
+  const entry = toolEntry(tool);
+  const words = (simple ? entry.simple : undefined) ?? entry;
+  const preload = () => preloadTab(TOOL_CATALOG[tool].tab);
+  return (
+    <button
+      type="button"
+      className="mesh-tool-btn"
+      data-tool-btn={tool}
+      aria-pressed={open}
+      title={words.help}
+      onPointerEnter={preload}
+      onClick={() => {
+        preload();
+        editor.toggleTool(tool);
+      }}
+    >
+      <Icon name={entry.icon} size={18} />
+      <span>{words.label}</span>
+    </button>
   );
 }

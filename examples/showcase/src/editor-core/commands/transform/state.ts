@@ -8,11 +8,11 @@ import type {
   MeshHandle,
   RegisterResult,
 } from "fast-mesh-wasm";
+import { ExternalStore } from "fast-mesh-wasm/editor";
 import type { MultistageAlignResult } from "../../../engine/workbench-ops";
 import type { SymmetryPlaneShown } from "../../../shared/domain/align-types";
 import type { SignedAxis, UpAxis } from "../../../shared/domain/placement-math";
 import type { Item } from "../../document/editor-document";
-import { ExternalStore } from "../../state/external-store";
 import type { CommandContext } from "../define-command";
 
 /** Narrow structural host satisfied by `Editor`. */

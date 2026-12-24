@@ -8,7 +8,7 @@ import { useScene } from "fast-mesh-wasm/react";
 import { contactHeatmap } from "fast-mesh-wasm/store";
 import { useEffect, useRef, useState } from "react";
 import type { Item } from "../../../editor-core/document/types";
-import { useDocument, useEditor, useEditorStore, useToolState, useView } from "../../../editor-core/react";
+import { useDocument, useEditor, useEditorStore, useStoreSlice, useToolState } from "../../../editor-core/react";
 import type { Wave6CollisionState } from "../../../editor-core/state/types";
 import { clampTolerance, meshScale } from "./collision-math";
 import { useHasCollisionController } from "./collision-controller";
@@ -58,7 +58,7 @@ export function useNamedGroups(): {
   const groups = useDocument((s) => s.meshGroups);
   const collision = useToolState((s) => s.wave6.collision);
   const collisionMode = useToolState((s) => s.collisionMode);
-  const activeTool = useView((s) => s.activeTool);
+  const activeTool = useStoreSlice(editor.toolbox, (s) => s.tool);
   const hasCollisionController = useHasCollisionController();
   const collisionGroupActive = hasCollisionController
     ? collisionMode === "group"

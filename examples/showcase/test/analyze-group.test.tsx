@@ -6,7 +6,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { EditorDocument } from "../src/editor-core/document/editor-document";
-import { EditorProvider, useDocument, useToolState, useView } from "../src/editor-core/react";
+import { EditorProvider, useDocument, useStoreSlice, useToolState } from "../src/editor-core/react";
 import { SceneTreePanel } from "../src/editors/mesh/SceneTreePanel";
 import { createTestEditor } from "./helpers/editor-harness";
 import { GroupMode } from "../src/features/collision/ui/GroupMode";
@@ -235,7 +235,7 @@ describe("Shift-Select Right-Click Analyze Groups & Sculpt Topology Modes", () =
 
     function Harness() {
       const items = useDocument((s) => s.items);
-      const activeTool = useView((s) => s.activeTool);
+      const activeTool = useStoreSlice(editor.toolbox, (s) => s.tool);
       const collisionMode = useToolState((s) => s.collisionMode);
       const group = useDocument((s) => s.group);
       const heat = contactHeatmap({ depth: 0.5, gap: 0.5, tolerance: 0.02, exactDepth: true });
@@ -321,7 +321,7 @@ describe("Shift-Select Right-Click Analyze Groups & Sculpt Topology Modes", () =
     await act(async () => {
       tuneBtn.click();
     });
-    expect(view.getSnapshot().activeTool).toBe("collision");
+    expect(editor.toolbox.getSnapshot().tool).toBe("collision");
     expect(toolState.getSnapshot().collisionMode).toBe("group");
     expect(contactGroupSpy).toHaveBeenCalledWith("showcase", expect.objectContaining({ meshes: [upper.mesh, scan.mesh] }));
 

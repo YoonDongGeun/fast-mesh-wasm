@@ -2,13 +2,12 @@
 // - CleanupRegistry deterministic reverse-order overlay-before-mesh disposal
 // - CameraBridge & EditorScene renderer attachment/detachment
 // - ShowcasePointerRouter exclusive pointer dispatch and drag listeners
-// - ToolManager & ToolSession open/switch/cancel/dispose + AbortSignal
+// - the showcase's own openTool / closeTool over the SDK's ToolBox
 // - Editor full lifecycle teardown (`dispose()`) & EditorCore interface conformance
 // - ThreeViewportAdapter integration with EditorScene
 import { init, type MeshHandle, Scene } from "fast-mesh-wasm";
 import { createSceneStore } from "fast-mesh-wasm/store";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import type { ActiveToolId } from "../src/editor-core/state/types";
 import type { CameraPreset, CameraStep } from "../src/editor-core/state/types";
 import type { InteractionKind } from "../src/editor-core/interaction-controller";
 import {
@@ -22,10 +21,15 @@ import {
   HANDLE_INPUT_SLOTS,
   MODAL_INPUT_SLOTS,
   SCENE_INPUT_SLOTS,
-  type ShowcaseToolDefinition,
+  type EditorState,
+  type ShowcaseTool,
+  type ToolMap,
   type ViewportRenderer,
 } from "../src/editor-core";
+import { PlaneCutTool } from "../src/features/mesh-edit/tools/plane-cut-tool";
+import { SegmentCutTool } from "../src/features/mesh-edit/tools/segment-cut-tool";
 import { ThreeViewportAdapter } from "../src/viewport/ux/three-viewport-adapter";
+import { addTools } from "./helpers/tools";
 
 const TRI_POS = new Float64Array([0, 0, 0, 1, 0, 0, 0, 1, 0]);
 const TRI_IDX = new Uint32Array([0, 1, 2]);
@@ -114,54 +118,19 @@ describe("CameraBridge", () => {
   });
 });
 
-describe("Editor lifecycle, ToolManager, PointerRouter, and EditorScene", () => {
+describe("Editor lifecycle, ToolBox, PointerRouter, and EditorScene", () => {
   it("satisfies the official EditorCore interface from fast-mesh-wasm/editor", () => {
     const { editor } = makeEditor();
-    const core: EditorCore<typeof editor.document, ActiveToolId, InteractionKind, CameraPreset, CameraStep> = editor;
+    const core: EditorCore<EditorState, ToolMap, InteractionKind, CameraPreset, CameraStep, ShowcaseTool> = editor;
     expect(core.store).toBe(editor.store);
     expect(core.state).toBe(editor.state);
     expect(core.scene).toBe(editor.scene);
     expect(core.pointer).toBe(editor.pointer);
-    expect(core.tools).toBe(editor.tools);
+    expect(core.toolbox).toBe(editor.toolbox);
+    expect(core.state).toEqual({ document: editor.document, view: editor.view, toolbox: editor.toolbox });
     expect(core.disposed).toBe(false);
     core.dispose();
     expect(core.disposed).toBe(true);
-  });
-
-  it("manages ToolSession open/cancel/dispose with fresh AbortSignals", () => {
-    const { editor, state } = makeEditor();
-    const log: string[] = [];
-    let activeSignal: AbortSignal | null = null;
-
-    const customDef: ShowcaseToolDefinition = {
-      id: "offset",
-      selection: "single",
-      open: ({ signal, cleanup }) => {
-        activeSignal = signal;
-        log.push("open:offset");
-        cleanup.trackOverlay(() => log.push("res:offset"), { signal });
-        return {
-          cancel: () => log.push("cancel:offset"),
-          dispose: () => log.push("dispose:offset"),
-        };
-      },
-    };
-    editor.tools.register(customDef);
-
-    editor.openTool("offset");
-    expect(editor.tools.activeId).toBe("offset");
-    expect(activeSignal).not.toBeNull();
-    expect(activeSignal!.aborted).toBe(false);
-    expect(editor.scene.cleanup.overlayCount).toBe(1);
-
-    editor.cancelTool();
-    expect(editor.view.getSnapshot().activeTool).toBeNull();
-    expect(editor.tools.activeId).toBeNull();
-    expect(activeSignal!.aborted).toBe(true);
-    expect(editor.scene.cleanup.overlayCount).toBe(0);
-    expect(log).toEqual(["open:offset", "cancel:offset", "dispose:offset", "res:offset"]);
-
-    editor.dispose();
   });
 
   it("syncs selection across SceneStore and EditorDocument.multi and routes pointers only to active owner", () => {
@@ -245,40 +214,22 @@ describe("Editor lifecycle, ToolManager, PointerRouter, and EditorScene", () => 
     editor.dispose();
   });
 
-  it("clears planeCutPreview and segmentCut.armed cleanly via Editor.tools on switch, close, cancel, and dispose", () => {
+  it("cleans up after planeCut and segmentCut on switch, close and dispose", () => {
     const { store, editor } = makeEditor();
-    const { toolState, view } = editor;
+    addTools(editor, PlaneCutTool, SegmentCutTool);
+    const { toolState } = editor;
     const mesh = store.addMesh(TRI_POS, TRI_IDX);
 
-    // 1. Switching away from planeCut clears planeCutPreview.
     editor.openTool("planeCut");
     toolState.setPlaneCutPreview({ mesh, axis: "z", offset: 0.25, customNormal: [0, 0, 1] });
-    expect(toolState.getSnapshot().planeCutPreview).not.toBeNull();
     editor.openTool("sculpt");
     expect(toolState.getSnapshot().planeCutPreview).toBeNull();
 
-    // 2. Closing segmentCut via closeTool() disarms segmentCut.armed while preserving mode.
     editor.openTool("segmentCut");
     toolState.patchSegmentCut({ armed: true, mode: "seeds" });
     editor.closeTool();
-    expect(toolState.getSnapshot().segmentCut.armed).toBe(false);
-    expect(toolState.getSnapshot().segmentCut.mode).toBe("seeds");
+    expect(toolState.getSnapshot().segmentCut).toMatchObject({ armed: false, mode: "seeds" });
 
-    // 3. cancelTool() on segmentCut disarms segmentCut.armed.
-    editor.openTool("segmentCut");
-    toolState.patchSegmentCut({ armed: true, mode: "seeds" });
-    editor.cancelTool();
-    expect(toolState.getSnapshot().segmentCut.armed).toBe(false);
-    expect(view.getSnapshot().activeTool).toBeNull();
-
-    // 4. Plain EditorView.setActiveTool without Editor stays a pure setter (does not clear tool state).
-    const orphanView = new EditorView();
-    orphanView.setActiveTool("planeCut");
-    toolState.setPlaneCutPreview({ mesh, axis: "x", offset: 0, customNormal: [1, 0, 0] });
-    orphanView.setActiveTool(null);
-    expect(toolState.getSnapshot().planeCutPreview).not.toBeNull();
-
-    // 5. editor.dispose() disposes active tool session cleanly.
     editor.openTool("planeCut");
     toolState.setPlaneCutPreview({ mesh, axis: "y", offset: 0, customNormal: [0, 1, 0] });
     editor.dispose();
@@ -461,7 +412,6 @@ describe("Editor lifecycle, ToolManager, PointerRouter, and EditorScene", () => 
     for (const key of [
       "activeEditor",
       "activeTab",
-      "activeTool",
       "toast",
       "commandPaletteOpen",
       "jobs",

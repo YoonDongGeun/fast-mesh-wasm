@@ -209,7 +209,7 @@ describe("Headless CollisionControllerProvider (#306)", () => {
 
     // Close the drawer (activeTool -> null): no hidden DOM node, pair colouring & rules stay alive.
     await act(async () => {
-      editor.openTool(null);
+      editor.closeTool();
     });
     expect(container.querySelector("[data-tool-drawer]")).toBeNull();
     expect(container.querySelector("[data-background-collision]")).toBeNull();
@@ -301,7 +301,7 @@ describe("Headless CollisionControllerProvider (#306)", () => {
     // Close the drawer: contact group must stay registered without any hidden DOM mount.
     contactGroupSpy.mockClear();
     await act(async () => {
-      editor.openTool(null);
+      editor.closeTool();
     });
     expect(container.querySelector("[data-tool-drawer]")).toBeNull();
     expect(container.querySelector("[data-background-collision]")).toBeNull();
@@ -393,7 +393,7 @@ describe("Headless CollisionControllerProvider (#306)", () => {
     // Closing the drawer keeps "showcase" alive without SceneTreePanel trying to reclaim showcase-named-*.
     contactGroupSpy.mockClear();
     await act(async () => {
-      editor.openTool(null);
+      editor.closeTool();
     });
     expect(container.querySelector("[data-background-collision]")).toBeNull();
     expect(contactGroupSpy).not.toHaveBeenCalledWith(`showcase-named-${groupId}`, expect.anything());

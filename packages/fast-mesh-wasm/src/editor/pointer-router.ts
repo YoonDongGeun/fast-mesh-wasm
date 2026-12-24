@@ -186,6 +186,7 @@ export class PointerRouter<TOwner extends string = string> {
   #capture: ActiveCapture<TOwner> | null = null;
   #nextOrder = 1;
   #dragging = false;
+  #multiTouch = false;
   #disposed = false;
 
   constructor(getActiveOwner: () => TOwner | null = () => null, navigationLock: NavigationLock | null = null) {
@@ -210,6 +211,14 @@ export class PointerRouter<TOwner extends string = string> {
 
   get dragging(): boolean {
     return this.#dragging;
+  }
+
+  /**
+   * Whether the fingers on the viewport move the camera: from the second
+   * finger's press until one finger presses alone, or a mouse or a pen comes.
+   */
+  get multiTouch(): boolean {
+    return this.#multiTouch;
   }
 
   /** Connects a {@link NavigationLock} so active pointer captures automatically pause camera navigation. */
@@ -302,6 +311,9 @@ export class PointerRouter<TOwner extends string = string> {
     }
     const pointerId = sample.pointerId ?? 0;
 
+    if (sample.phase === "down" || sample.pointerType !== "touch") {
+      this.#multiTouch = sample.isExtraFinger === true;
+    }
     if (sample.phase === "down") {
       this.#activePointers.add(pointerId);
       this.#suppressedTaps.delete(pointerId);
@@ -458,6 +470,7 @@ export class PointerRouter<TOwner extends string = string> {
     this.#suppressedTaps.clear();
     this.#navigationLock = null;
     this.#dragging = false;
+    this.#multiTouch = false;
   }
 
   #addListener<T>(set: Set<ListenerEntry<T>>, listener: T, signal?: AbortSignal): () => void {

@@ -5,7 +5,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { MeshHandle } from "fast-mesh-wasm";
-import type { ActiveToolId, DiagnosticShadingMode, Item } from "../../editor-core/state/types";
+import type { DiagnosticShadingMode, Item } from "../../editor-core/state/types";
+import type { ToolId } from "../../editor-core/tool-catalog";
 import type { NamedGroup } from "../../features/collision/ux/groups";
 import { Icon } from "../../shared/ui/Icons";
 
@@ -19,7 +20,7 @@ export interface SceneContextMenuProps {
   onCreateAnalyzeGroup: () => void;
   onAddToGroup: (groupId: number) => void;
   onOpenBoolean: () => void;
-  onOpenTool?: (tool: ActiveToolId) => void;
+  onOpenTool?: (tool: ToolId) => void;
   onFocus: (items: readonly Item[]) => void;
   onIsolate?: (items: readonly Item[]) => void;
   onToggleVisible: (items: readonly Item[], visible: boolean) => void;

@@ -1,5 +1,5 @@
 // Headless EditorCore contract connecting a SceneStore, application state,
-// PointerRouter, EditorScene, ToolManager, and AbortSignal lifetime.
+// PointerRouter, EditorScene, ToolBox, and AbortSignal lifetime.
 // Zero React, DOM, Three.js, or WebAssembly glue imports.
 import { reportListenerError } from "../core.js";
 import type { MeshHandle } from "../handles.js";
@@ -8,24 +8,27 @@ import { CommandRunner, type CommandRunnerOptions, type EditorCommand } from "./
 import { Edits } from "./edits.js";
 import { EditorScene } from "./editor-scene.js";
 import { PointerRouter } from "./pointer-router.js";
-import { ToolManager } from "./tool-manager.js";
+import type { Tool } from "./tool.js";
+import { ToolBox } from "./toolbox.js";
 
 /**
  * Headless contract implemented by application-specific editors built on
- * `fast-mesh-wasm/editor`.
+ * `fast-mesh-wasm/editor`. `TTools` names the tools with their sub-tools (see {@link ToolBox}).
  */
 export interface EditorCore<
   TState = unknown,
-  TToolId extends string = string,
+  TTools extends object = Record<string, string>,
   TPointerOwner extends string = string,
   TPreset = string,
   TStep = unknown,
+  TTool extends Tool = Tool,
 > {
   readonly store: SceneStore;
   readonly state: TState;
   readonly pointer: PointerRouter<TPointerOwner>;
   readonly scene: EditorScene<TPreset, TStep>;
-  readonly tools: ToolManager<TToolId, this>;
+  /** Which tool is open. */
+  readonly toolbox: ToolBox<TTools, TTool>;
   /** Every undoable change goes through these: the drags of a tool directly, commands by the runner. */
   readonly edits: Edits;
   readonly runner?: CommandRunner;
@@ -34,9 +37,8 @@ export interface EditorCore<
   readonly disposed: boolean;
   select(mesh: MeshHandle | null, additive?: boolean): void;
   clearSelection(): void;
-  openTool(tool: TToolId | null): void;
+  openTool<K extends keyof TTools & string>(tool: K, subTool?: (TTools[K] & string) | null): void;
   closeTool(): void;
-  cancelTool(): void;
   undo(): void;
   redo(): void;
   onDispose(cleanup: () => void): void;
@@ -59,22 +61,23 @@ export interface BaseEditorCoreOptions<
 
 /**
  * Reusable abstract base class implementing {@link EditorCore} boilerplate:
- * owns `scene`, `pointer` (with `NavigationLock` auto-attached), `tools`,
+ * owns `scene`, `pointer` (with `NavigationLock` auto-attached), `toolbox`,
  * `edits`, `runner`, an `AbortSignal` lifetime, a command registry, `undo()`
  * and `redo()` in turn with the edits, and deterministic idempotent disposal.
  */
 export abstract class BaseEditorCore<
   TState = unknown,
-  TToolId extends string = string,
+  TTools extends object = Record<string, string>,
   TPointerOwner extends string = string,
   TPreset = string,
   TStep = unknown,
-> implements EditorCore<TState, TToolId, TPointerOwner, TPreset, TStep> {
+  TTool extends Tool = Tool,
+> implements EditorCore<TState, TTools, TPointerOwner, TPreset, TStep, TTool> {
   readonly store: SceneStore;
   abstract readonly state: TState;
   readonly pointer: PointerRouter<TPointerOwner>;
   readonly scene: EditorScene<TPreset, TStep>;
-  readonly tools: ToolManager<TToolId, this>;
+  readonly toolbox: ToolBox<TTools, TTool>;
   readonly edits: Edits;
   readonly runner: CommandRunner;
 
@@ -89,7 +92,7 @@ export abstract class BaseEditorCore<
     this.scene = options.scene ?? new EditorScene<TPreset, TStep>();
     this.pointer = options.pointer ?? new PointerRouter<TPointerOwner>();
     this.pointer.attachNavigationLock(this.scene.camera.navigationLock);
-    this.tools = new ToolManager<TToolId, this>();
+    this.toolbox = new ToolBox<TTools, TTool>({ pointer: this.pointer });
     this.edits = new Edits({ host: this.store, onAfterCancel: options.onAfterCancel });
     this.runner = new CommandRunner({
       ...options.runnerOptions,
@@ -177,7 +180,7 @@ export abstract class BaseEditorCore<
     this.#disposed = true;
     this.runner.dispose();
     this.edits.dispose();
-    this.tools.dispose();
+    this.toolbox.dispose();
     try {
       this.onBeforeDispose();
     } catch (err) {
@@ -204,9 +207,14 @@ export abstract class BaseEditorCore<
   /** Optional hook called inside `dispose()` after runner/tools stop and before `lifetime` aborts. */
   protected onBeforeDispose(): void {}
 
+  openTool<K extends keyof TTools & string>(tool: K, subTool?: (TTools[K] & string) | null): void {
+    this.toolbox.open(tool, subTool);
+  }
+
+  closeTool(): void {
+    this.toolbox.close();
+  }
+
   abstract select(mesh: MeshHandle | null, additive?: boolean): void;
   abstract clearSelection(): void;
-  abstract openTool(tool: TToolId | null): void;
-  abstract closeTool(): void;
-  abstract cancelTool(): void;
 }

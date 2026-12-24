@@ -3,7 +3,6 @@
 // the declarative `modal`, `handles`, and `scene` `InputGroup`s.
 import { InputGroup, PointerRouter } from "fast-mesh-wasm/editor";
 import {
-  applyWorkspaceTarget,
   disarmForGizmoMode,
   dismissActiveInteraction,
   dismissInteractionKind,
@@ -15,10 +14,9 @@ import {
   getInteractionWorkspaceTarget,
   type InteractionCapabilities,
   type InteractionKind,
-  type WorkspaceTarget,
 } from "./interaction-controller";
 import type { EditorTools, EditorToolsSnapshot } from "./state/editor-tools";
-import type { EditorView } from "./state/editor-view";
+import type { ToolId } from "./tool-catalog";
 
 /** Priority-ordered modal tool slots (highest precedence first). */
 export const MODAL_INPUT_SLOTS = [
@@ -55,19 +53,17 @@ export type HandleInputSlot = (typeof HANDLE_INPUT_SLOTS)[number];
 export type SceneInputSlot = (typeof SCENE_INPUT_SLOTS)[number];
 
 export { getInteractionCapabilitiesFromMask, getInteractionMask };
-export type { InteractionCapabilities, InteractionKind, WorkspaceTarget };
+export type { InteractionCapabilities, InteractionKind };
 
 export class ShowcasePointerRouter extends PointerRouter<InteractionKind> {
   readonly modal: InputGroup<ModalInputSlot, InteractionKind>;
   readonly handles: InputGroup<HandleInputSlot, InteractionKind>;
   readonly scene: InputGroup<SceneInputSlot, InteractionKind>;
   readonly #toolState: EditorTools;
-  readonly #view: EditorView;
 
-  constructor(toolState: EditorTools, view: EditorView) {
+  constructor(toolState: EditorTools) {
     super(() => getActiveInteraction(toolState.getSnapshot()));
     this.#toolState = toolState;
-    this.#view = view;
     this.modal = new InputGroup<ModalInputSlot, InteractionKind>({
       id: "showcase-modal",
       layer: "modal",
@@ -122,13 +118,8 @@ export class ShowcasePointerRouter extends PointerRouter<InteractionKind> {
     disarmForGizmoMode(this.#toolState);
   }
 
-  /** Resolves the contextual workspace target for the active interaction (or a specific kind). */
-  getWorkspaceTarget(kind?: InteractionKind): WorkspaceTarget | null {
+  /** The tool to open for the active interaction (or a specific kind). */
+  getWorkspaceTarget(kind?: InteractionKind): ToolId | null {
     return getInteractionWorkspaceTarget(this.#toolState.getSnapshot(), kind);
-  }
-
-  /** Applies a contextual workspace target to the editor view. */
-  applyWorkspaceTarget(target: WorkspaceTarget): void {
-    applyWorkspaceTarget(this.#view, target);
   }
 }

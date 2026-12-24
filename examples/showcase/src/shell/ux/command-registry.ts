@@ -6,7 +6,6 @@
 import type { MeshHandle } from "fast-mesh-wasm";
 import type { CommandPaletteItem, Editor } from "../../editor-core";
 import type {
-  ActiveToolId,
   CameraPreset,
   DiagnosticShadingMode,
   GizmoMode,
@@ -133,8 +132,6 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       disabled: sculptTarget === null,
       run: () => {
         if (sculptTarget === null) return;
-        view.setActiveEditor("mesh");
-        view.setActiveTab("sculpt");
         editor.openTool("sculpt");
         const snap = toolState.getSnapshot();
         const cur = snap.sculpt;
@@ -153,82 +150,76 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
   }
 
   // Direct quick-jump tool commands (#301): jump straight into the tool drawer or editor.
-  const openMeshTool = (tab: WorkbenchTab, tool: ActiveToolId) => {
-    view.setActiveEditor("mesh");
-    view.setActiveTab(tab);
-    editor.openTool(tool);
-  };
-
   cmds.push(
     {
       id: "tool:segment-cut",
       title: "Edit: 2-Point Segment & Cut (Line Split / Smart Curvature)",
       category: "Tool",
       keywords: "segment cut split 2-point line slice curvature geodesic seed partition voronoi",
-      run: () => openMeshTool("edit", "segmentCut"),
+      run: () => editor.openTool("segmentCut"),
     },
     {
       id: "tool:plane-cut",
       title: "Edit: Plane Cut",
       category: "Tool",
       keywords: "plane cut slice trim half cap",
-      run: () => openMeshTool("edit", "planeCut"),
+      run: () => editor.openTool("planeCut"),
     },
     {
       id: "tool:repair-heal",
       title: "Repair: Auto Heal & Fill Holes",
       category: "Tool",
       keywords: "repair heal hole fill holes manifold normals degenerate sliver fix",
-      run: () => openMeshTool("repair", "repair"),
+      run: () => editor.openTool("repair"),
     },
     {
       id: "tool:boolean-csg",
       title: "Edit: Boolean CSG (Union / Difference / Intersection)",
       category: "Tool",
       keywords: "boolean csg union subtract difference intersect combine",
-      run: () => openMeshTool("edit", "boolean"),
+      run: () => editor.openTool("boolean"),
     },
     {
       id: "tool:simplify-mesh",
       title: "Edit: Simplify / Decimate Mesh",
       category: "Tool",
       keywords: "simplify decimate reduce triangles subdivide resample",
-      run: () => openMeshTool("edit", "simplify"),
+      run: () => editor.openTool("simplify"),
     },
     {
       id: "tool:remesh-isotropic",
       title: "Edit: Isotropic Remesh",
       category: "Tool",
       keywords: "remesh isotropic uniform triangles edge density",
-      run: () => openMeshTool("edit", "remesh"),
+      run: () => editor.openTool("remesh"),
     },
     {
       id: "tool:offset-shell",
       title: "Edit: Offset & Solidify Shell",
       category: "Tool",
       keywords: "offset shell thicken solidify inflate wall",
-      run: () => openMeshTool("edit", "offset"),
+      run: () => editor.openTool("offset"),
     },
     {
       id: "tool:hollow-mesh",
       title: "Print: Hollow Mesh",
       category: "Tool",
       keywords: "hollow wall thickness print resin cavity",
-      run: () => openMeshTool("home", "hollow"),
+      run: () => editor.openTool("hollow"),
     },
     {
       id: "tool:inspect-measure",
       title: "Inspect: Measure Distance & Angle",
       category: "Tool",
       keywords: "measure distance ruler angle probe caliper",
-      run: () => openMeshTool("inspect", "inspect"),
+      run: () => editor.openTool("inspect"),
     },
     {
       id: "tool:collision-clearance",
       title: "Align: Collision & Clearance Heatmap",
       category: "Tool",
       keywords: "collision clearance overlap occlusion distance contact group",
-      run: () => openMeshTool("align", "collision"),
+      run: () => editor.openTool("collision"),
     },
     {
       id: "editor:voxel",
@@ -531,7 +522,7 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       title: "Inspect: Deviation, Overhang & Quality Maps",
       category: "Tool",
       keywords: "inspect color map heatmap curvature thickness deviation tolerance reference overhang support build direction critical angle triangle quality aspect ratio minimum angle sliver",
-      run: () => openMeshTool("inspect", "inspectMaps"),
+      run: () => editor.openTool("inspectMaps"),
     },
     {
       id: "tool:inspect-geodesic",

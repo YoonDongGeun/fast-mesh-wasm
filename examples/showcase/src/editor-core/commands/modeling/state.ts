@@ -1,10 +1,10 @@
 // Parameter state, option contracts, defaults, and pure validators for `ModelingCommands`.
 // Zero React, Three.js, DOM, or `features/` imports.
 import type { BooleanMethod, BooleanOp, MeshHandle } from "fast-mesh-wasm";
+import { ExternalStore } from "fast-mesh-wasm/editor";
 import type { BooleanOperation, CutAxis, CutKeepSide, OffsetModeAlgorithm } from "../../../engine/workbench-ops";
 import type { Item } from "../../document/editor-document";
 import type { CommandContext } from "../define-command";
-import { ExternalStore } from "../../state/external-store";
 
 /** Narrow structural host satisfied by `Editor`. */
 export type ModelingCommandHost = Pick<

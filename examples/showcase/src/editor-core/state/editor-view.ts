@@ -1,10 +1,10 @@
 // Headless external store for viewport, display preferences, and app shell UI state:
 // theme, sidebars, wireframe/shading, gizmo mode, camera requests,
 // scale indicator, axis basis, heatmap display sliders, units, decimate-on-load,
-// simple mode, build plate, active editor/tab/tool, toasts, command palette,
+// simple mode, build plate, active editor and tab, toasts, command palette,
 // load jobs, and history timeline UI. Zero React, DOM, or Three.js imports.
 import type { MeshHandle } from "fast-mesh-wasm";
-import type { CameraPort } from "fast-mesh-wasm/editor";
+import { type CameraPort, ExternalStore } from "fast-mesh-wasm/editor";
 import { type BuildPlate, DEFAULT_BUILD_PLATE } from "../../shared/domain/build-plate";
 import {
   clampSidebarWidth,
@@ -16,9 +16,7 @@ import {
   type ShowcaseTheme,
 } from "../../shared/ux/settings";
 import { type ImportScale, type LengthUnit, NO_IMPORT_SCALE } from "../../shared/ux/units";
-import { ExternalStore } from "./external-store";
 import type {
-  ActiveToolId,
   AppSnapshot,
   CameraDirectionRequest,
   CameraPreset,
@@ -41,7 +39,6 @@ export interface EditorViewSnapshot extends ViewPrefsSlice {
   readonly buildPlate: BuildPlate;
   readonly activeEditor: string;
   readonly activeTab: WorkbenchTab;
-  readonly activeTool: ActiveToolId | null;
   readonly toast: { id: number; message: string; kind: "info" | "success" | "warn" } | null;
   readonly commandPaletteOpen: boolean;
   readonly jobs: readonly Job[];
@@ -211,7 +208,6 @@ export function createInitialEditorView(initial: ShowcaseSettings = defaultSetti
     buildPlate: { ...DEFAULT_BUILD_PLATE, ...initial.buildPlate },
     activeEditor: "mesh",
     activeTab: "home",
-    activeTool: null,
     toast: null,
     commandPaletteOpen: false,
     jobs: [],
@@ -433,21 +429,12 @@ export class EditorView extends ExternalStore<EditorViewSnapshot> {
     }
   }
 
-  /** Updates the active single-tool drawer id in the Mesh Editor (`null` when collapsed). */
-  setActiveTool(activeTool: ActiveToolId | null): void {
-    if (this.getSnapshot().activeTool !== activeTool) {
-      this.patch({ activeTool });
+  /** Shows the mesh editor, and `tab` with the panel on the right; `null` leaves those two as they are. */
+  showTool(tab: WorkbenchTab | null): void {
+    const { activeEditor, activeTab, rightVisible } = this.getSnapshot();
+    if (activeEditor !== "mesh" || (tab !== null && (activeTab !== tab || !rightVisible))) {
+      this.patch(tab === null ? { activeEditor: "mesh" } : { activeEditor: "mesh", activeTab: tab, rightVisible: true });
     }
-  }
-
-  /** Sets `activeTool` and atomically reveals `rightVisible` when `tool !== null`. */
-  openTool(tool: ActiveToolId | null): void {
-    const snap = this.getSnapshot();
-    const needReveal = tool !== null && !snap.rightVisible;
-    if (snap.activeTool === tool && !needReveal) {
-      return;
-    }
-    this.patch(needReveal ? { activeTool: tool, rightVisible: true } : { activeTool: tool });
   }
 
   /** Displays a transient bottom-left action toast in the workspace. */

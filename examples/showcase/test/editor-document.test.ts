@@ -251,6 +251,6 @@ describe("EditorDocument atomic cleanup & Editor disposal", () => {
 
     expect(harness.document).toBe(customDoc);
     expect(harness.editor.document).toBe(customDoc);
-    expect(harness.editor.state).toBe(customDoc);
+    expect(harness.editor.state.document).toBe(customDoc);
   });
 });

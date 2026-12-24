@@ -8,8 +8,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { MeshHandle } from "fast-mesh-wasm";
 import { useScene, useSelection, useStoreSelector } from "fast-mesh-wasm/react";
 import { meshState } from "fast-mesh-wasm/store";
-import { useDocument, useToolState, useView } from "../../editor-core/react";
-import type { ActiveToolId, Item } from "../../editor-core/state/types";
+import { useDocument, useStoreSlice, useToolState, useView } from "../../editor-core/react";
+import type { Item } from "../../editor-core/state/types";
+import type { ToolId } from "../../editor-core/tool-catalog";
 import { VOLUME_PRESETS } from "../../features/ct/ux/volume-presets";
 import { CollisionControllerProvider } from "../../features/collision/ux/collision-controller";
 import { useSurfacePath } from "../../features/inspect/ux/surface-paths";
@@ -34,7 +35,7 @@ import { ViewportRuntime, ViewportRuntimeProvider } from "../../viewport/ux/view
 import { MeshToolStrip } from "./MeshToolStrip";
 import { MeshViewportMeshOverlays, MeshViewportSceneLayers } from "./MeshViewportLayers";
 import { SceneTreePanel } from "./SceneTreePanel";
-import { ToolDrawer } from "./ToolDrawer";
+import { ToolDrawer, useShownPanel } from "./ToolDrawer";
 import { ViewportColorbar } from "./ViewportColorbar";
 import { ViewportContextMenu } from "./ViewportContextMenu";
 import { ViewportHud } from "./ViewportHud";
@@ -75,8 +76,7 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
   );
   const multi = useDocument((s) => s.multi);
   const meshGroups = useDocument((s) => s.meshGroups);
-  const activeTool = useView((s) => s.activeTool);
-  const rightVisible = useView((s) => s.rightVisible);
+  const openTool = useStoreSlice(editor.toolbox, (s) => s.tool);
   const toast = useView((s) => s.toast);
   const shadingMode = useView((s) => s.shadingMode);
   const ortho = useView((s) => s.cameraProjection === "orthographic");
@@ -181,24 +181,13 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
   const segmentCut = useToolState((s) => s.segmentCut);
 
   const openToolForTargets = useCallback(
-    (tool: ActiveToolId, targets: readonly Item[]) => {
+    (tool: ToolId, targets: readonly Item[]) => {
       if (targets[0] && selection !== targets[0].mesh) {
         editor.select(targets[0].mesh, false);
       }
-      if (tool === "sculpt") {
-        view.setActiveTab("sculpt");
-      } else if (tool === "repair") {
-        view.setActiveTab("repair");
-      } else if (tool === "planeCut" || tool === "segmentCut" || tool === "simplify") {
-        view.setActiveTab("edit");
-      } else if (tool === "inspect") {
-        view.setActiveTab("inspect");
-      } else if (tool === "export") {
-        view.setActiveTab("home");
-      }
       editor.openTool(tool);
     },
-    [editor, view, selection],
+    [editor, selection],
   );
 
   // Delegate 3D right-click raycasting to the viewport adapter hook (zero Three.js in UI shell).
@@ -211,7 +200,7 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
     runtime: viewportRuntime,
   });
 
-  const hasDrawer = activeTool !== null && rightVisible;
+  const hasDrawer = useShownPanel() !== null;
   const isMenuIsolated =
     vpMenu !== null &&
     vpMenu.targets.length > 0 &&
@@ -318,7 +307,6 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
                   const pair = vpMenu.targets.map((t) => t.mesh);
                   editor.select(pair[0], false);
                   doc.setMulti(pair);
-                  view.setActiveTab("edit");
                   editor.openTool("boolean");
                 }
               }}
@@ -430,7 +418,7 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
                 mode: segmentCut.mode,
                 pointCount: segmentCut.mode === "line" ? segmentCut.linePoints.length : segmentCut.seeds.length,
               },
-              activeTool,
+              tool: openTool,
               selected: selection !== null,
               coarse: coarsePointer,
             })}

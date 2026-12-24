@@ -2,7 +2,7 @@
 // of the 3D viewport (#297): instant 1-click mode switches for Select, Move,
 // Rotate, Scale, Brush (Sculpt), Segment, Measure, Wireframe, and Reset Camera.
 import { useSelection } from "fast-mesh-wasm/react";
-import { useDocument, useEditor, useToolState, useView } from "../../editor-core/react";
+import { useDocument, useEditor, useStoreSlice, useToolState } from "../../editor-core/react";
 import { sculptBrush } from "../../features/sculpt/ux/sculpt";
 import { Icon } from "../../shared/ui/Icons";
 import type { GizmoMode } from "../../viewport/ui/Viewport";
@@ -18,7 +18,7 @@ export function ViewportQuickBar(props: {
   const { toolState } = editor;
   const [selection] = useSelection();
   const items = useDocument((s) => s.items);
-  const activeTool = useView((s) => s.activeTool);
+  const activeTool = useStoreSlice(editor.toolbox, (s) => s.tool);
   const sculpt = useToolState((s) => s.sculpt);
   const maskPaint = useToolState((s) => s.maskPaint);
   const segmentArmed = useToolState((s) => s.segmentCut.armed);
@@ -50,7 +50,6 @@ export function ViewportQuickBar(props: {
       (selection !== null ? eligible.find((i) => i.mesh === selection) : undefined) ?? eligible[0] ?? null;
     toolState.disarmWave6Tools();
     toolState.patchSegmentCut({ armed: false });
-    editor.view.setActiveTab("sculpt");
     editor.openTool("sculpt");
     if (target !== null && sculpt === null) {
       const snap = toolState.getSnapshot();
@@ -70,13 +69,11 @@ export function ViewportQuickBar(props: {
     toolState.setSculpt(null);
     toolState.setMaskPaint(false);
     toolState.disarmWave6Tools();
-    editor.view.setActiveTab("edit");
     editor.openTool("segmentCut");
   };
 
   const activateMeasure = () => {
     disarmInteractive();
-    editor.view.setActiveTab("inspect");
     editor.openTool("inspect");
   };
 

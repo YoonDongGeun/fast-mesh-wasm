@@ -156,11 +156,11 @@ describe("CommandPalette & hierarchical scene tree state (#235)", () => {
     editor.commands.scene.setLocked.execute(false);
     const ready = build();
     const originBottom = ready.find((c) => c.id === "placement:origin-bottom")!;
-    expect(editor.view.getSnapshot().activeTool).toBeNull();
+    expect(editor.toolbox.getSnapshot().tool).toBeNull();
     originBottom.run();
 
     // Runs synchronously through editor.commands.transform.moveToOriginBottom without opening the drawer.
-    expect(editor.view.getSnapshot().activeTool).toBeNull();
+    expect(editor.toolbox.getSnapshot().tool).toBeNull();
     const t = store.scene.placement(item.mesh).translation;
     expect(t[0]).toBeCloseTo(-0.5, 5);
     expect(t[1]).toBeCloseTo(-0.5, 5);

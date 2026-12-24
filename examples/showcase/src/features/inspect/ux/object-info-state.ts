@@ -2,9 +2,9 @@
 // whether it is open, the bounding box and normals overlays, and the angle
 // measure's picked points. Display state only: none of it is undoable or
 // persisted, like the ruler.
+import { ExternalStore } from "fast-mesh-wasm/editor";
 import type { EditorDocument } from "../../../editor-core/document/editor-document";
 import { useEditorStore } from "../../../editor-core/react";
-import { ExternalStore } from "../../../editor-core/state/external-store";
 import type { Vec3 } from "../../../io/mesh-data";
 import type { InfoSpace } from "./object-info";
 

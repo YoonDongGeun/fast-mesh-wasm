@@ -9,10 +9,10 @@
 // can move freely, and any change of the mesh's shape or placement clears
 // them. No React and no three, so vitest covers it.
 import type { GeodesicMethod, MeshChange, MeshHandle, RayHit, SceneLike, SurfacePathPoint } from "fast-mesh-wasm";
+import { ExternalStore } from "fast-mesh-wasm/editor";
 import type { EditorDocument } from "../../../editor-core/document/editor-document";
 import { useEditorStore } from "../../../editor-core/react";
 import type { EditorTools } from "../../../editor-core/state/editor-tools";
-import { ExternalStore } from "../../../editor-core/state/external-store";
 import type { Vec3 } from "../../../io/mesh-data";
 import { formatLength, type LengthUnit } from "../../../shared/ux/units";
 import { localVertex, snapSlot, worldFromMatrix } from "./inspect-tools";

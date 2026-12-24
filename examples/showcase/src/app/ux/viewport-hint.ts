@@ -1,7 +1,8 @@
 // The one-line hint over the viewport: what the pointer does now. An armed
 // tool speaks first (sculpt, mask paint, a Wave 6 tool, the brush centre
 // pick), else selecting or moving, in touch words on a coarse pointer.
-import type { ActiveToolId, Wave6State } from "../../editor-core/state/types";
+import type { Wave6State } from "../../editor-core/state/types";
+import { toolEntry, type ToolId } from "../../editor-core/tool-catalog";
 
 /** A finger is the main pointer here: the hints speak of tapping and pinching. */
 export const coarsePointer = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
@@ -28,27 +29,11 @@ export interface HintState {
     mode: "line" | "seeds";
     pointCount: number;
   } | null;
-  /** Currently open single-tool drawer in the Mesh Editor (#301). */
-  activeTool?: ActiveToolId | null;
+  /** The open tool. */
+  tool?: ToolId | null;
   selected: boolean;
   coarse: boolean;
 }
-
-const TOOL_HINTS: Partial<Record<ActiveToolId, string>> = {
-  planeCut: "Drag the blue 3D plane handle along its normal · adjust offset · click Cut Mesh",
-  repair: "Click health badges to highlight defects in 3D · 1-click Auto Heal Mesh · Ctrl+Z to undo",
-  faceSelect: "Pick a selection card (Brush / Box / Lasso / Shell / By Angle) · drag on mesh",
-  boolean: "Choose Target A & Source B · pick Union / Difference / Intersection · click Run Boolean",
-  hollow: "Pick wall thickness preset · click Hollow Mesh · Ctrl+Z to undo",
-  simplify: "Pick 25% / 50% / 75% preset · click Simplify · Ctrl+Z to undo",
-  remesh: "Pick Coarse / Medium / Fine density · click Remesh (Isotropic)",
-  align: "Pick Moving & Fixed meshes · click Auto ICP Align or pick Landmark Pairs",
-  collision: "Pick a Pair or Group to inspect live distance clearance & overlap heatmaps",
-  inspect: "Click points on the mesh to measure distance, angle or surface value",
-  inspectMaps: "Choose Deviation, Overhang or Quality to paint a calibrated 3D color map",
-  transform: "Use Quick Action cards (Center, Lay Flat, Drop to Floor, Mirror) or drag gizmo (T/R/S)",
-  deform: "Pick FFD / ARAP / Kelvinlets / XPBD · drag viewport handles · Esc disarms",
-};
 
 export function viewportHint(s: HintState): string {
   if (s.segmentCut?.armed) {
@@ -99,8 +84,9 @@ export function viewportHint(s: HintState): string {
   if (s.surfacePick === "path") {
     return "Click points on the selected mesh to draw a path · click the first point to close it · Esc stops";
   }
-  if (s.activeTool && TOOL_HINTS[s.activeTool]) {
-    return TOOL_HINTS[s.activeTool]!;
+  const ofTool = s.tool ? toolEntry(s.tool).hint : undefined;
+  if (ofTool !== undefined) {
+    return ofTool;
   }
   if (!s.selected) {
     return s.coarse

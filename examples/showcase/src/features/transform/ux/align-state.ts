@@ -3,10 +3,10 @@
 // `EditorDocument` in a `WeakMap` sidecar (`alignToolOf(host)`) that claims
 // `"alignLandmarkPick"` on `EditorTools` while picking and drops stale handles
 // when a mesh leaves the scene.
+import { ExternalStore } from "fast-mesh-wasm/editor";
 import type { EditorDocument } from "../../../editor-core/document/editor-document";
 import { useEditorStore } from "../../../editor-core/react";
 import type { EditorTools } from "../../../editor-core/state/editor-tools";
-import { ExternalStore } from "../../../editor-core/state/external-store";
 import type { LandmarkSet, LandmarkSide, SymmetryPlaneShown } from "../../../shared/domain/align-types";
 
 type AlignToolStatePort = Pick<EditorTools, "setInteractionClaim">;

@@ -450,6 +450,7 @@ describe("command palette", () => {
     expect(reliefDialogOf(editor).getSnapshot().open).toBe(true);
     editor.view.setActiveTab("inspect");
     commands[1].run();
-    expect(editor.view.getSnapshot().activeTab).toBe("home");
+    expect(editor.view.getSnapshot().activeTab).toBe("print");
+    expect(editor.toolbox.getSnapshot().tool).toBe("export");
   });
 });

@@ -5,6 +5,7 @@
 // Removing a mesh clears every dependent handle atomically in ONE state notification.
 // Zero React, Three.js, DOM, `features/`, `viewport/`, `shell/`, or `app/` imports.
 import type { MeshHandle } from "fast-mesh-wasm";
+import { ExternalStore } from "fast-mesh-wasm/editor";
 import type { PermanentStep, SceneStore } from "fast-mesh-wasm/store";
 import type { LoadedMesh } from "../../io/protocol";
 import type { Polyline, PolylineDisplay } from "../../shared/domain/polyline";
@@ -12,7 +13,6 @@ import { PolylineHistory } from "../../shared/domain/polyline-history";
 import { formatBytes } from "../../shared/ux/format";
 import { meshOrigin } from "../../shared/ux/mesh-center";
 import { NO_IMPORT_SCALE } from "../../shared/ux/units";
-import { ExternalStore } from "../state/external-store";
 import type { CollisionMode, DiagnosticShadingMode, SurfaceFieldOverlayData, SurfaceFieldState } from "../state/types";
 import {
   addMembersToGroup,

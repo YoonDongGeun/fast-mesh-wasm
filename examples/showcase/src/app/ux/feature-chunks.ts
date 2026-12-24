@@ -38,6 +38,7 @@ const TAB_CHUNKS: Readonly<Record<WorkbenchTab, readonly LazyChunk[]>> = {
   align: [featureChunks.points, featureChunks.transform, featureChunks.collision],
   volume: [featureChunks.ct],
   inspect: [featureChunks.inspect, featureChunks.polylines, featureChunks.points],
+  print: [featureChunks.meshEdit, featureChunks.buildPlate, featureChunks.home],
 };
 
 /** Loads `tab`'s chunks now (failed ones again). */

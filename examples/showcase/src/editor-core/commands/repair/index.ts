@@ -10,10 +10,10 @@ import type {
   RepairOp,
   RepairReport,
 } from "fast-mesh-wasm";
+import type { ExternalStore } from "fast-mesh-wasm/editor";
 import type { WrapRunResult } from "../../../engine/workbench-ops";
 import { hullSources } from "../../../shared/domain/repair-metrics";
 import type { Item } from "../../document/editor-document";
-import type { ExternalStore } from "../../state/external-store";
 import { inspect } from "../../state/readouts";
 import type { AsyncEditorCommand } from "../define-command";
 import { createAutoRepairCommand } from "./auto-repair";

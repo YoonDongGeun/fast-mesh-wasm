@@ -1,21 +1,29 @@
 // Headless showcase Editor extending `BaseEditorCore` from `fast-mesh-wasm/editor`.
-// Adds domain state (`document`, `view`, `toolState`),
-// `CommandBus`, and `ShowcaseCommands`. `pointer` owns the declarative `InputGroup`s.
+// Its state is `document` (the scene), `view` (the screen) and `toolbox` (the tools);
+// it changes through `commands` and `edits`. `pointer` owns the declarative `InputGroup`s.
 import type { MeshHandle } from "fast-mesh-wasm";
 import { BaseEditorCore } from "fast-mesh-wasm/editor";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { selectMesh } from "../shared/domain/selection";
-import { defaultSettings } from "../shared/ux/settings";
+import { resetSettings } from "../shared/ux/settings";
 import { CommandBus } from "./command-bus";
 import { createShowcaseCommands, type ShowcaseCommands } from "./commands";
 import { EditorDocument, type Item } from "./document/editor-document";
 import { installHistoryTracker } from "./history-stack";
 import type { InteractionKind } from "./interaction-controller";
 import { ShowcasePointerRouter } from "./pointer-router";
+import { type ShowcaseTool, type ShowcaseToolBox, type ToolViewport, toolViewport } from "./showcase-tool";
 import { EditorTools } from "./state/editor-tools";
 import { createViewCameraPort, EditorView } from "./state/editor-view";
-import type { ActiveToolId, CameraPreset, CameraStep } from "./state/types";
-import { registerBuiltinTools } from "./tool-manager";
+import type { CameraPreset, CameraStep } from "./state/types";
+import { isPanelTool, type ToolId, type ToolMap, toolEntry } from "./tool-catalog";
+
+/** What an editor shows: the scene, the screen and the tools. Each is a store of its own. */
+export interface EditorState {
+  readonly document: EditorDocument;
+  readonly view: EditorView;
+  readonly toolbox: ShowcaseToolBox;
+}
 
 export interface EditorOptions {
   readonly store: SceneStore;
@@ -24,12 +32,13 @@ export interface EditorOptions {
   readonly toolState?: EditorTools;
   readonly followStore?: boolean;
   readonly trackHistory?: boolean;
-  readonly registerBuiltinTools?: boolean;
 }
 
-export class Editor extends BaseEditorCore<EditorDocument, ActiveToolId, InteractionKind, CameraPreset, CameraStep> {
+export class Editor
+  extends BaseEditorCore<EditorState, ToolMap, InteractionKind, CameraPreset, CameraStep, ShowcaseTool>
+{
   readonly document: EditorDocument;
-  readonly state: EditorDocument;
+  readonly state: EditorState;
   readonly view: EditorView;
   readonly toolState: EditorTools;
   declare readonly pointer: ShowcasePointerRouter;
@@ -45,7 +54,7 @@ export class Editor extends BaseEditorCore<EditorDocument, ActiveToolId, Interac
     });
     super({
       store: options.store,
-      pointer: new ShowcasePointerRouter(toolState, view),
+      pointer: new ShowcasePointerRouter(toolState),
       onAfterCancel: () => doc.syncMeshes(options.store),
       runnerOptions: {
         onError: (err, opts) => view.showFailure(opts.label, err),
@@ -54,7 +63,7 @@ export class Editor extends BaseEditorCore<EditorDocument, ActiveToolId, Interac
     this.view = view;
     this.toolState = toolState;
     this.document = doc;
-    this.state = doc;
+    this.state = { document: doc, view, toolbox: this.toolbox };
     this.commandBus = new CommandBus((tool) => this.openTool(tool));
 
     this.onDispose(this.scene.camera.attach(createViewCameraPort(this.view)));
@@ -62,20 +71,13 @@ export class Editor extends BaseEditorCore<EditorDocument, ActiveToolId, Interac
     if (options.trackHistory !== false) {
       this.onDispose(installHistoryTracker(this.store, this.view));
     }
-    if (options.registerBuiltinTools !== false) this.onDispose(registerBuiltinTools(this));
 
     let prevItems = this.document.getSnapshot().items;
-    let prevTool = this.view.getSnapshot().activeTool;
     let prevOwner = this.pointer.activeOwner;
-    if (prevTool !== null) this.tools.syncActive(this, prevTool);
     this.onDispose(this.document.onItemRemoved((item) => this.toolState.dropItem(item)));
     this.onDispose(this.document.subscribe(() => {
       const items = this.document.getSnapshot().items;
       if (items !== prevItems) { prevItems = items; this.scene.cleanup.syncLiveMeshes(items.map((i) => i.mesh)); }
-    }));
-    this.onDispose(this.view.subscribe(() => {
-      const tool = this.view.getSnapshot().activeTool;
-      if (tool !== prevTool) { prevTool = tool; this.tools.syncActive(this, tool); }
     }));
     this.onDispose(this.toolState.subscribe(() => {
       const nextOwner = this.pointer.activeOwner;
@@ -103,23 +105,30 @@ export class Editor extends BaseEditorCore<EditorDocument, ActiveToolId, Interac
   }
   clearSelection(): void { this.select(null, false); }
 
-  openTool(tool: ActiveToolId | null): void {
-    this.view.openTool(tool);
-  }
-  toggleTool(tool: ActiveToolId): void {
-    const { activeTool, rightVisible } = this.view.getSnapshot();
-    this.openTool(activeTool === tool && rightVisible ? null : tool);
-  }
-  closeTool(): void { this.openTool(null); }
-  cancelTool(): void {
-    this.tools.cancel();
-    if (this.view.getSnapshot().activeTool !== null) this.openTool(null);
+  /** Opens a tool, wherever it is asked for: its tab, its panel, and the tool. A dialog leaves tab and panel alone. */
+  override openTool<K extends ToolId>(tool: K, subTool?: ToolMap[K] | null): void {
+    this.view.showTool(toolEntry(tool).tab ?? null);
+    super.openTool(tool, subTool);
   }
 
+  /** What a tool's button does: opens it, or closes it if it is open and can be seen. */
+  toggleTool(tool: ToolId): void {
+    const seen = !isPanelTool(tool) || this.view.getSnapshot().rightVisible;
+    if (this.toolbox.getSnapshot().tool === tool && seen) this.closeTool();
+    else this.openTool(tool);
+  }
+
+  /** Turns the sub-tool off if the viewport is such while it is on: the gizmo's keys and buttons take back what it took. */
+  leaveSubTool(when: (viewport: ToolViewport) => boolean): void {
+    if (this.toolbox.getSnapshot().subTool !== null && when(toolViewport(this.toolbox))) this.toolbox.back();
+  }
+
+  /** Every saved setting back to its default; the stored ones too, for the tools that have yet to come. */
   resetDisplaySettings(): void {
-    const defaults = defaultSettings();
+    const defaults = resetSettings();
     this.view.applyDisplaySettings(defaults);
     this.toolState.applyDisplaySettings(defaults);
+    for (const tool of this.toolbox.list()) for (const t of [tool, ...tool.subTools]) t.applySettings(defaults);
   }
 
   protected override onBeforeDispose(): void {

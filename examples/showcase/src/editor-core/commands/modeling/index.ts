@@ -10,8 +10,8 @@ import type {
   SubdivideReport,
   SurfaceRemeshReport,
 } from "fast-mesh-wasm";
+import type { ExternalStore } from "fast-mesh-wasm/editor";
 import type { BatchBooleanRunResult, BooleanRunResult, ConvexHullRunResult } from "../../../engine/workbench-ops";
-import type { ExternalStore } from "../../state/external-store";
 import type { AsyncEditorCommand } from "../define-command";
 import { createBooleanCommands } from "./boolean";
 import { errorMessage } from "./format";

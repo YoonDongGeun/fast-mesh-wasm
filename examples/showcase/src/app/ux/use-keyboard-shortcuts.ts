@@ -83,9 +83,7 @@ export function useKeyboardShortcuts(opts: {
           endTour();
         } else if (editor.pointer.dismiss()) {
           // Highest-priority armed viewport interaction disarmed (#307).
-        } else if (v.activeTool !== null) {
-          editor.closeTool();
-        } else {
+        } else if (!editor.toolbox.back()) {
           editor.clearSelection();
         }
       } else if (key === "t") {

@@ -1,11 +1,11 @@
 // Composes headless transform and alignment commands backed by `EditorDocument`
 // (`symmetry`, `alignPair`) and `TransformStateStore` (zero `#reconcileHandles`).
 import type { LandmarkAlignment, MeshHandle, PlacementInput, RegisterResult } from "fast-mesh-wasm";
+import type { ExternalStore } from "fast-mesh-wasm/editor";
 import type { MultistageAlignResult } from "../../../engine/workbench-ops";
 import type { SymmetryPlaneShown } from "../../../shared/domain/align-types";
 import type { UpAxis } from "../../../shared/domain/placement-math";
 import type { Item } from "../../document/editor-document";
-import type { ExternalStore } from "../../state/external-store";
 import type { AsyncEditorCommand, SyncEditorCommand } from "../define-command";
 import { createTransformAlignCommands } from "./align";
 import { createTransformPlacementCommands } from "./placement";

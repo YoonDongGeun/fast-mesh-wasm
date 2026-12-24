@@ -5,10 +5,10 @@
 // each click on the mesh adds its world point (and, for a face, the face's
 // world normal), and the last one turns the picks into the new placement.
 import type { MeshHandle, PlacementInput, Vec3 } from "fast-mesh-wasm";
+import { ExternalStore } from "fast-mesh-wasm/editor";
 import type { EditorDocument } from "../../../editor-core/document/editor-document";
 import { useEditorStore } from "../../../editor-core/react";
 import type { EditorTools } from "../../../editor-core/state/editor-tools";
-import { ExternalStore } from "../../../editor-core/state/external-store";
 
 type PlacementToolStatePort = Pick<EditorTools, "setInteractionClaim">;
 export type PlacementToolHost =

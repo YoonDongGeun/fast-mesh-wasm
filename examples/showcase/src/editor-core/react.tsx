@@ -1,11 +1,11 @@
 // Thin React context bridge for `Editor` and its headless domain stores.
-import type { CommandRunnerSnapshot } from "fast-mesh-wasm/editor";
+import type { CommandRunnerSnapshot, ReadableStore, ToolClass } from "fast-mesh-wasm/editor";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useSyncExternalStore } from "react";
 import type { EditorDocumentSnapshot } from "./document/types";
 import type { Editor } from "./editor";
+import type { ShowcaseTool } from "./showcase-tool";
 import type { EditorToolsSnapshot } from "./state/editor-tools";
 import type { EditorViewSnapshot } from "./state/editor-view";
-import type { ReadableStore } from "./state/external-store";
 
 const EditorContext = createContext<Editor | null>(null);
 
@@ -50,6 +50,18 @@ export function useView<S>(select: (snap: EditorViewSnapshot) => S): S {
 /** Subscribes to a selected slice of `editor.toolState`. */
 export function useToolState<S>(select: (snap: EditorToolsSnapshot) => S): S {
   return useStoreSlice(useEditor().toolState, select);
+}
+
+/**
+ * The tool of this class. For the panel and the layers of a tool it is always
+ * there: they come with the same code. To follow its settings, `useStoreSlice(tool, …)`.
+ */
+export function useTool<T extends ShowcaseTool>(type: ToolClass<T>): T {
+  const tool = useEditor().toolbox.get(type);
+  if (tool === null) {
+    throw new Error(`the tool of ${type.name} is not in the editor's toolbox`);
+  }
+  return tool;
 }
 
 /** Subscribes to `editor.runner` state (falling back to idle when `editor` is absent). */

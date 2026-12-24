@@ -10,7 +10,8 @@ import { useScene, useSelection, useStoreSelector } from "fast-mesh-wasm/react";
 import { meshState } from "fast-mesh-wasm/store";
 import { useEffect, useRef, useState } from "react";
 import { useCommandRunner, useDocument, useEditor, useToolState, useView } from "../../editor-core/react";
-import type { ActiveToolId, Item } from "../../editor-core/state/types";
+import type { Item } from "../../editor-core/state/types";
+import type { ToolId } from "../../editor-core/tool-catalog";
 import { useNamedGroups } from "../../features/collision/ux/use-named-groups";
 import { formatCount, LOAD_PHASE } from "../../features/home/ux/mesh-list";
 import { PolylineList } from "../../features/polylines/ui/PolylineList";
@@ -108,18 +109,9 @@ export function SceneTreePanel(props: {
     setSoloGroupId(groupId);
   };
 
-  const openToolForTarget = (tool: ActiveToolId, targets: readonly Item[]) => {
+  const openToolForTarget = (tool: ToolId, targets: readonly Item[]) => {
     if (targets[0] && selection !== targets[0].mesh) {
       editor.select(targets[0].mesh, false);
-    }
-    if (tool === "sculpt") {
-      editor.view.setActiveTab("sculpt");
-    } else if (tool === "repair") {
-      editor.view.setActiveTab("repair");
-    } else if (tool === "planeCut") {
-      editor.view.setActiveTab("edit");
-    } else if (tool === "transform") {
-      editor.view.setActiveTab("select");
     }
     editor.openTool(tool);
   };
@@ -513,7 +505,6 @@ export function SceneTreePanel(props: {
               const pair = ctxMenu.targets.map((t) => t.mesh);
               editor.select(pair[0], false);
               doc.setMulti(pair);
-              view.setActiveTab("edit");
               editor.openTool("boolean");
             }
           }}

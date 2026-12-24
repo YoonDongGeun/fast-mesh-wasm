@@ -22,6 +22,7 @@ export {
   EditorScene,
   type EditOutcome,
   Edits,
+  ExternalStore,
   InputGroup,
   type InputGroupOptions,
   type InteractionHandler,
@@ -35,16 +36,16 @@ export {
   type PointerRay,
   PointerRouter,
   type PointerSample,
+  type ReadableStore,
   type ReleaseLock,
   type SlotInteractionHandler,
   type StepHost,
   type TapSample,
-  type ToolContext,
-  type ToolDefinition,
-  type ToolHost,
-  ToolManager,
-  type ToolSelectionMode,
-  type ToolSession,
+  Tool,
+  ToolBox,
+  type ToolBoxState,
+  type ToolClass,
+  type ToolInput,
   type TrackOverlayOptions,
   type ViewportRect,
   type ViewportRenderer,
@@ -132,11 +133,10 @@ export {
   type EditorDocumentOptions,
   type EditorDocumentSnapshot,
 } from "./document/editor-document";
-export { Editor, type EditorOptions } from "./editor";
+export { Editor, type EditorOptions, type EditorState } from "./editor";
 export { createLoaderPort, createProjectPort, type IoPortHost } from "./io-adapters";
 export {
   type ActiveInteraction,
-  applyWorkspaceTarget,
   disarmForGizmoMode,
   dismissActiveInteraction,
   dismissInteractionKind,
@@ -151,8 +151,6 @@ export {
   type InteractionDescriptor,
   type InteractionKind,
   type InteractionToolsHost,
-  type InteractionWorkspaceHost,
-  type WorkspaceTarget,
 } from "./interaction-controller";
 export {
   HANDLE_INPUT_SLOTS,
@@ -164,6 +162,14 @@ export {
   ShowcasePointerRouter,
 } from "./pointer-router";
 export {
+  ShowcaseTool,
+  type ShowcaseToolBox,
+  type ShowcaseToolClass,
+  toolHint,
+  type ToolViewport,
+  toolViewport,
+} from "./showcase-tool";
+export {
   createInitialEditorTools,
   EditorTools,
   type EditorToolsSnapshot,
@@ -174,10 +180,17 @@ export {
   EditorView,
   type EditorViewSnapshot,
 } from "./state/editor-view";
-export { ExternalStore, type ReadableStore } from "./state/external-store";
 export {
-  registerBuiltinTools,
-  type ShowcaseToolContext,
-  type ShowcaseToolDefinition,
-  type ShowcaseToolManager,
-} from "./tool-manager";
+  type DialogToolId,
+  isPanelTool,
+  type PanelToolId,
+  SIMPLE_TOOLS,
+  type SubToolOf,
+  TOOL_CATALOG,
+  type ToolEntry,
+  toolEntry,
+  type ToolId,
+  type ToolMap,
+  type ToolTab,
+  toolsOf,
+} from "./tool-catalog";

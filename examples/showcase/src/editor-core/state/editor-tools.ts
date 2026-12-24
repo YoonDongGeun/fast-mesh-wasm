@@ -3,6 +3,7 @@
 // plane/segment cut, colorbar, wave6, and sidecar interaction claims.
 // Zero React, DOM, or Three.js imports.
 import type { DyntopoMode, MeshHandle } from "fast-mesh-wasm";
+import { ExternalStore } from "fast-mesh-wasm/editor";
 import type { InteractionKind } from "../../shared/domain/interaction-kind";
 import type { SculptBrush, SculptMask } from "../../shared/domain/sculpt-types";
 import type { Vec3 } from "../../shared/domain/vec3";
@@ -13,7 +14,6 @@ import {
   type SculptSymmetrySettings,
   type ShowcaseSettings,
 } from "../../shared/ux/settings";
-import { ExternalStore } from "./external-store";
 import {
   type ActiveColorbarLegend,
   type BrushPick,

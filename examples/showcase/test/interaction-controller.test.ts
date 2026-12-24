@@ -1,12 +1,11 @@
 // Unified pointer/interaction ownership tests (#307):
 // verifies priority detection, per-kind and multi-flag capabilities,
-// Escape dismissal cascade, gizmo-mode disarming, workspace auto-switch
-// routing, and declarative tool-lifecycle teardown via `setActiveTool`.
+// Escape dismissal cascade, gizmo-mode disarming, and which panel an
+// interaction opens.
 import { init, type MeshHandle } from "fast-mesh-wasm";
 import { describe, expect, it } from "vitest";
 import type { Editor } from "../src/editor-core";
 import {
-  applyWorkspaceTarget,
   disarmForGizmoMode,
   dismissActiveInteraction,
   getActiveInteraction,
@@ -345,45 +344,23 @@ describe("InteractionController (#307)", () => {
     expect(toolState.getSnapshot().wave6.printPrep.activeTool).toBeNull();
   });
 
-  it("resolves and applies contextual workspace auto-switch targets", () => {
-    const { editor, view, toolState } = createTestEditor();
-    view.setActiveEditor("voxel");
-    view.setActiveTab("volume");
-
+  it("names the tool whose panel an interaction opens", () => {
+    const { editor, toolState } = createTestEditor();
     armKind(editor, "sculpt");
-    const sculptTarget = getInteractionWorkspaceTarget(toolState.getSnapshot(), "sculpt");
-    expect(sculptTarget).toEqual({ editor: "mesh", tab: "sculpt", tool: "sculpt" });
-    applyWorkspaceTarget(view, sculptTarget!);
-    expect(view.getSnapshot().activeEditor).toBe("mesh");
-    expect(view.getSnapshot().activeTab).toBe("sculpt");
-    expect(view.getSnapshot().activeTool).toBe("sculpt");
+    expect(getInteractionWorkspaceTarget(toolState.getSnapshot(), "sculpt")).toBe("sculpt");
 
     toolState.setSculpt(null);
     toolState.setInspectTool("ruler");
-    expect(getInteractionWorkspaceTarget(toolState.getSnapshot(), "inspect")).toEqual({
-      editor: "mesh",
-      tab: "inspect",
-      tool: "inspect",
-    });
-
+    expect(getInteractionWorkspaceTarget(toolState.getSnapshot(), "inspect")).toBe("inspect");
     toolState.setInspectTool("section");
-    expect(getInteractionWorkspaceTarget(toolState.getSnapshot(), "inspect")).toEqual({
-      editor: "mesh",
-      tab: "inspect",
-      tool: "inspectSection",
-    });
-
+    expect(getInteractionWorkspaceTarget(toolState.getSnapshot(), "inspect")).toBe("inspectSection");
     toolState.setInspectTool("clip");
-    expect(getInteractionWorkspaceTarget(toolState.getSnapshot())).toEqual({
-      editor: "mesh",
-      tab: "inspect",
-      tool: "inspectSection",
-    });
+    expect(getInteractionWorkspaceTarget(toolState.getSnapshot())).toBe("inspectSection");
 
     expect(getInteractionWorkspaceTarget(toolState.getSnapshot(), "brushPick")).toBeNull();
   });
 
-  it("disposes planeCutPreview and segmentCut.armed via Editor.tools / ToolManager when switching or closing tools", async () => {
+  it("disposes planeCutPreview and segmentCut.armed when switching or closing tools", async () => {
     await init();
     const { editor, toolState, store } = createTestEditor();
     const rawMesh = store.addMesh(new Float64Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), new Uint32Array([0, 1, 2]));

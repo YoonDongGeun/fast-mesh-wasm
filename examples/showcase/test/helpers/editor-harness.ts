@@ -12,8 +12,10 @@ import {
   type EditorOptions,
   type EditorTools,
   type EditorView,
+  type ShowcaseToolClass,
 } from "../../src/editor-core";
 import { EditorProvider } from "../../src/editor-core/react";
+import { ALL_TOOLS, addTools } from "./tools";
 
 function createHeadlessMockScene(): Scene {
   let nextId = 0;
@@ -49,10 +51,13 @@ export interface TestEditorHarness {
   readonly dispose: () => void;
 }
 
+export interface TestEditorOptions extends Partial<EditorOptions> {
+  /** The tools whose code has come: all of them, unless named. */
+  readonly tools?: readonly ShowcaseToolClass[];
+}
+
 /** Creates an isolated `{ editor, document, view, toolState, store, scene, dispose }` harness. */
-export function createTestEditor(
-  opts?: { store?: SceneStore } & Partial<Omit<EditorOptions, "store">>,
-): TestEditorHarness {
+export function createTestEditor(opts?: TestEditorOptions): TestEditorHarness {
   const store = opts?.store ?? createSceneStore(createHeadlessMockScene());
   const scene = store.scene as Scene;
   const editor = new Editor({
@@ -62,8 +67,8 @@ export function createTestEditor(
     toolState: opts?.toolState,
     followStore: opts?.followStore,
     trackHistory: opts?.trackHistory,
-    registerBuiltinTools: opts?.registerBuiltinTools,
   });
+  addTools(editor, ...(opts?.tools ?? ALL_TOOLS));
   return {
     editor,
     document: editor.document,
@@ -89,7 +94,7 @@ export interface RenderedWithEditor extends TestEditorHarness {
 /** Renders `ui` inside `<SceneProvider>` + `<EditorProvider>` with full `Editor` wiring. */
 export async function renderWithEditor(
   ui: ReactElement,
-  opts?: { store?: SceneStore } & Partial<Omit<EditorOptions, "store">>,
+  opts?: TestEditorOptions,
 ): Promise<RenderedWithEditor> {
   const harness = createTestEditor(opts);
   const container = document.createElement("div");

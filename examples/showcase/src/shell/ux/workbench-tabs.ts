@@ -57,6 +57,8 @@ export function tabMatchesSlot(tab: WorkbenchTab, slot: InspectorSlot): boolean 
       return slot === "volume";
     case "inspect":
       return slot === "inspect" || slot === "polylines";
+    case "print":
+      return slot === "modeling" || slot === "buildPlate" || slot === "export";
   }
 }
 

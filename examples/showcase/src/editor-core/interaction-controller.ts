@@ -5,15 +5,9 @@
 // priority order. Zero React, DOM, Three.js, or `app/` imports.
 import type { InteractionKind } from "../shared/domain/interaction-kind";
 import type { EditorToolsSnapshot } from "./state/editor-tools";
-import type { ActiveToolId, WorkbenchTab } from "./state/types";
+import type { ToolId } from "./tool-catalog";
 
 export type { InteractionKind };
-
-export interface WorkspaceTarget {
-  readonly editor: string;
-  readonly tab: WorkbenchTab;
-  readonly tool: ActiveToolId;
-}
 
 /** Minimal tool-state port satisfied by `EditorTools`. */
 export interface InteractionToolsHost {
@@ -23,13 +17,6 @@ export interface InteractionToolsHost {
   disarmWave6Tools(): void;
   setBrushPick(pick: EditorToolsSnapshot["brushPick"]): void;
   patchSegmentCut(patch: Partial<EditorToolsSnapshot["segmentCut"]>): void;
-}
-
-/** Minimal workspace port satisfied by `EditorView`. */
-export interface InteractionWorkspaceHost {
-  setActiveEditor(editor: string): void;
-  setActiveTab(tab: WorkbenchTab): void;
-  setActiveTool(tool: ActiveToolId | null): void;
 }
 
 export interface InteractionDescriptor {
@@ -47,8 +34,8 @@ export interface InteractionDescriptor {
   readonly preservesSelectionOnClick: boolean;
   /** Escape-key disarm action, or omitted when Escape does not disarm this interaction. */
   readonly dismiss?: (host: InteractionToolsHost) => void;
-  /** Contextual editor / tab / tool target when this interaction activates. */
-  readonly workspaceTarget?: (snap: EditorToolsSnapshot) => WorkspaceTarget | null;
+  /** The tool whose panel opens when this interaction activates. */
+  readonly workspaceTarget?: (snap: EditorToolsSnapshot) => ToolId | null;
 }
 
 export interface ActiveInteraction {
@@ -65,12 +52,6 @@ export interface InteractionCapabilities {
   readonly preservesSelectionOnClick: boolean;
 }
 
-const SCULPT_WORKSPACE_TARGET: WorkspaceTarget = {
-  editor: "mesh",
-  tab: "sculpt",
-  tool: "sculpt",
-};
-
 /**
  * Ordered priority table of every viewport interaction owner.
  * Earlier entries take precedence in `getActiveInteraction` and Escape dismissal.
@@ -85,7 +66,7 @@ export const INTERACTION_DESCRIPTORS: readonly InteractionDescriptor[] = [
     showsPickCursor: true,
     preservesSelectionOnClick: false,
     dismiss: (host) => host.setSculpt(null),
-    workspaceTarget: () => SCULPT_WORKSPACE_TARGET,
+    workspaceTarget: () => "sculpt",
   },
   {
     kind: "maskPaint",
@@ -96,7 +77,7 @@ export const INTERACTION_DESCRIPTORS: readonly InteractionDescriptor[] = [
     showsPickCursor: false,
     preservesSelectionOnClick: false,
     dismiss: (host) => host.setMaskPaint(false),
-    workspaceTarget: () => SCULPT_WORKSPACE_TARGET,
+    workspaceTarget: () => "sculpt",
   },
   {
     kind: "wave6Select",
@@ -189,11 +170,9 @@ export const INTERACTION_DESCRIPTORS: readonly InteractionDescriptor[] = [
     workspaceTarget: (snap) =>
       snap.inspectTool === null
         ? null
-        : {
-            editor: "mesh",
-            tab: "inspect",
-            tool: snap.inspectTool === "section" || snap.inspectTool === "clip" ? "inspectSection" : "inspect",
-          },
+        : snap.inspectTool === "section" || snap.inspectTool === "clip"
+          ? "inspectSection"
+          : "inspect",
   },
 ];
 
@@ -299,11 +278,11 @@ export function disarmForGizmoMode(host: InteractionToolsHost): void {
   host.disarmWave6Tools();
 }
 
-/** Returns the workspace auto-switch target for a specific active interaction kind (or highest priority). */
+/** The tool to open for a specific active interaction kind (or the one of highest priority). */
 export function getInteractionWorkspaceTarget(
   snap: EditorToolsSnapshot,
   kind?: InteractionKind,
-): WorkspaceTarget | null {
+): ToolId | null {
   if (kind !== undefined) {
     const desc = DESCRIPTOR_BY_KIND[kind];
     if (!desc.isActive(snap) || desc.workspaceTarget === undefined) {
@@ -320,11 +299,4 @@ export function getInteractionWorkspaceTarget(
     }
   }
   return null;
-}
-
-/** Applies a workspace auto-switch target (editor, ribbon tab, and active tool drawer). */
-export function applyWorkspaceTarget(host: InteractionWorkspaceHost, target: WorkspaceTarget): void {
-  host.setActiveEditor(target.editor);
-  host.setActiveTab(target.tab);
-  host.setActiveTool(target.tool);
 }

@@ -269,13 +269,13 @@ describe("Editor domain slices (#308)", () => {
     toolState.patchSegmentCut({ armed: true, mesh: item.mesh });
     view.setRightVisible(false);
     editor.openTool("repair");
-    expect(view.getSnapshot().activeTool).toBe("repair");
+    expect(editor.toolbox.getSnapshot().tool).toBe("repair");
     expect(view.getSnapshot().rightVisible).toBe(true);
     expect(toolState.getSnapshot().planeCutPreview).toBeNull();
     expect(toolState.getSnapshot().segmentCut.armed).toBe(false);
 
     editor.toggleTool("repair");
-    expect(view.getSnapshot().activeTool).toBeNull();
+    expect(editor.toolbox.getSnapshot().tool).toBeNull();
 
     toolState.setSculptDyntopoDetail(5);
     expect(toolState.getSnapshot().sculptDyntopoDetail).toBe(2);

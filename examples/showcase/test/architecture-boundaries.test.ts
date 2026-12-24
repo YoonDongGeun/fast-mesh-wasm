@@ -749,9 +749,9 @@ describe("showcase architecture boundaries", () => {
     expect(violations).toEqual([]);
   });
 
-  it("keeps SDK BaseEditorCore, InputGroup, and ToolManager free of React, DOM, Three.js, R3F, and WASM imports", () => {
+  it("keeps the SDK editor (its core, input groups, tools and stores) free of React, DOM, Three.js, R3F, and WASM imports", () => {
     const sdkEditorDir = resolve(SHOWCASE_SRC, "../../../packages/fast-mesh-wasm/src/editor");
-    const sdkFiles = ["input-group.ts", "editor-core.ts", "tool-manager.ts"] as const;
+    const sdkFiles = ["input-group.ts", "editor-core.ts", "tool.ts", "toolbox.ts", "external-store.ts"] as const;
     const forbiddenSdkImport =
       /^(react|react-dom|three|@react-three\/|fast-mesh-wasm\/(react|r3f|three))|(?:^|\/)(?:react|r3f|three|wasm|wasm-threads|web|node|worker)(?:\/|$)|-wasm(?:\.[jt]s)?$|\.wasm(?:\?.*)?$/;
 

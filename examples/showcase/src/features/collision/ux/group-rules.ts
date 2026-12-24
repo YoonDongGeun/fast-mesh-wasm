@@ -2,8 +2,8 @@
 // members. The editor keeps it, not the panel that shows it: a rule leaves the
 // scene with its group, and is back when an undo brings the group back.
 import type { CollisionMode, CollisionRule, MeshHandle } from "fast-mesh-wasm";
+import { ExternalStore } from "fast-mesh-wasm/editor";
 import type { CommandContext } from "../../../editor-core/commands/define-command";
-import { ExternalStore } from "../../../editor-core/state/external-store";
 import { buildCollisionRule, collisionRuleSignature } from "./collision-math";
 
 export type GroupRulesHost = Pick<CommandContext, "store" | "document" | "toolState" | "lifetime">;

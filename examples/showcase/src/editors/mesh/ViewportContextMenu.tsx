@@ -8,12 +8,12 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useCommandRunner, useDocument, useEditor, useToolState } from "../../editor-core/react";
 import type {
-  ActiveToolId,
   CameraPreset,
   DiagnosticShadingMode,
   GizmoMode,
   Item,
 } from "../../editor-core/state/types";
+import type { ToolId } from "../../editor-core/tool-catalog";
 import { sculptBrush, type SculptTool } from "../../features/sculpt/ux/sculpt";
 import { createDialogOf } from "../../features/home/ux/create-dialog-state";
 import { Icon } from "../../shared/ui/Icons";
@@ -29,7 +29,7 @@ export interface ViewportContextMenuProps {
   hasHidden: boolean;
   isIsolated: boolean;
   onSetMode: (mode: GizmoMode) => void;
-  onOpenTool: (tool: ActiveToolId) => void;
+  onOpenTool: (tool: ToolId) => void;
   onCreateAnalyzeGroup: () => void;
   onOpenBoolean: () => void;
   onFocus: (items: readonly Item[]) => void;
