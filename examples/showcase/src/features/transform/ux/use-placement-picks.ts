@@ -21,8 +21,9 @@ import {
 
 /**
  * Lands an engine hit on the armed pick: adds it while more clicks are
- * needed, and sets the placement on the last one. A hit on another mesh, or
- * with nothing armed, does nothing.
+ * needed; the last one ends the pick and sets the placement. A hit on another
+ * mesh, or with nothing armed, does nothing, nor does the last one while a
+ * command runs.
  */
 export function landPlacementHit(editor: Editor, hit: Pick<RayHit, "mesh" | "triangle" | "point">): void {
   const { document, runner, store } = editor;
@@ -42,15 +43,19 @@ export function landPlacementHit(editor: Editor, hit: Pick<RayHit, "mesh" | "tri
     pt.set({ pick: next });
     return;
   }
+  if (runner.busy) {
+    return;
+  }
+  pt.set({ pick: null });
   const label = PICK_LABELS[pick.kind];
-  const onError = (e: unknown) =>
-    pt.set({ pick: null, report: { text: e instanceof Error ? e.message : String(e), error: true } });
+  const report = (text: string, error = false) => pt.set({ report: { text, error } });
+  const onError = (e: unknown) => report(e instanceof Error ? e.message : String(e), true);
   runner.runSync({ label, detail: document.itemOf(pick.mesh)?.name, onError }, (ctx) => {
     const placed = placeMesh(store, pick.mesh, (mesh) => placementForPick(mesh, next));
     if (placed === null) {
       ctx.markNoOp();
     }
-    pt.set({ pick: null, report: { text: placed === null ? "Already in place" : pickReport(next), error: false } });
+    report(placed === null ? "Already in place" : pickReport(next));
   });
 }
 

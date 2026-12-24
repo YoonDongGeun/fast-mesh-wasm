@@ -95,6 +95,8 @@ export function ScrubInput(props: ScrubInputProps) {
   const [draft, setDraft] = useState<string>(String(value));
   const [dragging, setDragging] = useState(false);
   const dragRef = useRef<{
+    /** Whose drag it is: another finger on the bar does nothing. */
+    pointerId: number;
     startX: number;
     startValue: number;
     moved: boolean;
@@ -146,10 +148,11 @@ export function ScrubInput(props: ScrubInputProps) {
   const fillPct = finiteBounds ? Math.max(0, Math.min(100, ((value - min) / (max - min)) * 100)) : null;
 
   const handlePointerDown = (e: PointerEvent<HTMLDivElement>) => {
-    if (disabled || editing || e.button !== 0) return;
+    if (disabled || editing || e.button !== 0 || dragRef.current !== null) return;
     if ((e.target as HTMLElement).closest(".scrub-preset-btn")) return;
     e.currentTarget.setPointerCapture?.(e.pointerId);
     dragRef.current = {
+      pointerId: e.pointerId,
       startX: e.clientX,
       startValue: value,
       moved: false,
@@ -159,7 +162,7 @@ export function ScrubInput(props: ScrubInputProps) {
 
   const handlePointerMove = (e: PointerEvent<HTMLDivElement>) => {
     const drag = dragRef.current;
-    if (!drag || disabled) return;
+    if (drag?.pointerId !== e.pointerId || disabled) return;
     const dx = e.clientX - drag.startX;
     if (!drag.moved && Math.abs(dx) < 3) return;
     if (!drag.moved) {
@@ -182,7 +185,7 @@ export function ScrubInput(props: ScrubInputProps) {
 
   const handlePointerUp = (e: PointerEvent<HTMLDivElement>) => {
     const drag = dragRef.current;
-    if (!drag) return;
+    if (drag?.pointerId !== e.pointerId) return;
     dragRef.current = null;
     if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
@@ -220,7 +223,8 @@ export function ScrubInput(props: ScrubInputProps) {
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
-        onPointerCancel={() => {
+        onPointerCancel={(e) => {
+          if (dragRef.current?.pointerId !== e.pointerId) return;
           dragRef.current = null;
           setDragging(false);
           end(false);

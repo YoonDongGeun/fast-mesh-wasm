@@ -23,6 +23,7 @@ import { allDone, createWorkerEditor, placementX, type WorkerEditor } from "../h
 let w: WorkerEditor;
 let item: Item;
 let bound: BoundMesh;
+let world: THREE.Scene;
 let runtime: ViewportRuntime;
 let show: (props: { mode?: GizmoMode; bound?: BoundMesh | null }) => Promise<void>;
 let unmount: () => Promise<void>;
@@ -43,10 +44,10 @@ beforeEach(async () => {
   const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
   camera.position.set(0, 0, 10);
   camera.updateMatrixWorld();
-  const scene = new THREE.Scene();
+  world = new THREE.Scene();
   bound = bindMesh(w.scene, item.mesh);
-  scene.add(bound.object);
-  const three = { camera, scene, gl: { domElement: canvas } };
+  world.add(bound.object);
+  const three = { camera, scene: world, gl: { domElement: canvas } };
   const useThreeStore = ((selector: (s: typeof three) => unknown = (s) => s) => selector(three)) as never;
 
   runtime = new ViewportRuntime();
@@ -221,6 +222,108 @@ describe("a gizmo drag is an edit", () => {
       expect(objectX()).toBeCloseTo(placementX(w.store, item.mesh), 5);
     }
     expect(w.counts()).toEqual(allDone("Move", "Move"));
+  });
+
+  /** Something that lands until the function it returns is called. */
+  const landing = () => {
+    let land!: () => void;
+    void w.editor.edits.begin({ label: "Before" })?.commit(new Promise<void>((resolve) => (land = resolve)));
+    return land;
+  };
+  /** Where the middle of the cube is, as the scene has it and as it is drawn. */
+  const middle = () => {
+    const at = (m: ArrayLike<number>) => {
+      const xs = w.scene.views(item.mesh).positions();
+      const mean = [0, 1, 2].map((k) => xs.filter((_, i) => i % 3 === k).reduce((a, b) => a + b, 0) / (xs.length / 3));
+      return [0, 1, 2].map((k) => m[k] * mean[0] + m[4 + k] * mean[1] + m[8 + k] * mean[2] + m[12 + k]);
+    };
+    return { scene: at(w.scene.matrix4(item.mesh)), drawn: at(bound.object.matrix.elements) };
+  };
+  const drag = async (axis: TransformControls["axis"], x: number, y: number) => {
+    const h = hand(axis);
+    h.press();
+    await h.move(x, y);
+    h.release();
+  };
+  const expectAt = (at: number[], [x, y, z]: readonly number[]) => {
+    expect(at[0]).toBeCloseTo(x, 4);
+    expect(at[1]).toBeCloseTo(y, 4);
+    expect(at[2]).toBeCloseTo(z, 4);
+  };
+
+  it("adds up the drags made while an edit lands, and shows them meanwhile", async () => {
+    const land = landing();
+    await drag("X", 0.4, 0.1);
+    const [x] = middle().drawn;
+    expect(x).toBeGreaterThan(0.5);
+    await drag("Y", 0.1, 0.4);
+    const { drawn } = middle();
+    expect(drawn[0]).toBeCloseTo(x, 5);
+    expect(drawn[1]).toBeGreaterThan(0.5);
+    await show({ mode: "rotate" });
+    await drag("E", 0.4, 0.5);
+    expectAt(middle().scene, [0, 0, 0]);
+    land();
+    await w.settle();
+    expect(w.counts()).toEqual(allDone("Move", "Move", "Rotate"));
+    expectAt(middle().scene, drawn);
+    expectAt(middle().drawn, drawn);
+    expect(w.scene.placement(item.mesh).rotation[0]).toBeLessThan(0.99);
+    w.editor.undo();
+    w.editor.undo();
+    await w.settle();
+    expectAt(middle().scene, [x, 0, 0]);
+  });
+
+  it("goes on from where what came before it leaves the mesh", async () => {
+    // A cube 4 to the right, turned a quarter about the middle of the world, or moved.
+    item = w.addCube("Aside", 1, [4, 0, 0]);
+    await w.settle();
+    world.remove(bound.object);
+    bound.dispose();
+    bound = bindMesh(w.scene, item.mesh);
+    world.add(bound.object);
+    await show({ bound });
+    w.store.clearHistory();
+    const turned = { rotation: [0, -1, 0, 1, 0, 0, 0, 0, 1], translation: [0, 0, 0] } as const;
+    let land = landing();
+    w.editor.runner.runSync({ label: "Turn" }, () => w.store.setPlacement(item.mesh, turned));
+    await drag("X", 0.4, 0.1);
+    const by = middle().drawn[0] - 4;
+    expect(by).toBeGreaterThan(0.5);
+    land();
+    await w.settle();
+    expect(w.counts()).toEqual(allDone("Turn", "Move"));
+    expectAt(middle().scene, [by, 4, 0]);
+    expect(w.scene.placement(item.mesh).rotation[1]).toBeCloseTo(-1, 6);
+
+    // The other way round: turned by the hand about its own middle, after a move.
+    await show({ mode: "rotate" });
+    land = landing();
+    w.editor.runner.runSync({ label: "Move" }, () =>
+      w.store.setPlacement(item.mesh, { ...turned, translation: [0, 0, 7] }),
+    );
+    const h = hand("E");
+    h.press();
+    await h.move(0.4, 0.5);
+    land();
+    await w.editor.edits.current?.ready;
+    await h.move(0.5, 0.3); // Held on past that.
+    h.release();
+    await w.settle();
+    expect(w.counts()).toEqual(allDone("Turn", "Move", "Move", "Rotate"));
+    expectAt(middle().scene, [0, 4, 7]);
+    expectAt(middle().drawn, [0, 4, 7]);
+    expect(w.scene.placement(item.mesh).rotation[1]).toBeGreaterThan(-0.99);
+  });
+
+  it("leaves nothing behind when the mesh goes with what came before it", async () => {
+    const land = landing();
+    w.editor.commands.scene.remove.execute([item.mesh]);
+    await drag("X", 0.4, 0.1);
+    land();
+    await w.settle();
+    expect(w.counts()).toEqual(allDone("Remove Mesh"));
   });
 
   it("keeps a move and drops a scale when the gizmo goes away", async () => {

@@ -68,9 +68,9 @@ type Kind = "pos" | "rot" | "scale";
 function field(kind: Kind, axis: "x" | "y" | "z") {
   const input = host.querySelector<HTMLInputElement>(`input[data-transform-${kind}="${axis}"]`)!;
   const bar = input.closest<HTMLElement>(".scrub-bar")!;
-  const pointer = (type: string, clientX: number) =>
+  const pointer = (type: string, clientX: number, pointerId = 1) =>
     act(async () => {
-      bar.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, clientX, pointerId: 1 }));
+      bar.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, clientX, pointerId }));
     });
   const key = (name: string) =>
     act(async () => {
@@ -83,6 +83,8 @@ function field(kind: Kind, axis: "x" | "y" | "z") {
     to: (px: number) => pointer("pointermove", 100 + px),
     release: () => pointer("pointerup", 0),
     lose: () => pointer("pointercancel", 0),
+    /** What another finger does on the bar. */
+    other: (type: "pointerdown" | "pointermove" | "pointerup" | "pointercancel") => pointer(type, 300, 2),
     focus: () => act(async () => input.focus()),
     leave: () => act(async () => input.blur()),
     /** Types a text a key at a time, as the browser reports it. */
@@ -216,6 +218,25 @@ describe("a number of the Transform panel is an edit", () => {
     }
   });
 
+  it("goes on under the first finger when another touches the bar", async () => {
+    await open();
+    const f = field("pos", "x");
+    await f.press();
+    await f.to(40);
+    await f.other("pointerdown");
+    await f.other("pointermove");
+    await f.other("pointerup");
+    expect(w.editor.edits.current?.label).toBe("Move");
+    await f.to(80);
+    await f.other("pointerdown");
+    await f.other("pointercancel");
+    await f.release();
+    expect(w.editor.edits.current).toBeNull();
+    await settle();
+    expect(w.counts()).toEqual(allDone("Move"));
+    expect(at().translation[0]).toBe(10);
+  });
+
   it("stays as it is while a command runs", async () => {
     await open([1, 2, 3]);
     let finish!: () => void;
@@ -254,6 +275,70 @@ describe("a number of the Transform panel is an edit", () => {
     await settle();
     expect(at().translation).toEqual([0, 0, 12]);
     expect(w.counts()).toEqual(allDone("Move"));
+  });
+
+  /** Something that lands until the function it returns is called. */
+  const landing = () => {
+    let land!: () => void;
+    void w.editor.edits.begin({ label: "Before" })?.commit(new Promise<void>((resolve) => (land = resolve)));
+    return land;
+  };
+  const values = (kind: Kind) => ["x", "y", "z"].map((axis) => Number(field(kind, axis as "x").input.value));
+
+  it("changes its own number only, of what came before it by then", async () => {
+    await open([1, 2, 3]);
+    const land = landing();
+    w.editor.runner.runSync({ label: "Nudge" }, () => {
+      w.store.setPlacement(item.mesh, { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [7, 8, 9] });
+    });
+    await press("Z +90°");
+    const f = field("pos", "y");
+    await f.focus();
+    await f.type("5");
+    await f.enter();
+    land();
+    await settle();
+    expect(w.counts()).toEqual(allDone("Nudge", "Rotate", "Move"));
+    expect(at().translation).toEqual([7, 5, 9]);
+    expect(mat3ToEulerDeg(at().rotation)[2]).toBeCloseTo(90, 3);
+    expect([values("pos"), values("rot")]).toEqual([[7, 5, 9], [0, 0, 90]]);
+  });
+
+  it("shows and changes the numbers of the mesh that is selected, whatever another waits for", async () => {
+    const other = w.addCube("Other");
+    await w.settle();
+    w.store.setPlacement(other.mesh, { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [-20, -21, -22] });
+    await open([1, 2, 3]);
+    const land = landing();
+    await press("Z +90°");
+    await act(async () => w.store.select(other.mesh));
+    expect([values("pos"), values("rot")]).toEqual([[-20, -21, -22], [0, 0, 0]]);
+    await press("Z +90°");
+    expect(values("rot")).toEqual([0, 0, 90]);
+    land();
+    await settle();
+    for (const [mesh, translation] of [[item.mesh, [1, 2, 3]], [other.mesh, [-20, -21, -22]]] as const) {
+      expect(w.scene.placement(mesh).translation).toEqual(translation);
+      expect(mat3ToEulerDeg(w.scene.placement(mesh).rotation)[2]).toBeCloseTo(90, 3);
+    }
+    expect(w.editor.view.getSnapshot().historyStack.steps.map((s) => s.detail)).toEqual(["Cube", "Other"]);
+    await act(async () => w.store.select(item.mesh));
+    expect([values("pos"), values("rot")]).toEqual([[1, 2, 3], [0, 0, 90]]);
+  });
+
+  it("scales what is there when its turn comes", async () => {
+    await open();
+    await press("2×");
+    await press("Z +90°");
+    const f = field("scale", "x");
+    await f.focus();
+    await f.type("3");
+    await f.enter();
+    await settle();
+    expect(w.counts()).toEqual(allDone("Scale", "Rotate", "Scale"));
+    expect(width()).toBeCloseTo(6, 5);
+    expect(values("scale")).toEqual([3, 3, 3]);
+    expect(mat3ToEulerDeg(at().rotation)[2]).toBeCloseTo(90, 3);
   });
 
   it("keeps every number typed or pressed before the engine answered", async () => {

@@ -30,8 +30,10 @@ export interface TransformField {
 interface Hand {
   readonly edit: Edit;
   readonly mesh: MeshHandle;
-  readonly from: Numbers;
-  to: Numbers;
+  /** What it starts from: read once more when the edit opens, since what came before may have changed it. */
+  from: Numbers;
+  /** What it makes of that: the numbers it changes, and no others. */
+  next: (from: Numbers) => Partial<Numbers>;
 }
 
 const NONE: Numbers = { position: [0, 0, 0], rotationDeg: [0, 0, 0], scale: [1, 1, 1] };
@@ -53,14 +55,19 @@ export function useTransformFields(store: SceneStore, selectedItem: Item | null)
   const [uniformScale, setUniformScale] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  /** The changes in hand or not answered by the engine yet: until they are, the fields show what was asked for. */
-  const [asked, setAsked] = useState(0);
-  const following = asked === 0;
+  /**
+   * The mesh of each change in hand or not answered by the engine yet: until
+   * they are, the fields show what was asked for.
+   */
+  const [asked, setAsked] = useState<readonly MeshHandle[]>([]);
+  /** The mesh whose numbers the fields show. */
+  const shown = useRef<MeshHandle | null>(null);
   const hand = useRef<Hand | null>(null);
   const lifetime = useRef<AbortSignal | undefined>(undefined);
   // Each mesh's first size, so that its scale reads the same across undo and redo.
   const firstSizes = useRef(new Map<MeshHandle, Triple>());
   const mesh = selectedItem?.mesh ?? null;
+  const following = mesh !== null && !asked.includes(mesh);
 
   const sizeOf = (of: MeshHandle): Triple | null => {
     const box = store.scene.bounds?.(of);
@@ -77,23 +84,31 @@ export function useTransformFields(store: SceneStore, selectedItem: Item | null)
     const [x, y, z] = size.map((s, k) => (s > 0 && first[k] > 0 ? s / first[k] : 1));
     return [x, y, z];
   };
+  const numbersOf = (of: MeshHandle): Numbers => ({
+    ...placementToValues(store.scene.placement(of)),
+    scale: scaleOf(of),
+  });
 
   useEffect(() => {
+    const another = shown.current !== mesh;
+    shown.current = mesh;
     if (mesh === null) {
       setNumbers(NONE);
       return;
     }
-    if (!following) {
-      return;
-    }
     const syncFromScene = () => {
       try {
-        setNumbers({ ...placementToValues(store.scene.placement(mesh)), scale: scaleOf(mesh) });
+        setNumbers(numbersOf(mesh));
       } catch {
         // Mesh may have been removed mid-frame
       }
     };
-    syncFromScene();
+    if (following || another) {
+      syncFromScene();
+    }
+    if (!following) {
+      return;
+    }
     const unsubChanges = store.scene.onChanges((changes) => {
       if (changes.some((c) => c.mesh === mesh)) {
         syncFromScene();
@@ -115,8 +130,12 @@ export function useTransformFields(store: SceneStore, selectedItem: Item | null)
     };
   }, [editor, store, mesh]);
 
-  /** Puts the mesh where the numbers in hand say. A scale does nothing yet: it rewrites every vertex. */
-  const follow = ({ edit, mesh: of, to }: Hand) => {
+  /** Shows the numbers in hand and puts the mesh there. A scale does nothing yet: it rewrites every vertex. */
+  const follow = ({ edit, mesh: of, from, next }: Hand) => {
+    const to = { ...from, ...next(from) };
+    if (shown.current === of) {
+      setNumbers(to);
+    }
     if (edit.ready === null && !edit.signal.aborted && edit.label !== "Scale") {
       store.setPlacement(of, valuesToPlacement(to, store.scene.placement(of)));
     }
@@ -130,32 +149,38 @@ export function useTransformFields(store: SceneStore, selectedItem: Item | null)
     if (edit === null) {
       return false; // A command runs.
     }
-    const h: Hand = { edit, mesh: selectedItem.mesh, from: numbers, to: numbers };
+    const h: Hand = { edit, mesh: selectedItem.mesh, from: numbers, next: () => ({}) };
     hand.current = h;
-    void edit.ready?.then(() => follow(h));
-    setAsked((n) => n + 1);
+    void edit.ready?.then(() => {
+      if (!edit.signal.aborted && store.getSnapshot().meshes.has(h.mesh)) {
+        h.from = numbersOf(h.mesh);
+        follow(h);
+      }
+    });
+    setAsked((asked) => [...asked, h.mesh]);
     setError(null);
     return true;
   };
 
-  /** Changes the numbers in hand: all of them from what they were at the start, whatever the engine makes of them. */
-  const change = (next: (from: Numbers) => Partial<Numbers>) => {
+  /** Changes the numbers in hand, always from what they were at the start, whatever the engine makes of them. */
+  const change = (next: Hand["next"]) => {
     const h = hand.current;
     if (h !== null) {
-      h.to = { ...h.from, ...next(h.from) };
-      setNumbers(h.to);
+      h.next = next;
       follow(h);
     }
   };
 
   /** Applies the scale in hand to the vertices. */
-  const land = async ({ edit, mesh: of, to }: Hand) => {
+  const land = async (h: Hand) => {
+    const { edit, mesh: of } = h;
     setBusy(true);
     try {
       await edit.ready;
       if (!edit.signal.aborted) {
+        const { scale: to } = { ...h.from, ...h.next(h.from) };
         const [x, y, z] = scaleOf(of);
-        await applyMeshScale(store, of, [to.scale[0] / x, to.scale[1] / y, to.scale[2] / z]);
+        await applyMeshScale(store, of, [to[0] / x, to[1] / y, to[2] / z]);
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -176,11 +201,11 @@ export function useTransformFields(store: SceneStore, selectedItem: Item | null)
       h.edit.cancel();
     }
     const after = h.edit.label === "Scale" && completed ? land(h) : undefined;
-    void h.edit.commit(after).then(() => setAsked((n) => n - 1));
+    void h.edit.commit(after).then(() => setAsked((asked) => asked.filter((_, k) => k !== asked.indexOf(h.mesh))));
   };
 
   /** A button's change: all of it at once. */
-  const once = (label: "Rotate" | "Scale", next: (from: Numbers) => Partial<Numbers>) => {
+  const once = (label: "Rotate" | "Scale", next: Hand["next"]) => {
     if (start(label)) {
       change(next);
       end(true);

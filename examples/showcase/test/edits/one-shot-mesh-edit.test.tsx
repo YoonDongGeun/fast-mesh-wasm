@@ -191,6 +191,29 @@ describe("a click on a mesh", () => {
     });
   }
 
+  it("ends a placement pick at its last click, also when the mesh has yet to be placed", async () => {
+    const box = w.addCube("Box");
+    await settle();
+    viewport = await openViewport(w, [box], <PlacementPicksLayer store={w.store} />);
+    let land!: () => void;
+    void w.editor.edits.begin({ label: "Before" })?.commit(new Promise<void>((resolve) => (land = resolve)));
+    const pick = () => placementToolOf(w.editor).getSnapshot().pick;
+    await act(async () =>
+      placementToolOf(w.editor).set({
+        pick: { kind: "layFlat", mesh: box.mesh, points: [], normal: null, up: "z", target: "+x" },
+      }),
+    );
+    // Its front, twice; laid flat, the front is at the bottom.
+    await click(viewport.at(0.2, 0.1, 1));
+    expect(pick()).toBeNull();
+    await click(viewport.at(-0.2, 0.1, 1));
+    land();
+    await settle();
+    expect(w.counts()).toEqual(allDone("Lay Flat"));
+    expect(w.scene.placement(box.mesh).rotation[8]).toBeCloseTo(-1, 6);
+    expect(report()).toEqual({ text: "Laid flat on Z = 0", error: false });
+  });
+
   it("records nothing for a mesh that is in place, and says why picks give no placement", async () => {
     const box = w.addCube("Box");
     await settle();
