@@ -35,7 +35,7 @@ import {
   placementToolOf,
 } from "../src/features/transform/ux/placement-picks";
 import { landPlacementHit } from "../src/features/transform/ux/use-placement-picks";
-import { createTestEditor } from "./helpers/editor-harness";
+import { asEdit, createTestEditor } from "./helpers/editor-harness";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -422,10 +422,11 @@ describe("placement helpers through the engine (#256)", () => {
   it("apply transform bakes rotation, scale and move into the vertices as one undo step", async () => {
     const scaled: PlacementLike = { rotation: QUARTER_Z, translation: [5, -7, 2], scale: [2, 1, 1] };
     const { scene, store, mesh } = engineBox(scaled);
+    const { editor } = createTestEditor({ store });
     const before = engineBounds(scene, mesh);
     const positionsBefore = Array.from(scene.views(mesh).positions());
     const placementBefore = scene.placement(mesh);
-    expect(await applyTransform(store, mesh)).toBe(true);
+    expect(await asEdit(editor, () => applyTransform(store, mesh))).toBe(true);
     const after = scene.placement(mesh);
     expect(after.rotation).toEqual([1, 0, 0, 0, 1, 0, 0, 0, 1]);
     expect(after.translation).toEqual([0, 0, 0]);
@@ -443,7 +444,7 @@ describe("placement helpers through the engine (#256)", () => {
       ];
       expect(n0(w)).toEqual(vertexUnder(scaled, i));
     }
-    expect(await applyTransform(store, mesh)).toBe(false);
+    expect(await asEdit(editor, () => applyTransform(store, mesh))).toBe(false);
 
     store.undo();
     expect(scene.placement(mesh)).toEqual(placementBefore);

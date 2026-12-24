@@ -233,7 +233,7 @@ describe("SceneCommands", () => {
 
     // Add a locked third item; remove on all 3 skips locked item and removes the 2 unlocked in 1 step.
     const itemC = addTet(editor, "LockedC");
-    editor.commands.scene.setLocked.execute(true, itemC.mesh);
+    editor.commands.scene.setLocked.execute(true, [itemC.mesh]);
     editor.select(itemA.mesh, false);
     editor.select(copy!.mesh, true);
     editor.select(itemC.mesh, true);

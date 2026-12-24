@@ -119,7 +119,7 @@ export type PolylineOffsetHost = Pick<EditorDocument, "newPolylineId" | "editPol
 };
 export type PolylineSolidHost = Pick<
   EditorDocument,
-  "setMulti" | "listMesh" | "addMesh" | "removeMesh" | "adoptSceneMesh" | "syncMeshes"
+  "setMulti" | "listMesh" | "addMesh" | "removeMesh" | "adoptSceneMesh"
 > & {
   getSnapshot(): { readonly items: readonly Item[]; readonly multi: readonly MeshHandle[] };
 };

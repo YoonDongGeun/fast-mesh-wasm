@@ -166,23 +166,6 @@ button {
   padding: 2px 9px;
   cursor: pointer;
 }
-button.link {
-  background: none;
-  border: none;
-  padding: 0 4px;
-  color: var(--accent);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-.model-group {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin: 6px 0;
-}
-.model-group > span {
-  flex-basis: 100%;
-}
 button.model-card {
   display: flex;
   flex-direction: column;
@@ -233,8 +216,7 @@ input[type="range"] {
 }
 
 /* ---- Loads ---- */
-.jobs,
-.meshes {
+.jobs {
   list-style: none;
   margin: 8px 0 0;
   padding: 0;
@@ -260,13 +242,8 @@ input[type="range"] {
 .job-done .job-phase {
   color: var(--ok);
 }
-.job-error .job-phase,
-.job-message {
+.job-error .job-phase {
   color: var(--error);
-}
-.job-message {
-  grid-column: 1 / -1;
-  font-size: 12px;
 }
 .progress {
   width: 36px;
@@ -275,40 +252,13 @@ input[type="range"] {
   background: linear-gradient(90deg, var(--line) 0%, var(--accent) 50%, var(--line) 100%) 0 0 / 200% 100%;
   animation: progress 1s linear infinite;
 }
-/* A known fraction: a filling bar (the width comes from the job's progress). */
-.progress.determinate {
-  animation: none;
-  background: var(--accent);
-}
-.job-summary {
-  grid-column: 1 / -1;
-  font-size: 12px;
-  color: var(--muted);
-}
-.big-warning {
-  color: var(--warn, #b7791f);
-}
 @keyframes progress {
   to {
     background-position: -200% 0;
   }
 }
 
-/* ---- Mesh list ---- */
-.mesh {
-  padding: 7px 8px;
-  margin-bottom: 4px;
-  border: 1px solid transparent;
-  border-radius: var(--radius);
-  background: var(--panel-2);
-}
-.mesh.selected {
-  border-color: var(--warn);
-}
-.mesh.secondary {
-  border-color: var(--muted);
-  border-style: dashed;
-}
+/* ---- Polyline rows, and what the tree's rows share with them ---- */
 .mesh-head {
   display: flex;
   align-items: center;
@@ -1148,40 +1098,7 @@ input[type="range"] {
 }
 
 /* ---- #235 Hierarchical Scene Tree, Mesh Healer & Command Palette ---- */
-.scene-tree-groups {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin: 6px 0;
-}
-.tree-group-folder {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  padding: 3px 6px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--panel-2);
-}
-.tree-group-toggle {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  background: none;
-  border: 0;
-  padding: 1px 2px;
-  font-size: 12px;
-  text-align: left;
-}
-.mesh.tree-child {
-  border-left: 3px solid var(--accent);
-}
 .tree-group-badge,
-.tree-vol-badge,
 .tree-node-tag {
   flex: none;
   padding: 1px 5px;
@@ -1190,19 +1107,6 @@ input[type="range"] {
   font-weight: 600;
   background: var(--overlay);
   color: var(--muted);
-}
-.tree-lock-btn,
-.tree-shading-pill {
-  font-size: 10px;
-  padding: 1px 5px;
-}
-.tree-lock-btn[aria-pressed="true"] {
-  border-color: var(--warn);
-  color: var(--warn);
-}
-.tree-shading-pill[aria-pressed="true"] {
-  border-color: var(--accent);
-  color: var(--ink);
 }
 .scene-tree-extras {
   margin-top: 8px;
@@ -1597,7 +1501,6 @@ input[type="range"] {
 
 @media (pointer: coarse) {
   button,
-  button.link,
   button.icon,
   .statusbar button {
     min-width: 44px;
@@ -1626,8 +1529,6 @@ input[type="range"] {
     touch-action: none;
   }
   .workbench-ribbon button,
-  .tree-lock-btn,
-  .tree-shading-pill,
   .inspector-header button,
   .healer-hotspot-btn {
     min-width: 44px;
@@ -1822,19 +1723,6 @@ input[type="range"] {
 
 
 /* #195 Workbench expansion */
-.mesh-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  align-items: center;
-  margin-bottom: 8px;
-}
-
-.mesh-actions select {
-  width: auto;
-  min-width: 56px;
-}
-
 .transform-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

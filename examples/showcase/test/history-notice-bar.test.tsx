@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // The status bar's notice that an action is permanent (#281): it comes with
-// the mesh list's Remove button, and goes when dismissed or after a while.
+// the scene tree's Remove button, and goes when dismissed or after a while.
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { SceneProvider } from "fast-mesh-wasm/react";
@@ -12,11 +12,14 @@ import { init, Scene } from "../../../packages/fast-mesh-wasm/dist/web.js";
 import type { Engine } from "../src/app/App";
 import { EditorProvider } from "../src/editor-core/react";
 import { HISTORY_NOTICE_MS } from "../src/app/ux/history-notice";
-import { MeshList } from "../src/features/home/ui/MeshList";
+import { SceneTreePanel } from "../src/editors/mesh/SceneTreePanel";
 import { StatusBar } from "../src/shell/ui/StatusBar";
 import { createTestEditor } from "./helpers/editor-harness";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+// The rows' pictures draw on a canvas, which jsdom has not.
+vi.mock("../src/features/home/ui/mesh-preview", () => ({ useMeshPreview: () => ({ url: null, empty: false }) }));
 
 beforeAll(() =>
   init(readFileSync(resolve(__dirname, "../../../packages/fast-mesh-wasm/dist/wasm/fast_mesh_wasm_bg.wasm"))),
@@ -35,7 +38,7 @@ describe("the permanent action notice", () => {
     cleanups.push(() => vi.useRealTimers());
     const scene = new Scene({ historyBudget: 64 });
     const store = createSceneStore(scene);
-    const { editor } = createTestEditor();
+    const { editor } = createTestEditor({ store, followStore: false });
     cleanups.push(editor.document.follow(store), () => {
       store.dispose();
       scene.free();
@@ -70,15 +73,15 @@ describe("the permanent action notice", () => {
           createElement(
             EditorProvider,
             { editor },
-            createElement(MeshList, props),
-            createElement(StatusBar, { engine}),
+            createElement(SceneTreePanel, props),
+            createElement(StatusBar, { engine }),
           ),
         ),
       ),
     );
     const shown = () => root.querySelector("[data-history-notice]");
     const remove = (name: string) =>
-      act(() => root.querySelector<HTMLButtonElement>(`li[data-mesh="${name}"] button.danger`)!.click());
+      act(() => root.querySelector<HTMLButtonElement>(`[data-mesh="${name}"] button.danger`)!.click());
     expect(shown()).toBeNull();
     remove("A");
     expect(shown()?.textContent).toContain('Removing "A" cannot be undone');

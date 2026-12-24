@@ -154,6 +154,7 @@ describe("project units (issue #145)", () => {
           return handle;
         },
         removeMesh: (h: object) => void meshes.delete(h),
+        clearHistory() {},
         removeSection() {},
         addSection() {},
         select() {},

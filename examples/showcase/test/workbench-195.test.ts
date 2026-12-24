@@ -2,7 +2,7 @@ import type { Editor } from "../src/editor-core";
 // @vitest-environment jsdom
 // React + JSDOM component and workflow tests for Issue #195:
 // ModelingPanel, AlignPanel, InspectPanel surface fields, TransformPanel,
-// MeshList Duplicate & Mirror, WorkbenchDomains, Help, and Camera state.
+// Duplicate & Mirror commands, WorkbenchDomains, Help, and Camera state.
 import type {
   Analysis,
   CutReport,
@@ -33,7 +33,6 @@ import type { CameraPreset, Item } from "../src/editor-core/state/types";
 import { HelpOverlay } from "../src/shell/ui/Help";
 import { AlignPanel } from "../src/features/transform/ui/AlignPanel";
 import { InspectPanel } from "../src/features/inspect/ui/InspectPanel";
-import { MeshList } from "../src/features/home/ui/MeshList";
 import { EditorProvider } from "../src/editor-core/react";
 import { ModelingPanel } from "../src/features/mesh-edit/ui/ModelingPanel";
 import { createTestEditor } from "./helpers/editor-harness";
@@ -689,7 +688,7 @@ describe("Issue #195 Panel UI & Component Tests (JSDOM)", () => {
     expect(mode).toBe("scale");
   });
 
-  it("MeshList Duplicate clones geometry/UVs/placement and Mirror flips axis with reversed triangle winding", async () => {
+  it("Duplicate clones geometry/UVs/placement and Mirror flips axis with reversed triangle winding", async () => {
     const { scene } = createFakeSyncScene();
     const store = createSceneStore(scene);
     const { editor, dispose } = createTestEditor({ store, followStore: false, trackHistory: false });
@@ -699,20 +698,7 @@ describe("Issue #195 Panel UI & Component Tests (JSDOM)", () => {
     store.setPlacement(item.mesh, { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [4, 5, 6] });
     store.select(item.mesh);
 
-    const container = await mountComponent(
-      store,
-      createElement(MeshList, {
-        onLoad: () => {},
-        onCancelLoad: () => {},
-        onLoadPhantom: () => {},
-        onLoadSample: () => {},
-        onLoadDemo: () => {},
-        onFocus: () => {},
-      }),
-      editor,
-    );
-
-    await clickElement(container.querySelector<HTMLButtonElement>('[data-action="mesh-duplicate"]')!);
+    editor.commands.scene.duplicate.execute();
     const items = editor.document.getSnapshot().items;
     expect(items.length).toBe(2);
     expect(items[1].name).toBe("Widget copy");
@@ -720,9 +706,7 @@ describe("Issue #195 Panel UI & Component Tests (JSDOM)", () => {
     expect(Array.from(scene.views(items[1].mesh).uvs()!)).toEqual(Array.from(scene.views(item.mesh).uvs()!));
 
     const firstTriBefore = Array.from(scene.views(items[1].mesh).indices().slice(0, 3));
-    await setSelectValue(container.querySelector<HTMLSelectElement>('[data-action="mirror-axis"]')!, "y");
-    await clickElement(container.querySelector<HTMLButtonElement>('[data-action="mesh-mirror"]')!);
-    await act(async () => Promise.resolve());
+    expect(await editor.commands.scene.mirror.execute("y")).toBe(true);
     const firstTriAfter = Array.from(scene.views(items[1].mesh).indices().slice(0, 3));
     expect(firstTriAfter).toEqual([firstTriBefore[0], firstTriBefore[2], firstTriBefore[1]]);
   });

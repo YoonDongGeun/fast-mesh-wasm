@@ -10,7 +10,6 @@ import {
   pickOtherMesh,
   simplifyTargetFor,
 } from "../src/editor-core";
-import { inOneStep } from "../src/engine/ops/mesh-snapshot";
 
 function makeBoxGeometry(
   hx: number,
@@ -396,7 +395,7 @@ describe("ModelingCommands", () => {
     const a = addBox(editor, "LockedA", { cx: 0 });
     const b = addBox(editor, "UnlockedB", { cx: 3 });
 
-    editor.commands.scene.setLocked.execute(true, a.mesh);
+    editor.commands.scene.setLocked.execute(true, [a.mesh]);
     editor.select(a.mesh, false);
     editor.select(b.mesh, true);
 
@@ -432,7 +431,7 @@ describe("ModelingCommands", () => {
     expect(editor.document.getSnapshot().items).toHaveLength(2);
 
     // convexHull never mutates source meshes -> allowed even when sources are locked.
-    editor.commands.scene.setLocked.execute(true, b.mesh);
+    editor.commands.scene.setLocked.execute(true, [b.mesh]);
     expect(modeling.convexHull.canExecute({ sources: [a.mesh, b.mesh] })).toBe(true);
     await modeling.convexHull.execute({ sources: [a.mesh, b.mesh] });
     expect(editor.document.getSnapshot().items).toHaveLength(3);
@@ -552,22 +551,6 @@ describe("ModelingCommands", () => {
     editor.undo();
     expect(countLiveTriangles(editor, box.mesh)).toBe(beforeTris);
     expect(historySnapshot(editor).cursor).toBe(cursorBefore);
-  });
-
-  it("inOneStep does not call store.cancelStep when store.beginStep throws", async () => {
-    const { store } = makeSceneEditor();
-    const cancelSpy = vi.spyOn(store, "cancelStep");
-    const beginSpy = vi.spyOn(store, "beginStep").mockImplementationOnce(() => {
-      throw new Error("beginStep exploded");
-    });
-
-    try {
-      await expect(inOneStep(store, null, async () => 42)).rejects.toThrow("beginStep exploded");
-      expect(cancelSpy).toHaveBeenCalledTimes(0);
-    } finally {
-      beginSpy.mockRestore();
-      cancelSpy.mockRestore();
-    }
   });
 
   it("cancels boolean, batchBoolean, and planeCut cleanly on editor.dispose() without double-cancelling", async () => {

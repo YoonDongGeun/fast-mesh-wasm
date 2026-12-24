@@ -274,7 +274,8 @@ describe("collision rules of a mesh that leaves and comes back", () => {
     expect(h.editor.document.getSnapshot().items).toEqual([]);
     await history(h, "undo");
     expect(h.editor.document.getSnapshot().items).toEqual([a, b]);
-    expect(h.scene.canUndo()).toBe(false);
+    // The making of the group is what is left to undo.
+    expect(h.scene.undoCount()).toBe(1);
     expect(mode(h, a, b)).toBe("rigid");
     expect(select()?.value).toBe("rigid");
     // A mesh in another's place in the group is another pair.

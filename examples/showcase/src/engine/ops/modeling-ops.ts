@@ -1,5 +1,6 @@
 // Destructive plane cut, offset/shell, resampling, extrusion, denoise, convex hull,
-// wrap, lattice, and relief modeling operations.
+// wrap, lattice, and relief modeling operations, inside the caller's edit. On a
+// `WorkerScene` they run in the Worker, so the page stays live meanwhile.
 import type {
   ConvexHullPoints,
   ConvexHullResult,
@@ -41,7 +42,6 @@ import type { MeshItemPort, MeshRegistrationPort } from "../ports";
 import { ensureWave6Wasm } from "../wave6-wasm-lazy";
 import {
   asSyncScene,
-  inOneStep,
   isWorkerScene,
 } from "./mesh-snapshot";
 
@@ -109,11 +109,9 @@ export async function runPlaneCut(params: {
     throw new Error("Boolean cut domain is unavailable on the current scene.");
   }
 
-  return inOneStep(store, null, async () => {
-    const report = await booleanDomain.cut(mesh, plane, { cap });
-    (store.scene as unknown as { removeMesh: (m: MeshHandle) => void }).removeMesh(report.removed);
-    return report;
-  });
+  const report = await booleanDomain.cut(mesh, plane, { cap });
+  (store.scene as unknown as { removeMesh: (m: MeshHandle) => void }).removeMesh(report.removed);
+  return report;
 }
 
 /** Offsets a mesh using `"auto"` (resolves to `"normal"`), `"normal"`, `"bvhSdf"`, or `"fhEdt"`. */
@@ -176,8 +174,7 @@ export async function runSubdivide(params: {
 
 /**
  * Isotropic surface remesh (#254): the `remesh.isotropic` request, sent as
- * a `remeshSurface` repair so it is one undo step on either scene (the
- * Worker runs it off the main thread).
+ * a `remeshSurface` repair, which either scene runs.
  */
 export async function runIsotropicRemesh(params: {
   store: SceneStore;
@@ -187,7 +184,7 @@ export async function runIsotropicRemesh(params: {
   return params.store.repair(params.mesh, { op: "remeshSurface", ...params.options, mode: "isotropic" });
 }
 
-/** Extrudes a face selection (#262): one undo step, on the Worker when the scene runs there. */
+/** Extrudes a face selection (#262). */
 export async function runExtrudeFaces(params: {
   store: SceneStore;
   mesh: MeshHandle;
@@ -201,7 +198,7 @@ export async function runExtrudeFaces(params: {
   return r;
 }
 
-/** Extrudes a mesh's open boundary to a flat, capped base (#262): one undo step. */
+/** Extrudes a mesh's open boundary to a flat, capped base (#262). */
 export async function runExtrudeBase(params: {
   store: SceneStore;
   mesh: MeshHandle;
@@ -214,10 +211,7 @@ export async function runExtrudeBase(params: {
   return r;
 }
 
-/**
- * Feature-preserving denoise (#264) of the mesh, or of `options.region`: one
- * undo step, run by the Worker when the scene is there.
- */
+/** Feature-preserving denoise (#264) of the mesh, or of `options.region`. */
 export async function runDenoise(params: {
   store: SceneStore;
   mesh: MeshHandle;
@@ -256,8 +250,7 @@ export interface ConvexHullRunResult {
 /**
  * Adds the convex hull of `sources` (their world shapes) or of world `points`
  * as a new mesh named `name`, lists it and selects it. The sources stay as
- * they are. The engine adds the mesh as one undo step (undo removes it), on
- * the Worker when the scene runs there.
+ * they are.
  */
 export async function runConvexHull(params: {
   store: SceneStore;
@@ -308,7 +301,7 @@ export async function previewLattice(params: {
   return (isWorkerScene(scene) ? scene : asSyncScene(scene)).latticePreview(params.mesh, params.options);
 }
 
-/** Fills `mesh` with a lattice (#265): one undo step, on the Worker when the scene runs there. */
+/** Fills `mesh` with a lattice (#265). */
 export async function fillLattice(params: {
   store: SceneStore;
   mesh: MeshHandle;
@@ -326,9 +319,7 @@ export type WrapRunResult = { item: MeshItemPort } & Omit<WrapResult, "mesh">;
 
 /**
  * Adds the closed envelope of `sources` (their world shapes) as a new mesh
- * named `name`, lists it and selects it. The sources stay as they are. The
- * engine adds the mesh as one undo step (undo removes it), on the Worker when
- * the scene runs there, so the page stays live meanwhile.
+ * named `name`, lists it and selects it. The sources stay as they are.
  */
 export async function runWrap(params: {
   store: SceneStore;
@@ -363,9 +354,8 @@ export function generateRelief(scene: SceneLike, field: Heightfield): Promise<Pr
 
 /**
  * Adds the relief of `field` (#267) as a new mesh named `name` at `placement`,
- * lists it and selects it. The engine builds it, on the Worker when the scene
- * runs there (only the heights cross), and adds it as one undo step: undo
- * removes it.
+ * lists it and selects it. The engine builds it: only the heights cross to the
+ * Worker.
  */
 export async function runAddRelief(params: {
   store: SceneStore;

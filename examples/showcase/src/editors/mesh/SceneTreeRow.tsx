@@ -104,7 +104,7 @@ export function SceneTreeRow(props: SceneTreeRowProps) {
               type="checkbox"
               checked={item.locked}
               disabled={runner.busy}
-              onChange={(e) => editor.commands.scene.setLocked.execute(e.currentTarget.checked, item.mesh)}
+              onChange={(e) => editor.commands.scene.setLocked.execute(e.currentTarget.checked, [item.mesh])}
             />
             Lock Transform
           </label>
@@ -280,7 +280,7 @@ export function SceneTreeRow(props: SceneTreeRowProps) {
           aria-pressed={item.locked}
           disabled={runner.busy}
           title={item.locked ? "Unlock" : "Lock"}
-          onClick={() => editor.commands.scene.setLocked.execute(!item.locked, item.mesh)}
+          onClick={() => editor.commands.scene.setLocked.execute(!item.locked, [item.mesh])}
         >
           <Icon name={item.locked ? "lock" : "unlock"} size={13} />
         </button>

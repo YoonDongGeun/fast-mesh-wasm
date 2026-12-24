@@ -28,7 +28,7 @@ import {
 import { demoMeshes } from "../src/io/demo";
 import { bounds } from "../src/io/mesh-data";
 import { localHitPoint } from "../src/viewport/ux/surface-raycast";
-import { createTestEditor } from "./helpers/editor-harness";
+import { asEdit, createTestEditor } from "./helpers/editor-harness";
 
 const DEMO_TIMEOUT_MS = 60_000;
 const cleanups: (() => void)[] = [];
@@ -90,8 +90,9 @@ describe("align tools on the demo meshes (Scene)", () => {
   function setup() {
     const scene = new Scene();
     const store = createSceneStore(scene);
-    const { editor } = createTestEditor();
+    const { editor } = createTestEditor({ store });
     cleanups.push(() => {
+      editor.dispose();
       store.dispose();
       scene.free();
     });
@@ -104,13 +105,15 @@ describe("align tools on the demo meshes (Scene)", () => {
     const copy = movedCopy(store, editor, demos[0], rotZ(0.6), [3, -2, 1]);
     scene.clearHistory();
     const set = pairsAt(scene, copy, demos[0], [10, 4000, 9000, 15000]);
-    const r = await runLandmarkAlign({
-      store,
-      moving: copy.mesh,
-      fixed: demos[0].mesh,
-      pairs: landmarkPairs(set, scene.matrix4(copy.mesh), scene.matrix4(demos[0].mesh)),
-      allowScaling: false,
-    });
+    const r = await asEdit(editor, () =>
+      runLandmarkAlign({
+        store,
+        moving: copy.mesh,
+        fixed: demos[0].mesh,
+        pairs: landmarkPairs(set, scene.matrix4(copy.mesh), scene.matrix4(demos[0].mesh)),
+        allowScaling: false,
+      }),
+    );
     expect(r.rmse).toBeLessThan(1e-9);
     expect(r.scale).toBe(1);
     expect(worstGap(scene, copy, demos[0])).toBeLessThan(1e-6);
@@ -130,15 +133,17 @@ describe("align tools on the demo meshes (Scene)", () => {
     ] as const) {
       const copy = movedCopy(store, editor, source, [...rotation], [2.5, 1.5, -1]);
       scene.clearHistory();
-      const { coarse, fine } = await runMultistageAlign({
-        store,
-        moving: copy.mesh,
-        fixed: source.mesh,
-        coarseMethod: "orientedBoundingBox",
-        objective: "pointToPlane",
-        maxIterations: 50,
-        overlap: 1,
-      });
+      const { coarse, fine } = await asEdit(editor, () =>
+        runMultistageAlign({
+          store,
+          moving: copy.mesh,
+          fixed: source.mesh,
+          coarseMethod: "orientedBoundingBox",
+          objective: "pointToPlane",
+          maxIterations: 50,
+          overlap: 1,
+        }),
+      );
       expect(coarse.iterations).toBe(0);
       expect(fine.finalRmse).toBeLessThanOrEqual(coarse.finalRmse + 1e-12);
       expect(fine.finalRmse).toBeLessThan(1e-3);
@@ -150,20 +155,22 @@ describe("align tools on the demo meshes (Scene)", () => {
   }, DEMO_TIMEOUT_MS);
 
   it("moves nothing and records no undo step when no point is within reach", async () => {
-    const { scene, store, demos } = setup();
+    const { scene, store, editor, demos } = setup();
     const moving = demos[1];
     store.setPlacement(moving.mesh, { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [50, 0, 0] });
     scene.clearHistory();
-    const { coarse, fine } = await runMultistageAlign({
-      store,
-      moving: moving.mesh,
-      fixed: demos[0].mesh,
-      coarseMethod: "pcaCentroid",
-      objective: "pointToPlane",
-      maxIterations: 20,
-      overlap: 1,
-      maxDistance: 1e-9,
-    });
+    const { coarse, fine } = await asEdit(editor, () =>
+      runMultistageAlign({
+        store,
+        moving: moving.mesh,
+        fixed: demos[0].mesh,
+        coarseMethod: "pcaCentroid",
+        objective: "pointToPlane",
+        maxIterations: 20,
+        overlap: 1,
+        maxDistance: 1e-9,
+      }),
+    );
     expect(coarse.finalRmse).toBe(Infinity);
     expect(multistageWarning(coarse, fine)).toContain("nothing moved");
     expect(scene.placement(moving.mesh).translation).toEqual([50, 0, 0]);
@@ -250,35 +257,40 @@ describe("align tools on the demo meshes (WorkerScene)", () => {
       scene.terminate();
     });
     expect(store.mode).toBe("worker");
-    const { editor } = createTestEditor();
+    const { editor } = createTestEditor({ store });
+    cleanups.push(() => editor.dispose());
     const demos = addDemos(store, editor);
     await settle(store);
     const copy = movedCopy(store, editor, demos[1], rotZ(0.8), [2, 0, 1]);
     await settle(store);
 
     const set = pairsAt(scene, copy, demos[1], [5, 3000, 7000, 11000]);
-    await runLandmarkAlign({
-      store,
-      moving: copy.mesh,
-      fixed: demos[1].mesh,
-      pairs: landmarkPairs(set, scene.matrix4(copy.mesh), scene.matrix4(demos[1].mesh)),
-      allowScaling: false,
-    });
+    await asEdit(editor, () =>
+      runLandmarkAlign({
+        store,
+        moving: copy.mesh,
+        fixed: demos[1].mesh,
+        pairs: landmarkPairs(set, scene.matrix4(copy.mesh), scene.matrix4(demos[1].mesh)),
+        allowScaling: false,
+      }),
+    );
     await settle(store);
     expect(worstGap(scene, copy, demos[1])).toBeLessThan(1e-6);
     store.undo();
     await settle(store);
     expect(scene.placement(copy.mesh).translation).toEqual([2, 0, 1]);
 
-    const { fine } = await runMultistageAlign({
-      store,
-      moving: copy.mesh,
-      fixed: demos[1].mesh,
-      coarseMethod: "pcaCentroid",
-      objective: "pointToPlane",
-      maxIterations: 50,
-      overlap: 1,
-    });
+    const { fine } = await asEdit(editor, () =>
+      runMultistageAlign({
+        store,
+        moving: copy.mesh,
+        fixed: demos[1].mesh,
+        coarseMethod: "pcaCentroid",
+        objective: "pointToPlane",
+        maxIterations: 50,
+        overlap: 1,
+      }),
+    );
     await settle(store);
     expect(fine.finalRmse).toBeLessThan(1e-3);
     expect(worstGap(scene, copy, demos[1])).toBeLessThan(1e-2);

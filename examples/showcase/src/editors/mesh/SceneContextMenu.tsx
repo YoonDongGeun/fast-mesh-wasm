@@ -133,6 +133,7 @@ export function SceneContextMenu(props: SceneContextMenuProps) {
           className="scene-context-item is-primary"
           role="menuitem"
           data-action="ctx-create-analyze-group"
+          disabled={busy}
           onClick={() => {
             onCreateAnalyzeGroup();
             onClose();
@@ -166,6 +167,7 @@ export function SceneContextMenu(props: SceneContextMenuProps) {
           className="scene-context-item"
           role="menuitem"
           data-action={`ctx-add-to-group-${g.id}`}
+          disabled={busy}
           onClick={() => {
             onAddToGroup(g.id);
             onClose();

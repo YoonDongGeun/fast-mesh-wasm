@@ -82,18 +82,8 @@ export function SceneTreePanel(props: {
     }
   }, [named.groups, soloGroupId]);
 
-  const handleCreateAnalyzeGroup = (handles: readonly MeshHandle[]) => {
-    const picked = items.filter((i) => handles.includes(i.mesh));
-    if (picked.length < 2) return;
-    const baseName =
-      picked.length === 2
-        ? `${picked[0].name.replace(/\.[^.]+$/, "")} ↔ ${picked[1].name.replace(/\.[^.]+$/, "")}`
-        : `Analyze (${picked.length})`;
-    const memberHandles = picked.map((i) => i.mesh);
-    const id = doc.createAnalyzeGroup(memberHandles, baseName);
-    if (id !== null) {
-      named.setVisible(memberHandles, true);
-    }
+  const analyze = (targets: readonly Item[]) => {
+    editor.commands.scene.createAnalyzeGroup.execute(targets.map((t) => t.mesh));
   };
 
   const isolateTargets = (targets: readonly Item[]) => {
@@ -351,7 +341,8 @@ export function SceneTreePanel(props: {
               type="button"
               className="primary small"
               data-action="multi-create-analyze-group"
-              onClick={() => handleCreateAnalyzeGroup(multiItems.map((i) => i.mesh))}
+              disabled={runner.busy}
+              onClick={() => analyze(multiItems)}
             >
               <Icon name="layers" size={12} /> Analyze Distance
             </button>
@@ -510,9 +501,9 @@ export function SceneTreePanel(props: {
           singleVisible={ctxMenu.singleVisible}
           singleOpacity={ctxMenu.singleOpacity}
           groups={named.groups}
-          onCreateAnalyzeGroup={() => handleCreateAnalyzeGroup(ctxMenu.targets.map((t) => t.mesh))}
+          onCreateAnalyzeGroup={() => analyze(ctxMenu.targets)}
           onAddToGroup={(groupId) =>
-            doc.addMembersToGroup(
+            editor.commands.scene.addToGroup.execute(
               groupId,
               ctxMenu.targets.map((t) => t.mesh),
             )
@@ -544,9 +535,10 @@ export function SceneTreePanel(props: {
             }
           }}
           onToggleLocked={(targets, locked) => {
-            for (const t of targets) {
-              editor.commands.scene.setLocked.execute(locked, t.mesh);
-            }
+            editor.commands.scene.setLocked.execute(
+              locked,
+              targets.map((t) => t.mesh),
+            );
           }}
           onSetOpacity={(item, opacity) => {
             store.setDisplay(item.mesh, { opacity });

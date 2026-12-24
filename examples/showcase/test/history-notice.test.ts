@@ -9,7 +9,6 @@ import { createWorkerScene, type WorkerLike, type WorkerScene } from "fast-mesh-
 import { afterEach, describe, expect, it } from "vitest";
 import type { Item } from "../src/editor-core/state/types";
 import { describePermanent, historyBudgetParam } from "../src/app/ux/history-notice";
-import { duplicateMesh } from "../src/engine/workbench-ops";
 import { joinMeshes } from "../src/features/mesh-repair/ux/join";
 import { blobbySphere } from "../src/io/demo";
 import { createTestEditor } from "./helpers/editor-harness";
@@ -50,7 +49,7 @@ interface Harness {
 
 function harness(scene: Scene | WorkerScene, free: () => void): Harness {
   const store = createSceneStore(scene);
-  const { editor } = createTestEditor();
+  const { editor } = createTestEditor({ store, followStore: false });
   cleanups.push(editor.document.follow(store));
   cleanups.push(() => {
     store.dispose();
@@ -222,7 +221,7 @@ describe.each([
     const h = await make(1000);
     const a = addBall(h, "Ball");
     await h.settle();
-    duplicateMesh(h.store, h.editor.document, a);
+    h.editor.commands.scene.duplicate.execute(a.mesh);
     await h.settle();
     expect([items(h), notice(h)]).toEqual([["Ball", "Ball copy"], null]);
     h.store.undo();

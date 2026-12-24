@@ -23,7 +23,7 @@ import { keptTranslation, moveToOrigin, worldBounds } from "../src/features/tran
 import { placementToValues, scaleFactor, valuesToPlacement } from "../src/features/transform/ux/transform-math";
 import { drawOrigin } from "../src/shared/ux/draw-origin";
 import { worldCenter } from "../src/shared/ux/mesh-center";
-import { createTestEditor } from "./helpers/editor-harness";
+import { asEdit, createTestEditor } from "./helpers/editor-harness";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -107,9 +107,9 @@ interface Harness {
 function open(): Harness {
   const scene = new Scene();
   const store = createSceneStore(scene);
-  const { editor } = createTestEditor();
-  cleanups.push(editor.document.follow(store));
+  const { editor } = createTestEditor({ store });
   cleanups.push(() => {
+    editor.dispose();
     store.dispose();
     scene.free();
   });
@@ -361,7 +361,7 @@ describe("apply transform far from a mesh's origin (#289)", () => {
       h.scene.clearHistory();
       const before = h.scene.placement(mesh);
       const world = model(h.scene, mesh, put.at);
-      expect(await applyTransform(h.store, mesh)).toBe(true);
+      expect(await asEdit(h.editor, () => applyTransform(h.store, mesh))).toBe(true);
       h.store.commitFrame();
       const after = h.scene.placement(mesh);
       expect(after.rotation).toEqual(IDENTITY);
@@ -370,7 +370,7 @@ describe("apply transform far from a mesh's origin (#289)", () => {
       const kept = put.at === FAR && (!put.centred || put.turned || put.scale[0] !== 1);
       expect(after.translation.some((c) => c !== 0), JSON.stringify(put)).toBe(kept);
       expect(off(model(h.scene, mesh, put.at), world)).toBeLessThan(2e-6);
-      expect(await applyTransform(h.store, mesh)).toBe(false);
+      expect(await asEdit(h.editor, () => applyTransform(h.store, mesh))).toBe(false);
       h.store.undo();
       h.store.commitFrame();
       expect(h.scene.placement(mesh)).toEqual(before);

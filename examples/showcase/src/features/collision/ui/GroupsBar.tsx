@@ -4,12 +4,13 @@
 // meshes (one undo step). A colouring needs two live members.
 import type { CollisionMode } from "fast-mesh-wasm";
 import { useState } from "react";
-import { useDocument, useEditor } from "../../../editor-core/react";
+import { useCommandRunner, useDocument, useEditor } from "../../../editor-core/react";
 import { liveMembers } from "../ux/groups";
 import { useNamedGroups } from "../ux/use-named-groups";
 
 export function GroupsBar() {
-  const { document } = useEditor();
+  const { commands, document } = useEditor();
+  const { busy } = useCommandRunner();
   const { items, groups, collision, groupRules, setGroupCollisionMode, setVisible, ungroup, removeGroupMeshes } =
     useNamedGroups();
   const checks = useDocument((s) => s.checks);
@@ -31,10 +32,10 @@ export function GroupsBar() {
         <button
           type="button"
           data-action="group-checked"
-          disabled={checks.length === 0}
+          disabled={busy || checks.length === 0}
           title={checks.length === 0 ? "Tick meshes in the list first" : `Group ${checks.length} ticked meshes`}
           onClick={() => {
-            document.createGroup(name);
+            commands.scene.createGroup.execute(name);
             setName("");
           }}
         >
@@ -82,7 +83,7 @@ export function GroupsBar() {
                       value={overrideMode ?? "default"}
                       disabled={live.length < 2}
                       onChange={(e) =>
-                        setGroupCollisionMode(g.id, live, e.currentTarget.value as CollisionMode | "default")
+                        setGroupCollisionMode(g.id, e.currentTarget.value as CollisionMode | "default")
                       }
                     >
                       <option value="default">Default ({collision.mode})</option>
@@ -100,7 +101,8 @@ export function GroupsBar() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => ungroup(g.id, live)}
+                    disabled={busy}
+                    onClick={() => ungroup(g.id)}
                     title="Remove the group (meshes stay)"
                   >
                     Ungroup
@@ -108,7 +110,8 @@ export function GroupsBar() {
                   <button
                     type="button"
                     className="danger"
-                    onClick={() => removeGroupMeshes(live)}
+                    disabled={busy || live.length === 0}
+                    onClick={() => removeGroupMeshes(g)}
                     title="Remove every member (one undo step)"
                   >
                     Remove meshes

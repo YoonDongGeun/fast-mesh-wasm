@@ -33,7 +33,6 @@ export interface MeshRegistrationPort extends SelectionStatePort {
   removeMesh(store: SceneStore, item: MeshItemPort, options?: { undoable?: boolean }): void;
   listMesh(mesh: MeshHandle, meta: Pick<MeshItemPort, "name" | "triangles" | "center" | "radius">): MeshItemPort;
   adoptSceneMesh(store: SceneStore, mesh: MeshHandle, name: string): MeshItemPort;
-  syncMeshes(store: SceneStore): void;
 }
 
 /** Minimal `EditorDocument` surface-field overlay port consumed by `engine/ops/surface-field-ops.ts`. */

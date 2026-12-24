@@ -524,8 +524,13 @@ export function installTestHook(
     },
     /** The project file JSON of the live session (issue #126). */
     saveProject: () => JSON.stringify(collectProject(store, projectPort)),
-    /** Replaces the session with the project file JSON. */
-    openProject: (json: string) => restoreProject(store, projectPort, parseProjectDoc(json)),
+    /** Replaces the session with the project file JSON, once no edit is landing. */
+    openProject: (json: string) => {
+      const project = parseProjectDoc(json);
+      if (!editor.edits.whenIdle(() => restoreProject(store, projectPort, project))) {
+        throw new Error("an edit is open");
+      }
+    },
     /**
      * The collision summary as CSV rows (issue #127): the pair row under the
      * pair as picked now, then the group rows. Empty until a readout lands.

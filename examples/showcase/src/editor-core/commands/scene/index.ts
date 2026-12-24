@@ -18,13 +18,15 @@ export type SceneCommandHost = Pick<
 
 export class SceneCommands {
   readonly rename: SyncEditorCommand<[name: string, mesh?: MeshHandle], void>;
-  readonly setLocked: SyncEditorCommand<[locked: boolean, mesh?: MeshHandle], void>;
+  readonly setLocked: SyncEditorCommand<[locked: boolean, meshes?: readonly MeshHandle[]], void>;
   readonly setColor: SyncEditorCommand<[color: number, mesh?: MeshHandle], void>;
   readonly setShadingOverride: SyncEditorCommand<[mode: DiagnosticShadingMode | null, mesh?: MeshHandle], void>;
   readonly duplicate: SyncEditorCommand<[mesh?: MeshHandle], Item | undefined>;
   readonly mirror: AsyncEditorCommand<[across: MirrorAxis | MirrorPlane, mesh?: MeshHandle], boolean | undefined>;
   readonly remove: SyncEditorCommand<[meshes?: readonly MeshHandle[]], void>;
   readonly createGroup: SyncEditorCommand<[name: string, members?: readonly MeshHandle[]], void>;
+  readonly createAnalyzeGroup: SyncEditorCommand<[members: readonly MeshHandle[]], string | undefined>;
+  readonly addToGroup: SyncEditorCommand<[id: number, members: readonly MeshHandle[]], void>;
   readonly renameGroup: SyncEditorCommand<[id: number, name: string], void>;
   readonly removeGroup: SyncEditorCommand<[id: number], void>;
   readonly toggleVisible: SyncEditorCommand<[mesh?: MeshHandle], void>;
@@ -80,6 +82,8 @@ export class SceneCommands {
     this.mirror = lifecycle.mirror;
     this.remove = lifecycle.remove;
     this.createGroup = groups.createGroup;
+    this.createAnalyzeGroup = groups.createAnalyzeGroup;
+    this.addToGroup = groups.addToGroup;
     this.renameGroup = groups.renameGroup;
     this.removeGroup = groups.removeGroup;
     this.toggleVisible = visibility.toggleVisible;

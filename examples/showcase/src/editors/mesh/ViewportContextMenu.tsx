@@ -351,6 +351,7 @@ export function ViewportContextMenu(props: ViewportContextMenuProps) {
                 className="scene-context-item is-primary"
                 role="menuitem"
                 data-action="vp-ctx-analyze-group"
+                disabled={runner.busy}
                 onClick={() => {
                   onCreateAnalyzeGroup();
                   onClose();

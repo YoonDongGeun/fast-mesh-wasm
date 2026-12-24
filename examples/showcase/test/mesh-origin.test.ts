@@ -27,7 +27,7 @@ import { computeSceneBounds } from "../src/features/view/ux/camera";
 import { blobbySphere } from "../src/io/demo";
 import { buildProjectDoc, collectProject, parseProjectDoc, type ProjectDoc, restoreProject } from "../src/io/project";
 import { worldCenter } from "../src/shared/ux/mesh-center";
-import { createTestEditor } from "./helpers/editor-harness";
+import { asEdit, createTestEditor } from "./helpers/editor-harness";
 
 const cleanups: (() => void | Promise<void>)[] = [];
 afterEach(async () => {
@@ -65,9 +65,9 @@ interface Harness {
 async function local(): Promise<Harness> {
   const scene = new Scene();
   const store = createSceneStore(scene);
-  const { editor } = createTestEditor();
-  cleanups.push(editor.document.follow(store));
+  const { editor } = createTestEditor({ store });
   cleanups.push(() => {
+    editor.dispose();
     store.dispose();
     scene.free();
   });
@@ -85,9 +85,9 @@ async function local(): Promise<Harness> {
 async function worker(): Promise<Harness> {
   const scene = await createWorkerScene({ createWorker: () => new NodeWorker() });
   const store = createSceneStore(scene);
-  const { editor } = createTestEditor();
-  cleanups.push(editor.document.follow(store));
+  const { editor } = createTestEditor({ store });
   cleanups.push(() => {
+    editor.dispose();
     store.dispose();
     scene.terminate();
   });
@@ -264,13 +264,17 @@ for (const [mode, open] of [
         max: wantA.max.map((v, k) => Math.max(v, wantB.max[k])) as V3,
       };
       const kept = await h.settle(
-        runBooleanCsg({ store, app: editor.document, target: a, source: b, op: "union", keepOriginals: true }),
+        asEdit(editor, () =>
+          runBooleanCsg({ store, app: editor.document, target: a, source: b, op: "union", keepOriginals: true }),
+        ),
       );
       await h.settle();
       expectBounds(worldBounds(store.scene, kept.mesh), union);
       expectBounds(worldBounds(store.scene, a.mesh), wantA);
       const replaced = await h.settle(
-        runBooleanCsg({ store, app: editor.document, target: a, source: b, op: "union", keepOriginals: false }),
+        asEdit(editor, () =>
+          runBooleanCsg({ store, app: editor.document, target: a, source: b, op: "union", keepOriginals: false }),
+        ),
       );
       await h.settle();
       expect(replaced.mesh).toBe(a.mesh);
@@ -278,7 +282,9 @@ for (const [mode, open] of [
       store.undo();
       await h.settle();
       expectBounds(worldBounds(store.scene, a.mesh), wantA);
-      const batch = await h.settle(runBatchBoolean({ store, app: editor.document, inputs: [a, b], op: "union", keepInputs: true }));
+      const batch = await h.settle(
+        asEdit(editor, () => runBatchBoolean({ store, app: editor.document, inputs: [a, b], op: "union", keepInputs: true })),
+      );
       await h.settle();
       expectBounds(worldBounds(store.scene, batch.mesh), union);
     });
@@ -292,7 +298,9 @@ for (const [mode, open] of [
       const b = addBox(h, "B", 0.5, [1, 0, 0], { rotation: identity, translation: [0, 0, 0], scale: [2, 2, 2] });
       await h.settle();
       const kept = await h.settle(
-        runBooleanCsg({ store, app: editor.document, target: a, source: b, op: "subtract", keepOriginals: true }),
+        asEdit(editor, () =>
+          runBooleanCsg({ store, app: editor.document, target: a, source: b, op: "subtract", keepOriginals: true }),
+        ),
       );
       await h.settle();
       expectBounds(worldBounds(store.scene, kept.mesh), { min: [-2, -1, -1], max: [1, 1, 1] });

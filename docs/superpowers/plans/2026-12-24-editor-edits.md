@@ -192,7 +192,7 @@ class Edits { constructor(options: EditsOptions); /* 6.2절 */ dispose(): void }
 
 **Files:** `GroupsBar.tsx`, `use-named-groups.ts`, `SceneTreePanel.tsx`, `MeshEditor.tsx`, `editor-core/commands/scene/{groups,metadata,index}.ts`, `io/project.ts`, `use-project-file.ts`, `engine/ops/*`(`inOneStep` 7곳, `duplicateMesh`), `features/home/ui/MeshList.tsx`(지움), `mesh-list.ts`. Test: `test/edits/groups-project.test.tsx`.
 
-- [ ] 그룹 만들기·풀기·더하기·분석 그룹 만들기 뒤 `editor.undo()`로 처음 상태. `Remove Group Meshes`는 잠긴 메시도 지우고 단계 1. 메시 3개 잠그기 단계 1. 프로젝트를 연 뒤 `undoCount 0`, 줄 0, `editor.undo()` 뒤 배치 그대로. 편집이 열려 있으면 열지 않고 안내 문구 자리에 이유를 적는다. `engine/ops`에 단계를 여는 코드가 없다.
+- [x] 그룹 만들기·풀기·더하기·분석 그룹 만들기 뒤 `editor.undo()`로 처음 상태. `Remove Group Meshes`는 잠긴 메시도 지우고 단계 1. 메시 3개 잠그기 단계 1. 프로젝트를 연 뒤 `undoCount 0`, 줄 0, `editor.undo()` 뒤 배치 그대로. 편집이 열려 있으면 열지 않고 안내 문구 자리에 이유를 적는다. `engine/ops`에 단계를 여는 코드가 없다.
 
 ### Task 15: 옛 길을 지운다
 

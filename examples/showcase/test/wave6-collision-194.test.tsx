@@ -67,7 +67,7 @@ describe("Wave 6 Inter-Object Collision UI & Group Controls (#194)", () => {
   function setupScene() {
     const scene = new Scene();
     const store = createSceneStore(scene);
-    const { editor } = createTestEditor();
+    const { editor } = createTestEditor({ store });
 
     const meshAData = roundedBox([0, 0, 0], [1, 1, 1], 0.08, 4);
     const meshBData = roundedBox([0, 0, 0], [1, 1, 1], 0.08, 4);

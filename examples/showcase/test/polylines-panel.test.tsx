@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // The polyline wiring (#268), on the real engine: the Inspect panel's three
-// Keep buttons, the rows in the mesh list, the polyline panel's tools with
+// Keep buttons, the rows in the list, the polyline panel's tools with
 // their units and reports, the palette entries, the tabs the panel is on, and
 // what the viewport layer draws (and that rays pass through it).
 import { readFileSync } from "node:fs";
@@ -15,7 +15,6 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { init, Scene } from "../../../packages/fast-mesh-wasm/dist/web.js";
 import type { Engine } from "../src/app/App";
 import { MeshTopTools, MeshToolStrip } from "../src/editors/mesh/MeshToolStrip";
-import { MeshList } from "../src/features/home/ui/MeshList";
 import { InspectPanel } from "../src/features/inspect/ui/InspectPanel";
 import { queueSurfaceTap, surfacePathIdle } from "../src/features/inspect/ux/surface-path-actions";
 import { surfacePathOf } from "../src/features/inspect/ux/surface-paths";
@@ -88,16 +87,7 @@ async function mount() {
           { editor },
           createElement(MeshTopTools, { editor, engine, loader, files, onOpenHelp: nothing }),
           createElement(MeshToolStrip, {}),
-          createElement(MeshList, {
-            onLoad: nothing,
-            onCancelLoad: nothing,
-            onLoadPhantom: nothing,
-            onLoadSample: nothing,
-            onLoadDemo: nothing,
-            onFocus: nothing,
-            onFocusBox: (box) => void focused.push(box),
-            polylineList: createElement(PolylineList, { onFocusBox: (box) => void focused.push(box) }),
-          }),
+          createElement(PolylineList, { onFocusBox: (box) => void focused.push(box) }),
           createElement(InspectPanel, { scene: scene as never }),
           createElement(PolylinePanel),
         ),

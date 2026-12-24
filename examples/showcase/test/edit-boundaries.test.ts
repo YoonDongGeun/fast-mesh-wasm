@@ -96,38 +96,22 @@ const ENGINE_CALLERS = [
   "io/project.ts",
 ];
 
-/** The files that still open steps, or change the document, by themselves. Each leaves the list as it moves to edits. */
-const NOT_YET = {
-  steps: [
-    "engine/ops/mesh-snapshot.ts",
-    "features/collision/ux/use-named-groups.ts",
-  ],
-  labels: [],
-  metadata: [
-    "editors/mesh/MeshEditor.tsx",
-    "editors/mesh/SceneTreePanel.tsx",
-    "features/collision/ui/GroupsBar.tsx",
-    "features/collision/ux/use-named-groups.ts",
-    "features/home/ui/MeshList.tsx",
-  ],
-};
-
 describe("undoable changes go through editor.edits", () => {
   it("opens and closes no history step in the showcase: `Edits` does", () => {
-    expect(filesWith(/\b(?:beginStep|endStep|cancelStep)\s*(?:\?\.)?\s*\(/)).toEqual(NOT_YET.steps);
+    expect(filesWith(/\b(?:beginStep|endStep|cancelStep)\s*(?:\?\.)?\s*\(/)).toEqual([]);
   });
 
   it("names a step where its edit begins, and adds History rows only as steps are committed", () => {
     const own = ["editor-core/history-stack.ts", "editor-core/state/editor-view.ts"];
     const found = filesWith(/\b(?:setPendingHistoryLabel|consumePendingHistoryLabel|pushHistoryStep)\b/);
-    expect(found.filter((file) => !own.includes(file))).toEqual(NOT_YET.labels);
+    expect(found.filter((file) => !own.includes(file))).toEqual([]);
   });
 
   it("changes names, locks and groups of the document only in commands", () => {
     const changers = ["createGroup", "createAnalyzeGroup", "addMembersToGroup", "renameGroup", "removeGroup"];
     const pattern = new RegExp(`\\b(?:doc|document)\\.(?:${[...changers, "renameMesh", "setMeshLocked"].join("|")})\\b`);
     const found = filesWith(pattern).filter((file) => !file.startsWith("editor-core/commands/"));
-    expect(found).toEqual(NOT_YET.metadata);
+    expect(found).toEqual([]);
   });
 
   it("changes the engine only from the files listed here", () => {

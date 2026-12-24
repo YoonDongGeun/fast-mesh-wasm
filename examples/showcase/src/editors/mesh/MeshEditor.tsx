@@ -308,18 +308,9 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
               onSetMode={onSetMode}
               onOpenTool={(tool) => openToolForTargets(tool, vpMenu.targets)}
               onCreateAnalyzeGroup={() => {
-                const handles = vpMenu.targets.map((t) => t.mesh);
-                if (handles.length < 2) return;
-                const baseName =
-                  vpMenu.targets.length === 2
-                    ? `${vpMenu.targets[0].name.replace(/\.[^.]+$/, "")} ↔ ${vpMenu.targets[1].name.replace(/\.[^.]+$/, "")}`
-                    : `Analyze (${vpMenu.targets.length})`;
-                const id = doc.createAnalyzeGroup(handles, baseName);
-                if (id !== null) {
-                  for (const m of handles) {
-                    store.setDisplay(m, { visible: true });
-                  }
-                  view.showToast(`Created analyze group "${baseName}"`, "success");
+                const name = editor.commands.scene.createAnalyzeGroup.execute(vpMenu.targets.map((t) => t.mesh));
+                if (name !== undefined) {
+                  view.showToast(`Created analyze group "${name}"`, "success");
                 }
               }}
               onOpenBoolean={() => {
@@ -357,9 +348,10 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
                 );
               }}
               onToggleLocked={(targets, locked) => {
-                for (const t of targets) {
-                  editor.commands.scene.setLocked.execute(locked, t.mesh);
-                }
+                editor.commands.scene.setLocked.execute(
+                  locked,
+                  targets.map((t) => t.mesh),
+                );
                 view.showToast(locked ? "Transform locked" : "Transform unlocked", "info");
               }}
               onDuplicate={(item) => {

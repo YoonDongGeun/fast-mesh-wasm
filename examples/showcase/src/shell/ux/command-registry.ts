@@ -745,9 +745,9 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       title: `${item.locked ? "Unlock" : "Lock"} Object: ${item.name}`,
       category: "Object",
       keywords: `lock unlock protect freeze ${item.name}`,
-      disabled: !editor.commands.scene.setLocked.canExecute(!item.locked, item.mesh),
+      disabled: !editor.commands.scene.setLocked.canExecute(!item.locked, [item.mesh]),
       run: () => {
-        editor.commands.scene.setLocked.execute(!item.locked, item.mesh);
+        editor.commands.scene.setLocked.execute(!item.locked, [item.mesh]);
       },
     });
   }

@@ -1,7 +1,7 @@
 // Analyze Groups section inside SceneTreePanel: group cards with live distance/overlap
 // metrics, occlusion heatmap toggle, per-group collision rule override, solo, tune, and ungroup.
 import type { CollisionMode, MeshHandle } from "fast-mesh-wasm";
-import { useEditor, useView } from "../../editor-core/react";
+import { useCommandRunner, useEditor, useView } from "../../editor-core/react";
 import type { Item } from "../../editor-core/state/types";
 import { liveMembers } from "../../features/collision/ux/groups";
 import type { useNamedGroups } from "../../features/collision/ux/use-named-groups";
@@ -17,6 +17,7 @@ export interface SceneTreeGroupsSectionProps {
 export function SceneTreeGroupsSection(props: SceneTreeGroupsSectionProps) {
   const { items, named, soloGroupId, onToggleSoloGroup, onShowAllMeshes } = props;
   const editor = useEditor();
+  const { busy } = useCommandRunner();
   const units = useView((s) => s.units);
 
   if (named.groups.length === 0) {
@@ -105,7 +106,7 @@ export function SceneTreeGroupsSection(props: SceneTreeGroupsSectionProps) {
                   value={overrideMode ?? "default"}
                   disabled={live.length < 2}
                   onChange={(e) =>
-                    named.setGroupCollisionMode(g.id, live, e.currentTarget.value as CollisionMode | "default")
+                    named.setGroupCollisionMode(g.id, e.currentTarget.value as CollisionMode | "default")
                   }
                 >
                   <option value="default">Rule: {named.collision.mode}</option>
@@ -144,12 +145,13 @@ export function SceneTreeGroupsSection(props: SceneTreeGroupsSectionProps) {
                   type="button"
                   className="small"
                   data-action={`group-ungroup-${g.id}`}
+                  disabled={busy}
                   title="Dissolve group (meshes stay in scene)"
                   onClick={() => {
                     if (isSolo) {
                       onShowAllMeshes();
                     }
-                    named.ungroup(g.id, live);
+                    named.ungroup(g.id);
                   }}
                 >
                   Ungroup

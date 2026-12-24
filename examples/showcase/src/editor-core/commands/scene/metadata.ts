@@ -7,17 +7,19 @@ import { type CommandContext, defineSyncCommand, type SyncEditorCommand } from "
 interface SceneMetadataDeps {
   readonly host: Pick<CommandContext, "document" | "runner">;
   resolveItem(mesh?: MeshHandle): Item | null;
+  resolveItems(meshes?: readonly MeshHandle[]): Item[];
 }
 
 export interface SceneMetadataCommands {
   readonly rename: SyncEditorCommand<[name: string, mesh?: MeshHandle], void>;
-  readonly setLocked: SyncEditorCommand<[locked: boolean, mesh?: MeshHandle], void>;
+  /** Locks or unlocks the meshes (default: the selected ones) in one step. */
+  readonly setLocked: SyncEditorCommand<[locked: boolean, meshes?: readonly MeshHandle[]], void>;
   readonly setColor: SyncEditorCommand<[color: number, mesh?: MeshHandle], void>;
   readonly setShadingOverride: SyncEditorCommand<[mode: DiagnosticShadingMode | null, mesh?: MeshHandle], void>;
 }
 
 export function createSceneMetadataCommands(deps: SceneMetadataDeps): SceneMetadataCommands {
-  const { host, resolveItem } = deps;
+  const { host, resolveItem, resolveItems } = deps;
 
   const recordItemChange = <T>(
     id: string,
@@ -75,25 +77,26 @@ export function createSceneMetadataCommands(deps: SceneMetadataDeps): SceneMetad
     setLocked: defineSyncCommand({
       id: "scene:set-locked",
       label: "Lock/Unlock Mesh",
-      canExecute: (_locked, mesh) => !host.runner.busy && resolveItem(mesh) !== null,
-      execute: (locked, mesh) => {
-        const target = resolveItem(mesh);
-        const label = locked ? "Lock Mesh" : "Unlock Mesh";
-        if (target === null) {
-          recordItemChange("scene:set-locked", label, null, true, 0, () => {}, () => {}, () => {});
+      canExecute: (_locked, meshes) => !host.runner.busy && resolveItems(meshes).length > 0,
+      execute: (locked, meshes) => {
+        const changing = resolveItems(meshes).filter((item) => item.locked !== locked);
+        if (changing.length === 0) {
           return;
         }
-        const prev = target.locked;
-        recordItemChange(
-          "scene:set-locked",
-          label,
-          target,
-          prev === locked,
-          16,
-          () => host.document.setMeshLocked(target.mesh, locked),
-          () => host.document.setMeshLocked(target.mesh, prev),
-          () => host.document.setMeshLocked(target.mesh, locked),
-        );
+        const verb = locked ? "Lock" : "Unlock";
+        const [label, detail] =
+          changing.length === 1
+            ? [`${verb} Mesh`, changing[0].name]
+            : [`${verb} ${changing.length} Meshes`, `${changing.length} items`];
+        const set = (on: boolean) => {
+          for (const { mesh } of changing) {
+            host.document.setMeshLocked(mesh, on);
+          }
+        };
+        host.runner.runSync({ id: "scene:set-locked", label, detail }, (ctx) => {
+          set(locked);
+          ctx.recordEntry({ undo: () => set(!locked), redo: () => set(locked), bytes: 16 * changing.length });
+        });
       },
     }),
 

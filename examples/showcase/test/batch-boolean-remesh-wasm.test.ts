@@ -16,7 +16,7 @@ import { batchInputs } from "../src/features/mesh-edit/ux/batch-boolean";
 import { defaultTargetEdge, edgeStats } from "../src/features/mesh-edit/ux/isotropic-remesh";
 import { demoMeshes } from "../src/io/demo";
 import { bounds } from "../src/io/mesh-data";
-import { createTestEditor } from "./helpers/editor-harness";
+import { asEdit, createTestEditor } from "./helpers/editor-harness";
 
 function boxGeometry(h: number, c: readonly [number, number, number]) {
   const [cx, cy, cz] = c;
@@ -103,9 +103,9 @@ afterEach(async () => {
 function syncSetup(): { scene: Scene; store: SceneStore; editor: Editor } {
   const scene = new Scene();
   const store = createSceneStore(scene);
-  const { editor } = createTestEditor();
-  editor.document.follow(store);
+  const { editor } = createTestEditor({ store });
   cleanups.push(() => {
+    editor.dispose();
     store.dispose();
     scene.free();
   });
@@ -122,6 +122,14 @@ function threeBoxes(store: SceneStore, editor: Editor): Item[] {
     addBox(store, editor, "B", [1, 0, 0]),
     addBox(store, editor, "C", [0, 0, 0], [0, 1, 0]),
   ];
+}
+
+/** The multi-mesh boolean as its button runs it: inside one edit. */
+function runBatch(
+  editor: Editor,
+  params: Omit<Parameters<typeof runBatchBoolean>[0], "store" | "app">,
+): ReturnType<typeof runBatchBoolean> {
+  return asEdit(editor, () => runBatchBoolean({ store: editor.store, app: editor.document, ...params }));
 }
 
 /** Shift-clicks `items` in order, so the first is the primary. */
@@ -147,7 +155,7 @@ describe("multi-mesh boolean (sync Scene)", () => {
       ["intersect", 2],
     ] as const) {
       const count = editor.document.getSnapshot().items.length;
-      const r = await runBatchBoolean({ store, app: editor.document, inputs, op, keepInputs: true });
+      const r = await runBatch(editor, { inputs, op, keepInputs: true });
       expect(editor.document.getSnapshot().items.length).toBe(count + 1);
       expect(editor.document.getSnapshot().items.at(-1)?.mesh).toBe(r.mesh);
       expect(r.name).toBe(`A ${op === "union" ? "union" : op === "subtract" ? "difference" : "intersection"} +2`);
@@ -180,7 +188,7 @@ describe("multi-mesh boolean (sync Scene)", () => {
     const before = shapes(scene, inputs);
     const placementBefore = scene.placement(a.mesh);
 
-    const r = await runBatchBoolean({ store, app: editor.document, inputs, op: "subtract", keepInputs: false });
+    const r = await runBatch(editor, { inputs, op: "subtract", keepInputs: false });
     expect(r.mesh).toBe(a.mesh);
     expect(r.name).toBe("A");
     expect(editor.document.getSnapshot().items).toEqual([a]);
@@ -203,7 +211,7 @@ describe("multi-mesh boolean (sync Scene)", () => {
     const { scene, store, editor } = syncSetup();
     const inputs = [addBox(store, editor, "A", [0, 0, 0]), addBox(store, editor, "B", [1, 0, 0]), addBox(store, editor, "Far", [9, 0, 0])];
     const before = shapes(scene, inputs);
-    await expect(runBatchBoolean({ store, app: editor.document, inputs, op: "intersect", keepInputs: false })).rejects.toThrow(/do not all overlap/);
+    await expect(runBatch(editor, { inputs, op: "intersect", keepInputs: false })).rejects.toThrow(/do not all overlap/);
     expect(shapes(scene, inputs)).toEqual(before);
     expect(editor.document.getSnapshot().items.length).toBe(3);
   });
@@ -217,16 +225,16 @@ describe("multi-mesh boolean (sync Scene)", () => {
     const before = shapes(scene, inputs);
     const volumes = before.map(([v]) => v);
 
-    const union = await runBatchBoolean({ store, app: editor.document, inputs, op: "union", keepInputs: false });
+    const union = await runBatch(editor, { inputs, op: "union", keepInputs: false });
     const unionVolume = worldVolume(scene, union.mesh);
     expect(unionVolume).toBeGreaterThan(Math.max(...volumes));
     expect(unionVolume).toBeLessThan(volumes.reduce((s, v) => s + v, 0));
     store.undo();
     expect(shapes(scene, inputs)).toEqual(before);
 
-    const diff = await runBatchBoolean({ store, app: editor.document, inputs, op: "subtract", keepInputs: true });
+    const diff = await runBatch(editor, { inputs, op: "subtract", keepInputs: true });
     expect(worldVolume(scene, diff.mesh)).toBeLessThan(volumes[0]);
-    const inter = await runBatchBoolean({ store, app: editor.document, inputs, op: "intersect", keepInputs: true });
+    const inter = await runBatch(editor, { inputs, op: "intersect", keepInputs: true });
     expect(worldVolume(scene, inter.mesh)).toBeGreaterThan(0);
     expect(worldVolume(scene, inter.mesh)).toBeLessThan(Math.min(...volumes));
     expect(shapes(scene, inputs)).toEqual(before);
@@ -236,9 +244,9 @@ describe("multi-mesh boolean (sync Scene)", () => {
     const { scene, store, editor } = syncSetup();
     const inputs = addDemos(store, editor);
     // The exact boolean needs closed inputs; C is an open shell.
-    await expect(runBatchBoolean({ store, app: editor.document, inputs, op: "union", keepInputs: true })).rejects.toThrow(/closed/);
+    await expect(runBatch(editor, { inputs, op: "union", keepInputs: true })).rejects.toThrow(/closed/);
     expect(editor.document.getSnapshot().items.length).toBe(3);
-    const r = await runBatchBoolean({ store, app: editor.document, inputs, op: "union", keepInputs: true, method: "bvhSdf" });
+    const r = await runBatch(editor, { inputs, op: "union", keepInputs: true, method: "bvhSdf" });
     expect(r.triangles).toBeGreaterThan(0);
     expect(liveTriangles(scene, r.mesh)).toBe(r.triangles);
   }, DEMO_TIMEOUT_MS);
@@ -330,9 +338,9 @@ describe("multi-mesh boolean and isotropic remesh (WorkerScene)", () => {
   async function workerSetup(): Promise<{ store: SceneStore; editor: Editor }> {
     const scene = await createWorkerScene({ createWorker: () => new NodeWorker() });
     const store = createSceneStore(scene);
-    const { editor } = createTestEditor();
-    editor.document.follow(store);
+    const { editor } = createTestEditor({ store });
     cleanups.push(() => {
+      editor.dispose();
       store.dispose();
       scene.terminate();
     });
@@ -347,7 +355,7 @@ describe("multi-mesh boolean and isotropic remesh (WorkerScene)", () => {
     await settle(store);
     const before = shapes(scene, inputs);
 
-    const kept = await runBatchBoolean({ store, app: editor.document, inputs, op: "union", keepInputs: true });
+    const kept = await runBatch(editor, { inputs, op: "union", keepInputs: true });
     await settle(store);
     expect(worldVolume(scene, kept.mesh)).toBeCloseTo(16, 4);
     expect(editor.document.getSnapshot().items.find((i) => i.mesh === kept.mesh)?.triangles).toBe(kept.triangles);
@@ -356,7 +364,7 @@ describe("multi-mesh boolean and isotropic remesh (WorkerScene)", () => {
     expect(store.getSnapshot().meshes.has(kept.mesh)).toBe(false);
     expect(editor.document.getSnapshot().items).toEqual(inputs);
 
-    const r = await runBatchBoolean({ store, app: editor.document, inputs, op: "intersect", keepInputs: false });
+    const r = await runBatch(editor, { inputs, op: "intersect", keepInputs: false });
     await settle(store);
     expect(worldVolume(scene, r.mesh)).toBeCloseTo(2, 4);
     expect(editor.document.getSnapshot().items).toEqual([inputs[0]]);
