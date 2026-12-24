@@ -1,24 +1,22 @@
-// Dragging the section gizmo's handle ball (#110): the pointer ray meets a
-// drag plane through the handle that faces the camera while it contains
-// the section normal, and the hit's travel along the normal moves the
-// plane. Engine commits through the store are throttled; the app state
-// (and so the drawing) follows every move.
-// Routed through `editor.pointer.handles` (`"sectionDrag"` slot): capture automatically
-// locks camera navigation via `NavigationLock`.
-import type { SceneStore } from "fast-mesh-wasm/store";
+// Dragging the section plane by its handle ball (#110): the pointer's ray
+// meets a plane through the handle that faces the camera while it contains the
+// section's normal, and how far it goes along the normal moves the section.
+// While the handle is held (the `"sectionDrag"` slot of `editor.pointer.handles`)
+// the camera stays where it is.
+import type { SectionPlane, Vec3 } from "fast-mesh-wasm";
+import type { PointerRay } from "fast-mesh-wasm/editor";
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { useEditor } from "../../../editor-core/react";
-import type { EditorTools } from "../../../editor-core/state/editor-tools";
-import { dragPlaneNormal, planeHit } from "../../ct/ux/slice-drag";
+import { toolViewport } from "../../../editor-core/showcase-tool";
 import { useInputSlot } from "../../../viewport/ux/use-viewport-interaction";
 import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
+import { dragPlaneNormal, planeHit } from "../../ct/ux/slice-drag";
 import { normalTravel } from "./inspect-tools";
+import { moveSection } from "./section-clip";
 
-type SectionDragToolStatePort = Pick<EditorTools, "getSnapshot" | "setInspectSection">;
-export type SectionDragHost =
-  | { readonly toolState: SectionDragToolStatePort }
-  | { readonly tools: SectionDragToolStatePort };
+/** The engine cuts the meshes again at most this often while the plane moves. */
+const MOVE_PERIOD_MS = 80;
 
 /** The drawn gizmo the drag reads: its group (for visibility) and the handle ball it grabs. */
 export interface SectionGizmoTarget {
@@ -26,174 +24,119 @@ export interface SectionGizmoTarget {
   handle: THREE.Mesh;
 }
 
-/**
- * Handles presses on the section gizmo's handle ball and moves the section
- * plane along its normal while held. Hovering the handle shows a grab cursor;
- * pointer capture locks camera navigation automatically via `NavigationLock`.
- */
-export function useSectionDrag(
-  host: SectionDragHost,
-  store: SceneStore,
-  camera: THREE.Camera,
-  gl: THREE.WebGLRenderer,
-  gizmo: SectionGizmoTarget,
-): void {
+interface Drag {
+  /** Where the ray met the drag plane when the handle was taken. */
+  readonly grab: Readonly<Vec3>;
+  readonly planePoint: Vec3;
+  readonly planeNormal: Vec3;
+  /** The section as it was then. */
+  readonly from: SectionPlane;
+  /** Where the pointer has it by now, if it is not there yet. */
+  to: SectionPlane | null;
+  movedAt: number;
+}
+
+export function useSectionDrag(camera: THREE.Camera, gl: THREE.WebGLRenderer, gizmo: SectionGizmoTarget): void {
   const editor = useEditor();
-  const toolState = (): SectionDragToolStatePort => ("toolState" in host ? host.toolState : host.tools);
   const runtime = useViewportRuntime();
   const casterRef = useRef(new THREE.Raycaster());
-  const dragRef = useRef<{
-    grab: [number, number, number];
-    planePoint: [number, number, number];
-    planeNormal: [number, number, number];
-    origin0: [number, number, number];
-    normal: [number, number, number];
-    lastCommit: number;
-  } | null>(null);
+  const dragRef = useRef<Drag | null>(null);
 
-  const commit = (origin: [number, number, number], normal: [number, number, number], force: boolean) => {
-    const ts = toolState();
-    const cur = ts.getSnapshot().inspectSection;
-    if (cur === null) {
-      return;
-    }
-    const d = dragRef.current;
-    const now = performance.now();
-    if (!force && d !== null && now - d.lastCommit < 80) {
-      return;
-    }
-    if (d !== null) {
-      d.lastCommit = now;
-    }
-    try {
-      store.setSection(cur.handle, { plane: { origin: [...origin], normal: [...normal] } });
-    } catch {
-      // Removed meanwhile: the gizmo cleans up.
-    }
-    ts.setInspectSection({ handle: cur.handle, plane: { origin: [...origin], normal: [...normal] } });
+  const section = () => (gizmo.group.visible ? editor.document.getSnapshot().inspectSection : null);
+
+  const meetsHandle = ({ origin, direction }: PointerRay): boolean => {
+    const caster = casterRef.current;
+    caster.ray.origin.set(origin[0], origin[1], origin[2]);
+    caster.ray.direction.set(direction[0], direction[1], direction[2]);
+    return caster.intersectObject(gizmo.handle, false).length > 0;
   };
 
-  const endDrag = (commitLast: boolean) => {
-    const d = dragRef.current;
-    if (d === null) {
+  const move = (drag: Drag) => {
+    if (drag.to !== null) {
+      moveSection(editor, drag.to);
+      drag.to = null;
+      drag.movedAt = performance.now();
+    }
+  };
+
+  /** Lets go of the handle, after the last move of a pointer that was released. */
+  const endDrag = (released: boolean) => {
+    const drag = dragRef.current;
+    if (drag === null) {
       return;
     }
-    if (commitLast) {
-      const cur = toolState().getSnapshot().inspectSection;
-      if (cur !== null) {
-        commit(
-          [...cur.plane.origin] as [number, number, number],
-          [...cur.plane.normal] as [number, number, number],
-          true,
-        );
-      }
+    if (released) {
+      move(drag);
     }
     dragRef.current = null;
     gl.domElement.style.cursor = "";
     runtime.setDragging(false);
   };
 
-  useEffect(() => {
-    return () => {
-      endDrag(false);
-    };
-  }, []);
+  useEffect(() => () => endDrag(false), []);
 
   useInputSlot(editor.pointer.handles, "sectionDrag", {
     id: "section-plane-handle",
     onPointer(sample, ctx) {
-      const canvas = gl.domElement;
-      const caster = casterRef.current;
+      const { style } = gl.domElement;
 
       if (sample.phase === "down") {
-        const snap = toolState().getSnapshot();
-        const cur = snap.inspectSection;
-        if (sample.button !== 0 || sample.isExtraFinger || dragRef.current !== null || cur === null) {
+        const shown = section();
+        if (sample.button !== 0 || sample.isExtraFinger || dragRef.current !== null || shown === null) {
           return "pass";
         }
-        if (snap.sculpt !== null || !gizmo.group.visible) {
+        if (editor.toolState.getSnapshot().sculpt !== null || toolViewport(editor.toolbox).blocksHandles) {
           return "pass";
         }
-        const ray = sample.ray?.();
-        if (ray === null || ray === undefined) {
+        const ray = sample.ray?.() ?? null;
+        if (ray === null || !meetsHandle(ray)) {
           return "pass";
         }
-        caster.ray.origin.set(ray.origin[0], ray.origin[1], ray.origin[2]);
-        caster.ray.direction.set(ray.direction[0], ray.direction[1], ray.direction[2]);
-        if (caster.intersectObject(gizmo.handle, false).length === 0) {
-          return "pass";
-        }
-        const normal = new THREE.Vector3(cur.plane.normal[0], cur.plane.normal[1], cur.plane.normal[2]);
+        const { normal } = shown.plane;
         const seen = camera.getWorldDirection(new THREE.Vector3());
-        const dp = dragPlaneNormal([normal.x, normal.y, normal.z], [seen.x, seen.y, seen.z]);
-        if (dp === null) {
+        const planeNormal = dragPlaneNormal([...normal], [seen.x, seen.y, seen.z]);
+        if (planeNormal === null) {
           return "pass";
         }
-        const center = gizmo.handle.getWorldPosition(new THREE.Vector3());
-        const grab = planeHit(ray.origin, ray.direction, [center.x, center.y, center.z], dp);
+        const { x, y, z } = gizmo.handle.getWorldPosition(new THREE.Vector3());
+        const grab = planeHit(ray.origin, ray.direction, [x, y, z], planeNormal);
         if (grab === null) {
           return "pass";
         }
-        dragRef.current = {
-          grab,
-          planePoint: [center.x, center.y, center.z],
-          planeNormal: dp,
-          origin0: [...cur.plane.origin],
-          normal: [cur.plane.normal[0], cur.plane.normal[1], cur.plane.normal[2]],
-          lastCommit: 0,
-        };
+        dragRef.current = { grab, planePoint: [x, y, z], planeNormal, from: shown.plane, to: null, movedAt: 0 };
         runtime.setDragging(true);
-        canvas.style.cursor = "grabbing";
+        style.cursor = "grabbing";
         return "capture";
       }
 
       if (sample.phase === "move") {
-        const d = dragRef.current;
-        if (ctx.isCaptured && d !== null) {
-          const ray = sample.ray?.();
-          if (ray === null || ray === undefined) {
-            return "consume";
+        const drag = dragRef.current;
+        const ray = sample.ray?.() ?? null;
+        if (ctx.isCaptured && drag !== null) {
+          const now = ray === null ? null : planeHit(ray.origin, ray.direction, drag.planePoint, drag.planeNormal);
+          if (now !== null) {
+            const { normal, origin } = drag.from;
+            const t = normalTravel(drag.grab, now, normal);
+            drag.to = { origin: [origin[0] + normal[0] * t, origin[1] + normal[1] * t, origin[2] + normal[2] * t], normal };
+            if (performance.now() - drag.movedAt >= MOVE_PERIOD_MS) {
+              move(drag);
+            }
           }
-          const now = planeHit(ray.origin, ray.direction, d.planePoint, d.planeNormal);
-          if (now === null) {
-            return "consume";
-          }
-          const t = normalTravel(d.grab, now, d.normal);
-          commit(
-            [d.origin0[0] + d.normal[0] * t, d.origin0[1] + d.normal[1] * t, d.origin0[2] + d.normal[2] * t],
-            d.normal,
-            false,
-          );
           return "consume";
         }
-        if ((sample.buttons ?? 0) !== 0 || runtime.dragging) {
-          return "pass";
-        }
-        const cur = toolState().getSnapshot().inspectSection;
-        if (cur === null || !gizmo.group.visible) {
-          return "pass";
-        }
-        const ray = sample.ray?.();
-        if (ray !== null && ray !== undefined) {
-          caster.ray.origin.set(ray.origin[0], ray.origin[1], ray.origin[2]);
-          caster.ray.direction.set(ray.direction[0], ray.direction[1], ray.direction[2]);
-          canvas.style.cursor = caster.intersectObject(gizmo.handle, false).length === 0 ? "" : "grab";
+        if ((sample.buttons ?? 0) === 0 && !runtime.dragging && section() !== null && ray !== null) {
+          style.cursor = meetsHandle(ray) ? "grab" : "";
         }
         return "pass";
       }
 
-      if (sample.phase === "up" && ctx.isCaptured) {
-        endDrag(true);
-        return "consume";
-      }
-
-      if (sample.phase === "cancel" && ctx.isCaptured) {
-        endDrag(false);
+      if ((sample.phase === "up" || sample.phase === "cancel") && ctx.isCaptured) {
+        endDrag(sample.phase === "up");
         return "consume";
       }
 
       if (sample.phase === "leave" && dragRef.current === null) {
-        canvas.style.cursor = "";
+        style.cursor = "";
       }
       return "pass";
     },

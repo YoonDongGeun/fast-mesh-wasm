@@ -97,31 +97,6 @@ export const INTERACTION_DESCRIPTORS: readonly InteractionDescriptor[] = [
     preservesSelectionOnClick: false,
     dismiss: (host) => host.disarmWave6Tools(),
   },
-  {
-    kind: "surfacePathPick",
-    isActive: (snap) => snap.interactionClaims.surfacePathPick !== undefined,
-    ownsPointer: true,
-    suppressesGizmo: true,
-    suppressesMeshClick: true,
-    showsPickCursor: true,
-    preservesSelectionOnClick: false,
-    dismiss: (host) => host.getSnapshot().interactionClaims.surfacePathPick?.(),
-  },
-  {
-    kind: "inspect",
-    isActive: (snap) => snap.inspectTool !== null,
-    ownsPointer: false,
-    suppressesGizmo: false,
-    suppressesMeshClick: false,
-    showsPickCursor: false,
-    preservesSelectionOnClick: true,
-    workspaceTarget: (snap) =>
-      snap.inspectTool === null
-        ? null
-        : snap.inspectTool === "section" || snap.inspectTool === "clip"
-          ? "inspectSection"
-          : "inspect",
-  },
 ];
 
 const DESCRIPTOR_BY_KIND: Readonly<Record<InteractionKind, InteractionDescriptor>> = Object.fromEntries(

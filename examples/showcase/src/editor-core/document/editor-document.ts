@@ -1,7 +1,7 @@
 // Single source of truth for document metadata and all per-mesh derived state:
 // items, mesh groups, multi-selection, check ticks, polylines, collision/group pairs,
 // symmetry plane, surfaceField (+ overlay values, activeField, lastFieldSummary),
-// metrology (all 8 fields), boolPair, and alignPair.
+// metrology (all 8 fields), boolPair, alignPair, ruler, section plane and clip box.
 // Removing a mesh clears every dependent handle atomically in ONE state notification.
 // Zero React, Three.js, DOM, `features/`, `viewport/`, `shell/`, or `app/` imports.
 import type { MeshHandle } from "fast-mesh-wasm";
@@ -13,7 +13,12 @@ import { PolylineHistory } from "../../shared/domain/polyline-history";
 import { formatBytes } from "../../shared/ux/format";
 import { meshOrigin } from "../../shared/ux/mesh-center";
 import { NO_IMPORT_SCALE } from "../../shared/ux/units";
-import type { CollisionMode, DiagnosticShadingMode, SurfaceFieldOverlayData, SurfaceFieldState } from "../state/types";
+import type {
+  CollisionMode,
+  DiagnosticShadingMode,
+  SurfaceFieldOverlayData,
+  SurfaceFieldState,
+} from "../state/types";
 import {
   addMembersToGroup,
   computeBoundingRadius,
@@ -36,15 +41,19 @@ import {
   updateGroupMemberInMeta,
 } from "./mesh-parking";
 import type {
+  ActiveColorbarLegend,
   ActiveSurfaceFieldRef,
   AlignPair,
   BoolPair,
+  ClipBox,
   CollisionPair,
   DocumentMetrologyState,
   EditorDocumentSnapshot,
   FieldSummary,
   GroupSetup,
+  InspectSection,
   Item,
+  Ruler,
   SymmetryPlaneShown,
 } from "./types";
 
@@ -110,6 +119,10 @@ export function createInitialEditorDocument(): EditorDocumentSnapshot {
     metrology: createInitialMetrologyState(),
     boolPair: { target: null, source: null },
     alignPair: { moving: null, fixed: null },
+    ruler: null,
+    inspectSection: null,
+    clipBox: null,
+    activeColorbar: null,
   };
 }
 
@@ -649,5 +662,22 @@ export class EditorDocument extends ExternalStore<EditorDocumentSnapshot> {
 
   setAlignPair(patch: Partial<AlignPair>): void {
     this.patch({ alignPair: { ...this.getSnapshot().alignPair, ...patch } });
+  }
+
+  setRuler(ruler: Ruler | null): void {
+    this.patch({ ruler });
+  }
+
+  /** Says which section plane of the scene is the one that is shown and moved. */
+  setInspectSection(inspectSection: InspectSection | null): void {
+    this.patch({ inspectSection });
+  }
+
+  setClipBox(clipBox: ClipBox | null): void {
+    this.patch({ clipBox });
+  }
+
+  setActiveColorbar(activeColorbar: ActiveColorbarLegend | null): void {
+    this.patch({ activeColorbar });
   }
 }

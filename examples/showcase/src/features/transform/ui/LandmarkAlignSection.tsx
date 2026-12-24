@@ -1,6 +1,6 @@
 // Landmark pair picking and alignment section for `AlignPanel` (#253).
 import type { MeshHandle } from "fast-mesh-wasm";
-import { useEditor, useStoreSlice, useTool } from "../../../editor-core/react";
+import { useEditor, useStoreSlice, useSubTool, useTool } from "../../../editor-core/react";
 import { formatLength, type LengthUnit } from "../../../shared/ux/units";
 import { AlignTool } from "../tools/align-tool";
 import type { LandmarkTool } from "../tools/landmark-tool";
@@ -22,7 +22,7 @@ export function LandmarkAlignSection(props: LandmarkAlignSectionProps) {
   const editor = useEditor();
   const tool = useTool(AlignTool).landmarks;
   const { landmarks, fit, error } = useStoreSlice(tool, (s) => s);
-  const picking = useStoreSlice(editor.toolbox, (s) => s.tool === "align" && s.subTool === "landmarks");
+  const picking = useSubTool("align") === "landmarks";
   const allowScaling = useStoreSlice(editor.commands.transform.state, (s) => s.allowScaling);
 
   const pairs = landmarks === null ? 0 : completePairs(landmarks);

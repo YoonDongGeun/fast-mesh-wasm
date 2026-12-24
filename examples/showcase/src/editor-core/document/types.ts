@@ -1,6 +1,6 @@
 // Headless document types for `EditorDocument` (single source of truth for
 // scene items, groups, polylines, collision/boolean/align pairs, symmetry,
-// surface field, and metrology overlays). Zero React, Three.js, or DOM imports.
+// surface field, and what was measured). Zero React, Three.js, or DOM imports.
 import type {
   ContourSlice,
   FieldHandle,
@@ -8,10 +8,13 @@ import type {
   MeasureResult,
   MeshHandle,
   PackedPointCloud,
+  SectionHandle,
+  SectionPlane,
 } from "fast-mesh-wasm";
 import type { SymmetryPlaneShown } from "../../shared/domain/align-types";
 import type { NamedGroup } from "../../shared/domain/groups";
 import type { Polyline } from "../../shared/domain/polyline";
+import type { Vec3 } from "../../shared/domain/vec3";
 import type {
   CollisionPair,
   GroupSetup,
@@ -49,6 +52,33 @@ export interface AlignPair {
   readonly fixed: MeshHandle | null;
 }
 
+/** A distance measured in the world; `b` is `null` until it is clicked. */
+export interface Ruler {
+  readonly a: Vec3;
+  readonly b: Vec3 | null;
+}
+
+/** The plane that cuts the meshes open, and the engine's name for it. */
+export interface InspectSection {
+  readonly handle: SectionHandle;
+  readonly plane: SectionPlane;
+}
+
+/** A box in the world, along its axes, outside of which nothing is drawn. */
+export interface ClipBox {
+  readonly min: Vec3;
+  readonly max: Vec3;
+}
+
+/** What the colours on a mesh mean. */
+export interface ActiveColorbarLegend {
+  readonly title: string;
+  readonly unit: string;
+  readonly gradient: string;
+  readonly ticks: readonly string[];
+  readonly band: { readonly color: string; readonly label: string } | null;
+}
+
 /** All 8 metrology fields consolidated onto `EditorDocument` (with owning `mesh` handles). */
 export interface DocumentMetrologyState {
   readonly fittedPrimitive: { readonly mesh: MeshHandle; readonly report: FittedPrimitiveReport } | null;
@@ -80,4 +110,9 @@ export interface EditorDocumentSnapshot {
   readonly metrology: DocumentMetrologyState;
   readonly boolPair: BoolPair;
   readonly alignPair: AlignPair;
+  readonly ruler: Ruler | null;
+  readonly inspectSection: InspectSection | null;
+  readonly clipBox: ClipBox | null;
+  /** The legend of the inspect map that shows, for the bar beside the viewport. */
+  readonly activeColorbar: ActiveColorbarLegend | null;
 }

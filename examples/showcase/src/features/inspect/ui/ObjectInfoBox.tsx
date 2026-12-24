@@ -17,9 +17,15 @@ import {
   type LengthUnit,
 } from "../../../shared/ux/units";
 import { boxSize, type MeshInfo } from "../ux/object-info";
-import { NORMALS_SCALE_RANGE, type NormalsMode, objectInfoOf, useObjectInfoState } from "../ux/object-info-state";
+import { NORMALS_SCALE_RANGE, type NormalsMode, objectInfoOf } from "../ux/object-info-state";
 import { MAX_NORMAL_LINES } from "../ux/overlay-geometry";
-import { exportQualityReport, LARGE_MESH_TRIANGLES, objectInfoProbe, useObjectInfo } from "../ux/use-object-info";
+import {
+  exportQualityReport,
+  LARGE_MESH_TRIANGLES,
+  objectInfoProbe,
+  useObjectInfo,
+  useObjectInfoState,
+} from "../ux/use-object-info";
 
 const NORMALS_MODES: readonly { mode: NormalsMode; label: string; title: string }[] = [
   { mode: "off", label: "Off", title: "No normals overlay" },

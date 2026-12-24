@@ -26,9 +26,10 @@ import { createRoot } from "react-dom/client";
 import * as THREE from "three";
 import type { Item } from "../src/editor-core/state/types";
 import { EditorProvider } from "../src/editor-core/react";
+import { InspectMetrologyTool } from "../src/features/inspect/tools/inspect-metrology-tool";
 import { SurfacePathLayer } from "../src/features/inspect/ui/SurfacePathLayer";
 import { createTestEditor } from "./helpers/editor-harness";
-import { pathSegments, pickFromHit, startPath, surfacePathOf, traceLeg, extendPath } from "../src/features/inspect/ux/surface-paths";
+import { pathSegments, pickFromHit, startPath, traceLeg, extendPath } from "../src/features/inspect/ux/surface-paths";
 import { exportContourSlicesDxf, sliceCurves } from "../src/editor-core/commands/inspect";
 import { DEFAULT_STAMP, executePlaceStampAtHit } from "../src/features/mesh-edit/ux/surface-stamp";
 import {
@@ -237,7 +238,7 @@ describe("what is drawn far away", () => {
       root.render(
         <SceneProvider store={store}>
           <EditorProvider editor={editor}>
-            <SurfacePathLayer store={store} />
+            <SurfacePathLayer />
           </EditorProvider>
         </SceneProvider>,
       ),
@@ -249,9 +250,10 @@ describe("what is drawn far away", () => {
     const group = added.mock.contexts[added.mock.calls.findIndex((c) => c.length === 6)] as THREE.Group;
     added.mockRestore();
     const at = () => group.children.slice(1, 4).map((l) => l.position.toArray());
-    await act(async () => surfacePathOf(editor).set({ mesh: far.item.mesh, path: far.path }));
+    const tool = editor.toolbox.get(InspectMetrologyTool)!;
+    await act(async () => tool.path["patch"]({ mesh: far.item.mesh, path: far.path }));
     expect(at()).toEqual([around, around, around]);
-    await act(async () => surfacePathOf(editor).set({ mesh: near.item.mesh, path: near.path }));
+    await act(async () => tool.path["patch"]({ mesh: near.item.mesh, path: near.path }));
     expect(at()).toEqual([ZERO, ZERO, ZERO]);
   });
 });

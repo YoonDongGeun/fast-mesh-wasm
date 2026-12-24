@@ -8,12 +8,11 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { MeshHandle } from "fast-mesh-wasm";
 import { useScene, useSelection, useStoreSelector } from "fast-mesh-wasm/react";
 import { meshState } from "fast-mesh-wasm/store";
-import { useDocument, useStoreSlice, useToolHint, useToolState, useView } from "../../editor-core/react";
+import { useDocument, useToolHint, useToolState, useView } from "../../editor-core/react";
 import type { Item } from "../../editor-core/state/types";
 import type { ToolId } from "../../editor-core/tool-catalog";
 import { VOLUME_PRESETS } from "../../features/ct/ux/volume-presets";
 import { CollisionControllerProvider } from "../../features/collision/ux/collision-controller";
-import { useSurfacePath } from "../../features/inspect/ux/surface-paths";
 import { liveMembers } from "../../features/collision/ux/groups";
 import {
   CreatePrimitiveDialog,
@@ -168,7 +167,6 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
   const maskPaint = useToolState((s) => s.maskPaint);
   const wave6SelectTool = useToolState((s) => s.wave6.select.activeTool);
   const wave6DeformTool = useToolState((s) => s.wave6.deform.activeTool);
-  const surfacePick = useSurfacePath(editor, (s) => s.armed);
   const toolHint = useToolHint(coarsePointer);
 
   const openToolForTargets = useCallback(
@@ -399,7 +397,6 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
               maskPaint,
               selectTool: wave6SelectTool,
               deformTool: wave6DeformTool,
-              surfacePick,
               tool: toolHint,
               selected: selection !== null,
               coarse: coarsePointer,

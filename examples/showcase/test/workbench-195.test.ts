@@ -1,7 +1,7 @@
 import type { Editor } from "../src/editor-core";
 // @vitest-environment jsdom
 // React + JSDOM component and workflow tests for Issue #195:
-// ModelingPanel, AlignPanel, InspectPanel surface fields, TransformPanel,
+// ModelingPanel, AlignPanel, ColorMapsPanel surface fields, TransformPanel,
 // Duplicate & Mirror commands, WorkbenchDomains, Help, and Camera state.
 import type {
   Analysis,
@@ -32,7 +32,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CameraPreset, Item } from "../src/editor-core/state/types";
 import { HelpOverlay } from "../src/shell/ui/Help";
 import { AlignPanel } from "../src/features/transform/ui/AlignPanel";
-import { InspectPanel } from "../src/features/inspect/ui/InspectPanel";
+import { ColorMapsPanel } from "../src/features/inspect/ui/ColorMapsPanel";
 import { EditorProvider } from "../src/editor-core/react";
 import { ModelingPanel } from "../src/features/mesh-edit/ui/ModelingPanel";
 import { createTestEditor } from "./helpers/editor-harness";
@@ -616,7 +616,7 @@ describe("Issue #195 Panel UI & Component Tests (JSDOM)", () => {
     expect(scene.placement(m1.mesh).translation).toEqual([5, 0, 0]);
   });
 
-  it("InspectPanel switches surface field modes (distance, thickness, meanCurvature, gaussianCurvature, none) and colormap/range", async () => {
+  it("ColorMapsPanel switches surface field modes (distance, thickness, meanCurvature, gaussianCurvature, none) and colormap/range", async () => {
     const { scene } = createFakeSyncScene();
     const store = createSceneStore(scene);
     const { editor, dispose } = createTestEditor({ store, followStore: false, trackHistory: false });
@@ -626,7 +626,7 @@ describe("Issue #195 Panel UI & Component Tests (JSDOM)", () => {
     addTestItem(store, editor, "ShellB");
     store.select(m0.mesh);
 
-    const container = await mountComponent(store, createElement(InspectPanel, { scene }), editor);
+    const container = await mountComponent(store, createElement(ColorMapsPanel), editor);
 
     for (const mode of ["distance", "thickness", "meanCurvature", "gaussianCurvature"] as const) {
       await clickElement(container.querySelector<HTMLButtonElement>(`[data-inspect-field-mode="${mode}"]`)!);

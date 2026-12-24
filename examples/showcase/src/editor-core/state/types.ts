@@ -18,8 +18,6 @@ import type {
   MaterialMemory,
   MeshHandle,
   PackedPointCloud,
-  SectionHandle,
-  SectionPlane,
   SoftDeformSolver,
 } from "fast-mesh-wasm";
 import type { Vec3 } from "../../shared/domain/vec3";
@@ -144,15 +142,6 @@ export interface VolumeMpr {
   layout?: "quad" | "3d" | "slices";
 }
 
-/** Persistent on-canvas colorbar metadata for Inspect Color Maps (#299). */
-export interface ActiveColorbarLegend {
-  title: string;
-  unit: string;
-  gradient: string;
-  ticks: readonly string[];
-  band?: { color: string; label: string } | null;
-}
-
 export interface HistoryStackStep {
   readonly id: number;
   readonly label: string;
@@ -169,22 +158,6 @@ export interface HistoryStackState {
 export interface RepairAnalysis {
   mesh: MeshHandle;
   analysis: Analysis;
-}
-
-/** One inspection tool of the inspect panel: ruler, click-to-query, section plane, clip box or angle (#257). */
-export type InspectTool = "ruler" | "query" | "section" | "clip" | "angle";
-
-/** The inspect section plane: the store's handle and its plane, for the panel and the gizmo. */
-export interface InspectSection {
-  handle: SectionHandle;
-  plane: SectionPlane;
-}
-
-/** A click-to-query hit: the mesh, the snapped vertex slot, and its world point. */
-export interface InspectQuery {
-  mesh: MeshHandle;
-  slot: number;
-  point: Vec3;
 }
 
 export type CameraPreset = "front" | "back" | "left" | "right" | "top" | "bottom";

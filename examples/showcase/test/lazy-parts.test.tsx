@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { lazyDialog, lazyPanel, lazyPart } from "../src/shared/ui/LazyPart";
 import { LazyChunk } from "../src/shared/ux/lazy-chunk";
 import { TourCard } from "../src/shell/ui/Help";
-import { focusElement, whenPresent } from "../src/shell/ux/panel-triggers";
+import { whenPresent } from "../src/shell/ux/panel-triggers";
 import { TOUR_STEPS } from "../src/shell/ux/tour";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -327,27 +327,13 @@ describe("commands that press a panel's control", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it("cancels a superseded focus/wait helper and gives up when the panel does not load", async () => {
+  it("give up when the panel does not load", async () => {
     vi.useFakeTimers();
-    const { chunk, arrive } = gated<{ Panel: (p: Props) => ReactNode }>();
-    const Two = () => (
-      <>
-        <button type="button" data-one />
-        <button type="button" data-two />
-      </>
-    );
-    const Lazy = lazyPanel(chunk, (m) => m.Panel, { title: "Align", height: 10 });
-    mount(<Lazy label="Align" />);
-    focusElement("[data-one]");
-    focusElement("[data-two]");
-    await arrive({ Panel: Two });
-    await act(async () => vi.advanceTimersByTime(500));
-    expect(document.activeElement?.hasAttribute("data-two")).toBe(true);
-
     const broken = gated<{ Panel: (p: Props) => ReactNode }>();
     const Broken = lazyPanel(broken.chunk, (m) => m.Panel, { title: "Edit", height: 10 });
     mount(<Broken label="Edit" />);
-    focusElement("[data-three]");
+    const act1 = vi.fn();
+    whenPresent("[data-three]", act1);
     await broken.fail();
     await act(async () => vi.advanceTimersByTime(5000));
     expect(vi.getTimerCount()).toBe(0);
@@ -355,19 +341,7 @@ describe("commands that press a panel's control", () => {
     act(() => void broken.chunk.load());
     await broken.arrive({ Panel: () => <button type="button" data-three /> });
     await act(async () => vi.advanceTimersByTime(5000));
-    expect(document.activeElement?.hasAttribute("data-three")).toBe(false);
-  });
-
-  it("focus the panel once it is here", async () => {
-    vi.useFakeTimers();
-    const { chunk, arrive } = gated<{ Panel: (p: Props) => ReactNode }>();
-    const Lazy = lazyPanel(chunk, (m) => m.Panel, { title: "Edit", height: 10 });
-    const host = mount(<Lazy label="Edit" />);
-    focusElement("[data-run]");
-    await arrive({ Panel });
-    await act(async () => vi.advanceTimersByTime(200));
-    expect(document.activeElement).toBe(host.querySelector("[data-run]"));
-    expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+    expect(act1).not.toHaveBeenCalled();
   });
 });
 

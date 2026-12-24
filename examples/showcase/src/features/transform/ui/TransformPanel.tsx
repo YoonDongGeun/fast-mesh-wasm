@@ -5,13 +5,13 @@
 import { useScene, useSelection } from "fast-mesh-wasm/react";
 import { useState } from "react";
 import type { GizmoMode } from "../../../viewport/ui/Viewport";
-import { useCommandRunner, useDocument, useEditor, useTool, useView } from "../../../editor-core/react";
+import { useCommandRunner, useDocument, useEditor, useSubTool, useTool, useView } from "../../../editor-core/react";
 import { Icon } from "../../../shared/ui/Icons";
 import { LengthInput } from "../../../shared/ui/LengthInput";
 import { ScrubInput } from "../../../shared/ui/ScrubInput";
 import { PlacementTool } from "../tools/placement-tool";
 import { useTransformFields } from "../ux/use-transform-fields";
-import { PlacementHelpers, usePlacementPick } from "./PlacementHelpers";
+import { PlacementHelpers } from "./PlacementHelpers";
 
 const AXIS_ACCENT: Record<"x" | "y" | "z", string> = {
   x: "#ef4444",
@@ -31,7 +31,7 @@ export function TransformPanel(props: {
   const items = useDocument((s) => s.items);
   const units = useView((s) => s.units);
   const placement = useTool(PlacementTool);
-  const layingFlat = usePlacementPick() === "layFlat";
+  const layingFlat = useSubTool("placement") === "layFlat";
   const [mirrorBusy, setMirrorBusy] = useState(false);
 
   const selectedItem = selection === null ? null : (items.find((i) => i.mesh === selection) ?? null);

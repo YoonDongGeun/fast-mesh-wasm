@@ -21,17 +21,18 @@ import { getEditorViewportRuntime } from "../../viewport/ux/three-viewport-adapt
 import { getSliceQuads } from "../../features/ct/ux/slice-quads-slot";
 import { hasRepairOverlays } from "../../features/mesh-repair/ui/repair-overlays";
 import { hasWireOverlay } from "../../features/view/ui/wire";
+import { rulerDistance } from "../../features/inspect/ux/inspect-tools";
 import { inspectMapProbe } from "../../features/inspect/ux/use-inspect-maps";
 import { objectInfoProbe, qualityReportFile, readQualityReport } from "../../features/inspect/ux/use-object-info";
-import { geodesicMapProbe } from "../../features/inspect/ux/use-geodesic-map";
+import { queryProbe } from "../../features/inspect/ux/use-query-readout";
 import { pathLength } from "../../features/inspect/ux/surface-paths";
 import { readWorldBoxes } from "../../features/build-plate/ux/footprint";
 import { curveLength, pointCount } from "../../features/polylines/ux/polyline";
 import { latticePreviewOf } from "../../features/mesh-edit/ux/lattice-preview-state";
 import { DEFAULT_HEIGHT_MAP, exportHeightMap, frameOptions, type HeightMapView, viewAxes } from "../../features/home/ux/height-map-export";
-import { objectInfoOf } from "../../features/inspect/ux/object-info-state";
-import { surfacePathOf } from "../../features/inspect/ux/surface-paths";
 import { CreateTool } from "../../features/home/tools/create-tool";
+import { InspectMetrologyTool } from "../../features/inspect/tools/inspect-metrology-tool";
+import { InspectTool } from "../../features/inspect/tools/inspect-tool";
 import { ReliefTool } from "../../features/mesh-edit/tools/relief-tool";
 import { TextTool } from "../../features/mesh-edit/tools/text-tool";
 import { AlignTool } from "../../features/transform/tools/align-tool";
@@ -337,17 +338,21 @@ export function installTestHook(
     /** The sculpt brush: strokes painted, dabs applied, stroke-end and live remeshes, grab drag, and whether the ball shows. */
     sculpt: () => ({ ...inspect.sculpt, maskOverlay: { ...inspect.sculpt.maskOverlay }, dabCost: { maskMs: [...inspect.sculpt.dabCost.maskMs], landMs: [...inspect.sculpt.dabCost.landMs] } }),
     /** The inspect tools: the armed tool, the ruler, the query, the section plane and the clip box. */
-    inspectTools: () => ({
-      tool: inspect.tools.tool,
-      ruler: {
-        a: [...inspect.tools.ruler.a] as [number, number, number],
-        b: inspect.tools.ruler.b === null ? null : ([...inspect.tools.ruler.b] as [number, number, number]),
-        distance: inspect.tools.ruler.distance,
-      },
-      query: inspect.tools.query === null ? null : { ...inspect.tools.query },
-      section: inspect.tools.section === null ? null : { ...inspect.tools.section },
-      clip: inspect.tools.clip === null ? null : { ...inspect.tools.clip },
-    }),
+    inspectTools: () => {
+      const { tool, subTool } = editor.toolbox.getSnapshot();
+      const { items, ruler, inspectSection, clipBox } = doc.getSnapshot();
+      const query = editor.toolbox.get(InspectTool)?.getSnapshot().query ?? null;
+      return {
+        tool: tool === "inspect" || tool === "inspectSection" ? subTool : null,
+        ruler:
+          ruler === null
+            ? { a: [0, 0, 0], b: null, distance: null }
+            : { ...ruler, distance: ruler.b === null ? null : rulerDistance(ruler.a, ruler.b) },
+        query: query === null ? null : { ...query, mesh: nameOf(query.mesh), value: queryProbe.value },
+        section: inspectSection === null ? null : { plane: inspectSection.plane, meshes: items.length },
+        clip: clipBox,
+      };
+    },
     /** The inspect map shown (#251): its kind, mesh, reference, readouts, colour range and band, and how many queries landed. */
     inspectMap: () => {
       const s = inspectMapProbe.shown;
@@ -374,27 +379,43 @@ export function installTestHook(
       return qualityReportFile(await readQualityReport(editor, engine.scene, mesh), format, view.getSnapshot().units).text;
     },
     /**
-     * The geodesic map and surface path (#252): the picked mesh, the armed pick, the method, the source
-     * slots, the path (points, legs, closed, world length), legs tracing, the latest error, the iso-line
-     * segments drawn, and the map shown with how many map queries landed.
+     * The distance map and surface path (#252), `null` before their code is here: the mesh clicked on,
+     * what clicks add, the method, the source slots, the path (points, legs, closed, world length),
+     * whether a leg is being traced, the latest errors, the iso-line segments, and the map shown.
      */
     surfacePath: () => {
-      const s = surfacePathOf(editor).getSnapshot();
-      const m = geodesicMapProbe.shown;
+      const metrology = editor.toolbox.get(InspectMetrologyTool);
+      if (metrology === null) {
+        return null;
+      }
+      const { sources: map, path: way } = metrology;
+      const [m, w] = [map.getSnapshot(), way.getSnapshot()];
+      const { shown } = map;
       return {
-        mesh: nameOf(s.mesh),
-        armed: s.armed,
-        method: s.method,
-        sources: s.sources.map((p) => p.slot),
+        mesh: nameOf(m.mesh ?? w.mesh),
+        armed: map.isOn ? "sources" : way.isOn ? "path" : null,
+        method: metrology.getSnapshot().method,
+        sources: m.sources.map((p) => p.slot),
         path:
-          s.path === null
+          w.path === null
             ? null
-            : { points: s.path.points.length, legs: s.path.legs.length, closed: s.path.closed, length: pathLength(s.path) },
-        tracing: s.tracing,
-        error: s.error,
-        isoSegments: (s.isoLines?.length ?? 0) / 6,
-        map: m === null ? null : { ...m, sources: [...m.sources] },
-        mapRuns: geodesicMapProbe.runs,
+            : { points: w.path.points.length, legs: w.path.legs.length, closed: w.path.closed, length: pathLength(w.path) },
+        tracing: w.tracing,
+        errors: { map: m.error, path: w.error },
+        isoSegments: (m.isoLines?.segments.length ?? 0) / 6,
+        map:
+          shown === null
+            ? null
+            : {
+                mesh: nameOf(shown.request.mesh),
+                sources: [...shown.request.sources],
+                method: shown.request.method,
+                max: shown.max,
+                mean: shown.mean,
+                reached: shown.reached,
+                unreached: shown.unreached,
+                isoSpacing: m.iso.on ? map.isoSpacing : null,
+              },
       };
     },
     /** The kept polylines (#268): their names, points, lengths, whether closed and visible, and whether selected. */
@@ -556,7 +577,7 @@ export function installTestHook(
      * without a section. Meshes removed meanwhile contribute nothing.
      */
     sectionFiles: (): { dxf: string; svg: string } | null => {
-      const section = toolState.getSnapshot().inspectSection;
+      const section = doc.getSnapshot().inspectSection;
       if (section === null) {
         return null;
       }

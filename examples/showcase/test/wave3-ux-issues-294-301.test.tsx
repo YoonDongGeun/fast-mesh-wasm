@@ -486,11 +486,12 @@ describe("#295, #296, #297, #298, #299 — Mesh Editor UX Overhaul Panels & View
 
     // Inspect Color Map colorbar takes priority when active
     await act(async () => {
-      editor.toolState.setActiveColorbar({
+      editor.document.setActiveColorbar({
         title: "Deviation",
         unit: "mm",
         gradient: "linear-gradient(to top, blue, red)",
         ticks: ["+1.00 mm", "-1.00 mm"],
+        band: null,
       });
     });
     expect(cbHost.querySelector('[data-viewport-colorbar="inspect"]')?.textContent).toContain("Deviation");

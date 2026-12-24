@@ -1,10 +1,8 @@
 // Headless external store for ephemeral interactive tool session states:
-// sculpt & mask sessions, volume MPR, repair/healer overlays, inspect tool,
-// plane/segment cut, colorbar, wave6, and sidecar interaction claims.
+// sculpt & mask sessions, volume MPR, repair/healer overlays and wave6.
 // Zero React, DOM, or Three.js imports.
 import type { DyntopoMode, MeshHandle } from "fast-mesh-wasm";
 import { ExternalStore } from "fast-mesh-wasm/editor";
-import type { InteractionKind } from "../../shared/domain/interaction-kind";
 import type { SculptBrush, SculptMask } from "../../shared/domain/sculpt-types";
 import type { Vec3 } from "../../shared/domain/vec3";
 import {
@@ -15,14 +13,10 @@ import {
   type ShowcaseSettings,
 } from "../../shared/ux/settings";
 import {
-  type ActiveColorbarLegend,
   type CollisionMode,
   createDefaultWave6State,
   type FocusTargetRequest,
   type HealerOverlayKind,
-  type InspectQuery,
-  type InspectSection,
-  type InspectTool,
   type Item,
   type RepairAnalysis,
   type RepairOverlayKind,
@@ -53,14 +47,7 @@ export interface EditorToolsSnapshot {
   readonly repairAnalysis: RepairAnalysis | null;
   readonly healerOverlays: Record<HealerOverlayKind, boolean>;
   readonly healerFocusRequest: FocusTargetRequest | null;
-  readonly inspectTool: InspectTool | null;
-  readonly ruler: { a: Vec3; b: Vec3 | null } | null;
-  readonly inspectQuery: InspectQuery | null;
-  readonly inspectSection: InspectSection | null;
-  readonly clipBox: { min: Vec3; max: Vec3 } | null;
-  readonly activeColorbar: ActiveColorbarLegend | null;
   readonly wave6: Wave6State;
-  readonly interactionClaims: Readonly<Partial<Record<InteractionKind, () => void>>>;
 }
 
 /** Clears tool-slice references pointing to a removed `item`. */
@@ -72,7 +59,6 @@ export function dropItemFromToolState(
     | "maskPaint"
     | "sculptMaskNotice"
     | "repairAnalysis"
-    | "inspectQuery"
     | "healerFocusRequest"
   >,
   item: Item,
@@ -83,7 +69,6 @@ export function dropItemFromToolState(
     maskPaint: slice.sculptMask?.mesh === item.mesh ? false : slice.maskPaint,
     sculptMaskNotice: slice.sculptMask?.mesh === item.mesh ? null : slice.sculptMaskNotice,
     repairAnalysis: slice.repairAnalysis?.mesh === item.mesh ? null : slice.repairAnalysis,
-    inspectQuery: slice.inspectQuery?.mesh === item.mesh ? null : slice.inspectQuery,
     healerFocusRequest: slice.healerFocusRequest?.mesh === item.mesh ? null : slice.healerFocusRequest,
   };
 }
@@ -177,14 +162,7 @@ export function createInitialEditorTools(initial: ShowcaseSettings = defaultSett
     repairAnalysis: null,
     healerOverlays: { selfIntersections: true, inverted: true, slivers: true },
     healerFocusRequest: null,
-    inspectTool: null,
-    ruler: null,
-    inspectQuery: null,
-    inspectSection: null,
-    clipBox: null,
-    activeColorbar: null,
     wave6: createDefaultWave6State(),
-    interactionClaims: {},
   };
 }
 
@@ -319,11 +297,6 @@ export class EditorTools extends ExternalStore<EditorToolsSnapshot> {
     this.patch({ volumeMpr: mpr });
   }
 
-  /** Updates or clears the active Inspect Color Map colorbar legend (#299). */
-  setActiveColorbar(activeColorbar: ActiveColorbarLegend | null): void {
-    this.patch({ activeColorbar });
-  }
-
   /** Toggles an extended Mesh Healer defect overlay (#235). */
   setHealerOverlay(kind: HealerOverlayKind, on: boolean): void {
     if (this.getSnapshot().healerOverlays[kind] === on) {
@@ -339,24 +312,6 @@ export class EditorTools extends ExternalStore<EditorToolsSnapshot> {
     });
   }
 
-  /** Registers or clears a sidecar tool's viewport interaction claim and Escape callback. */
-  setInteractionClaim(kind: InteractionKind, dismiss: (() => void) | null): void {
-    const prev = this.getSnapshot().interactionClaims;
-    if (dismiss === null) {
-      if (!(kind in prev)) {
-        return;
-      }
-      const next = { ...prev };
-      delete next[kind];
-      this.patch({ interactionClaims: next });
-      return;
-    }
-    if (prev[kind] === dismiss) {
-      return;
-    }
-    this.patch({ interactionClaims: { ...prev, [kind]: dismiss } });
-  }
-
   /** Draws (`on`) or hides a repair-issue kind in 3D. */
   setRepairOverlay(kind: RepairOverlayKind, on: boolean): void {
     if (this.getSnapshot().repairOverlays[kind] === on) {
@@ -368,31 +323,6 @@ export class EditorTools extends ExternalStore<EditorToolsSnapshot> {
   /** Shares the repair panel's latest analysis with the 3D overlay (`null` clears it). */
   setRepairAnalysis(analysis: RepairAnalysis | null): void {
     this.patch({ repairAnalysis: analysis });
-  }
-
-  /** Arms the inspection tool (`null` disarms it, keeping its results). */
-  setInspectTool(tool: InspectTool | null): void {
-    this.patch({ inspectTool: tool });
-  }
-
-  /** Sets the ruler's endpoints in world coordinates (`null` clears it). */
-  setRuler(ruler: { a: Vec3; b: Vec3 | null } | null): void {
-    this.patch({ ruler });
-  }
-
-  /** Records a click-to-query hit (`null` clears it). */
-  setInspectQuery(query: InspectQuery | null): void {
-    this.patch({ inspectQuery: query });
-  }
-
-  /** Shares the inspect section plane with the 3D gizmo (`null` clears it). */
-  setInspectSection(section: InspectSection | null): void {
-    this.patch({ inspectSection: section });
-  }
-
-  /** Sets the axis-aligned clip box in world coordinates (`null` clears it). */
-  setClipBox(box: { min: Vec3; max: Vec3 } | null): void {
-    this.patch({ clipBox: box });
   }
 
   /** Updates the Wave 6 state slice cleanly via partial object or updater callback. */

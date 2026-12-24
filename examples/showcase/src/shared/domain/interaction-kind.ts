@@ -4,6 +4,4 @@ export type InteractionKind =
   | "sculpt"
   | "maskPaint"
   | "wave6Select"
-  | "wave6Deform"
-  | "surfacePathPick"
-  | "inspect";
+  | "wave6Deform";

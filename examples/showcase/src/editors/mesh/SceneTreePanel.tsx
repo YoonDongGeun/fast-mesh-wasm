@@ -9,7 +9,7 @@ import type { MeshHandle } from "fast-mesh-wasm";
 import { useScene, useSelection, useStoreSelector } from "fast-mesh-wasm/react";
 import { meshState } from "fast-mesh-wasm/store";
 import { useEffect, useRef, useState } from "react";
-import { useCommandRunner, useDocument, useEditor, useToolState, useView } from "../../editor-core/react";
+import { useCommandRunner, useDocument, useEditor, useView } from "../../editor-core/react";
 import type { Item } from "../../editor-core/state/types";
 import type { ToolId } from "../../editor-core/tool-catalog";
 import { useNamedGroups } from "../../features/collision/ux/use-named-groups";
@@ -35,7 +35,7 @@ export function SceneTreePanel(props: {
 }) {
   const { onLoad, onCancelLoad, onLoadPhantom, onLoadSample, onLoadDemo, onFocus, onFocusBox } = props;
   const editor = useEditor();
-  const { document: doc, view, toolState } = editor;
+  const { document: doc, view } = editor;
   const runner = useCommandRunner(editor);
   const store = useScene();
   const [selection] = useSelection();
@@ -43,9 +43,9 @@ export function SceneTreePanel(props: {
   const multi = useDocument((s) => s.multi);
   const jobs = useView((s) => s.jobs);
   const simpleMode = useView((s) => s.simpleMode);
-  const ruler = useToolState((s) => s.ruler);
-  const inspectSection = useToolState((s) => s.inspectSection);
-  const clipBox = useToolState((s) => s.clipBox);
+  const ruler = useDocument((s) => s.ruler);
+  const inspectSection = useDocument((s) => s.inspectSection);
+  const clipBox = useDocument((s) => s.clipBox);
   const named = useNamedGroups();
   const [addOpen, setAddOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -393,7 +393,7 @@ export function SceneTreePanel(props: {
                 <li className="tree-extra-row">
                   <span className="tree-node-tag">Section</span>
                   <span className="tree-extra-name">Active plane</span>
-                  <button type="button" onClick={() => editor.openTool("inspectSection")}>
+                  <button type="button" onClick={() => editor.openTool("inspectSection", "section")}>
                     Edit
                   </button>
                 </li>
@@ -406,7 +406,7 @@ export function SceneTreePanel(props: {
                       ? `${Math.hypot(ruler.b[0] - ruler.a[0], ruler.b[1] - ruler.a[1], ruler.b[2] - ruler.a[2]).toFixed(1)} mm`
                       : "1 pt"}
                   </span>
-                  <button type="button" onClick={() => toolState.setRuler(null)}>
+                  <button type="button" onClick={() => doc.setRuler(null)}>
                     Clear
                   </button>
                 </li>
@@ -415,7 +415,7 @@ export function SceneTreePanel(props: {
                 <li className="tree-extra-row">
                   <span className="tree-node-tag">Clip</span>
                   <span className="tree-extra-name">Box</span>
-                  <button type="button" onClick={() => toolState.setClipBox(null)}>
+                  <button type="button" onClick={() => doc.setClipBox(null)}>
                     Clear
                   </button>
                 </li>

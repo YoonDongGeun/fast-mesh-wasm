@@ -49,7 +49,19 @@ export const CollisionPanel = lazyPanel(featureChunks.collision, (m) => m.Collis
   title: "Collision",
   height: 1008,
 });
-export const InspectPanel = lazyPanel(featureChunks.inspect, (m) => m.InspectPanel, { title: "Inspect", height: 995 });
+export const MeasurePanel = lazyPanel(featureChunks.inspect, (m) => m.MeasurePanel, { title: "Measure", height: 60 });
+export const SectionPanel = lazyPanel(featureChunks.inspect, (m) => m.SectionPanel, {
+  title: "Section & Clip",
+  height: 60,
+});
+export const ColorMapsPanel = lazyPanel(featureChunks.inspect, (m) => m.ColorMapsPanel, {
+  title: "Color Maps",
+  height: 267,
+});
+export const MetrologyPanel = lazyPanel(featureChunks.inspect, (m) => m.MetrologyPanel, {
+  title: "Metrology",
+  height: 490,
+});
 export const PolylinePanel = lazyPanel(featureChunks.polylines, (m) => m.PolylinePanel, {
   title: "Polylines",
   height: 89,

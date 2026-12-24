@@ -13,8 +13,6 @@ export interface HintState {
   maskPaint: boolean;
   selectTool: Wave6["select"]["activeTool"];
   deformTool: Wave6["deform"]["activeTool"];
-  /** The inspect panel takes clicks on the selected mesh as geodesic sources or path points (#252). */
-  surfacePick?: "sources" | "path" | null;
   /** What the open tool says (`useToolHint`). */
   tool?: string | null;
   selected: boolean;
@@ -33,12 +31,6 @@ export function viewportHint(s: HintState): string {
   }
   if (s.deformTool !== null) {
     return "Drag deformation handle in viewport · Esc disarms";
-  }
-  if (s.surfacePick === "sources") {
-    return "Click the selected mesh to add a distance source · drag to rotate · Esc stops";
-  }
-  if (s.surfacePick === "path") {
-    return "Click points on the selected mesh to draw a path · click the first point to close it · Esc stops";
   }
   if (typeof s.tool === "string") {
     return s.tool;

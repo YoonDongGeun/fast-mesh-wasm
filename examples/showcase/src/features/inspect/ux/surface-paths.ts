@@ -1,75 +1,19 @@
-// Geodesic picks and surface paths (#252): the app state of the inspect
-// panel's geodesic map and path tool, and the math behind them. Clicks on
-// the selected mesh snap to its nearest vertex (the SDK's geodesic queries
-// start and end on vertices) and land as geodesic sources or path points.
-// Each path point after the first adds a leg, the shortest path on the
-// surface from the previous point (`inspect.shortestSurfacePath`); closing
-// the loop adds the leg back to the first point, and a closed loop is the
-// curve that trim and split cut along. Picks are world points: the camera
-// can move freely, and any change of the mesh's shape or placement clears
-// them. No React and no three, so vitest covers it.
+// Paths over a mesh (#252): the math and the words. A click snaps to the
+// nearest vertex, since the engine's geodesic queries start and end on
+// vertices. Each point of a path after the first adds a leg, the shortest way
+// there along the surface (`inspect.shortestSurfacePath`); closing the loop adds
+// the leg back to the first point, and a closed loop is the curve that trim and
+// split cut along. Points are in the world.
 import type { GeodesicMethod, MeshChange, MeshHandle, RayHit, SceneLike, SurfacePathPoint } from "fast-mesh-wasm";
-import { ExternalStore } from "fast-mesh-wasm/editor";
-import type { EditorDocument } from "../../../editor-core/document/editor-document";
-import { useEditorStore } from "../../../editor-core/react";
-import type { EditorTools } from "../../../editor-core/state/editor-tools";
-import type { Vec3 } from "../../../io/mesh-data";
+import { type PathLeg, pathCurve, type SurfacePath, type SurfacePick } from "../../../shared/domain/section-math";
+import type { Vec3 } from "../../../shared/domain/vec3";
 import { formatLength, type LengthUnit } from "../../../shared/ux/units";
 import { localVertex, snapSlot, worldFromMatrix } from "./inspect-tools";
 
-import { type PathLeg, type SurfacePath, type SurfacePick, pathCurve } from "../../../shared/domain/section-math";
-
-type SurfacePathToolStatePort = Pick<EditorTools, "setInteractionClaim">;
-export type SurfacePathHost =
-  | { readonly document: Pick<EditorDocument, "onItemRemoved">; readonly toolState: SurfacePathToolStatePort }
-  | { readonly document: Pick<EditorDocument, "onItemRemoved">; readonly tools: SurfacePathToolStatePort };
-
-export { type PathLeg, type SurfacePath, type SurfacePick, pathCurve };
-
-/** What a click on the mesh adds: a geodesic map source, or a path point. */
-export type SurfacePickMode = "sources" | "path";
-
-/** The geodesic map and path tool's app state (`surfacePath`). */
-export interface SurfacePathToolState {
-  /** The mesh the picks are on: the selected mesh when the first pick was armed. */
-  mesh: MeshHandle | null;
-  /** The armed pick, if any: taps on `mesh` add sources or path points. */
-  armed: SurfacePickMode | null;
-  /** The distance method of the map and the path legs. */
-  method: GeodesicMethod;
-  /** The geodesic map's sources, in pick order. */
-  sources: readonly SurfacePick[];
-  /** The path, once its first point landed. */
-  path: SurfacePath | null;
-  /** Legs being traced (taps queue while one is). */
-  tracing: number;
-  /** Why the latest pick or cut failed, if it did. */
-  error: string | null;
-  /** The shown geodesic map's iso-lines: segment endpoints, two points per segment, relative to `isoAround`. */
-  isoLines: Float32Array | null;
-  /** The world point the iso-lines are drawn around. */
-  isoAround: Readonly<Vec3>;
-}
-
-export const DEFAULT_SURFACE_PATH_TOOL: SurfacePathToolState = {
-  mesh: null,
-  armed: null,
-  method: "dijkstra",
-  sources: [],
-  path: null,
-  tracing: 0,
-  error: null,
-  isoLines: null,
-  isoAround: [0, 0, 0],
-};
+export { type PathLeg, pathCurve, type SurfacePath, type SurfacePick };
 
 /** How far the path and the iso-lines are drawn off the surface, as a fraction of the mesh's radius. */
 export const SURFACE_LINE_OFFSET = 0.002;
-
-/** The state with every pick gone (the method stays): the mesh changed, or the tool moved to another mesh. */
-export function clearedPicks(state: SurfacePathToolState, mesh: MeshHandle | null = null): SurfacePathToolState {
-  return { ...state, mesh, armed: null, sources: [], path: null, error: null, isoLines: null };
-}
 
 /** The distance methods the panel offers: the SDK's graph distance and its heat method. */
 export const GEODESIC_METHODS: readonly { method: GeodesicMethod; label: string; title: string }[] = [
@@ -350,58 +294,4 @@ function sub(a: Vec3, b: Vec3): Vec3 {
 
 function cross(a: Vec3, b: Vec3): Vec3 {
   return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-}
-
-export class SurfacePathStore extends ExternalStore<SurfacePathToolState> {
-  readonly #host: SurfacePathHost;
-  readonly #unsub: () => void;
-
-  constructor(host: SurfacePathHost) {
-    super(DEFAULT_SURFACE_PATH_TOOL);
-    this.#host = host;
-    this.#unsub = host.document.onItemRemoved((item) => {
-      const snap = this.getSnapshot();
-      if (snap.mesh === item.mesh) {
-        this.set(clearedPicks(snap, null));
-      }
-    });
-  }
-
-  #toolState(): SurfacePathToolStatePort {
-    return "toolState" in this.#host ? this.#host.toolState : this.#host.tools;
-  }
-
-  readonly #dismiss = (): void => {
-    this.set({ armed: null });
-  };
-
-  /** Changes the geodesic map and surface path state (#252). */
-  set(patch: Partial<SurfacePathToolState>): void {
-    const next: SurfacePathToolState = { ...this.getSnapshot(), ...patch };
-    this.patch(next);
-    this.#toolState().setInteractionClaim("surfacePathPick", next.armed !== null ? this.#dismiss : null);
-  }
-
-  dispose(): void {
-    this.#unsub();
-    this.#toolState().setInteractionClaim("surfacePathPick", null);
-  }
-}
-
-const surfacePathStores = new WeakMap<object, SurfacePathStore>();
-
-/** The surface path sidecar store for `host` (`Editor` or any compatible host), keyed on `host.document`. */
-export function surfacePathOf(host: SurfacePathHost): SurfacePathStore {
-  const key = host.document;
-  let store = surfacePathStores.get(key);
-  if (store === undefined) {
-    store = new SurfacePathStore(host);
-    surfacePathStores.set(key, store);
-  }
-  return store;
-}
-
-/** Subscribes a React component to a slice of `host`'s surface path state. */
-export function useSurfacePath<T>(host: SurfacePathHost, select: (snap: SurfacePathToolState) => T): T {
-  return useEditorStore(surfacePathOf(host), select);
 }

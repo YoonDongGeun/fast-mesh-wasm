@@ -133,9 +133,9 @@ function makeRig(onRaycast?: () => RayHit | null) {
 
 describe("Stage 3 PointerRouter integration (handles, drags, and hover)", () => {
   it("useSectionDrag captures handle hits via PointerRouter, locks orbit through NavigationLock, and moves the plane", async () => {
-    const { store, editor, canvas, camera, gl, fakeOrbit, adapter } = makeRig();
+    const { editor, canvas, camera, gl, fakeOrbit, adapter } = makeRig();
 
-    editor.toolState.setInspectSection({
+    editor.document.setInspectSection({
       handle: 1 as unknown as never,
       plane: { origin: [0, 0, 0], normal: [1, 0, 0] },
     });
@@ -150,7 +150,7 @@ describe("Stage 3 PointerRouter integration (handles, drags, and hover)", () => 
     });
 
     function Harness() {
-      useSectionDrag(editor, store, camera, gl, { group, handle });
+      useSectionDrag(camera, gl, { group, handle });
       return null;
     }
 
@@ -179,10 +179,15 @@ describe("Stage 3 PointerRouter integration (handles, drags, and hover)", () => 
     expect(editor.scene.camera.navigationLocked).toBe(true);
     expect(canvas.style.cursor).toBe("grabbing");
 
+    const planeAt = () => editor.document.getSnapshot().inspectSection!.plane.origin[0];
     canvas.dispatchEvent(pointerEvent("pointermove", { clientX: 260, clientY: 150, pointerId: 2 }));
-    expect(editor.toolState.getSnapshot().inspectSection!.plane.origin[0]).toBeGreaterThan(0.1);
+    const moved = planeAt();
+    expect(moved).toBeGreaterThan(0.1);
+    // The engine does not cut again for every move; a release leaves the plane where the pointer is.
+    canvas.dispatchEvent(pointerEvent("pointermove", { clientX: 320, clientY: 150, pointerId: 2 }));
 
-    canvas.dispatchEvent(pointerEvent("pointerup", { clientX: 260, clientY: 150, pointerId: 2 }));
+    canvas.dispatchEvent(pointerEvent("pointerup", { clientX: 320, clientY: 150, pointerId: 2 }));
+    expect(planeAt()).toBeCloseTo(2 * moved, 6);
     expect(fakeOrbit.enabled).toBe(true);
     expect(editor.scene.camera.navigationLocked).toBe(false);
     expect(canvas.style.cursor).toBe("");

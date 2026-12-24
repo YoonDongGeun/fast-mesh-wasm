@@ -15,6 +15,7 @@ import type { Editor } from "./editor";
 import { type ShowcaseTool, toolHint, type ToolViewport, toolViewport } from "./showcase-tool";
 import type { EditorToolsSnapshot } from "./state/editor-tools";
 import type { EditorViewSnapshot } from "./state/editor-view";
+import type { ToolId, ToolMap } from "./tool-catalog";
 
 const EditorContext = createContext<Editor | null>(null);
 
@@ -71,6 +72,11 @@ export function useTool<T extends ShowcaseTool>(type: ToolClass<T>): T {
     throw new Error(`the tool of ${type.name} is not in the editor's toolbox`);
   }
   return tool;
+}
+
+/** Which sub-tool of `tool` is on; `null` for none, and while another tool is open. */
+export function useSubTool<K extends ToolId>(tool: K): ToolMap[K] | null {
+  return useStoreSlice(useEditor().toolbox, (s) => (s.tool === tool ? (s.subTool as ToolMap[K] | null) : null));
 }
 
 /** How the viewport differs from usual while the present tool is on. */

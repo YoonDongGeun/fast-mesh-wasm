@@ -19,9 +19,9 @@ import { formatLength, type LengthUnit } from "../../../shared/ux/units";
 import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 import { angleArc, angleDegrees, angleLabelAnchor, arcRadius, formatAngle } from "../ux/angle-measure";
 import { type Box, boxSize, linearBox, offsetBox, type InfoSpace, WorldBoxTracker } from "../ux/object-info";
-import { type NormalsMode, useObjectInfoState } from "../ux/object-info-state";
+import type { NormalsMode } from "../ux/object-info-state";
 import { boxEdges, boxLabelAnchors, faceNormalLines, usedVertices, vertexNormalLines } from "../ux/overlay-geometry";
-import { objectInfoProbe, watchMesh } from "../ux/use-object-info";
+import { objectInfoProbe, useObjectInfoState, watchMesh } from "../ux/use-object-info";
 import { makeLabelSprite } from "./label-sprite";
 
 const ANGLE_COLOR = 0xf78fb3;

@@ -1,6 +1,6 @@
 import type { Editor } from "../src/editor-core";
 // Integration & UI tests for Issue #234 using real WASM `Scene` + `SceneStore`:
-// - InspectPanel preserved `data-action="inspect-*"` controls & `SurfaceFieldControls`
+// - The Inspect panels' `data-action="inspect-*"` controls & `SurfaceFieldControls`
 // - `fitPrimitive`, `alignToFittedPrimitive`, `sliceContours`, `sliceContourStack`, `sliceContoursExport` (SVG) & DXF export
 // - Point cloud parse (`.xyz`, `.pts`, `.ply`, `.pcd`) & mesh/synthetic sampling -> SOR/ROR/Voxel/Normals -> `reconstructPointCloud` -> `app.adoptSceneMesh`
 // - Overlay geometry builders (`buildPointCloudGeometry`, `buildContourSegmentsGeometry`, `buildPrimitiveGuideSegments`)
@@ -20,11 +20,14 @@ import {
 } from "fast-mesh-wasm";
 import { SceneProvider } from "fast-mesh-wasm/react";
 import { createSceneStore, type SceneStore } from "fast-mesh-wasm/store";
-import { createElement } from "react";
+import { createElement, Fragment } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import * as THREE from "three";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { InspectPanel } from "../src/features/inspect/ui/InspectPanel";
+import { ColorMapsPanel } from "../src/features/inspect/ui/ColorMapsPanel";
+import { MeasurePanel } from "../src/features/inspect/ui/MeasurePanel";
+import { MetrologyPanel } from "../src/features/inspect/ui/MetrologyPanel";
+import { SectionPanel } from "../src/features/inspect/ui/SectionPanel";
 import { EditorProvider } from "../src/editor-core/react";
 import { createTestEditor } from "./helpers/editor-harness";
 import { exportContourSlicesDxf } from "../src/editor-core/commands/inspect";
@@ -163,7 +166,7 @@ function createHarness(): { scene: Scene; store: SceneStore; editor: Editor } {
   return { scene, store, editor };
 }
 
-describe("#234 InspectPanel preservation, primitive fitting, datum alignment & contours", () => {
+describe("#234 Inspect panels, primitive fitting, datum alignment & contours", () => {
   it("renders all preserved data-action='inspect-*' controls, SurfaceFieldControls, and #234 sections", () => {
     const { scene, store, editor } = createHarness();
     cleanups.push(() => editor.dispose());
@@ -173,15 +176,24 @@ describe("#234 InspectPanel preservation, primitive fitting, datum alignment & c
     store.select(mesh);
     store.commitFrame();
 
-    const htmlInitial = renderToStaticMarkup(
-      createElement(SceneProvider, {
-        store,
-        children: createElement(EditorProvider, {
-          editor,
-          children: createElement(InspectPanel, { scene }),
+    const markup = () =>
+      renderToStaticMarkup(
+        createElement(SceneProvider, {
+          store,
+          children: createElement(EditorProvider, {
+            editor,
+            children: createElement(
+              Fragment,
+              null,
+              createElement(MeasurePanel, { scene }),
+              createElement(SectionPanel, { scene }),
+              createElement(ColorMapsPanel),
+              createElement(MetrologyPanel),
+            ),
+          }),
         }),
-      }),
-    );
+      );
+    const htmlInitial = markup();
 
     expect(htmlInitial).toContain('data-action="inspect-ruler"');
     expect(htmlInitial).toContain('data-action="inspect-query"');
@@ -195,19 +207,11 @@ describe("#234 InspectPanel preservation, primitive fitting, datum alignment & c
     expect(htmlInitial).toContain("data-inspect-contours");
     expect(htmlInitial).toContain('data-action="inspect-slice-contours"');
 
-    // Preserved tool state transitions continue to work cleanly
-    editor.toolState.setInspectTool("ruler");
-    expect(editor.toolState.getSnapshot().inspectTool).toBe("ruler");
-    const htmlRuler = renderToStaticMarkup(
-      createElement(SceneProvider, {
-        store,
-        children: createElement(EditorProvider, {
-          editor,
-          children: createElement(InspectPanel, { scene }),
-        }),
-      }),
-    );
-    expect(htmlRuler).toContain('data-action="inspect-ruler" aria-pressed="true"');
+    // The card of what is on is pressed, and only that one.
+    editor.openTool("inspect", "ruler");
+    expect(markup().match(/data-action="inspect-\w+" aria-pressed="true"/g)).toEqual([
+      'data-action="inspect-ruler" aria-pressed="true"',
+    ]);
 
     // Sphere primitive fitting achieves tight RMS fit on watertight mesh
     const sphereFit = scene.inspect.fitPrimitive(mesh, { kind: "sphere" });
@@ -273,14 +277,14 @@ describe("#234 InspectPanel preservation, primitive fitting, datum alignment & c
     expect(dxf).toContain("LWPOLYLINE");
     expect(dxf).toContain("EOF");
 
-    // 4. InspectPanel reflects fitted primitive & contour metrics & export buttons
+    // 4. The panel reflects fitted primitive & contour metrics & export buttons
     cleanups.push(() => editor.dispose());
     const htmlPopulated = renderToStaticMarkup(
       createElement(SceneProvider, {
         store,
         children: createElement(EditorProvider, {
           editor,
-          children: createElement(InspectPanel, { scene }),
+          children: createElement(MetrologyPanel),
         }),
       }),
     );

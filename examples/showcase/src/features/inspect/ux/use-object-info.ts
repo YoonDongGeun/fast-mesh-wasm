@@ -12,7 +12,7 @@ import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useEffect, useState } from "react";
 import type { Editor } from "../../../editor-core";
 import type { EditorDocument } from "../../../editor-core/document/editor-document";
-import { useEditor } from "../../../editor-core/react";
+import { useEditor, useStoreSlice } from "../../../editor-core/react";
 import type { EditorTools } from "../../../editor-core/state/editor-tools";
 import type { EditorView } from "../../../editor-core/state/editor-view";
 
@@ -48,6 +48,7 @@ import {
   readMeshInfo,
   viewInfo,
 } from "./object-info";
+import { type ObjectInfoHost, objectInfoOf, type ObjectInfoState } from "./object-info-state";
 import { type QualityReportInput, qualityReportCsv, qualityReportHtml } from "./quality-report";
 import { inspectMapProbe } from "./use-inspect-maps";
 import { whenStill } from "./when-still";
@@ -89,6 +90,11 @@ export const objectInfoProbe: {
   angle: { points: [], degrees: null },
   lastReport: null,
 };
+
+/** Subscribes a React component to a slice of `host`'s object info state. */
+export function useObjectInfoState<T>(host: ObjectInfoHost, select: (snap: ObjectInfoState) => T): T {
+  return useStoreSlice(objectInfoOf(host), select);
+}
 
 /** Whether a change record's buffer ranges say something changed. */
 function touched(r: MeshChange["positions"]): boolean {

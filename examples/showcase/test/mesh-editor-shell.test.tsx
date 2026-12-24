@@ -228,8 +228,8 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
     expect(popoverInBody).not.toBeNull();
   });
 
-  it("splits Inspect into 4 focused tool tiles and scopes InspectPanel controls by focus prop", async () => {
-    const { InspectPanel } = await import("../src/features/inspect/ui/InspectPanel");
+  it("splits Inspect into 4 tools, each with a panel of its own", async () => {
+    const { MeasurePanel } = await import("../src/features/inspect/ui/MeasurePanel");
     const mockScene = {
       ...createMockScene(),
       onChanges: () => () => {},
@@ -263,7 +263,7 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
               "div",
               null,
               createElement(MeshToolStrip, {}),
-              createElement(InspectPanel, { scene: mockScene, focus: "measure" }),
+              createElement(MeasurePanel, { scene: mockScene }),
             ),
           ),
         ),
@@ -289,7 +289,7 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
     });
     expect(editor.toolbox.getSnapshot().tool).toBe("inspectSection");
 
-    // Focused Measure view shows ruler/angle/query cards without Primitive Fit or Contour Slices clutter
+    // The Measure panel has the cards of its own tool, and nothing of the others.
     expect(container.querySelector('[data-action="inspect-ruler"]')).not.toBeNull();
     expect(container.querySelector('[data-action="inspect-angle"]')).not.toBeNull();
     expect(container.querySelector('[data-action="inspect-query"]')).not.toBeNull();

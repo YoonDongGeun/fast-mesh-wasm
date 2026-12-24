@@ -17,7 +17,10 @@ vi.mock("../src/app/ux/feature-chunks", () => ({ preloadTab: () => {} }));
 import { MeshTopTools, MeshToolStrip } from "../src/editors/mesh/MeshToolStrip";
 import { ViewportQuickBar } from "../src/editors/mesh/ViewportQuickBar";
 import { CollisionPanel } from "../src/features/collision/ui/CollisionPanel";
-import { InspectPanel } from "../src/features/inspect/ui/InspectPanel";
+import { ColorMapsPanel } from "../src/features/inspect/ui/ColorMapsPanel";
+import { MeasurePanel } from "../src/features/inspect/ui/MeasurePanel";
+import { MetrologyPanel } from "../src/features/inspect/ui/MetrologyPanel";
+import { SectionPanel } from "../src/features/inspect/ui/SectionPanel";
 import { ModelingPanel } from "../src/features/mesh-edit/ui/ModelingPanel";
 import { PointsPanel } from "../src/features/points/ui/PointsPanel";
 import { DeformPanel } from "../src/features/sculpt/ui/DeformPanel";
@@ -140,7 +143,10 @@ describe("Wave 6 Shell Slot Routing, CommandPalette & Lazy Wasm Safety", () => {
               createElement(PointsPanel, { store }),
               createElement(ModelingPanel),
               createElement(CollisionPanel, { scene: mockScene }),
-              createElement(InspectPanel, { scene: mockScene }),
+              createElement(MeasurePanel, { scene: mockScene }),
+              createElement(SectionPanel, { scene: mockScene }),
+              createElement(ColorMapsPanel),
+              createElement(MetrologyPanel),
             ),
           ),
         ),

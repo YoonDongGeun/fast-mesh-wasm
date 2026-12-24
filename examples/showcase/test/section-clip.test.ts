@@ -32,17 +32,17 @@ const sectionAt = (origin: [number, number, number], normal: [number, number, nu
 
 describe("sectionCenter", () => {
   it("maps_the_local_center_through_the_placement", () => {
-    expect(sectionCenter(sceneWith(translate(10, 0, -1)), null, item)).toEqual([11, 2, 2]);
+    expect(sectionCenter(sceneWith(translate(10, 0, -1)), item)).toEqual([11, 2, 2]);
   });
 
   it("follows_geometry_that_is_off_its_origin", () => {
     const scaled = [2, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
-    expect(sectionCenter(sceneWith(scaled, { center: [5, 0, -1] }), null, item)).toEqual([12, 2, 2]);
+    expect(sectionCenter(sceneWith(scaled, { center: [5, 0, -1] }), item)).toEqual([12, 2, 2]);
   });
 
   it("is_null_without_a_mesh_or_once_removed", () => {
-    expect(sectionCenter(sceneWith(translate(0, 0, 0)), null, null)).toBeNull();
-    expect(sectionCenter(removed, null, item)).toBeNull();
+    expect(sectionCenter(sceneWith(translate(0, 0, 0)), null)).toBeNull();
+    expect(sectionCenter(removed, item)).toBeNull();
   });
 });
 

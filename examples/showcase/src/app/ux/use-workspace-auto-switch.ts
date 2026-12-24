@@ -2,8 +2,7 @@
 // user starts, on the transition only, so a tab picked by hand afterwards
 // stays. Selecting a volume opens Voxel / CT, and leaving it while that tab
 // shows returns to Select (Home with nothing selected); arming a sculpt
-// brush or mask paint opens Sculpt; arming an inspect tool opens Inspect;
-// a new collision mode opens Points & Align.
+// brush or mask paint opens Sculpt; a new collision mode opens Points & Align.
 import type { MeshHandle } from "fast-mesh-wasm";
 import { useEffect, useRef } from "react";
 import { useEditor, useToolState } from "../../editor-core/react";
@@ -19,11 +18,9 @@ export function useWorkspaceAutoSwitch(
 ): void {
   const { selection, selectedIsVolume, sculpt, maskPaint } = trigger;
   const editor = useEditor();
-  const inspectTool = useToolState((s) => s.inspectTool);
   const collisionMode = useToolState((s) => s.collisionMode);
   const prevSelectedVolumeRef = useRef<boolean>(false);
   const prevSculptActiveRef = useRef<boolean>(false);
-  const prevInspectToolRef = useRef(inspectTool);
   const prevCollisionModeRef = useRef(collisionMode);
 
   useEffect(() => {
@@ -49,17 +46,6 @@ export function useWorkspaceAutoSwitch(
       }
     }
   }, [editor, sculpt, maskPaint]);
-
-  useEffect(() => {
-    const was = prevInspectToolRef.current;
-    prevInspectToolRef.current = inspectTool;
-    if (was === null && inspectTool !== null) {
-      const target = editor.pointer.getWorkspaceTarget("inspect");
-      if (target !== null) {
-        editor.openTool(target);
-      }
-    }
-  }, [editor, inspectTool]);
 
   useEffect(() => {
     const was = prevCollisionModeRef.current;

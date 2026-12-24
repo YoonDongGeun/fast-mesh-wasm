@@ -21,7 +21,7 @@ import {
   runPlaneCut,
 } from "../src/engine/workbench-ops";
 import { nudgeOffset } from "../src/features/collision/ux/collision-math";
-import { fitWorldBox, sectionActions, sectionCenter, sectionReadout } from "../src/features/inspect/ux/section-clip";
+import { addSection, fitWorldBox, removeSection, sectionCenter, sectionReadout } from "../src/features/inspect/ux/section-clip";
 import { applyDyntopoRoi } from "../src/features/sculpt/ux/sculpt";
 import { computeSceneBounds } from "../src/features/view/ux/camera";
 import { blobbySphere } from "../src/io/demo";
@@ -437,17 +437,16 @@ for (const [mode, open] of [
       await h.settle();
       const scene = store.scene as Scene;
       // Its origin counted twice would be (20, 40, 60).
-      expect(sectionCenter(scene, null, plain)).toEqual([10, 20, 30]);
+      expect(sectionCenter(scene, plain)).toEqual([10, 20, 30]);
       for (const item of [plain, far, placed]) {
         const mid = middle(worldBounds(scene, item.mesh));
-        expectPoint(sectionCenter(scene, null, item)!, mid);
+        expectPoint(sectionCenter(scene, item)!, mid);
         // The plane starts there, at offset zero.
-        const readout = sectionReadout(scene, null, item);
-        sectionActions(editor, store, [item], null, readout).enable();
-        const section = editor.toolState.getSnapshot().inspectSection!;
+        addSection(editor, item);
+        const section = editor.document.getSnapshot().inspectSection!;
         expectPoint(section.plane.origin, mid);
         expect(sectionReadout(scene, section, item).offset).toBeCloseTo(0, 4);
-        sectionActions(editor, store, [item], section, readout).remove();
+        removeSection(editor);
 
         expectPoint(middle(fitWorldBox(scene, item)!), mid);
       }
@@ -490,7 +489,7 @@ for (const [mode, open] of [
       const part = editor.document.adoptSceneMesh(store, top, "Top");
       expect(part.center).toEqual(ORIGIN);
       const mid = middle(worldBounds(store.scene, top));
-      expectPoint(sectionCenter(store.scene as Scene, null, part)!, mid);
+      expectPoint(sectionCenter(store.scene as Scene, part)!, mid);
       // Without triangles: where its origin is.
       await h.settle(store.edit(top, [{ op: "removeTriangles", triangles: [0, 1] }]));
       const m = store.scene.matrix4(top);

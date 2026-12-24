@@ -1,7 +1,7 @@
 // Print Prep — Surface Stamp (Place Mesh) section of the Modeling & Resampling
 // panel (#236, #260): the settings of `StampTool`.
 import type { PlaceUpAxis } from "fast-mesh-wasm";
-import { useEditor, useStoreSlice, useTool } from "../../../editor-core/react";
+import { useEditor, useStoreSlice, useSubTool, useTool } from "../../../editor-core/react";
 import type { Item } from "../../../editor-core/document/types";
 import { LengthInput } from "../../../shared/ui/LengthInput";
 import { ScrubInput } from "../../../shared/ui/ScrubInput";
@@ -21,7 +21,7 @@ export function ModelingStampSection(props: {
   const editor = useEditor();
   const tool = useTool(StampTool);
   const stamp = useStoreSlice(tool, (s) => s);
-  const picking = useStoreSlice(editor.toolbox, (s) => s.tool === "stamp" && s.subTool !== null);
+  const picking = useSubTool("stamp") !== null;
   return (
     <div className="op modeling-card" data-modeling-place-section>
       {showHeading ? <span className="muted">7. Print Prep — Surface Stamp (Place Mesh)</span> : null}

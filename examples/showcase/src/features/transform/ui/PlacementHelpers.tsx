@@ -3,7 +3,7 @@
 // datum alignment and apply transform, each one undo step. The ones that need
 // points of the mesh turn on the sub-tool that takes them.
 import type { Item } from "../../../editor-core/document/editor-document";
-import { useCommandRunner, useEditor, useStoreSlice, useTool } from "../../../editor-core/react";
+import { useCommandRunner, useEditor, useStoreSlice, useSubTool, useTool } from "../../../editor-core/react";
 import type { SignedAxis, UpAxis } from "../../../shared/domain/placement-math";
 import type { PlacementPickTool } from "../tools/placement-pick-tool";
 import { PlacementTool } from "../tools/placement-tool";
@@ -11,17 +11,12 @@ import type { PlacementWayId } from "../ux/placement-ways";
 
 const TARGETS: readonly SignedAxis[] = ["+x", "-x", "+y", "-y", "+z", "-z"];
 
-/** The way whose clicks are taken now. */
-export function usePlacementPick(): PlacementWayId | null {
-  return useStoreSlice(useEditor().toolbox, (s) => (s.tool === "placement" ? (s.subTool as PlacementWayId | null) : null));
-}
-
 export function PlacementHelpers(props: { selectedItem: Item; onBaked?: () => void }) {
   const { selectedItem, onBaked } = props;
   const editor = useEditor();
   const placement = useTool(PlacementTool);
   const { busy } = useCommandRunner(editor);
-  const pick = usePlacementPick();
+  const pick = useSubTool("placement");
   const report = useStoreSlice(placement, (s) => s.report);
   const { transform } = editor.commands;
   const up = useStoreSlice(transform.state, (s) => s.upAxis);

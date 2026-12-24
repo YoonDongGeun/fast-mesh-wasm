@@ -20,7 +20,6 @@ import {
 } from "../src/editor-core/interaction-controller";
 import { createTestEditor } from "./helpers/editor-harness";
 import type { SculptBrush } from "../src/features/sculpt/ux/sculpt";
-import { surfacePathOf } from "../src/features/inspect/ux/surface-paths";
 
 const MESH_A = 1 as unknown as MeshHandle;
 
@@ -50,12 +49,6 @@ function armKind(editor: Editor, kind: InteractionKind): void {
     case "wave6Deform":
       toolState.updateWave6((w) => ({ ...w, deform: { ...w.deform, activeTool: "ffdCage" } }));
       break;
-    case "surfacePathPick":
-      surfacePathOf(editor).set({ armed: "path" });
-      break;
-    case "inspect":
-      toolState.setInspectTool("ruler");
-      break;
   }
 }
 
@@ -64,8 +57,6 @@ const ALL_KINDS_IN_PRIORITY_ORDER: readonly InteractionKind[] = [
   "maskPaint",
   "wave6Select",
   "wave6Deform",
-  "surfacePathPick",
-  "inspect",
 ];
 
 describe("InteractionController (#307)", () => {
@@ -86,7 +77,7 @@ describe("InteractionController (#307)", () => {
     expect(dismissActiveInteraction(toolState)).toBe(false);
   });
 
-  it("declares all 7 interaction kinds in exact priority order", () => {
+  it("declares every interaction kind in priority order", () => {
     expect(INTERACTION_DESCRIPTORS.map((d) => d.kind)).toEqual(ALL_KINDS_IN_PRIORITY_ORDER);
   });
 
@@ -124,22 +115,6 @@ describe("InteractionController (#307)", () => {
         showsPickCursor: false,
         preservesSelectionOnClick: false,
       },
-      surfacePathPick: {
-        active: "surfacePathPick",
-        ownsPointer: true,
-        suppressesGizmo: true,
-        suppressesMeshClick: true,
-        showsPickCursor: true,
-        preservesSelectionOnClick: false,
-      },
-      inspect: {
-        active: "inspect",
-        ownsPointer: false,
-        suppressesGizmo: false,
-        suppressesMeshClick: false,
-        showsPickCursor: false,
-        preservesSelectionOnClick: true,
-      },
     };
 
     for (const kind of ALL_KINDS_IN_PRIORITY_ORDER) {
@@ -157,10 +132,10 @@ describe("InteractionController (#307)", () => {
 
   it("orders overlapping interactions by priority and ORs boolean capabilities", () => {
     const { editor, toolState } = createTestEditor();
-    // maskPaint (no pick cursor) + surfacePathPick (pick cursor)
-    armKind(editor, "surfacePathPick");
+    // maskPaint (no pick cursor) + wave6Select (pick cursor)
+    armKind(editor, "wave6Select");
     armKind(editor, "maskPaint");
-    expect(getActiveInteractions(toolState.getSnapshot())).toEqual(["maskPaint", "surfacePathPick"]);
+    expect(getActiveInteractions(toolState.getSnapshot())).toEqual(["maskPaint", "wave6Select"]);
     expect(getInteractionCapabilities(toolState.getSnapshot())).toEqual({
       active: "maskPaint",
       ownsPointer: true,
@@ -169,21 +144,9 @@ describe("InteractionController (#307)", () => {
       showsPickCursor: true,
       preservesSelectionOnClick: false,
     });
-
-    // Adding inspect preserves selection on click alongside pointer ownership.
-    armKind(editor, "inspect");
-    expect(getActiveInteractions(toolState.getSnapshot())).toEqual(["maskPaint", "surfacePathPick", "inspect"]);
-    expect(getInteractionCapabilities(toolState.getSnapshot())).toEqual({
-      active: "maskPaint",
-      ownsPointer: true,
-      suppressesGizmo: true,
-      suppressesMeshClick: true,
-      showsPickCursor: true,
-      preservesSelectionOnClick: true,
-    });
   });
 
-  it("dismisses armed tools in exact Escape cascade order without disarming inspect", () => {
+  it("dismisses armed tools in exact Escape cascade order", () => {
     const { editor, toolState } = createTestEditor();
     for (const kind of ALL_KINDS_IN_PRIORITY_ORDER) {
       armKind(editor, kind);
@@ -204,16 +167,8 @@ describe("InteractionController (#307)", () => {
     expect(dismissActiveInteraction(toolState)).toBe(true);
     expect(toolState.getSnapshot().wave6.select.activeTool).toBeNull();
     expect(toolState.getSnapshot().wave6.deform.activeTool).toBeNull();
-    expect(getActiveInteraction(toolState.getSnapshot())).toBe("surfacePathPick");
-
-    // 4. surfacePathPick
-    expect(dismissActiveInteraction(toolState)).toBe(true);
-    expect(surfacePathOf(editor).getSnapshot().armed).toBeNull();
-    expect(getActiveInteraction(toolState.getSnapshot())).toBe("inspect");
-
-    // 5. inspect is not dismissed by Escape (lets activeTool / selection fallback run)
+    expect(getActiveInteraction(toolState.getSnapshot())).toBeNull();
     expect(dismissActiveInteraction(toolState)).toBe(false);
-    expect(toolState.getSnapshot().inspectTool).toBe("ruler");
   });
 
   it("disarms wave6Deform via dismissActiveInteraction, and wave6Select with it via disarmForGizmoMode", () => {
@@ -233,14 +188,6 @@ describe("InteractionController (#307)", () => {
     const { editor, toolState } = createTestEditor();
     armKind(editor, "sculpt");
     expect(getInteractionWorkspaceTarget(toolState.getSnapshot(), "sculpt")).toBe("sculpt");
-
-    toolState.setSculpt(null);
-    toolState.setInspectTool("ruler");
-    expect(getInteractionWorkspaceTarget(toolState.getSnapshot(), "inspect")).toBe("inspect");
-    toolState.setInspectTool("section");
-    expect(getInteractionWorkspaceTarget(toolState.getSnapshot(), "inspect")).toBe("inspectSection");
-    toolState.setInspectTool("clip");
-    expect(getInteractionWorkspaceTarget(toolState.getSnapshot())).toBe("inspectSection");
 
     expect(getInteractionWorkspaceTarget(toolState.getSnapshot(), "wave6Select")).toBeNull();
   });

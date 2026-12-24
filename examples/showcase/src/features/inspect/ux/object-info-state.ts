@@ -4,7 +4,6 @@
 // persisted, like the ruler.
 import { ExternalStore } from "fast-mesh-wasm/editor";
 import type { EditorDocument } from "../../../editor-core/document/editor-document";
-import { useEditorStore } from "../../../editor-core/react";
 import type { Vec3 } from "../../../io/mesh-data";
 import type { InfoSpace } from "./object-info";
 
@@ -77,9 +76,4 @@ export function objectInfoOf(host: ObjectInfoHost): ObjectInfoStore {
     objectInfoStores.set(key, store);
   }
   return store;
-}
-
-/** Subscribes a React component to a slice of `host`'s object info state. */
-export function useObjectInfoState<T>(host: ObjectInfoHost, select: (snap: ObjectInfoState) => T): T {
-  return useEditorStore(objectInfoOf(host), select);
 }

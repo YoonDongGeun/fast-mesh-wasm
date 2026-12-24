@@ -1,6 +1,6 @@
 import type { Editor } from "../src/editor-core";
 // @vitest-environment jsdom
-// The inspect maps section's wiring (#251) in the inspect panel, on the real
+// The inspect maps' wiring (#251) in the Color Maps panel, on the real
 // engine: each map colours the selected mesh through the surface field
 // overlay with a legend and the SDK's readouts; the tolerance restyles
 // without a new query; units follow the setting; an edit and its undo
@@ -20,12 +20,11 @@ import { createSceneStore, type SceneStore } from "fast-mesh-wasm/store";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { EditorProvider } from "../src/editor-core/react";
-import { InspectPanel } from "../src/features/inspect/ui/InspectPanel";
+import { ColorMapsPanel } from "../src/features/inspect/ui/ColorMapsPanel";
 import { createTestEditor } from "./helpers/editor-harness";
 import { INSPECT_MAP_REFRESH_MS, inspectMapProbe } from "../src/features/inspect/ux/use-inspect-maps";
 import { formatArea, formatLength } from "../src/shared/ux/units";
 import { formatDistance } from "../src/features/collision/ux/collision-math";
-import { view } from "../src/viewport/ux/view";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -100,7 +99,7 @@ function setup() {
   return { scene, store, editor, a, b };
 }
 
-function mount(editor: Editor, store: SceneStore, scene: Scene): HTMLElement {
+function mount(editor: Editor, store: SceneStore): HTMLElement {
   const host = document.createElement("div");
   document.body.appendChild(host);
   const root: Root = createRoot(host);
@@ -108,7 +107,7 @@ function mount(editor: Editor, store: SceneStore, scene: Scene): HTMLElement {
     root.render(
       <SceneProvider store={store}>
         <EditorProvider editor={editor}>
-          <InspectPanel scene={scene} />
+          <ColorMapsPanel />
         </EditorProvider>
       </SceneProvider>,
     );
@@ -149,7 +148,7 @@ const readout = (host: HTMLElement) => host.querySelector("[data-inspect-map-rea
 describe("inspect maps section (#251)", () => {
   it("shows a deviation map with the SDK's readouts, a legend and a tolerance band", async () => {
     const { scene, store, editor, a, b } = setup();
-    const host = mount(editor, store, scene);
+    const host = mount(editor, store);
     expect(q(host, '[data-inspect-map-kind="deviation"]').getAttribute("aria-pressed")).toBe("true");
 
     const runs = inspectMapProbe.runs;
@@ -195,7 +194,7 @@ describe("inspect maps section (#251)", () => {
 
   it("refreshes on an edit and its undo, and clears when the reference goes", async () => {
     const { scene, store, editor, a, b } = setup();
-    const host = mount(editor, store, scene);
+    const host = mount(editor, store);
     await click(q(host, '[data-action="inspect-map-show"]'));
     const before = scene.inspect.meshDeviation(a.mesh, b.mesh).max;
     expect(readout(host)).toContain(`max ${formatLength(before, "mm")}`);
@@ -242,7 +241,7 @@ describe("inspect maps section (#251)", () => {
 
   it("waits for a held stroke to be released before refreshing", async () => {
     const { scene, store, editor, a } = setup();
-    const host = mount(editor, store, scene);
+    const host = mount(editor, store);
     await click(q(host, '[data-inspect-map-kind="quality"]'));
     await click(q(host, '[data-action="inspect-map-show"]'));
     const runs = inspectMapProbe.runs;
@@ -267,7 +266,7 @@ describe("inspect maps section (#251)", () => {
 
   it("overhang and quality maps, one at a time with the surface field", async () => {
     const { scene, store, editor, a } = setup();
-    const host = mount(editor, store, scene);
+    const host = mount(editor, store);
 
     await click(q(host, '[data-inspect-map-kind="overhang"]'));
     await click(q(host, '[data-action="inspect-map-show"]'));
@@ -309,8 +308,8 @@ describe("inspect maps section (#251)", () => {
   });
 
   it("asks for a selection and a second mesh", async () => {
-    const { scene, store, editor, b } = setup();
-    const host = mount(editor, store, scene);
+    const { store, editor, b } = setup();
+    const host = mount(editor, store);
     await act(async () => {
       store.select(null);
       store.commitFrame();
@@ -331,7 +330,7 @@ describe("inspect maps section (#251)", () => {
   });
 
   it("keeps surfaceField.mode truthful when runner.busy prevents clearSurfaceField", async () => {
-    const { scene, store, editor, a } = setup();
+    const { store, editor, a } = setup();
     const host = document.createElement("div");
     document.body.appendChild(host);
     const root: Root = createRoot(host);
@@ -345,7 +344,7 @@ describe("inspect maps section (#251)", () => {
       root.render(
         <SceneProvider store={store}>
           <EditorProvider editor={editor}>
-            <InspectPanel scene={scene} />
+            <ColorMapsPanel />
           </EditorProvider>
         </SceneProvider>,
       );

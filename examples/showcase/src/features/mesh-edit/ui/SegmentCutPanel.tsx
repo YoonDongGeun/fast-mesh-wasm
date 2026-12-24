@@ -1,6 +1,6 @@
 // The Segment & Cut panel (#294): how to cut, what has been clicked so far, and
 // the buttons that cut. `SegmentCutTool` and its two sub-tools do the work.
-import { useCommandRunner, useDocument, useEditor, useStoreSlice, useTool } from "../../../editor-core/react";
+import { useCommandRunner, useDocument, useEditor, useStoreSlice, useSubTool, useTool } from "../../../editor-core/react";
 import type { Item } from "../../../editor-core/state/types";
 import { Icon, type IconName } from "../../../shared/ui/Icons";
 import { partCount } from "../tools/seed-split-tool";
@@ -22,7 +22,7 @@ export function SegmentCutPanel() {
   const editor = useEditor();
   const { mode, mesh, report } = useStoreSlice(useTool(SegmentCutTool), (s) => s);
   const item = useDocument((s) => s.items.find((i) => i.mesh === mesh));
-  const picking = useStoreSlice(editor.toolbox, (s) => s.tool === "segmentCut" && s.subTool !== null);
+  const picking = useSubTool("segmentCut") !== null;
   return (
     <section className="panel segment-cut-panel" aria-label="Segment and Cut" data-panel="segment-cut">
       {item === undefined ? (

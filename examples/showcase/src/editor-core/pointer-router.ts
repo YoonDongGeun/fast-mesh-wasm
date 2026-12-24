@@ -25,8 +25,6 @@ export const MODAL_INPUT_SLOTS = [
   "sculpt",
   "maskPaint",
   "faceSelect",
-  "surfacePathPick",
-  "inspectPick",
 ] as const;
 
 /** Priority-ordered ownerless 3D handle slots (highest precedence first). */

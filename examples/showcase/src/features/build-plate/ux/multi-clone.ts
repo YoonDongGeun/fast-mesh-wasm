@@ -4,7 +4,7 @@
 // spacing. They are plain meshes: no colouring, lock or source volume. The
 // source stays where it is, as the array's first place; it and its copies
 // are selected, so Arrange can follow.
-import type { MeshHandle, Vec3 } from "fast-mesh-wasm";
+import type { Vec3 } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import type { EditorDocument } from "../../../editor-core/document/editor-document";
 import type { Item } from "../../../editor-core/document/types";

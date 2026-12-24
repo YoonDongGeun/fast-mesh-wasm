@@ -218,7 +218,7 @@ export const TOOL_CATALOG = {
     help: "Point-to-point distance, angle & value probe",
     simple: { label: "Measure", help: "Point-to-point distance, angle & query" },
     subTools: ["ruler", "angle", "query"],
-    hint: "Click points on the mesh to measure distance, angle or surface value",
+    hint: "Choose Ruler, Query or Angle · then click vertices of a mesh",
   },
   inspectSection: {
     tab: "inspect",

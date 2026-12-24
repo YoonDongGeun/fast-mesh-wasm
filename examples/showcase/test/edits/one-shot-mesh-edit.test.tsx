@@ -8,14 +8,14 @@ import { act } from "react";
 import type { Item } from "../../src/editor-core/document/types";
 import { BuildPlatePanel } from "../../src/features/build-plate/ui/BuildPlatePanel";
 import { CollisionPanel } from "../../src/features/collision/ui/CollisionPanel";
-import { InspectPanel } from "../../src/features/inspect/ui/InspectPanel";
+import { InspectMetrologyTool } from "../../src/features/inspect/tools/inspect-metrology-tool";
+import { MetrologyPanel } from "../../src/features/inspect/ui/MetrologyPanel";
 import {
   closePath,
   extendPath,
   type SurfacePath,
   type SurfacePick,
   startPath,
-  surfacePathOf,
   traceLeg,
 } from "../../src/features/inspect/ux/surface-paths";
 import { SegmentCutTool } from "../../src/features/mesh-edit/tools/segment-cut-tool";
@@ -378,6 +378,12 @@ describe("a closed path on the surface", () => {
     return closePath(path, await leg(picks[3], picks[0]));
   }
 
+  /** The path tool, with its panel open. */
+  const openPath = () => {
+    w.editor.openTool("inspectMetrology");
+    return w.editor.toolbox.get(InspectMetrologyTool)!.path;
+  };
+
   for (const [action, label, calls] of [
     ["path-trim-inside", "Trim Along Path", [1]],
     ["path-trim-outside", "Trim Along Path", [1]],
@@ -387,13 +393,13 @@ describe("a closed path on the surface", () => {
       const { mesh } = addBall();
       await settle();
       const path = await loopAround(mesh, 0.7);
-      const tool = surfacePathOf(w.editor);
+      const tool = openPath();
       await expectOneEditPerClick(
         w,
-        <InspectPanel scene={w.scene} />,
+        <MetrologyPanel />,
         `[data-action="${action}"]`,
         { label, detail: "Ball", failAt: calls.map((call) => [w.scene.boolean, "trimByCurve", call] as const) },
-        () => tool.set({ mesh, path, error: null }),
+        () => tool["patch"]({ mesh, path }),
       );
       // A cut that landed has used the picks up.
       expect(tool.getSnapshot().path).toBeNull();
@@ -404,9 +410,9 @@ describe("a closed path on the surface", () => {
     const { mesh } = addBall();
     await settle();
     const path = await loopAround(mesh, 0.7);
-    const tool = surfacePathOf(w.editor);
-    const panel = await mountPanel(w, <InspectPanel scene={w.scene} />);
-    await act(async () => tool.set({ mesh, path }));
+    const tool = openPath();
+    const panel = await mountPanel(w, <MetrologyPanel />);
+    await act(async () => tool["patch"]({ mesh, path }));
     const before = stateOf(w);
     w.scene.boolean.trimByCurve = () => Promise.reject(new Error("no room"));
     await panel.click('[data-action="path-split"]');

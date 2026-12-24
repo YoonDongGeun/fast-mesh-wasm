@@ -96,37 +96,40 @@ export abstract class ShowcaseTool<TState extends object = object> extends Tool<
    */
   protected pick(
     sample: TapSample,
-    land: (hit: RayHit | null, ray: PointerRay) => void,
+    land: (hit: RayHit | null, ray: PointerRay) => void | Promise<void>,
     options?: PickOptions,
   ): boolean {
     const ray = sample.ray?.() ?? null;
     if (ray === null) {
       return false;
     }
-    const { toolbox, view } = this.editor;
     const life = this.#life;
-    this.#answered = this.#answered.then(async () => {
-      const { tool } = toolbox.getSnapshot();
-      if (life.aborted || tool === null) {
+    this.inTurn(async () => {
+      if (life.aborted) {
         return;
       }
       const [answer] = await Promise.allSettled([this.#meets(ray, options)]);
       if (life.aborted) {
         return;
       }
-      try {
-        if (answer.status === "rejected") {
-          throw answer.reason;
-        }
-        land(answer.value, ray);
-      } catch (err) {
-        // A mesh that has just been removed was not there to be clicked.
-        if ((err as { code?: unknown } | null)?.code !== "UNKNOWN_MESH") {
-          view.showFailure(toolEntry(tool).title, err);
-        }
+      if (answer.status === "rejected") {
+        throw answer.reason;
       }
+      await land(answer.value, ray);
     });
     return true;
+  }
+
+  /** Runs `run` after the clicks before it, and the clicks after it once it is done. */
+  protected inTurn(run: () => void | Promise<void>): void {
+    const { toolbox, view } = this.editor;
+    const { tool } = toolbox.getSnapshot();
+    this.#answered = this.#answered.then(run).catch((err: unknown) => {
+      // A mesh that has just been removed was not there to be clicked.
+      if (tool !== null && (err as { code?: unknown } | null)?.code !== "UNKNOWN_MESH") {
+        view.showFailure(toolEntry(tool).title, err);
+      }
+    });
   }
 
   /**

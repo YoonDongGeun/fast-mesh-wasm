@@ -1,7 +1,5 @@
-// The ribbon reaches the panels through their DOM: a shelf button presses a
-// panel's own control (so the panel's run logic stays the one path) or
-// scrolls to and focuses the panel's section, and Open clicks the hidden
-// file input. A panel whose code is still on its way (#285) is waited for.
+// The tour points at the page's own controls, through their DOM. One in a panel
+// whose code is still on its way (#285) is waited for.
 import { loadWaitingParts, partsArriving } from "../../shared/ux/lazy-chunk";
 
 /** How often a wait looks for its control. */
@@ -44,21 +42,4 @@ export function whenPresent(selector: string, act: (el: HTMLElement) => void): (
   };
   timer = setTimeout(look, LOOK_MS);
   return () => clearTimeout(timer);
-}
-
-/** Gives up the latest command's wait, if it is still waiting. */
-let dropLatest: () => void = () => {};
-
-/** `whenPresent` for a command: a later command takes its place. */
-function command(selector: string, act: (el: HTMLElement) => void): void {
-  dropLatest();
-  dropLatest = whenPresent(selector, act);
-}
-
-/** Scrolls the first element matching `selector` into view and focuses it. */
-export function focusElement(selector: string): void {
-  command(selector, (el) => {
-    el.scrollIntoView({ block: "nearest" });
-    el.focus();
-  });
 }

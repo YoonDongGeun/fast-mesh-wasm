@@ -10,7 +10,7 @@ const CONTACT_GRADIENT =
   "linear-gradient(to top, #b91c1c 0%, #ef4444 25%, #f8fafc 50%, #22c55e 75%, #2563eb 100%)";
 
 export function ViewportColorbar() {
-  const activeColorbar = useToolState((s) => s.activeColorbar);
+  const activeColorbar = useDocument((s) => s.activeColorbar);
   const activeTool = useStoreSlice(useEditor().toolbox, (s) => s.tool);
   const items = useDocument((s) => s.items);
   const meshGroups = useDocument((s) => s.meshGroups);

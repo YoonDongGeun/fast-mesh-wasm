@@ -1,11 +1,11 @@
 import type { Editor } from "../src/editor-core";
 // The geodesic map and surface path ux logic (#252) against the real engine:
 // picks snap to vertices in world coordinates, path taps start, extend and
-// close a path (queued in tap order, stale legs dropped), legs follow the
-// surface, the trim curve and the drawn segments, which scene changes clear
-// the picks, trim and split along a closed loop (one undo step each, on a
-// local scene and a real Worker one, and refusing a loop that separates
-// nothing), and the geodesic map's readouts, legend and iso-lines.
+// close a path, legs follow the surface, the trim curve and the drawn
+// segments, which scene changes clear the picks, trim and split along a closed
+// loop (one undo step each, on a local scene and a real Worker one, and
+// refusing a loop that separates nothing), and the geodesic map's readouts,
+// legend and iso-lines.
 import { Worker } from "node:worker_threads";
 import { generatePrimitive, init, type MeshChange, type MeshHandle, type RayHit, Scene, type SceneLike } from "fast-mesh-wasm";
 import { createSceneStore, type SceneStore } from "fast-mesh-wasm/store";
@@ -26,23 +26,18 @@ import {
   summarizeDistances,
 } from "../src/features/inspect/ux/geodesic-map";
 import {
-  closeSurfaceLoop,
-  landSurfacePick,
   NO_CUT_MESSAGE,
-  queueSurfaceTap,
   removalOps,
   splitAlongPath,
-  surfacePathIdle,
   trimAlongPath,
   uncutTriangles,
 } from "../src/features/inspect/ux/surface-path-actions";
 import {
   addSource,
   canClose,
-  clearedPicks,
   closePath,
-  DEFAULT_SURFACE_PATH_TOOL,
   extendPath,
+  legErrorMessage,
   legFromSurfacePath,
   type PathLeg,
   pathCurve,
@@ -54,14 +49,12 @@ import {
   polylineLength,
   slowMethodNote,
   startPath,
-  surfacePathOf,
   type SurfacePath,
   type SurfacePick,
   surfacePicksChanged,
   traceLeg,
   undoPathPoint,
 } from "../src/features/inspect/ux/surface-paths";
-import { geodesicRequestOf } from "../src/features/inspect/ux/use-geodesic-map";
 import { asEdit, createTestEditor } from "./helpers/editor-harness";
 
 beforeAll(async () => {
@@ -190,29 +183,6 @@ function asyncScene(scene: Scene): SceneLike {
   } as unknown as SceneLike;
 }
 
-/** Arms `mode` on `item` directly (the panel's arm does the same, plus disarming other tools). */
-function arm(editor: Editor, item: Item, mode: "sources" | "path") {
-  surfacePathOf(editor).set({ ...surfacePathOf(editor).getSnapshot(), mesh: item.mesh, armed: mode });
-}
-
-/** Lands taps toward `dirs` in order (through the queue, as the canvas does) and waits for them. */
-async function tap(editor: Editor, scene: Scene | SceneLike, real: Scene, dirs: readonly V3[]) {
-  for (const d of dirs) {
-    void queueSurfaceTap(editor, scene as SceneLike, Promise.resolve(hitToward(real, d)));
-  }
-  await surfacePathIdle(editor);
-}
-
-/** A closed four-point loop around the +Y cap of the sphere. */
-async function closedLoop(editor: Editor, scene: Scene, item: Item): Promise<SurfacePath> {
-  arm(editor, item, "path");
-  const dirs = capDirections();
-  await tap(editor, scene, scene, [...dirs, dirs[0]]);
-  const path = surfacePathOf(editor).getSnapshot().path;
-  expect(path?.closed).toBe(true);
-  return path!;
-}
-
 /** Trim and Split as the panel's buttons run them: one edit. */
 const trimmed = (editor: Editor, item: Item, path: SurfacePath | null, keep: "inside" | "outside") =>
   asEdit(editor, () => trimAlongPath(editor.store, item.mesh, path, keep));
@@ -248,11 +218,6 @@ describe("picks", () => {
     expect(addSource(one, b)).toEqual([a, b]);
   });
 
-  it("cleared_picks_keep_only_the_method", () => {
-    const s = { ...DEFAULT_SURFACE_PATH_TOOL, method: "heatMethod" as const, armed: "path" as const, sources: [{ slot: 1, point: [0, 0, 0] as V3 }] };
-    const c = clearedPicks(s);
-    expect(c).toEqual({ ...DEFAULT_SURFACE_PATH_TOOL, method: "heatMethod" });
-  });
 });
 
 describe("path steps", () => {
@@ -382,117 +347,29 @@ describe("legs on the surface", () => {
     expect(leg.positions[0]).toBeCloseTo(5, 5);
     expect(leg.length).toBeCloseTo(polylineLength(raw.flatMap((q) => q.position)), 9);
   });
-});
 
-describe("taps", () => {
-  it("land_sources_on_the_armed_mesh_only", async () => {
-    const { scene, store, editor, item } = setup();
-    const data = sphere([4, 0, 0]);
-    const other = editor.document.addMesh(store, { name: "Other", positions: data.positions, indices: data.indices, center: [4, 0, 0], radius: 1, volumeId: null, preset: null });
-    // Nothing armed: nothing lands.
-    await landSurfacePick(editor, scene, hitToward(scene, [0, 1, 0]));
-    expect(surfacePathOf(editor).getSnapshot().sources).toHaveLength(0);
-    arm(editor, item, "sources");
-    await tap(editor, scene, scene, [[0, 1, 0], [0, 1, 0], [1, 0, 0]]);
-    expect(surfacePathOf(editor).getSnapshot().sources.map((s) => s.slot)).toEqual([0, pickFromHit(scene, hitToward(scene, [1, 0, 0])).slot]);
-    // A hit on the other mesh does nothing.
-    await landSurfacePick(editor, scene, hitToward(scene, [0, 1, 0], [4, 0, 0]));
-    expect(surfacePathOf(editor).getSnapshot().sources).toHaveLength(2);
-    void other;
-  });
-
-  it("draw_a_path_in_tap_order_and_close_it_on_the_first_point", async () => {
-    const { scene, editor, item } = setup();
-    arm(editor, item, "path");
-    const worker = asyncScene(scene);
-    const dirs = capDirections();
-    await tap(editor, worker, scene, dirs);
-    let path = surfacePathOf(editor).getSnapshot().path!;
-    expect(path.points.map((q) => q.slot)).toEqual(dirs.map((d) => pickFromHit(scene, hitToward(scene, d)).slot));
-    expect(path.legs).toHaveLength(3);
-    expect(path.closed).toBe(false);
-    expect(surfacePathOf(editor).getSnapshot().tracing).toBe(0);
-    await tap(editor, worker, scene, [dirs[0]]);
-    path = surfacePathOf(editor).getSnapshot().path!;
-    expect(path.closed).toBe(true);
-    expect(path.legs).toHaveLength(4);
-    // Every leg ends where the next begins.
+  it("joined_into_a_loop_each_ends_where_the_next_begins", async () => {
+    const { store, item } = setup();
+    const { closed, legs } = await loopThrough(store, item.mesh, capDirections(), "dijkstra");
+    expect(closed).toBe(true);
+    expect(legs).toHaveLength(4);
     for (let i = 0; i < 4; i++) {
-      const a = path.legs[i].positions;
-      const b = path.legs[(i + 1) % 4].positions;
-      expect([a[a.length - 3], a[a.length - 2], a[a.length - 1]]).toEqual([b[0], b[1], b[2]]);
+      expect(legs[i].positions.slice(-3)).toEqual(legs[(i + 1) % 4].positions.slice(0, 3));
     }
-    // Taps on a closed loop say what to do.
-    await tap(editor, worker, scene, [[0, 1, 0]]);
-    expect(surfacePathOf(editor).getSnapshot().error).toMatch(/closed/);
   });
 
-  it("close_loop_traces_back_to_the_first_point", async () => {
-    const { scene, editor, item } = setup();
-    arm(editor, item, "path");
-    await tap(editor, scene, scene, capDirections().slice(0, 3));
-    await closeSurfaceLoop(editor, scene);
-    const path = surfacePathOf(editor).getSnapshot().path!;
-    expect(path.closed).toBe(true);
-    expect(path.legs).toHaveLength(3);
-    const last = path.legs[2].positions;
-    expect([last[last.length - 3], last[last.length - 2], last[last.length - 1]]).toEqual(path.points[0].point);
-  });
-
-  it("a_leg_landing_after_its_path_was_cleared_is_dropped", async () => {
-    const { scene, editor, item } = setup();
-    arm(editor, item, "path");
-    const worker = asyncScene(scene);
-    const dirs = capDirections();
-    await tap(editor, worker, scene, [dirs[0]]);
-    void queueSurfaceTap(editor, worker, Promise.resolve(hitToward(scene, dirs[1])));
-    // The leg is tracing now: Clear wins.
-    await Promise.resolve();
-    await Promise.resolve();
-    surfacePathOf(editor).set({ path: null });
-    await surfacePathIdle(editor);
-    expect(surfacePathOf(editor).getSnapshot().path).toBeNull();
-    expect(surfacePathOf(editor).getSnapshot().tracing).toBe(0);
-  });
-
-  it("points_on_separate_parts_say_so_and_leave_the_path", async () => {
-    const scene = new Scene();
-    const store = createSceneStore(scene);
-    const { editor } = createTestEditor();
-    cleanups.push(() => {
-      store.dispose();
-      scene.free();
-    });
-    const a = sphere();
-    const b = sphere([3, 0, 0]);
+  it("points_on_separate_parts_say_so", async () => {
+    const { scene, store, editor } = setup();
+    const [a, b] = [sphere(), sphere([3, 0, 0])];
     const nv = a.positions.length / 3;
     const positions = Float64Array.from([...a.positions, ...b.positions]);
     const indices = Uint32Array.from([...a.indices, ...b.indices.map((v) => v + nv)]);
-    const item = editor.document.addMesh(store, { name: "Pair", positions, indices, center: [0, 0, 0], radius: 3, volumeId: null, preset: null });
-    store.commitFrame();
-    arm(editor, item, "path");
+    const { mesh } = await listed(store, editor, "Pair", positions, indices);
+    const [from, to] = nearestSlots(scene, mesh, [[0, 1, 0], [3, 1, 0]]).map((slot): SurfacePick => ({ slot, point: [0, 0, 0] }));
     for (const method of ["dijkstra", "heatMethod"] as const) {
-      surfacePathOf(editor).set({ method, path: null, error: null });
-      await tap(editor, scene, scene, [[0, 1, 0]]);
-      void queueSurfaceTap(editor, scene, Promise.resolve(hitToward(scene, [0, 1, 0], [3, 0, 0])));
-      await surfacePathIdle(editor);
-      const s = surfacePathOf(editor).getSnapshot();
-      expect(s.path?.points).toHaveLength(1);
-      expect(s.tracing).toBe(0);
-      expect(s.error).toBe("These points are on separate parts of the mesh: no surface path joins them.");
+      const why = await traceLeg(scene, mesh, from, to, method).then(() => null, legErrorMessage);
+      expect(why).toBe("These points are on separate parts of the mesh: no surface path joins them.");
     }
-    // A good tap (on the first part, away from the second) clears the error.
-    await tap(editor, scene, scene, [[-1, 0, 0]]);
-    expect(surfacePathOf(editor).getSnapshot().error).toBeNull();
-    expect(surfacePathOf(editor).getSnapshot().path?.points).toHaveLength(2);
-  });
-
-  it("a_failed_raycast_drops_only_its_tap", async () => {
-    const { scene, editor, item } = setup();
-    arm(editor, item, "sources");
-    void queueSurfaceTap(editor, scene, Promise.reject(new Error("gone")));
-    await tap(editor, scene, scene, [[0, 1, 0]]);
-    expect(surfacePathOf(editor).getSnapshot().sources.map((s) => s.slot)).toEqual([0]);
   });
 });
 
@@ -529,9 +406,8 @@ describe("scene changes", () => {
   });
 
   it("the_queries_record_no_change", async () => {
-    const { scene, editor, item } = setup();
-    arm(editor, item, "path");
-    await tap(editor, scene, scene, capDirections());
+    const { scene, store, item } = setup();
+    await loopThrough(store, item.mesh, capDirections(), "dijkstra");
     await runGeodesicMap(scene, { mesh: item.mesh, sources: [0], method: "heatMethod" });
     expect(surfacePicksChanged(scene.commitFrame(), item.mesh)).toBe(false);
   });
@@ -540,7 +416,7 @@ describe("scene changes", () => {
 describe("trim and split", () => {
   it("trim_keeps_either_side_as_one_undo_step", async () => {
     const { scene, store, editor, item } = setup();
-    const path = await closedLoop(editor, scene, item);
+    const path = await loopThrough(store, item.mesh, capDirections(), "dijkstra");
     const whole = area(scene, item.mesh);
     const before = liveTriangleCount(scene.views(item.mesh).indices());
 
@@ -575,15 +451,7 @@ describe("trim and split", () => {
     const { scene, store, editor, item } = setup({ translate: [0.5, -0.25, 0] });
     store.commitFrame();
     scene.clearHistory();
-    // The picks follow the placement: taps toward the moved sphere.
-    surfacePathOf(editor).set({ ...surfacePathOf(editor).getSnapshot(), mesh: item.mesh, armed: "path" });
-    const dirs = capDirections();
-    for (const d of [...dirs, dirs[0]]) {
-      void queueSurfaceTap(editor, scene, Promise.resolve(hitToward(scene, d, [0.5, -0.25, 0])));
-    }
-    await surfacePathIdle(editor);
-    const path = surfacePathOf(editor).getSnapshot().path!;
-    expect(path.closed).toBe(true);
+    const path = await loopThrough(store, item.mesh, capDirections(), "dijkstra");
     const whole = area(scene, item.mesh);
     const before = liveTriangleCount(scene.views(item.mesh).indices());
 
@@ -609,7 +477,7 @@ describe("trim and split", () => {
 
   it("a_failed_split_removes_the_new_mesh", async () => {
     const { scene, store, editor, item } = setup();
-    const path = await closedLoop(editor, scene, item);
+    const path = await loopThrough(store, item.mesh, capDirections(), "dijkstra");
     const meshes = () => store.getSnapshot().meshes.size;
     const n = meshes();
     const broken: SurfacePath = { ...path, legs: path.legs.map((l) => ({ ...l, positions: l.positions.map(() => Number.NaN) })) };
@@ -1308,10 +1176,33 @@ describe("geodesic map", () => {
     expect(sameGeodesicRequest(r, { ...r, mesh: other })).toBe(false);
     expect(sameGeodesicRequest(null, null)).toBe(true);
     expect(sameGeodesicRequest(r, null)).toBe(false);
-    expect(geodesicRequestOf(DEFAULT_SURFACE_PATH_TOOL)).toBeNull();
-    expect(
-      geodesicRequestOf({ ...DEFAULT_SURFACE_PATH_TOOL, mesh, sources: [{ slot: 5, point: [0, 0, 0] }] }),
-    ).toEqual({ mesh, sources: [5], method: "dijkstra" });
+  });
+});
+
+describe("cancelling on a Worker scene (#274)", () => {
+  it("rejects_a_map_and_a_leg_and_the_next_ones_land", async () => {
+    const { store, editor } = await host("worker");
+    const { positions, indices } = blobbySphere([0, 0, 0], 1, 256, 128, 0);
+    const { mesh } = await listed(store, editor, "Ball", positions, indices);
+    const request = { mesh, sources: [0], method: "heatMethod" } as const;
+    const [from, to] = [0, 500].map((slot): SurfacePick => ({ slot, point: [0, 0, 0] }));
+    for (const after of [0, 5]) {
+      const asking = new AbortController();
+      const asked = Promise.allSettled([
+        runGeodesicMap(store.scene, request, asking.signal),
+        traceLeg(store.scene, mesh, from, to, "heatMethod", asking.signal),
+      ]);
+      await new Promise((r) => setTimeout(r, after));
+      asking.abort();
+      expect((await asked).map((o) => (o.status === "rejected" ? o.reason.name : "landed"))).toEqual([
+        "AbortError",
+        "AbortError",
+      ]);
+    }
+    const { max } = await runGeodesicMap(store.scene, request, new AbortController().signal);
+    // Pole to pole, nearly half the circumference.
+    expect(max).toBeGreaterThan(3.08);
+    expect(max).toBeLessThan(3.2);
   });
 });
 

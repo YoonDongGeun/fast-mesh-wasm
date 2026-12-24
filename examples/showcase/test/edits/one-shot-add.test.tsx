@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // What edits polylines, or adds a mesh, in one go: the polyline panel and its
-// rows, the Keep buttons of the Inspect panel, the points panel, and the
+// rows, the Keep buttons of the Inspect panels, the points panel, and the
 // Create, Text and Relief dialogs, with the engine in a real Worker. Each is
 // one undo step and one History row, or none when nothing changed.
 import { File as NodeFile } from "node:buffer";
@@ -12,8 +12,10 @@ import { init } from "../../../../packages/fast-mesh-wasm/dist/web.js";
 import { openToolWith } from "../../src/editor-core";
 import type { DialogToolId } from "../../src/editor-core/tool-catalog";
 import { CreatePrimitiveDialog } from "../../src/features/home/ui/CreatePrimitiveDialog";
-import { InspectPanel } from "../../src/features/inspect/ui/InspectPanel";
-import { extendPath, startPath, surfacePathOf, traceLeg } from "../../src/features/inspect/ux/surface-paths";
+import { InspectMetrologyTool } from "../../src/features/inspect/tools/inspect-metrology-tool";
+import { MetrologyPanel } from "../../src/features/inspect/ui/MetrologyPanel";
+import { SectionPanel } from "../../src/features/inspect/ui/SectionPanel";
+import { extendPath, startPath, traceLeg } from "../../src/features/inspect/ux/surface-paths";
 import { ReliefDialog } from "../../src/features/mesh-edit/ui/ReliefDialog";
 import { TextDialog } from "../../src/features/mesh-edit/ui/TextDialog";
 import type { ReliefTool } from "../../src/features/mesh-edit/tools/relief-tool";
@@ -141,12 +143,17 @@ describe("the polyline panel", () => {
   }
 });
 
-describe("keeping curves from the Inspect panel", () => {
-  /** Mounts the panel, has `setup` make the curves, and checks the Keep button. */
-  async function expectKept(button: string, detail: string, setup: (click: (s: string) => Promise<void>) => Promise<void>) {
+describe("keeping curves from the Inspect panels", () => {
+  /** Mounts `node`, has `setup` make the curves, and checks the Keep button. */
+  async function expectKept(
+    node: ReactNode,
+    button: string,
+    detail: string,
+    setup: (click: (s: string) => Promise<void>) => Promise<void>,
+  ) {
     w.store.select(w.addCube("Box").mesh);
     await settle();
-    const panel = await mountPanel(w, <InspectPanel scene={w.scene} />);
+    const panel = await mountPanel(w, node);
     await setup(panel.click);
     await settle();
     await expectToWaitItsTurn(w, panel, button);
@@ -162,25 +169,26 @@ describe("keeping curves from the Inspect panel", () => {
   }
 
   it("the contours of a slice", () =>
-    expectKept('[data-action="inspect-keep-contours"]', "Box contour", (click) =>
+    expectKept(<MetrologyPanel />, '[data-action="inspect-keep-contours"]', "Box contour", (click) =>
       click('[data-action="inspect-slice-contours"]'),
     ));
 
   it("the contours of the section plane", () =>
-    expectKept('[data-action="section-keep"]', "Section", async (click) => {
-      await act(async () => w.editor.toolState.setInspectTool("section"));
+    expectKept(<SectionPanel scene={w.scene} />, '[data-action="section-keep"]', "Section", async (click) => {
+      await act(async () => w.editor.openTool("inspectSection", "section"));
       await click('[data-action="section-enable"]');
     }));
 
   it("a path on the surface", () =>
-    expectKept('[data-action="path-keep"]', "Box path", async () => {
+    expectKept(<MetrologyPanel />, '[data-action="path-keep"]', "Box path", async () => {
+      await act(async () => w.editor.openTool("inspectMetrology"));
       const { mesh } = w.editor.document.getSnapshot().items[0];
       const [a, b] = [
         { slot: 0, point: [-1, -1, -1] as [number, number, number] },
         { slot: 1, point: [1, -1, -1] as [number, number, number] },
       ];
       const path = extendPath(startPath(a), b, await traceLeg(w.scene, mesh, a, b, "dijkstra"));
-      await act(async () => surfacePathOf(w.editor).set({ mesh, path }));
+      await act(async () => w.editor.toolbox.get(InspectMetrologyTool)!.path["patch"]({ mesh, path }));
     }));
 });
 

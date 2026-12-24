@@ -3,9 +3,7 @@
 import type { MeshHandle } from "fast-mesh-wasm";
 import { createSceneStore } from "fast-mesh-wasm/store";
 import { describe, expect, it, vi } from "vitest";
-import { getInteractionMask } from "../src/editor-core/interaction-controller";
 import { objectInfoOf } from "../src/features/inspect/ux/object-info-state";
-import { surfacePathOf } from "../src/features/inspect/ux/surface-paths";
 import { createTestEditor } from "./helpers/editor-harness";
 
 const MESH_A = 10 as unknown as MeshHandle;
@@ -67,28 +65,6 @@ describe("Editor 3-store separation (EditorDocument / EditorView / EditorTools)"
     editor.dispose();
   });
 
-  it("tracks interactionClaims reactively on EditorTools and clears them on dismiss()", () => {
-    const { editor, toolState } = createTestEditor();
-    const onTools = vi.fn();
-    toolState.subscribe(onTools);
-
-    let active = true;
-    const dismiss = vi.fn(() => {
-      active = false;
-      toolState.setInteractionClaim("surfacePathPick", null);
-    });
-    toolState.setInteractionClaim("surfacePathPick", dismiss);
-
-    expect(onTools).toHaveBeenCalledTimes(1);
-    expect(getInteractionMask(toolState.getSnapshot())).not.toBe(0);
-    expect(editor.pointer.dismiss()).toBe(true);
-    expect(dismiss).toHaveBeenCalledTimes(1);
-    expect(active).toBe(false);
-    expect(getInteractionMask(toolState.getSnapshot())).toBe(0);
-
-    editor.dispose();
-  });
-
   it("notifies onItemRemoved listeners when an item leaves the store", () => {
     const store = createSceneStore({
       addMesh: () => MESH_A,
@@ -122,14 +98,10 @@ describe("Editor 3-store separation (EditorDocument / EditorView / EditorTools)"
     editor.dispose();
   });
 
-  it("wires the surface path sidecar to EditorTools claims, dismisses on Escape, and cleans all of them on removeMesh", () => {
-    const meshA = { __mesh: 1 } as unknown as MeshHandle;
-    const meshB = { __mesh: 2 } as unknown as MeshHandle;
-    const handles = [meshA, meshB];
-    let idx = 0;
-    const listeners = new Set<() => void>();
+  it("drops a symmetry plane with its mesh, and the angle's points with the last mesh", () => {
+    const handles = [{ __mesh: 1 }, { __mesh: 2 }] as unknown as MeshHandle[];
     const store = createSceneStore({
-      addMesh: () => handles[idx++],
+      addMesh: () => handles.shift(),
       removeMesh: () => {},
       onChanges: () => () => {},
       onHistory: () => () => {},
@@ -141,45 +113,23 @@ describe("Editor 3-store separation (EditorDocument / EditorView / EditorTools)"
       undo: () => [],
       redo: () => [],
     } as never);
-    const { editor, document: doc, toolState } = createTestEditor({ store });
-    const hA = store.addMesh(new Float64Array(9), new Uint32Array(3));
-    const hB = store.addMesh(new Float64Array(9), new Uint32Array(3));
-    doc.listMesh(hA, { name: "A", triangles: 12, center: [0, 0, 0], radius: 1 });
-    doc.listMesh(hB, { name: "B", triangles: 12, center: [0, 0, 0], radius: 1 });
-    void listeners;
-
-    const onTools = vi.fn();
-    toolState.subscribe(onTools);
-
-    // 1. The sidecar synchronously updates interactionMask & notifies EditorTools
-    surfacePathOf(editor).set({ mesh: hA, armed: "path" });
-    expect(onTools).toHaveBeenCalledTimes(1);
-    expect(toolState.getSnapshot().interactionClaims.surfacePathPick).toBeTypeOf("function");
-    expect(getInteractionMask(toolState.getSnapshot())).not.toBe(0);
-
-    expect(editor.pointer.dismiss()).toBe(true);
-    expect(surfacePathOf(editor).getSnapshot().armed).toBeNull();
-    expect(toolState.getSnapshot().interactionClaims.surfacePathPick).toBeUndefined();
-    expect(getInteractionMask(toolState.getSnapshot())).toBe(0);
-
-    // 2. Arm all sidecars targeting hA, then remove hA
-    doc.setSymmetry({ mesh: hA, point: [0, 0, 0], normal: [1, 0, 0], errorRms: 0, score: 1 });
-    surfacePathOf(editor).set({ mesh: hA, armed: "path" });
+    const { editor, document: doc } = createTestEditor({ store });
+    const [a, b] = ["A", "B"].map((name) =>
+      doc.listMesh(store.addMesh(new Float64Array(9), new Uint32Array(3)), {
+        name,
+        triangles: 12,
+        center: [0, 0, 0],
+        radius: 1,
+      }),
+    );
+    doc.setSymmetry({ mesh: a.mesh, point: [0, 0, 0], normal: [1, 0, 0], errorRms: 0, score: 1 });
     objectInfoOf(editor).set({ angle: [[1, 0, 0], [0, 0, 0]] });
 
-    expect(getInteractionMask(toolState.getSnapshot())).not.toBe(0);
-
-    // Remove hA via doc.removeMesh -> clears stale hA handles & claims
-    const itemA = doc.getSnapshot().items.find((i) => i.mesh === hA)!;
-    doc.removeMesh(store, itemA);
+    doc.removeMesh(store, a);
     expect(doc.getSnapshot().symmetry).toBeNull();
-    expect(surfacePathOf(editor).getSnapshot().mesh).toBeNull();
-    expect(surfacePathOf(editor).getSnapshot().armed).toBeNull();
-    expect(getInteractionMask(toolState.getSnapshot())).toBe(0);
-    // Angle stays while hB exists; clears once the last item leaves
     expect(objectInfoOf(editor).getSnapshot().angle).toHaveLength(2);
-    const itemB = doc.getSnapshot().items.find((i) => i.mesh === hB)!;
-    doc.removeMesh(store, itemB);
+
+    doc.removeMesh(store, b);
     expect(objectInfoOf(editor).getSnapshot().angle).toEqual([]);
 
     editor.dispose();

@@ -21,7 +21,6 @@ import { SURFACE_CLEANUP_COMMANDS } from "../../features/mesh-repair/ux/surface-
 import { sculptBrush, type BrushId } from "../../features/sculpt/ux/sculpt";
 import { transformCommands } from "../../features/transform/ux/transform-commands";
 import { objectInfoOf } from "../../features/inspect/ux/object-info-state";
-import { focusElement } from "./panel-triggers";
 
 export type { CommandPaletteItem };
 
@@ -84,7 +83,7 @@ const SCULPT_TOOLS: readonly { tool: BrushId; label: string; keywords: string }[
 /** Every command for `ctx`, in registry order (the palette ranks them per query). */
 export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPaletteItem[] {
   const { editor, items, selection } = ctx;
-  const { document: doc, view, toolState } = editor;
+  const { view, toolState } = editor;
   const cmds: CommandPaletteItem[] = [];
 
   for (const t of TAB_LABELS) {
@@ -239,7 +238,7 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
   cmds.push(...createPrimitiveCommands(editor));
   cmds.push(...textCommands(editor));
   cmds.push(...buildPlateCommands({ view }, items.length > 0, selection !== null, editor));
-  cmds.push(...polylineCommands({ document: doc, view }, editor));
+  cmds.push(...polylineCommands(editor));
   cmds.push(...reliefCommands(editor));
 
   cmds.push(
@@ -480,18 +479,14 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       title: "Inspect: Fit Primitive & Align Datum",
       category: "Tool",
       keywords: "inspect fit primitive plane sphere cylinder cone datum align",
-      run: () => {
-        view.setActiveTab("inspect");
-      },
+      run: () => void editor.commandBus.dispatch("inspect:primitive-fit", { openTool: "inspectMetrology" }),
     },
     {
       id: "tool:inspect-contours",
       title: "Inspect: Section Contours & SVG/DXF",
       category: "Tool",
       keywords: "inspect contours slice svg dxf perimeter area",
-      run: () => {
-        view.setActiveTab("inspect");
-      },
+      run: () => void editor.commandBus.dispatch("inspect:contours", { openTool: "inspectMetrology" }),
     },
     {
       id: "tool:inspect-maps",
@@ -505,30 +500,21 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       title: "Inspect: Geodesic Distance, Surface Path & Trim",
       category: "Tool",
       keywords: "geodesic surface distance source iso line contour path shortest length loop trim split cut curve",
-      run: () => {
-        view.setActiveTab("inspect");
-        focusElement("[data-inspect-geodesic]");
-      },
+      run: () => void editor.commandBus.dispatch("inspect:surface", { openTool: "inspectMetrology" }),
     },
     {
       id: "tool:inspect-ruler",
       title: "Inspect: Measure Ruler",
       category: "Tool",
       keywords: "inspect ruler measure distance two points",
-      run: () => {
-        view.setActiveTab("inspect");
-        toolState.setInspectTool("ruler");
-      },
+      run: () => editor.openTool("inspect", "ruler"),
     },
     {
       id: "tool:inspect-angle",
       title: "Inspect: Measure Angle",
       category: "Tool",
       keywords: "inspect angle measure three points vertex degrees",
-      run: () => {
-        view.setActiveTab("inspect");
-        toolState.setInspectTool("angle");
-      },
+      run: () => editor.openTool("inspect", "angle"),
     },
     {
       id: "action:object-info-box",
@@ -555,10 +541,7 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       title: "Inspect: Section Cut Plane",
       category: "Tool",
       keywords: "inspect section cut slice cross",
-      run: () => {
-        view.setActiveTab("inspect");
-        toolState.setInspectTool("section");
-      },
+      run: () => editor.openTool("inspectSection", "section"),
     },
     {
       id: "action:reset-view",

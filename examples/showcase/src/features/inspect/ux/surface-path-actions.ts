@@ -1,191 +1,23 @@
-// The geodesic and path picks' engine calls (#252): landing a tap on the
-// mesh (a source, or a path point with the leg traced to it), closing the
-// loop, and cutting the mesh along a closed loop.
+// Cutting a mesh along a closed path (#252), each inside the caller's edit.
 //
-// Taps and Close loop run one at a time, in order (a leg on a large mesh
-// takes a while, on the Worker in the default engine mode), so quick clicks
-// queue instead of racing. Undoing or clearing the path cancels the leg
-// being traced, and so does Cancel.
-//
-// Trim deletes one side of the loop (`boolean.trimByCurve`) as one undo
-// step. Split keeps both sides: inside one history step it adds a copy of the
-// mesh, trims the mesh to the outside and the copy to the inside, and takes
-// the parts the loop is not on out of the copy. The copy has the mesh's own
-// coordinates, UVs and placement, so both cuts see the same loop, the same
-// part and the same inside. Undo puts the mesh back whole and removes the
-// copy.
+// Trim deletes one side of the loop (`boolean.trimByCurve`). Split keeps both
+// sides: it adds a copy of the mesh, trims the mesh to the outside and the copy
+// to the inside, and takes the parts the loop is not on out of the copy. The
+// copy has the mesh's own coordinates, UVs and placement, so both cuts see the
+// same loop, the same part and the same inside.
 //
 // The engine cuts the part the loop is on and leaves the others alone. A loop
 // need not cut anything away (once around a ring, say): the engine still
-// imprints it, and reports no removed area. Such a loop is undone and
-// reported, and the picks stay.
-import type { EditOp, MeshHandle, RayHit, SceneLike, TrimReport, Vec3 } from "fast-mesh-wasm";
+// imprints it, and reports no removed area. Such a loop is an error.
+import type { EditOp, MeshHandle, SceneLike, TrimReport, Vec3 } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import type { EditorDocument, Item } from "../../../editor-core/document/editor-document";
 import { extractLiveMeshData } from "../../../engine/workbench-ops";
 import { liveTriangleIds } from "../../../engine/ops/batch-boolean-plan";
 import { countLiveTriangles, trianglesOf } from "../../../engine/ops/live-triangles";
-import {
-  addSource,
-  closePath,
-  extendPath,
-  legErrorMessage,
-  type PathScene,
-  pathCurve,
-  pathTapAction,
-  pickFromHit,
-  startPath,
-  type SurfacePath,
-  type SurfacePathHost,
-  surfacePathOf,
-  type SurfacePick,
-  traceLeg,
-} from "./surface-paths";
+import { pathCurve, type SurfacePath } from "./surface-paths";
 
 export type SurfacePathSplitHost = { readonly document: Pick<EditorDocument, "listMesh"> };
-
-/** The per-document queue of taps and Close loop presses. */
-const queues = new WeakMap<object, Promise<void>>();
-
-/** Runs `task` after every earlier one on `host`'s queue; its failure does not stop the queue. */
-function enqueue(host: SurfacePathHost, task: () => Promise<void>): Promise<void> {
-  const key = host.document;
-  const run = (queues.get(key) ?? Promise.resolve()).then(task);
-  queues.set(
-    key,
-    run.catch(() => undefined),
-  );
-  return run;
-}
-
-/** Waits for every queued tap and Close loop press on `host`. */
-export function surfacePathIdle(host: SurfacePathHost): Promise<void> {
-  return queues.get(host.document) ?? Promise.resolve();
-}
-
-/** The leg being traced per document, if any. */
-const tracing = new WeakMap<object, AbortController>();
-
-/** Cancels the leg being traced: the path stays as it is. Queued taps still land. */
-export function cancelSurfaceLeg(host: SurfacePathHost): void {
-  tracing.get(host.document)?.abort();
-}
-
-/** Traces the leg `from` → `to` and lands `next(leg)` unless the path or its mesh changed meanwhile. */
-async function traceAndLand(
-  host: SurfacePathHost,
-  scene: PathScene,
-  mesh: MeshHandle,
-  from: SurfacePick,
-  to: SurfacePick,
-  next: (path: SurfacePath, leg: Awaited<ReturnType<typeof traceLeg>>) => SurfacePath,
-): Promise<void> {
-  const key = host.document;
-  const sp = surfacePathOf(host);
-  const start = sp.getSnapshot();
-  const before = start.path;
-  if (before === null) {
-    return;
-  }
-  const run = new AbortController();
-  tracing.set(key, run);
-  sp.set({ tracing: start.tracing + 1 });
-  try {
-    const leg = await traceLeg(scene, mesh, from, to, start.method, run.signal);
-    const now = sp.getSnapshot();
-    if (!run.signal.aborted && now.mesh === mesh && now.path === before) {
-      sp.set({ path: next(before, leg), error: null });
-    }
-  } catch (e) {
-    const now = sp.getSnapshot();
-    if (!run.signal.aborted && now.mesh === mesh && now.path === before) {
-      sp.set({ error: legErrorMessage(e) });
-    }
-  } finally {
-    if (tracing.get(key) === run) {
-      tracing.delete(key);
-    }
-    const now = sp.getSnapshot();
-    sp.set({ tracing: Math.max(0, now.tracing - 1) });
-  }
-}
-
-/**
- * Lands a hit on the armed pick: a source is added at once; a path point
- * starts the path, or adds the leg traced to it, or closes the loop (a tap
- * on the first point). A hit on another mesh, or with nothing armed, does
- * nothing.
- */
-export async function landSurfacePick(
-  host: SurfacePathHost,
-  scene: PathScene,
-  hit: Pick<RayHit, "mesh" | "triangle" | "barycentric">,
-): Promise<void> {
-  const sp = surfacePathOf(host);
-  const s = sp.getSnapshot();
-  if (s.armed === null || s.mesh === null || hit.mesh !== s.mesh) {
-    return;
-  }
-  const mesh = s.mesh;
-  let pick: SurfacePick;
-  try {
-    pick = pickFromHit(scene, hit);
-  } catch {
-    return; // removed meanwhile
-  }
-  if (s.armed === "sources") {
-    const sources = addSource(s.sources, pick);
-    if (sources !== s.sources) {
-      sp.set({ sources, error: null });
-    }
-    return;
-  }
-  const action = pathTapAction(s.path, pick);
-  switch (action.kind) {
-    case "start":
-      sp.set({ path: startPath(pick), error: null });
-      return;
-    case "ignore":
-      if (action.reason !== null) {
-        sp.set({ error: action.reason });
-      }
-      return;
-    case "extend":
-      await traceAndLand(host, scene, mesh, action.from, pick, (path, leg) => extendPath(path, pick, leg));
-      return;
-    case "close":
-      await traceAndLand(host, scene, mesh, action.from, action.to, closePath);
-      return;
-  }
-}
-
-/** Queues a tap whose raycast is `hit` (started at once, so it sees the camera of the tap): it lands in tap order. */
-export function queueSurfaceTap(
-  host: SurfacePathHost,
-  scene: PathScene,
-  hit: Promise<Pick<RayHit, "mesh" | "triangle" | "barycentric"> | null>,
-): Promise<void> {
-  // Settled here so a failed raycast (a mesh removed meanwhile) drops only this tap.
-  const settled = hit.catch(() => null);
-  return enqueue(host, async () => {
-    const h = await settled;
-    if (h !== null) {
-      await landSurfacePick(host, scene, h);
-    }
-  });
-}
-
-/** Queues Close loop: the leg from the last point back to the first, once at least three points are down. */
-export function closeSurfaceLoop(host: SurfacePathHost, scene: PathScene): Promise<void> {
-  return enqueue(host, async () => {
-    const s = surfacePathOf(host).getSnapshot();
-    const path = s.path;
-    if (s.mesh === null || path === null || path.closed || path.points.length < 3) {
-      return;
-    }
-    await traceAndLand(host, scene, s.mesh, path.points[path.points.length - 1], path.points[0], closePath);
-  });
-}
 
 /** Which side of the loop Trim keeps. */
 export type TrimKeep = "inside" | "outside";

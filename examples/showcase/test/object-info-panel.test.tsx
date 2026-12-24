@@ -5,7 +5,7 @@ import type { Editor } from "../src/editor-core";
 // the world/local toggle; a placement move, an edit and their undo refresh
 // it once they settle; a collapsed box reads nothing; the overlay controls
 // set the app state; the quality report downloads with the shown map's
-// readouts; and the angle tool's clicks and its readout in the inspect panel.
+// readouts; and the angle's readout in the Measure panel.
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -20,12 +20,11 @@ import { createSceneStore, type SceneStore } from "fast-mesh-wasm/store";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { EditorProvider } from "../src/editor-core/react";
-import { InspectPanel } from "../src/features/inspect/ui/InspectPanel";
+import { MeasurePanel } from "../src/features/inspect/ui/MeasurePanel";
 import { createTestEditor } from "./helpers/editor-harness";
 import { ObjectInfoBox } from "../src/features/inspect/ui/ObjectInfoBox";
 import { inspectMapProbe } from "../src/features/inspect/ux/use-inspect-maps";
 import { objectInfoOf } from "../src/features/inspect/ux/object-info-state";
-import { landInspectVertexPick } from "../src/features/inspect/ux/pick-vertex";
 import {
   LARGE_MEASURE_DELAY_MS,
   LARGE_MESH_TRIANGLES,
@@ -33,7 +32,6 @@ import {
   objectInfoProbe,
 } from "../src/features/inspect/ux/use-object-info";
 import { formatArea, formatLength, formatPoint, formatVolume } from "../src/shared/ux/units";
-import { view } from "../src/viewport/ux/view";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -104,7 +102,7 @@ function setup() {
   return { scene, store, editor, a };
 }
 
-function mount(editor: Editor, store: SceneStore, scene: Scene, withInspect = false): HTMLElement {
+function mount(editor: Editor, store: SceneStore, scene: Scene, withMeasure = false): HTMLElement {
   const host = document.createElement("div");
   document.body.appendChild(host);
   const root: Root = createRoot(host);
@@ -113,7 +111,7 @@ function mount(editor: Editor, store: SceneStore, scene: Scene, withInspect = fa
       <SceneProvider store={store}>
         <EditorProvider editor={editor}>
           <ObjectInfoBox scene={scene} />
-          {withInspect ? <InspectPanel scene={scene} /> : null}
+          {withMeasure ? <MeasurePanel scene={scene} /> : null}
         </EditorProvider>
       </SceneProvider>,
     );
@@ -421,41 +419,13 @@ describe("object info box (#257)", () => {
     expect(blobs[1].type).toBe("text/html");
   });
 
-  it("the angle tool's clicks snap to vertices in the world, and a fourth starts again", async () => {
-    const { scene, store, editor, a } = setup();
-    /** A click looking down at the top face, at world `x, y`. */
-    const clickAt = async (x: number, y: number) => {
-      landInspectVertexPick(editor, scene, "angle", [x, y, 50], [0, 0, -1]);
-      await settle(0);
-    };
-    // Moved, so the points must be in the world, not the mesh's frame.
-    store.setPlacement(a.mesh, { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [10, 0, 0] });
-    store.commitFrame();
-    await clickAt(13.9, 0.05);
-    await clickAt(10.1, 0.02);
-    await clickAt(10.05, 1.95);
-    expect(objectInfoOf(editor).getSnapshot().angle).toEqual([
-      [14, 0, 1],
-      [10, 0, 1],
-      [10, 2, 1],
-    ]);
-    // A miss changes nothing; a fourth click starts a new angle.
-    await clickAt(99, 99);
-    expect(objectInfoOf(editor).getSnapshot().angle).toHaveLength(3);
-    await clickAt(13.9, 1.95);
-    expect(objectInfoOf(editor).getSnapshot().angle).toEqual([[14, 2, 1]]);
-    // Undoing the move leaves the picked point where it is.
-    store.undo();
-    store.commitFrame();
-    expect(objectInfoOf(editor).getSnapshot().angle).toEqual([[14, 2, 1]]);
-  });
-
-  it("reads the angle out in the inspect panel", async () => {
+  it("reads the angle out in the Measure panel", async () => {
     const { scene, store, editor } = setup();
     const host = mount(editor, store, scene, true);
-    await act(async () => editor.toolState.setInspectTool("angle"));
+    await click(q(host, '[data-action="inspect-angle"]'));
     expect(q(host, '[data-action="inspect-angle"]').getAttribute("aria-pressed")).toBe("true");
-    expect(q(host, '[data-readout="angle"]').textContent).toContain("Click three vertices");
+    expect(host.textContent).toContain("Click three vertices");
+    expect(host.querySelector('[data-readout="angle"]')).toBeNull();
     await act(async () => objectInfoOf(editor).set({ angle: [[4, 0, 0]] }));
     expect(q(host, '[data-readout="angle"]').textContent).toContain("1 of 3 points");
     await act(async () =>
