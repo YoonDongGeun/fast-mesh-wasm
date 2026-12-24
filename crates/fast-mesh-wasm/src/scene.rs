@@ -974,6 +974,17 @@ impl WasmScene {
         Ok(self.scene.cancel_step()?)
     }
 
+    /// How many changes the open step holds; 0 when none is open.
+    pub fn step_len(&self) -> u32 {
+        len(self.scene.step_len())
+    }
+
+    /// Reverts the edits the open step got after its first `len` changes and
+    /// keeps it open with the rest (`Scene::cancel_step_from`).
+    pub fn cancel_step_from(&mut self, len: u32) -> Result<(), Error> {
+        Ok(self.scene.cancel_step_from(len as usize)?)
+    }
+
     // ---- Geometry edits and repair ----
 
     /// Runs an edit op list on a mesh as one transaction: one undo step, and

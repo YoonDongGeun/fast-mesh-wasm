@@ -739,6 +739,52 @@ impl History {
         Ok((done, step))
     }
 
+    /// Changes in the open step; 0 when none is open.
+    pub(crate) fn open_len(&self) -> usize {
+        self.open.changes.len()
+    }
+
+    /// Like `cancel` for the open step's changes after its first `len`: they
+    /// are taken out as a step of their own, and the step stays open with the
+    /// ones before.
+    pub(crate) fn cancel_from(
+        &mut self,
+        entries: &mut SlotMap<Entry>,
+        len: usize,
+    ) -> Result<(Vec<Done>, Step)> {
+        if self.depth == 0 {
+            return Err(SceneError::StepNotOpen);
+        }
+        let len = len.min(self.open.changes.len());
+        let mut tail = Step::default();
+        tail.changes
+            .try_reserve_exact(self.open.changes.len() - len)
+            .map_err(|_| SceneError::Store(StoreError::OutOfMemory))?;
+        tail.changes.extend(self.open.changes.drain(len..));
+        let undoable = |c: &Change| c.bytes(PatchSide::Undoable);
+        tail.bytes = tail.changes.iter().map(undoable).sum();
+        match run_step(&tail, entries, false, &mut self.events) {
+            Ok(done) => {
+                self.open.bytes -= tail.bytes;
+                self.bytes -= tail.bytes;
+                Ok((done, tail))
+            }
+            Err(SceneError::Corrupted) => {
+                // `run_step` released what the tail held; the others go too.
+                for c in &self.open.changes {
+                    release_in(c, entries, PatchSide::Undoable, &mut self.events);
+                }
+                self.drop_open();
+                Err(SceneError::Corrupted)
+            }
+            Err(e) => {
+                // Back where they were: the room for them is still there.
+                self.open.changes.append(&mut tail.changes);
+                Err(e)
+            }
+        }
+    }
+
     /// Releases what a step reverted by `cancel` holds: the slots its patches
     /// created, the meshes it added, and its entries of the application.
     pub(crate) fn discard(&mut self, step: &Step, entries: &mut SlotMap<Entry>) {

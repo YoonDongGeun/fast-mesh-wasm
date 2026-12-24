@@ -1176,6 +1176,30 @@ impl Scene {
         Ok(())
     }
 
+    /// How many changes the open step holds, for [`Scene::cancel_step_from`];
+    /// 0 when no step is open.
+    pub fn step_len(&self) -> usize {
+        self.history.open_len()
+    }
+
+    /// Reverts what the open step recorded after its first `len` changes
+    /// (see [`Scene::step_len`]), latest first, and keeps the step open with
+    /// the rest: for a run of edits of which one failed, when the step also
+    /// holds what came before the run. Only edits may have been made since
+    /// `len` was read: a placement or an entry of the application may have
+    /// merged into a change before it, which stays.
+    ///
+    /// # Errors
+    /// As for [`Scene::cancel_step`].
+    pub fn cancel_step_from(&mut self, len: usize) -> Result<()> {
+        self.drop_field_unit();
+        let reverted = self.history.cancel_from(&mut self.entries, len);
+        let (done, tail) = self.after_corrupted(reverted)?;
+        self.absorb(done);
+        self.history.discard(&tail, &mut self.entries);
+        Ok(())
+    }
+
     /// Passes a history result through; after [`SceneError::Corrupted`]
     /// (meshes flagged as fully changed) runs every Eager field and section
     /// entry first.
@@ -2850,6 +2874,51 @@ mod tests {
     }
 
     #[test]
+    fn cancel_step_from_reverts_the_latest_entries_only() {
+        let mut scene = Scene::new(SceneOptions::default());
+        let a = scene.add_mesh(grid(2), MeshOptions::default()).unwrap();
+        assert_eq!(scene.step_len(), 0);
+        assert_eq!(scene.cancel_step_from(0), Err(SceneError::StepNotOpen));
+        scene.begin_step();
+        scene.begin_step();
+        lift(&mut scene, a, 0, 1.0);
+        let kept = scene.history.bytes();
+        let len = scene.step_len();
+        assert_eq!(len, 1);
+        lift(&mut scene, a, 0, 2.0);
+        lift(&mut scene, a, 4, 3.0);
+        let v = scene
+            .edit(a, |tx| tx.add_vertices(&[[5.0, 5.0, 5.0]]))
+            .unwrap();
+        scene.take_changes();
+        scene.cancel_step_from(len).unwrap();
+        assert_eq!((z(&scene, a, 0), z(&scene, a, 4)), (1.0, 0.0));
+        assert!(!scene.mesh(a).unwrap().is_vertex_alive(v[0]));
+        assert_valid(&scene, a);
+        assert_eq!(scene.take_changes().len(), 1);
+        assert_eq!((scene.step_len(), scene.history.bytes()), (1, kept));
+        // Nothing after the first `len`: nothing happens.
+        scene.cancel_step_from(len).unwrap();
+        assert_eq!(z(&scene, a, 0), 1.0);
+        // The step goes on, as deep as it was, and is undone as one.
+        lift(&mut scene, a, 8, 4.0);
+        assert_eq!(scene.end_step(), Ok(false));
+        assert_eq!(scene.end_step(), Ok(true));
+        assert_eq!(scene.undo_count(), 1);
+        scene.undo().unwrap();
+        assert_eq!((z(&scene, a, 0), z(&scene, a, 8)), (0.0, 0.0));
+        scene.redo().unwrap();
+        assert_eq!((z(&scene, a, 0), z(&scene, a, 8)), (1.0, 4.0));
+        // From 0 the whole content goes, and the step stays open, empty.
+        scene.begin_step();
+        lift(&mut scene, a, 1, 7.0);
+        scene.cancel_step_from(0).unwrap();
+        assert_eq!(z(&scene, a, 1), 0.0);
+        assert_eq!(scene.end_step(), Ok(false));
+        assert_eq!(scene.undo_count(), 1);
+    }
+
+    #[test]
     fn new_step_clears_redo() {
         let mut scene = Scene::new(SceneOptions::default());
         let a = scene.add_mesh(grid(2), MeshOptions::default()).unwrap();
@@ -2940,10 +3009,27 @@ mod tests {
         lift(&mut scene, a, 2, 1.0);
         lift(&mut scene, b, 2, 1.0);
         fault::fail_patch_on(2);
-        assert_eq!(scene.cancel_step(), oom.map(|_| ()));
+        let oom = Err(SceneError::Store(StoreError::OutOfMemory));
+        assert_eq!(scene.cancel_step(), oom);
         assert_eq!((z(&scene, a, 2), z(&scene, b, 2)), (1.0, 1.0));
         scene.cancel_step().unwrap();
         assert_eq!((z(&scene, a, 2), z(&scene, b, 2)), (0.0, 0.0));
+
+        // And so is cancelling the end of one, which then goes on as it was.
+        scene.begin_step();
+        lift(&mut scene, a, 0, 5.0);
+        lift(&mut scene, a, 2, 1.0);
+        lift(&mut scene, b, 2, 1.0);
+        let held = scene.history.bytes();
+        fault::fail_patch_on(2);
+        assert_eq!(scene.cancel_step_from(1), oom);
+        assert_eq!((z(&scene, a, 2), z(&scene, b, 2)), (1.0, 1.0));
+        assert_eq!((scene.step_len(), scene.history.bytes()), (3, held));
+        scene.cancel_step_from(1).unwrap();
+        assert_eq!((z(&scene, a, 2), z(&scene, b, 2)), (0.0, 0.0));
+        assert_eq!(z(&scene, a, 0), 5.0);
+        scene.cancel_step().unwrap();
+        assert_eq!(z(&scene, a, 0), 1.0);
     }
 
     #[test]
@@ -3084,6 +3170,35 @@ mod tests {
         assert_eq!(scene.end_step(), Err(SceneError::StepNotOpen));
         assert!(!scene.can_undo() && !scene.can_redo());
         assert_eq!(scene.history.bytes(), 0);
+        lift(&mut scene, a, 2, 1.0);
+        assert_eq!(scene.undo(), Ok(true));
+    }
+
+    /// So does cancelling the end of one: the whole step goes, and the slots
+    /// its earlier edits held are free again.
+    #[test]
+    fn corrupted_cancel_from_discards_the_open_step() {
+        let mut scene = Scene::new(SceneOptions::default());
+        let a = scene.add_mesh(grid(2), MeshOptions::default()).unwrap();
+        scene.begin_step();
+        let v = scene
+            .edit(a, |tx| tx.add_vertices(&[[5.0, 5.0, 5.0]]))
+            .unwrap();
+        scene.edit(a, |tx| tx.remove_vertices(&v)).unwrap();
+        let len = scene.step_len();
+        lift(&mut scene, a, 0, 1.0);
+        lift(&mut scene, a, 1, 2.0);
+        scene.take_changes();
+        fault::fail_patch_on(2);
+        fault::fail_patch_on(3);
+        assert_eq!(scene.cancel_step_from(len), Err(SceneError::Corrupted));
+        assert_eq!(scene.end_step(), Err(SceneError::StepNotOpen));
+        assert!(!scene.can_undo() && !scene.can_redo());
+        assert_eq!(scene.history.bytes(), 0);
+        let again = scene
+            .edit(a, |tx| tx.add_vertices(&[[6.0, 6.0, 6.0]]))
+            .unwrap();
+        assert_eq!(again, v);
         lift(&mut scene, a, 2, 1.0);
         assert_eq!(scene.undo(), Ok(true));
     }

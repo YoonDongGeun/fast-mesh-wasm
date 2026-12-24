@@ -659,6 +659,28 @@ export function geodesicSteps(scene: Scene): GeodesicSteps {
 }
 
 /**
+ * Taking back the last edits of the open history step, for the Worker engine
+ * only: not part of the public API.
+ *
+ * - `length()`: how many changes the open step holds; 0 when none is open.
+ * - `revertFrom(length)`: reverts what it got since it held `length`, latest
+ *   first; the step stays open with the rest. Only edits may have been made
+ *   since. Throws `STEP_NOT_OPEN` when none is open.
+ */
+interface OpenStep {
+  length(): number;
+  revertFrom(length: number): void;
+}
+
+/** Set by `Scene`'s static block. */
+let openStepOf: (scene: Scene) => OpenStep;
+
+/** @internal The open history step of `scene` (see {@link OpenStep}); for the Worker engine. */
+export function openStep(scene: Scene): OpenStep {
+  return openStepOf(scene);
+}
+
+/**
  * A scene of editable meshes. Create it after `await init()`; release it with
  * {@link Scene.free} or a `using` declaration (otherwise it is freed when
  * garbage collected).
@@ -3308,6 +3330,22 @@ export class Scene implements SceneLike {
         return call(() => scene.#peek().content_stamp(index, generation));
       },
       drop: (token) => call(() => scene.#peek().drop_add_mesh(token)),
+    });
+  }
+
+  // ---- The open history step (internal: see openStep) ----
+
+  static {
+    openStepOf = (scene) => ({
+      length: () => {
+        const s = scene.#scene();
+        return call(() => s.step_len());
+      },
+      revertFrom: (length) => {
+        const s = scene.#scene();
+        call(() => s.cancel_step_from(length));
+        scene.#settleHistory();
+      },
     });
   }
 

@@ -30,6 +30,7 @@ import {
   meshAdds,
   type MeshChange,
   type MeshHandle,
+  openStep,
   type RepairOp,
   Scene,
   type SectionHandle,
@@ -1571,10 +1572,11 @@ class Engine {
 
   /**
    * Whether a repair list runs one operation per chunk, inside a history
-   * step: one undo step, reverted when an operation fails, like the list
-   * call. Only where that is the same as the list call: more than one
-   * operation, no drag holding a step open, and no redo steps (the first
-   * recorded operation would drop them even if a later one fails).
+   * step (its own, or the one the caller holds open): one undo step,
+   * reverted when an operation fails, like the list call. Only where that is
+   * the same as the list call: more than one operation, no drag holding a
+   * step open, and no redo steps (the first recorded operation would drop
+   * them even if a later one fails).
    */
   #inSteps(req: Extract<Request, { kind: "edit" | "repair" }>): boolean {
     return (
@@ -1585,7 +1587,6 @@ class Engine {
         return name === "captureRestSizes" || name === "captureStrokeState";
       }) &&
       this.#drag === undefined &&
-      this.#stepDepth === 0 &&
       !this.#scene.canRedo()
     );
   }
@@ -1595,7 +1596,12 @@ class Engine {
     const mesh = this.#mesh(req.id);
     const ops = req.payload as RepairOp[];
     const reports: unknown[] = [];
-    s.beginStep();
+    // A step the caller holds open also has what came before this list, such
+    // as the earlier dabs of a stroke: only the list itself is ever reverted.
+    const held = this.#stepDepth > 0 ? openStep(s).length() : undefined;
+    if (held === undefined) {
+      s.beginStep();
+    }
     try {
       for (let k = 0; k < ops.length; k++) {
         if (k > 0) {
@@ -1607,11 +1613,17 @@ class Engine {
       }
     } catch (e) {
       if (!isPoison(e)) {
-        s.cancelStep();
+        if (held === undefined) {
+          s.cancelStep();
+        } else {
+          openStep(s).revertFrom(held);
+        }
       }
       throw e;
     }
-    s.endStep();
+    if (held === undefined) {
+      s.endStep();
+    }
     if (req.qid !== undefined) {
       b.replies.push({ qid: req.qid, ok: true, value: reports });
     }

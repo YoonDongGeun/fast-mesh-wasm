@@ -115,12 +115,12 @@ class Edits { constructor(options: EditsOptions); /* 6.2절 */ dispose(): void }
 
 ### Task 5: 열린 단계 안에서도 점을 나눠 처리한다 (`#inSteps`, 따로 떼어 낼 수 있는 커밋)
 
-**Files:** Modify `packages/fast-mesh-wasm/src/worker/engine.ts`. Test: `packages/fast-mesh-wasm/test/worker-stroke-chunks.test.ts`. Create `scripts/stroke-pace.mjs`(100만 삼각형, 2초 드래그 측정. `scripts/sculpt-frames.mjs`는 새 화면에서 시작되지 않는다).
+**Files:** Modify `packages/fast-mesh-wasm/src/worker/engine.ts`. Test: `packages/fast-mesh-wasm/test/worker-stroke-chunks.test.ts`. 측정은 새 스크립트를 만들지 않고 `scripts/sculpt-frames.mjs`를 새 화면에서 돌게 고쳐서 한다. 실패한 목록만 되돌리려면 엔진에 열린 단계의 일부만 되돌리는 함수가 필요하다: `Scene::step_len`, `Scene::cancel_step_from`(Rust), `openStep(scene)`(TS, 엔진 전용).
 
-- [ ] **Step 1:** 실패하는 테스트. 단계를 연 채 연산 8개짜리 `repair` 목록을 보내면 `onChunk`의 `repairOp`가 8번 온다. 그 목록의 5번째가 실패하면 약속은 거절되고, 앞서 보낸 목록에서 칠한 것은 남으며, 이어서 `endStep()`하면 한 단계로 확정된다. 실패한 목록 자신이 바꾼 것은 남지 않는다(목록 호출과 같은 뜻).
-- [ ] **Step 2:** 실행 → FAIL(1번).
-- [ ] **Step 3:** 구현. 단계가 열려 있을 때는 새 단계를 여닫거나 `cancelStep()`하지 않는다.
-- [ ] **Step 4:** PASS. `stroke-pace.mjs`로 2초에 400번 이상, 가장 긴 멈춤 100ms 이하. 커밋 `fix(worker): keep yielding between dabs while a step is open`.
+- [x] **Step 1:** 실패하는 테스트. 단계를 연 채 연산 8개짜리 `repair` 목록을 보내면 `onChunk`의 `repairOp`가 8번 온다. 그 목록의 5번째가 실패하면 약속은 거절되고, 앞서 보낸 목록에서 칠한 것은 남으며, 이어서 `endStep()`하면 한 단계로 확정된다. 실패한 목록 자신이 바꾼 것은 남지 않는다(목록 호출과 같은 뜻).
+- [x] **Step 2:** 실행 → FAIL(1번).
+- [x] **Step 3:** 구현. 단계가 열려 있을 때는 새 단계를 여닫거나 `cancelStep()`하지 않는다.
+- [x] **Step 4:** PASS. `sculpt-frames.mjs`로 2초에 400번 이상, 가장 긴 멈춤 100ms 이하(결과: 424·433번, 62·66ms). 커밋 `fix(worker): keep yielding between dabs while a step is open`.
 
 ### Task 6: 바꾸기 전의 스트로크를 기록한다
 
