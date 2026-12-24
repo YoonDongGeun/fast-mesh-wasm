@@ -6,26 +6,13 @@
 // the Mesh Edit shelf, the command palette or by dropping an image; Esc inside
 // it, Cancel or × close it.
 import { useEffect, useRef } from "react";
-import { useEditor } from "../../../editor-core/react";
 import { IMAGE_ACCEPT } from "../../../io/height-image";
 import { LengthInput } from "../../../shared/ui/LengthInput";
-import { useReliefDialog } from "../ux/relief-dialog-state";
 import { useReliefTool } from "../ux/use-relief-tool";
 import "../../home/ui/create-dialog.css";
 import "./relief-dialog.css";
 
 const AXES = ["X", "Y", "Z"] as const;
-
-export function ReliefDialog() {
-  const editor = useEditor();
-  const open = useReliefDialog(editor, (s) => s.open);
-  const session = useReliefDialog(editor, (s) => s.session);
-  if (!open) {
-    return null;
-  }
-  // A fresh form per opening.
-  return <ReliefForm key={session} />;
-}
 
 /** The image's brightness, small. */
 function Thumbnail(props: { grey: Float32Array; width: number; height: number }) {
@@ -46,7 +33,7 @@ function Thumbnail(props: { grey: Float32Array; width: number; height: number })
   return <canvas ref={canvas} className="relief-thumbnail" width={width} height={height} aria-hidden="true" />;
 }
 
-function ReliefForm() {
+export function ReliefDialog() {
   const f = useReliefTool();
   const { image, params } = f;
   return (

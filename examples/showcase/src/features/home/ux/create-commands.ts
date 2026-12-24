@@ -1,7 +1,7 @@
 // The command palette's Create entries (#259): one that opens the Create
 // dialog on its last shape, and one per shape that opens it on that shape.
-import type { CommandPaletteItem } from "../../../editor-core";
-import { createDialogOf } from "./create-dialog-state";
+import { type CommandPaletteItem, type Editor, openToolWith } from "../../../editor-core";
+import type { CreateTool } from "../tools/create-tool";
 import { CREATE_SHAPES } from "./create-shapes";
 
 /** Extra words a shape answers to in the palette's search. */
@@ -15,8 +15,7 @@ const SYNONYMS: Partial<Record<string, string>> = {
   arrow: "pointer direction",
 };
 
-export function createPrimitiveCommands(app: object): CommandPaletteItem[] {
-  const dialog = createDialogOf(app);
+export function createPrimitiveCommands(editor: Editor): CommandPaletteItem[] {
   const words = "create add new primitive shape mesh";
   return [
     {
@@ -24,7 +23,7 @@ export function createPrimitiveCommands(app: object): CommandPaletteItem[] {
       title: "Create Shape…",
       category: "Action",
       keywords: `${words} ${CREATE_SHAPES.map((s) => s.label.toLowerCase()).join(" ")}`,
-      run: () => dialog.open(),
+      run: () => editor.openTool("create"),
     },
     ...CREATE_SHAPES.map(
       (s): CommandPaletteItem => ({
@@ -32,7 +31,7 @@ export function createPrimitiveCommands(app: object): CommandPaletteItem[] {
         title: `Create: ${s.label}`,
         category: "Action",
         keywords: `${words} ${s.label.toLowerCase()} ${SYNONYMS[s.kind] ?? ""}`,
-        run: () => dialog.open(s.kind),
+        run: () => openToolWith<CreateTool>(editor, "create", (tool) => tool.startWith(s.kind)),
       }),
     ),
   ];

@@ -5,13 +5,12 @@
 import { useThree } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo } from "react";
 import * as THREE from "three";
-import { useEditor } from "../../../editor-core/react";
+import { useStoreSlice, useTool } from "../../../editor-core/react";
 import { buildCreatePreview } from "../../home/ui/CreatePreviewLayer";
-import { useReliefDialog } from "../ux/relief-dialog-state";
+import { ReliefTool } from "../tools/relief-tool";
 
 export function ReliefPreviewLayer() {
-  const editor = useEditor();
-  const preview = useReliefDialog(editor, (s) => s.preview);
+  const preview = useStoreSlice(useTool(ReliefTool), (s) => s.preview);
   const invalidate = useThree((s) => s.invalidate);
   const mesh = preview?.mesh ?? null;
   const built = useMemo(() => (mesh === null ? null : buildCreatePreview(mesh)), [mesh]);

@@ -8,6 +8,7 @@ import { createWorkerScene, type WorkerLike, type WorkerScene } from "fast-mesh-
 import { Editor } from "../../src/editor-core";
 import type { Item } from "../../src/editor-core/document/editor-document";
 import { historyMistake } from "../../src/editor-core/history-watch";
+import { ALL_TOOLS, addTools } from "./tools";
 
 /** The engine Worker of the SDK's own tests, on `worker_threads`. */
 export class NodeWorker implements WorkerLike {
@@ -93,6 +94,7 @@ export async function createWorkerEditor(): Promise<WorkerEditor> {
   const scene = await createWorkerScene({ createWorker: () => new NodeWorker() });
   const store = createSceneStore(scene);
   const editor = new Editor({ store });
+  addTools(editor, ...ALL_TOOLS);
   const frames = setInterval(() => store.commitFrame(), 8);
   const busy = () =>
     editor.edits.current !== null ||

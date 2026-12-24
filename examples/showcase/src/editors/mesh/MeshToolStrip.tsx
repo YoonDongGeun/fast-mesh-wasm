@@ -14,9 +14,6 @@ import {
   type ToolTab,
   toolsOf,
 } from "../../editor-core/tool-catalog";
-import { createDialogOf } from "../../features/home/ux/create-dialog-state";
-import { reliefDialogOf } from "../../features/mesh-edit/ux/relief-dialog-state";
-import { textDialogOf } from "../../features/mesh-edit/ux/text-dialog-state";
 import type { EditorContextProps } from "../../shell/editors/registry";
 import { Icon, type IconName } from "../../shared/ui/Icons";
 
@@ -129,7 +126,7 @@ export function MeshToolStrip() {
               className="mesh-tool-btn"
               data-action="create-primitive"
               title="Add a parametric box, sphere, cylinder or torus"
-              onClick={() => createDialogOf(editor).open()}
+              onClick={() => editor.openTool("create")}
             >
               <Icon name="cube" size={18} />
               <span>Add Shape…</span>
@@ -207,7 +204,7 @@ export function MeshToolStrip() {
               type="button"
               className="mesh-tool-btn"
               data-action="create-primitive"
-              onClick={() => createDialogOf(editor).open()}
+              onClick={() => editor.openTool("create")}
             >
               <Icon name="cube" size={18} />
               <span>Create Shape…</span>
@@ -216,7 +213,7 @@ export function MeshToolStrip() {
               type="button"
               className="mesh-tool-btn"
               data-action="text-tool"
-              onClick={() => textDialogOf(editor).open()}
+              onClick={() => editor.openTool("text")}
             >
               <Icon name="sparkles" size={18} />
               <span>Text…</span>
@@ -225,7 +222,7 @@ export function MeshToolStrip() {
               type="button"
               className="mesh-tool-btn"
               data-action="image-to-relief"
-              onClick={() => reliefDialogOf(editor).open()}
+              onClick={() => editor.openTool("relief")}
             >
               <Icon name="layers" size={18} />
               <span>Image Relief…</span>

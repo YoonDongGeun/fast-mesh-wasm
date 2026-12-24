@@ -8,13 +8,12 @@
 import { useScene, useSelection } from "fast-mesh-wasm/react";
 import { useEffect, useState } from "react";
 import type { Vec3 } from "../../../io/mesh-data";
-import { useCommandRunner, useDocument, useEditor, useToolState, useView } from "../../../editor-core/react";
+import { useCommandRunner, useDocument, useEditor, useTool, useToolState, useView } from "../../../editor-core/react";
 import type { EditorTools } from "../../../editor-core/state/editor-tools";
 import { ADD_MESH, addPrimitive, allLanded, PREVIEW_DEBOUNCE_MS, uniqueName } from "../../../engine/ops/create-mesh";
-import { useCreateDialog } from "../../home/ux/create-dialog-state";
 import { selectMesh } from "../../select/ux/selection";
 import { formatLength } from "../../../shared/ux/units";
-import { textDialogOf } from "./text-dialog-state";
+import { TextTool } from "../tools/text-tool";
 import { loadTextFont, type TypefaceFont } from "./text-font";
 import { buildTextMesh, type TextMesh, type TextParams, textParamsProblem } from "./text-mesh";
 import { armTextStamp, type TextStampMode } from "./text-stamp";
@@ -77,11 +76,10 @@ export function useTextTool() {
   const { busy, activeLabel } = useCommandRunner();
   const store = useScene();
   const [, select] = useSelection();
-  const dialog = textDialogOf(editor);
+  const tool = useTool(TextTool);
   const units = useView((s) => s.units);
   const items = useDocument((s) => s.items);
   const text = useToolState((s) => s.wave6.printPrep.placeParams.text);
-  const createOpen = useCreateDialog(editor, (s) => s.open);
   const [font, setFont] = useState<TypefaceFont | null>(null);
   const [nameDraft, setNameDraft] = useState<string | null>(null);
   const name = nameDraft ?? uniqueName(defaultTextName(text.text), items.map((i) => i.name));
@@ -91,13 +89,6 @@ export function useTextTool() {
   const key = JSON.stringify(text);
   const [built, setBuilt] = useState<{ key: string; mesh: TextMesh } | null>(null);
   const [error, setError] = useState<string | null>(null);
-
-  // The Create dialog floats in the same place: opening it closes this one.
-  useEffect(() => {
-    if (createOpen) {
-      dialog.close();
-    }
-  }, [createOpen, dialog]);
 
   // The font loads when the dialog first opens.
   useEffect(() => {
@@ -143,9 +134,9 @@ export function useTextTool() {
   // The last built text stays up while the next one is made.
   const shown = problem === null ? (built?.mesh ?? null) : null;
   useEffect(() => {
-    dialog.setPreview(shown === null ? null : { mesh: shown, centre, rotationDeg });
-  }, [dialog, shown, centre, rotationDeg]);
-  useEffect(() => () => dialog.setPreview(null), [dialog]);
+    tool.setPreview(shown === null ? null : { mesh: shown, centre, rotationDeg });
+  }, [tool, shown, centre, rotationDeg]);
+  useEffect(() => () => tool.setPreview(null), [tool]);
 
   const create = async () => {
     if (problem !== null || font === null) {
@@ -166,7 +157,7 @@ export function useTextTool() {
     });
     if (item !== undefined) {
       selectMesh(document, select, store.getSnapshot().selection, item.mesh, false);
-      dialog.close();
+      editor.closeTool();
     }
   };
 
@@ -176,7 +167,7 @@ export function useTextTool() {
       return;
     }
     armTextStamp(editor, text, mode);
-    dialog.close();
+    editor.closeTool();
   };
 
   const pending = problem === null && (font === null || built?.key !== key);
@@ -212,6 +203,6 @@ export function useTextTool() {
     creating: activeLabel === ADD_MESH,
     create,
     placeOnSurface,
-    cancel: () => dialog.close(),
+    cancel: () => editor.closeTool(),
   };
 }

@@ -9,14 +9,14 @@ import { resolve } from "node:path";
 import { act, type ReactNode } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { init } from "../../../../packages/fast-mesh-wasm/dist/web.js";
+import { openToolWith } from "../../src/editor-core";
+import type { DialogToolId } from "../../src/editor-core/tool-catalog";
 import { CreatePrimitiveDialog } from "../../src/features/home/ui/CreatePrimitiveDialog";
-import { createDialogOf } from "../../src/features/home/ux/create-dialog-state";
 import { InspectPanel } from "../../src/features/inspect/ui/InspectPanel";
 import { extendPath, startPath, surfacePathOf, traceLeg } from "../../src/features/inspect/ux/surface-paths";
 import { ReliefDialog } from "../../src/features/mesh-edit/ui/ReliefDialog";
 import { TextDialog } from "../../src/features/mesh-edit/ui/TextDialog";
-import { reliefDialogOf } from "../../src/features/mesh-edit/ux/relief-dialog-state";
-import { textDialogOf } from "../../src/features/mesh-edit/ux/text-dialog-state";
+import type { ReliefTool } from "../../src/features/mesh-edit/tools/relief-tool";
 import { PointsPanel } from "../../src/features/points/ui/PointsPanel";
 import { createSyntheticSphereCloud } from "../../src/features/points/ux/point-cloud";
 import { PolylineList } from "../../src/features/polylines/ui/PolylineList";
@@ -24,6 +24,7 @@ import { PolylinePanel } from "../../src/features/polylines/ui/PolylinePanel";
 import { makeCurve } from "../../src/features/polylines/ux/polyline";
 import { encodeHeightPng } from "../../src/io/height-image-client";
 import { expectOneEdit, expectOneEditPerClick, mountPanel, type OneEdit, stateOf } from "../helpers/one-edit";
+import { WhileOpen } from "../helpers/tools";
 import { allDone, createWorkerEditor, type WorkerEditor } from "../helpers/worker-editor";
 
 // The page's own wasm, for the point cloud's normals: under jsdom the web build initialised below.
@@ -45,6 +46,7 @@ beforeEach(async () => {
 afterEach(() => w.dispose());
 
 const settle = () => act(async () => w.settle());
+const isOpen = (tool: DialogToolId) => w.editor.toolbox.getSnapshot().tool === tool;
 const polylines = () => w.editor.document.getSnapshot().polylines;
 const names = () => w.editor.document.getSnapshot().items.map((i) => i.name);
 
@@ -234,29 +236,34 @@ describe("the dialogs that add a mesh", () => {
   }
 
   it("Create", async () => {
-    const dialog = createDialogOf(w.editor);
     const button = '[data-action="create-primitive-confirm"]';
-    dialog.open("box");
-    await expectNothingLeft(<CreatePrimitiveDialog />, button, "Add Mesh");
-    expect(dialog.getSnapshot().open).toBe(true);
+    const createDialog = (
+      <WhileOpen tool="create">
+        <CreatePrimitiveDialog />
+      </WhileOpen>
+    );
+    w.editor.openTool("create");
+    await expectNothingLeft(createDialog, button, "Add Mesh");
+    expect(isOpen("create")).toBe(true);
     await expectAdded(
-      <CreatePrimitiveDialog />,
+      createDialog,
       button,
       "[data-create-status]",
       { label: "Add Mesh", detail: "Box", failAt: [[w.store, "addMesh"]] },
-      () => dialog.getSnapshot().open,
+      () => isOpen("create"),
     );
   });
 
   it("Text", async () => {
-    const dialog = textDialogOf(w.editor);
-    dialog.open();
+    w.editor.openTool("text");
     await expectAdded(
-      <TextDialog />,
+      <WhileOpen tool="text">
+        <TextDialog />
+      </WhileOpen>,
       '[data-action="text-create"]',
       "[data-text-status]",
       { label: "Add Mesh", detail: "Text", failAt: [[w.store, "addMesh"]] },
-      () => dialog.getSnapshot().open,
+      () => isOpen("text"),
     );
   });
 
@@ -264,14 +271,15 @@ describe("the dialogs that add a mesh", () => {
     const heights = Float32Array.from({ length: 21 * 11 }, (_, i) => (i % 21) / 20);
     const png = await encodeHeightPng(heights, 21, 11, 1);
     const image = new NodeFile([png as never], "ramp.png", { type: "image/png" }) as unknown as File;
-    const dialog = reliefDialogOf(w.editor);
-    dialog.open({ image, json: null });
+    openToolWith<ReliefTool>(w.editor, "relief", (tool) => tool.take({ image, json: null }));
     await expectAdded(
-      <ReliefDialog />,
+      <WhileOpen tool="relief">
+        <ReliefDialog />
+      </WhileOpen>,
       '[data-action="relief-create"]',
       "[data-relief-status]",
       { label: "Add Mesh", detail: "ramp", failAt: [[w.scene, "addHeightfield"]] },
-      () => dialog.getSnapshot().open,
+      () => isOpen("relief"),
     );
   });
 });

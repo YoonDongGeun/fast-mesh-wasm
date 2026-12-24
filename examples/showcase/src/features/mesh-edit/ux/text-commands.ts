@@ -2,10 +2,9 @@
 // dialog, and two that arm Place Mesh with the current text to emboss or
 // engrave it on a clicked surface.
 import type { CommandPaletteItem, Editor } from "../../../editor-core";
-import { textDialogOf } from "./text-dialog-state";
 import { armTextStamp } from "./text-stamp-arm";
 
-type TextCommandsTarget = Pick<Editor, "toolState" | "view">;
+type TextCommandsTarget = Pick<Editor, "openTool" | "toolState" | "view">;
 
 export function textCommands(target: TextCommandsTarget): CommandPaletteItem[] {
   const words = "text letters lettering label font word type 3d";
@@ -16,7 +15,7 @@ export function textCommands(target: TextCommandsTarget): CommandPaletteItem[] {
       title: "Create Text…",
       category: "Action",
       keywords: `${words} create add new mesh solid extrude`,
-      run: () => textDialogOf(target).open(),
+      run: () => target.openTool("text"),
     },
     {
       id: "tool:text-emboss",

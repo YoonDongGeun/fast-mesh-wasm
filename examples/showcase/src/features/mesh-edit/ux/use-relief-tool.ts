@@ -5,12 +5,18 @@
 // full, adds the relief as one edit, selects it and closes the dialog.
 import { useScene } from "fast-mesh-wasm/react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useCommandRunner, useDocument, useEditor, useView } from "../../../editor-core/react";
+import {
+  useCommandRunner,
+  useDocument,
+  useEditor,
+  useStoreSlice,
+  useTool,
+  useView,
+} from "../../../editor-core/react";
 import { generateRelief, runAddRelief } from "../../../engine/workbench-ops";
 import { type HeightImageInfo, parseHeightMapFile } from "../../../io/height-image";
 import { closeHeightImage, heightImageGrid, openHeightImage } from "../../../io/height-image-client";
 import type { Vec3 } from "../../../io/mesh-data";
-import { useCreateDialog } from "../../home/ux/create-dialog-state";
 import { ADD_MESH, defaultBaseSize, PREVIEW_DEBOUNCE_MS, uniqueName } from "../../../engine/ops/create-mesh";
 import { eulerDegToMat3 } from "../../transform/ux/transform-math";
 import {
@@ -26,8 +32,7 @@ import {
   reliefProblem,
   splitReliefFiles,
 } from "./relief";
-import { reliefDialogOf, type ReliefPreview, useReliefDialog } from "./relief-dialog-state";
-import { useTextDialog } from "./text-dialog-state";
+import { type ReliefPreview, ReliefTool } from "../tools/relief-tool";
 
 /** The thumbnail's longer side, in samples. */
 const THUMBNAIL = 120;
@@ -53,12 +58,10 @@ export function useReliefTool() {
   const editor = useEditor();
   const { busy, activeLabel } = useCommandRunner();
   const store = useScene();
-  const dialog = reliefDialogOf(editor);
+  const tool = useTool(ReliefTool);
   const units = useView((s) => s.units);
   const items = useDocument((s) => s.items);
-  const files = useReliefDialog(editor, (s) => s.files);
-  const createOpen = useCreateDialog(editor, (s) => s.open);
-  const textOpen = useTextDialog(editor, (s) => s.open);
+  const files = useStoreSlice(tool, (s) => s.files);
   // Sized once per opening, from the meshes listed then.
   const [baseSize] = useState(() => defaultBaseSize(items));
   const [image, setImage] = useState<OpenImage | null>(null);
@@ -154,13 +157,6 @@ export function useReliefTool() {
     [],
   );
 
-  // The other dialogs float in the same place: opening one closes this one.
-  useEffect(() => {
-    if (createOpen || textOpen) {
-      dialog.close();
-    }
-  }, [createOpen, textOpen, dialog]);
-
   const problem = image === null || params === null ? null : reliefProblem(params, image);
   const key = image === null || params === null ? "" : JSON.stringify([image.id, params]);
 
@@ -199,9 +195,9 @@ export function useReliefTool() {
   // The last generated relief stays up while the next one is made.
   const shown = image !== null && problem === null ? (preview?.mesh ?? null) : null;
   useEffect(() => {
-    dialog.setPreview(shown === null ? null : { mesh: shown, centre, rotationDeg });
-  }, [dialog, shown, centre, rotationDeg]);
-  useEffect(() => () => dialog.setPreview(null), [dialog]);
+    tool.setPreview(shown === null ? null : { mesh: shown, centre, rotationDeg });
+  }, [tool, shown, centre, rotationDeg]);
+  useEffect(() => () => tool.setPreview(null), [tool]);
 
   const name = nameDraft ?? uniqueName(image === null ? "Relief" : reliefName(image.name), items.map((i) => i.name));
 
@@ -224,7 +220,7 @@ export function useReliefTool() {
       });
     });
     if (added !== undefined) {
-      dialog.close();
+      editor.closeTool();
     }
   };
 
@@ -272,6 +268,6 @@ export function useReliefTool() {
       }
     },
     create,
-    cancel: () => dialog.close(),
+    cancel: () => editor.closeTool(),
   };
 }

@@ -4,11 +4,8 @@
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useEditor, useView } from "../../editor-core/react";
-import { createDialogOf } from "../../features/home/ux/create-dialog-state";
 import { bigFileParams, useImportScaleDraft } from "../../features/home/ux/mesh-list";
 import { useProjectFile } from "../../features/home/ux/use-project-file";
-import { reliefDialogOf } from "../../features/mesh-edit/ux/relief-dialog-state";
-import { textDialogOf } from "../../features/mesh-edit/ux/text-dialog-state";
 import { formatTriangles } from "../../io/big-file";
 import { PHANTOM_NAMES, type PhantomKind } from "../../io/phantom";
 import { SAMPLE_NAMES, type SampleKind } from "../../io/vtkjs";
@@ -141,7 +138,7 @@ export function AddMenuPopover(props: {
             className="add-popover-item"
             onClick={() => {
               onClose();
-              createDialogOf(editor).open();
+              editor.openTool("create");
             }}
           >
             <Icon name="cube" size={14} />
@@ -152,7 +149,7 @@ export function AddMenuPopover(props: {
             className="add-popover-item"
             onClick={() => {
               onClose();
-              textDialogOf(editor).open();
+              editor.openTool("text");
             }}
           >
             <Icon name="sparkles" size={14} />
@@ -163,7 +160,7 @@ export function AddMenuPopover(props: {
             className="add-popover-item full"
             onClick={() => {
               onClose();
-              reliefDialogOf(editor).open();
+              editor.openTool("relief");
             }}
           >
             <Icon name="layers" size={14} />

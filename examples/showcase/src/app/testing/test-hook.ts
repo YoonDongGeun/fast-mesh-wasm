@@ -15,6 +15,7 @@ import { buildCollisionRows, readSectionContours } from "../../features/home/ux/
 import { shadeProbe } from "./shade-probe";
 import { createProjectPort, type Editor } from "../../editor-core";
 import { installHistoryWatch } from "../../editor-core/history-watch";
+import type { ToolId } from "../../editor-core/tool-catalog";
 import { getMeshMaterialCache } from "../../viewport/ux/mesh-material-cache";
 import { getEditorViewportRuntime } from "../../viewport/ux/three-viewport-adapter";
 import { getSliceQuads } from "../../features/ct/ux/slice-quads-slot";
@@ -26,13 +27,13 @@ import { geodesicMapProbe } from "../../features/inspect/ux/use-geodesic-map";
 import { pathLength } from "../../features/inspect/ux/surface-paths";
 import { readWorldBoxes } from "../../features/build-plate/ux/footprint";
 import { curveLength, pointCount } from "../../features/polylines/ux/polyline";
-import { createDialogOf } from "../../features/home/ux/create-dialog-state";
 import { latticePreviewOf } from "../../features/mesh-edit/ux/lattice-preview-state";
-import { textDialogOf } from "../../features/mesh-edit/ux/text-dialog-state";
-import { reliefDialogOf } from "../../features/mesh-edit/ux/relief-dialog-state";
 import { DEFAULT_HEIGHT_MAP, exportHeightMap, frameOptions, type HeightMapView, viewAxes } from "../../features/home/ux/height-map-export";
 import { objectInfoOf } from "../../features/inspect/ux/object-info-state";
 import { surfacePathOf } from "../../features/inspect/ux/surface-paths";
+import { CreateTool } from "../../features/home/tools/create-tool";
+import { ReliefTool } from "../../features/mesh-edit/tools/relief-tool";
+import { TextTool } from "../../features/mesh-edit/tools/text-tool";
 import { alignToolOf } from "../../features/transform/ux/align-state";
 import { placementToolOf } from "../../features/transform/ux/placement-picks";
 
@@ -52,6 +53,9 @@ export function installTestHook(
     }
     return item;
   };
+  const isOpen = (tool: ToolId) => editor.toolbox.getSnapshot().tool === tool;
+  const trianglesOf = (preview: { mesh: { indices: { length: number } } } | null | undefined) =>
+    (preview?.mesh.indices.length ?? 0) / 3;
   const projectPort = createProjectPort(editor);
   editor.onDispose(installHistoryWatch(editor));
   const baseColors = new Map<unknown, THREE.Color>();
@@ -76,19 +80,19 @@ export function installTestHook(
     },
     /** The Create dialog: whether it is open, its shape, and the preview's triangles (0 with none). */
     createDialog: () => {
-      const d = createDialogOf(editor).getSnapshot();
-      return { open: d.open, kind: d.kind, previewTriangles: (d.preview?.mesh.indices.length ?? 0) / 3 };
+      const d = editor.toolbox.get(CreateTool)?.getSnapshot();
+      return { open: isOpen("create"), kind: d?.kind ?? "box", previewTriangles: trianglesOf(d?.preview) };
     },
     /** The Text dialog: whether it is open, and the preview's triangles (0 with none). */
-    textDialog: () => {
-      const d = textDialogOf(editor).getSnapshot();
-      return { open: d.open, previewTriangles: (d.preview?.mesh.indices.length ?? 0) / 3 };
-    },
+    textDialog: () => ({
+      open: isOpen("text"),
+      previewTriangles: trianglesOf(editor.toolbox.get(TextTool)?.getSnapshot().preview),
+    }),
     /** The Image to Relief dialog: whether it is open, and the preview's triangles (0 with none). */
-    reliefDialog: () => {
-      const d = reliefDialogOf(editor).getSnapshot();
-      return { open: d.open, previewTriangles: (d.preview?.mesh.indices.length ?? 0) / 3 };
-    },
+    reliefDialog: () => ({
+      open: isOpen("relief"),
+      previewTriangles: trianglesOf(editor.toolbox.get(ReliefTool)?.getSnapshot().preview),
+    }),
     /** Exports a height map of the named mesh, without the downloads: the PNG's bytes, the JSON and the pixels that see a surface. */
     heightMap: async (name: string, from: HeightMapView = "top", resolution = DEFAULT_HEIGHT_MAP.resolution) => {
       const axes = viewAxes(from, runtime().camera);

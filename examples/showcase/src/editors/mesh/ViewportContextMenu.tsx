@@ -15,7 +15,6 @@ import type {
 } from "../../editor-core/state/types";
 import type { ToolId } from "../../editor-core/tool-catalog";
 import { sculptBrush, type BrushId } from "../../features/sculpt/ux/sculpt";
-import { createDialogOf } from "../../features/home/ux/create-dialog-state";
 import { Icon } from "../../shared/ui/Icons";
 
 export interface ViewportContextMenuProps {
@@ -702,7 +701,7 @@ export function ViewportContextMenu(props: ViewportContextMenuProps) {
             data-action="vp-ctx-create-shape"
             onClick={() => {
               onClose();
-              createDialogOf(editor).open();
+              editor.openTool("create");
             }}
           >
             <Icon name="cube" size={13} />

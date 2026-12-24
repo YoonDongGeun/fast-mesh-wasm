@@ -162,6 +162,7 @@ export {
   ShowcasePointerRouter,
 } from "./pointer-router";
 export {
+  openToolWith,
   ShowcaseTool,
   type ShowcaseToolBox,
   type ShowcaseToolClass,

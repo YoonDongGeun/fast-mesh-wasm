@@ -6,7 +6,6 @@ import { useEditor, useToolState, useView } from "../../../editor-core/react";
 import { LengthInput } from "../../../shared/ui/LengthInput";
 import { textParamsProblem } from "../ux/text-mesh";
 import { textStampEffect } from "../ux/text-stamp";
-import { textDialogOf } from "../ux/text-dialog-state";
 import { updateText } from "../ux/use-text-tool";
 
 export function TextStampFields() {
@@ -62,7 +61,7 @@ export function TextStampFields() {
             onMm={(mm) => updateText(editor.toolState, { spacing: mm })}
           />
         </label>
-        <button type="button" data-modeling-place-text-dialog onClick={() => textDialogOf(editor).open()}>
+        <button type="button" data-modeling-place-text-dialog onClick={() => editor.openTool("text")}>
           Text…
         </button>
       </div>

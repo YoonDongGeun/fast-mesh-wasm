@@ -6,8 +6,8 @@ import { useThree } from "@react-three/fiber";
 import type { PrimitiveMesh } from "fast-mesh-wasm";
 import { useEffect, useLayoutEffect, useMemo } from "react";
 import * as THREE from "three";
-import { useEditor } from "../../../editor-core/react";
-import { useCreateDialog } from "../ux/create-dialog-state";
+import { useStoreSlice, useTool } from "../../../editor-core/react";
+import { CreateTool } from "../tools/create-tool";
 
 /** Shapes up to this many triangles also draw their wireframe. */
 export const PREVIEW_WIRE_TRIANGLES = 200_000;
@@ -57,7 +57,7 @@ export function buildCreatePreview(mesh: PrimitiveMesh): { root: THREE.Group; di
 }
 
 export function CreatePreviewLayer() {
-  const preview = useCreateDialog(useEditor(), (s) => s.preview);
+  const preview = useStoreSlice(useTool(CreateTool), (s) => s.preview);
   const invalidate = useThree((s) => s.invalidate);
   const mesh = preview?.mesh ?? null;
   const built = useMemo(() => (mesh === null ? null : buildCreatePreview(mesh)), [mesh]);

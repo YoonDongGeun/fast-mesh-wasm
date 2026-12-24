@@ -241,7 +241,7 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
   cmds.push(...textCommands(editor));
   cmds.push(...buildPlateCommands({ view }, items.length > 0, selection !== null, editor));
   cmds.push(...polylineCommands({ document: doc, view }, editor));
-  cmds.push(...reliefCommands(view, editor));
+  cmds.push(...reliefCommands(editor));
 
   cmds.push(
     {

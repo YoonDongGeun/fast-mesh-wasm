@@ -6,7 +6,7 @@ import { generatePrimitive, type PrimitiveShape, Scene, type SceneLike } from "f
 import { createSceneStore } from "fast-mesh-wasm/store";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createPrimitiveCommands } from "../src/features/home/ux/create-commands";
-import { createDialogOf } from "../src/features/home/ux/create-dialog-state";
+import { CreateTool } from "../src/features/home/tools/create-tool";
 import {
   addPrimitive,
   allLanded,
@@ -199,23 +199,21 @@ describe("addPrimitive", () => {
   });
 });
 
-describe("Create dialog state and commands", () => {
-  it("opens afresh, keeps a preview only while open, and clears it on close", () => {
+describe("Create tool and commands", () => {
+  it("starts the dialog afresh on each opening, and drops the preview on closing", () => {
     const { editor } = createTestEditor();
-    const dialog = createDialogOf(editor);
-    expect(createDialogOf(editor)).toBe(dialog);
-    expect(createDialogOf(createTestEditor().editor)).not.toBe(dialog);
+    const tool = editor.toolbox.get(CreateTool)!;
     const mesh = generatePrimitive({ kind: "box" });
-    dialog.setPreview({ mesh, centre: [0, 0, 0], rotationDeg: [0, 0, 0] });
-    expect(dialog.getSnapshot().preview).toBeNull();
-    dialog.open("torus");
-    expect(dialog.getSnapshot()).toMatchObject({ open: true, kind: "torus", session: 1 });
-    dialog.setPreview({ mesh, centre: [1, 2, 3], rotationDeg: [0, 0, 0] });
-    expect(dialog.getSnapshot().preview?.centre).toEqual([1, 2, 3]);
-    dialog.close();
-    expect(dialog.getSnapshot()).toMatchObject({ open: false, preview: null });
-    dialog.open();
-    expect(dialog.getSnapshot()).toMatchObject({ open: true, kind: "torus", session: 2 });
+    editor.openTool("create");
+    expect(tool.getSnapshot()).toMatchObject({ kind: "box", session: 1, preview: null });
+    tool.setKind("torus");
+    tool.setPreview({ mesh, centre: [1, 2, 3], rotationDeg: [0, 0, 0] });
+    expect(tool.getSnapshot()).toMatchObject({ kind: "torus", session: 1 });
+    expect(tool.getSnapshot().preview?.centre).toEqual([1, 2, 3]);
+    editor.closeTool();
+    expect(tool.getSnapshot().preview).toBeNull();
+    editor.openTool("create");
+    expect(tool.getSnapshot()).toMatchObject({ kind: "torus", session: 2 });
   });
 
   it("puts a Create entry and one per shape in the command palette", () => {
@@ -223,7 +221,8 @@ describe("Create dialog state and commands", () => {
     const cmds = createPrimitiveCommands(editor);
     expect(cmds.map((c) => c.id)).toEqual(["action:create-primitive", ...CREATE_SHAPES.map((s) => `create:${s.kind}`)]);
     cmds.find((c) => c.id === "create:icosphere")!.run();
-    expect(createDialogOf(editor).getSnapshot()).toMatchObject({ open: true, kind: "icosphere" });
+    expect(editor.toolbox.getSnapshot().tool).toBe("create");
+    expect(editor.toolbox.get(CreateTool)!.getSnapshot().kind).toBe("icosphere");
     expect(cmds.find((c) => c.id === "create:plane")!.keywords).toMatch(/grid/);
   });
 });

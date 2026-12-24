@@ -23,6 +23,7 @@ import { DEFAULT_STRENGTHS, sculptBrush, type BrushId } from "../../src/features
 import { useMaskPaintDisarm, useMaskTracker } from "../../src/features/sculpt/ux/use-mask-tracker";
 import { ThreeViewportAdapter } from "../../src/viewport/ux/three-viewport-adapter";
 import { ViewportRuntimeProvider } from "../../src/viewport/ux/viewport-runtime";
+import { ALL_TOOLS, addTools } from "./tools";
 
 const WIDTH = 400;
 const HEIGHT = 300;
@@ -242,6 +243,7 @@ export async function recordStroke(
   const scene = await connecting;
   const store = createSceneStore(scene);
   const editor = new Editor({ store });
+  addTools(editor, ...ALL_TOOLS);
   const frames = setInterval(() => store.commitFrame(), 8);
   const shape = ball();
   const [a, b] = (["A", "B"] as const).map((name, k) =>

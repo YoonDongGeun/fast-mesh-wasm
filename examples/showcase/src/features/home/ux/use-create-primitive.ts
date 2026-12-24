@@ -8,9 +8,9 @@ import type { PrimitiveMesh, PrimitiveShapeKind } from "fast-mesh-wasm";
 import { useScene, useSelection } from "fast-mesh-wasm/react";
 import { useEffect, useMemo, useState } from "react";
 import type { Vec3 } from "../../../io/mesh-data";
-import { useCommandRunner, useDocument, useEditor, useView } from "../../../editor-core/react";
+import { useCommandRunner, useDocument, useEditor, useTool, useView } from "../../../editor-core/react";
 import { selectMesh } from "../../../shared/domain/selection";
-import { createDialogOf } from "./create-dialog-state";
+import { CreateTool } from "../tools/create-tool";
 import {
   ADD_MESH,
   addPrimitive,
@@ -43,7 +43,7 @@ export function useCreatePrimitive(initialKind: PrimitiveShapeKind) {
   const { busy, activeLabel } = useCommandRunner();
   const store = useScene();
   const [, select] = useSelection();
-  const dialog = createDialogOf(editor);
+  const tool = useTool(CreateTool);
   const units = useView((s) => s.units);
   const items = useDocument((s) => s.items);
   // Sized once per opening, from the meshes listed then.
@@ -95,13 +95,13 @@ export function useCreatePrimitive(initialKind: PrimitiveShapeKind) {
   // The last generated mesh stays up while the next one is made.
   const shown = problem === null ? (generated?.mesh ?? null) : null;
   useEffect(() => {
-    dialog.setPreview(shown === null ? null : { mesh: shown, centre, rotationDeg });
-  }, [dialog, shown, centre, rotationDeg]);
-  useEffect(() => () => dialog.setPreview(null), [dialog]);
+    tool.setPreview(shown === null ? null : { mesh: shown, centre, rotationDeg });
+  }, [tool, shown, centre, rotationDeg]);
+  useEffect(() => () => tool.setPreview(null), [tool]);
 
   const setKind = (next: PrimitiveShapeKind) => {
     setKindState(next);
-    dialog.setKind(next);
+    tool.setKind(next);
   };
 
   const create = async () => {
@@ -120,7 +120,7 @@ export function useCreatePrimitive(initialKind: PrimitiveShapeKind) {
     });
     if (item !== undefined) {
       selectMesh(document, select, store.getSnapshot().selection, item.mesh, false);
-      dialog.close();
+      editor.closeTool();
     }
   };
 
@@ -151,6 +151,6 @@ export function useCreatePrimitive(initialKind: PrimitiveShapeKind) {
     busy,
     creating: activeLabel === ADD_MESH,
     create,
-    cancel: () => dialog.close(),
+    cancel: () => editor.closeTool(),
   };
 }

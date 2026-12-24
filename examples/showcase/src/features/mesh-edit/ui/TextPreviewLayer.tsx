@@ -5,13 +5,12 @@
 import { useThree } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo } from "react";
 import * as THREE from "three";
-import { useEditor } from "../../../editor-core/react";
+import { useStoreSlice, useTool } from "../../../editor-core/react";
 import { buildCreatePreview } from "../../home/ui/CreatePreviewLayer";
-import { useTextDialog } from "../ux/text-dialog-state";
+import { TextTool } from "../tools/text-tool";
 
 export function TextPreviewLayer() {
-  const editor = useEditor();
-  const preview = useTextDialog(editor, (s) => s.preview);
+  const preview = useStoreSlice(useTool(TextTool), (s) => s.preview);
   const invalidate = useThree((s) => s.invalidate);
   const mesh = preview?.mesh ?? null;
   const built = useMemo(() => (mesh === null ? null : buildCreatePreview(mesh)), [mesh]);

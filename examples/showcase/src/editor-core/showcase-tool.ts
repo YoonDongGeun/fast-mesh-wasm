@@ -5,7 +5,7 @@ import type { MeshHandle } from "fast-mesh-wasm";
 import { Tool, type ToolBox } from "fast-mesh-wasm/editor";
 import type { ShowcaseSettings } from "../shared/ux/settings";
 import type { Editor } from "./editor";
-import { toolEntry, type ToolMap } from "./tool-catalog";
+import { toolEntry, type ToolId, type ToolMap } from "./tool-catalog";
 
 /** How the viewport differs from usual while a tool is on. */
 export interface ToolViewport {
@@ -75,4 +75,27 @@ export function toolHint(toolbox: ShowcaseToolBox, coarse: boolean): string | nu
   const { tool } = toolbox.getSnapshot();
   const own = toolbox.activeSubTool?.hint(coarse) ?? toolbox.activeTool?.hint(coarse);
   return own ?? (tool === null ? null : (toolEntry(tool).hint ?? null));
+}
+
+/**
+ * Opens a tool and hands it something to start with (a shape, a dropped image),
+ * as soon as its code is here; not if another tool was opened meanwhile. `T` is
+ * the tool's class, imported as a type: the caller may be on the first screen.
+ */
+export function openToolWith<T extends ShowcaseTool>(editor: Editor, tool: ToolId, start: (tool: T) => void): void {
+  const { toolbox } = editor;
+  editor.openTool(tool);
+  if (toolbox.activeTool !== null) {
+    start(toolbox.activeTool as T);
+    return;
+  }
+  const off = toolbox.subscribe(() => {
+    const isOpen = toolbox.getSnapshot().tool === tool;
+    if (!isOpen || toolbox.activeTool !== null) {
+      off();
+    }
+    if (isOpen && toolbox.activeTool !== null) {
+      start(toolbox.activeTool as T);
+    }
+  });
 }
