@@ -2343,7 +2343,7 @@ input[type="range"] {
   line-height: 1.35;
 }
 
-/* ---- MeshInspector-style Brush Panel ---- */
+/* ---- Brush Panel ---- */
 .sculpt-panel-modern {
   display: flex;
   flex-direction: column;

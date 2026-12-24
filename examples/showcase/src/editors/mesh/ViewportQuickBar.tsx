@@ -1,4 +1,4 @@
-// MeshInspector-style compact floating quick-action toolbar at the top-center
+// Compact floating quick-action toolbar at the top-center
 // of the 3D viewport (#297): instant 1-click mode switches for Select, Move,
 // Rotate, Scale, Brush (Sculpt), Segment, Measure, Wireframe, and Reset Camera.
 import { useSelection } from "fast-mesh-wasm/react";

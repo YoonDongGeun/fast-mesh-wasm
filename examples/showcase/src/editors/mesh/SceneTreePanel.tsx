@@ -1,4 +1,4 @@
-// Slim MeshInspector-style Scene Tree panel:
+// Slim Scene Tree panel:
 // - Header with "+ Add" portal popover, search toggle, and collapse button
 // - Compact quick actions bar + optional filter input
 // - Active load progress jobs (auto-hides completed loads)

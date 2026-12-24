@@ -1,4 +1,4 @@
-// Portal-rendered MeshInspector-style right-click context menu for the Scene Tree.
+// Portal-rendered right-click context menu for the Scene Tree.
 // Supports multi-selection (Analyze Distance Group, Boolean CSG, batch visibility/lock)
 // and rich single-item actions (Quick Tools, inline Shading & Opacity, Isolate/Solo,
 // Rename, Duplicate, Mirror, Export, Remove) without clipping inside the left panel.

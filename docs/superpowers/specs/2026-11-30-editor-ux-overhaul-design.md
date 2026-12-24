@@ -6,7 +6,7 @@
 ## 1. Intent & Why
 The current showcase UI exposes powerful geometry and medical volume features inside a cluttered 3-column form wall: a ~2,844px permanently expanded `ModelingPanel`, numerous raw `<input type="number">` fields requiring manual typing, and a 290px right-sidebar `VolumePanel` that squeezes 3D volume rendering and three 2D MPR slice canvases into a narrow column.
 
-This overhaul re-architects `examples/showcase` into a clean, viewport-first **MeshInspector-caliber Web Editor** with an extensible **Editor Switcher** separating **Mesh Editor** and **Voxel / DICOM Editor** over one shared live scene.
+This overhaul re-architects `examples/showcase` into a clean, viewport-first **desktop-caliber Web Editor** with an extensible **Editor Switcher** separating **Mesh Editor** and **Voxel / DICOM Editor** over one shared live scene.
 
 ## 2. Goals, Non-Goals, and Anti-Goals
 - **Goals:**

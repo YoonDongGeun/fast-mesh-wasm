@@ -1,4 +1,4 @@
-// MeshInspector-inspired Sculpt Brush inspector & toolbox:
+// The sculpt panel:
 // - Top 5 visual brush cards (Add/Inflate, Remove/Deflate, Smooth, Deform/Grab, Flatten)
 //   plus compact secondary brushes row (Scrape, Fill, Crease, Pinch, Clay, Strips, Twist)
 // - Scale-aware Radius slider, LengthInput & 4 clickable preset chips

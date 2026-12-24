@@ -1,4 +1,4 @@
-// A Blender/MeshInspector-style scrubbable numeric control:
+// A Blender-style scrubbable numeric control:
 // - Drag horizontally anywhere on the bar to adjust smoothly (Shift = 0.1x precision, Alt = 10x fast).
 // - Click without dragging to type an exact number inline. It applies at each key; with a `gesture`,
 //   once, by Enter or leaving the field, and Esc leaves the number as it was.
