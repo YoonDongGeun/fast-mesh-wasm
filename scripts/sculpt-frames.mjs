@@ -220,9 +220,8 @@ async function load(mode, path) {
 async function verifyOnDemo(check) {
   const name = "B · rounded box";
   const q = JSON.stringify(name);
+  // The demo meshes open by themselves.
   await browser.goto(`${server.url}/`, SHOWCASE_READY);
-  await waitFor(`document.querySelector('[data-action="empty-demo-meshes"]') !== null`);
-  await clickOn('[data-action="empty-demo-meshes"]');
   await waitFor(`__showcase.items().filter((m) => m.drawn).length >= 3`);
   await clickOn(`[data-mesh=${q}] .mesh-name`);
   await sleep(300);
