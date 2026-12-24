@@ -11,16 +11,13 @@ import type {
   StretchReport,
   VertexProtection,
 } from "fast-mesh-wasm";
-import {
-  type PointerDispatchContext,
-  type PointerRay,
-  type SlotInteractionHandler,
-} from "fast-mesh-wasm/editor";
+import type { PointerDispatchContext, PointerRay, PointerSample, SlotInteractionHandler } from "fast-mesh-wasm/editor";
 import { useScene, useSelection } from "fast-mesh-wasm/react";
 import { meshState } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
+import type { Edit } from "../../../editor-core";
 import { inspect } from "../../../editor-core/state/readouts";
 import { useDocument, useEditor, useToolState } from "../../../editor-core/react";
 import type { InteractionKind } from "../../../editor-core/pointer-router";
@@ -39,7 +36,6 @@ import {
   type SculptMask,
   SculptStroke,
   strokeRegionSpheres,
-  type StrokeSteps,
   symmetricRemeshOps,
   unionMaskIds,
   widestGrabReach,
@@ -73,9 +69,10 @@ const BUILDUP_FULL_MS = 240;
  * unlocked mesh (or only `selection` when pinned), press-and-hold locks onto
  * that hit mesh until pointerup and paints dabs along the pointer (and builds
  * up where it holds still; grab drags the surface along instead). A press on
- * empty space is the orbit's, as usual; a stroke holds a single undo step on
- * the sync scene (the Worker has no step nesting: one step per batch of dabs
- * there), and its end remeshes the stroked region when asked. Dabs hold the
+ * empty space is the orbit's, as usual. A stroke is one edit, begun when the
+ * mesh is grabbed and committed on release, and its end remeshes the stroked
+ * region when asked. Drawn while the former one still lands, it waits for it
+ * and loses nothing. Dabs hold the
  * painted mask's vertices in place and move the rest (`protectedDab`). One
  * raycast at a time, through the engine's BVH, never three's per-triangle
  * `Mesh.raycast`. `ball` is the brush cursor it places, owned by the caller.
@@ -91,7 +88,7 @@ export function useSculptStroke(params: {
   const { scene, sculpt, remesh, liveRemesh, maskTracker, ball } = params;
   const runtime = useViewportRuntime();
   const editor = useEditor();
-  const { document, toolState, view } = editor;
+  const { document, toolState } = editor;
   const store = useScene();
   const [selection, select] = useSelection();
   const camera = useThree((s) => s.camera);
@@ -135,6 +132,7 @@ export function useSculptStroke(params: {
 
   useEffect(() => {
     const canvas = gl.domElement;
+    const lifetime = new AbortController();
     let alive = true;
     let running = false;
     let last = -Infinity;
@@ -142,10 +140,10 @@ export function useSculptStroke(params: {
     let pending: { x: number; y: number; ray: PointerRay | null; period: number } | null = null;
     let hoverLocal: [number, number, number] | null = null;
     let stroke: SculptStroke | null = null;
+    /** What the stroke is in the history: begun and committed with it. */
+    let edit: Edit | null = null;
     /** Locked target mesh captured at pointerdown for the duration of the active stroke (#229). */
     let strokeTargetMesh: MeshHandle | null = null;
-    /** Dabs applied so far (a stroke-end remesh needs at least one). */
-    let landed = 0;
     /** Dabs already counted live (the rest settle at the stroke's end). */
     let counted = 0;
     const syncDabs = () => {
@@ -288,6 +286,15 @@ export function useSculptStroke(params: {
       });
     };
 
+    /**
+     * Splits what the stroke stretched inside each of `spheres`, in order with
+     * its edits: the stroke's end waits for them, and the engine's
+     * StrokeSnapshot interpolates the new midpoints. One operation each, as
+     * `MaskLiveTracker` recognizes them.
+     */
+    const splitPasses = (s: SculptStroke, mesh: MeshHandle, spheres: ReturnType<typeof strokeRegionSpheres>) =>
+      Promise.all(spheres.map((sphere) => s.pass(() => splitStretched(mesh, sphere))));
+
     /** Splits what the stroke stretched inside `b`; the stroke paints on if it fails. */
     const splitStretched = (mesh: MeshHandle, b: { center: [number, number, number]; radius: number }) => {
       maskTracker.beginSplit(mesh);
@@ -317,8 +324,7 @@ export function useSculptStroke(params: {
 
     /**
      * Splits the triangles the stroke stretched, live (see `liveRemeshDue`
-     * for the per-frame budget). Same undo step as the stroke (it just
-     * repairs while the stroke's step is open, never opening one).
+     * for the per-frame budget). Part of the stroke's edit.
      */
     const maybeLiveRemesh = () => {
       if (dyntopoRef.current || !liveRef.current || stroke === null) {
@@ -336,19 +342,9 @@ export function useSculptStroke(params: {
       liveAt = performance.now();
       liveDabs = stroke.dabs;
       inspect.sculpt.liveRemeshes++;
-      // In order with the stroke's edits, so that the stroke's end waits for it
-      // and the engine's StrokeSnapshot interpolates any new split midpoints.
-      // Dispatch each mirrored sphere sequentially so every repair stays a single
-      // `splitStretched` op recognized by `MaskLiveTracker`.
-      liveRunning = stroke.pass(async () => {
-        try {
-          for (const sphere of spheres) {
-            await splitStretched(mesh, sphere);
-          }
-        } finally {
-          liveRunning = null;
-          liveAt = performance.now();
-        }
+      liveRunning = splitPasses(stroke, mesh, spheres).then(() => {
+        liveRunning = null;
+        liveAt = performance.now();
       });
     };
 
@@ -464,7 +460,6 @@ export function useSculptStroke(params: {
     const endStroke = () => {
       const mesh = strokeTargetMesh ?? brushRef.current.mesh;
       strokeTargetMesh = null;
-      runtime.stroking = false;
       clearInterval(buildup);
       buildup = undefined;
       active = -1;
@@ -480,33 +475,17 @@ export function useSculptStroke(params: {
         syncDabs();
         stroke = null;
         inspect.sculpt.strokes++;
-        // Undo and redo wait for all of this to land.
-        const landing: Promise<void> = s.done.then(() => {
-          if (runtime.strokeLanding === landing) {
-            runtime.strokeLanding = null;
-          }
-          if (editor.pointer.strokeLanding === landing) {
-            editor.pointer.setStroking(false, null);
-          }
-        });
-        runtime.strokeLanding = landing;
-        editor.pointer.setStroking(false, landing);
-        // The last dabs since the live pass get their splits before the step
-        // closes: one undo step for the stroke and its splits (on the sync
-        // scene). `pass` keeps them in order, and the stroke open until they land.
+        // The last dabs since the live pass get their splits too.
         if (!dyntopoRef.current && liveRef.current && lastBounds !== null) {
-          const spheres = strokeRegionSpheres(lastBounds, brushRef.current.symmetry);
           inspect.sculpt.liveRemeshes++;
-          void s.pass(async () => {
-            for (const sphere of spheres) {
-              await splitStretched(mesh, sphere);
-            }
-          });
+          void splitPasses(s, mesh, strokeRegionSpheres(lastBounds, brushRef.current.symmetry));
         }
         // The optional evening-out, off by default: it rewrites its whole
         // region, and it stands down on huge meshes, where it would stall the
-        // worker.
-        if (!dyntopoRef.current && remeshRef.current && landed > 0) {
+        // worker. Only after a dab that landed, or one that waits for the
+        // former stroke and lands before it.
+        const waits = edit !== null && edit.ready !== null && s.dabs > 0;
+        if (!dyntopoRef.current && remeshRef.current && (s.landed || waits)) {
           const b = lastBounds;
           const slots = triSlots(mesh);
           if (b !== null && slots !== null && !remeshTooBig(slots)) {
@@ -542,24 +521,29 @@ export function useSculptStroke(params: {
           }
         }
         s.end();
-      } else {
-        editor.pointer.setStroking(false);
+        // It lands from here on: undo and the next stroke wait for that.
+        void edit?.commit(s.done);
+        edit = null;
       }
       ctx?.releaseCapture();
     };
 
-    /** Counts a stroke's work as landed; a failure means the mesh went away, and ends the stroke. */
-    const landing = (work: Promise<unknown>) =>
-      work
-        .then((r) => {
-          landed++;
-          return r;
-        })
-        .catch((err: unknown) => {
-          // Let the stroke count the failed dab.
+    /** A failure of a stroke's work means the mesh went away, and ends the stroke. */
+    const endOnFailure = <T>(s: SculptStroke, work: Promise<T>): Promise<T> =>
+      work.catch((err: unknown) => {
+        if (stroke === s) {
           endStroke();
-          throw err;
-        });
+        }
+        throw err; // The stroke counts it as failed.
+      });
+
+    /** A dab the mask held back altogether: nothing stretched, so no live pass for it. */
+    const countMasked = (s: SculptStroke) => {
+      inspect.sculpt.maskedDabs++;
+      if (stroke === s) {
+        liveDabs++;
+      }
+    };
 
     /** Refreshes the grab's total drag from the pointer's screen offset since the press. */
     const trackGrab = (x: number, y: number, point: readonly [number, number, number]) => {
@@ -613,19 +597,18 @@ export function useSculptStroke(params: {
         () => {
           const cost = inspect.sculpt.dabCost;
           const start = performance.now();
-          const rawOp = dabOperation({ ...brushRef.current, mesh, tool: "grab", direction: g }, press);
+          const rawOp = dabOperation({ ...brush, mesh, tool: "grab", direction: g }, press);
           const heldOp = protectedDab(mesh, rawOp);
           const sent = performance.now();
           if (cost.maskMs.length < 4096) {
             cost.maskMs.push(sent - start);
           }
-          return landing(store.repair(mesh, heldOp)).then((r) => {
+          return endOnFailure(s, store.repair(mesh, heldOp)).then((r) => {
             if (cost.landMs.length < 4096) {
               cost.landMs.push(performance.now() - sent);
             }
             if ((r as { moved?: number }).moved === 0 && "protect" in heldOp) {
-              inspect.sculpt.maskedDabs++;
-              liveDabs++;
+              countMasked(s);
             }
             return r;
           });
@@ -711,6 +694,170 @@ export function useSculptStroke(params: {
         );
     };
 
+    /** The stroke's name in the history, from the settings it begins with. */
+    const strokeName = (mesh: MeshHandle) => {
+      const { op } = brushRef.current;
+      const mode = dyntopoRef.current ? "Dyntopo" : liveRef.current || remeshRef.current ? "Split" : "Vertex";
+      return {
+        label: `Sculpt · ${op[0].toUpperCase()}${op.slice(1)} (${mode})`,
+        detail: itemsRef.current.find((i) => i.mesh === mesh)?.name,
+      };
+    };
+
+    /** A stroke of the armed brush on `mesh`, whose dabs go to the engine off the mask. */
+    const newStroke = (mesh: MeshHandle, signal: AbortSignal): SculptStroke => {
+      const dyntopoOptions = dyntopoRef.current
+        ? buildDyntopoOptions(dyntopoModeRef.current, dyntopoDetailRef.current, meshRadiusOf(mesh))
+        : null;
+      type Report = { moved?: number; removedVertices?: Uint32Array };
+      const send = async (held: readonly RepairOp[]): Promise<readonly Report[]> => {
+        if (dyntopoOptions !== null) {
+          const reports: DyntopoDabReport[] = [];
+          for (const op of held) {
+            const protect = "protect" in op ? (op as { protect?: VertexProtection }).protect : undefined;
+            reports.push(await scene.dyntopoDab(mesh, op as SculptBrushOp, dyntopoOptions, protect));
+          }
+          return reports;
+        }
+        // The sync `Scene` takes one dab per edit; the Worker's (which has a
+        // `.status`) takes those of a frame as one list.
+        return (!("status" in scene) || held.length === 1
+          ? Promise.all(held.map((op) => store.repair(mesh, op)))
+          : store.repair(mesh, held)) as Promise<readonly Report[]>;
+      };
+      const s: SculptStroke = new SculptStroke(
+        () => ({ ...brushRef.current, mesh, direction: dirRef.current }),
+        async (ops) => {
+          const cost = inspect.sculpt.dabCost;
+          const start = performance.now();
+          const held = ops.map((op) => protectedDab(mesh, op));
+          const sent = performance.now();
+          if (cost.maskMs.length < 4096) {
+            cost.maskMs.push(sent - start);
+          }
+          const reports = await endOnFailure(s, send(held));
+          if (cost.landMs.length < 4096) {
+            cost.landMs.push(performance.now() - sent);
+          }
+          reports.forEach((r, k) => {
+            if (r.moved === 0 && "protect" in held[k]) {
+              countMasked(s);
+            }
+          });
+          if (reports.some((r) => (r.removedVertices?.length ?? 0) > 0)) {
+            checkMaskLive(mesh);
+          }
+        },
+        {
+          blocked: () => {
+            checkMaskLive(mesh);
+            return false;
+          },
+          signal,
+        },
+      );
+      return s;
+    };
+
+    /** Begins a stroke where the button went down on a mesh the brush may paint. */
+    const press = (
+      hit: { mesh: MeshHandle; triangle: number; barycentric: readonly [number, number, number] },
+      sample: PointerSample,
+      ctx: PointerDispatchContext,
+    ) => {
+      const { mesh } = hit;
+      const begun = editor.edits.begin({ ...strokeName(mesh), signal: lifetime.signal });
+      if (begun === null) {
+        return; // A command runs: the camera keeps the gesture.
+      }
+      const stillDown = ctx.isPointerActive();
+      if (stillDown && !ctx.claimCapture()) {
+        begun.cancel();
+        return;
+      }
+      if (!stillDown) {
+        ctx.suppressTap();
+      }
+      if (mesh !== brushRef.current.mesh) {
+        retargetHoverBrush(mesh);
+      }
+      let point: [number, number, number];
+      try {
+        point = localHit(mesh, hit);
+      } catch {
+        begun.cancel();
+        if (stillDown) {
+          ctx.releaseCapture();
+        }
+        return;
+      }
+      const brush = brushRef.current;
+      strokeTargetMesh = mesh;
+      hoverLocal = point;
+      inspect.sculpt.hovering = true;
+      showBall(point, mesh);
+      liveDabs = 0;
+      grabFrom = { x: sample.clientX, y: sample.clientY };
+      grabPress = brush.op === "grab" ? point : null;
+      grabPeakReach = 0;
+      dirRef.current = [0, 0, 0];
+      const s = newStroke(mesh, begun.signal);
+      active = sample.pointerId ?? 0;
+      activeCtx = stillDown ? ctx : null;
+      stroke = s;
+      edit = begun;
+      begun.onEnd((outcome) => {
+        // Its step was taken away (a cleared history, a restarted Worker).
+        if (outcome === "cancelled" && stroke === s) {
+          endStroke();
+        }
+      });
+      counted = 0;
+      const { ready } = begun;
+      if (ready === null) {
+        ensureRest(mesh);
+      } else {
+        // The former stroke lands: what this one paints meanwhile waits behind it.
+        void s.pass(() => ready.then(() => (begun.signal.aborted ? undefined : ensureRest(mesh))));
+      }
+      if (brush.op === "grab" || (brush.op === "inflate" && brush.methods?.inflate === "strokeNormal")) {
+        void s.pass(() => store.repair(mesh, { op: "captureStrokeState", onlyIfMissing: false }).catch(() => undefined));
+      }
+      // Grab is move-driven only: the first move paints from the engine's
+      // O(1) rest snapshot (a click without a drag changes nothing).
+      if (brush.op !== "grab") {
+        s.dab(point);
+      } else {
+        checkMaskLive(mesh);
+        grabPeakReach = brush.radius;
+      }
+      syncDabs();
+      // Released meanwhile (a long frame runs the down and the up together): the
+      // press keeps its dab, but its release has gone by, so nothing else ends the stroke.
+      if (!stillDown) {
+        endStroke();
+        return;
+      }
+      clearInterval(buildup);
+      let builtAt = performance.now();
+      buildup = setInterval(() => {
+        // Grab is move-driven only: holding still must not drift.
+        if (brushRef.current.op === "grab") {
+          return;
+        }
+        const at = hoverLocal;
+        if (at !== null) {
+          // By the time gone, so a busy scene builds up as fast as an idle one.
+          const now = performance.now();
+          if (stroke?.dab(at, true, Math.min(1, (now - builtAt) / BUILDUP_FULL_MS)) === "stamped") {
+            builtAt = now;
+          }
+          syncDabs();
+          maybeLiveRemesh();
+        }
+      }, BUILDUP_MS);
+    };
+
     const handler: SlotInteractionHandler<InteractionKind> = {
       id: "sculpt-stroke",
       owner: "sculpt",
@@ -757,8 +904,6 @@ export function useSculptStroke(params: {
             return "pass";
           }
           const altPressed = sample.altKey === true;
-          const downX = sample.clientX;
-          const downY = sample.clientY;
           // Immediate: the stroke starts where the button lands, not a throttle later.
           Promise.resolve()
             .then(() => castRay(ray))
@@ -790,165 +935,14 @@ export function useSculptStroke(params: {
                   }
                   return;
                 }
-                if (!canTargetHit(hit.mesh)) {
-                  return;
+                if (canTargetHit(hit.mesh)) {
+                  press(hit, sample, ctx);
                 }
-                const stillDown = ctx.isPointerActive();
-                if (stillDown && !ctx.claimCapture()) {
-                  return;
-                }
-                if (!stillDown) {
-                  ctx.suppressTap();
-                }
-                if (hit.mesh !== brushRef.current.mesh) {
-                  retargetHoverBrush(hit.mesh);
-                }
-                strokeTargetMesh = hit.mesh;
-                const brush = brushRef.current;
-                let point: [number, number, number];
-                try {
-                  point = localHit(hit.mesh, hit);
-                } catch {
-                  strokeTargetMesh = null;
-                  if (stillDown) {
-                    ctx.releaseCapture();
-                  }
-                  return;
-                }
-                hoverLocal = point;
-                inspect.sculpt.hovering = true;
-                showBall(point, hit.mesh);
-                // Every brush stroke (Sync or WorkerScene, Vertex/Split/Dyntopo) coalesces into 1 atomic undo step.
-                const steps: StrokeSteps = {
-                  beginStep: () => store.beginStep(),
-                  endStep: () => store.endStep(),
-                  cancelStep: () => store.cancelStep(),
-                };
-                const mesh = strokeTargetMesh;
-                ensureRest(mesh);
-                landed = 0;
-                liveDabs = 0;
-                grabFrom = { x: downX, y: downY };
-                grabPress = brush.op === "grab" ? point : null;
-                grabPeakReach = 0;
-                dirRef.current = [0, 0, 0];
-            // Sync `Scene` sends one dab per edit under nested steps; `WorkerScene`
-            // (which exposes `.status`) always batches multiple dabs in a single RPC.
-            const s = new SculptStroke(
-              () => ({ ...brushRef.current, mesh, direction: dirRef.current }),
-              steps,
-              (ops) => {
-                const cost = inspect.sculpt.dabCost;
-                const start = performance.now();
-                const held = ops.map((op) => protectedDab(mesh, op));
-                const sent = performance.now();
-                if (cost.maskMs.length < 4096) {
-                  cost.maskMs.push(sent - start);
-                }
-                const dispatch = async (): Promise<
-                  readonly { moved?: number; removedVertices?: Uint32Array }[]
-                > => {
-                  const opName = brushRef.current.op;
-                  const prettyOp = opName.length > 0 ? opName[0].toUpperCase() + opName.slice(1) : "Brush";
-                  const modeTag = dyntopoRef.current
-                    ? "Dyntopo"
-                    : liveRef.current || remeshRef.current
-                      ? "Split"
-                      : "Vertex";
-                  const targetName = itemsRef.current.find((i) => i.mesh === mesh)?.name;
-                  view.setPendingHistoryLabel(`Sculpt · ${prettyOp} (${modeTag})`, targetName);
-                  if (dyntopoRef.current) {
-                    const opts = buildDyntopoOptions(
-                      dyntopoModeRef.current,
-                      dyntopoDetailRef.current,
-                      meshRadiusOf(mesh),
-                    );
-                    const reports: DyntopoDabReport[] = [];
-                    for (const op of held) {
-                      const protect = "protect" in op ? (op as { protect?: VertexProtection }).protect : undefined;
-                      reports.push(await scene.dyntopoDab(mesh, op as SculptBrushOp, opts, protect));
-                    }
-                    return reports;
-                  }
-                  return (!("status" in scene) || held.length === 1
-                    ? Promise.all(held.map((op) => store.repair(mesh, op)))
-                    : store.repair(mesh, held)) as Promise<readonly { moved?: number }[]>;
-                };
-                return landing(dispatch()).then((reports) => {
-                  if (cost.landMs.length < 4096) {
-                    cost.landMs.push(performance.now() - sent);
-                  }
-                  let anyRemoved = false;
-                  (reports as readonly { moved?: number; removedVertices?: Uint32Array }[]).forEach((r, k) => {
-                    if ((r.removedVertices?.length ?? 0) > 0) {
-                      anyRemoved = true;
-                    }
-                    if (r.moved === 0 && "protect" in held[k]) {
-                      inspect.sculpt.maskedDabs++;
-                      // Nothing moved, so nothing stretched: no live pass for this one.
-                      liveDabs++;
-                    }
-                  });
-                  if (anyRemoved) {
-                    checkMaskLive(mesh);
-                  }
-                  return reports;
-                });
               },
               () => {
-                checkMaskLive(mesh);
-                return false;
+                // Removed meanwhile: the next press asks again.
               },
             );
-            active = pointerId;
-            activeCtx = stillDown ? ctx : null;
-            stroke = s;
-            runtime.stroking = true;
-            editor.pointer.setStroking(true, null);
-            counted = 0;
-            const needsStrokeState =
-              brush.op === "grab" || (brush.op === "inflate" && brush.methods?.inflate === "strokeNormal");
-            if (needsStrokeState) {
-              void s.pass(() => store.repair(mesh, { op: "captureStrokeState", onlyIfMissing: false }).catch(() => undefined));
-            }
-            // Grab is move-driven only: the first move paints from the engine's
-            // O(1) rest snapshot (a click without a drag leaves no step, no remesh).
-            if (brush.op !== "grab") {
-              s.dab(point);
-            } else {
-              checkMaskLive(mesh);
-              grabPeakReach = brush.radius;
-            }
-            syncDabs();
-            // Released meanwhile (a long frame runs the down and the up together): the
-            // press keeps its dab, but its release has gone by, so nothing else ends the stroke.
-            if (!stillDown) {
-              endStroke();
-              return;
-            }
-            clearInterval(buildup);
-            let builtAt = performance.now();
-            buildup = setInterval(() => {
-              // Grab is move-driven only: holding still must not drift.
-              if (brushRef.current.op === "grab") {
-                return;
-              }
-              const at = hoverLocal;
-              if (at !== null) {
-                // By the time gone, so a busy scene builds up as fast as an idle one.
-                const now = performance.now();
-                if (stroke?.dab(at, true, Math.min(1, (now - builtAt) / BUILDUP_FULL_MS)) === "stamped") {
-                  builtAt = now;
-                }
-                syncDabs();
-                maybeLiveRemesh();
-              }
-            }, BUILDUP_MS);
-          },
-          () => {
-            // Removed meanwhile: the next press asks again.
-          },
-        );
           return "pass";
         }
 
@@ -980,7 +974,8 @@ export function useSculptStroke(params: {
       clearTimeout(timer);
       unregister();
       endStroke();
+      lifetime.abort();
       hideBall();
     };
-  }, [scene, camera, gl, store, ball, document, toolState, view, maskTracker, runtime, editor]);
+  }, [scene, camera, gl, store, ball, document, toolState, maskTracker, runtime, editor]);
 }

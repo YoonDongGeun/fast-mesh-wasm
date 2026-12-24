@@ -108,14 +108,11 @@ const NOT_YET = {
     "features/mesh-edit/ux/segment-cut.ts",
     "features/polylines/ux/polyline-actions.ts",
     "features/sculpt/ux/sculpt-remesh.ts",
-    "features/sculpt/ux/sculpt-stroke.ts",
-    "features/sculpt/ux/use-sculpt-stroke.ts",
   ],
   labels: [
     "editors/mesh/ViewportSelectionBar.tsx",
     "features/mesh-edit/ui/SegmentCutPanel.tsx",
     "features/mesh-edit/ux/segment-cut.ts",
-    "features/sculpt/ux/use-sculpt-stroke.ts",
   ],
   metadata: [
     "editors/mesh/MeshEditor.tsx",

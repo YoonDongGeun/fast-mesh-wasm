@@ -100,7 +100,7 @@ function boxMesh(): { positions: Float64Array; indices: Uint32Array } {
 async function setup(patch: Partial<ObjectInfoState>) {
   const scene = new Scene();
   const store = createSceneStore(scene);
-  const { editor } = createTestEditor();
+  const { editor } = createTestEditor({ store });
   const data = boxMesh();
   const item = editor.document.addMesh(store, {
     name: "part",

@@ -135,14 +135,15 @@ class Edits { constructor(options: EditsOptions); /* 6.2절 */ dispose(): void }
 
 **Files:** Modify `features/sculpt/ux/{sculpt-stroke,use-sculpt-stroke}.ts`, `viewport/ux/{viewport-runtime,view}.ts`, SDK `pointer-router.ts`, `editor-core.ts`, `features/inspect/ux/{use-inspect-maps,use-object-info}.ts`. Test: `test/edits/stroke.test.tsx`, 기존 `sculpt-stroke`, `after-stroke`(지움), `pointer-router-stage4`.
 
-- `new SculptStroke(brush, apply, blocked?)`: `StrokeSteps`가 없어진다. `done`은 보낸 일이 모두 끝나면 끝나고, 하나도 반영되지 않았으면 거절된다.
+- `new SculptStroke(brush, apply, { blocked?, signal? })`: `StrokeSteps`가 없어진다. `done`은 보낸 일이 모두 끝나면 끝나고, 하나도 반영되지 않았으면 거절된다. `signal`(편집의 것)이 끊기면 더 보내지 않는다.
+- 큰 계산을 미루던 두 곳은 `features/inspect/ux/when-still.ts`의 규칙 하나를 함께 쓴다.
 - 이름은 지금과 같다: `Sculpt · ${Op} (${Dyntopo|Split|Vertex})`, `detail`은 메시 이름. 메시를 잡은 순간의 값으로 정한다.
 - `PointerRouter`와 `ViewportRuntime`에서 `stroking`, `strokeLanding`, `setStroking`, `afterStroke`를 지운다.
 
-- [ ] **Step 1:** 실패하는 테스트. 실제 Worker에서 스트로크 두 번을 연달아(앞의 것이 반영 중일 때) 그리면 단계 2개, 줄 2개. 스트로크 도중 `removeMesh`는 무시된다. 명령이 도는 동안 누르면 연산이 0개. 도구를 떠나도 칠한 만큼 한 단계. Grab을 눌렀다 그냥 떼면 줄이 없다. 반영 중에 짧게 찍고 떼도 그 점이 반영된다.
-- [ ] **Step 2:** 실행 → FAIL.
-- [ ] **Step 3:** 구현. `captureRestSizes`, `captureStrokeState`도 편집이 열린 뒤에 보낸다.
-- [ ] **Step 4:** PASS, `stroke-ops.test.tsx` 그대로 PASS. 커밋 `refactor(sculpt): a stroke is an edit`.
+- [x] **Step 1:** 실패하는 테스트(`recordStroke`의 느린 엔진 위에서). 스트로크 두 번을 연달아(앞의 것이 반영 중일 때) 그리면 단계 2개, 줄 2개. 스트로크 도중 `removeMesh`는 무시된다. 명령이 도는 동안 누르면 연산이 0개. 도구를 떠나도 칠한 만큼 한 단계. Grab을 눌렀다 그냥 떼면 줄이 없다. 반영 중에 짧게 찍고 떼도 그 점이 반영된다.
+- [x] **Step 2:** 실행 → FAIL.
+- [x] **Step 3:** 구현. `captureRestSizes`, `captureStrokeState`도 편집이 열린 뒤에 보낸다.
+- [x] **Step 4:** PASS, `stroke-ops.test.tsx` 그대로 PASS. 100만 삼각형 423·428번, 65·69ms. 커밋 `refactor(sculpt): a stroke is an edit`.
 
 ### Task 8: 기즈모
 

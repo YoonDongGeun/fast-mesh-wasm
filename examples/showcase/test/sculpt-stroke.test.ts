@@ -1,8 +1,9 @@
 // The stroke against the real engine (#174): the same path sampled at
 // different event rates gives the same shape, the same relative stroke gives
-// the same relative shape at any model size, one undo step per stroke on the
-// sync scene, and a remesh in the middle of a grab keeps it continuous.
+// the same relative shape at any model size, one undo step per stroke, and a
+// remesh in the middle of a grab keeps it continuous.
 import { type RepairOp, Scene } from "fast-mesh-wasm";
+import { type Edit, Edits } from "fast-mesh-wasm/editor";
 import { describe, expect, it } from "vitest";
 import { inheritedSplits, MASK_SOFT_BAND, maskEdgeField, protectMaskedDab } from "../src/features/sculpt/ux/mask-protect";
 import {
@@ -54,6 +55,9 @@ function maxDifference(a: ArrayLike<number>, b: ArrayLike<number>): number {
   return worst;
 }
 
+/** An open edit of the scene, for a stroke to commit. */
+const editOf = (scene: Scene) => new Edits({ host: scene }).begin({ label: "Stroke" }) as Edit;
+
 const R = 2;
 
 function setup(scale = 1) {
@@ -79,7 +83,7 @@ const onPath = (u: number, scale = 1): Vec => {
 async function inflateStroke(events: number, scale = 1, wait: () => Promise<unknown> = () => Promise.resolve()) {
   const s = setup(scale);
   const brush: SculptBrush = sculptBrush("inflate", s.mesh, 0.5 * scale, 0.1, "smooth");
-  const stroke = new SculptStroke(brush, {}, s.apply);
+  const stroke = new SculptStroke(brush, s.apply);
   for (let k = 0; k <= events; k++) {
     stroke.dab(onPath(k / events, scale));
     await wait();
@@ -133,7 +137,7 @@ describe("event-rate independence", () => {
     const s = setup();
     const brush = sculptBrush("inflate", s.mesh, 0.5, 0.1, "smooth");
     let applies = 0;
-    const stroke = new SculptStroke(brush, {}, async (ops) => {
+    const stroke = new SculptStroke(brush, async (ops) => {
       applies++;
       await new Promise((r) => setTimeout(r, 2));
       for (const op of ops) {
@@ -166,20 +170,17 @@ describe("model size", () => {
 });
 
 describe("undo", () => {
-  it("is_one_step_per_stroke_on_the_sync_scene", async () => {
+  it("is_one_step_per_stroke", async () => {
     const s = setup();
     const before = Float32Array.from(s.scene.views(s.mesh).positions());
     const brush = sculptBrush("inflate", s.mesh, 0.5, 0.1, "smooth");
-    const stroke = new SculptStroke(
-      brush,
-      { beginStep: () => s.scene.beginStep(), endStep: () => s.scene.endStep(), cancelStep: () => s.scene.cancelStep() },
-      s.apply,
-    );
+    const edit = editOf(s.scene);
+    const stroke = new SculptStroke(brush, s.apply);
     for (let k = 0; k <= 60; k++) {
       stroke.dab(onPath(k / 60));
     }
     stroke.end();
-    await stroke.done;
+    await edit.commit(stroke.done);
     expect(stroke.dabs).toBeGreaterThan(5);
     expect(maxDifference(s.scene.views(s.mesh).positions(), before)).toBeGreaterThan(0.1);
     s.scene.undo();
@@ -192,11 +193,8 @@ describe("undo", () => {
     const v = s.scene.views(s.mesh);
     const before = Float32Array.from(v.positions());
     const region = new GrabRegion(v.positions(), v.indices(), [R, 0, 0], 0.5, "smooth", 1);
-    const stroke = new SculptStroke(
-      sculptBrush("grab", s.mesh, 0.5, 1, "smooth"),
-      { beginStep: () => s.scene.beginStep(), endStep: () => s.scene.endStep(), cancelStep: () => s.scene.cancelStep() },
-      s.apply,
-    );
+    const edit = editOf(s.scene);
+    const stroke = new SculptStroke(sculptBrush("grab", s.mesh, 0.5, 1, "smooth"), s.apply);
     for (let k = 1; k <= 20; k++) {
       const drag = dragAt(k / 20);
       stroke.move(
@@ -210,7 +208,7 @@ describe("undo", () => {
       await Promise.resolve();
     }
     stroke.end();
-    await stroke.done;
+    await edit.commit(stroke.done);
     expect(maxDifference(v.positions(), before)).toBeGreaterThan(0.5);
     s.scene.undo();
     expect(maxDifference(v.positions(), before)).toBe(0);
@@ -431,7 +429,7 @@ describe("a grab released while a live pass is out", () => {
       }
     };
     s.scene.repair(s.mesh, { op: "captureRestSizes" });
-    const stroke = new SculptStroke(sculptBrush("grab", s.mesh, 0.5, 1, "smooth"), {}, () => Promise.resolve());
+    const stroke = new SculptStroke(sculptBrush("grab", s.mesh, 0.5, 1, "smooth"), () => Promise.resolve());
     const moveTo = (drag: Vec) =>
       stroke.move(
         () => {
@@ -704,17 +702,10 @@ describe("engine-driven Grab + masked dabs + live splits (#177, #192, #197)", ()
     const before = Float32Array.from(v.positions());
     const press: Vec = [R, 0, 0];
     const radius = 0.6;
-    const stroke = new SculptStroke(
-      sculptBrush("grab", s.mesh, radius, 1, "smooth"),
-      {
-        beginStep: () => s.scene.beginStep(),
-        endStep: () => s.scene.endStep(),
-        cancelStep: () => s.scene.cancelStep(),
-      },
-      () => Promise.resolve(),
-    );
+    const edit = editOf(s.scene);
+    const stroke = new SculptStroke(sculptBrush("grab", s.mesh, radius, 1, "smooth"), () => Promise.resolve());
 
-    // Press queues captureStrokeState in-order before moves, without opening an undo step on its own.
+    // Press queues captureStrokeState in-order before moves.
     void stroke.pass(() => {
       s.scene.repair(s.mesh, { op: "captureStrokeState", onlyIfMissing: false });
       return Promise.resolve();
@@ -753,7 +744,7 @@ describe("engine-driven Grab + masked dabs + live splits (#177, #192, #197)", ()
 
     moveGrab([1.2, 0.2, 0]);
     stroke.end();
-    await stroke.done;
+    await edit.commit(stroke.done);
 
     const finalPos = v.positions();
     expect(maxDifference(finalPos.subarray(0, before.length), before)).toBeGreaterThan(0.8);
@@ -786,48 +777,21 @@ describe("engine-driven Grab + masked dabs + live splits (#177, #192, #197)", ()
     expect(s.scene.canUndo()).toBe(false);
   });
 
-  it("cancels step when only setup pass settles and subsequent dab or move fails", async () => {
-    const calls: string[] = [];
+  it("has landed nothing when only its setup pass settled and the dab or move after it failed", async () => {
     const brush = sculptBrush("inflate", 0 as never, 0.5, 0.25, "smooth");
     const setupGate = new Promise<void>((r) => setTimeout(r, 10));
 
-    // 1. Setup `pass` followed by a rejecting queued `dab`: `pass` settles while `#begun === true`,
-    //    yet `#landed` stays false so `end()` cancels the step cleanly.
-    {
-      const stroke = new SculptStroke(
-        brush,
-        {
-          beginStep: () => void calls.push("begin"),
-          endStep: () => void calls.push("end"),
-          cancelStep: () => void calls.push("cancel"),
-        },
-        () => Promise.reject(new Error("mesh removed")),
-      );
-      void stroke.pass(() => setupGate);
-      stroke.dab([0, 0, 0]);
-      stroke.end();
-      await stroke.done;
-      expect(calls).toEqual(["begin", "cancel"]);
-    }
+    const dabbed = new SculptStroke(brush, () => Promise.reject(new Error("mesh removed")));
+    void dabbed.pass(() => setupGate);
+    dabbed.dab([0, 0, 0]);
+    dabbed.end();
+    await expect(dabbed.done).rejects.toThrow("nothing of the stroke landed");
 
-    // 2. Setup `pass` followed by a rejecting `move`: still cancels instead of committing.
-    {
-      const moveCalls: string[] = [];
-      const stroke = new SculptStroke(
-        sculptBrush("grab", 0 as never, 0.5, 1, "smooth"),
-        {
-          beginStep: () => void moveCalls.push("begin"),
-          endStep: () => void moveCalls.push("end"),
-          cancelStep: () => void moveCalls.push("cancel"),
-        },
-        () => Promise.resolve(),
-      );
-      void stroke.pass(() => Promise.resolve());
-      stroke.move(() => Promise.reject(new Error("grab aborted")), [0.1, 0, 0]);
-      stroke.end();
-      await stroke.done;
-      expect(moveCalls).toEqual(["begin", "cancel"]);
-    }
+    const moved = new SculptStroke(sculptBrush("grab", 0 as never, 0.5, 1, "smooth"), () => Promise.resolve());
+    void moved.pass(() => Promise.resolve());
+    moved.move(() => Promise.reject(new Error("grab aborted")), [0.1, 0, 0]);
+    moved.end();
+    await expect(moved.done).rejects.toThrow("nothing of the stroke landed");
   });
 
   it("symmetrizes live splitStretched and stroke-end remesh across mirrored lobes locally", async () => {
@@ -844,15 +808,7 @@ describe("engine-driven Grab + masked dabs + live splits (#177, #192, #197)", ()
       ...sculptBrush("grab", mesh, radius, 1, "smooth"),
       symmetry,
     };
-    const stroke = new SculptStroke(
-      brush,
-      {
-        beginStep: () => scene.beginStep(),
-        endStep: () => scene.endStep(),
-        cancelStep: () => scene.cancelStep(),
-      },
-      () => Promise.resolve(),
-    );
+    const stroke = new SculptStroke(brush, () => Promise.resolve());
 
     const before = Float32Array.from(scene.views(mesh).positions());
     const drag: Vec = [0.85, 0, 0];

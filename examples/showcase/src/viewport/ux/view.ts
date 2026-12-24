@@ -7,14 +7,6 @@ export type { Hover };
 
 export const view = defaultViewportRuntime;
 
-/**
- * Runs a history action unless a stroke's button is down, then it is ignored.
- * Once the button is up it waits for `strokeLanding` to settle.
- */
-export function afterStroke(run: () => void): void {
-  view.afterStroke(run);
-}
-
 /** Sets `view.dragging` and tells listeners when it changes. */
 export function setDragging(dragging: boolean): void {
   view.setDragging(dragging);

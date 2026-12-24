@@ -3,9 +3,8 @@
 // - `useMaskPaint`: deferred async `claimCapture()` on mesh hit locks `orbit.enabled`
 //   via `NavigationLock`, leaves empty-space drags to camera orbit, unlocks on release
 // - `useSculptStroke`: `Ctrl+Wheel` adjusts brush radius and prevents zoom,
-//   deferred async `claimCapture()` starts stroke & sets `editor.pointer.stroking = true`,
-//   `editor.pointer.afterStroke()` queues undo until stroke landing resolves,
-//   and multi-touch cancels capture & restores navigation cleanly
+//   deferred async `claimCapture()` starts the stroke with an edit, undo waits
+//   until it has landed, and multi-touch cancels capture & restores navigation cleanly
 import type { MeshHandle, RayHit, Scene } from "fast-mesh-wasm";
 import { SceneProvider } from "fast-mesh-wasm/react";
 import { createSceneStore } from "fast-mesh-wasm/store";
@@ -195,7 +194,7 @@ describe("Stage 4 PointerRouter integration (useMaskPaint & useSculptStroke)", (
     expect(editor.pointer.activeCapture).toBeNull();
   });
 
-  it("useSculptStroke routes Ctrl+Wheel, deferred claimCapture, and unifies editor.pointer.setStroking/afterStroke", async () => {
+  it("useSculptStroke routes Ctrl+Wheel, claims the capture late, and holds undo while its edit is open or lands", async () => {
     let hit: RayHit | null = null;
     let resolveDab!: (v: { moved: number }) => void;
     const { scene, store, editor, canvas, fakeOrbit, adapter, mesh } = makeRig({
@@ -237,34 +236,32 @@ describe("Stage 4 PointerRouter integration (useMaskPaint & useSculptStroke)", (
     expect(ctrlWheel.defaultPrevented).toBe(true);
     expect(editor.toolState.getSnapshot().sculpt!.radius).toBeGreaterThan(beforeRadius);
 
-    // 2. Hit on mesh -> deferred claimCapture locks orbit & sets editor.pointer.stroking = true
+    // 2. Hit on mesh -> deferred claimCapture locks orbit & the stroke's edit is open
     hit = { mesh, triangle: 0, distance: 5, point: [0.2, 0.2, 0], barycentric: [0.6, 0.2, 0.2] };
     canvas.dispatchEvent(pointerEvent("pointerdown", { clientX: 200, clientY: 150, pointerId: 5 }));
     await flush();
     expect(fakeOrbit.enabled).toBe(false);
-    expect(editor.pointer.stroking).toBe(true);
+    expect(editor.edits.current?.label).toBe("Sculpt · Inflate (Vertex)");
     expect(editor.pointer.activeCapture).toEqual({ pointerId: 5, handlerId: "sculpt-stroke", deferred: true });
 
-    // Undo while stroking is ignored by editor.pointer.afterStroke
-    const undoDuringStroke = vi.fn();
-    editor.pointer.afterStroke(undoDuringStroke);
-    expect(undoDuringStroke).not.toHaveBeenCalled();
+    // Undo is ignored while the button is held
+    const undo = vi.spyOn(store, "undo").mockImplementation(() => {});
+    editor.undo();
 
-    // 3. Release pointer -> unlocks orbit, queues afterStroke until strokeLanding resolves
+    // 3. Release pointer -> unlocks orbit, and undo waits until the stroke has landed
     canvas.dispatchEvent(pointerEvent("pointerup", { clientX: 200, clientY: 150, pointerId: 5 }));
     expect(fakeOrbit.enabled).toBe(true);
-    expect(editor.pointer.stroking).toBe(false);
-    expect(editor.pointer.strokeLanding).not.toBeNull();
+    expect(editor.edits.current).toBeNull();
+    expect(editor.edits.pending).toBe(true);
 
-    const undoAfterRelease = vi.fn();
-    editor.pointer.afterStroke(undoAfterRelease);
-    expect(undoAfterRelease).not.toHaveBeenCalled();
+    editor.undo();
+    expect(undo).not.toHaveBeenCalled();
 
-    // Dab finishes -> strokeLanding resolves -> queued undo runs!
+    // The dab lands -> the edit is in the history -> the undo asked for meanwhile runs, once
     resolveDab({ moved: 1 });
     await flush();
-    expect(undoAfterRelease).toHaveBeenCalledTimes(1);
-    expect(editor.pointer.strokeLanding).toBeNull();
+    expect(undo).toHaveBeenCalledTimes(1);
+    expect(editor.edits.pending).toBe(false);
   });
 
   it("useHoverRay still resolves a stationary touch tap when a bubble-phase gizmo briefly sets runtime.dragging", async () => {

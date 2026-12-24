@@ -154,11 +154,7 @@ export abstract class BaseEditorCore<
 
   #travel(go: () => void): void {
     if (!this.runner.busy) {
-      this.pointer.afterStroke(() => {
-        if (!this.runner.busy && !this.#disposed) {
-          this.edits.whenIdle(go);
-        }
-      });
+      this.edits.whenIdle(go);
     }
   }
 

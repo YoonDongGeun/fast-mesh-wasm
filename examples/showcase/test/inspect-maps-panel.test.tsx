@@ -246,18 +246,20 @@ describe("inspect maps section (#251)", () => {
     await click(q(host, '[data-inspect-map-kind="quality"]'));
     await click(q(host, '[data-action="inspect-map-show"]'));
     const runs = inspectMapProbe.runs;
-    view.stroking = true;
-    try {
-      await act(async () => {
-        scene.edit(a.mesh, [{ op: "setPositions", vertices: [7], positions: Float64Array.from([1, 1, 3]) }]);
-        store.commitFrame();
-      });
-      await settle(INSPECT_MAP_REFRESH_MS * 3);
-      expect(inspectMapProbe.runs).toBe(runs);
-    } finally {
-      view.stroking = false;
-    }
-    await settle();
+    const stroke = editor.edits.begin({ label: "Stroke" });
+    await act(async () => {
+      scene.edit(a.mesh, [{ op: "setPositions", vertices: [7], positions: Float64Array.from([1, 1, 3]) }]);
+      store.commitFrame();
+    });
+    await settle(INSPECT_MAP_REFRESH_MS * 3);
+    expect(inspectMapProbe.runs).toBe(runs);
+    // Released, but it still lands.
+    let land = () => {};
+    void stroke?.commit(new Promise<void>((resolve) => (land = resolve)));
+    await settle(INSPECT_MAP_REFRESH_MS * 3);
+    expect(inspectMapProbe.runs).toBe(runs);
+    land();
+    await settle(INSPECT_MAP_REFRESH_MS * 2);
     expect(inspectMapProbe.runs).toBe(runs + 1);
     const quality = scene.inspect.triangleQuality(a.mesh, { metric: "aspectRatio", sliverThreshold: 10 });
     expect(readout(host)).toContain(`min ${formatDistance(quality.min)}`);

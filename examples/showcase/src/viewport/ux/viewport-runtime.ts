@@ -1,5 +1,5 @@
 // Per-viewport 60Hz mutable runtime state (camera, canvas, bindings, gizmo,
-// orbit, drag/stroke flags, hover). Instantiated per `ThreeViewportAdapter` so
+// orbit, the drag flag, hover). Instantiated per `ThreeViewportAdapter` so
 // multiple viewports can coexist in the same page with zero shared global state.
 import type { MeshHandle } from "fast-mesh-wasm";
 import type { MeshBinding } from "fast-mesh-wasm/three";
@@ -23,8 +23,6 @@ export class ViewportRuntime {
   gizmo: TransformControls | null = null;
   orbit: TrackballControls | null = null;
   dragging = false;
-  stroking = false;
-  strokeLanding: Promise<void> | null = null;
   readonly dragListeners = new Set<(dragging: boolean) => void>();
   hover: Hover | null = null;
   readonly hoverListeners = new Set<() => void>();
@@ -71,17 +69,6 @@ export class ViewportRuntime {
     }
   }
 
-  afterStroke(run: () => void): void {
-    if (this.stroking) {
-      return;
-    }
-    if (this.strokeLanding !== null) {
-      void this.strokeLanding.then(() => this.afterStroke(run));
-      return;
-    }
-    run();
-  }
-
   dispose(): void {
     this.camera = null;
     this.canvas = null;
@@ -89,8 +76,6 @@ export class ViewportRuntime {
     this.gizmo = null;
     this.orbit = null;
     this.dragging = false;
-    this.stroking = false;
-    this.strokeLanding = null;
     this.dragListeners.clear();
     this.hover = null;
     this.hoverListeners.clear();

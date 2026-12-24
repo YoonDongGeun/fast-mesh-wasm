@@ -65,4 +65,4 @@ export {
 } from "./sculpt-remesh";
 export type { RegionSphere } from "./sculpt-remesh";
 export { SculptStroke } from "./sculpt-stroke";
-export type { StrokeSteps } from "./sculpt-stroke";
+export type { StrokeOptions } from "./sculpt-stroke";

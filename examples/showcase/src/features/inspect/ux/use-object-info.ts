@@ -8,9 +8,9 @@
 // brush is put down, and the SDK's `measure` for a longer rest, so neither
 // queues ahead of the next stroke. Nothing runs while the box is collapsed.
 import type { MeshChange, MeshHandle, Scene } from "fast-mesh-wasm";
-import { useScene } from "fast-mesh-wasm/react";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useEffect, useState } from "react";
+import type { Editor } from "../../../editor-core";
 import type { EditorDocument } from "../../../editor-core/document/editor-document";
 import { useEditor } from "../../../editor-core/react";
 import type { EditorTools } from "../../../editor-core/state/editor-tools";
@@ -50,6 +50,7 @@ import {
 } from "./object-info";
 import { type QualityReportInput, qualityReportCsv, qualityReportHtml } from "./quality-report";
 import { inspectMapProbe } from "./use-inspect-maps";
+import { whenStill } from "./when-still";
 
 /** How long a burst of changes must pause before the info (and the overlays) follow. */
 export const OBJECT_INFO_REFRESH_MS = 150;
@@ -126,52 +127,37 @@ export function meshChangeKind(changes: readonly MeshChange[], mesh: MeshHandle)
 }
 
 /**
- * Calls `onSettled` with the largest change once a burst of changes to
- * `mesh` has paused for `OBJECT_INFO_REFRESH_MS` and no stroke, drag or
- * `hold` holds it, and `onRemoved` at once when the mesh goes. Returns the
- * function that stops watching.
+ * Calls `onSettled` with the largest change once `mesh` holds still for
+ * `OBJECT_INFO_REFRESH_MS` (see `whenStill`), and `onRemoved` at once when the
+ * mesh goes. Returns the function that stops watching.
  */
 export function watchMesh(
-  scene: { onChanges(listener: (c: MeshChange[]) => void): () => void },
+  { editor, runtime }: { editor: Editor; runtime: ViewportRuntime },
   mesh: MeshHandle,
   on: { onSettled: (kind: MeshChangeKind) => void; onRemoved?: () => void; hold?: () => boolean },
-  runtime: ViewportRuntime,
 ): () => void {
-  let alive = true;
-  let timer: ReturnType<typeof setTimeout> | undefined;
   let pending: MeshChangeKind | null = null;
-  const schedule = () => {
-    clearTimeout(timer);
-    timer = setTimeout(() => {
-      if (!alive) {
-        return;
-      }
-      if (runtime.stroking || runtime.dragging || on.hold?.() === true) {
-        schedule();
-      } else if (runtime.strokeLanding !== null) {
-        void runtime.strokeLanding.then(() => alive && schedule());
-      } else if (pending !== null) {
-        const kind = pending;
-        pending = null;
-        on.onSettled(kind);
-      }
-    }, OBJECT_INFO_REFRESH_MS);
-  };
-  const off = scene.onChanges((changes) => {
+  const settled = whenStill({ editor, runtime, hold: on.hold }, OBJECT_INFO_REFRESH_MS, () => {
+    if (pending !== null) {
+      const kind = pending;
+      pending = null;
+      on.onSettled(kind);
+    }
+  });
+  const off = editor.store.scene.onChanges((changes) => {
     const kind = meshChangeKind(changes, mesh);
     if (kind === "removed") {
-      clearTimeout(timer);
+      settled.cancel();
       pending = null;
       on.onRemoved?.();
     } else if (kind !== null) {
       pending = largerChange(pending, kind);
-      schedule();
+      settled.schedule();
     }
   });
   return () => {
-    alive = false;
     off();
-    clearTimeout(timer);
+    settled.cancel();
   };
 }
 
@@ -197,7 +183,6 @@ export function useObjectInfo(
   enabled: boolean,
 ): { info: MeshInfo | null; measuring: boolean } {
   const editor = useEditor();
-  const store = useScene();
   const runtime = useViewportRuntime();
   const [state, setState] = useState<{ mesh: MeshHandle; info: MeshInfo; measuring: boolean } | null>(null);
 
@@ -247,7 +232,7 @@ export function useObjectInfo(
         if (!alive || n !== seq) {
           return;
         }
-        if (large() && (brushArmed(editor) || runtime.stroking || runtime.dragging)) {
+        if (large() && (brushArmed(editor) || editor.edits.current !== null || runtime.dragging)) {
           measureTimer = setTimeout(measure, LARGE_MEASURE_DELAY_MS);
           return;
         }
@@ -269,26 +254,21 @@ export function useObjectInfo(
     };
 
     refresh("topology");
-    const stop = watchMesh(
-      store.scene,
-      mesh,
-      {
-        onSettled: refresh,
-        onRemoved: () => {
-          seq++;
-          clearTimeout(measureTimer);
-          setState(null);
-        },
-        hold,
+    const stop = watchMesh({ editor, runtime }, mesh, {
+      onSettled: refresh,
+      onRemoved: () => {
+        seq++;
+        clearTimeout(measureTimer);
+        setState(null);
       },
-      runtime,
-    );
+      hold,
+    });
     return () => {
       alive = false;
       clearTimeout(measureTimer);
       stop();
     };
-  }, [editor, store, scene, mesh, enabled, runtime]);
+  }, [editor, scene, mesh, enabled, runtime]);
 
   const current = state !== null && state.mesh === mesh ? state : null;
   return { info: current?.info ?? null, measuring: current?.measuring ?? false };

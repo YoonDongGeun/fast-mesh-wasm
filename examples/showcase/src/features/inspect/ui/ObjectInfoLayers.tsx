@@ -8,7 +8,7 @@
 // linear part (`WorldBoxTracker`): a translate drag shifts it, only a
 // rotation walks the vertices again.
 import type { MeshHandle, Scene } from "fast-mesh-wasm";
-import { useScene, useSelection } from "fast-mesh-wasm/react";
+import { useSelection } from "fast-mesh-wasm/react";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
@@ -52,25 +52,20 @@ export function ObjectInfoLayers(props: { scene: Scene | WorkerScene; items: rea
 
 /** Bumps once per settled geometry change of `mesh` (edits, undo, redo): what the overlays rebuild on. */
 function useGeometryVersion(mesh: MeshHandle): number {
-  const store = useScene();
+  const editor = useEditor();
   const runtime = useViewportRuntime();
   const [version, setVersion] = useState(0);
   // In a layout effect: no change slips between the render that read the buffers and the watch.
   useLayoutEffect(
     () =>
-      watchMesh(
-        store.scene,
-        mesh,
-        {
-          onSettled: (kind) => {
-            if (kind !== "placement") {
-              setVersion((v) => v + 1);
-            }
-          },
+      watchMesh({ editor, runtime }, mesh, {
+        onSettled: (kind) => {
+          if (kind !== "placement") {
+            setVersion((v) => v + 1);
+          }
         },
-        runtime,
-      ),
-    [store, mesh, runtime],
+      }),
+    [editor, mesh, runtime],
   );
   return version;
 }

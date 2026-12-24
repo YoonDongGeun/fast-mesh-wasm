@@ -79,6 +79,13 @@ export function cube(s = 1, [x, y, z]: readonly [number, number, number] = [0, 0
   };
 }
 
+/** The engine's undo steps and the History rows of an editor. */
+export function countsOf(editor: Editor): Counts {
+  const { undoCount, redoCount } = editor.store.getSnapshot();
+  const { steps, cursor } = editor.view.getSnapshot().historyStack;
+  return { undo: undoCount, redo: redoCount, rows: steps.map((s) => s.label), cursor };
+}
+
 export async function createWorkerEditor(): Promise<WorkerEditor> {
   const scene = await createWorkerScene({ createWorker: () => new NodeWorker() });
   const store = createSceneStore(scene);
@@ -103,11 +110,7 @@ export async function createWorkerEditor(): Promise<WorkerEditor> {
         volumeId: null,
         preset: null,
       }),
-    counts: () => {
-      const { undoCount, redoCount } = store.getSnapshot();
-      const { steps, cursor } = editor.view.getSnapshot().historyStack;
-      return { undo: undoCount, redo: redoCount, rows: steps.map((s) => s.label), cursor };
-    },
+    counts: () => countsOf(editor),
     settle: async () => {
       for (let k = 0; k < 2500; k++) {
         await wait(4);

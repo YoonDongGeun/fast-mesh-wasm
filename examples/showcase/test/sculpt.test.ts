@@ -164,35 +164,40 @@ describe("sculpt dabs", () => {
   });
 });
 
+/** Notes in `calls` how the stroke ended. */
+const noteEnd = (stroke: SculptStroke, calls: string[]) =>
+  stroke.done.then(
+    () => void calls.push("landed"),
+    () => void calls.push("nothing landed"),
+  );
+
 describe("SculptStroke", () => {
-  it("one_step_per_stroke", async () => {
+  it("is_done_once_what_it_sent_has_landed", async () => {
     const calls: string[] = [];
     const stroke = new SculptStroke(
       brush,
-      {
-        beginStep: () => void calls.push("begin"),
-        endStep: () => void calls.push("end"),
-        cancelStep: () => void calls.push("cancel"),
-      },
       () => {
         calls.push("apply");
         return Promise.resolve();
       },
     );
+    const ended = noteEnd(stroke, calls);
     expect(stroke.dab([0, 0, 0])).toBe("stamped");
     expect(stroke.dab([0, 0, 0], true)).toBe("busy");
+    expect(stroke.landed).toBe(false);
     stroke.end();
-    await stroke.done;
+    expect(calls).toEqual(["apply"]);
+    await ended;
     expect(stroke.dabs).toBe(1);
-    expect(calls).toEqual(["begin", "apply", "end"]);
+    expect(stroke.landed).toBe(true);
     stroke.end();
     await stroke.done;
-    expect(calls).toEqual(["begin", "apply", "end"]);
+    expect(calls).toEqual(["apply", "landed"]);
   });
 
   it("skips_dabs_too_close", async () => {
     let applies = 0;
-    const stroke = new SculptStroke(brush, {}, () => {
+    const stroke = new SculptStroke(brush, () => {
       applies++;
       return Promise.resolve();
     });
@@ -205,38 +210,58 @@ describe("SculptStroke", () => {
     await stroke.done;
   });
 
-  it("closes_nothing_without_a_dab", async () => {
+  it("says_so_when_there_was_no_dab", async () => {
     const calls: string[] = [];
     const stroke = new SculptStroke(
       brush,
-      {
-        beginStep: () => void calls.push("begin"),
-        endStep: () => void calls.push("end"),
-        cancelStep: () => void calls.push("cancel"),
-      },
       () => Promise.resolve(),
     );
+    const ended = noteEnd(stroke, calls);
     stroke.end();
-    await stroke.done;
-    expect(calls).toEqual([]);
+    await ended;
+    expect(calls).toEqual(["nothing landed"]);
     expect(stroke.dab([0, 0, 0])).toBe("ended");
   });
 
-  it("cancels_when_every_dab_fails", async () => {
+  it("says_so_when_every_dab_failed", async () => {
     const calls: string[] = [];
     const stroke = new SculptStroke(
       brush,
-      {
-        beginStep: () => void calls.push("begin"),
-        endStep: () => void calls.push("end"),
-        cancelStep: () => void calls.push("cancel"),
-      },
       () => Promise.reject(new Error("removed")),
     );
+    const ended = noteEnd(stroke, calls);
     expect(stroke.dab([0, 0, 0])).toBe("stamped");
     stroke.end();
+    await ended;
+    expect(calls).toEqual(["nothing landed"]);
+  });
+
+  it("asks_nothing_more_once_it_is_called_off", async () => {
+    const calls: string[] = [];
+    const [off, gate] = [new AbortController(), deferred()];
+    const stroke = new SculptStroke(
+      brush,
+      (ops) => {
+        calls.push(`apply ${ops.length}`);
+        return gate.promise;
+      },
+      { signal: off.signal },
+    );
+    stroke.dab([0, 0, 0]);
+    stroke.dab([0.1, 0, 0]);
+    const passed = stroke.pass(() => {
+      calls.push("pass");
+      return Promise.resolve();
+    });
+    stroke.dab([0.2, 0, 0]);
+    off.abort();
+    expect(stroke.dab([0.3, 0, 0])).toBe("stamped");
+    stroke.end();
+    gate.resolve();
+    // The pass was asked for before; what came due behind it is not sent.
+    await passed;
     await stroke.done;
-    expect(calls).toEqual(["begin", "cancel"]);
+    expect(calls).toEqual(["apply 1", "apply 2", "pass"]);
   });
 
   it("queues_dabs_behind_a_slow_apply_and_sends_them_together", async () => {
@@ -244,7 +269,6 @@ describe("SculptStroke", () => {
     const seen: number[] = [];
     const stroke = new SculptStroke(
       brush,
-      {},
       (ops) => {
         seen.push(ops.length);
         return gate.promise;
@@ -268,7 +292,6 @@ describe("SculptStroke", () => {
     const seen: number[] = [];
     const stroke = new SculptStroke(
       brush,
-      {},
       (ops) => {
         seen.push(ops.length);
         return gate.promise;
@@ -289,7 +312,6 @@ describe("SculptStroke", () => {
     const gate = deferred();
     const stroke = new SculptStroke(
       brush,
-      { beginStep: () => void calls.push("begin"), endStep: () => void calls.push("end") },
       (ops) => {
         calls.push(`apply ${ops.length}`);
         return Promise.resolve();
@@ -302,12 +324,13 @@ describe("SculptStroke", () => {
       return gate.promise;
     });
     stroke.dab([0.2, 0, 0]);
+    const ended = noteEnd(stroke, calls);
     stroke.end();
-    expect(calls).toEqual(["begin", "apply 1", "apply 2", "pass"]);
+    expect(calls).toEqual(["apply 1", "apply 2", "pass"]);
     gate.resolve();
     await passed;
-    await stroke.done;
-    expect(calls).toEqual(["begin", "apply 1", "apply 2", "pass", "apply 2", "end"]);
+    await ended;
+    expect(calls).toEqual(["apply 1", "apply 2", "pass", "apply 2", "landed"]);
   });
 
   it("a_pass_holds_a_waiting_move_through_a_flush_and_the_end", async () => {
@@ -315,7 +338,6 @@ describe("SculptStroke", () => {
     const gate = deferred();
     const stroke = new SculptStroke(
       brush,
-      { beginStep: () => void calls.push("begin"), endStep: () => void calls.push("end") },
       () => Promise.resolve(),
     );
     const move = (name: string) =>
@@ -334,19 +356,20 @@ describe("SculptStroke", () => {
     });
     move("during");
     // A release: what is waiting must still land after the pass.
+    const ended = noteEnd(stroke, calls);
     stroke.flush();
     stroke.end();
-    expect(calls).toEqual(["begin", "before", "pass"]);
+    expect(calls).toEqual(["before", "pass"]);
     gate.resolve();
     await passed;
-    await stroke.done;
-    expect(calls).toEqual(["begin", "before", "pass", "during", "end"]);
+    await ended;
+    expect(calls).toEqual(["before", "pass", "during", "landed"]);
   });
 
   it("a_second_pass_waits_for_the_first_and_what_was_due_before_it", async () => {
     const calls: string[] = [];
     const first = deferred();
-    const stroke = new SculptStroke(brush, {}, () => Promise.resolve());
+    const stroke = new SculptStroke(brush, () => Promise.resolve());
     stroke.pass(() => {
       calls.push("live");
       return first.promise;
@@ -374,7 +397,6 @@ describe("SculptStroke", () => {
     const gate = deferred();
     const stroke = new SculptStroke(
       brush,
-      { beginStep: () => void calls.push("begin"), endStep: () => void calls.push("end") },
       (ops) => {
         calls.push(`apply ${ops.length}`);
         return gate.promise;
@@ -382,18 +404,18 @@ describe("SculptStroke", () => {
     );
     stroke.dab([0, 0, 0]);
     stroke.dab([0.1, 0, 0]);
+    const ended = noteEnd(stroke, calls);
     stroke.end();
-    expect(calls).toEqual(["begin", "apply 1", "apply 2"]);
+    expect(calls).toEqual(["apply 1", "apply 2"]);
     gate.resolve();
-    await stroke.done;
-    expect(calls).toEqual(["begin", "apply 1", "apply 2", "end"]);
+    await ended;
+    expect(calls).toEqual(["apply 1", "apply 2", "landed"]);
   });
 
   it("lays_a_dab_every_spacing_along_a_fast_move", async () => {
     const centers: (readonly [number, number, number])[] = [];
     const stroke = new SculptStroke(
       brush,
-      {},
       (ops) => {
         centers.push(...ops.map((op) => (op as { center: readonly [number, number, number] }).center));
         return Promise.resolve();
@@ -417,7 +439,6 @@ describe("SculptStroke", () => {
     const centers: (readonly [number, number, number])[] = [];
     const stroke = new SculptStroke(
       brush,
-      {},
       (ops) => {
         centers.push(...ops.map((op) => (op as { center: readonly [number, number, number] }).center));
         return Promise.resolve();
@@ -439,12 +460,11 @@ describe("SculptStroke", () => {
     const centers: number[] = [];
     const stroke = new SculptStroke(
       brush,
-      {},
       (ops) => {
         centers.push(...ops.map((op) => (op as { center: readonly number[] }).center[0]));
         return Promise.resolve();
       },
-      (at) => at[0] > 0.07 && at[0] < 0.13,
+      { blocked: (at) => at[0] > 0.07 && at[0] < 0.13 },
     );
     stroke.dab([0, 0, 0]);
     await tick();
@@ -457,7 +477,7 @@ describe("SculptStroke", () => {
   it("a_newer_move_replaces_one_that_has_not_started", async () => {
     const ran: string[] = [];
     let release = () => {};
-    const stroke = new SculptStroke(brush, {}, () => Promise.resolve());
+    const stroke = new SculptStroke(brush, () => Promise.resolve());
     stroke.move(
       () => {
         ran.push("first");
@@ -489,7 +509,6 @@ describe("SculptStroke", () => {
     const centers: (readonly [number, number, number])[] = [];
     const stroke = new SculptStroke(
       brush,
-      {},
       (ops) => {
         centers.push(...ops.map((op) => (op as { center: readonly [number, number, number] }).center));
         return Promise.resolve();
@@ -504,7 +523,7 @@ describe("SculptStroke", () => {
   });
 
   it("tracks_bounds_covering_the_stroke", async () => {
-    const stroke = new SculptStroke(brush, {}, () => Promise.resolve());
+    const stroke = new SculptStroke(brush, () => Promise.resolve());
     expect(stroke.bounds()).toBeNull();
     expect(stroke.dab([0, 0, 0])).toBe("stamped");
     await tick();
@@ -522,7 +541,6 @@ describe("SculptStroke", () => {
     const seen: number[] = [];
     const stroke = new SculptStroke(
       () => ({ ...brush, radius }),
-      {},
       (ops) => {
         seen.push(...ops.map((op) => (op as { radius: number }).radius));
         return Promise.resolve();
@@ -787,7 +805,7 @@ describe("brush picker", () => {
   it("propagates_stroke_tangent_into_clayStrips_dabs_and_computes_O1_grab_reach", async () => {
     const ops: unknown[] = [];
     const cb = sculptBrush("clayStrips", mesh, 1, 0.6, "smooth");
-    const stroke = new SculptStroke(cb, {}, (batch) => {
+    const stroke = new SculptStroke(cb, (batch) => {
       ops.push(...batch);
       return Promise.resolve();
     });

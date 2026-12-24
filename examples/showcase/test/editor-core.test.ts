@@ -1,7 +1,7 @@
 // Unit tests for the headless Editor architecture built on `fast-mesh-wasm/editor`:
 // - CleanupRegistry deterministic reverse-order overlay-before-mesh disposal
 // - CameraBridge & EditorScene renderer attachment/detachment
-// - ShowcasePointerRouter exclusive pointer dispatch, drag listeners, and afterStroke
+// - ShowcasePointerRouter exclusive pointer dispatch and drag listeners
 // - ToolManager & ToolSession open/switch/cancel/dispose + AbortSignal
 // - Editor full lifecycle teardown (`dispose()`) & EditorCore interface conformance
 // - ThreeViewportAdapter integration with EditorScene
@@ -194,30 +194,6 @@ describe("Editor lifecycle, ToolManager, PointerRouter, and EditorScene", () => 
 
     expect(editor.pointer.dismiss()).toBe(true);
     expect(editor.pointer.activeOwner).toBeNull();
-
-    editor.dispose();
-  });
-
-  it("queues history actions in afterStroke until strokeLanding resolves and ignores while stroking", async () => {
-    const { editor } = makeEditor();
-    const ran = vi.fn();
-
-    editor.pointer.setStroking(true, null);
-    editor.pointer.afterStroke(ran);
-    expect(ran).not.toHaveBeenCalled();
-
-    let finishStroke!: () => void;
-    const landing = new Promise<void>((resolve) => {
-      finishStroke = resolve;
-    });
-    editor.pointer.setStroking(false, landing);
-    editor.pointer.afterStroke(ran);
-    expect(ran).not.toHaveBeenCalled();
-
-    finishStroke();
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(ran).toHaveBeenCalledTimes(1);
 
     editor.dispose();
   });

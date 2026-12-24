@@ -87,7 +87,7 @@ describe("Showcase Wave 5 Wasm Scene integration (#210 & #212)", () => {
   function setup() {
     const scene = new Scene();
     const store = createSceneStore(scene);
-    const { editor } = createTestEditor();
+    const { editor } = createTestEditor({ store });
     cleanups.push(() => {
       store.dispose();
     });
@@ -150,13 +150,9 @@ describe("Showcase Wave 5 Wasm Scene integration (#210 & #212)", () => {
     const beforeTris = scene.inspect.triangleQuality(item.mesh).liveTriangleCount;
 
     const opts = buildDyntopoOptions("constant-detail", 0.08, item.radius);
+    const edit = editor.edits.begin({ label: "Stroke" });
     const stroke = new SculptStroke(
       () => sculptBrush("inflate", item.mesh, 0.45, 0.35, "smooth"),
-      {
-        beginStep: () => store.beginStep(),
-        endStep: () => store.endStep(),
-        cancelStep: () => store.cancelStep(),
-      },
       async (ops) => {
         for (const op of ops) {
           await scene.dyntopoDab(item.mesh, op as SculptBrushOp, opts);
@@ -169,7 +165,7 @@ describe("Showcase Wave 5 Wasm Scene integration (#210 & #212)", () => {
     stroke.dab([0.1, 0, 0], true);
     await stroke.flush();
     stroke.end();
-    await stroke.done;
+    await edit?.commit(stroke.done);
 
     const afterTris = scene.inspect.triangleQuality(item.mesh).liveTriangleCount;
     expect(afterTris).toBeGreaterThan(beforeTris);

@@ -1,7 +1,7 @@
 // Unit tests for the headless `fast-mesh-wasm/editor` subpath:
 // - CleanupRegistry reverse-order overlay-before-mesh disposal & error isolation
 // - CameraBridge & EditorScene renderer/camera attachment, stacking, and teardown
-// - PointerRouter exclusive owner dispatch, drag listeners, and afterStroke
+// - PointerRouter exclusive owner dispatch and drag listeners
 // - ToolManager & ToolSession open/switch/cancel/dispose + AbortSignal + cleanup
 // - EditorCore interface conformance
 // - Package export layout (React-free, DOM-free, Three.js-free, WASM-glue-free)
@@ -242,7 +242,7 @@ describe("CameraBridge & EditorScene", () => {
 });
 
 describe("PointerRouter", () => {
-  it("dispatches exclusively to activeOwner, supports AbortSignal, drag listeners, and afterStroke", async () => {
+  it("dispatches exclusively to activeOwner, supports AbortSignal and drag listeners", () => {
     type Owner = "sculpt" | "cut";
     let currentOwner: Owner | null = null;
     const router = new PointerRouter<Owner>(() => currentOwner);
@@ -279,28 +279,6 @@ describe("PointerRouter", () => {
     dragAc.abort();
     router.setDragging(true);
     expect(drags).toEqual([true, false]);
-
-    // Stroke guards & afterStroke
-    const ran = vi.fn();
-    router.setStroking(true, null);
-    expect(router.stroking).toBe(true);
-    router.afterStroke(ran);
-    expect(ran).not.toHaveBeenCalled();
-
-    let land!: () => void;
-    const landing = new Promise<void>((resolve) => {
-      land = resolve;
-    });
-    router.setStroking(false, landing);
-    expect(router.strokeLanding).toBe(landing);
-    router.afterStroke(ran);
-    expect(ran).not.toHaveBeenCalled();
-
-    land();
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(ran).toHaveBeenCalledTimes(1);
-    expect(router.strokeLanding).toBeNull();
 
     router.dispose();
     expect(router.dispatch(SAMPLE)).toBe(false);
@@ -901,28 +879,9 @@ describe("ToolManager & EditorCore", () => {
     expect(ed.getCommand("b")).toBeUndefined();
     expect(ed.getCommand("a")).toBe(cmdA);
 
-    // Undo / redo guarded by !runner.busy and pointer.afterStroke.
     ed.undo();
     ed.redo();
     expect(storeCalls).toEqual(["undo", "redo"]);
-
-    storeCalls.length = 0;
-    ed.pointer.setStroking(true, null);
-    ed.undo();
-    ed.redo();
-    expect(storeCalls).toEqual([]);
-
-    let land!: () => void;
-    const landing = new Promise<void>((resolve) => {
-      land = resolve;
-    });
-    ed.pointer.setStroking(false, landing);
-    ed.undo();
-    expect(storeCalls).toEqual([]);
-    land();
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(storeCalls).toEqual(["undo"]);
 
     // Guarded when runner is busy.
     storeCalls.length = 0;
@@ -950,58 +909,6 @@ describe("ToolManager & EditorCore", () => {
       "cleanup:2",
       "cleanup:1",
     ]);
-  });
-
-  it("re-checks !runner.busy inside deferred undo/redo afterStroke callbacks", async () => {
-    const storeCalls: string[] = [];
-    const mockStore = {
-      getSnapshot: () => ({ selection: null }),
-      beginStep: () => storeCalls.push("begin"),
-      endStep: () => {
-        storeCalls.push("end");
-        return true;
-      },
-      cancelStep: () => storeCalls.push("cancel"),
-      recordEntry: () => storeCalls.push("entry"),
-      undo: () => storeCalls.push("undo"),
-      redo: () => storeCalls.push("redo"),
-    } as unknown as SceneStore;
-
-    class TestEditor extends BaseEditorCore<{ activeTool: null }, string, string> {
-      readonly state = { activeTool: null };
-      select(): void {}
-      clearSelection(): void {}
-      openTool(): void {}
-      closeTool(): void {}
-      cancelTool(): void {}
-    }
-
-    const ed = new TestEditor({ store: mockStore });
-    let landDeferred!: () => void;
-    const deferredLanding = new Promise<void>((resolve) => {
-      landDeferred = resolve;
-    });
-    ed.pointer.setStroking(false, deferredLanding);
-    ed.undo();
-    ed.redo();
-    expect(storeCalls).toEqual([]);
-
-    let finishPendingCmd!: () => void;
-    const pendingCmd = ed.runner.run({ label: "PendingCmd", recordHistory: false }, () =>
-      new Promise<void>((resolve) => {
-        finishPendingCmd = resolve;
-      }),
-    );
-    expect(ed.busy).toBe(true);
-
-    landDeferred();
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(storeCalls).toEqual([]);
-
-    finishPendingCmd();
-    await pendingCmd;
-    ed.dispose();
   });
 
   it("undoes and redoes in turn with the edits, and cancels them on dispose", async () => {

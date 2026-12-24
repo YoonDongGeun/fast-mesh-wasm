@@ -86,7 +86,7 @@ function box(lo: [number, number, number], hi: [number, number, number]): { posi
 function setup() {
   const scene = new Scene();
   const store = createSceneStore(scene);
-  const { editor } = createTestEditor();
+  const { editor } = createTestEditor({ store });
   const data = box([0, 0, 0], [4, 2, 1]);
   const a = editor.document.addMesh(store, {
     name: "part",
@@ -289,14 +289,11 @@ describe("object info box (#257)", () => {
     expect(value(host, "volume")).toBe("none (open mesh)");
     expect(objectInfoProbe.topologyBuilds).toBe(builds + 1);
 
-    view.stroking = true;
-    try {
-      await edit(9);
-      await settle(3 * OBJECT_INFO_REFRESH_MS);
-      expect(value(host, "max")).toBe(formatPoint([8, 2, 1], "mm"));
-    } finally {
-      view.stroking = false;
-    }
+    const stroke = editor.edits.begin({ label: "Stroke" });
+    await edit(9);
+    await settle(3 * OBJECT_INFO_REFRESH_MS);
+    expect(value(host, "max")).toBe(formatPoint([8, 2, 1], "mm"));
+    void stroke?.commit();
     await settle();
     expect(value(host, "max")).toBe(formatPoint([9, 2, 1], "mm"));
   });

@@ -13,6 +13,7 @@ import type { Item } from "../../../editor-core/document/editor-document";
 import { useDocument, useEditor } from "../../../editor-core/react";
 import type { SurfaceFieldOverlayData } from "../../../editor-core/state/types";
 import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
+import { whenStill } from "./when-still";
 import {
   buildInspectMapRequest,
   DEFAULT_INSPECT_MAP_SETTINGS,
@@ -208,38 +209,21 @@ export function useInspectMaps(
       return;
     }
     const request = report.request;
-    let alive = true;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const schedule = () => {
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        if (!alive) {
-          return;
-        }
-        if (runtime.stroking || runtime.dragging) {
-          schedule();
-        } else if (runtime.strokeLanding !== null) {
-          void runtime.strokeLanding.then(() => alive && schedule());
-        } else {
-          void runRef.current(request);
-        }
-      }, INSPECT_MAP_REFRESH_MS);
-    };
+    const refresh = whenStill({ editor, runtime }, INSPECT_MAP_REFRESH_MS, () => void runRef.current(request));
     const off = store.scene.onChanges((changes) => {
       const action = inspectMapChangeAction(changes, request);
       if (action === "clear") {
-        clearTimeout(timer);
+        refresh.cancel();
         clearRef.current();
       } else if (action === "refresh") {
-        schedule();
+        refresh.schedule();
       }
     });
     return () => {
-      alive = false;
       off();
-      clearTimeout(timer);
+      refresh.cancel();
     };
-  }, [store, active, report, runtime]);
+  }, [editor, store, active, report, runtime]);
 
   // The test hook's view, after every render.
   useEffect(() => {

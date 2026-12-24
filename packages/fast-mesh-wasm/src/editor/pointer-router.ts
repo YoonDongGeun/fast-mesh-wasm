@@ -4,7 +4,7 @@
 // - Synchronous `"capture"` and deferred/async `ctx.claimCapture()` for Worker BVH raycasts
 // - Normalized `Tap`, `Wheel`, and `ContextMenu` dispatch
 // - Automatic `NavigationLock` acquisition during active pointer capture
-// - Drag/stroke guards (`dragging`, `stroking`, `strokeLanding`, `afterStroke`)
+// - The `dragging` flag of 3D handles
 // Zero React, DOM, Three.js, or WebAssembly glue imports.
 import type { Vec3 } from "../api.js";
 import { reportListenerError } from "../core.js";
@@ -186,8 +186,6 @@ export class PointerRouter<TOwner extends string = string> {
   #capture: ActiveCapture<TOwner> | null = null;
   #nextOrder = 1;
   #dragging = false;
-  #stroking = false;
-  #strokeLanding: Promise<void> | null = null;
   #disposed = false;
 
   constructor(getActiveOwner: () => TOwner | null = () => null, navigationLock: NavigationLock | null = null) {
@@ -214,14 +212,6 @@ export class PointerRouter<TOwner extends string = string> {
     return this.#dragging;
   }
 
-  get stroking(): boolean {
-    return this.#stroking;
-  }
-
-  get strokeLanding(): Promise<void> | null {
-    return this.#strokeLanding;
-  }
-
   /** Connects a {@link NavigationLock} so active pointer captures automatically pause camera navigation. */
   attachNavigationLock(lock: NavigationLock | null): void {
     this.#navigationLock = lock;
@@ -241,11 +231,6 @@ export class PointerRouter<TOwner extends string = string> {
     }
   }
 
-  setStroking(stroking: boolean, landing: Promise<void> | null = this.#strokeLanding): void {
-    this.#stroking = stroking;
-    this.#strokeLanding = landing;
-  }
-
   onDragChange(listener: (dragging: boolean) => void, signal?: AbortSignal): () => void {
     return this.#addListener(this.#dragListeners, listener, signal);
   }
@@ -253,27 +238,6 @@ export class PointerRouter<TOwner extends string = string> {
   /** Subscribes to active pointer capture transitions (including deferred `claimCapture()`). */
   onCaptureChange(listener: (capture: PointerCaptureInfo | null) => void, signal?: AbortSignal): () => void {
     return this.#addListener(this.#captureListeners, listener, signal);
-  }
-
-  /**
-   * Runs a history command unless a brush stroke is currently held down (ignored).
-   * Once released, waits for any in-flight `strokeLanding` promise before running.
-   */
-  afterStroke(run: () => void): void {
-    if (this.#disposed || this.#stroking) {
-      return;
-    }
-    if (this.#strokeLanding !== null) {
-      const pending = this.#strokeLanding;
-      void pending.then(() => {
-        if (this.#strokeLanding === pending) {
-          this.#strokeLanding = null;
-        }
-        this.afterStroke(run);
-      });
-      return;
-    }
-    run();
   }
 
   /**
@@ -494,8 +458,6 @@ export class PointerRouter<TOwner extends string = string> {
     this.#suppressedTaps.clear();
     this.#navigationLock = null;
     this.#dragging = false;
-    this.#stroking = false;
-    this.#strokeLanding = null;
   }
 
   #addListener<T>(set: Set<ListenerEntry<T>>, listener: T, signal?: AbortSignal): () => void {
