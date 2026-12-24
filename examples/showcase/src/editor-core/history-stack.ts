@@ -122,6 +122,7 @@ export function installHistoryTracker(store: SceneStore, target: HistoryTrackerT
   const getStepsLength = () => target.view.getSnapshot().historyStack.steps.length;
   const pushStep = (label: string, detail?: string) => target.view.pushHistoryStep(label, detail);
   const moveCursor = (delta: number) => target.view.moveHistoryCursor(delta);
+  const trimRedo = () => target.view.trimHistoryRedo(store.getSnapshot().redoCount);
   const resetStack = () => target.view.resetHistoryStack();
   const consumeOverride = () => target.view.consumePendingHistoryLabel();
 
@@ -175,6 +176,12 @@ export function installHistoryTracker(store: SceneStore, target: HistoryTrackerT
         return;
       case "cancel":
         consumeOverride();
+        // A cancelled edit that changed a mesh cost the engine its redo steps.
+        if (store.stepPending) {
+          void store.settleStep().then(trimRedo);
+        } else {
+          trimRedo();
+        }
         return;
       case "clear":
         if (getStepsLength() > 0) {

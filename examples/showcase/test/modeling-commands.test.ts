@@ -442,39 +442,30 @@ describe("ModelingCommands", () => {
     expect(editor.document.getSnapshot().items).toHaveLength(2);
   });
 
-  it("unsubscribes onHistory when store.beginStep throws inside runInOneStep", async () => {
+  it("reports a step that cannot be opened, and leaves no edit behind", async () => {
     const { editor, store } = makeSceneEditor();
     const modeling = editor.commands.modeling;
     const box = addBox(editor, "BeginThrow");
     editor.select(box.mesh);
 
-    const unsubSpy = vi.fn();
-    const origOnHistory = store.onHistory.bind(store);
-    const onHistorySpy = vi.spyOn(store, "onHistory").mockImplementation((listener) => {
-      const realUnsub = origOnHistory(listener);
-      return () => {
-        unsubSpy();
-        realUnsub();
-      };
-    });
     const beginStepSpy = vi.spyOn(store, "beginStep").mockImplementationOnce(() => {
       throw new Error("Simulated beginStep failure");
     });
 
     try {
       await modeling.planeCut.execute({ axis: "y", offset: 0 });
-      expect(onHistorySpy).toHaveBeenCalledTimes(1);
-      expect(unsubSpy).toHaveBeenCalledTimes(1);
       expect(editor.busy).toBe(false);
+      expect(editor.edits.current).toBeNull();
       expect(modeling.state.getSnapshot().report?.error).toBe(true);
       expect(modeling.state.getSnapshot().report?.text).toContain("Simulated beginStep failure");
+      await modeling.planeCut.execute({ axis: "y", offset: 0 });
+      expect(modeling.state.getSnapshot().report?.error).not.toBe(true);
     } finally {
       beginStepSpy.mockRestore();
-      onHistorySpy.mockRestore();
     }
   });
 
-  it("cancels an open runInOneStep step immediately on editor.dispose() without double-cancelling", async () => {
+  it("cancels the open step immediately on editor.dispose(), once", async () => {
     const { editor, store } = makeSceneEditor();
     const modeling = editor.commands.modeling;
     const box = addBox(editor, "DisposeMidCut");

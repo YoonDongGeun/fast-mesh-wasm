@@ -500,6 +500,14 @@ export class EditorView extends ExternalStore<EditorViewSnapshot> {
     }
   }
 
+  /** Keeps at most `count` of the undone steps: the engine dropped the others. */
+  trimHistoryRedo(count: number): void {
+    const { steps, cursor } = this.getSnapshot().historyStack;
+    if (steps.length > cursor + count) {
+      this.patch({ historyStack: { steps: steps.slice(0, cursor + count), cursor } });
+    }
+  }
+
   /** Clears the history timeline (e.g. when a new project resets scene history). */
   resetHistoryStack(): void {
     this.#pendingHistoryLabel = null;

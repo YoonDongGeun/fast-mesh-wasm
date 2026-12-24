@@ -46,8 +46,8 @@ export class Editor extends BaseEditorCore<EditorDocument, ActiveToolId, Interac
     super({
       store: options.store,
       pointer: new ShowcasePointerRouter(toolState, view),
+      onAfterCancel: () => doc.syncMeshes(options.store),
       runnerOptions: {
-        onAfterCancel: () => doc.syncMeshes(options.store),
         onError: (err, opts) =>
           view.showToast(`${opts.label} failed: ${err instanceof Error ? err.message : String(err)}`, "warn"),
       },
