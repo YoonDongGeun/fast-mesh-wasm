@@ -13,7 +13,6 @@ import { DeformPanel } from "../../src/features/sculpt/ui/DeformPanel";
 import { DEFAULT_STRENGTHS, sculptBrush } from "../../src/features/sculpt/ux/sculpt";
 import { patchDeform } from "../../src/features/sculpt/ux/use-deform-state";
 import { SelectPanel } from "../../src/features/select/ui/SelectPanel";
-import { writeMeshFaceSelection } from "../../src/features/select/ux/face-selection-ops";
 import { TransformPanel } from "../../src/features/transform/ui/TransformPanel";
 import { HistoryBar } from "../../src/shell/ui/HistoryBar";
 import { mountPanel, type Panel, stateOf } from "../helpers/one-edit";
@@ -124,7 +123,7 @@ it("keeps History and the engine together through every kind of edit, and goes t
     w.editor.undo();
   });
 
-  writeMeshFaceSelection(toolState, sphere.id, Uint32Array.of(0, 1));
+  w.editor.document.setSelectedFaces(sphere.id, Uint32Array.of(0, 1));
   await step("Delete Selected Faces", button(<SelectPanel store={w.store} />, '[data-select-action="delete"]'));
 
   await nothing(async () => {

@@ -5,7 +5,7 @@
 import type { DelaunayFlipReport, DenoiseReport, MeshHandle } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useEditor, useEditorStore, useToolState } from "../../../editor-core/react";
+import { useDocument, useEditor, useEditorStore } from "../../../editor-core/react";
 import type { Item } from "../../../editor-core/state/types";
 import type { LengthUnit } from "../../../shared/ux/units";
 import {
@@ -38,7 +38,7 @@ export function useSurfaceCleanup(args: {
   /** The mesh of the last run while its readouts stand, and whether its own change is still to come. */
   const last = useRef<{ mesh: MeshHandle; own: boolean } | null>(null);
 
-  const selected = useToolState((s) => (item === null ? undefined : s.wave6.select.selectedByMesh[item.id]));
+  const selected = useDocument((s) => (item === null ? undefined : s.selectedFaces[item.id]));
   const selectedCount = useMemo(() => {
     if (mesh === null || selected === undefined || selected.length === 0) {
       return 0;

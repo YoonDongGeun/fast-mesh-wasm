@@ -326,7 +326,6 @@ export interface Wave6SelectState {
   creaseAngleDeg: number;
   islandMaxFaces: number;
   adjacency: AdjacencyKind;
-  selectedByMesh: Record<number, Uint32Array>;
 }
 
 export interface Wave6DeformState {
@@ -421,7 +420,6 @@ export function createDefaultWave6State(): Wave6State {
       creaseAngleDeg: 35,
       islandMaxFaces: 24,
       adjacency: "edge",
-      selectedByMesh: {},
     },
     deform: {
       algorithm: "ffd",

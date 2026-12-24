@@ -215,6 +215,7 @@ export function dropItemFromMeta(
     items: readonly Item[];
     checks: readonly MeshHandle[];
     multi: readonly MeshHandle[];
+    selectedFaces: Readonly<Record<number, Uint32Array>>;
     meshGroups: readonly NamedGroup<MeshHandle>[];
   },
   item: Item,
@@ -225,14 +226,21 @@ export function dropItemFromMeta(
   group: GroupSetup;
   checks: readonly MeshHandle[];
   multi: readonly MeshHandle[];
+  selectedFaces: Readonly<Record<number, Uint32Array>>;
   meshGroups: readonly NamedGroup<MeshHandle>[];
 } {
+  let { selectedFaces } = slice;
+  if (item.id in selectedFaces) {
+    const { [item.id]: _gone, ...others } = selectedFaces;
+    selectedFaces = others;
+  }
   return {
     items: slice.items.filter((i) => i !== item),
     collision: detached.collision,
     group: detached.group,
     checks: slice.checks.filter((m) => m !== item.mesh),
     multi: slice.multi.filter((m) => m !== item.mesh),
+    selectedFaces,
     meshGroups: dropMember(slice.meshGroups, item.mesh),
   };
 }

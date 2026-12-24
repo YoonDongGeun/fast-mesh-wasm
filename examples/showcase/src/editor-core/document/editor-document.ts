@@ -89,6 +89,7 @@ export function createInitialEditorDocument(): EditorDocumentSnapshot {
     checks: [],
     meshGroups: [],
     multi: [],
+    selectedFaces: {},
     polylines: [],
     polylineSelection: [],
     collision: { a: null, b: null },
@@ -500,6 +501,11 @@ export class EditorDocument extends ExternalStore<EditorDocumentSnapshot> {
     if (items !== null) {
       this.patch({ items });
     }
+  }
+
+  /** Chooses these triangles of an item's mesh, and no others. */
+  setSelectedFaces(itemId: number, faces: Uint32Array): void {
+    this.patch({ selectedFaces: { ...this.getSnapshot().selectedFaces, [itemId]: faces } });
   }
 
   toggleCheck(mesh: MeshHandle, on: boolean): void {

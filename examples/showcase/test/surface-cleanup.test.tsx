@@ -27,7 +27,6 @@ import {
   SURFACE_CLEANUP_COMMANDS,
   surfaceReadouts,
 } from "../src/features/mesh-repair/ux/surface-cleanup";
-import { writeMeshFaceSelection } from "../src/features/select/ux/face-selection-ops";
 import { buildCommandPaletteItems } from "../src/shell/ux/command-registry";
 import type { Editor } from "../src/editor-core";
 import { EditorProvider } from "../src/editor-core/react";
@@ -257,7 +256,7 @@ describe("Denoise and Delaunay flips in the repair panel", () => {
     expect([button("denoise").disabled, button("delaunayFlips").disabled]).toEqual([true, true]);
 
     // The first two rows of cells.
-    act(() => writeMeshFaceSelection(editor.toolState, item.id, Uint32Array.from({ length: 24 }, (_, t) => t)));
+    act(() => editor.document.setSelectedFaces(item.id, Uint32Array.from({ length: 24 }, (_, t) => t)));
     expect(box.parentElement?.textContent).toContain("(24)");
     await press(panel, "delaunayFlips");
     expect(report(panel)).toContain("Delaunay flips:");

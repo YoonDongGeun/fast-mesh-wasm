@@ -38,7 +38,6 @@ import {
 import { RepairPanel } from "../src/features/mesh-repair/ui/RepairPanel";
 import { DeformPanel } from "../src/features/sculpt/ui/DeformPanel";
 import { SelectPanel } from "../src/features/select/ui/SelectPanel";
-import { writeMeshFaceSelection } from "../src/features/select/ux/face-selection-ops";
 import { AlignPanel } from "../src/features/transform/ui/AlignPanel";
 import { TransformPanel } from "../src/features/transform/ui/TransformPanel";
 import type { Engine } from "../src/app/App";
@@ -366,7 +365,7 @@ describe("#295, #296, #297, #298, #299 — Mesh Editor UX Overhaul Panels & View
     expect(host.querySelector("[data-viewport-selection-bar]")).toBeNull();
 
     await act(async () => {
-      writeMeshFaceSelection(editor.toolState, item.id, Uint32Array.from([0, 1, 2, 3]));
+      editor.document.setSelectedFaces(item.id, Uint32Array.from([0, 1, 2, 3]));
     });
     const bar = host.querySelector("[data-viewport-selection-bar]");
     expect(bar).not.toBeNull();

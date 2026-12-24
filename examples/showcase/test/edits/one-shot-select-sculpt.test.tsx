@@ -12,7 +12,6 @@ import { SculptPanel } from "../../src/features/sculpt/ui/SculptPanel";
 import { applyDisplacementToLattice } from "../../src/features/sculpt/ux/ffd-lattice";
 import { patchDeform } from "../../src/features/sculpt/ux/use-deform-state";
 import { SelectPanel } from "../../src/features/select/ui/SelectPanel";
-import { writeMeshFaceSelection } from "../../src/features/select/ux/face-selection-ops";
 import { expectOneEditPerClick } from "../helpers/one-edit";
 import { ball } from "../helpers/stroke-script";
 import { createWorkerEditor, cube, type WorkerEditor } from "../helpers/worker-editor";
@@ -48,7 +47,7 @@ describe("faces that are selected", () => {
   ] as const) {
     it(`select panel: ${label}`, async () => {
       const box = add("Box", cube());
-      const select = () => writeMeshFaceSelection(w.editor.toolState, box.id, FACES);
+      const select = () => w.editor.document.setSelectedFaces(box.id, FACES);
       const edit = { label, detail: "Box", failAt: [[w.scene.repair, name] as const] };
       await expectOneEditPerClick(w, <SelectPanel store={w.store} />, button, edit, select);
     });
@@ -71,7 +70,7 @@ describe("faces that are selected", () => {
   ] as const) {
     it(`selection bar: ${label}`, async () => {
       const box = add("Box", cube());
-      const select = () => writeMeshFaceSelection(w.editor.toolState, box.id, FACES);
+      const select = () => w.editor.document.setSelectedFaces(box.id, FACES);
       const failAt = [[on === "repair" ? w.scene.repair : w.scene, name] as const];
       const edit = { label, detail: "Box", failAt };
       await expectOneEditPerClick(w, <ViewportSelectionBar />, `[data-vsb-action="${action}"]`, edit, select);

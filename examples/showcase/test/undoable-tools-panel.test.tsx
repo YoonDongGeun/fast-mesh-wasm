@@ -24,7 +24,6 @@ import { RepairPanel } from "../src/features/mesh-repair/ui/RepairPanel";
 import { PointsPanel } from "../src/features/points/ui/PointsPanel";
 import { createSyntheticSphereCloud } from "../src/features/points/ux/point-cloud";
 import { SelectPanel } from "../src/features/select/ui/SelectPanel";
-import { writeMeshFaceSelection } from "../src/features/select/ux/face-selection-ops";
 import { countLiveTriangles } from "../src/features/select/ux/face-sets";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -140,7 +139,7 @@ describe("the panels' mesh-making buttons", () => {
       ["extract", "Box (Extract)", 12],
       ["split", "Box (Split)", 10],
     ] as const) {
-      act(() => writeMeshFaceSelection(h.editor.toolState, box.id, Uint32Array.of(0, 1)));
+      act(() => h.editor.document.setSelectedFaces(box.id, Uint32Array.of(0, 1)));
       await click(h, host.querySelector(`[data-select-action="${action}"]`));
       expect(names(h)).toEqual(["Box", name]);
       const made = h.editor.document.getSnapshot().items[1];

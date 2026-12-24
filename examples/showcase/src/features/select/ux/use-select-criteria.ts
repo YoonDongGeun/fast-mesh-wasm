@@ -52,7 +52,7 @@ export function useSelectCriteria(
         camera,
         adjacency,
       });
-      const combined = commitFaceSelection(toolState, store, activeItem, incoming, combineMode);
+      const combined = commitFaceSelection(document, store, activeItem, incoming, combineMode);
       return `${label}: ${incoming.length} faces matched (${combined.length} selected).`;
     });
   };
@@ -63,13 +63,13 @@ export function useSelectCriteria(
       const indices = store.scene.views(activeItem.mesh).indices();
       const current = sanitizeSelectedTriangles(
         indices,
-        toolState.getSnapshot().wave6.select.selectedByMesh[activeItem.id] ?? EMPTY_U32,
+        document.getSnapshot().selectedFaces[activeItem.id] ?? EMPTY_U32,
       );
       if (current.length === 0) {
         return "Nothing selected to expand.";
       }
       const grown = await expandSelectionToComponents(store.scene, activeItem.mesh, current);
-      const combined = commitFaceSelection(toolState, store, activeItem, grown, "replace");
+      const combined = commitFaceSelection(document, store, activeItem, grown, "replace");
       return `Expanded to components (${combined.length} faces).`;
     });
   };

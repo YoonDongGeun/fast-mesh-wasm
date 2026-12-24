@@ -19,7 +19,6 @@ import { EditorProvider } from "../src/editor-core/react";
 import { SelectPanel } from "../src/features/select/ui/SelectPanel";
 import { createTestEditor } from "./helpers/editor-harness";
 import { buildEdgeAdjacency, type Pause, selectInconsistentOrientation, selectOverhangs } from "../src/features/select/ux/face-criteria";
-import { writeMeshFaceSelection } from "../src/features/select/ux/face-selection-ops";
 import {
   type CriteriaParams,
   DEFAULT_CRITERIA_PARAMS,
@@ -330,7 +329,7 @@ describe("select panel criteria wiring", () => {
     store.select(item.mesh);
     const container = mount(editor, store);
     const q = <T extends Element>(sel: string) => container.querySelector<T>(sel)!;
-    const selected = () => [...(editor.toolState.getSnapshot().wave6.select.selectedByMesh[item.id] ?? [])];
+    const selected = () => [...(editor.document.getSnapshot().selectedFaces[item.id] ?? [])];
     const report = () => container.querySelector("[data-select-report]")?.textContent ?? "";
     const runCriterion = async (expected: number[]) => {
       const button = q<HTMLButtonElement>('[data-select-action="by-criterion"]');
@@ -358,7 +357,7 @@ describe("select panel criteria wiring", () => {
     await runCriterion([]);
 
     // Intersect: of the sharp faces (all of them), keep what is selected.
-    act(() => writeMeshFaceSelection(editor.toolState, item.id, Uint32Array.of(4, 5)));
+    act(() => editor.document.setSelectedFaces(item.id, Uint32Array.of(4, 5)));
     click(q('[data-select-combine="intersect"]'));
     change(q<HTMLSelectElement>("[data-select-criterion]"), "sharp");
     await runCriterion([4, 5]);
@@ -381,7 +380,7 @@ describe("select panel criteria wiring", () => {
     await runCriterion([]);
 
     // Expand to components: one face grows to the whole cube.
-    act(() => writeMeshFaceSelection(editor.toolState, item.id, Uint32Array.of(7)));
+    act(() => editor.document.setSelectedFaces(item.id, Uint32Array.of(7)));
     const expand = q<HTMLButtonElement>('[data-select-action="expand-components"]');
     expect(expand.disabled).toBe(false);
     click(expand);
@@ -397,7 +396,7 @@ describe("select panel criteria wiring", () => {
     editor.view.setUnits("in");
     const container = mount(editor, store);
     const q = <T extends Element>(sel: string) => container.querySelector<T>(sel)!;
-    const selected = () => [...(editor.toolState.getSnapshot().wave6.select.selectedByMesh[item.id] ?? [])];
+    const selected = () => [...(editor.document.getSnapshot().selectedFaces[item.id] ?? [])];
 
     // Below 0.01 in² (6.45 mm²): every 2 mm² face.
     change(q<HTMLSelectElement>("[data-select-area-mode]"), "below");

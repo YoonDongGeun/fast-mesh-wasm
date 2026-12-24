@@ -85,24 +85,10 @@ export function dropItemFromToolState(
   >,
   item: Item,
 ): Partial<EditorToolsSnapshot> {
-  const prevWave6 = slice.wave6;
-  const hasSelected = item.id in prevWave6.select.selectedByMesh;
-  const stampCleared = prevWave6.printPrep.placeParams.stampMeshId === item.id;
-  let wave6 = prevWave6;
-  if (hasSelected || stampCleared) {
-    let select = prevWave6.select;
-    if (hasSelected) {
-      const { [item.id]: _dropped, ...rest } = prevWave6.select.selectedByMesh;
-      select = { ...prevWave6.select, selectedByMesh: rest };
-    }
-    let printPrep = prevWave6.printPrep;
-    if (stampCleared) {
-      printPrep = {
-        ...prevWave6.printPrep,
-        placeParams: { ...prevWave6.printPrep.placeParams, stampMeshId: null },
-      };
-    }
-    wave6 = { ...prevWave6, select, printPrep };
+  let { wave6 } = slice;
+  if (wave6.printPrep.placeParams.stampMeshId === item.id) {
+    const placeParams = { ...wave6.printPrep.placeParams, stampMeshId: null };
+    wave6 = { ...wave6, printPrep: { ...wave6.printPrep, placeParams } };
   }
   return {
     sculpt: slice.sculpt?.mesh === item.mesh ? null : slice.sculpt,

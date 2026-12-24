@@ -16,7 +16,6 @@ import {
   applyScreenFaceSelection,
   raycastVisibleItem,
   resolveActiveSelectItem,
-  writeMeshFaceSelection,
 } from "./face-selection-ops";
 import { combineFaceSelection, EMPTY_U32 } from "./face-sets";
 import {
@@ -130,7 +129,7 @@ export function useFaceSelectionTools(
       );
       let pre = brushDrag.preSelectionByItemId.get(picked.item.id);
       if (!pre) {
-        pre = toolState.getSnapshot().wave6.select.selectedByMesh[picked.item.id] ?? EMPTY_U32;
+        pre = document.getSnapshot().selectedFaces[picked.item.id] ?? EMPTY_U32;
         brushDrag.preSelectionByItemId.set(picked.item.id, pre);
       }
       let touched = brushDrag.touchedByItemId.get(picked.item.id);
@@ -143,7 +142,7 @@ export function useFaceSelectionTools(
       }
       const strokeUnion = Uint32Array.from(touched);
       const combined = combineFaceSelection(pre, strokeUnion, cfg.combineMode);
-      writeMeshFaceSelection(toolState, picked.item.id, combined);
+      document.setSelectedFaces(picked.item.id, combined);
       if (store.getSnapshot().selection !== picked.item.mesh) {
         store.select(picked.item.mesh);
       }
@@ -189,9 +188,9 @@ export function useFaceSelectionTools(
             ),
           )
         : await Promise.resolve(repair.selectConnectedShell(picked.item.mesh, picked.hit.triangle));
-    const pre = toolState.getSnapshot().wave6.select.selectedByMesh[picked.item.id] ?? EMPTY_U32;
+    const pre = document.getSnapshot().selectedFaces[picked.item.id] ?? EMPTY_U32;
     const combined = combineFaceSelection(pre, incoming, cfg.combineMode);
-    writeMeshFaceSelection(toolState, picked.item.id, combined);
+    document.setSelectedFaces(picked.item.id, combined);
     if (store.getSnapshot().selection !== picked.item.mesh) {
       store.select(picked.item.mesh);
     }
@@ -315,7 +314,7 @@ export function useFaceSelectionTools(
 
           if (completed.kind === "box") {
             void applyScreenFaceSelection({
-              tools: toolState,
+              document,
               store,
               item: completed.item,
               shape: boxShapeFromPixels(completed.x0, completed.y0, completed.x1, completed.y1, completed.rect),
@@ -324,7 +323,7 @@ export function useFaceSelectionTools(
             });
           } else if (completed.kind === "lasso") {
             void applyScreenFaceSelection({
-              tools: toolState,
+              document,
               store,
               item: completed.item,
               shape: lassoShapeFromPixels(completed.points, completed.rect),

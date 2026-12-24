@@ -3,7 +3,7 @@
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { useState } from "react";
 import { extrudeFacesBlocked, type SignedAxis } from "../../../editor-core/commands";
-import { useCommandRunner, useEditor, useEditorStore, useToolState } from "../../../editor-core/react";
+import { useCommandRunner, useDocument, useEditor, useEditorStore } from "../../../editor-core/react";
 import type { Item } from "../../../editor-core/state/types";
 import { LengthInput } from "../../../shared/ui/LengthInput";
 import type { LengthUnit } from "../../../shared/ux/units";
@@ -32,9 +32,7 @@ export function ExtrudeSection(props: {
   const [atState, setAtState] = useState(0);
   const [crossing, setCrossing] = useState<{ item: Item; faces: Uint32Array } | null>(null);
 
-  const selected = useToolState((s) =>
-    activeItem === null ? undefined : s.wave6.select.selectedByMesh[activeItem.id],
-  );
+  const selected = useDocument((s) => (activeItem === null ? undefined : s.selectedFaces[activeItem.id]));
   useSceneRevision(store);
   const selectedFaces = activeItem === null ? EMPTY_U32 : liveSelection(selected, store, activeItem);
   const selectedCount = selectedFaces.length;
@@ -66,7 +64,7 @@ export function ExtrudeSection(props: {
     setCrossing(null);
     const r = await cmd.extrudeFaces.execute({
       mesh: item.mesh,
-      triangles: liveSelection(editor.toolState.getSnapshot().wave6.select.selectedByMesh[item.id], store, item),
+      triangles: liveSelection(editor.document.getSnapshot().selectedFaces[item.id], store, item),
       distance,
       direction: faceDirection,
     });
@@ -98,16 +96,7 @@ export function ExtrudeSection(props: {
     if (crossing === null) {
       return;
     }
-    editor.toolState.updateWave6((prev) => ({
-      ...prev,
-      select: {
-        ...prev.select,
-        selectedByMesh: {
-          ...prev.select.selectedByMesh,
-          [crossing.item.id]: crossing.faces,
-        },
-      },
-    }));
+    editor.document.setSelectedFaces(crossing.item.id, crossing.faces);
     setCrossing(null);
   };
 

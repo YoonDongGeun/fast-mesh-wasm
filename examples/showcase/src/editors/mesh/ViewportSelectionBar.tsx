@@ -4,20 +4,17 @@
 // and Clear Selection without switching panels.
 import { useScene } from "fast-mesh-wasm/react";
 import { useSyncExternalStore } from "react";
-import { useCommandRunner, useEditor, useToolState } from "../../editor-core/react";
+import { useCommandRunner, useDocument, useEditor } from "../../editor-core/react";
 import { deleteFaces, detachFaces, extrudeFaces } from "../../features/select/ux/face-edits";
-import {
-  resolveActiveSelectItem,
-  writeMeshFaceSelection,
-} from "../../features/select/ux/face-selection-ops";
+import { resolveActiveSelectItem } from "../../features/select/ux/face-selection-ops";
 import { EMPTY_U32, sanitizeSelectedTriangles } from "../../features/select/ux/face-sets";
 import { Icon } from "../../shared/ui/Icons";
 
 export function ViewportSelectionBar() {
   const editor = useEditor();
-  const { document: doc, view, toolState } = editor;
+  const { document: doc, view } = editor;
   const store = useScene();
-  const selectState = useToolState((s) => s.wave6.select);
+  const selectedFaces = useDocument((s) => s.selectedFaces);
   const storeSnap = useSyncExternalStore(store.subscribe, () => store.getSnapshot());
   const { busy } = useCommandRunner();
   void storeSnap;
@@ -27,7 +24,7 @@ export function ViewportSelectionBar() {
     return null;
   }
 
-  let selectedTris = selectState.selectedByMesh[activeItem.id] ?? EMPTY_U32;
+  let selectedTris = selectedFaces[activeItem.id] ?? EMPTY_U32;
   try {
     const indices = store.scene.views(activeItem.mesh).indices();
     if (indices) {
@@ -69,12 +66,12 @@ export function ViewportSelectionBar() {
     editor.runner.run({ label: "Smooth Selection", recordHistory: false }, async () => {
       if (!repair) return;
       const next = await repair.smoothSelectionBoundary(activeItem.mesh, selectedTris, 2);
-      writeMeshFaceSelection(toolState, activeItem.id, next);
+      doc.setSelectedFaces(activeItem.id, next);
       view.showToast(`Smoothed selection boundary (${next.length.toLocaleString()} faces)`, "info");
     });
 
   const onClear = () => {
-    writeMeshFaceSelection(toolState, activeItem.id, EMPTY_U32);
+    doc.setSelectedFaces(activeItem.id, EMPTY_U32);
   };
 
   return (

@@ -28,7 +28,6 @@ import {
   extrudeFacesOptions,
   signedAxisVector,
 } from "../src/features/mesh-edit/ux/extrude";
-import { writeMeshFaceSelection } from "../src/features/select/ux/face-selection-ops";
 import { countLiveTriangles } from "../src/features/select/ux/face-sets";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -239,7 +238,7 @@ describe("the Extrude section", () => {
     expect(panel.querySelector("[data-extrude-faces-selection]")?.textContent).toContain("No faces selected on Box");
 
     // A dead slot in the selection does not count.
-    act(() => writeMeshFaceSelection(editor.toolState, box.id, Uint32Array.of(10, 11, 500)));
+    act(() => editor.document.setSelectedFaces(box.id, Uint32Array.of(10, 11, 500)));
     expect(panel.querySelector("[data-extrude-faces-selection]")?.textContent).toBe("2 selected faces of Box.");
     expect(run?.disabled).toBe(false);
     await setValue(panel.querySelector("[data-extrude-faces-distance]"), "0.5");
@@ -273,7 +272,7 @@ describe("the Extrude section", () => {
     const { scene, store, editor } = harness();
     const box = addBox(store, editor);
     const panel = mount(store, editor);
-    act(() => writeMeshFaceSelection(editor.toolState, box.id, Uint32Array.of(10, 11)));
+    act(() => editor.document.setSelectedFaces(box.id, Uint32Array.of(10, 11)));
     await setValue(panel.querySelector("[data-extrude-faces-distance]"), "-6");
     await click(panel.querySelector("[data-extrude-faces-run]"));
     const report = reportOf(panel);
@@ -283,7 +282,7 @@ describe("the Extrude section", () => {
     expect(countLiveTriangles(scene.views(box.mesh).indices())).toBe(20);
     const select = panel.querySelector("[data-extrude-select-crossing]");
     await click(select);
-    const selected = editor.toolState.getSnapshot().wave6.select.selectedByMesh[box.id];
+    const selected = editor.document.getSnapshot().selectedFaces[box.id];
     expect(select?.textContent).toBe(`Select ${selected.length} crossing faces`);
     expect(selected.length).toBeGreaterThan(2);
     expect(panel.querySelector("[data-extrude-select-crossing]")).toBeNull();
@@ -323,7 +322,7 @@ describe("the Extrude section", () => {
     expect(reportOf(panel)?.className).toContain("error");
     expect(reportOf(panel)?.textContent).toContain("no boundary loop");
     // Every face of a closed box: no average normal.
-    act(() => writeMeshFaceSelection(editor.toolState, box.id, Uint32Array.from({ length: 12 }, (_, t) => t)));
+    act(() => editor.document.setSelectedFaces(box.id, Uint32Array.from({ length: 12 }, (_, t) => t)));
     await click(panel.querySelector("[data-extrude-faces-run]"));
     expect(reportOf(panel)?.textContent).toContain("give a direction");
     expect(scene.canUndo()).toBe(false);

@@ -66,6 +66,8 @@ export interface EditorDocumentSnapshot {
   readonly checks: readonly MeshHandle[];
   readonly meshGroups: readonly NamedGroup<MeshHandle>[];
   readonly multi: readonly MeshHandle[];
+  /** The triangles chosen on a mesh, by the id of its item: what the edits of faces work on. */
+  readonly selectedFaces: Readonly<Record<number, Uint32Array>>;
   readonly polylines: readonly Polyline[];
   readonly polylineSelection: readonly number[];
   readonly collision: CollisionPair;

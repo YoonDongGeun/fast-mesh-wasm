@@ -17,11 +17,7 @@ import { EditorProvider } from "../src/editor-core/react";
 import { createTestEditor } from "./helpers/editor-harness";
 import { buildSelectedFacesGeometry, FaceSelectionMarquee } from "../src/features/select/ui/FaceSelectionLayer";
 import { setFaceSelectionMarquee } from "../src/features/select/ux/face-selection-marquee";
-import {
-  applyScreenFaceSelection,
-  raycastVisibleItem,
-  writeMeshFaceSelection,
-} from "../src/features/select/ux/face-selection-ops";
+import { applyScreenFaceSelection, raycastVisibleItem } from "../src/features/select/ux/face-selection-ops";
 import { combineFaceSelection, countLiveTriangles, invertFaceSelection } from "../src/features/select/ux/face-sets";
 import { buildScreenSelectOptions, clientPointToNdc } from "../src/features/select/ux/screen-select";
 
@@ -297,7 +293,7 @@ describe("Issue #233 Real-WASM SelectPanel & Viewport Selection Integration", ()
 
     await act(async () => {
       const selected = await applyScreenFaceSelection({
-        tools: editor.toolState,
+        document: editor.document,
         store,
         item: box,
         shape: { kind: "rect", minNdc: [-0.25, -0.25], maxNdc: [0.25, 0.25] },
@@ -307,7 +303,7 @@ describe("Issue #233 Real-WASM SelectPanel & Viewport Selection Integration", ()
       expect(selected.length).toBeGreaterThan(0);
     });
 
-    const initialCount = editor.toolState.getSnapshot().wave6.select.selectedByMesh[box.id].length;
+    const initialCount = editor.document.getSnapshot().selectedFaces[box.id].length;
     expect(initialCount).toBe(2); // +Z face has 2 triangles
     expect(readout()?.getAttribute("data-select-count")).toBe("2");
 
@@ -316,56 +312,56 @@ describe("Issue #233 Real-WASM SelectPanel & Viewport Selection Integration", ()
     const hlGeom = buildSelectedFacesGeometry(
       view.positions(),
       view.indices(),
-      editor.toolState.getSnapshot().wave6.select.selectedByMesh[box.id],
+      editor.document.getSnapshot().selectedFaces[box.id],
     );
     cleanups.push(() => hlGeom.dispose());
     expect(hlGeom.getAttribute("position").count).toBe(6);
 
     // Seed single triangle to verify grow/shrink cleanly.
     act(() => {
-      writeMeshFaceSelection(editor.toolState, box.id, Uint32Array.of(2));
+      editor.document.setSelectedFaces(box.id, Uint32Array.of(2));
     });
     expect(readout()?.getAttribute("data-select-count")).toBe("1");
 
     await clickAndFlush(container.querySelector('[data-select-action="grow"]')!);
-    const grownCount = editor.toolState.getSnapshot().wave6.select.selectedByMesh[box.id].length;
+    const grownCount = editor.document.getSnapshot().selectedFaces[box.id].length;
     expect(grownCount).toBeGreaterThan(1);
     expect(readout()?.getAttribute("data-select-count")).toBe(String(grownCount));
 
     await clickAndFlush(container.querySelector('[data-select-action="shrink"]')!);
-    const shrunkCount = editor.toolState.getSnapshot().wave6.select.selectedByMesh[box.id].length;
+    const shrunkCount = editor.document.getSnapshot().selectedFaces[box.id].length;
     expect(shrunkCount).toBeLessThan(grownCount);
 
     // Invert selection -> complement of shrunkCount out of 12.
     await clickAndFlush(container.querySelector('[data-select-action="invert"]')!);
-    const invertedCount = editor.toolState.getSnapshot().wave6.select.selectedByMesh[box.id].length;
+    const invertedCount = editor.document.getSnapshot().selectedFaces[box.id].length;
     expect(invertedCount).toBe(12 - shrunkCount);
     expect(readout()?.getAttribute("data-select-count")).toBe(String(invertedCount));
 
     // Convert face selection -> sculpt mask -> face selection roundtrip.
     act(() => {
-      writeMeshFaceSelection(editor.toolState, box.id, Uint32Array.of(2, 3));
+      editor.document.setSelectedFaces(box.id, Uint32Array.of(2, 3));
     });
     await clickAndFlush(container.querySelector('[data-select-action="to-mask"]')!);
     expect(editor.toolState.getSnapshot().sculptMask?.mesh).toBe(box.mesh);
     expect(editor.toolState.getSnapshot().sculptMask?.vertices.length).toBeGreaterThanOrEqual(4);
 
     await clickAndFlush(container.querySelector('[data-select-action="clear"]')!);
-    expect(editor.toolState.getSnapshot().wave6.select.selectedByMesh[box.id].length).toBe(0);
+    expect(editor.document.getSnapshot().selectedFaces[box.id].length).toBe(0);
 
     await clickAndFlush(container.querySelector('[data-select-action="from-mask"]')!);
-    expect(Array.from(editor.toolState.getSnapshot().wave6.select.selectedByMesh[box.id])).toEqual([2, 3]);
+    expect(Array.from(editor.document.getSnapshot().selectedFaces[box.id])).toEqual([2, 3]);
 
     // Check smooth-boundary, fill-selection-holes, select-islands, checkboxes & sliders.
     await clickAndFlush(container.querySelector('[data-select-action="fill-selection-holes"]')!);
-    expect(editor.toolState.getSnapshot().wave6.select.selectedByMesh[box.id].length).toBeGreaterThanOrEqual(2);
+    expect(editor.document.getSnapshot().selectedFaces[box.id].length).toBeGreaterThanOrEqual(2);
 
     await clickAndFlush(container.querySelector('[data-select-action="smooth-boundary"]')!);
-    expect(editor.toolState.getSnapshot().wave6.select.selectedByMesh[box.id].length).toBeGreaterThan(0);
+    expect(editor.document.getSnapshot().selectedFaces[box.id].length).toBeGreaterThan(0);
 
     await clickAndFlush(container.querySelector('[data-select-combine="replace"]')!);
     await clickAndFlush(container.querySelector('[data-select-action="select-islands"]')!);
-    expect(editor.toolState.getSnapshot().wave6.select.selectedByMesh[box.id].length).toBe(12);
+    expect(editor.document.getSnapshot().selectedFaces[box.id].length).toBe(12);
 
     const visibleBox = container.querySelector<HTMLInputElement>("[data-select-visible-only]")!;
     const cullBox = container.querySelector<HTMLInputElement>("[data-select-backface-cull]")!;
@@ -392,7 +388,7 @@ describe("Issue #233 Real-WASM SelectPanel & Viewport Selection Integration", ()
 
     // Select 2 triangles (+Z face) -> Extract creates a new visible adopted item.
     act(() => {
-      writeMeshFaceSelection(editor.toolState, box.id, Uint32Array.of(2, 3));
+      editor.document.setSelectedFaces(box.id, Uint32Array.of(2, 3));
     });
     await clickAndFlush(container.querySelector('[data-select-action="extract"]')!);
 
@@ -406,7 +402,7 @@ describe("Issue #233 Real-WASM SelectPanel & Viewport Selection Integration", ()
 
     // Split 2 triangles (-Z face: slots 0, 1) -> clears source selection & adopts visible split mesh.
     act(() => {
-      writeMeshFaceSelection(editor.toolState, box.id, Uint32Array.of(0, 1));
+      editor.document.setSelectedFaces(box.id, Uint32Array.of(0, 1));
     });
     await clickAndFlush(container.querySelector('[data-select-action="split"]')!);
 
@@ -416,7 +412,7 @@ describe("Issue #233 Real-WASM SelectPanel & Viewport Selection Integration", ()
     expect(splitItem.name).toBe("SourceBox (Split)");
     expect(meshState(store.getSnapshot(), splitItem.mesh)?.desired.visible).toBe(true);
     expect(liveTriangles(scene, splitItem.mesh)).toBe(2);
-    expect(editor.toolState.getSnapshot().wave6.select.selectedByMesh[box.id].length).toBe(0);
+    expect(editor.document.getSnapshot().selectedFaces[box.id].length).toBe(0);
     expect(liveTriangles(scene, box.mesh)).toBe(10);
     expect(readout()?.getAttribute("data-select-total")).toBe("10");
 
@@ -437,10 +433,10 @@ describe("Issue #233 Real-WASM SelectPanel & Viewport Selection Integration", ()
       }
     }
     act(() => {
-      writeMeshFaceSelection(editor.toolState, box.id, Uint32Array.from(nextTwo));
+      editor.document.setSelectedFaces(box.id, Uint32Array.from(nextTwo));
     });
     await clickAndFlush(container.querySelector('[data-select-action="delete"]')!);
-    expect(editor.toolState.getSnapshot().wave6.select.selectedByMesh[box.id].length).toBe(0);
+    expect(editor.document.getSnapshot().selectedFaces[box.id].length).toBe(0);
     expect(liveTriangles(scene, box.mesh)).toBe(10);
     expect(readout()?.getAttribute("data-select-total")).toBe("10");
     expect(readout()?.getAttribute("data-select-count")).toBe("0");

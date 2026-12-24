@@ -522,10 +522,7 @@ describe("ModelingCommands", () => {
     expect(historySnapshot(editor).steps).toHaveLength(stepsEmpty);
 
     // Select two faces on the box.
-    editor.toolState.updateWave6((w) => ({
-      ...w,
-      select: { ...w.select, selectedByMesh: { ...w.select.selectedByMesh, [box.id]: new Uint32Array([0, 1]) } },
-    }));
+    editor.document.setSelectedFaces(box.id, new Uint32Array([0, 1]));
     const beforeTris = countLiveTriangles(editor, box.mesh);
 
     // Locked mesh -> blocked.

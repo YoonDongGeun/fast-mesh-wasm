@@ -195,13 +195,7 @@ export function SegmentCutPanel(props: { scene: Scene | WorkerScene }) {
       }
     }
     const selected = Uint32Array.from(tris);
-    editor.toolState.updateWave6((prev) => ({
-      ...prev,
-      select: {
-        ...prev.select,
-        selectedByMesh: { ...prev.select.selectedByMesh, [activeItem.id]: selected },
-      },
-    }));
+    editor.document.setSelectedFaces(activeItem.id, selected);
     editor.view.showToast(`Selected ${tris.length.toLocaleString()} faces from Segment ${seedIdx + 1}`, "info");
   };
 

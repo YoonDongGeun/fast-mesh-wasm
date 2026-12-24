@@ -11,7 +11,7 @@ import type { Item } from "../../../editor-core/document/types";
 import { useCommandRunner, useDocument, useEditor, useToolState } from "../../../editor-core/react";
 import type { Wave6SelectState } from "../../../editor-core/state/types";
 import { deleteFaces, detachFaces, extractFaces, fillMeshHoles, type FaceEditTarget } from "./face-edits";
-import { resolveActiveSelectItem, writeMeshFaceSelection } from "./face-selection-ops";
+import { resolveActiveSelectItem } from "./face-selection-ops";
 import {
   combineFaceSelection,
   countLiveTriangles,
@@ -65,6 +65,7 @@ export function useFaceSelectionActions(store: SceneStore) {
   const { busy } = useCommandRunner();
   const select = useToolState((s) => s.wave6.select);
   const items = useDocument((s) => s.items);
+  const selectedFaces = useDocument((s) => s.selectedFaces);
   const sculptMask = useToolState((s) => s.sculptMask);
   const storeSnap = useSyncExternalStore(store.subscribe, () => store.getSnapshot());
   const [revision, setRevision] = useSceneRevision(store);
@@ -82,7 +83,7 @@ export function useFaceSelectionActions(store: SceneStore) {
       : activeItem.triangles
     : 0;
   const rawSelected = activeItem
-    ? (select.selectedByMesh[activeItem.id] ?? EMPTY_U32)
+    ? (selectedFaces[activeItem.id] ?? EMPTY_U32)
     : EMPTY_U32;
   const selectedTris = activeItem
     ? rawIndices
@@ -137,7 +138,7 @@ export function useFaceSelectionActions(store: SceneStore) {
 
   const onClear = () => {
     if (!activeItem) return;
-    writeMeshFaceSelection(toolState, activeItem.id, EMPTY_U32);
+    document.setSelectedFaces(activeItem.id, EMPTY_U32);
     setReport({ text: "Cleared selection.", error: false });
   };
 
@@ -149,7 +150,7 @@ export function useFaceSelectionActions(store: SceneStore) {
       return;
     }
     const inverted = invertFaceSelection(indices, selectedTris);
-    writeMeshFaceSelection(toolState, activeItem.id, inverted);
+    document.setSelectedFaces(activeItem.id, inverted);
     setReport({ text: `Inverted selection (${inverted.length} faces).`, error: false });
   };
 
@@ -160,7 +161,7 @@ export function useFaceSelectionActions(store: SceneStore) {
       const next = await Promise.resolve(
         repair.growFaceSelection(activeItem.mesh, selectedTris, 1, select.adjacency),
       );
-      writeMeshFaceSelection(toolState, activeItem.id, next);
+      document.setSelectedFaces(activeItem.id, next);
       return `Grew selection to ${next.length} faces.`;
     });
   };
@@ -172,7 +173,7 @@ export function useFaceSelectionActions(store: SceneStore) {
       const next = await Promise.resolve(
         repair.shrinkFaceSelection(activeItem.mesh, selectedTris, 1, select.adjacency),
       );
-      writeMeshFaceSelection(toolState, activeItem.id, next);
+      document.setSelectedFaces(activeItem.id, next);
       return `Shrank selection to ${next.length} faces.`;
     });
   };
@@ -185,7 +186,7 @@ export function useFaceSelectionActions(store: SceneStore) {
       const next = await Promise.resolve(
         repair.fillSelectionHoles(activeItem.mesh, selectedTris, maxHoleTris),
       );
-      writeMeshFaceSelection(toolState, activeItem.id, next);
+      document.setSelectedFaces(activeItem.id, next);
       return `Filled selection holes (${next.length} faces).`;
     });
   };
@@ -197,7 +198,7 @@ export function useFaceSelectionActions(store: SceneStore) {
       const next = await Promise.resolve(
         repair.smoothSelectionBoundary(activeItem.mesh, selectedTris, 1),
       );
-      writeMeshFaceSelection(toolState, activeItem.id, next);
+      document.setSelectedFaces(activeItem.id, next);
       return `Smoothed boundary (${next.length} faces).`;
     });
   };
@@ -209,7 +210,7 @@ export function useFaceSelectionActions(store: SceneStore) {
       const maxFaces = Math.max(1, Math.round(select.islandMaxFaces));
       const found = await Promise.resolve(repair.selectSmallFaceIslands(activeItem.mesh, maxFaces));
       const combined = combineFaceSelection(selectedTris, found, select.combineMode);
-      writeMeshFaceSelection(toolState, activeItem.id, combined);
+      document.setSelectedFaces(activeItem.id, combined);
       return `Matched ${found.length} island faces (${combined.length} total).`;
     });
   };
@@ -253,7 +254,7 @@ export function useFaceSelectionActions(store: SceneStore) {
         repair.vertexMaskToFaceSelection(activeItem.mesh, weights, 0.5, true),
       );
       const combined = combineFaceSelection(selectedTris, faces, select.combineMode);
-      writeMeshFaceSelection(toolState, activeItem.id, combined);
+      document.setSelectedFaces(activeItem.id, combined);
       return `Loaded ${faces.length} faces from sculpt mask.`;
     });
   };

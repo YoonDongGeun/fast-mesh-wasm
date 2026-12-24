@@ -181,16 +181,17 @@ function SelectionHighlightMesh(props: {
 /** R3F viewport layer highlighting selected triangles and handling interactive face-selection tools. */
 export function FaceSelectionLayer({ store }: FaceSelectionLayerProps) {
   const { camera, gl } = useThree();
-  const selectState = useToolState((s) => s.wave6.select);
+  const activeTool = useToolState((s) => s.wave6.select.activeTool);
+  const selectedFaces = useDocument((s) => s.selectedFaces);
   const items = useDocument((s) => s.items);
   const storeSnap = useSyncExternalStore(store.subscribe, () => store.getSnapshot());
   const [revision] = useSceneRevision(store);
-  useFaceSelectionTools(store, camera, gl, selectState.activeTool);
+  useFaceSelectionTools(store, camera, gl, activeTool);
 
   return (
     <group name="wave6-face-selection-layer">
       {items.map((item) => {
-        const selected = selectState.selectedByMesh[item.id];
+        const selected = selectedFaces[item.id];
         if (!selected || selected.length === 0) {
           return null;
         }

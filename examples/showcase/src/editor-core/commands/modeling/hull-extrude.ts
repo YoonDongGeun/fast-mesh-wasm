@@ -68,7 +68,7 @@ export function createHullExtrudeCommands(deps: ModelingCommandDeps): ModelingHu
     const snap = state.getSnapshot();
     const distance = options?.distance ?? snap.extrudeFacesDistance;
     const direction = options?.direction ?? snap.extrudeFacesDirection;
-    const raw = options?.triangles ?? host.toolState.getSnapshot().wave6.select.selectedByMesh[target.id];
+    const raw = options?.triangles ?? host.document.getSnapshot().selectedFaces[target.id];
     if (raw === undefined || raw.length === 0) {
       return null;
     }

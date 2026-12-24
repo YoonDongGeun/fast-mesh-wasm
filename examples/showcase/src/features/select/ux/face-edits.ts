@@ -7,7 +7,6 @@ import type { SceneStore } from "fast-mesh-wasm/store";
 import type { Editor } from "../../../editor-core";
 import type { Item } from "../../../editor-core/document/types";
 import { runExtrudeFaces } from "../../../engine/workbench-ops";
-import { writeMeshFaceSelection } from "./face-selection-ops";
 import { EMPTY_U32 } from "./face-sets";
 
 type RepairDomain = NonNullable<SceneStore["scene"]["repair"]>;
@@ -46,11 +45,11 @@ export function extractFaces(target: FaceEditTarget, faces: Uint32Array, name: s
 
 /** Moves the faces into a new mesh called `name`. */
 export function detachFaces(target: FaceEditTarget, faces: Uint32Array, name: string) {
-  const { document, store, toolState } = target.editor;
+  const { document, store } = target.editor;
   return runFaceEdit(target, "Detach Selected Faces", async (mesh, repair) => {
     const { detached, removedTriangles } = await repair.splitSelectedFaces(mesh, faces);
     const item = document.adoptSceneMesh(store, detached, name);
-    writeMeshFaceSelection(toolState, target.item.id, EMPTY_U32);
+    document.setSelectedFaces(target.item.id, EMPTY_U32);
     return { item, removedTriangles };
   });
 }
@@ -58,18 +57,18 @@ export function detachFaces(target: FaceEditTarget, faces: Uint32Array, name: st
 export function deleteFaces(target: FaceEditTarget, faces: Uint32Array) {
   return runFaceEdit(target, "Delete Selected Faces", async (mesh, repair) => {
     const result = await repair.deleteSelectedFaces(mesh, faces);
-    writeMeshFaceSelection(target.editor.toolState, target.item.id, EMPTY_U32);
+    target.editor.document.setSelectedFaces(target.item.id, EMPTY_U32);
     return result;
   });
 }
 
 /** Pushes the faces out together by `distance`. */
 export function extrudeFaces(target: FaceEditTarget, faces: Uint32Array, distance: number) {
-  const { store, toolState } = target.editor;
+  const { document, store } = target.editor;
   return runFaceEdit(target, "Extrude Selected Faces", async (mesh) => {
     const options = { distance, direction: "region" } as const;
     const result = await runExtrudeFaces({ store, mesh, triangles: faces, options });
-    writeMeshFaceSelection(toolState, target.item.id, EMPTY_U32);
+    document.setSelectedFaces(target.item.id, EMPTY_U32);
     return result;
   });
 }
