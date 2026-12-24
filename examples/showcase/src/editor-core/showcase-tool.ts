@@ -1,9 +1,13 @@
 // What a tool of this editor adds to the SDK's `Tool`: how the viewport differs
 // while it is on, the line that says what the pointer does, the mesh it works
-// on, and which of the saved settings are its own.
-import type { MeshHandle } from "fast-mesh-wasm";
-import { Tool, type ToolBox } from "fast-mesh-wasm/editor";
+// on, what a click meets, and which of the saved settings are its own.
+import type { MeshHandle, RaycastOptions, RayHit, Scene } from "fast-mesh-wasm";
+import { type PointerRay, type ReadableStore, type TapSample, Tool, type ToolBox } from "fast-mesh-wasm/editor";
+import { meshState } from "fast-mesh-wasm/store";
+import type { WorkerScene } from "fast-mesh-wasm/worker";
+import { raycastVisibleSurface } from "../engine/ops/surface-raycast";
 import type { ShowcaseSettings } from "../shared/ux/settings";
+import type { Item } from "./document/types";
 import type { Editor } from "./editor";
 import { toolEntry, type ToolId, type ToolMap } from "./tool-catalog";
 
@@ -21,10 +25,19 @@ export interface ToolViewport {
   readonly gizmoKeysLeave: boolean;
 }
 
+/** What a click is to meet: a mesh that `accept` takes, from the sides that `cull` leaves. */
+export interface PickOptions extends Pick<RaycastOptions, "cull"> {
+  readonly accept?: (mesh: MeshHandle) => boolean;
+}
+
 export abstract class ShowcaseTool<TState extends object = object> extends Tool<TState> {
   override readonly subTools: readonly ShowcaseTool[] = [];
   /** What it leaves out stays as usual. A sub-tool that is on has the last word. */
   readonly viewport: Partial<ToolViewport> = {};
+  /** For as long as the tool is on. */
+  #life: AbortSignal = AbortSignal.abort();
+  /** The last click was answered. */
+  #answered: Promise<void> = Promise.resolve();
 
   constructor(
     readonly editor: Editor,
@@ -32,6 +45,17 @@ export abstract class ShowcaseTool<TState extends object = object> extends Tool<
   ) {
     super(initial);
   }
+
+  override onOpen(signal: AbortSignal): void {
+    this.#life = signal;
+  }
+
+  get isOn(): boolean {
+    return !this.#life.aborted;
+  }
+
+  /** `mesh` has left the document: lets go of what was about it. Asked of every tool, open or not. */
+  forget(_mesh: MeshHandle): void {}
 
   /** What the pointer does now, for the line over the viewport; `null` leaves it to the catalog. */
   hint(_coarse: boolean): string | null {
@@ -41,6 +65,57 @@ export abstract class ShowcaseTool<TState extends object = object> extends Tool<
   /** The mesh it works on. */
   targetMesh(): MeshHandle | null {
     return null;
+  }
+
+  /** The engine, of which the store shows only the part that it needs itself. */
+  protected get scene(): Scene | WorkerScene {
+    return this.editor.store.scene as Scene | WorkerScene;
+  }
+
+  /** The mesh the panels are about: the selected one, or else the first. */
+  protected get workItem(): Item | null {
+    return this.editor.selectedItem ?? this.editor.document.getSnapshot().items[0] ?? null;
+  }
+
+  /**
+   * Finds what a click meets, past hidden meshes and those not accepted, and
+   * hands it to `land` (`null` for nothing): in the order of the clicks, and
+   * not after the tool was left. `false` if there is no view to click in.
+   */
+  protected pick(
+    sample: TapSample,
+    land: (hit: RayHit | null, ray: PointerRay) => void,
+    { accept = () => true, ...options }: PickOptions = {},
+  ): boolean {
+    const ray = sample.ray?.() ?? null;
+    if (ray === null) {
+      return false;
+    }
+    const { store, toolbox, view } = this.editor;
+    const life = this.#life;
+    const shows = (mesh: MeshHandle) => meshState(store.getSnapshot(), mesh).desired.visible && accept(mesh);
+    const answer = raycastVisibleSurface(this.scene, ray.origin, ray.direction, shows, options).then(
+      (hit) => () => land(hit, ray),
+      (err: unknown) => () => {
+        throw err;
+      },
+    );
+    this.#answered = this.#answered.then(async () => {
+      const take = await answer;
+      const { tool } = toolbox.getSnapshot();
+      if (life.aborted || tool === null) {
+        return;
+      }
+      try {
+        take();
+      } catch (err) {
+        // A mesh that has just been removed was not there to be clicked.
+        if ((err as { code?: unknown } | null)?.code !== "UNKNOWN_MESH") {
+          view.showFailure(toolEntry(tool).title, err);
+        }
+      }
+    });
+    return true;
   }
 
   /** Those of the saved settings that are this tool's. */
@@ -55,6 +130,22 @@ export abstract class ShowcaseTool<TState extends object = object> extends Tool<
 export type ShowcaseToolClass = new (editor: Editor) => ShowcaseTool;
 
 export type ShowcaseToolBox = ToolBox<ToolMap, ShowcaseTool>;
+
+/** The tools whose code is here, with their sub-tools. */
+export function allTools(toolbox: ShowcaseToolBox): readonly ShowcaseTool[] {
+  return toolbox.list().flatMap((tool) => [tool, ...tool.subTools]);
+}
+
+/** Runs `run` whenever one of the stores changes, until the signal aborts. */
+export function follow(
+  signal: AbortSignal,
+  stores: readonly Pick<ReadableStore<unknown>, "subscribe">[],
+  run: () => void,
+): void {
+  for (const store of stores) {
+    signal.addEventListener("abort", store.subscribe(run), { once: true });
+  }
+}
 
 const AS_USUAL: ToolViewport = {
   takesClicks: false,

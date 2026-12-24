@@ -10,5 +10,4 @@ export type InteractionKind =
   | "placementPick"
   | "alignLandmarkPick"
   | "surfacePathPick"
-  | "segmentCut"
   | "inspect";

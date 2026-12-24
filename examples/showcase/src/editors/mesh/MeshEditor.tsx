@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { MeshHandle } from "fast-mesh-wasm";
 import { useScene, useSelection, useStoreSelector } from "fast-mesh-wasm/react";
 import { meshState } from "fast-mesh-wasm/store";
-import { useDocument, useStoreSlice, useToolState, useView } from "../../editor-core/react";
+import { useDocument, useStoreSlice, useToolHint, useToolState, useView } from "../../editor-core/react";
 import type { Item } from "../../editor-core/state/types";
 import type { ToolId } from "../../editor-core/tool-catalog";
 import { VOLUME_PRESETS } from "../../features/ct/ux/volume-presets";
@@ -178,7 +178,7 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
   const placementPick = usePlacementTool(editor, (s) => s.pick);
   const landmarkPick = useAlignTool(editor, (s) => s.landmarks?.picking === true);
   const surfacePick = useSurfacePath(editor, (s) => s.armed);
-  const segmentCut = useToolState((s) => s.segmentCut);
+  const toolHint = useToolHint(coarsePointer);
 
   const openToolForTargets = useCallback(
     (tool: ToolId, targets: readonly Item[]) => {
@@ -413,12 +413,7 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
               placementPick: placementPick !== null,
               landmarkPick,
               surfacePick,
-              segmentCut: {
-                armed: segmentCut.armed,
-                mode: segmentCut.mode,
-                pointCount: segmentCut.mode === "line" ? segmentCut.linePoints.length : segmentCut.seeds.length,
-              },
-              tool: openTool,
+              tool: toolHint,
               selected: selection !== null,
               coarse: coarsePointer,
             })}

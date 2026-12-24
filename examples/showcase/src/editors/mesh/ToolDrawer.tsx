@@ -40,7 +40,7 @@ const PANELS: Readonly<Record<PanelToolId, (c: PanelContext) => ReactNode>> = {
   placement: (c) => <TransformPanel mode={c.mode} onMode={c.onMode} />,
   faceSelect: (c) => <SelectPanel store={c.store} inDrawer />,
   repair: (c) => <RepairPanel scene={c.scene} inDrawer />,
-  segmentCut: (c) => <SegmentCutPanel scene={c.scene} />,
+  segmentCut: () => <SegmentCutPanel />,
   planeCut: () => <ModelingPanel tool="planeCut" />,
   boolean: () => <ModelingPanel tool="boolean" />,
   batchBoolean: () => <ModelingPanel tool="batchBoolean" />,

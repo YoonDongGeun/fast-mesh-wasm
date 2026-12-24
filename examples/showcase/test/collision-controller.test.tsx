@@ -50,6 +50,7 @@ function createCollisionMockScene() {
   const scene = {
     addMesh: () => new MockMeshHandle(++nextId) as unknown as MeshHandle,
     removeMesh: () => {},
+    matrix4: () => new Float64Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]),
     onChanges: () => () => {},
     canUndo: () => false,
     canRedo: () => false,

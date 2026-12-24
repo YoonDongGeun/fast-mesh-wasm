@@ -22,7 +22,7 @@ import type { WorkerScene } from "fast-mesh-wasm/worker";
 import type { Loader } from "../../io/loader";
 import { getInteractionCapabilitiesFromMask, getInteractionMask } from "../../editor-core/pointer-router";
 import { evaluateOverlayColor } from "../../engine/workbench-ops";
-import { EditorProvider, useDocument, useEditor, useToolState, useView } from "../../editor-core/react";
+import { EditorProvider, useDocument, useEditor, useToolState, useToolViewport, useView } from "../../editor-core/react";
 import type { FocusRequest, GizmoMode, Item } from "../../editor-core/state/types";
 import {
   getMeshDisplayRegistry,
@@ -102,11 +102,14 @@ export function Viewport(props: {
   // `useSyncExternalStore` stable while aggregating capabilities across armed tools.
   const interactionMask = useToolState(getInteractionMask);
   const interaction = useMemo(() => getInteractionCapabilitiesFromMask(interactionMask), [interactionMask]);
+  const tool = useToolViewport();
+  const ownsPointer = interaction.ownsPointer || tool.takesClicks;
+  const preservesSelectionOnClick = interaction.preservesSelectionOnClick || tool.keepsSelection;
   const { onPick } = useSelectionClicks({
     select,
     selection,
-    ownsPointer: interaction.ownsPointer,
-    preservesSelectionOnClick: interaction.preservesSelectionOnClick,
+    ownsPointer,
+    preservesSelectionOnClick,
   });
   const theme = useView((s) => s.theme);
   const mpr = useToolState((s) => s.volumeMpr);
@@ -118,8 +121,8 @@ export function Viewport(props: {
     scene,
     select,
     volumeMesh,
-    ownsPointer: interaction.ownsPointer,
-    preservesSelectionOnClick: interaction.preservesSelectionOnClick,
+    ownsPointer,
+    preservesSelectionOnClick,
   });
   const { bindings, onBind } = useMeshBindings();
   const selected = selection === null ? null : (bindings.get(selection) ?? null);
@@ -163,14 +166,14 @@ export function Viewport(props: {
       <Controls
         adapter={adapter}
         items={items}
-        bound={interaction.suppressesGizmo || selectedItem?.locked ? null : selected}
+        bound={interaction.suppressesGizmo || tool.hidesGizmo || selectedItem?.locked ? null : selected}
         mode={mode}
         focus={focus}
         resetView={resetView}
         radiusOf={radiusOf}
       />
       {hoverable ? <HoverRay scene={scene} /> : null}
-      <PickCursor picking={interaction.showsPickCursor} />
+      <PickCursor picking={interaction.showsPickCursor || tool.crosshair} />
       {renderSceneLayers?.({ scene, loader, items, selection, bindings, volumeMesh, radiusOf })}
     </ViewportRuntimeProvider>
   );

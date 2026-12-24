@@ -25,7 +25,6 @@ export const MODAL_INPUT_SLOTS = [
   "sculpt",
   "maskPaint",
   "faceSelect",
-  "segmentCut",
   "printPrep",
   "landmarkPick",
   "placementPick",
@@ -36,7 +35,6 @@ export const MODAL_INPUT_SLOTS = [
 
 /** Priority-ordered ownerless 3D handle slots (highest precedence first). */
 export const HANDLE_INPUT_SLOTS = [
-  "planeCut",
   "sectionDrag",
   "sliceDrag",
 ] as const;

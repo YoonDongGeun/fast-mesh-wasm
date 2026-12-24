@@ -26,10 +26,7 @@ import {
   type ToolMap,
   type ViewportRenderer,
 } from "../src/editor-core";
-import { PlaneCutTool } from "../src/features/mesh-edit/tools/plane-cut-tool";
-import { SegmentCutTool } from "../src/features/mesh-edit/tools/segment-cut-tool";
 import { ThreeViewportAdapter } from "../src/viewport/ux/three-viewport-adapter";
-import { addTools } from "./helpers/tools";
 
 const TRI_POS = new Float64Array([0, 0, 0, 1, 0, 0, 0, 1, 0]);
 const TRI_IDX = new Uint32Array([0, 1, 2]);
@@ -146,20 +143,20 @@ describe("Editor lifecycle, ToolBox, PointerRouter, and EditorScene", () => {
     expect(state.getSnapshot().multi).toEqual([m1, m2]);
 
     const idleHandler = vi.fn(() => true);
-    const segHandler = vi.fn(() => true);
+    const maskHandler = vi.fn(() => true);
     editor.pointer.bind(null, idleHandler);
-    editor.pointer.bind("segmentCut", segHandler);
+    editor.pointer.bind("maskPaint", maskHandler);
 
     const sample = { phase: "down" as const, clientX: 10, clientY: 20, button: 0, shiftKey: false, pointerType: "mouse" };
     expect(editor.pointer.dispatch(sample)).toBe(true);
     expect(idleHandler).toHaveBeenCalledTimes(1);
-    expect(segHandler).toHaveBeenCalledTimes(0);
+    expect(maskHandler).toHaveBeenCalledTimes(0);
 
-    editor.toolState.patchSegmentCut({ armed: true });
-    expect(editor.pointer.activeOwner).toBe("segmentCut");
+    editor.toolState.setMaskPaint(true);
+    expect(editor.pointer.activeOwner).toBe("maskPaint");
     expect(editor.pointer.dispatch(sample)).toBe(true);
     expect(idleHandler).toHaveBeenCalledTimes(1);
-    expect(segHandler).toHaveBeenCalledTimes(1);
+    expect(maskHandler).toHaveBeenCalledTimes(1);
 
     expect(editor.pointer.dismiss()).toBe(true);
     expect(editor.pointer.activeOwner).toBeNull();
@@ -214,36 +211,14 @@ describe("Editor lifecycle, ToolBox, PointerRouter, and EditorScene", () => {
     editor.dispose();
   });
 
-  it("cleans up after planeCut and segmentCut on switch, close and dispose", () => {
-    const { store, editor } = makeEditor();
-    addTools(editor, PlaneCutTool, SegmentCutTool);
-    const { toolState } = editor;
-    const mesh = store.addMesh(TRI_POS, TRI_IDX);
-
-    editor.openTool("planeCut");
-    toolState.setPlaneCutPreview({ mesh, axis: "z", offset: 0.25, customNormal: [0, 0, 1] });
-    editor.openTool("sculpt");
-    expect(toolState.getSnapshot().planeCutPreview).toBeNull();
-
-    editor.openTool("segmentCut");
-    toolState.patchSegmentCut({ armed: true, mode: "seeds" });
-    editor.closeTool();
-    expect(toolState.getSnapshot().segmentCut).toMatchObject({ armed: false, mode: "seeds" });
-
-    editor.openTool("planeCut");
-    toolState.setPlaneCutPreview({ mesh, axis: "y", offset: 0, customNormal: [0, 1, 0] });
-    editor.dispose();
-    expect(toolState.getSnapshot().planeCutPreview).toBeNull();
-  });
-
-  it("extends BaseEditorCore and exposes declarative modal (12), handles (3), and scene (3) InputGroups on editor.pointer", () => {
+  it("extends BaseEditorCore and exposes declarative modal (11), handles (2), and scene (3) InputGroups on editor.pointer", () => {
     const { editor } = makeEditor();
     expect(editor).toBeInstanceOf(BaseEditorCore);
     expect("inputs" in editor).toBe(false);
     expect(editor.pointer.modal.slots).toEqual(MODAL_INPUT_SLOTS);
-    expect(editor.pointer.modal.slots).toHaveLength(12);
+    expect(editor.pointer.modal.slots).toHaveLength(11);
     expect(editor.pointer.handles.slots).toEqual(HANDLE_INPUT_SLOTS);
-    expect(editor.pointer.handles.slots).toHaveLength(3);
+    expect(editor.pointer.handles.slots).toHaveLength(2);
     expect(editor.pointer.scene.slots).toEqual(SCENE_INPUT_SLOTS);
     expect(editor.pointer.scene.slots).toHaveLength(3);
     editor.dispose();
@@ -285,7 +260,7 @@ describe("Editor lifecycle, ToolBox, PointerRouter, and EditorScene", () => {
     expect(modalOrder).toEqual(["deformCage", "deformSurface"]);
     editor.toolState.disarmWave6Tools();
 
-    // 2. Handle slots: bind sliceDrag, sectionDrag, planeCut -> planeCut > sectionDrag > sliceDrag.
+    // 2. Handle slots: bind sliceDrag, sectionDrag -> sectionDrag > sliceDrag.
     const handleOrder: string[] = [];
     editor.pointer.handles.bindSlot("sliceDrag", {
       id: "ct-slice-handle",
@@ -301,15 +276,8 @@ describe("Editor lifecycle, ToolBox, PointerRouter, and EditorScene", () => {
         return false;
       },
     });
-    editor.pointer.handles.bindSlot("planeCut", {
-      id: "plane-cut-handle",
-      onPointer: () => {
-        handleOrder.push("planeCut");
-        return false;
-      },
-    });
     editor.pointer.dispatch(sample);
-    expect(handleOrder).toEqual(["planeCut", "sectionDrag", "sliceDrag"]);
+    expect(handleOrder).toEqual(["sectionDrag", "sliceDrag"]);
 
     // 3. Scene slots: bind hoverRay, contextMenu, selectionTap -> selectionTap > contextMenu > hoverRay.
     const scenePointerOrder: string[] = [];
@@ -362,7 +330,7 @@ describe("Editor lifecycle, ToolBox, PointerRouter, and EditorScene", () => {
     const sceneFn = vi.fn(() => true);
 
     editor.pointer.modal.bindSlot("sculpt", { owner: "sculpt", onPointer: modalFn });
-    editor.pointer.handles.bindSlot("planeCut", { onPointer: handleFn });
+    editor.pointer.handles.bindSlot("sectionDrag", { onPointer: handleFn });
     editor.pointer.scene.bindSlot("hoverRay", { onPointer: sceneFn });
 
     const sample = { phase: "down" as const, clientX: 5, clientY: 5, button: 0, shiftKey: false, pointerType: "mouse" };
@@ -372,7 +340,7 @@ describe("Editor lifecycle, ToolBox, PointerRouter, and EditorScene", () => {
     editor.dispose();
 
     expect(editor.pointer.modal.isBound("sculpt")).toBe(false);
-    expect(editor.pointer.handles.isBound("planeCut")).toBe(false);
+    expect(editor.pointer.handles.isBound("sectionDrag")).toBe(false);
     expect(editor.pointer.scene.isBound("hoverRay")).toBe(false);
     expect(editor.pointer.dispatch(sample)).toBe(false);
     expect(modalFn).not.toHaveBeenCalled();
@@ -386,7 +354,7 @@ describe("Editor lifecycle, ToolBox, PointerRouter, and EditorScene", () => {
     const handleFn = vi.fn(() => "capture" as const);
 
     editor.pointer.modal.bindSlot("sculpt", { owner: "sculpt", onPointer: () => "pass" });
-    editor.pointer.handles.bindSlot("planeCut", {
+    editor.pointer.handles.bindSlot("sectionDrag", {
       onPointer: handleFn,
       onCaptureLost: (reason) => lostReasons.push(reason),
     });
@@ -400,7 +368,7 @@ describe("Editor lifecycle, ToolBox, PointerRouter, and EditorScene", () => {
 
     expect(lostReasons).toEqual(["dispose"]);
     expect(editor.pointer.modal.isBound("sculpt")).toBe(false);
-    expect(editor.pointer.handles.isBound("planeCut")).toBe(false);
+    expect(editor.pointer.handles.isBound("sectionDrag")).toBe(false);
     expect(editor.pointer.scene.isBound("hoverRay")).toBe(false);
     editor.dispose();
   });

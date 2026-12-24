@@ -262,17 +262,9 @@ describe("Editor domain slices (#308)", () => {
     store.commitFrame();
 
     view.setRightVisible(false);
-    editor.openTool("planeCut");
-    toolState.setPlaneCutPreview({ mesh: item.mesh, axis: "x", offset: 0, customNormal: [1, 0, 0] });
-    editor.openTool("segmentCut");
-    expect(toolState.getSnapshot().planeCutPreview).toBeNull();
-    toolState.patchSegmentCut({ armed: true, mesh: item.mesh });
-    view.setRightVisible(false);
     editor.openTool("repair");
     expect(editor.toolbox.getSnapshot().tool).toBe("repair");
     expect(view.getSnapshot().rightVisible).toBe(true);
-    expect(toolState.getSnapshot().planeCutPreview).toBeNull();
-    expect(toolState.getSnapshot().segmentCut.armed).toBe(false);
 
     editor.toggleTool("repair");
     expect(editor.toolbox.getSnapshot().tool).toBeNull();

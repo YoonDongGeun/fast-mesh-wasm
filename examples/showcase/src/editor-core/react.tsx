@@ -1,9 +1,18 @@
 // Thin React context bridge for `Editor` and its headless domain stores.
 import type { CommandRunnerSnapshot, ReadableStore, ToolClass } from "fast-mesh-wasm/editor";
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useSyncExternalStore } from "react";
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useSyncExternalStore,
+} from "react";
 import type { EditorDocumentSnapshot } from "./document/types";
 import type { Editor } from "./editor";
-import type { ShowcaseTool } from "./showcase-tool";
+import { type ShowcaseTool, toolHint, type ToolViewport, toolViewport } from "./showcase-tool";
 import type { EditorToolsSnapshot } from "./state/editor-tools";
 import type { EditorViewSnapshot } from "./state/editor-view";
 
@@ -62,6 +71,28 @@ export function useTool<T extends ShowcaseTool>(type: ToolClass<T>): T {
     throw new Error(`the tool of ${type.name} is not in the editor's toolbox`);
   }
   return tool;
+}
+
+/** How the viewport differs from usual while the present tool is on. */
+export function useToolViewport(): ToolViewport {
+  const { toolbox } = useEditor();
+  const on = useStoreSlice(toolbox, (s) => s);
+  return useMemo(() => toolViewport(toolbox), [toolbox, on]);
+}
+
+/** What the pointer does now, as the present tool says it; `null` when it says nothing. */
+export function useToolHint(coarse: boolean): string | null {
+  const { toolbox } = useEditor();
+  const on = useStoreSlice(toolbox, (s) => s);
+  const subscribe = useCallback(
+    (listener: () => void) => {
+      const off = [toolbox.activeTool, toolbox.activeSubTool].map((tool) => tool?.subscribe(listener));
+      return () => off.forEach((stop) => stop?.());
+    },
+    [toolbox, on],
+  );
+  const getHint = () => toolHint(toolbox, coarse);
+  return useSyncExternalStore(subscribe, getHint, getHint);
 }
 
 /** Subscribes to `editor.runner` state (falling back to idle when `editor` is absent). */

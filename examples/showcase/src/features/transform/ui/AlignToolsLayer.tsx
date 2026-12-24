@@ -10,7 +10,8 @@ import { useEffect, useLayoutEffect, useMemo } from "react";
 import * as THREE from "three";
 import { type Item } from "../../../editor-core/document/editor-document";
 import { useDocument, useEditor } from "../../../editor-core/react";
-import { useViewportRuntime, type ViewportRuntime } from "../../../viewport/ux/viewport-runtime";
+import { meshMatrix } from "../../../viewport/ux/mesh-matrix";
+import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 import { useAlignTool } from "../ux/align-state";
 import { computeLocalExtents } from "../ux/transform-math";
 import { type LandmarkSet, planeQuad, quadCorners, type SymmetryPlaneShown } from "../ux/align-tools";
@@ -20,24 +21,6 @@ const MOVING_COLOR = 0xf59e0b;
 const FIXED_COLOR = 0x38bdf8;
 const PLANE_COLOR = 0x22d3ee;
 const NOOP_RAYCAST = () => {};
-
-/** Copies the mesh's current world matrix (the drawn one while it is bound) into `out`; false when it is hidden or gone. */
-function meshMatrix(store: SceneStore, runtime: ViewportRuntime, mesh: MeshHandle, out: THREE.Matrix4): boolean {
-  if (store.getSnapshot().meshes.get(mesh)?.desired.visible === false) {
-    return false;
-  }
-  const bound = runtime.bindings.get(mesh)?.object;
-  if (bound !== undefined) {
-    out.copy(bound.matrixWorld);
-    return true;
-  }
-  try {
-    out.fromArray(store.scene.matrix4(mesh));
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 /** A disc with the number `n` on it, for a marker's label; `null` without a 2D canvas. */
 function labelTexture(n: number, color: number): THREE.CanvasTexture | null {

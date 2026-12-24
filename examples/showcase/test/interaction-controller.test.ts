@@ -2,7 +2,7 @@
 // verifies priority detection, per-kind and multi-flag capabilities,
 // Escape dismissal cascade, gizmo-mode disarming, and which panel an
 // interaction opens.
-import { init, type MeshHandle } from "fast-mesh-wasm";
+import type { MeshHandle } from "fast-mesh-wasm";
 import { describe, expect, it } from "vitest";
 import type { Editor } from "../src/editor-core";
 import {
@@ -78,9 +78,6 @@ function armKind(editor: Editor, kind: InteractionKind): void {
     case "surfacePathPick":
       surfacePathOf(editor).set({ armed: "path" });
       break;
-    case "segmentCut":
-      toolState.patchSegmentCut({ armed: true, mode: "line", linePoints: [[0, 0, 0]] });
-      break;
     case "inspect":
       toolState.setInspectTool("ruler");
       break;
@@ -97,7 +94,6 @@ const ALL_KINDS_IN_PRIORITY_ORDER: readonly InteractionKind[] = [
   "placementPick",
   "alignLandmarkPick",
   "surfacePathPick",
-  "segmentCut",
   "inspect",
 ];
 
@@ -119,7 +115,7 @@ describe("InteractionController (#307)", () => {
     expect(dismissActiveInteraction(toolState)).toBe(false);
   });
 
-  it("declares all 11 interaction kinds in exact priority order", () => {
+  it("declares all 10 interaction kinds in exact priority order", () => {
     expect(INTERACTION_DESCRIPTORS.map((d) => d.kind)).toEqual(ALL_KINDS_IN_PRIORITY_ORDER);
   });
 
@@ -191,14 +187,6 @@ describe("InteractionController (#307)", () => {
       },
       surfacePathPick: {
         active: "surfacePathPick",
-        ownsPointer: true,
-        suppressesGizmo: true,
-        suppressesMeshClick: true,
-        showsPickCursor: true,
-        preservesSelectionOnClick: false,
-      },
-      segmentCut: {
-        active: "segmentCut",
         ownsPointer: true,
         suppressesGizmo: true,
         suppressesMeshClick: true,
@@ -313,14 +301,9 @@ describe("InteractionController (#307)", () => {
     // 7. surfacePathPick
     expect(dismissActiveInteraction(toolState)).toBe(true);
     expect(surfacePathOf(editor).getSnapshot().armed).toBeNull();
-    expect(getActiveInteraction(toolState.getSnapshot())).toBe("segmentCut");
-
-    // 8. segmentCut
-    expect(dismissActiveInteraction(toolState)).toBe(true);
-    expect(toolState.getSnapshot().segmentCut.armed).toBe(false);
     expect(getActiveInteraction(toolState.getSnapshot())).toBe("inspect");
 
-    // 9. inspect is not dismissed by Escape (lets activeTool / selection fallback run)
+    // 8. inspect is not dismissed by Escape (lets activeTool / selection fallback run)
     expect(dismissActiveInteraction(toolState)).toBe(false);
     expect(toolState.getSnapshot().inspectTool).toBe("ruler");
   });
@@ -358,32 +341,5 @@ describe("InteractionController (#307)", () => {
     expect(getInteractionWorkspaceTarget(toolState.getSnapshot())).toBe("inspectSection");
 
     expect(getInteractionWorkspaceTarget(toolState.getSnapshot(), "brushPick")).toBeNull();
-  });
-
-  it("disposes planeCutPreview and segmentCut.armed when switching or closing tools", async () => {
-    await init();
-    const { editor, toolState, store } = createTestEditor();
-    const rawMesh = store.addMesh(new Float64Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), new Uint32Array([0, 1, 2]));
-
-    editor.openTool("planeCut");
-    toolState.setPlaneCutPreview({ mesh: rawMesh, axis: "z", offset: 0.5, customNormal: [0, 0, 1] });
-    toolState.patchSegmentCut({ armed: true, mode: "seeds" });
-
-    // Switching to segmentCut clears planeCutPreview, while keeping segmentCut armed.
-    editor.openTool("segmentCut");
-    expect(toolState.getSnapshot().planeCutPreview).toBeNull();
-    expect(toolState.getSnapshot().segmentCut.armed).toBe(true);
-
-    // Switching to boolean disarms segmentCut while preserving its mode.
-    editor.openTool("boolean");
-    expect(toolState.getSnapshot().segmentCut.armed).toBe(false);
-    expect(toolState.getSnapshot().segmentCut.mode).toBe("seeds");
-
-    // Re-arm planeCutPreview and close cleanly via closeTool().
-    editor.openTool("planeCut");
-    toolState.setPlaneCutPreview({ mesh: rawMesh, axis: "x", offset: 0, customNormal: [1, 0, 0] });
-    editor.closeTool();
-    expect(toolState.getSnapshot().planeCutPreview).toBeNull();
-    editor.dispose();
   });
 });

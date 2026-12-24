@@ -8,7 +8,7 @@ import type { Editor } from "../src/editor-core";
 // - #298: Modeling & Deform visual cards, Simplify/Hollow/Remesh/FFD presets & Advanced accordions
 // - #299: Persistent ViewportColorbar, inline Analyze Group metrics & simplified CollisionPanel
 // - #300: Voxel Editor crosshair HU readouts, anatomical HU preset cards & live isosurface coverage
-// - #301: Quick Tool Search (Ctrl+K), categorized Shortcut HUD & contextual viewport hints
+// - #301: Quick Tool Search (Ctrl+K) & categorized Shortcut HUD
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { SceneProvider } from "fast-mesh-wasm/react";
@@ -17,7 +17,6 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { init, Scene } from "../../../packages/fast-mesh-wasm/dist/web.js";
-import { viewportHint } from "../src/app/ux/viewport-hint";
 import { ViewportColorbar } from "../src/editors/mesh/ViewportColorbar";
 import { ViewportQuickBar } from "../src/editors/mesh/ViewportQuickBar";
 import { ViewportSelectionBar } from "../src/editors/mesh/ViewportSelectionBar";
@@ -31,7 +30,6 @@ import {
   computeScreenLineCutPlane,
   executeLineCut,
   executeSeedSplit,
-  segmentColorFor,
   segmentMeshByCurvature,
   segmentMeshByGeodesic,
 } from "../src/features/mesh-edit/ux/segment-cut";
@@ -177,15 +175,11 @@ describe("#294 — 2-Point Segment & Cut (Line Split & Multi-Point Curvature / G
     const t2 = Math.floor((triCount * 2) / 3);
     const seeds = [t0, t1, t2].map((triIndex, k) => {
       const v0 = idx[triIndex * 3];
-      const col = segmentColorFor(k);
       return {
         id: k + 1,
         triIndex,
         vertexIndex: v0,
         point: [pos[v0 * 3], pos[v0 * 3 + 1], pos[v0 * 3 + 2]] as [number, number, number],
-        colorHex: col.hex,
-        colorCss: col.css,
-        label: `Segment ${k + 1}`,
       };
     });
 
@@ -276,13 +270,10 @@ describe("#294 — 2-Point Segment & Cut (Line Split & Multi-Point Curvature / G
       scene.free();
     });
     addBoxItem(scene, store, editor, "Jaw.stl");
+    editor.openTool("segmentCut");
 
     const host = await mount(
-      createElement(
-        SceneProvider,
-        { store },
-        createElement(EditorProvider, { editor }, createElement(SegmentCutPanel, { scene })),
-      ),
+      createElement(SceneProvider, { store }, createElement(EditorProvider, { editor }, createElement(SegmentCutPanel))),
     );
     expect(host.querySelector("[data-segment-line-section]")).not.toBeNull();
     const seedTab = host.querySelector('[data-segment-mode="seeds"]') as HTMLButtonElement;
@@ -291,7 +282,7 @@ describe("#294 — 2-Point Segment & Cut (Line Split & Multi-Point Curvature / G
     expect(host.querySelector('[data-segment-algorithm="curvature"]')?.getAttribute("aria-pressed")).toBe("true");
     const geoBtn = host.querySelector('[data-segment-algorithm="geodesic"]') as HTMLButtonElement;
     await act(async () => geoBtn.click());
-    expect(editor.toolState.getSnapshot().segmentCut.algorithm).toBe("geodesic");
+    expect(geoBtn.getAttribute("aria-pressed")).toBe("true");
   });
 });
 
@@ -626,22 +617,6 @@ describe("#300 & #301 — Voxel HU Presets / Crosshair Readouts & Quick Tool Sea
 
     const hollowMatches = filterCommands(cmds, "hollow");
     expect(hollowMatches.some((c) => c.id === "tool:hollow-mesh")).toBe(true);
-
-    // Contextual viewport hints
-    expect(
-      viewportHint({
-        sculpting: false,
-        maskPaint: false,
-        selectTool: null,
-        deformTool: null,
-        printTool: null,
-        picking: false,
-        segmentCut: { armed: true, mode: "seeds", pointCount: 3 },
-        tool: "segmentCut",
-        selected: true,
-        coarse: false,
-      }),
-    ).toContain("Smart Segment (3 seeds)");
 
     const helpHost = await mount(createElement(HelpOverlay, { onClose: vi.fn(), onStartTour: vi.fn() }));
     expect(helpHost.querySelectorAll(".help-group").length).toBe(3);

@@ -69,13 +69,13 @@ export function useCreatePrimitive(initialKind: PrimitiveShapeKind) {
     if (problem !== null) {
       return;
     }
+    setError(null);
     let stale = false;
     const timer = setTimeout(() => {
       generateShape(store.scene, shape).then(
         (mesh) => {
           if (!stale) {
             setGenerated({ key: shapeKey, mesh });
-            setError(null);
           }
         },
         (e: unknown) => {

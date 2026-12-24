@@ -11,7 +11,6 @@ import {
   computeScreenLineCutPlane,
   executeLineCut,
   executeSeedSplit,
-  segmentColorFor,
   segmentMeshByCurvature,
   segmentMeshByGeodesic,
 } from "../src/features/mesh-edit/ux/segment-cut";
@@ -146,15 +145,11 @@ describe("#294 Segment & Cut on WorkerScene", () => {
     const picked = [liveTris[0], liveTris[Math.floor(liveTris.length / 3)], liveTris[Math.floor((liveTris.length * 2) / 3)]];
     const seeds = picked.map((triIndex, k) => {
       const v0 = idx[triIndex * 3];
-      const col = segmentColorFor(k);
       return {
         id: k + 1,
         triIndex,
         vertexIndex: v0,
         point: [pos[v0 * 3], pos[v0 * 3 + 1], pos[v0 * 3 + 2]] as [number, number, number],
-        colorHex: col.hex,
-        colorCss: col.css,
-        label: `Segment ${k + 1}`,
       };
     });
 
@@ -179,4 +174,27 @@ describe("#294 Segment & Cut on WorkerScene", () => {
     expect(editor.document.getSnapshot().items[0].mesh).toBe(item.mesh);
     expect(liveTriangles(scene, item.mesh)).toBe(origTris);
   }, 60_000);
+});
+
+describe("the parts of a mesh by the distance over its surface", () => {
+  it("come out the same when a call of the engine moves what a kept view reads", async () => {
+    // A strip of four squares, a unit apart in x, with a seed at each end.
+    const positions = Float32Array.from([0, 1, 2, 3, 4].flatMap((x) => [x, 0, 0, x, 1, 0]));
+    const indices = Uint32Array.from([0, 2, 4, 6].flatMap((v) => [v, v + 2, v + 3, v, v + 3, v + 1]));
+    const seeds = [
+      { triIndex: 0, vertexIndex: 0, point: [0, 0, 0] as [number, number, number] },
+      { triIndex: 7, vertexIndex: 8, point: [4, 0, 0] as [number, number, number] },
+    ];
+    const scene = {
+      inspect: {
+        geodesicDistances: (_: unknown, [from]: number[]) => {
+          indices.fill(0);
+          return Float32Array.from({ length: 10 }, (_v, k) => Math.abs(positions[3 * k] - positions[3 * from]));
+        },
+      },
+    } as unknown as WorkerScene;
+    const { labels, counts } = await segmentMeshByGeodesic(scene, {} as MeshHandle, positions, indices, seeds);
+    expect([...labels]).toEqual([0, 0, 0, 0, 1, 1, 1, 1]);
+    expect(counts).toEqual([4, 4]);
+  });
 });

@@ -166,6 +166,7 @@ export function useReliefTool() {
     if (image === null || params === null || problem !== null) {
       return;
     }
+    setError(null);
     let stale = false;
     const timer = setTimeout(() => {
       const { w, h, pixelSize } = reliefGrid(params, image, PREVIEW_SAMPLES);
@@ -175,7 +176,6 @@ export function useReliefTool() {
           (mesh) => {
             if (!stale) {
               setPreview({ key, mesh });
-              setError(null);
             }
           },
           (e: unknown) => {

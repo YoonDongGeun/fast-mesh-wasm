@@ -2,7 +2,7 @@
 // of the 3D viewport (#297): instant 1-click mode switches for Select, Move,
 // Rotate, Scale, Brush (Sculpt), Segment, Measure, Wireframe, and Reset Camera.
 import { useSelection } from "fast-mesh-wasm/react";
-import { useDocument, useEditor, useStoreSlice, useToolState } from "../../editor-core/react";
+import { useDocument, useEditor, useStoreSlice, useToolState, useToolViewport } from "../../editor-core/react";
 import { sculptBrush } from "../../features/sculpt/ux/sculpt";
 import { Icon } from "../../shared/ui/Icons";
 import type { GizmoMode } from "../../viewport/ui/Viewport";
@@ -21,18 +21,16 @@ export function ViewportQuickBar(props: {
   const activeTool = useStoreSlice(editor.toolbox, (s) => s.tool);
   const sculpt = useToolState((s) => s.sculpt);
   const maskPaint = useToolState((s) => s.maskPaint);
-  const segmentArmed = useToolState((s) => s.segmentCut.armed);
+  const { hidesGizmo } = useToolViewport();
   const wave6Select = useToolState((s) => s.wave6.select.activeTool);
 
   const disarmInteractive = () => {
     toolState.setSculpt(null);
     toolState.setMaskPaint(false);
     toolState.disarmWave6Tools();
-    toolState.patchSegmentCut({ armed: false });
   };
 
-  const isSelectIdle =
-    sculpt === null && !maskPaint && !segmentArmed && wave6Select === null && activeTool === null;
+  const isSelectIdle = sculpt === null && !maskPaint && wave6Select === null && activeTool === null;
 
   const activateSelect = () => {
     disarmInteractive();
@@ -41,6 +39,7 @@ export function ViewportQuickBar(props: {
 
   const activateGizmo = (next: GizmoMode) => {
     disarmInteractive();
+    editor.leaveSubTool((viewport) => viewport.hidesGizmo);
     onSetMode(next);
   };
 
@@ -49,7 +48,6 @@ export function ViewportQuickBar(props: {
     const target =
       (selection !== null ? eligible.find((i) => i.mesh === selection) : undefined) ?? eligible[0] ?? null;
     toolState.disarmWave6Tools();
-    toolState.patchSegmentCut({ armed: false });
     editor.openTool("sculpt");
     if (target !== null && sculpt === null) {
       const snap = toolState.getSnapshot();
@@ -99,7 +97,7 @@ export function ViewportQuickBar(props: {
         type="button"
         className="vqb-btn"
         data-vqb-action="move"
-        aria-pressed={!sculpt && !segmentArmed && mode === "translate"}
+        aria-pressed={!sculpt && !hidesGizmo && mode === "translate"}
         title="Move Gizmo (T)"
         onClick={() => activateGizmo("translate")}
       >
@@ -110,7 +108,7 @@ export function ViewportQuickBar(props: {
         type="button"
         className="vqb-btn"
         data-vqb-action="rotate"
-        aria-pressed={!sculpt && !segmentArmed && mode === "rotate"}
+        aria-pressed={!sculpt && !hidesGizmo && mode === "rotate"}
         title="Rotate Gizmo (R)"
         onClick={() => activateGizmo("rotate")}
       >
@@ -121,7 +119,7 @@ export function ViewportQuickBar(props: {
         type="button"
         className="vqb-btn"
         data-vqb-action="scale"
-        aria-pressed={!sculpt && !segmentArmed && mode === "scale"}
+        aria-pressed={!sculpt && !hidesGizmo && mode === "scale"}
         title="Scale Gizmo (S)"
         onClick={() => activateGizmo("scale")}
       >

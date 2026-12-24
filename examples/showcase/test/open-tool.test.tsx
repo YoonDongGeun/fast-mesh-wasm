@@ -3,7 +3,7 @@
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type Editor, ShowcaseTool, toolHint, type ToolViewport, toolViewport } from "../src/editor-core";
-import { useStoreSlice, useTool, useView } from "../src/editor-core/react";
+import { useStoreSlice, useTool, useToolHint, useToolViewport, useView } from "../src/editor-core/react";
 import { createTestEditor, renderWithEditor } from "./helpers/editor-harness";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -143,6 +143,46 @@ describe("the tool that is on", () => {
     editor.leaveSubTool(() => true);
     expect(editor.toolbox.getSnapshot().tool).toBe("faceSelect");
     dispose();
+  });
+});
+
+/** Picks two points, and says how many are missing. */
+class Pick extends ShowcaseTool<{ readonly left: number }> {
+  readonly id = "segmentCut";
+  override readonly viewport = { takesClicks: true };
+  constructor(editor: Editor) {
+    super(editor, { left: 2 });
+  }
+  override hint(): string {
+    return `${this.getSnapshot().left} to go`;
+  }
+  picked(): void {
+    this.patch({ left: this.getSnapshot().left - 1 });
+  }
+}
+
+describe("useToolViewport and useToolHint", () => {
+  it("follow the tool that is on, and what it says as its state changes", async () => {
+    let seen: { viewport: ToolViewport; hint: string | null } | null = null;
+    function Page() {
+      seen = { viewport: useToolViewport(), hint: useToolHint(false) };
+      return null;
+    }
+    const page = await renderWithEditor(<Page />, { tools: [FaceSelect, Pick] });
+    const { editor } = page;
+    expect(seen).toEqual({ viewport: USUAL, hint: null });
+    await act(async () => editor.openTool("segmentCut"));
+    expect(seen).toEqual({ viewport: { ...USUAL, takesClicks: true }, hint: "2 to go" });
+    const pick = editor.toolbox.get(Pick)!;
+    await act(async () => pick.picked());
+    expect(seen).toMatchObject({ hint: "1 to go" });
+    await act(async () => editor.openTool("faceSelect", "box"));
+    expect(seen).toMatchObject({ viewport: { hidesGizmo: true }, hint: "Click two corners" });
+    await act(async () => pick.picked());
+    expect(seen).toMatchObject({ hint: "Click two corners" });
+    await act(async () => editor.closeTool());
+    expect(seen).toEqual({ viewport: USUAL, hint: null });
+    await page.unmount();
   });
 });
 

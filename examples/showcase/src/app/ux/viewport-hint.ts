@@ -2,7 +2,6 @@
 // tool speaks first (sculpt, mask paint, a Wave 6 tool, the brush centre
 // pick), else selecting or moving, in touch words on a coarse pointer.
 import type { Wave6State } from "../../editor-core/state/types";
-import { toolEntry, type ToolId } from "../../editor-core/tool-catalog";
 
 /** A finger is the main pointer here: the hints speak of tapping and pinching. */
 export const coarsePointer = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
@@ -23,34 +22,13 @@ export interface HintState {
   landmarkPick?: boolean;
   /** The inspect panel takes clicks on the selected mesh as geodesic sources or path points (#252). */
   surfacePick?: "sources" | "path" | null;
-  /** 2-Point Segment & Cut active state (#294). */
-  segmentCut?: {
-    armed: boolean;
-    mode: "line" | "seeds";
-    pointCount: number;
-  } | null;
-  /** The open tool. */
-  tool?: ToolId | null;
+  /** What the open tool says (`useToolHint`). */
+  tool?: string | null;
   selected: boolean;
   coarse: boolean;
 }
 
 export function viewportHint(s: HintState): string {
-  if (s.segmentCut?.armed) {
-    if (s.segmentCut.mode === "line") {
-      if (s.segmentCut.pointCount === 0) {
-        return "2-Point Cut: click Point A on or beside the mesh · drag to orbit · Esc pauses";
-      }
-      if (s.segmentCut.pointCount === 1) {
-        return "2-Point Cut: click Point B to preview slicing plane · drag to orbit · Esc pauses";
-      }
-      return "2-Point Cut ready: click Split into 2 Meshes, Keep A, or Keep B · click again to redraw";
-    }
-    if (s.segmentCut.pointCount < 2) {
-      return `Smart Segment: click ${2 - s.segmentCut.pointCount} more seed point${2 - s.segmentCut.pointCount === 1 ? "" : "s"} on the mesh surface · Esc pauses`;
-    }
-    return `Smart Segment (${s.segmentCut.pointCount} seeds): click mesh to add more seeds or click Split into Segments · Esc pauses`;
-  }
   if (s.sculpting) {
     return "Hover any visible mesh to see brush · drag to sculpt · Esc disarms";
   }
@@ -84,9 +62,8 @@ export function viewportHint(s: HintState): string {
   if (s.surfacePick === "path") {
     return "Click points on the selected mesh to draw a path · click the first point to close it · Esc stops";
   }
-  const ofTool = s.tool ? toolEntry(s.tool).hint : undefined;
-  if (ofTool !== undefined) {
-    return ofTool;
+  if (typeof s.tool === "string") {
+    return s.tool;
   }
   if (!s.selected) {
     return s.coarse

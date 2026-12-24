@@ -152,7 +152,7 @@ export async function expectOneEditPerClick(
   node: ReactNode,
   button: string,
   edit: Omit<OneEdit, "run">,
-  before?: () => void,
+  before?: () => void | Promise<void>,
 ): Promise<void> {
   await act(async () => w.settle());
   const panel = await mountPanel(w, node);

@@ -97,9 +97,11 @@ export const LatticeSeeThrough = lazyPart(featureChunks.meshEdit, (m) => m.Latti
 export const MaskLayer = lazyPart(featureChunks.sculpt, (m) => m.MaskLayer);
 export const MetrologyOverlaysLayer = lazyPart(featureChunks.points, (m) => m.MetrologyOverlaysLayer);
 export const PlacementPicksLayer = lazyPart(featureChunks.transform, (m) => m.PlacementPicksLayer);
+export const PlaneCutPreviewLayer = lazyPart(featureChunks.meshEdit, (m) => m.PlaneCutPreviewLayer);
 export const PolylineLayer = lazyPart(featureChunks.polylines, (m) => m.PolylineLayer);
 export const ReliefPreviewLayer = lazyPart(featureChunks.meshEdit, (m) => m.ReliefPreviewLayer);
 export const SculptLayer = lazyPart(featureChunks.sculpt, (m) => m.SculptLayer);
 export const SculptMaskOverlay = lazyPart(featureChunks.sculpt, (m) => m.SculptMaskOverlay);
+export const SegmentCutLayer = lazyPart(featureChunks.meshEdit, (m) => m.SegmentCutLayer);
 export const SurfacePathLayer = lazyPart(featureChunks.inspect, (m) => m.SurfacePathLayer);
 export const TextPreviewLayer = lazyPart(featureChunks.meshEdit, (m) => m.TextPreviewLayer);

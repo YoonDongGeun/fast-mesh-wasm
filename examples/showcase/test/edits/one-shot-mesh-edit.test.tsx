@@ -3,10 +3,9 @@
 // collision, build plate and inspect panels, and the clicks of the drain hole,
 // stamp and placement tools in the viewport, with the engine in a real Worker.
 // Each is one undo step and one History row, or none when nothing changed.
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import type { Item } from "../../src/editor-core/document/types";
-import type { SegmentCutState } from "../../src/editor-core/state/types";
 import { BuildPlatePanel } from "../../src/features/build-plate/ui/BuildPlatePanel";
 import { CollisionPanel } from "../../src/features/collision/ui/CollisionPanel";
 import { InspectPanel } from "../../src/features/inspect/ui/InspectPanel";
@@ -19,13 +18,14 @@ import {
   surfacePathOf,
   traceLeg,
 } from "../../src/features/inspect/ux/surface-paths";
+import { SegmentCutTool } from "../../src/features/mesh-edit/tools/segment-cut-tool";
 import { HollowPlaceToolsLayer } from "../../src/features/mesh-edit/ui/HollowPlaceToolsLayer";
 import { ModelingPanel } from "../../src/features/mesh-edit/ui/ModelingPanel";
 import { SegmentCutPanel } from "../../src/features/mesh-edit/ui/SegmentCutPanel";
-import { segmentColorFor } from "../../src/features/mesh-edit/ux/segment-cut";
 import { PlacementPicksLayer } from "../../src/features/transform/ui/PlacementPicksLayer";
 import { type PlacementPick, placementToolOf } from "../../src/features/transform/ux/placement-picks";
 import { expectOneEdit, expectOneEditPerClick, mountPanel, stateOf } from "../helpers/one-edit";
+import { lookFromFront, tap } from "../helpers/pointer";
 import { ball } from "../helpers/stroke-script";
 import { openViewport, type PagePoint, type ViewportRig } from "../helpers/viewport-rig";
 import { allDone, createWorkerEditor, type WorkerEditor } from "../helpers/worker-editor";
@@ -242,7 +242,13 @@ it("the collision panel: Nudge B toward A", async () => {
 });
 
 describe("the segment and cut panel", () => {
-  const segment = (patch: Partial<SegmentCutState>) => w.editor.toolState.patchSegmentCut(patch);
+  let tool: SegmentCutTool;
+  beforeEach(() => {
+    tool = w.editor.toolbox.get(SegmentCutTool)!;
+    lookFromFront(w.editor);
+    addBall();
+  });
+  const click = (x: number, y: number, z: number) => tap(w.editor, [0, 0, 10], [x, y, z]);
 
   for (const [mode, label, names] of [
     ["split", "2-Point Split", ["Ball", "Ball (Part B)"]],
@@ -250,11 +256,16 @@ describe("the segment and cut panel", () => {
     ["keepB", "2-Point Cut (Keep B)", ["Ball"]],
   ] as const) {
     it(label, async () => {
-      addBall();
-      const cutHere = () => segment({ mode: "line", linePoints: [[0.2, -3, 0], [0.2, 3, 0]], lineViewDir: [0, 0, -1] });
+      w.editor.openTool("segmentCut");
+      const drawLine = async () => {
+        tool.line.clear();
+        click(0.2, -3, 0);
+        click(0.2, 3, 0);
+        await vi.waitFor(() => expect(tool.line.getSnapshot().plane).not.toBeNull());
+      };
       const button = `[data-segment-line-action="${mode}"]`;
       const failAt = [[w.scene.boolean, "cut"]] as const;
-      await expectOneEditPerClick(w, <SegmentCutPanel scene={w.scene} />, button, { label, detail: "Ball", failAt }, cutHere);
+      await expectOneEditPerClick(w, <SegmentCutPanel />, button, { label, detail: "Ball", failAt }, drawLine);
       expect(w.editor.document.getSnapshot().items.map((i) => i.name)).toEqual(names);
       expect(w.store.getSnapshot().meshes.size).toBe(names.length);
     });
@@ -262,22 +273,19 @@ describe("the segment and cut panel", () => {
 
   for (const keepOriginal of [false, true]) {
     it(`Segment Split that ${keepOriginal ? "keeps" : "replaces"} the mesh`, async () => {
-      addBall();
-      const { positions, indices } = ball();
-      const seeds = [0, 1, 2].map((k) => {
-        const turn = (k * 2 * Math.PI) / 3;
-        const v = vertexAt(positions, [Math.cos(turn), Math.sin(turn), 0]);
-        const { hex, css } = segmentColorFor(k);
-        return {
-          ...{ id: k + 1, label: `Segment ${k + 1}`, colorHex: hex, colorCss: css },
-          ...{ triIndex: Math.floor(indices.indexOf(v) / 3), vertexIndex: v, point: pointOf(positions, v) },
-        };
-      });
-      const seed = () => segment({ mode: "seeds", seeds, keepOriginal });
+      w.editor.openTool("segmentCut", "seeds");
+      tool.seeds.change({ keepOriginal });
+      const putSeeds = async () => {
+        tool.seeds.clear();
+        for (const turn of [0, 1, 2].map((k) => (k * 2 * Math.PI) / 3)) {
+          click(0.8 * Math.cos(turn), 0.8 * Math.sin(turn), 0.6);
+        }
+        await vi.waitFor(() => expect(tool.seeds.getSnapshot().parts?.seeds).toHaveLength(3));
+      };
       const parts = [1, 2, 3].map((k) => `Ball — Segment ${k}`);
       await expectOneEditPerClick(
         w,
-        <SegmentCutPanel scene={w.scene} />,
+        <SegmentCutPanel />,
         "[data-segment-seeds-split]",
         {
           label: "Segment Split (3 parts)",
@@ -285,7 +293,7 @@ describe("the segment and cut panel", () => {
           // At its third part, with two of them made.
           failAt: [[w.scene.repair, "extractSelectedFaces", 3]],
         },
-        seed,
+        putSeeds,
       );
       expect(w.editor.document.getSnapshot().items.map((i) => i.name)).toEqual(keepOriginal ? ["Ball", ...parts] : parts);
     });

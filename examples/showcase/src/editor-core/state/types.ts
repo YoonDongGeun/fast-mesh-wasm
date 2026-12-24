@@ -168,68 +168,6 @@ export interface VolumeMpr {
   layout?: "quad" | "3d" | "slices";
 }
 
-export interface PlaneCutPreview {
-  mesh: MeshHandle;
-  axis: "x" | "y" | "z" | "custom";
-  offset: number;
-  customNormal: [number, number, number];
-}
-
-export interface SegmentCutSeed {
-  readonly id: number;
-  readonly triIndex: number;
-  readonly vertexIndex: number;
-  readonly point: Vec3;
-  readonly colorHex: number;
-  readonly colorCss: string;
-  readonly label: string;
-}
-
-export interface SegmentCutState {
-  /** Whether clicking in the 3D viewport places cut points / segmentation seeds. */
-  armed: boolean;
-  /** Active sub-mode: 2-point screen-line plane split or 2+ point curvature/geodesic seed segmentation. */
-  mode: "line" | "seeds";
-  /** Target mesh being segmented/cut. */
-  mesh: MeshHandle | null;
-  /** Up to 2 world-space points for the 2-point screen-line cut. */
-  linePoints: readonly Vec3[];
-  /** Camera view direction captured when the 2nd point was placed (`(B - A) x viewDir`). */
-  lineViewDir: Vec3 | null;
-  /** Whether plane cuts cap open rims. */
-  lineCap: boolean;
-  /** 2 or more surface seeds for curvature-aware / geodesic segmentation. */
-  seeds: readonly SegmentCutSeed[];
-  /** Segmentation algorithm: curvature/concavity-weighted watershed or WASM geodesic Voronoi. */
-  algorithm: "curvature" | "geodesic";
-  /** Concave-crease curvature sensitivity multiplier (0 = pure Euclidean dual-graph, 6 = default smart). */
-  curvatureSensitivity: number;
-  /** Apply majority-vote boundary smoothing after partitioning. */
-  smoothBoundary: boolean;
-  /** Keep the original unsplit mesh when splitting into segments. */
-  keepOriginal: boolean;
-  /** Per-triangle segment label preview (`0..seeds.length-1`, `-1` dead), or null when not computed. */
-  previewLabels: Int32Array | null;
-  /** Per-seed triangle counts for the live preview. */
-  previewCounts: readonly number[];
-}
-
-export const DEFAULT_SEGMENT_CUT: SegmentCutState = {
-  armed: false,
-  mode: "line",
-  mesh: null,
-  linePoints: [],
-  lineViewDir: null,
-  lineCap: true,
-  seeds: [],
-  algorithm: "curvature",
-  curvatureSensitivity: 6,
-  smoothBoundary: true,
-  keepOriginal: false,
-  previewLabels: null,
-  previewCounts: [],
-};
-
 /** Persistent on-canvas colorbar metadata for Inspect Color Maps (#299). */
 export interface ActiveColorbarLegend {
   title: string;
@@ -645,10 +583,6 @@ export interface ToolStateSlice {
   surfaceField: SurfaceFieldState;
   /** Per-vertex scalar values for fields rendered via the client overlay. */
   surfaceFieldValues: SurfaceFieldOverlayData | null;
-  /** Live 3D cutting plane preview state when Plane Cut is open. */
-  planeCutPreview: PlaneCutPreview | null;
-  /** 2-Point Line Cut & 2+ Point Curvature/Geodesic Seed Segmentation state (#294). */
-  segmentCut: SegmentCutState;
   /** Active Inspect Color Map colorbar legend metadata for persistent 3D viewport display (#299). */
   activeColorbar: ActiveColorbarLegend | null;
   /** Transient status toast shown in the viewport bottom-left for quick actions. */

@@ -19,17 +19,17 @@ import {
   MaskLayer,
   MetrologyOverlaysLayer,
   PlacementPicksLayer,
+  PlaneCutPreviewLayer,
   PolylineLayer,
   ReliefPreviewLayer,
   SculptLayer,
   SculptMaskOverlay,
+  SegmentCutLayer,
   SurfacePathLayer,
   TextPreviewLayer,
 } from "../../app/ui/feature-parts";
 import { SceneSlices } from "../../features/ct/ui/SceneSlices";
 import { SceneVolume } from "../../features/ct/ui/SceneVolume";
-import { PlaneCutPreviewLayer } from "../../features/mesh-edit/ui/PlaneCutPreviewLayer";
-import { SegmentCutLayer } from "../../features/mesh-edit/ui/SegmentCutLayer";
 import { RepairOverlays } from "../../features/mesh-repair/ui/RepairOverlaysLayer";
 import { useMaskPaintDisarm, useMaskTracker } from "../../features/sculpt/ux/use-mask-tracker";
 import type { ViewportMeshContext, ViewportSceneContext } from "../../viewport/ui/Viewport";
@@ -79,8 +79,8 @@ export function MeshViewportSceneLayers(ctx: ViewportSceneContext) {
       <TextPreviewLayer />
       <BuildPlateLayer />
       <ReliefPreviewLayer />
-      <PlaneCutPreviewLayer items={items} />
-      <SegmentCutLayer items={items} scene={scene} />
+      <PlaneCutPreviewLayer />
+      <SegmentCutLayer />
     </>
   );
 }

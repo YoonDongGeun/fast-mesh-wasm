@@ -216,6 +216,14 @@ describe("the dialogs that add a mesh", () => {
     );
   }
 
+  /** Waits for the dialog's preview, which may come after the button was pressed. */
+  async function previewed(): Promise<void> {
+    await vi.waitFor(async () => {
+      await act(async () => new Promise((r) => setTimeout(r, 10)));
+      expect(w.editor.toolbox.activeTool?.getSnapshot()).toMatchObject({ preview: expect.anything() });
+    });
+  }
+
   /**
    * Presses `button` in the open dialog: refused by the engine and failing in
    * `failAt`, where the dialog stays open with the reason; then for good,
@@ -233,6 +241,9 @@ describe("the dialogs that add a mesh", () => {
         expect(open()).toBe(true);
         await panel.click(button);
         await settle();
+        if (open()) {
+          await previewed();
+        }
         reasons.push(panel.host.querySelector(status)?.textContent);
         selected = w.store.getSnapshot().selection;
       },

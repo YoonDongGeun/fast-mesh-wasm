@@ -116,12 +116,12 @@ export function useTextTool() {
     if (font === null || problem !== null) {
       return;
     }
+    setError(null);
     const params = JSON.parse(key) as TextParams;
     const timer = setTimeout(
       () => {
         try {
           setBuilt({ key, mesh: buildTextMesh(font, params, { centreZ: true }) });
-          setError(null);
         } catch (e) {
           setError(message(e));
         }

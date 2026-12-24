@@ -19,17 +19,14 @@ import {
   type BrushPick,
   type CollisionMode,
   createDefaultWave6State,
-  DEFAULT_SEGMENT_CUT,
   type FocusTargetRequest,
   type HealerOverlayKind,
   type InspectQuery,
   type InspectSection,
   type InspectTool,
   type Item,
-  type PlaneCutPreview,
   type RepairAnalysis,
   type RepairOverlayKind,
-  type SegmentCutState,
   type VolumeMpr,
   type Wave6State,
 } from "./types";
@@ -63,8 +60,6 @@ export interface EditorToolsSnapshot {
   readonly inspectQuery: InspectQuery | null;
   readonly inspectSection: InspectSection | null;
   readonly clipBox: { min: Vec3; max: Vec3 } | null;
-  readonly planeCutPreview: PlaneCutPreview | null;
-  readonly segmentCut: SegmentCutState;
   readonly activeColorbar: ActiveColorbarLegend | null;
   readonly wave6: Wave6State;
   readonly interactionClaims: Readonly<Partial<Record<InteractionKind, () => void>>>;
@@ -198,8 +193,6 @@ export function createInitialEditorTools(initial: ShowcaseSettings = defaultSett
     inspectQuery: null,
     inspectSection: null,
     clipBox: null,
-    planeCutPreview: null,
-    segmentCut: DEFAULT_SEGMENT_CUT,
     activeColorbar: null,
     wave6: createDefaultWave6State(),
     interactionClaims: {},
@@ -340,21 +333,6 @@ export class EditorTools extends ExternalStore<EditorToolsSnapshot> {
   /** Sets or clears (`null`) the linked MPR state. */
   setVolumeMpr(mpr: VolumeMpr | null): void {
     this.patch({ volumeMpr: mpr });
-  }
-
-  /** Updates or clears the live 3D Plane Cut preview plane. */
-  setPlaneCutPreview(planeCutPreview: PlaneCutPreview | null): void {
-    this.patch({ planeCutPreview });
-  }
-
-  /** Partially updates the 2-Point Segment & Cut tool state (#294). */
-  patchSegmentCut(patch: Partial<SegmentCutState>): void {
-    this.patch({ segmentCut: { ...this.getSnapshot().segmentCut, ...patch } });
-  }
-
-  /** Resets the 2-Point Segment & Cut tool state cleanly. */
-  resetSegmentCut(): void {
-    this.patch({ segmentCut: DEFAULT_SEGMENT_CUT });
   }
 
   /** Updates or clears the active Inspect Color Map colorbar legend (#299). */

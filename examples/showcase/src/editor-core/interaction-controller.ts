@@ -16,7 +16,6 @@ export interface InteractionToolsHost {
   setMaskPaint(on: boolean): void;
   disarmWave6Tools(): void;
   setBrushPick(pick: EditorToolsSnapshot["brushPick"]): void;
-  patchSegmentCut(patch: Partial<EditorToolsSnapshot["segmentCut"]>): void;
 }
 
 export interface InteractionDescriptor {
@@ -148,16 +147,6 @@ export const INTERACTION_DESCRIPTORS: readonly InteractionDescriptor[] = [
     showsPickCursor: true,
     preservesSelectionOnClick: false,
     dismiss: (host) => host.getSnapshot().interactionClaims.surfacePathPick?.(),
-  },
-  {
-    kind: "segmentCut",
-    isActive: (snap) => snap.segmentCut.armed,
-    ownsPointer: true,
-    suppressesGizmo: true,
-    suppressesMeshClick: true,
-    showsPickCursor: true,
-    preservesSelectionOnClick: false,
-    dismiss: (host) => host.patchSegmentCut({ armed: false }),
   },
   {
     kind: "inspect",

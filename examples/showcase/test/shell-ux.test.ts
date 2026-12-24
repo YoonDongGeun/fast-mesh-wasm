@@ -61,6 +61,7 @@ describe("viewport hint", () => {
       "Click mesh surface to align and place stamp · Esc disarms",
     );
     expect(viewportHint({ ...print, printTool: null })).toBe("Click the mesh to set the brush center · Esc cancels");
+    expect(viewportHint({ ...print, printTool: null, picking: false, tool: "Click Point A" })).toBe("Click Point A");
   });
 });
 

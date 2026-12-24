@@ -3,16 +3,9 @@
 // (#236): Hollow Mesh, Lattice Infill (#265), Drain Hole and Surface Stamp (a built-in, text or
 // scene stamp; text since #260). Sections bind directly to `editor.commands.modeling.*`.
 import { useScene, useSelection } from "fast-mesh-wasm/react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { cutRangeAlong, hullMeshName, simplifyTargetFor } from "../../../editor-core/commands";
-import {
-  useCommandRunner,
-  useDocument,
-  useEditor,
-  useEditorStore,
-  useToolState,
-  useView,
-} from "../../../editor-core/react";
+import { useCommandRunner, useDocument, useEditor, useEditorStore, useView } from "../../../editor-core/react";
 import { extractLiveMeshData } from "../../../engine/workbench-ops";
 import { hullSources } from "../../../shared/domain/repair-metrics";
 import { computeLocalExtents } from "../../transform/ux/transform-math";
@@ -56,7 +49,6 @@ export function ModelingPanel(props: { tool?: ModelingToolId | null }) {
   const items = useDocument((s) => s.items);
   const multi = useDocument((s) => s.multi);
   const units = useView((s) => s.units);
-  const preview = useToolState((s) => s.planeCutPreview);
   const prep = usePrintPrepOps({ store, findCenterHit: findCenterSurfaceHit });
 
   const selectedItem = selection === null ? null : (items.find((i) => i.mesh === selection) ?? null);
@@ -109,37 +101,6 @@ export function ModelingPanel(props: { tool?: ModelingToolId | null }) {
   const disabled = busy !== null || activeItem === null;
   const show = (id: ModelingToolId): boolean => tool === null || tool === id;
   const showHeading = tool === null;
-
-  const lastPostedOffset = useRef<number | null>(null);
-
-  // Sync interactive 3D Plane Cut preview with ModelingPanel state.
-  useEffect(() => {
-    if (tool !== "planeCut" || activeItem === null) {
-      return;
-    }
-    lastPostedOffset.current = m.cutOffset;
-    editor.toolState.setPlaneCutPreview({
-      mesh: activeItem.mesh,
-      axis: m.cutAxis,
-      offset: m.cutOffset,
-      customNormal: [...m.cutCustomNormal] as [number, number, number],
-    });
-  }, [editor, tool, activeItem, m.cutAxis, m.cutOffset, m.cutCustomNormal]);
-
-  useEffect(() => {
-    if (tool === "planeCut" && preview !== null && preview.offset !== lastPostedOffset.current) {
-      lastPostedOffset.current = preview.offset;
-      cmd.patch({ cutOffset: preview.offset });
-    }
-  }, [tool, preview, cmd]);
-
-  useEffect(() => {
-    return () => {
-      if (tool === "planeCut") {
-        editor.toolState.setPlaneCutPreview(null);
-      }
-    };
-  }, [editor, tool]);
 
   return (
     <section className="panel modeling-panel" aria-label="Modeling & Resampling" data-panel="modeling">

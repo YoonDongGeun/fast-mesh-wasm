@@ -12,7 +12,7 @@ import { EditorDocument, type Item } from "./document/editor-document";
 import { installHistoryTracker } from "./history-stack";
 import type { InteractionKind } from "./interaction-controller";
 import { ShowcasePointerRouter } from "./pointer-router";
-import { type ShowcaseTool, type ShowcaseToolBox, type ToolViewport, toolViewport } from "./showcase-tool";
+import { allTools, type ShowcaseTool, type ShowcaseToolBox, type ToolViewport, toolViewport } from "./showcase-tool";
 import { EditorTools } from "./state/editor-tools";
 import { createViewCameraPort, EditorView } from "./state/editor-view";
 import type { CameraPreset, CameraStep } from "./state/types";
@@ -68,13 +68,14 @@ export class Editor
 
     this.onDispose(this.scene.camera.attach(createViewCameraPort(this.view)));
     if (options.followStore !== false) this.onDispose(this.document.follow(this.store));
-    if (options.trackHistory !== false) {
-      this.onDispose(installHistoryTracker(this.store, this.view));
-    }
+    if (options.trackHistory !== false) this.onDispose(installHistoryTracker(this.store, this.view));
 
     let prevItems = this.document.getSnapshot().items;
     let prevOwner = this.pointer.activeOwner;
-    this.onDispose(this.document.onItemRemoved((item) => this.toolState.dropItem(item)));
+    this.onDispose(this.document.onItemRemoved((item) => {
+      this.toolState.dropItem(item);
+      for (const tool of allTools(this.toolbox)) tool.forget(item.mesh);
+    }));
     this.onDispose(this.document.subscribe(() => {
       const items = this.document.getSnapshot().items;
       if (items !== prevItems) { prevItems = items; this.scene.cleanup.syncLiveMeshes(items.map((i) => i.mesh)); }
@@ -128,7 +129,7 @@ export class Editor
     const defaults = resetSettings();
     this.view.applyDisplaySettings(defaults);
     this.toolState.applyDisplaySettings(defaults);
-    for (const tool of this.toolbox.list()) for (const t of [tool, ...tool.subTools]) t.applySettings(defaults);
+    for (const tool of allTools(this.toolbox)) tool.applySettings(defaults);
   }
 
   protected override onBeforeDispose(): void {
