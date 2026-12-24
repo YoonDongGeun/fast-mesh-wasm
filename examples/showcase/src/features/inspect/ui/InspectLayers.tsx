@@ -37,9 +37,6 @@ export function InspectLayers(props: { scene: Scene | WorkerScene; items: readon
         if (tool !== "ruler" && tool !== "query" && tool !== "angle") {
           return false;
         }
-        if (runtime.pressTaken) {
-          return true;
-        }
         const ray = sample.ray?.();
         if (ray === null || ray === undefined) {
           return true;

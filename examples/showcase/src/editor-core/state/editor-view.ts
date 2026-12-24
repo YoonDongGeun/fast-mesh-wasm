@@ -9,15 +9,12 @@ import { type BuildPlate, DEFAULT_BUILD_PLATE } from "../../shared/domain/build-
 import {
   clampSidebarWidth,
   defaultSettings,
-  type PersistedSnapshot,
   type ScaleIndicator,
-  settingsFromSnapshot,
   type ShowcaseSettings,
   type ShowcaseTheme,
 } from "../../shared/ux/settings";
 import { type ImportScale, type LengthUnit, NO_IMPORT_SCALE } from "../../shared/ux/units";
 import type {
-  AppSnapshot,
   CameraDirectionRequest,
   CameraPreset,
   CameraPresetRequest,
@@ -75,50 +72,6 @@ export function createInitialViewPrefsSlice(initial: ShowcaseSettings): ViewPref
     decimateOnLoad: initial.decimateOnLoad,
     simpleMode: false,
   };
-}
-
-/** Projects a persisted `ShowcaseSettings` document onto the corresponding snapshot patch. */
-export function applySettings(settings: ShowcaseSettings): Partial<AppSnapshot> {
-  return {
-    theme: settings.theme,
-    leftVisible: settings.leftVisible,
-    rightVisible: settings.rightVisible,
-    leftWidth: settings.leftWidth,
-    rightWidth: settings.rightWidth,
-    wireframe: settings.wireframe,
-    edgeSoftness: settings.edgeSoftness,
-    repairOverlays: { ...settings.repairOverlays },
-    collisionMode: settings.collisionMode,
-    heatmapParams: settings.heatmap === null ? null : { ...settings.heatmap },
-    heatmapFast: settings.heatmapFast,
-    decimateOnLoad: settings.decimateOnLoad,
-    sculptRemesh: settings.sculptEvenOut,
-    sculptLiveRemesh: settings.sculptLiveRemesh,
-    sculptDyntopo: settings.sculptDyntopo,
-    sculptDyntopoMode: settings.sculptDyntopoMode,
-    sculptDyntopoDetail: settings.sculptDyntopoDetail,
-    maskRadius: settings.maskRadius,
-    sculptMethods: { ...settings.sculptMethods },
-    sculptGrabPoisson: settings.sculptGrabPoisson,
-    sculptFilter: { ...settings.sculptFilter },
-    sculptSymmetry: { ...settings.sculptSymmetry },
-    units: settings.defaultUnits,
-    defaultUnits: settings.defaultUnits,
-    importScale: NO_IMPORT_SCALE,
-    shadingMode: "smooth",
-    creaseAngleDeg: 35,
-    healerOverlays: { selfIntersections: true, inverted: true, slivers: true },
-    sculptPinToActive: false,
-    cameraProjection: settings.cameraProjection,
-    scaleIndicator: settings.scaleIndicator,
-    showAxisBasis: settings.showAxisBasis,
-    buildPlate: { ...settings.buildPlate },
-  };
-}
-
-/** Collects the persisted display settings from a snapshot (or compatible subset). */
-export function settingsSnapshot(snap: PersistedSnapshot): ShowcaseSettings {
-  return settingsFromSnapshot(snap);
 }
 
 export function wireframePatch(

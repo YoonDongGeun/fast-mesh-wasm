@@ -1,30 +1,16 @@
-// Clicks on the canvas: a click on a mesh selects it (shift adds it), lands an
-// armed inspect tool's pick or an armed brush-center pick; a tap on empty
-// space clears the selection. Drags, orbits, pinches and presses a tool took
-// are not clicks.
-//
-// Primary path (`useViewportSelectionTap`): routes taps through `editor.pointer`
-// (`PointerRouter`) and raycasts via the engine's BVH (`raycastVisibleSurface` /
-// `pickVertex`), eliminating Three.js per-triangle `Mesh.raycast` on clicks.
-// Legacy `useSelectionClicks` / `useMeshClick` remain exported for standalone
-// tests outside `<EditorProvider>`.
-import { type ThreeEvent, useThree } from "@react-three/fiber";
-import type { MeshHandle, Scene, Vec3 } from "fast-mesh-wasm";
+// Clicks on the canvas that no tool took: on a mesh they select it (shift adds
+// it), on empty space they clear the selection. Drags, orbits and pinches are
+// not clicks. The mesh is found with the engine's BVH, never with three's
+// per-triangle raycast.
+import type { MeshHandle, Scene } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
-import { type RefObject, useCallback, useEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
 import { useEditor } from "../../editor-core/react";
-import type { InspectTool } from "../../editor-core/state/types";
 import { selectMesh } from "../../shared/domain/selection";
-import { localHitPoint, raycastVisibleSurface } from "../../engine/ops/surface-raycast";
-import { isExtraFinger, tapSlop } from "./touch";
+import { raycastVisibleSurface } from "../../engine/ops/surface-raycast";
 import { useViewportRuntime } from "./viewport-runtime";
 
-/**
- * Registers BVH-backed viewport tap handlers on `editor.pointer`:
- * - `brush-center-pick` (`modal`, owner `"brushPick"`)
- * - `viewport-selection-tap` (`default`: select hit mesh or clear selection on empty tap)
- */
 export function useViewportSelectionTap(params: {
   store: SceneStore;
   scene: Scene | WorkerScene;
@@ -35,7 +21,7 @@ export function useViewportSelectionTap(params: {
 }): void {
   const { store, scene, select, volumeMesh, ownsPointer, preservesSelectionOnClick } = params;
   const editor = useEditor();
-  const { document: doc, toolState } = editor;
+  const { document: doc } = editor;
   const runtime = useViewportRuntime();
   const lastDragEndRef = useRef(0);
 
@@ -72,39 +58,7 @@ export function useViewportSelectionTap(params: {
       return store.getSnapshot().meshes.get(mesh)?.desired.visible ?? true;
     };
 
-    const offBrushPick = editor.pointer.modal.bindSlot("brushPick", {
-      id: "brush-center-pick",
-      owner: "brushPick",
-      enabled: () => {
-        const bp = toolState.getSnapshot().brushPick;
-        return bp !== null && bp.point === null && !runtime.dragging && !runtime.multiTouch;
-      },
-      onTap(sample) {
-        const bp = toolState.getSnapshot().brushPick;
-        if (bp === null || bp.point !== null) {
-          return false;
-        }
-        const ray = sample.ray?.();
-        if (ray === null || ray === undefined) {
-          return true;
-        }
-        const target = bp.mesh;
-        void raycastVisibleSurface(scene, ray.origin, ray.direction, isSurfaceVisible)
-          .then((hit) => {
-            if (hit === null || hit.mesh !== target) {
-              return;
-            }
-            const pt = localHitPoint(scene, hit);
-            toolState.setBrushPick({ mesh: target, point: [pt[0], pt[1], pt[2]] });
-          })
-          .catch(() => {
-            // Removed meanwhile: pick stays armed.
-          });
-        return true;
-      },
-    });
-
-    const offSelection = editor.pointer.scene.bindSlot("selectionTap", {
+    return editor.pointer.scene.bindSlot("selectionTap", {
       id: "viewport-selection-tap",
       onTap(sample) {
         const cur = stateRef.current;
@@ -112,7 +66,6 @@ export function useViewportSelectionTap(params: {
           cur.ownsPointer ||
           runtime.dragging ||
           runtime.multiTouch ||
-          runtime.pressTaken ||
           (runtime.gizmo !== null && runtime.gizmo.axis !== null) ||
           Date.now() - lastDragEndRef.current < 350
         ) {
@@ -144,164 +97,5 @@ export function useViewportSelectionTap(params: {
         return true;
       },
     });
-
-    return () => {
-      offSelection();
-      offBrushPick();
-    };
-  }, [doc, toolState, editor, runtime, scene, store]);
-}
-
-/**
- * The viewport's selection clicks:
- * `onPick` selects a clicked mesh, and `onMissed` (the canvas's missed click)
- * clears the selection on a tap on empty space, which `downAt` (fed by
- * `usePressTracker`) tells from a drag.
- */
-export function useSelectionClicks(params: {
-  select: (mesh: MeshHandle | null) => void;
-  selection: MeshHandle | null;
-  ownsPointer: boolean;
-  preservesSelectionOnClick: boolean;
-}): {
-  downAt: RefObject<{ x: number; y: number } | null>;
-  onMissed: (e: MouseEvent) => void;
-  onPick: (mesh: MeshHandle, additive: boolean) => void;
-} {
-  const { select, selection, ownsPointer, preservesSelectionOnClick } = params;
-  const { document: doc } = useEditor();
-  const runtime = useViewportRuntime();
-  const downAt = useRef<{ x: number; y: number } | null>(null);
-  const lastDragEnd = useRef(0);
-  useEffect(() => {
-    const onDrag = (dragging: boolean) => {
-      if (!dragging) {
-        lastDragEnd.current = Date.now();
-      }
-    };
-    runtime.dragListeners.add(onDrag);
-    return () => {
-      runtime.dragListeners.delete(onDrag);
-    };
-  }, [runtime]);
-
-  // A tap on empty space clears the selection; pointer-owning tools claim the
-  // canvas, and gizmo drags and orbits are not taps. While an inspect tool is
-  // armed (`preservesSelectionOnClick`) the selection stays put.
-  const onMissed = useCallback(
-    (e: MouseEvent) => {
-      if (
-        ownsPointer ||
-        preservesSelectionOnClick ||
-        runtime.dragging ||
-        runtime.multiTouch ||
-        runtime.pressTaken ||
-        selection === null
-      ) {
-        return;
-      }
-      if (runtime.gizmo !== null && runtime.gizmo.axis !== null) {
-        return;
-      }
-      if (Date.now() - lastDragEnd.current < 350) {
-        return;
-      }
-      const down = downAt.current;
-      if (down === null || Math.hypot(e.clientX - down.x, e.clientY - down.y) > tapSlop(runtime.pointerType, 6)) {
-        return;
-      }
-      // Through clickMulti: a shift-click on nothing is ignored, like on a mesh.
-      selectMesh(doc, select, selection, null, e.shiftKey);
-    },
-    [doc, select, selection, ownsPointer, preservesSelectionOnClick, runtime],
-  );
-  const onPick = useCallback(
-    (mesh: MeshHandle, additive: boolean) => selectMesh(doc, select, selection, mesh, additive),
-    [doc, select, selection],
-  );
-  return { downAt, onMissed, onPick };
-}
-
-/** Records canvas pointerdowns into `track`, so a missed click can tell a drag from a tap and a finger from a pinch. */
-export function usePressTracker(track: { current: { x: number; y: number } | null }): void {
-  const runtime = useViewportRuntime();
-  const gl = useThree((s) => s.gl);
-  useEffect(() => {
-    const el = gl.domElement;
-    const onDown = (e: PointerEvent) => {
-      runtime.pointerType = e.pointerType;
-      runtime.multiTouch = isExtraFinger(e);
-      if (!runtime.multiTouch) {
-        runtime.pressTaken = false;
-        track.current = e.button === 0 ? { x: e.clientX, y: e.clientY } : null;
-      }
-    };
-    // Capture: before the tools' listeners, which may take this press.
-    el.addEventListener("pointerdown", onDown, true);
-    return () => el.removeEventListener("pointerdown", onDown, true);
-  }, [gl, runtime, track]);
-}
-
-/**
- * A mesh's click (standalone fallback / isolated component tests): selects it,
- * or lands an armed brush-center pick on it. While an inspect tool is armed the
- * ruler and query own the click and never select.
- */
-export function useMeshClick(params: {
-  mesh: MeshHandle;
-  scene: Scene | WorkerScene;
-  tool: InspectTool | null;
-  picking: boolean;
-  sculpted: boolean;
-  suppressClick: boolean;
-  onPick: (mesh: MeshHandle, additive: boolean) => void;
-  onPickPoint: (mesh: MeshHandle, point: readonly [number, number, number]) => void;
-  onInspectPick?: (
-    tool: "ruler" | "query" | "angle",
-    origin: Readonly<Vec3>,
-    direction: Readonly<Vec3>,
-  ) => void;
-}): (e: ThreeEvent<MouseEvent>) => void {
-  const { mesh, scene, tool, picking, sculpted, suppressClick, onPick, onPickPoint, onInspectPick } = params;
-  const runtime = useViewportRuntime();
-  return useCallback(
-    (e: ThreeEvent<MouseEvent>) => {
-      e.stopPropagation();
-      // The end of an orbit drag that started on the mesh is not a click,
-      // nor is a pinch's lift.
-      if (e.delta > tapSlop(runtime.pointerType, 2) || runtime.multiTouch) {
-        return;
-      }
-      // A stroke's release on the mesh is not a click either, nor on a mesh
-      // behind it, which the sculpted mesh's missing handler lets the click reach.
-      if (sculpted || suppressClick || runtime.pressTaken) {
-        return;
-      }
-      if (tool === "ruler" || tool === "query" || tool === "angle") {
-        const { origin, direction } = e.ray;
-        onInspectPick?.(tool, [origin.x, origin.y, origin.z], [direction.x, direction.y, direction.z]);
-        return;
-      }
-      if (!picking) {
-        onPick(mesh, e.nativeEvent.shiftKey);
-        return;
-      }
-      // A pick click never selects: raycast and interpolate the hit in the
-      // mesh's local positions, the frame the brush center is in. A hit on
-      // another mesh (or nothing) leaves the pick armed.
-      const { origin, direction } = e.ray;
-      void Promise.resolve()
-        .then(() => scene.raycast([origin.x, origin.y, origin.z], [direction.x, direction.y, direction.z]))
-        .then((hit) => {
-          if (hit === null || hit.mesh !== mesh) {
-            return;
-          }
-          onPickPoint(mesh, localHitPoint(scene, hit));
-        })
-        .catch(() => {
-          // Removed meanwhile: the pick stays armed.
-        });
-    },
-    [mesh, onPick, picking, onPickPoint, onInspectPick, scene, sculpted, suppressClick, tool, runtime],
-  );
+  }, [doc, editor, runtime, scene, store]);
 }

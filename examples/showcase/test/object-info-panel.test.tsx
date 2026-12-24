@@ -33,7 +33,6 @@ import {
   objectInfoProbe,
 } from "../src/features/inspect/ux/use-object-info";
 import { formatArea, formatLength, formatPoint, formatVolume } from "../src/shared/ux/units";
-import { useMeshClick } from "../src/viewport/ux/use-selection-clicks";
 import { view } from "../src/viewport/ux/view";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -422,44 +421,16 @@ describe("object info box (#257)", () => {
     expect(blobs[1].type).toBe("text/html");
   });
 
-  it("the angle tool's clicks snap to vertices in the world, never select, and a fourth starts again", async () => {
+  it("the angle tool's clicks snap to vertices in the world, and a fourth starts again", async () => {
     const { scene, store, editor, a } = setup();
-    const host = document.createElement("div");
-    const root: Root = createRoot(host);
-    cleanups.push(() => act(() => root.unmount()));
-    const onPick = vi.fn();
-    let onClick: ReturnType<typeof useMeshClick> | null = null;
-    function Clicker(props: { tool: "angle" | null }) {
-      onClick = useMeshClick({
-        mesh: a.mesh,
-        scene,
-        tool: props.tool,
-        picking: false,
-        sculpted: false,
-        suppressClick: false,
-        onPick,
-        onPickPoint: () => {},
-        onInspectPick: (tool, origin, dir) => landInspectVertexPick(editor, scene, tool, origin, dir),
-      });
-      return null;
-    }
-    const show = (tool: "angle" | null) => act(() => root.render(<EditorProvider editor={editor}><Clicker tool={tool} /></EditorProvider>));
     /** A click looking down at the top face, at world `x, y`. */
     const clickAt = async (x: number, y: number) => {
-      await act(async () => {
-        onClick!({
-          stopPropagation() {},
-          delta: 0,
-          nativeEvent: { shiftKey: false },
-          ray: { origin: { x, y, z: 50 }, direction: { x: 0, y: 0, z: -1 } },
-        } as never);
-        await new Promise((r) => setTimeout(r, 0));
-      });
+      landInspectVertexPick(editor, scene, "angle", [x, y, 50], [0, 0, -1]);
+      await settle(0);
     };
     // Moved, so the points must be in the world, not the mesh's frame.
     store.setPlacement(a.mesh, { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [10, 0, 0] });
     store.commitFrame();
-    show("angle");
     await clickAt(13.9, 0.05);
     await clickAt(10.1, 0.02);
     await clickAt(10.05, 1.95);
@@ -473,15 +444,10 @@ describe("object info box (#257)", () => {
     expect(objectInfoOf(editor).getSnapshot().angle).toHaveLength(3);
     await clickAt(13.9, 1.95);
     expect(objectInfoOf(editor).getSnapshot().angle).toEqual([[14, 2, 1]]);
-    expect(onPick).not.toHaveBeenCalled();
     // Undoing the move leaves the picked point where it is.
     store.undo();
     store.commitFrame();
     expect(objectInfoOf(editor).getSnapshot().angle).toEqual([[14, 2, 1]]);
-    // Disarmed, a click selects as before.
-    show(null);
-    await clickAt(1, 1);
-    expect(onPick).toHaveBeenCalledTimes(1);
   });
 
   it("reads the angle out in the inspect panel", async () => {

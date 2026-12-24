@@ -42,8 +42,7 @@ export function useSurfacePaths(items: readonly Item[], selection: MeshHandle | 
       s.maskPaint ||
       s.inspectTool !== null ||
       s.wave6.select.activeTool !== null ||
-      s.wave6.deform.activeTool !== null ||
-      (s.brushPick !== null && s.brushPick.point === null),
+      s.wave6.deform.activeTool !== null,
   );
   const { busy, activeLabel } = useCommandRunner();
   const [status, setStatus] = useState<string | null>(null);
@@ -103,7 +102,6 @@ export function useSurfacePaths(items: readonly Item[], selection: MeshHandle | 
     if (s.sculpt !== null) editor.toolState.setSculpt(null);
     if (s.maskPaint) editor.toolState.setMaskPaint(false);
     if (s.inspectTool !== null) editor.toolState.setInspectTool(null);
-    if (s.brushPick !== null && s.brushPick.point === null) editor.toolState.setBrushPick(null);
     editor.toolState.disarmWave6Tools();
     const base = cur.mesh === target ? cur : clearedPicks(cur);
     sp.set({ ...base, mesh: target, armed: mode, error: null });

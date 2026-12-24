@@ -29,7 +29,6 @@ export class ViewportRuntime {
   sectionHandle: THREE.Object3D | null = null;
   pointerType = "mouse";
   multiTouch = false;
-  pressTaken = false;
   private readonly extensions = new Map<symbol, unknown>();
 
   /** Attaches or detaches a typed feature extension slot isolated to this viewport runtime. */
@@ -82,7 +81,6 @@ export class ViewportRuntime {
     this.extensions.clear();
     this.sectionHandle = null;
     this.multiTouch = false;
-    this.pressTaken = false;
   }
 }
 

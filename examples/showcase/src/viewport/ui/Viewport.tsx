@@ -41,7 +41,7 @@ import { useViewportRuntime, ViewportRuntimeProvider } from "../ux/viewport-runt
 import { useCameraRequests, useOrbitCamera } from "../ux/use-camera-controller";
 import { useGizmoDrag, useMeshBindings } from "../ux/use-gizmo";
 import { useHoverRay } from "../ux/use-hover-ray";
-import { useMeshClick, usePressTracker, useSelectionClicks, useViewportSelectionTap } from "../ux/use-selection-clicks";
+import { useViewportSelectionTap } from "../ux/use-selection-clicks";
 
 export type { GizmoMode };
 
@@ -80,13 +80,6 @@ export function Viewport(props: {
   const focus = useView((s) => s.focusRequest);
   const resetView = useView((s) => s.resetViewTick);
   const edgeSoftness = useView((s) => s.edgeSoftness);
-  const brushPick = useToolState((s) => s.brushPick);
-  const picking = brushPick !== null && brushPick.point === null ? brushPick.mesh : null;
-  const onPickPoint = useCallback(
-    (mesh: MeshHandle, point: readonly [number, number, number]) =>
-      editor.toolState.setBrushPick({ mesh, point: [point[0], point[1], point[2]] }),
-    [editor],
-  );
   const sculptMesh = useToolState((s) => s.sculpt?.mesh ?? null);
   const wireframe = useView((s) => s.wireframe);
   const store = useScene();
@@ -105,12 +98,6 @@ export function Viewport(props: {
   const tool = useToolViewport();
   const ownsPointer = interaction.ownsPointer || tool.takesClicks;
   const preservesSelectionOnClick = interaction.preservesSelectionOnClick || tool.keepsSelection;
-  const { onPick } = useSelectionClicks({
-    select,
-    selection,
-    ownsPointer,
-    preservesSelectionOnClick,
-  });
   const theme = useView((s) => s.theme);
   const mpr = useToolState((s) => s.volumeMpr);
   // The mesh shown as the scene volume instead of its surface, if any.
@@ -150,13 +137,7 @@ export function Viewport(props: {
           volumeShown={item.mesh === volumeMesh}
           secondary={item.mesh !== selection && multi.includes(item.mesh)}
           edgeSoftness={edgeSoftness}
-          onPick={onPick}
           onBind={onBind}
-          picking={picking === item.mesh}
-          onPickPoint={onPickPoint}
-          scene={scene}
-          sculpted={sculptMesh === item.mesh}
-          suppressClick
           wireframe={wireframe}
           bound={bindings.get(item.mesh) ?? null}
           renderOverlays={renderMeshOverlays}
@@ -197,7 +178,7 @@ function FrameDriver() {
   return null;
 }
 
-/** A crosshair while a brush-center pick is armed. */
+/** A crosshair while a tool takes points of the meshes. */
 function PickCursor(props: { picking: boolean }) {
   const gl = useThree((s) => s.gl);
   useEffect(() => {
@@ -209,7 +190,7 @@ function PickCursor(props: { picking: boolean }) {
   return null;
 }
 
-/** A mesh drawn with `<FastMesh>`: click to select it, or to land an armed brush-center pick. */
+/** A mesh drawn with `<FastMesh>`. */
 function MeshView(props: {
   item: Item;
   selected: boolean;
@@ -218,15 +199,7 @@ function MeshView(props: {
   /** Shift-clicked after the primary: dimmer, and a Join source. */
   secondary: boolean;
   edgeSoftness: number;
-  onPick: (mesh: MeshHandle, additive: boolean) => void;
   onBind: (mesh: MeshHandle, bound: MeshBinding | null) => void;
-  picking: boolean;
-  onPickPoint: (mesh: MeshHandle, point: readonly [number, number, number]) => void;
-  scene: Scene | WorkerScene;
-  /** The sculpt brush is armed on this mesh: clicks paint, they never select or pick. */
-  sculpted: boolean;
-  /** True while sculpting or mask painting owns pointer clicks on this mesh. */
-  suppressClick: boolean;
   /** Lay the wireframe overlay over the shaded solid. */
   wireframe: boolean;
   /** The mesh's binding, once `<FastMesh onBind>` delivers it. */
@@ -239,20 +212,12 @@ function MeshView(props: {
     volumeShown,
     secondary,
     edgeSoftness,
-    onPick,
     onBind,
-    picking,
-    onPickPoint,
-    scene,
-    sculpted,
-    suppressClick,
     wireframe,
     bound,
     renderOverlays,
   } = props;
   const { document: doc } = useEditor();
-  // The armed inspect tool, if any: ruler and query clicks land here instead of selecting.
-  const tool = useToolState((s) => s.inspectTool);
   const globalShading = useView((s) => s.shadingMode);
   const creaseAngleDeg = useView((s) => s.creaseAngleDeg);
   const storeVisible = useStoreSelector((s) => meshState(s, item.mesh).desired.visible);
@@ -323,16 +288,6 @@ function MeshView(props: {
       }
     }
   });
-  const onClick = useMeshClick({
-    mesh: item.mesh,
-    scene,
-    tool,
-    picking,
-    sculpted,
-    suppressClick,
-    onPick,
-    onPickPoint,
-  });
   return (
     <>
       <FastMesh
@@ -341,9 +296,6 @@ function MeshView(props: {
         shading="fragment"
         edgeSoftness={edgeSoftness}
         visible={display.surfaceVisible}
-        // While sculpting this mesh or mask-painting the selected mesh a click means nothing
-        // here, and listening for one costs a per-triangle three raycast on every press and release.
-        onClick={sculpted || suppressClick ? undefined : onClick}
         onBind={(b) => onBind(item.mesh, b)}
       />
       {renderOverlays?.({ item, binding: bound, selected })}

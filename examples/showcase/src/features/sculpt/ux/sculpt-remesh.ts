@@ -43,8 +43,8 @@ export function dyntopoCursorRatio(
 }
 
 /**
- * Localized Dyntopo subdivision/cleanup around the brush pick or the mesh's
- * middle (#212), both local points. Runs inside the edit of whoever calls it.
+ * Localized Dyntopo subdivision/cleanup around the mesh's middle (#212). Runs
+ * inside the edit of whoever calls it.
  */
 export async function applyDyntopoRoi(params: {
   scene: Pick<SceneLike, "bounds"> & {
@@ -57,21 +57,16 @@ export async function applyDyntopoRoi(params: {
     ) => unknown;
   };
   target: { mesh: MeshHandle; radius: number };
-  brushPick: { mesh: MeshHandle; point: readonly [number, number, number] | null } | null;
   mask: SculptMask | null;
   mode: DyntopoMode;
   detail: number;
   brushRadius: number;
 }): Promise<void> {
-  const { scene, target, brushPick, mask, mode, detail, brushRadius } = params;
-  const center =
-    brushPick !== null && brushPick.mesh === target.mesh && brushPick.point !== null
-      ? brushPick.point
-      : localCenter(scene, target.mesh);
+  const { scene, target, mask, mode, detail, brushRadius } = params;
   const roiRadius = Math.max(brushRadius, target.radius * 0.5);
   const opts = buildDyntopoOptions(mode, detail, target.radius);
   const pinned = mask !== null && mask.mesh === target.mesh ? mask.vertices : [];
-  await scene.applyDyntopo?.(target.mesh, center, roiRadius, opts, pinned);
+  await scene.applyDyntopo?.(target.mesh, localCenter(scene, target.mesh), roiRadius, opts, pinned);
 }
 
 /**

@@ -14,7 +14,6 @@ const IDLE: HintState = {
   maskPaint: false,
   selectTool: null,
   deformTool: null,
-  picking: false,
   selected: false,
   coarse: false,
 };
@@ -44,7 +43,6 @@ describe("viewport hint", () => {
       maskPaint: true,
       selectTool: "lasso",
       deformTool: "ffdCage",
-      picking: true,
       selected: true,
       coarse: true,
     };
@@ -53,9 +51,7 @@ describe("viewport hint", () => {
     expect(viewportHint({ ...all, sculpting: false, maskPaint: false })).toBe("Use lasso selection on mesh · Esc disarms");
     const deform = { ...all, sculpting: false, maskPaint: false, selectTool: null };
     expect(viewportHint(deform)).toBe("Drag deformation handle in viewport · Esc disarms");
-    const center = { ...deform, deformTool: null };
-    expect(viewportHint(center)).toBe("Click the mesh to set the brush center · Esc cancels");
-    expect(viewportHint({ ...center, picking: false, tool: "Click Point A" })).toBe("Click Point A");
+    expect(viewportHint({ ...deform, deformTool: null, tool: "Click Point A" })).toBe("Click Point A");
   });
 });
 

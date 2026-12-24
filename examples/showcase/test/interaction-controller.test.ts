@@ -50,9 +50,6 @@ function armKind(editor: Editor, kind: InteractionKind): void {
     case "wave6Deform":
       toolState.updateWave6((w) => ({ ...w, deform: { ...w.deform, activeTool: "ffdCage" } }));
       break;
-    case "brushPick":
-      toolState.setBrushPick({ mesh: MESH_A, point: null });
-      break;
     case "surfacePathPick":
       surfacePathOf(editor).set({ armed: "path" });
       break;
@@ -67,7 +64,6 @@ const ALL_KINDS_IN_PRIORITY_ORDER: readonly InteractionKind[] = [
   "maskPaint",
   "wave6Select",
   "wave6Deform",
-  "brushPick",
   "surfacePathPick",
   "inspect",
 ];
@@ -128,14 +124,6 @@ describe("InteractionController (#307)", () => {
         showsPickCursor: false,
         preservesSelectionOnClick: false,
       },
-      brushPick: {
-        active: "brushPick",
-        ownsPointer: true,
-        suppressesGizmo: false,
-        suppressesMeshClick: false,
-        showsPickCursor: true,
-        preservesSelectionOnClick: false,
-      },
       surfacePathPick: {
         active: "surfacePathPick",
         ownsPointer: true,
@@ -169,10 +157,10 @@ describe("InteractionController (#307)", () => {
 
   it("orders overlapping interactions by priority and ORs boolean capabilities", () => {
     const { editor, toolState } = createTestEditor();
-    // maskPaint (no pick cursor) + brushPick (pick cursor, no gizmo/click suppression)
-    armKind(editor, "brushPick");
+    // maskPaint (no pick cursor) + surfacePathPick (pick cursor)
+    armKind(editor, "surfacePathPick");
     armKind(editor, "maskPaint");
-    expect(getActiveInteractions(toolState.getSnapshot())).toEqual(["maskPaint", "brushPick"]);
+    expect(getActiveInteractions(toolState.getSnapshot())).toEqual(["maskPaint", "surfacePathPick"]);
     expect(getInteractionCapabilities(toolState.getSnapshot())).toEqual({
       active: "maskPaint",
       ownsPointer: true,
@@ -184,25 +172,12 @@ describe("InteractionController (#307)", () => {
 
     // Adding inspect preserves selection on click alongside pointer ownership.
     armKind(editor, "inspect");
-    expect(getActiveInteractions(toolState.getSnapshot())).toEqual(["maskPaint", "brushPick", "inspect"]);
+    expect(getActiveInteractions(toolState.getSnapshot())).toEqual(["maskPaint", "surfacePathPick", "inspect"]);
     expect(getInteractionCapabilities(toolState.getSnapshot())).toEqual({
       active: "maskPaint",
       ownsPointer: true,
       suppressesGizmo: true,
       suppressesMeshClick: true,
-      showsPickCursor: true,
-      preservesSelectionOnClick: true,
-    });
-
-    // brushPick + inspect alone keep gizmo and mesh clicks enabled.
-    const h2 = createTestEditor();
-    armKind(h2.editor, "brushPick");
-    armKind(h2.editor, "inspect");
-    expect(getInteractionCapabilities(h2.toolState.getSnapshot())).toEqual({
-      active: "brushPick",
-      ownsPointer: true,
-      suppressesGizmo: false,
-      suppressesMeshClick: false,
       showsPickCursor: true,
       preservesSelectionOnClick: true,
     });
@@ -229,19 +204,14 @@ describe("InteractionController (#307)", () => {
     expect(dismissActiveInteraction(toolState)).toBe(true);
     expect(toolState.getSnapshot().wave6.select.activeTool).toBeNull();
     expect(toolState.getSnapshot().wave6.deform.activeTool).toBeNull();
-    expect(getActiveInteraction(toolState.getSnapshot())).toBe("brushPick");
-
-    // 4. brushPick
-    expect(dismissActiveInteraction(toolState)).toBe(true);
-    expect(toolState.getSnapshot().brushPick).toBeNull();
     expect(getActiveInteraction(toolState.getSnapshot())).toBe("surfacePathPick");
 
-    // 5. surfacePathPick
+    // 4. surfacePathPick
     expect(dismissActiveInteraction(toolState)).toBe(true);
     expect(surfacePathOf(editor).getSnapshot().armed).toBeNull();
     expect(getActiveInteraction(toolState.getSnapshot())).toBe("inspect");
 
-    // 6. inspect is not dismissed by Escape (lets activeTool / selection fallback run)
+    // 5. inspect is not dismissed by Escape (lets activeTool / selection fallback run)
     expect(dismissActiveInteraction(toolState)).toBe(false);
     expect(toolState.getSnapshot().inspectTool).toBe("ruler");
   });
@@ -272,6 +242,6 @@ describe("InteractionController (#307)", () => {
     toolState.setInspectTool("clip");
     expect(getInteractionWorkspaceTarget(toolState.getSnapshot())).toBe("inspectSection");
 
-    expect(getInteractionWorkspaceTarget(toolState.getSnapshot(), "brushPick")).toBeNull();
+    expect(getInteractionWorkspaceTarget(toolState.getSnapshot(), "wave6Select")).toBeNull();
   });
 });

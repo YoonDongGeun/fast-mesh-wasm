@@ -132,13 +132,16 @@ describe("the deform panel's buttons", () => {
 });
 
 it("the sculpt toolbox: Remesh ROI", async () => {
-  const { mesh } = add("Ball", ball());
-  w.editor.toolState.setBrushPick({ mesh, point: [0, 0, 1] });
+  // Flat: it has triangles at its middle, where the region is.
+  add("Plate", {
+    positions: Float64Array.of(-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0),
+    indices: Uint32Array.of(0, 1, 2, 0, 2, 3),
+  });
   w.editor.toolState.setSculptDyntopo(true);
   w.editor.toolState.setSculptDyntopoDetail(0.08);
   await expectOneEditPerClick(w, <SculptPanel />, '[data-action="sculpt-dyntopo-apply"]', {
     label: "Remesh ROI",
-    detail: "Ball",
+    detail: "Plate",
     failAt: [[w.scene, "applyDyntopo"]],
   });
 });

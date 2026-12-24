@@ -8,8 +8,7 @@ import * as THREE from "three";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { init, Scene } from "../../../packages/fast-mesh-wasm/dist/web.js";
 import type { EditorDocument } from "../src/editor-core/document/editor-document";
-import { applySettings, settingsSnapshot } from "../src/editor-core/state/editor-view";
-import { defaultSettings } from "../src/shared/ux/settings";
+import { settingsFromSnapshot } from "../src/shared/ux/settings";
 import { setSectionClip } from "../src/viewport/ux/clip-planes";
 import { getMeshMaterialCache, MeshMaterialCache } from "../src/viewport/ux/mesh-material-cache";
 import { createTestEditor } from "./helpers/editor-harness";
@@ -234,13 +233,11 @@ describe("Editor domain slices (#308)", () => {
     view.toggleSimpleMode();
     expect(view.getSnapshot().simpleMode).toBe(true);
 
-    const saved = settingsSnapshot({ ...view.getSnapshot(), ...toolState.getSnapshot() });
+    const saved = settingsFromSnapshot({ ...view.getSnapshot(), ...toolState.getSnapshot() });
     expect(saved.theme).toBe("light");
     expect(saved.cameraProjection).toBe("orthographic");
     expect(saved.defaultUnits).toBe("in");
 
-    const patch = applySettings(defaultSettings());
-    expect(patch.theme).toBe("dark");
     editor.resetDisplaySettings();
     expect(view.getSnapshot().theme).toBe("dark");
     expect(view.getSnapshot().cameraProjection).toBe("perspective");

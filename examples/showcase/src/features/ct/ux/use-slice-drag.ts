@@ -69,7 +69,7 @@ export function useSliceDrag(quads: SceneSliceQuads, payload: VolumePayload | nu
           return "pass";
         }
         const snap = toolState.getSnapshot();
-        if (snap.sculpt !== null || snap.brushPick !== null) {
+        if (snap.sculpt !== null) {
           return "pass";
         }
         const curPayload = payloadRef.current;
@@ -147,7 +147,7 @@ export function useSliceDrag(quads: SceneSliceQuads, payload: VolumePayload | nu
           return "pass";
         }
         const snap = toolState.getSnapshot();
-        if (snap.sculpt !== null || snap.brushPick !== null || !activeRef.current || !quads.group.visible) {
+        if (snap.sculpt !== null || !activeRef.current || !quads.group.visible) {
           return "pass";
         }
         const ray = sample.ray?.();

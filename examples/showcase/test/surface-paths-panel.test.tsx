@@ -1094,7 +1094,6 @@ describe("the Esc key and the hint (#252)", () => {
       maskPaint: false,
       selectTool: null,
       deformTool: null,
-      picking: false,
       selected: true,
       coarse: false,
     };

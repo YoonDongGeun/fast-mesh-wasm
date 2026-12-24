@@ -45,7 +45,7 @@ function hitCorners(scene: Pick<Scene | WorkerScene, "views">, { mesh, triangle 
   return [at(i), at(j), at(k)];
 }
 
-/** A hit interpolated in its mesh's local positions, the frame a brush center is in. */
+/** A hit interpolated in its mesh's local positions. */
 export function localHitPoint(
   scene: Pick<Scene | WorkerScene, "views">,
   hit: HitTriangle & Pick<RayHit, "barycentric">,

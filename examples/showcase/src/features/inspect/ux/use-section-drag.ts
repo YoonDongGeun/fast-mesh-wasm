@@ -111,7 +111,7 @@ export function useSectionDrag(
         if (sample.button !== 0 || sample.isExtraFinger || dragRef.current !== null || cur === null) {
           return "pass";
         }
-        if (snap.sculpt !== null || snap.brushPick !== null || !gizmo.group.visible) {
+        if (snap.sculpt !== null || !gizmo.group.visible) {
           return "pass";
         }
         const ray = sample.ray?.();

@@ -5,6 +5,5 @@ export type InteractionKind =
   | "maskPaint"
   | "wave6Select"
   | "wave6Deform"
-  | "brushPick"
   | "surfacePathPick"
   | "inspect";

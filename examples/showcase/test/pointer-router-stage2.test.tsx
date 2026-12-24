@@ -99,7 +99,7 @@ async function flushMicrotasks(): Promise<void> {
 }
 
 describe("Stage 2 PointerRouter integration (selection tap & context menu)", () => {
-  it("routes mesh selection, shift-multi-select, empty-tap clear, inspect preservation, and brushPick through PointerRouter", async () => {
+  it("routes mesh selection, shift-multi-select, empty-tap clear, and inspect preservation through PointerRouter", async () => {
     let nextHit: RayHit | null = null;
     const scene = createMockSceneWithRaycast(() => nextHit);
     const store = createSceneStore(scene);
@@ -124,7 +124,6 @@ describe("Stage 2 PointerRouter integration (selection tap & context menu)", () 
     editor.document.listMesh(m1, { name: "MeshA", triangles: 1, center: [0, 0, 0], radius: 1 });
     editor.document.listMesh(m2, { name: "MeshB", triangles: 1, center: [0, 0, 0], radius: 1 });
 
-    let ownsPointer = false;
     let preservesSelectionOnClick = false;
     function Harness() {
       useViewportSelectionTap({
@@ -132,7 +131,7 @@ describe("Stage 2 PointerRouter integration (selection tap & context menu)", () 
         scene,
         select: (m) => store.select(m),
         volumeMesh: null,
-        ownsPointer,
+        ownsPointer: false,
         preservesSelectionOnClick,
       });
       return null;
@@ -185,18 +184,6 @@ describe("Stage 2 PointerRouter integration (selection tap & context menu)", () 
     canvas.dispatchEvent(pointerEvent("pointerup", { clientX: 10, clientY: 10, pointerId: 4 }));
     await flushMicrotasks();
     expect(store.getSnapshot().selection).toBeNull();
-
-    // 5. Armed brushPick (modal layer) intercepts tap and lands local hit point without selecting
-    editor.toolState.setBrushPick({ mesh: m1, point: null });
-    ownsPointer = true;
-    await rerender();
-    nextHit = { mesh: m1, triangle: 0, distance: 5, point: [0.2, 0.3, 0], barycentric: [0.5, 0.2, 0.3] };
-    canvas.dispatchEvent(pointerEvent("pointerdown", { clientX: 200, clientY: 150, pointerId: 5 }));
-    canvas.dispatchEvent(pointerEvent("pointerup", { clientX: 200, clientY: 150, pointerId: 5 }));
-    await flushMicrotasks();
-    expect(store.getSnapshot().selection).toBeNull();
-    expect(editor.toolState.getSnapshot().brushPick?.point?.[0]).toBeCloseTo(0.2, 5);
-    expect(editor.toolState.getSnapshot().brushPick?.point?.[1]).toBeCloseTo(0.3, 5);
   });
 
   it("routes viewport right-click context menu via PointerRouter and suppresses right-drag pan", async () => {

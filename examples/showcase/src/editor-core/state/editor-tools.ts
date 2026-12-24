@@ -16,7 +16,6 @@ import {
 } from "../../shared/ux/settings";
 import {
   type ActiveColorbarLegend,
-  type BrushPick,
   type CollisionMode,
   createDefaultWave6State,
   type FocusTargetRequest,
@@ -33,7 +32,6 @@ import {
 
 export interface EditorToolsSnapshot {
   readonly collisionMode: CollisionMode;
-  readonly brushPick: BrushPick | null;
   readonly sculpt: SculptBrush | null;
   readonly sculptMask: SculptMask | null;
   readonly sculptMaskShown: boolean;
@@ -158,7 +156,6 @@ export function disarmWave6ToolsInState(w: Wave6State): Wave6State | null {
 export function createInitialEditorTools(initial: ShowcaseSettings = defaultSettings()): EditorToolsSnapshot {
   return {
     collisionMode: initial.collisionMode,
-    brushPick: null,
     sculpt: null,
     sculptMask: null,
     sculptMaskShown: true,
@@ -229,11 +226,6 @@ export class EditorTools extends ExternalStore<EditorToolsSnapshot> {
   /** Switches the collision panel between the pair and the contact group. */
   setCollisionMode(mode: CollisionMode): void {
     this.patch({ collisionMode: mode });
-  }
-
-  /** Arms, lands or clears (`null`) the brush-center pick. */
-  setBrushPick(pick: BrushPick | null): void {
-    this.patch({ brushPick: pick });
   }
 
   /** Arms the sculpt brush, updates it while armed, or disarms it (`null`). */

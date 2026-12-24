@@ -11,7 +11,6 @@ import type {
   CollisionRole,
   ContourSlice,
   CutTrigger,
-  DyntopoMode,
   FfdBasis,
   FfdLatticeData,
   FittedPrimitiveReport,
@@ -23,11 +22,6 @@ import type {
   SectionPlane,
   SoftDeformSolver,
 } from "fast-mesh-wasm";
-import type { BuildPlate } from "../../shared/domain/build-plate";
-import type { NamedGroup } from "../../shared/domain/groups";
-import type { InteractionKind } from "../../shared/domain/interaction-kind";
-import type { Polyline } from "../../shared/domain/polyline";
-import type { SculptBrush, SculptMask } from "../../shared/domain/sculpt-types";
 import type { Vec3 } from "../../shared/domain/vec3";
 import {
   type CameraProjection,
@@ -45,13 +39,7 @@ import {
   type SurfaceFieldOverlayData,
   type SurfaceFieldState,
 } from "../../shared/domain/view-types";
-import type {
-  ScaleIndicator,
-  SculptFilterSettings,
-  SculptMethods,
-  SculptSymmetrySettings,
-  ShowcaseTheme,
-} from "../../shared/ux/settings";
+import type { ScaleIndicator, ShowcaseTheme } from "../../shared/ux/settings";
 import type { ImportScale, LengthUnit } from "../../shared/ux/units";
 
 export {
@@ -135,16 +123,6 @@ export interface GroupSetup {
   members: readonly MeshHandle[];
   /** Every pair of members, or the listed ones (either way round). */
   pairs: readonly (readonly [MeshHandle, MeshHandle])[] | "all";
-}
-
-/**
- * A brush-center pick in flight: armed for `mesh` while `point` is `null`,
- * landed once the viewport writes the local point. The repair panel consumes
- * it (into its center inputs) and clears it.
- */
-export interface BrushPick {
-  mesh: MeshHandle;
-  point: Vec3 | null;
 }
 
 /**
@@ -385,36 +363,7 @@ export function createDefaultWave6State(): Wave6State {
 
 export const DEFAULT_WAVE6_STATE: Wave6State = createDefaultWave6State();
 
-/** Domain slice 1: scene items, load jobs, groups, polylines, and history timeline. */
-export interface SceneMetaSlice {
-  items: readonly Item[];
-  jobs: readonly Job[];
-  collision: CollisionPair;
-  collisionMode: CollisionMode;
-  group: GroupSetup;
-  /** The meshes ticked in the list, in list order: the next named group's members. */
-  checks: readonly MeshHandle[];
-  /** The named mesh groups. */
-  meshGroups: readonly NamedGroup<MeshHandle>[];
-  /**
-   * The shift-clicked meshes in click order: the primary first (it doubles
-   * as the store's single selection, so the gizmo and the panels follow
-   * it), the Join sources after it.
-   */
-  multi: readonly MeshHandle[];
-  /** The polylines kept as objects, in list order (#268). */
-  polylines: readonly Polyline[];
-  /** The selected polylines' ids, in click order: what the polyline tools work on (#268). */
-  polylineSelection: readonly number[];
-  /** Labeled undo/redo step timeline synchronized with SceneStore history. */
-  historyStack: HistoryStackState;
-  /** Whether the bottom history stack timeline bar is expanded. */
-  historyOpen: boolean;
-  /** The latest action that cannot be undone (or redone), in words, until it is dismissed (#281). */
-  historyNotice: { readonly text: string } | null;
-}
-
-/** Domain slice 2: viewport/display preferences, camera requests, and units/import settings. */
+/** Viewport and display preferences, camera requests, and units and import settings. */
 export interface ViewPrefsSlice {
   /** The app theme (a display setting: persisted, not undoable). */
   theme: ShowcaseTheme;
@@ -471,83 +420,3 @@ export interface ViewPrefsSlice {
   /** Simplified Mesh Editor mode showing only essential everyday tools in a single compact bar. */
   simpleMode: boolean;
 }
-
-/** Domain slice 3: active editor/tab/tool session states, overlays, sculpt, inspect, and feature tools. */
-export interface ToolStateSlice {
-  /** Active editor workspace id ("mesh", "voxel", or registered custom editors). */
-  activeEditor: string;
-  /** Active workspace ribbon tab driving tier-2 shelf and single right inspector (#228). */
-  activeTab: WorkbenchTab;
-  /** The brush-center pick in flight, if any. */
-  brushPick: BrushPick | null;
-  /** The sculpt brush armed on a mesh, if any: hover shows its ball, press-and-hold paints. */
-  sculpt: SculptBrush | null;
-  /** The painted protected region on a mesh, if any. */
-  sculptMask: SculptMask | null;
-  /** Whether the mask's tint shows while a sculpt tool or the mask paint is armed. */
-  sculptMaskShown: boolean;
-  /** The mask paint is armed: press-and-hold paints the protected region. */
-  maskPaint: boolean;
-  /** The mask paint radius, in mesh units. */
-  maskRadius: number;
-  /** Why the mask was last cleared against its will (`null` when it stands or was cleared by hand). */
-  sculptMaskNotice: string | null;
-  /** A stroke's end also remeshes its whole region. */
-  sculptRemesh: boolean;
-  /** A stroke splits the triangles it stretches mid-stroke. */
-  sculptLiveRemesh: boolean;
-  /** Whether Dynamic Topology (Dyntopo) runs during sculpt strokes (#212; persisted). */
-  sculptDyntopo: boolean;
-  /** Dynamic Topology split/collapse mode (#212; persisted). */
-  sculptDyntopoMode: DyntopoMode;
-  /** Dynamic Topology detail ratio in `(0.01, 2]` (#212; persisted). */
-  sculptDyntopoDetail: number;
-  /** Per-brush algorithm selections (#177, #192; persisted). */
-  sculptMethods: SculptMethods;
-  /** Kelvinlet grab Poisson ratio in `[0, 0.5]` (#177; persisted). */
-  sculptGrabPoisson: number;
-  /** Composable surface feature filter (#177, #192; persisted). */
-  sculptFilter: SculptFilterSettings;
-  /** Mirror symmetry axes across local coordinate planes (#192; persisted). */
-  sculptSymmetry: SculptSymmetrySettings;
-  /** Whether sculpt/mask hover restricts to `selection` instead of any visible unlocked mesh (#229). */
-  sculptPinToActive: boolean;
-  /** The linked MPR state for the selected volume, if any panel shows it. */
-  volumeMpr: VolumeMpr | null;
-  /** Which repair-issue kinds draw in 3D (a display setting: not undoable). */
-  repairOverlays: Record<RepairOverlayKind, boolean>;
-  /** The repair panel's latest analysis (the overlay's geometry source). */
-  repairAnalysis: RepairAnalysis | null;
-  /** Extended Mesh Healer 3D defect overlays (#235). */
-  healerOverlays: Record<HealerOverlayKind, boolean>;
-  /** Latest defect focus request for camera framing (#235). */
-  healerFocusRequest: FocusTargetRequest | null;
-  /** The armed inspection tool, if any. */
-  inspectTool: InspectTool | null;
-  /** The ruler's endpoints in world coordinates (`b` is `null` until the second click). */
-  ruler: { a: Vec3; b: Vec3 | null } | null;
-  /** The click-to-query hit, if one landed. */
-  inspectQuery: InspectQuery | null;
-  /** The section plane cut, if one is armed (its handle lives in the store). */
-  inspectSection: InspectSection | null;
-  /** The axis-aligned clip box in world coordinates, if one is armed. */
-  clipBox: { min: Vec3; max: Vec3 } | null;
-  /** Active surface field analysis controls in InspectPanel (#195). */
-  surfaceField: SurfaceFieldState;
-  /** Per-vertex scalar values for fields rendered via the client overlay. */
-  surfaceFieldValues: SurfaceFieldOverlayData | null;
-  /** Active Inspect Color Map colorbar legend metadata for persistent 3D viewport display (#299). */
-  activeColorbar: ActiveColorbarLegend | null;
-  /** Transient status toast shown in the viewport bottom-left for quick actions. */
-  toast: { id: number; message: string; kind: "info" | "success" | "warn" } | null;
-  /** Whether the Ctrl+K command palette modal is open (#235). */
-  commandPaletteOpen: boolean;
-  /** Wave 6 feature states (#233, #193, #194, #234, #236). */
-  wave6: Wave6State;
-  /** Active viewport interaction claims registered by sidecar tool stores. */
-  readonly interactionClaims: Readonly<Partial<Record<InteractionKind, () => void>>>;
-  /** The build plate and how Arrange fills it (#266; persisted, not undoable). */
-  buildPlate: BuildPlate;
-}
-
-export interface AppSnapshot extends SceneMetaSlice, ViewPrefsSlice, ToolStateSlice {}

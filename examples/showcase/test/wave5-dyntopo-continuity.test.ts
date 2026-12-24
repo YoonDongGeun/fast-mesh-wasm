@@ -178,7 +178,6 @@ describe("Showcase Wave 5 Wasm Scene integration (#210 & #212)", () => {
     await applyDyntopoRoi({
       scene,
       target: item,
-      brushPick: { mesh: item.mesh, point: [0, 0, 0] },
       mask: null,
       mode: "split-only",
       detail: 0.1,

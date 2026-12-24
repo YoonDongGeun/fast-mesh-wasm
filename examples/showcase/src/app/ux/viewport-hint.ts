@@ -1,6 +1,6 @@
 // The one-line hint over the viewport: what the pointer does now. An armed
-// tool speaks first (sculpt, mask paint, a Wave 6 tool, the brush centre
-// pick), else selecting or moving, in touch words on a coarse pointer.
+// tool speaks first (sculpt, mask paint, a Wave 6 tool), else selecting or
+// moving, in touch words on a coarse pointer.
 import type { Wave6State } from "../../editor-core/state/types";
 
 /** A finger is the main pointer here: the hints speak of tapping and pinching. */
@@ -13,8 +13,6 @@ export interface HintState {
   maskPaint: boolean;
   selectTool: Wave6["select"]["activeTool"];
   deformTool: Wave6["deform"]["activeTool"];
-  /** Waiting for a click to set the brush centre. */
-  picking: boolean;
   /** The inspect panel takes clicks on the selected mesh as geodesic sources or path points (#252). */
   surfacePick?: "sources" | "path" | null;
   /** What the open tool says (`useToolHint`). */
@@ -35,9 +33,6 @@ export function viewportHint(s: HintState): string {
   }
   if (s.deformTool !== null) {
     return "Drag deformation handle in viewport · Esc disarms";
-  }
-  if (s.picking) {
-    return "Click the mesh to set the brush center · Esc cancels";
   }
   if (s.surfacePick === "sources") {
     return "Click the selected mesh to add a distance source · drag to rotate · Esc stops";

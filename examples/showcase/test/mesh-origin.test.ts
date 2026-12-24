@@ -498,7 +498,7 @@ for (const [mode, open] of [
       expectPoint(computeSceneBounds([part], store.scene).center, [m[12], m[13], m[14]]);
     });
 
-    it("is subdivided around its middle without a brush point", async () => {
+    it("is subdivided around its middle", async () => {
       const h = await open();
       const { store } = h;
       const item = addBall(h, "Ball", ORIGIN, ORIGIN);
@@ -509,7 +509,6 @@ for (const [mode, open] of [
         applyDyntopoRoi({
           scene: store.scene as Scene,
           target: item,
-          brushPick: null,
           mask: null,
           mode: "split-only",
           detail: 0.02,

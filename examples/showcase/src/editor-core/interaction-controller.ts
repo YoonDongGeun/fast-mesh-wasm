@@ -15,7 +15,6 @@ export interface InteractionToolsHost {
   setSculpt(sculpt: EditorToolsSnapshot["sculpt"]): void;
   setMaskPaint(on: boolean): void;
   disarmWave6Tools(): void;
-  setBrushPick(pick: EditorToolsSnapshot["brushPick"]): void;
 }
 
 export interface InteractionDescriptor {
@@ -97,16 +96,6 @@ export const INTERACTION_DESCRIPTORS: readonly InteractionDescriptor[] = [
     showsPickCursor: false,
     preservesSelectionOnClick: false,
     dismiss: (host) => host.disarmWave6Tools(),
-  },
-  {
-    kind: "brushPick",
-    isActive: (snap) => snap.brushPick !== null,
-    ownsPointer: true,
-    suppressesGizmo: false,
-    suppressesMeshClick: false,
-    showsPickCursor: true,
-    preservesSelectionOnClick: false,
-    dismiss: (host) => host.setBrushPick(null),
   },
   {
     kind: "surfacePathPick",

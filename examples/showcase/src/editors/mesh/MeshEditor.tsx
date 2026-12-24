@@ -72,9 +72,7 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
     },
     [editor, view],
   );
-  const multi = useDocument((s) => s.multi);
   const meshGroups = useDocument((s) => s.meshGroups);
-  const openTool = useStoreSlice(editor.toolbox, (s) => s.tool);
   const toast = useView((s) => s.toast);
   const shadingMode = useView((s) => s.shadingMode);
   const ortho = useView((s) => s.cameraProjection === "orthographic");
@@ -166,8 +164,6 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
   const hoverMembers = grouped ? members : coloredAnalyzeMembers;
   const leftVisible = useView((s) => s.leftVisible);
   const leftWidth = useView((s) => s.leftWidth);
-  const brushPick = useToolState((s) => s.brushPick);
-  const picking = brushPick !== null && brushPick.point === null ? brushPick.mesh : null;
   const sculpt = useToolState((s) => s.sculpt);
   const maskPaint = useToolState((s) => s.maskPaint);
   const wave6SelectTool = useToolState((s) => s.wave6.select.activeTool);
@@ -403,7 +399,6 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
               maskPaint,
               selectTool: wave6SelectTool,
               deformTool: wave6DeformTool,
-              picking: picking !== null,
               surfacePick,
               tool: toolHint,
               selected: selection !== null,

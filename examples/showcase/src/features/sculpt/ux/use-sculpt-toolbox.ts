@@ -125,7 +125,6 @@ export function useSculptToolbox(selectionProp: MeshHandle | null | undefined) {
   const items = useDocument((s) => s.items);
   const sculpt = useToolState((s) => s.sculpt);
   const mask = useToolState((s) => s.sculptMask);
-  const brushPick = useToolState((s) => s.brushPick);
   const pinToActive = useToolState((s) => s.sculptPinToActive);
   const remesh = useToolState((s) => s.sculptRemesh);
   const liveRemesh = useToolState((s) => s.sculptLiveRemesh);
@@ -252,7 +251,7 @@ export function useSculptToolbox(selectionProp: MeshHandle | null | undefined) {
   /** Sets the active tool's strength. */
   const setStrength = (value: number) => setStrengths({ ...strengths, [activeTool]: value });
 
-  /** Cleans and subdivides the Dyntopo ROI around the brush center, or the mesh center. */
+  /** Cleans and subdivides the Dyntopo ROI around the mesh center. */
   const remeshRoi = () => {
     if (targetItem === null) {
       return;
@@ -261,7 +260,6 @@ export function useSculptToolbox(selectionProp: MeshHandle | null | undefined) {
       applyDyntopoRoi({
         scene: store.scene,
         target: targetItem,
-        brushPick,
         mask,
         mode: dyntopoMode,
         detail: dyntopoDetail,
