@@ -158,10 +158,10 @@ class Edits { constructor(options: EditsOptions); /* 6.2절 */ dispose(): void }
 
 **Files:** Modify `shared/ui/{ScrubInput,LengthInput}.tsx`, `features/transform/ux/use-transform-fields.ts`, `features/transform/ui/TransformPanel.tsx`. Test: `test/edits/transform-fields.test.tsx`, 기존 `scrub-input` 테스트.
 
-**Interfaces — Produces:** `ScrubInputProps.gesture?: { start(): boolean; end(): void }`. 주면 (가) 문지르기는 첫 변화에서 `start`, 끝나거나 끊기거나 사라질 때 `end`; (나) 타자와 방향키는 칸 안에만 남고 Enter나 떠날 때 값이 달라졌으면 `start` → `onChange` → `end`; Esc는 원래 값; (다) 미리 정한 값 단추도 `start` → `onChange` → `end`. `start`가 `false`면 값이 바뀌지 않는다. 주지 않으면 지금과 같다.
+**Interfaces — Produces:** `ScrubInputProps.gesture?: { start(): boolean; end(completed: boolean): void }`(끊겼거나 사라졌으면 `false`). 아무도 쓰지 않게 된 `onCommit`은 없앤다. 주면 (가) 문지르기는 첫 변화에서 `start`, 끝나거나 끊기거나 사라질 때 `end`; (나) 타자와 방향키는 칸 안에만 남고 Enter나 떠날 때 값이 달라졌으면 `start` → `onChange` → `end`; Esc는 원래 값; (다) 미리 정한 값 단추도 `start` → `onChange` → `end`. `start`가 `false`면 값이 바뀌지 않는다. 주지 않으면 지금과 같다.
 
-- [ ] **Step 1:** 실패하는 테스트. 회전 칸 30번 움직임 → 단계 1, 줄 `Rotate` 1. `45` 입력 뒤 Enter → 단계 1, 중간값 4도는 적용되지 않는다. 입력 뒤 Esc → 단계 0. 눌렀다 나오기 → 단계 0이고 값이 그대로(1.23456789). 크기 문지르기 → 떼기 전에는 단계 0, 뗀 뒤 `Scale` 1. 문지르는 중 패널이 사라지거나 포인터를 빼앗기면 위치·회전은 확정, 크기는 0단계이며 `edits.current === null`. 명령이 도는 동안 문지르면 값 그대로.
-- [ ] **Step 2~4:** FAIL → 구현 → PASS. 커밋 `refactor(transform): one number, one edit`.
+- [x] **Step 1:** 실패하는 테스트. 회전 칸 30번 움직임 → 단계 1, 줄 `Rotate` 1. `45` 입력 뒤 Enter → 단계 1, 중간값 4도는 적용되지 않는다. 입력 뒤 Esc → 단계 0. 눌렀다 나오기 → 단계 0이고 값이 그대로(1.23456789). 크기 문지르기 → 떼기 전에는 단계 0, 뗀 뒤 `Scale` 1. 문지르는 중 패널이 사라지거나 포인터를 빼앗기면 위치·회전은 확정, 크기는 0단계이며 `edits.current === null`. 명령이 도는 동안 문지르면 값 그대로.
+- [x] **Step 2~4:** FAIL → 구현 → PASS. 커밋 `refactor(transform): one number, one edit`. 문지르는 동안 값은 시작할 때의 값에서 계산한다. 회전이 90도를 넘을 때 다른 두 축이 뒤집히던 것과, 엔진이 답하기 전에 잇달아 바꾼 값이 사라지던 것이 함께 없어졌다.
 
 ### Task 10: 변형 드래그
 

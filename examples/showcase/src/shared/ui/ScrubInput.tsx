@@ -1,6 +1,7 @@
 // A Blender/MeshInspector-style scrubbable numeric control:
 // - Drag horizontally anywhere on the bar to adjust smoothly (Shift = 0.1x precision, Alt = 10x fast).
-// - Click without dragging to type an exact number inline (Enter/blur commits, Esc reverts).
+// - Click without dragging to type an exact number inline. It applies at each key; with a `gesture`,
+//   once, by Enter or leaving the field, and Esc leaves the number as it was.
 // - Keeps a native <input type="number"> synced in the DOM so keyboard accessibility, data-* selectors,
 //   and existing component tests firing change/input events work seamlessly.
 import { type InputHTMLAttributes, type PointerEvent, useEffect, useRef, useState } from "react";
@@ -10,12 +11,20 @@ export interface ScrubPreset {
   value: number;
 }
 
+/** For a number whose every change can be undone: what is done to it in one go is one change. */
+export interface ScrubGesture {
+  /** Called before the first `onChange` of a drag, a typed number or a preset. Nothing changes when it returns `false`. */
+  start(): boolean;
+  /** Called after the last one; with `false` when the drag was cut short (the pointer taken away, the field removed). */
+  end(completed: boolean): void;
+}
+
 export interface ScrubInputProps
   extends Omit<InputHTMLAttributes<HTMLInputElement>, "type" | "value" | "onChange" | "min" | "max" | "step"> {
   label?: string;
   value: number;
   onChange: (value: number) => void;
-  onCommit?: (value: number) => void;
+  gesture?: ScrubGesture;
   min?: number;
   max?: number;
   step?: number;
@@ -65,7 +74,7 @@ export function ScrubInput(props: ScrubInputProps) {
     label,
     value,
     onChange,
-    onCommit,
+    gesture,
     min,
     max,
     step = 0.5,
@@ -91,12 +100,47 @@ export function ScrubInput(props: ScrubInputProps) {
     moved: boolean;
     lastValue: number;
   } | null>(null);
+  /** The gesture that was let start, until its `end`. */
+  const inHand = useRef<ScrubGesture | null>(null);
+  /** A text was typed that has yet to be applied (with a `gesture`). */
+  const typed = useRef(false);
 
+  /** The value as a text to type in. */
+  const shown = String(roundToPrecision(value, step, precision ?? 4));
   useEffect(() => {
     if (!editing) {
-      setDraft(String(roundToPrecision(value, step, precision ?? 4)));
+      setDraft(shown);
     }
-  }, [value, editing, step, precision]);
+  }, [shown, editing]);
+
+  const start = (): boolean => {
+    if (gesture === undefined) {
+      return true;
+    }
+    if (!gesture.start()) {
+      return false;
+    }
+    inHand.current = gesture;
+    return true;
+  };
+  const end = (completed: boolean) => {
+    const g = inHand.current;
+    inHand.current = null;
+    g?.end(completed);
+  };
+  useEffect(
+    () => () => {
+      inHand.current?.end(false);
+      inHand.current = null;
+    },
+    [],
+  );
+  const set = (next: number) => {
+    if (start()) {
+      onChange(clamp(next, min, max));
+      end(true);
+    }
+  };
 
   const finiteBounds = min !== undefined && max !== undefined && Number.isFinite(min) && Number.isFinite(max) && max > min;
   const fillPct = finiteBounds ? Math.max(0, Math.min(100, ((value - min) / (max - min)) * 100)) : null;
@@ -126,10 +170,14 @@ export function ScrubInput(props: ScrubInputProps) {
     const effectiveStep = step * mult;
     const delta = (dx / Math.max(1, sensitivity)) * effectiveStep;
     const next = roundToPrecision(clamp(drag.startValue + delta, min, max), effectiveStep, precision);
-    if (next !== drag.lastValue) {
-      drag.lastValue = next;
-      onChange(next);
+    if (next === drag.lastValue) return;
+    if (inHand.current === null && !start()) {
+      dragRef.current = null; // The rest of the drag is ignored.
+      setDragging(false);
+      return;
     }
+    drag.lastValue = next;
+    onChange(next);
   };
 
   const handlePointerUp = (e: PointerEvent<HTMLDivElement>) => {
@@ -141,10 +189,10 @@ export function ScrubInput(props: ScrubInputProps) {
     }
     if (drag.moved) {
       setDragging(false);
-      onCommit?.(drag.lastValue);
+      end(true);
     } else if (!disabled) {
       setEditing(true);
-      setDraft(String(roundToPrecision(value, step, precision ?? 4)));
+      setDraft(shown);
       requestAnimationFrame(() => {
         inputRef.current?.focus();
         inputRef.current?.select();
@@ -154,11 +202,14 @@ export function ScrubInput(props: ScrubInputProps) {
 
   const commitDraft = () => {
     const parsed = Number(draft);
-    if (Number.isFinite(parsed)) {
-      const clamped = clamp(parsed, min, max);
-      onChange(clamped);
-      onCommit?.(clamped);
+    if (gesture === undefined) {
+      if (Number.isFinite(parsed)) {
+        onChange(clamp(parsed, min, max));
+      }
+    } else if (typed.current && draft !== "" && draft !== shown && Number.isFinite(parsed)) {
+      set(parsed);
     }
+    typed.current = false;
     setEditing(false);
   };
 
@@ -172,6 +223,7 @@ export function ScrubInput(props: ScrubInputProps) {
         onPointerCancel={() => {
           dragRef.current = null;
           setDragging(false);
+          end(false);
         }}
         title={disabled ? undefined : "Drag left/right to adjust (Shift: fine, Alt: fast) · Click to type"}
       >
@@ -201,7 +253,10 @@ export function ScrubInput(props: ScrubInputProps) {
             const raw = e.currentTarget.value;
             setDraft(raw);
             const num = Number(raw);
-            if (raw !== "" && Number.isFinite(num)) {
+            if (gesture !== undefined) {
+              typed.current = true;
+              setEditing(true);
+            } else if (raw !== "" && Number.isFinite(num)) {
               onChange(clamp(num, min, max));
             }
           }}
@@ -216,8 +271,9 @@ export function ScrubInput(props: ScrubInputProps) {
               e.currentTarget.blur();
             } else if (e.key === "Escape") {
               e.stopPropagation();
+              typed.current = false;
               setEditing(false);
-              setDraft(String(value));
+              setDraft(shown);
               e.currentTarget.blur();
             }
             onKeyDown?.(e);
@@ -234,11 +290,7 @@ export function ScrubInput(props: ScrubInputProps) {
               className="scrub-preset-btn"
               disabled={disabled}
               aria-pressed={Math.abs(value - p.value) < 1e-4}
-              onClick={() => {
-                const next = clamp(p.value, min, max);
-                onChange(next);
-                onCommit?.(next);
-              }}
+              onClick={() => set(p.value)}
             >
               {p.label}
             </button>

@@ -464,6 +464,15 @@ async function setInputValue(input: HTMLInputElement, value: string): Promise<vo
   });
 }
 
+/** Types `value` into a field that applies it on Enter. */
+async function enterValue(input: HTMLInputElement, value: string): Promise<void> {
+  await act(async () => input.focus());
+  await setInputValue(input, value);
+  await act(async () => {
+    input.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Enter" }));
+  });
+}
+
 async function setSelectValue(select: HTMLSelectElement, value: string): Promise<void> {
   const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")?.set;
   await act(async () => {
@@ -655,7 +664,7 @@ describe("Issue #195 Panel UI & Component Tests (JSDOM)", () => {
       editor,
     );
 
-    await setInputValue(container.querySelector<HTMLInputElement>('[data-transform-pos="x"]')!, "25.4");
+    await enterValue(container.querySelector<HTMLInputElement>('[data-transform-pos="x"]')!, "25.4");
     expect(scene.placement(box.mesh).translation[0]).toBeCloseTo(25.4, 4);
 
     await act(async () => {
@@ -663,12 +672,14 @@ describe("Issue #195 Panel UI & Component Tests (JSDOM)", () => {
     });
     expect(Number(container.querySelector<HTMLInputElement>('[data-transform-pos="x"]')!.value)).toBeCloseTo(1, 3);
 
-    await setInputValue(container.querySelector<HTMLInputElement>('[data-transform-rot="y"]')!, "45");
+    await enterValue(container.querySelector<HTMLInputElement>('[data-transform-rot="y"]')!, "45");
     expect(scene.placement(box.mesh).rotation[0]).toBeCloseTo(Math.SQRT1_2, 4);
 
     // Uncheck Uniform and apply non-uniform scale
     await setCheckboxValue(container.querySelector<HTMLInputElement>("[data-transform-scale-uniform]")!, false);
-    await setInputValue(container.querySelector<HTMLInputElement>('[data-transform-scale="z"]')!, "2");
+    const scaleZ = container.querySelector<HTMLInputElement>('[data-transform-scale="z"]')!;
+    await act(async () => scaleZ.focus());
+    await setInputValue(scaleZ, "2");
     await clickElement(container.querySelector<HTMLButtonElement>("[data-transform-scale-apply]")!);
     await act(async () => Promise.resolve());
     const b = scene.bounds(box.mesh)!;

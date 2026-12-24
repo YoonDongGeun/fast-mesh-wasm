@@ -62,7 +62,7 @@ export function TransformPanel(props: {
   }, [editor, pick, activeMesh, otherToolArmed]);
 
   const fields = useTransformFields(store, selectedItem);
-  const { pos, rotDeg, scaleVal, uniformScale, busy, error, commitScale } = fields;
+  const { position, rotation, scale, uniformScale, busy, error } = fields;
 
   const runMirror = (axis: "x" | "y" | "z") => {
     if (!selectedItem || mirrorBusy || !editor.commands.scene.mirror.canExecute(axis, selectedItem.mesh)) return;
@@ -166,7 +166,7 @@ export function TransformPanel(props: {
               <summary>Advanced: Position, Rotation &amp; Scale</summary>
               <div className="op">
                 <h3>Position ({units})</h3>
-                <div className="transform-stack">
+                <div className="transform-stack" key={selectedItem.id}>
                   {(["x", "y", "z"] as const).map((axis, idx) => (
                     <LengthInput
                       key={axis}
@@ -174,9 +174,10 @@ export function TransformPanel(props: {
                       accent={AXIS_ACCENT[axis]}
                       aria-label={`Position ${axis.toUpperCase()}`}
                       data-transform-pos={axis}
-                      mm={pos[idx]}
+                      mm={position.value[idx]}
                       unit={units}
-                      onMm={(mm) => fields.setPosAxis(idx, mm)}
+                      gesture={position.gesture}
+                      onMm={(mm) => position.set(idx, mm)}
                     />
                   ))}
                 </div>
@@ -184,7 +185,7 @@ export function TransformPanel(props: {
 
               <div className="op">
                 <h3>Rotation (deg)</h3>
-                <div className="transform-stack">
+                <div className="transform-stack" key={selectedItem.id}>
                   {(["x", "y", "z"] as const).map((axis, idx) => (
                     <ScrubInput
                       key={axis}
@@ -196,8 +197,9 @@ export function TransformPanel(props: {
                       unit="°"
                       aria-label={`Rotation ${axis.toUpperCase()} degrees`}
                       data-transform-rot={axis}
-                      value={rotDeg[idx]}
-                      onChange={(v) => fields.setRotAxis(idx, v)}
+                      value={rotation.value[idx]}
+                      gesture={rotation.gesture}
+                      onChange={(v) => rotation.set(idx, v)}
                     />
                   ))}
                 </div>
@@ -207,7 +209,7 @@ export function TransformPanel(props: {
                       key={deg}
                       type="button"
                       className="scrub-preset-btn"
-                      onClick={() => fields.setRotAxis(2, rotDeg[2] + deg)}
+                      onClick={() => fields.turnZ(deg)}
                     >
                       Z {deg > 0 ? `+${deg}°` : `${deg}°`}
                     </button>
@@ -229,7 +231,7 @@ export function TransformPanel(props: {
                     Uniform
                   </label>
                 </div>
-                <div className="transform-stack">
+                <div className="transform-stack" key={selectedItem.id}>
                   {(["x", "y", "z"] as const).map((axis, idx) => (
                     <ScrubInput
                       key={axis}
@@ -241,12 +243,10 @@ export function TransformPanel(props: {
                       unit="×"
                       aria-label={`Scale ${axis.toUpperCase()}`}
                       data-transform-scale={axis}
-                      value={scaleVal[idx]}
+                      value={scale.value[idx]}
                       disabled={busy}
-                      onChange={(v) => fields.editScale(idx, v)}
-                      onCommit={() => {
-                        void commitScale(scaleVal);
-                      }}
+                      gesture={scale.gesture}
+                      onChange={(v) => scale.set(idx, v)}
                     />
                   ))}
                 </div>
@@ -257,18 +257,19 @@ export function TransformPanel(props: {
                       type="button"
                       className="scrub-preset-btn"
                       disabled={busy}
-                      onClick={() => void commitScale([factor, factor, factor])}
+                      onClick={() => fields.scaleTo(factor)}
                     >
                       {factor}×
                     </button>
                   ))}
                 </div>
                 <div className="op-row">
+                  {/* A typed number applies as its field is left: by a tap too, which does not take the focus. */}
                   <button
                     type="button"
                     data-transform-scale-apply
-                    disabled={busy || scaleVal.some((v) => !(v > 0))}
-                    onClick={() => void commitScale(scaleVal)}
+                    disabled={busy}
+                    onClick={(e) => e.currentTarget.focus()}
                   >
                     {busy ? "Scaling..." : "Apply Scale"}
                   </button>
@@ -276,7 +277,7 @@ export function TransformPanel(props: {
                     type="button"
                     data-transform-scale-reset
                     disabled={busy}
-                    onClick={() => void commitScale([1, 1, 1])}
+                    onClick={() => fields.scaleTo(1)}
                   >
                     Reset 1×
                   </button>

@@ -1,13 +1,14 @@
 // A typed & scrubbable length: holds millimetres, shows and takes the display unit.
 import type { InputHTMLAttributes } from "react";
 import { fromDisplayLength, lengthInputValue, toDisplayLength, type LengthUnit } from "../ux/units";
-import { ScrubInput, type ScrubPreset } from "./ScrubInput";
+import { type ScrubGesture, ScrubInput, type ScrubPreset } from "./ScrubInput";
 
 export function LengthInput(
   props: {
     mm: number;
     unit: LengthUnit;
     onMm: (mm: number) => void;
+    gesture?: ScrubGesture;
     label?: string;
     accent?: string;
     presetsMm?: readonly ScrubPreset[];
