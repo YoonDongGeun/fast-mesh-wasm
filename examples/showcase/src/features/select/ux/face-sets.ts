@@ -19,18 +19,6 @@ export function isLiveTriangleSlot(indices: ArrayLike<number>, tri: number): boo
   return !(a === 0 && b === 0 && c === 0);
 }
 
-/** Counts non-dead triangles in an index buffer. */
-export function countLiveTriangles(indices: ArrayLike<number>): number {
-  const total = Math.floor(indices.length / 3);
-  let live = 0;
-  for (let t = 0; t < total; t++) {
-    if (isLiveTriangleSlot(indices, t)) {
-      live++;
-    }
-  }
-  return live;
-}
-
 /** Whether a `Uint32Array` is strictly ascending (sorted, no duplicates). */
 function isStrictlyAscending(values: Uint32Array): boolean {
   for (let i = 1; i < values.length; i++) {

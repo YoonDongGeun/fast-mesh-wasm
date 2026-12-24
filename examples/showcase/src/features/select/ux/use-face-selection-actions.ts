@@ -10,11 +10,11 @@ import { useState, useSyncExternalStore } from "react";
 import type { Item } from "../../../editor-core/document/types";
 import { useCommandRunner, useDocument, useEditor, useToolState } from "../../../editor-core/react";
 import type { Wave6SelectState } from "../../../editor-core/state/types";
+import { countLiveTriangles } from "../../../engine/ops/live-triangles";
 import { deleteFaces, detachFaces, extractFaces, fillMeshHoles, type FaceEditTarget } from "./face-edits";
 import { resolveActiveSelectItem } from "./face-selection-ops";
 import {
   combineFaceSelection,
-  countLiveTriangles,
   EMPTY_U32,
   invertFaceSelection,
   sanitizeSelectedTriangles,

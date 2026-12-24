@@ -57,16 +57,6 @@ export function resolveLiveItems(host: ModelingCommandHost, handles: readonly Me
   return out;
 }
 
-export function countLiveTriangles(indices: ArrayLike<number>): number {
-  let count = 0;
-  for (let k = 0; k + 2 < indices.length; k += 3) {
-    if (indices[k] !== 0 || indices[k + 1] !== 0 || indices[k + 2] !== 0) {
-      count++;
-    }
-  }
-  return count;
-}
-
 export function meanEdgeStats(
   positions: ArrayLike<number>,
   indices: ArrayLike<number>,

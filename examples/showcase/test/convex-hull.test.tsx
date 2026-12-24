@@ -20,7 +20,7 @@ import { createTestEditor } from "./helpers/editor-harness";
 import { describeHull, hullMeshName } from "../src/editor-core/commands";
 import { hullSources } from "../src/shared/domain/repair-metrics";
 import { PointsPanel } from "../src/features/points/ui/PointsPanel";
-import { countLiveTriangles } from "../src/features/select/ux/face-sets";
+import { countLiveTriangles } from "../src/engine/ops/live-triangles";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

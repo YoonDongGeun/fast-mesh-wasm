@@ -1,12 +1,12 @@
 // Simplify, subdivide, and isotropic remesh commands (0-change steps suppressed by Rust `end_step()`).
 import type { IsotropicRemeshOptions, SimplifyReport, SubdivideReport, SurfaceRemeshReport } from "fast-mesh-wasm";
+import { trianglesOf } from "../../../engine/ops/live-triangles";
 import { runIsotropicRemesh, runSimplify, runSubdivide } from "../../../engine/workbench-ops";
 import { describeReport } from "../../../shared/domain/repair-metrics";
 import type { Item } from "../../document/editor-document";
 import { type AsyncEditorCommand, defineAsyncCommand } from "../define-command";
 import {
   clampRemeshIterations,
-  countLiveTriangles,
   defaultTargetEdge,
   describeIsotropicRemesh,
   meanEdgeStats,
@@ -32,7 +32,7 @@ export function createSimplifyRemeshCommands(deps: ModelingCommandDeps): Modelin
 
   const liveTriangleCount = (target: Item): number => {
     try {
-      return countLiveTriangles(host.store.scene.views(target.mesh).indices());
+      return trianglesOf(host.store.scene, target.mesh);
     } catch {
       return target.triangles;
     }

@@ -18,7 +18,7 @@ import { DEFAULT_DRAIN, executeDrainHoleAtHit } from "../src/features/mesh-edit/
 import { DEFAULT_STAMP, executePlaceStampAtHit } from "../src/features/mesh-edit/ux/surface-stamp";
 import { joinMeshes } from "../src/features/mesh-repair/ux/join";
 import { createSyntheticSphereCloud } from "../src/features/points/ux/point-cloud";
-import { countLiveTriangles } from "../src/features/select/ux/face-sets";
+import { countLiveTriangles } from "../src/engine/ops/live-triangles";
 import { blobbySphere } from "../src/io/demo";
 import { asEdit, createTestEditor } from "./helpers/editor-harness";
 

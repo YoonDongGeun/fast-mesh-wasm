@@ -3,6 +3,7 @@
 import type { HollowBackend, HollowOptions, HollowReport, MeshHandle, Scene } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
+import { trianglesOf } from "../../../engine/ops/live-triangles";
 
 export interface HollowResult {
   readonly beforeTriangles: number;
@@ -17,11 +18,10 @@ export async function runHollowMeshOp(args: {
 }): Promise<HollowResult> {
   const { store, mesh, options } = args;
   const scene = store.scene as Scene | WorkerScene;
-  const triangles = () => scene.views(mesh).indices().length / 3;
-  const beforeTriangles = triangles();
+  const beforeTriangles = trianglesOf(scene, mesh);
   const report = await scene.boolean.hollowMesh(mesh, options);
   await store.commitFrame();
-  return { beforeTriangles, afterTriangles: triangles(), report };
+  return { beforeTriangles, afterTriangles: trianglesOf(scene, mesh), report };
 }
 
 /** The Hollow Mesh panel's fields. */

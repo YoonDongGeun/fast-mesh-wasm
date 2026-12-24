@@ -28,7 +28,7 @@ import {
   extrudeFacesOptions,
   signedAxisVector,
 } from "../src/features/mesh-edit/ux/extrude";
-import { countLiveTriangles } from "../src/features/select/ux/face-sets";
+import { countLiveTriangles } from "../src/engine/ops/live-triangles";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

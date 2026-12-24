@@ -24,7 +24,7 @@ import type { SceneStore } from "fast-mesh-wasm/store";
 import type { EditorDocument, Item } from "../../../editor-core/document/editor-document";
 import { extractLiveMeshData } from "../../../engine/workbench-ops";
 import { liveTriangleIds } from "../../../engine/ops/batch-boolean-plan";
-import { countLiveTriangles } from "../../select/ux/face-sets";
+import { countLiveTriangles, trianglesOf } from "../../../engine/ops/live-triangles";
 import {
   addSource,
   closePath,
@@ -252,7 +252,7 @@ export async function trimAlongPath(
   const curve = loopCurve(path);
   const cutAway = cutAwayCall(store.scene);
   await cutAway(mesh, curve, keep === "outside" ? "inside" : "outside");
-  return { keep, triangles: countLiveTriangles(store.scene.views(mesh).indices()) };
+  return { keep, triangles: trianglesOf(store.scene, mesh) };
 }
 
 /** A mesh's index buffer before and after a cut. */

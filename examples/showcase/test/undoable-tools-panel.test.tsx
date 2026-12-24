@@ -24,7 +24,7 @@ import { RepairPanel } from "../src/features/mesh-repair/ui/RepairPanel";
 import { PointsPanel } from "../src/features/points/ui/PointsPanel";
 import { createSyntheticSphereCloud } from "../src/features/points/ux/point-cloud";
 import { SelectPanel } from "../src/features/select/ui/SelectPanel";
-import { countLiveTriangles } from "../src/features/select/ux/face-sets";
+import { countLiveTriangles } from "../src/engine/ops/live-triangles";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

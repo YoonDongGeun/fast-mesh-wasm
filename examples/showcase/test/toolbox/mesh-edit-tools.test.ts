@@ -1,11 +1,12 @@
 // The mesh edit tools that take the pointer, without a page: what a click and a
 // drag do, on which mesh, and what is left when the mesh or the tool goes. The
 // engine is in a real Worker.
-import type { MeshHandle, RayHit, Vec3 } from "fast-mesh-wasm";
+import type { RayHit, Vec3 } from "fast-mesh-wasm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toolHint, toolViewport } from "../../src/editor-core";
 import type { Item } from "../../src/editor-core/document/types";
 import { addTool } from "../../src/app/ux/feature-tools";
+import { trianglesOf } from "../../src/engine/ops/live-triangles";
 import { DrainTool } from "../../src/features/mesh-edit/tools/drain-tool";
 import { PlaneCutTool } from "../../src/features/mesh-edit/tools/plane-cut-tool";
 import { SegmentCutTool } from "../../src/features/mesh-edit/tools/segment-cut-tool";
@@ -397,7 +398,7 @@ describe("Drain Hole and Surface Stamp", () => {
   });
   const open = () => w.editor.toolbox.getSnapshot();
   const names = () => w.editor.document.getSnapshot().items.map((i) => i.name);
-  const trianglesOf = (item: Item) => w.scene.views(item.mesh).indices().length / 3;
+  const triangles = (item: Item) => trianglesOf(w.scene, item.mesh);
   const hover = (x: number, y: number, z = 1, buttons = 0) => point(w.editor, "move", EYE, [x, y, z], buttons);
   /** What the engine was asked for. */
   const punched = () => vi.spyOn(w.scene.boolean!, "punchDrainHole");
@@ -445,10 +446,10 @@ describe("Drain Hole and Surface Stamp", () => {
         expect.objectContaining({ surfacePoint: near([0.4, 0.3, 2]), surfaceNormal: near([0, 0, 1]), diameter: 1, depth: 1 }),
       ],
     ]);
-    expect([trianglesOf(lid), trianglesOf(ghost)]).toEqual([12, 12]);
+    expect([triangles(lid), triangles(ghost)]).toEqual([12, 12]);
     expect(names()).toEqual(["Box", "Lid", "Ghost", "Box plug"]);
     expect(drain.getSnapshot().report).toEqual({
-      text: `12 -> ${trianglesOf(box)} tris (1 hole · 1 plug adopted)`,
+      text: `12 -> ${triangles(box)} tris (1 hole · 1 plug adopted)`,
       error: false,
     });
     // Beside it there is nothing to punch.

@@ -13,6 +13,7 @@ import {
   localToWorld,
   remapCorners,
 } from "./batch-boolean-plan";
+import { trianglesOf } from "./live-triangles";
 import {
   applyPlacementToStore,
   extractLiveMeshData,
@@ -36,16 +37,6 @@ export interface BooleanRunResult {
   mesh: MeshHandle;
   name: string;
   triangles: number;
-}
-
-function countLiveTriangles(indices: ArrayLike<number>): number {
-  let count = 0;
-  for (let k = 0; k + 2 < indices.length; k += 3) {
-    if (indices[k] !== 0 || indices[k + 1] !== 0 || indices[k + 2] !== 0) {
-      count++;
-    }
-  }
-  return count;
 }
 
 /**
@@ -85,7 +76,7 @@ export async function runBooleanCsg(params: {
     );
     applyPlacementToStore(store, copy.mesh, snap.placement);
     const resultMesh = await booleanDomain(copy.mesh, source.mesh, op);
-    const liveCount = countLiveTriangles(scene.views(resultMesh).indices());
+    const liveCount = trianglesOf(scene, resultMesh);
     selectMesh(app, (m) => store.select(m), store.getSnapshot().selection, resultMesh, false);
     return { mesh: resultMesh, name: copy.name, triangles: liveCount };
   }
@@ -94,7 +85,7 @@ export async function runBooleanCsg(params: {
   if (source.mesh !== target.mesh) {
     app.removeMesh(store, source);
   }
-  const liveCount = countLiveTriangles(scene.views(resultMesh).indices());
+  const liveCount = trianglesOf(scene, resultMesh);
   selectMesh(app, (m) => store.select(m), store.getSnapshot().selection, resultMesh, false);
   return { mesh: resultMesh, name: target.name, triangles: liveCount };
 }

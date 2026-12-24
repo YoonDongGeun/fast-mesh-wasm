@@ -5,6 +5,7 @@ import type { SceneStore } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { Matrix4, Vector3 } from "three";
 import type { EditorDocument } from "../../../editor-core/document/editor-document";
+import { trianglesOf } from "../../../engine/ops/live-triangles";
 import { raycastVisibleSurface } from "../../../engine/ops/surface-raycast";
 import { computeHitPointAndWorldNormal, type SurfacePoint } from "./surface-orientation";
 
@@ -48,8 +49,7 @@ export async function executeDrainHoleAtHit(args: {
 }): Promise<DrainResult> {
   const { store, app, target, targetName, hitPoint, hitNormal, params } = args;
   const scene = store.scene as Scene | WorkerScene;
-  const triangles = () => scene.views(target).indices().length / 3;
-  const beforeTriangles = triangles();
+  const beforeTriangles = trianglesOf(scene, target);
   const diameter = Math.max(0.1, params.diameter);
   const outerChamfer = Math.max(0, Math.min(params.outerChamfer, diameter * 0.45));
   const options: DrainHoleOptions = {
@@ -68,7 +68,7 @@ export async function executeDrainHoleAtHit(args: {
     app.adoptSceneMesh(store, plug, plugs.length > 1 ? `${targetName} plug ${k + 1}` : `${targetName} plug`);
   });
   await store.commitFrame();
-  return { beforeTriangles, afterTriangles: triangles(), plugs, report };
+  return { beforeTriangles, afterTriangles: trianglesOf(scene, target), plugs, report };
 }
 
 /** One line for a drain hole: the triangle counts, and the plugs adopted. */

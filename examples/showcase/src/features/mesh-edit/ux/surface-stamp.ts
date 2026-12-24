@@ -5,6 +5,7 @@ import type { MeshHandle, PlaceMeshReport, PlaceUpAxis, Scene, Vec3 } from "fast
 import type { SceneStore } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import type { EditorDocument } from "../../../editor-core/document/editor-document";
+import { trianglesOf } from "../../../engine/ops/live-triangles";
 import { type BuiltinStampKind, createBuiltinStampMeshGeometry } from "./stamp-geometry";
 import { DEFAULT_TEXT_PARAMS, type TextParams } from "./text-params";
 import { textStampGeometry } from "./text-stamp";
@@ -67,8 +68,7 @@ export async function executePlaceStampAtHit(args: {
   const { store, app, target, targetName, hitPoint, hitNormal, params } = args;
   const { stampSource, stampMesh, text, mode, upAxis, embedDepth, uniformScale, conformToSurface } = params;
   const scene = store.scene as Scene | WorkerScene;
-  const triangles = () => scene.views(target).indices().length / 3;
-  const beforeTriangles = triangles();
+  const beforeTriangles = trianglesOf(scene, target);
   let stamp: MeshHandle;
   if (stampSource === "sceneMesh") {
     if (stampMesh === null || stampMesh === target) {
@@ -99,7 +99,7 @@ export async function executePlaceStampAtHit(args: {
       app.adoptSceneMesh(store, report.added, `${targetName} stamp`);
     }
     await store.commitFrame();
-    return { beforeTriangles, afterTriangles: triangles(), added: report.added, report };
+    return { beforeTriangles, afterTriangles: trianglesOf(scene, target), added: report.added, report };
   } finally {
     // One made for this click only is not in the document.
     if (stampSource !== "sceneMesh") {

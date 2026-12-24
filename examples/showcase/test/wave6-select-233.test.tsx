@@ -18,7 +18,8 @@ import { createTestEditor } from "./helpers/editor-harness";
 import { buildSelectedFacesGeometry, FaceSelectionMarquee } from "../src/features/select/ui/FaceSelectionLayer";
 import { setFaceSelectionMarquee } from "../src/features/select/ux/face-selection-marquee";
 import { applyScreenFaceSelection, raycastVisibleItem } from "../src/features/select/ux/face-selection-ops";
-import { combineFaceSelection, countLiveTriangles, invertFaceSelection } from "../src/features/select/ux/face-sets";
+import { countLiveTriangles } from "../src/engine/ops/live-triangles";
+import { combineFaceSelection, invertFaceSelection } from "../src/features/select/ux/face-sets";
 import { buildScreenSelectOptions, clientPointToNdc } from "../src/features/select/ux/screen-select";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
