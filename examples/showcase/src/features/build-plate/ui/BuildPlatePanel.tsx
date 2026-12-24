@@ -115,7 +115,7 @@ export function BuildPlatePanel() {
           data-build-plate-scope
           aria-label="Meshes to arrange"
           value={p.scope}
-          disabled={p.busy}
+          disabled={p.arranging}
           onChange={(e) => p.setScope(e.currentTarget.value as "selected" | "all")}
         >
           <option value="selected">Selected meshes ({p.selected})</option>
@@ -129,7 +129,7 @@ export function BuildPlatePanel() {
           title="Pack the meshes' footprints on the plate and rest each on it (one undo step)"
           onClick={() => void p.arrange()}
         >
-          {p.busy ? "Arranging…" : "Arrange"}
+          {p.arranging ? "Arranging…" : "Arrange"}
         </button>
       </div>
       {p.problem !== null ? <p className="warn small">{p.problem}</p> : null}

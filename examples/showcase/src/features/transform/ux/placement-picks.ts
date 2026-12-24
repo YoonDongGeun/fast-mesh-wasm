@@ -63,6 +63,14 @@ export const PICKS_NEEDED: Readonly<Record<PlacementPickKind, number>> = {
   datum321: 6,
 };
 
+/** What the pick's edit is called in the History panel. */
+export const PICK_LABELS: Readonly<Record<PlacementPickKind, string>> = {
+  layFlat: "Lay Flat",
+  alignPoints: "Align to Axis",
+  alignFace: "Align to Axis",
+  datum321: "3-2-1 Alignment",
+};
+
 /** A click on the mesh: its world point, and the hit face's outward world normal. */
 export interface PlacementHit {
   point: Vec3;

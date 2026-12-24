@@ -231,12 +231,7 @@ export function ModelingPanel(props: { tool?: ModelingToolId | null }) {
 
           {/* ---- 5b. Lattice Infill (#265) ---- */}
           {show("lattice") ? (
-            <LatticeSection
-              store={store}
-              activeItem={activeItem}
-              units={units}
-              disabled={disabled || prep.prepBusy !== null}
-            />
+            <LatticeSection store={store} activeItem={activeItem} units={units} disabled={disabled} />
           ) : null}
 
           {/* ---- 6. Print Prep — Drain Hole ---- */}
@@ -262,7 +257,6 @@ export function ModelingPanel(props: { tool?: ModelingToolId | null }) {
             />
           ) : null}
 
-          {prep.prepBusy !== null ? <p className="muted busy">{prep.prepBusy}...</p> : null}
           {prep.prepReport !== null ? (
             <p className={prep.prepReport.error ? "report error" : "report"} data-modeling-print-prep-report>
               <strong>{prep.prepReport.label}:</strong> {prep.prepReport.text}

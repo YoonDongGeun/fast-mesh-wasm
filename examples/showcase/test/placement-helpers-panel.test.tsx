@@ -182,7 +182,7 @@ describe("placement helpers panel (#256)", () => {
 
     await click(lay);
     await act(async () => {
-      landPlacementHit(editor, store, { mesh: item.mesh, triangle: 10, point: [11, 20, 30] });
+      landPlacementHit(editor, { mesh: item.mesh, triangle: 10, point: [11, 20, 30] });
     });
     expect(placementToolOf(editor).getSnapshot().pick).toBeNull();
     // The +X face now faces down on Z = 0; the box turned about its centre.

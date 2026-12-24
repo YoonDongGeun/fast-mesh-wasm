@@ -100,17 +100,10 @@ const ENGINE_CALLERS = [
 const NOT_YET = {
   steps: [
     "engine/ops/mesh-snapshot.ts",
-    "features/build-plate/ux/arrange.ts",
-    "features/build-plate/ux/multi-clone.ts",
     "features/collision/ux/use-named-groups.ts",
-    "features/inspect/ux/surface-path-actions.ts",
-    "features/mesh-edit/ux/segment-cut.ts",
     "features/polylines/ux/polyline-actions.ts",
   ],
-  labels: [
-    "features/mesh-edit/ui/SegmentCutPanel.tsx",
-    "features/mesh-edit/ux/segment-cut.ts",
-  ],
+  labels: [],
   metadata: [
     "editors/mesh/MeshEditor.tsx",
     "editors/mesh/SceneTreePanel.tsx",

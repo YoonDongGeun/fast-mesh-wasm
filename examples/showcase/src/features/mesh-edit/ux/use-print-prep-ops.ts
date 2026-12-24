@@ -1,7 +1,7 @@
 // The Modeling panel's Print Prep sections (#236): the Hollow Mesh fields
 // and run, the drain hole and surface stamp parameters (kept in the app's
 // wave6 state, which the viewport tool reads too), Punch at Center, and
-// arming the two viewport tools. Each run leaves one report line.
+// arming the two viewport tools. Each run is one edit and leaves one report line.
 import type { HollowBackend, MeshHandle, SceneLike, Vec3 } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { useState } from "react";
@@ -33,7 +33,6 @@ export function usePrintPrepOps(args: {
   const [hollowCapInnerShell, setHollowCapInnerShell] = useState(false);
   const [drainSavedDepthMm, setDrainSavedDepthMm] = useState(12.0);
   const [placeAlignToNormal, setPlaceAlignState] = useState(() => getPlaceAlignToNormal(editor));
-  const [prepBusy, setPrepBusy] = useState<string | null>(null);
   const [prepReport, setPrepReport] = useState<ModelingReport | null>(null);
 
   /** A depth of 0 punches through the wall. */
@@ -58,9 +57,18 @@ export function usePrintPrepOps(args: {
     });
   };
 
-  const runHollow = async (target: Item) => {
-    setPrepBusy("Hollow Mesh");
-    try {
+  /** Runs `op` on `target` as one edit, and reports what it says it did, or why it failed. */
+  const run = async (label: string, target: Item, op: () => Promise<string>) => {
+    const onError = (err: unknown) =>
+      setPrepReport({ label, text: err instanceof Error ? err.message : String(err), error: true });
+    const text = await editor.runner.run({ label, detail: target.name, onError }, op);
+    if (text !== undefined) {
+      setPrepReport({ label, text, error: false });
+    }
+  };
+
+  const runHollow = (target: Item) =>
+    run("Hollow Mesh", target, async () => {
       const options = hollowOptionsFrom({
         wallMm: hollowWallMm,
         backend: hollowBackend,
@@ -68,26 +76,11 @@ export function usePrintPrepOps(args: {
         maxVoxels: hollowMaxVoxels,
         capInnerShell: hollowCapInnerShell,
       });
-      const res = await runHollowMeshOp({ store, mesh: target.mesh, options });
-      setPrepReport({
-        label: "Hollow Mesh",
-        text: describeHollowResult(res),
-        error: false,
-      });
-    } catch (err) {
-      setPrepReport({
-        label: "Hollow Mesh",
-        text: err instanceof Error ? err.message : String(err),
-        error: true,
-      });
-    } finally {
-      setPrepBusy(null);
-    }
-  };
+      return describeHollowResult(await runHollowMeshOp({ store, mesh: target.mesh, options }));
+    });
 
-  const punchAtCenter = async (target: Item) => {
-    setPrepBusy("Drain Hole");
-    try {
+  const punchAtCenter = (target: Item) =>
+    run("Drain Hole", target, async () => {
       const hit = await findCenterHit(store.scene, target.mesh);
       if (hit === null) {
         throw new Error("Could not find a surface point on the active mesh.");
@@ -102,21 +95,8 @@ export function usePrintPrepOps(args: {
         drainParams: printPrep.drainParams,
         through: drainThrough,
       });
-      setPrepReport({
-        label: "Drain Hole",
-        text: describeDrainResult(res),
-        error: false,
-      });
-    } catch (err) {
-      setPrepReport({
-        label: "Drain Hole",
-        text: err instanceof Error ? err.message : String(err),
-        error: true,
-      });
-    } finally {
-      setPrepBusy(null);
-    }
-  };
+      return describeDrainResult(res);
+    });
 
   /** Arms `tool` in the viewport, or disarms it when it is already armed. */
   const toggleTool = (tool: "drainHole" | "placeStamp") => {
@@ -181,7 +161,6 @@ export function usePrintPrepOps(args: {
     setHollowCapInnerShell,
     drainSavedDepthMm,
     placeAlignToNormal,
-    prepBusy,
     prepReport,
     updateDrainParams,
     updatePlaceParams,

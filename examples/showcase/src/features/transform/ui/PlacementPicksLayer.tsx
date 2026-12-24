@@ -11,9 +11,8 @@ import { usePlacementPickPointer } from "../ux/use-placement-picks";
 const MARKER_COLORS = [0x38bdf8, 0xf59e0b, 0xe879f9] as const;
 
 export function PlacementPicksLayer(props: { store: SceneStore }) {
-  const { store } = props;
   const editor = useEditor();
-  usePlacementPickPointer(editor, store);
+  usePlacementPickPointer(editor);
   const pick = usePlacementTool(editor, (s) => s.pick);
   const items = useDocument((s) => s.items);
   const group = useMemo(() => new THREE.Group(), []);

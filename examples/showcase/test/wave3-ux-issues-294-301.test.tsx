@@ -24,7 +24,7 @@ import { ViewportSelectionBar } from "../src/editors/mesh/ViewportSelectionBar";
 import { VoxelEditorWorkspace } from "../src/editors/voxel/VoxelEditor";
 import { CollisionPanel } from "../src/features/collision/ui/CollisionPanel";
 import { EditorProvider } from "../src/editor-core/react";
-import { createTestEditor } from "./helpers/editor-harness";
+import { asEdit, createTestEditor } from "./helpers/editor-harness";
 import { ModelingPanel } from "../src/features/mesh-edit/ui/ModelingPanel";
 import { SegmentCutPanel } from "../src/features/mesh-edit/ui/SegmentCutPanel";
 import {
@@ -125,7 +125,7 @@ describe("#294 — 2-Point Segment & Cut (Line Split & Multi-Point Curvature / G
   it("executes 2-Point Line Cut split into 2 meshes in 1 atomic Undo step on real WASM Scene", async () => {
     const scene = new Scene();
     const store = createSceneStore(scene);
-    const { editor } = createTestEditor();
+    const { editor } = createTestEditor({ store });
     cleanups.push(() => {
       store.dispose();
       scene.free();
@@ -142,14 +142,9 @@ describe("#294 — 2-Point Segment & Cut (Line Split & Multi-Point Curvature / G
     const origTris = countLive(scene.views(item.mesh).indices());
     const plane = computeScreenLineCutPlane([0, -3, 0], [0, 3, 0], [0, 0, -1])!;
 
-    const { report, addedItem } = await executeLineCut({
-      store,
-      app: segPort(editor),
-      item,
-      plane,
-      mode: "split",
-      cap: true,
-    });
+    const { report, addedItem } = await asEdit(editor, () =>
+      executeLineCut({ store, app: editor.document, item, plane, mode: "split", cap: true }),
+    );
     expect(report.keptTriangles).toBeGreaterThan(0);
     expect(report.removedTriangles).toBeGreaterThan(0);
     expect(addedItem).not.toBeNull();
@@ -165,7 +160,7 @@ describe("#294 — 2-Point Segment & Cut (Line Split & Multi-Point Curvature / G
   it("partitions a mesh cleanly with 2+ seed points (3 seeds) using curvature-aware watershed AND WASM geodesic", async () => {
     const scene = new Scene();
     const store = createSceneStore(scene);
-    const { editor } = createTestEditor();
+    const { editor } = createTestEditor({ store });
     cleanups.push(() => {
       store.dispose();
       scene.free();
@@ -212,14 +207,10 @@ describe("#294 — 2-Point Segment & Cut (Line Split & Multi-Point Curvature / G
     expect(geoRes.counts.every((c) => c > 0)).toBe(true);
 
     // Split into 3 individual meshes in 1 atomic Undo step
-    const created = await executeSeedSplit({
-      store,
-      app: segPort(editor),
-      item,
-      seeds,
-      labels: curvRes.labels,
-      keepOriginal: false,
-    });
+    const { labels } = curvRes;
+    const created = await asEdit(editor, () =>
+      executeSeedSplit({ store, app: editor.document, item, seeds, labels, keepOriginal: false }),
+    );
     expect(created.length).toBe(3);
     expect(editor.document.getSnapshot().items.length).toBe(3);
 
@@ -657,15 +648,3 @@ describe("#300 & #301 — Voxel HU Presets / Crosshair Readouts & Quick Tool Sea
     expect(helpHost.querySelectorAll(".help-group").length).toBe(3);
   });
 });
-
-function segPort(editor: Editor) {
-  const doc = editor.document;
-  const ws = editor.view;
-  return {
-    adoptSceneMesh: (...a: Parameters<typeof doc.adoptSceneMesh>) => doc.adoptSceneMesh(...a),
-    setItemColor: (...a: Parameters<typeof doc.setItemColor>) => doc.setItemColor(...a),
-    removeMesh: (...a: Parameters<typeof doc.removeMesh>) => doc.removeMesh(...a),
-    getSnapshot: () => doc.getSnapshot(),
-    pushHistoryStep: (...a: Parameters<typeof ws.pushHistoryStep>) => ws.pushHistoryStep(...a),
-  };
-}

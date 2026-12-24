@@ -35,7 +35,7 @@ import { eulerDegToMat3 } from "../src/features/transform/ux/transform-math";
 import { blobbySphere, openShellWithPiece, roundedBox } from "../src/io/demo";
 import type { MeshData, Vec3 } from "../src/io/mesh-data";
 import { bounds } from "../src/io/mesh-data";
-import { createTestEditor } from "./helpers/editor-harness";
+import { asEdit, createTestEditor } from "./helpers/editor-harness";
 
 const cleanups: (() => void | Promise<void>)[] = [];
 afterEach(async () => {
@@ -72,8 +72,8 @@ interface Harness {
 async function local(): Promise<Harness> {
   const scene = new Scene();
   const store = createSceneStore(scene);
-  const { editor } = createTestEditor();
-  cleanups.push(editor.document.follow(store));
+  const { editor } = createTestEditor({ store });
+  cleanups.push(() => editor.dispose());
   cleanups.push(() => {
     store.dispose();
     scene.free();
@@ -90,8 +90,8 @@ async function local(): Promise<Harness> {
 async function worker(): Promise<Harness> {
   const scene = await createWorkerScene({ createWorker: () => new NodeWorker() });
   const store = createSceneStore(scene);
-  const { editor } = createTestEditor();
-  cleanups.push(editor.document.follow(store));
+  const { editor } = createTestEditor({ store });
+  cleanups.push(() => editor.dispose());
   // The page's frame loop.
   const frames = setInterval(() => store.commitFrame(), 4);
   cleanups.push(() => {
@@ -117,6 +117,12 @@ const HOSTS = [
   ["Scene", local],
   ["WorkerScene", worker],
 ] as const;
+
+/** Arrange and Multi-Clone as their buttons run them: one edit. */
+const arrange = (h: Harness, items: readonly Item[], plate: BuildPlate) =>
+  asEdit(h.editor, () => arrangeMeshes({ store: h.store, app: h.editor.document, items, plate }));
+const clone = (h: Harness, item: Item, layout: CloneLayout) =>
+  asEdit(h.editor, () => cloneMesh({ store: h.store, app: h.editor.document, item, layout, up: "z" }));
 
 function addData(h: Harness, name: string, data: MeshData): Item {
   const { center, radius } = bounds(data.positions);
@@ -285,7 +291,7 @@ describe.each(HOSTS)("Arrange on %s", (_name, host) => {
     await h.settle();
     const placements = items.map((i) => h.store.scene.placement(i.mesh));
     const plate: BuildPlate = { ...DEFAULT_BUILD_PLATE, width: 30, depth: 20, origin: [-7, 4], spacing: 0.25, up };
-    const report = await arrangeMeshes({ store: h.store, app: h.editor.document, items, plate });
+    const report = await arrange(h, items, plate);
     await h.settle();
     expect(report).toMatchObject({ placed: 20, moved: 20, oversized: [], noRoom: [], locked: [], empty: [] });
     expectOnPlate(items.map((i) => world(h, i)), plate);
@@ -300,7 +306,7 @@ describe.each(HOSTS)("Arrange on %s", (_name, host) => {
     });
 
     // Arranged again, nothing moves and nothing is recorded.
-    const again = await arrangeMeshes({ store: h.store, app: h.editor.document, items, plate });
+    const again = await arrange(h, items, plate);
     expect(again).toMatchObject({ placed: 20, moved: 0, turned: 0 });
     expect(describeArrange(again).text).toBe("20 meshes already in place");
 
@@ -327,7 +333,7 @@ describe.each(HOSTS)("Arrange on %s", (_name, host) => {
     const placed = [...fits, locked, big, empty].map((i) => h.editor.document.getSnapshot().items.find((x) => x.mesh === i.mesh)!);
     const plate: BuildPlate = { ...DEFAULT_BUILD_PLATE, width: 40, depth: 40, origin: [-20, -20], spacing: 1 };
     const before = new Map([locked, big, empty, bystander, hidden].map((i) => [i, h.store.scene.placement(i.mesh)]));
-    const report = await arrangeMeshes({ store: h.store, app: h.editor.document, items: placed, plate });
+    const report = await arrange(h, placed, plate);
     await h.settle();
     expect(report).toEqual<ArrangeReport>({
       placed: 3,
@@ -359,16 +365,14 @@ describe.each(HOSTS)("Arrange on %s", (_name, host) => {
     const items = Array.from({ length: 5 }, (_, i) => addData(h, `Part ${i}`, boxData([4.5, 4.5, 1], [0, 0, 0])));
     await h.settle();
     const plate: BuildPlate = { ...DEFAULT_BUILD_PLATE, width: 20, depth: 20, origin: [0, 0], spacing: 2 };
-    const report = await arrangeMeshes({ store: h.store, app: h.editor.document, items, plate });
+    const report = await arrange(h, items, plate);
     await h.settle();
     expect(report).toMatchObject({ placed: 4, noRoom: ["Part 4"] });
     expectOnPlate(items.slice(0, 4).map((i) => world(h, i)), plate);
     h.store.undo();
     await h.settle();
     expect(world(h, items[0]).min[2]).toBe(-1);
-    await expect(
-      arrangeMeshes({ store: h.store, app: h.editor.document, items, plate: { ...plate, width: 0 } }),
-    ).rejects.toThrow(/above zero/);
+    await expect(arrange(h, items, { ...plate, width: 0 })).rejects.toThrow(/above zero/);
   });
 });
 
@@ -381,7 +385,7 @@ describe.each(HOSTS)("Multi-clone on %s", (_name, host) => {
     await h.settle();
     const source = world(h, item);
     const layout: CloneLayout = { ...DEFAULT_CLONE_LAYOUT, copies: 5, columns: 3, spacing: 0.5 };
-    const copies = await cloneMesh({ store: h.store, app: h.editor.document, item, layout, up: "z" });
+    const copies = await clone(h, item, layout);
     await h.settle();
     expect(copies.map((c) => c.name)).toEqual(["Part copy", "Part copy 3", "Part copy 4", "Part copy 5", "Part copy 6"]);
     expect(h.editor.document.getSnapshot().items).toHaveLength(7);
@@ -426,11 +430,11 @@ describe.each(HOSTS)("Multi-clone on %s", (_name, host) => {
     const item = addData(h, "Part", roundedBox([1, 2, 3], [1.5, 0.5, 0.25], 0.2, 8));
     await h.settle();
     const layout: CloneLayout = { pattern: "linear", copies: 19, columns: null, axis: "-y", spacing: 0 };
-    const copies = await cloneMesh({ store: h.store, app: h.editor.document, item, layout, up: "z" });
+    const copies = await clone(h, item, layout);
     // No settling: Arrange waits for what is still being added.
     const items = [item, ...copies];
     const plate: BuildPlate = { ...DEFAULT_BUILD_PLATE, width: 16, depth: 12, origin: [0, 0], spacing: 0.5 };
-    const report = await arrangeMeshes({ store: h.store, app: h.editor.document, items, plate });
+    const report = await arrange(h, items, plate);
     await h.settle();
     expect(report).toMatchObject({ placed: 20, empty: [] });
     expectOnPlate(items.map((i) => world(h, i)), plate);

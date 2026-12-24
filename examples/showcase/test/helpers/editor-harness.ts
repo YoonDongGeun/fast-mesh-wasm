@@ -75,6 +75,11 @@ export function createTestEditor(
   };
 }
 
+/** Runs `work` as one edit, as the app runs what a button does; rejects as `work` does. */
+export function asEdit<T>(editor: Editor, work: () => Promise<T>): Promise<T> {
+  return editor.runner.run({ label: "Test", rethrow: true }, work) as Promise<T>;
+}
+
 export interface RenderedWithEditor extends TestEditorHarness {
   readonly container: HTMLElement;
   readonly root: Root;

@@ -84,7 +84,7 @@ export function ModelingDrainSection(props: {
           type="button"
           className={prep.printPrep.activeTool === "drainHole" ? "primary" : undefined}
           aria-pressed={prep.printPrep.activeTool === "drainHole"}
-          disabled={disabled || prep.prepBusy !== null}
+          disabled={disabled}
           data-modeling-drain-tool
           onClick={() => prep.toggleTool("drainHole")}
         >
@@ -92,7 +92,7 @@ export function ModelingDrainSection(props: {
         </button>
         <button
           type="button"
-          disabled={disabled || prep.prepBusy !== null}
+          disabled={disabled}
           data-modeling-drain-center
           onClick={() => {
             if (activeItem !== null) {

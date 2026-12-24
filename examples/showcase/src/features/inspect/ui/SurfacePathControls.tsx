@@ -26,7 +26,7 @@ export function SurfacePathControls(props: {
   const { items, selection, unit, onTakeOverlay } = props;
   const paths = useSurfacePaths(items, selection);
   const map = useGeodesicMap(items, onTakeOverlay);
-  const { target, armed, method, sources, path, tracing, error, busy, status, locked } = paths;
+  const { target, armed, method, sources, path, tracing, error, cutting, status, locked } = paths;
   const report = map.report;
 
   useRegisterCommands({
@@ -265,7 +265,7 @@ export function SurfacePathControls(props: {
           <p className="muted small">Close the loop to trim or split along it.</p>
         ) : null}
         {locked && closed ? <p className="muted small">The mesh is locked: unlock it to cut.</p> : null}
-        {busy ? <p className="muted busy">Cutting along the loop...</p> : null}
+        {cutting ? <p className="muted busy">Cutting along the loop...</p> : null}
         {status !== null ? (
           <p className="report" data-path-status>
             {status}

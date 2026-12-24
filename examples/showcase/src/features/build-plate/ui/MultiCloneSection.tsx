@@ -101,7 +101,7 @@ export function MultiCloneSection() {
           title="Add the copies as new meshes (one undo step)"
           onClick={() => void c.run()}
         >
-          {c.busy ? "Copying…" : "Make Copies"}
+          {c.cloning ? "Copying…" : "Make Copies"}
         </button>
       </div>
       {selectedItem === null ? <p className="muted small">Select the mesh to copy.</p> : null}

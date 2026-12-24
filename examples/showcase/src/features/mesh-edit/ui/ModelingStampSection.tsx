@@ -151,7 +151,7 @@ export function ModelingStampSection(props: {
           type="button"
           className={prep.printPrep.activeTool === "placeStamp" ? "primary" : undefined}
           aria-pressed={prep.printPrep.activeTool === "placeStamp"}
-          disabled={disabled || prep.prepBusy !== null}
+          disabled={disabled}
           data-modeling-place-tool
           onClick={() => prep.toggleTool("placeStamp")}
         >

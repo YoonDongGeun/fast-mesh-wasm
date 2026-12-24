@@ -1,5 +1,5 @@
 // Multi-clone (#266): N copies of a mesh in a grid on the floor or in a line
-// along an axis, as one undo step. The copies take the source's geometry,
+// along an axis, inside the caller's edit. The copies take the source's geometry,
 // UVs, origin and placement, moved by whole steps: its world box plus the
 // spacing. They are plain meshes: no colouring, lock or source volume. The
 // source stays where it is, as the array's first place; it and its copies
@@ -10,7 +10,7 @@ import type { EditorDocument } from "../../../editor-core/document/editor-docume
 import type { Item } from "../../../editor-core/document/types";
 import { extractLiveMeshData } from "../../../engine/workbench-ops";
 import { formatTriangles } from "../../../io/big-file";
-import { landed } from "../../../engine/ops/create-mesh";
+import { allLanded } from "../../../engine/ops/create-mesh";
 import type { Pause } from "../../select/ux/face-criteria";
 import { axisVector, type SignedAxis, type UpAxis, type WorldBounds } from "../../transform/ux/placement-math";
 import { readWorldBoxes } from "./footprint";
@@ -112,18 +112,11 @@ function boxSize(b: WorldBounds): Vec3 {
  * them when the scene has them all.
  *
  * @throws when the layout cannot run, the mesh has no triangles, or the scene
- * refuses a copy (nothing is left of them then).
+ * refuses a copy.
  */
-export type MultiCloneDocumentPort = Pick<
-  EditorDocument,
-  "addMesh" | "removeMesh" | "listMesh" | "adoptSceneMesh" | "syncMeshes" | "setMulti"
-> & {
-  getSnapshot(): { readonly items: readonly Item[]; readonly multi: readonly MeshHandle[] };
-};
-
 export async function cloneMesh(params: {
   store: SceneStore;
-  app: MultiCloneDocumentPort;
+  app: Pick<EditorDocument, "addMesh" | "removeMesh" | "setMulti" | "getSnapshot">;
   item: Item;
   layout: CloneLayout;
   up: UpAxis;
@@ -149,50 +142,32 @@ export async function cloneMesh(params: {
   const offsets = cloneOffsets(boxSize(box), layout, up);
   const names = cloneNames(item.name, offsets.length, app.getSnapshot().items.map((i) => i.name));
 
-  const copies: Item[] = [];
-  store.beginStep();
-  try {
-    offsets.forEach((offset, k) => {
-      const copy = app.addMesh(
-        store,
-        {
-          name: names[k],
-          positions,
-          indices: source.indices,
-          ...(source.uvs ? { uvs: source.uvs } : {}),
-          center: [origin[0], origin[1], origin[2]],
-          radius: source.radius,
-          volumeId: null,
-          preset: null,
-          importScale: item.importScale,
-        },
-        { undoable: true },
-      );
-      copies.push(copy);
-      const t = placement.translation;
-      store.setPlacement(copy.mesh, {
-        rotation: placement.rotation as [number, number, number, number, number, number, number, number, number],
-        translation: [t[0] + offset[0], t[1] + offset[1], t[2] + offset[2]],
-        ...(placement.scale ? { scale: placement.scale } : {}),
-      });
+  const copies = offsets.map((offset, k): Item => {
+    const copy = app.addMesh(
+      store,
+      {
+        name: names[k],
+        positions,
+        indices: source.indices,
+        ...(source.uvs ? { uvs: source.uvs } : {}),
+        center: [origin[0], origin[1], origin[2]],
+        radius: source.radius,
+        volumeId: null,
+        preset: null,
+        importScale: item.importScale,
+      },
+      { undoable: true },
+    );
+    const t = placement.translation;
+    store.setPlacement(copy.mesh, {
+      rotation: placement.rotation as [number, number, number, number, number, number, number, number, number],
+      translation: [t[0] + offset[0], t[1] + offset[1], t[2] + offset[2]],
+      ...(placement.scale ? { scale: placement.scale } : {}),
     });
-    store.endStep();
-  } catch (err) {
-    store.cancelStep();
-    app.syncMeshes(store);
-    throw err;
-  }
+    return copy;
+  });
   app.setMulti([item.mesh, ...copies.map((c) => c.mesh)]);
   store.select(item.mesh);
-  const results = await Promise.allSettled(copies.map((c) => landed(store, c.mesh)));
-  const failed = results.find((r) => r.status === "rejected");
-  if (failed !== undefined) {
-    for (const copy of copies) {
-      if (app.getSnapshot().items.includes(copy)) {
-        app.removeMesh(store, copy, { undoable: false });
-      }
-    }
-    throw failed.reason;
-  }
+  await allLanded(store, app, copies);
   return copies;
 }

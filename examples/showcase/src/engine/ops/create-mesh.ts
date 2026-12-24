@@ -140,6 +140,27 @@ export function landed(store: SceneStore, mesh: MeshHandle): Promise<void> {
 }
 
 /**
+ * Settles once the scene has all of `items`, which were just added. Those it
+ * refused leave the list: it never had them, so neither an undo nor a
+ * cancelled edit takes them out. Rejects then.
+ */
+export async function allLanded<T extends { readonly mesh: MeshHandle }>(
+  store: SceneStore,
+  app: { removeMesh(store: SceneStore, item: T, options: { undoable: boolean }): void },
+  items: readonly T[],
+): Promise<void> {
+  const results = await Promise.allSettled(items.map((item) => landed(store, item.mesh)));
+  const refused = items.filter((_, k) => results[k].status === "rejected");
+  for (const item of refused) {
+    app.removeMesh(store, item, { undoable: false });
+  }
+  const first = results.find((r) => r.status === "rejected");
+  if (first !== undefined) {
+    throw first.reason;
+  }
+}
+
+/**
  * Adds `mesh` to the scene and the list as one undo step, with its origin at `place.centre`.
  * The item lists at once; `done` settles when the mesh has landed, and on failure it is removed again.
  */

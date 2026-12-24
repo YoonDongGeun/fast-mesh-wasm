@@ -31,7 +31,6 @@ import {
   NO_CUT_MESSAGE,
   queueSurfaceTap,
   removalOps,
-  settleChanges,
   splitAlongPath,
   surfacePathIdle,
   trimAlongPath,
@@ -63,7 +62,7 @@ import {
   undoPathPoint,
 } from "../src/features/inspect/ux/surface-paths";
 import { geodesicRequestOf } from "../src/features/inspect/ux/use-geodesic-map";
-import { createTestEditor } from "./helpers/editor-harness";
+import { asEdit, createTestEditor } from "./helpers/editor-harness";
 
 beforeAll(async () => {
   await init();
@@ -109,7 +108,7 @@ function sphere(c: V3 = [0, 0, 0], radius = 1) {
 function setup(opts: { translate?: V3 } = {}) {
   const scene = new Scene();
   const store = createSceneStore(scene);
-  const { editor } = createTestEditor();
+  const { editor } = createTestEditor({ store });
   const data = sphere();
   const item = editor.document.addMesh(store, {
     name: "Ball",
@@ -213,6 +212,12 @@ async function closedLoop(editor: Editor, scene: Scene, item: Item): Promise<Sur
   expect(path?.closed).toBe(true);
   return path!;
 }
+
+/** Trim and Split as the panel's buttons run them: one edit. */
+const trimmed = (editor: Editor, item: Item, path: SurfacePath | null, keep: "inside" | "outside") =>
+  asEdit(editor, () => trimAlongPath(editor.store, item.mesh, path, keep));
+const splitUp = (editor: Editor, item: Item, path: SurfacePath) =>
+  asEdit(editor, () => splitAlongPath(editor.store, editor, item, path));
 
 describe("picks", () => {
   it("snap_to_the_hit_triangle's_nearest_vertex_in_world_coordinates", () => {
@@ -539,7 +544,7 @@ describe("trim and split", () => {
     const whole = area(scene, item.mesh);
     const before = liveTriangleCount(scene.views(item.mesh).indices());
 
-    const inside = await trimAlongPath(store, item.mesh, path, "inside");
+    const inside = await trimmed(editor, item, path, "inside");
     expect(inside.keep).toBe("inside");
     const insideArea = area(scene, item.mesh);
     expect(insideArea).toBeLessThan(whole / 2);
@@ -550,7 +555,7 @@ describe("trim and split", () => {
     expect(liveTriangleCount(scene.views(item.mesh).indices())).toBe(before);
     expect(area(scene, item.mesh)).toBeCloseTo(whole, 9);
 
-    await trimAlongPath(store, item.mesh, path, "outside");
+    await trimmed(editor, item, path, "outside");
     const outsideArea = area(scene, item.mesh);
     expect(outsideArea).toBeGreaterThan(whole / 2);
     // The two sides make up the whole surface.
@@ -560,10 +565,10 @@ describe("trim and split", () => {
   });
 
   it("trim_needs_a_closed_loop", async () => {
-    const { store, item } = setup();
-    await expect(trimAlongPath(store, item.mesh, null, "inside")).rejects.toThrow(/Close the loop/);
+    const { editor, item } = setup();
+    await expect(trimmed(editor, item, null, "inside")).rejects.toThrow(/Close the loop/);
     const open = startPath({ slot: 0, point: [0, 1, 0] });
-    await expect(trimAlongPath(store, item.mesh, open, "inside")).rejects.toThrow(/Close the loop/);
+    await expect(trimmed(editor, item, open, "inside")).rejects.toThrow(/Close the loop/);
   });
 
   it("split_makes_two_meshes_as_one_undo_step", async () => {
@@ -582,7 +587,7 @@ describe("trim and split", () => {
     const whole = area(scene, item.mesh);
     const before = liveTriangleCount(scene.views(item.mesh).indices());
 
-    const r = await splitAlongPath(store, editor, item, path);
+    const r = await splitUp(editor, item, path);
     expect(r.inside.name).toBe("Ball inside");
     expect(editor.document.getSnapshot().items.map((i) => i.name)).toEqual(["Ball", "Ball inside"]);
     const outerArea = area(scene, item.mesh);
@@ -608,7 +613,7 @@ describe("trim and split", () => {
     const meshes = () => store.getSnapshot().meshes.size;
     const n = meshes();
     const broken: SurfacePath = { ...path, legs: path.legs.map((l) => ({ ...l, positions: l.positions.map(() => Number.NaN) })) };
-    await expect(splitAlongPath(store, editor, item, broken)).rejects.toThrow();
+    await expect(splitUp(editor, item, broken)).rejects.toThrow();
     expect(meshes()).toBe(n);
     expect(editor.document.getSnapshot().items).toHaveLength(1);
     expect(scene.canUndo()).toBe(false);
@@ -651,6 +656,7 @@ class NodeWorker implements WorkerLike {
 
 /** Frames until the Worker has answered everything sent (at once on a local scene). */
 async function settle(store: SceneStore): Promise<void> {
+  await store.settleStep();
   for (let k = 0; k < 2000; k++) {
     store.commitFrame();
     if (store.mode === "local") {
@@ -762,7 +768,7 @@ describe.each(["local", "worker"] as const)("trim and split on a %s scene", (kin
     const path = await loopThrough(store, item.mesh, capDirections(), "heatMethod");
     const whole = area(store.scene, item.mesh);
 
-    const inside = await trimAlongPath(store, item.mesh, path, "inside");
+    const inside = await trimmed(editor, item, path, "inside");
     await settle(store);
     const insideArea = area(store.scene, item.mesh);
     expect(inside.triangles).toBe(geometry(store.scene, item.mesh).triangles);
@@ -773,7 +779,7 @@ describe.each(["local", "worker"] as const)("trim and split on a %s scene", (kin
     expect(store.getSnapshot().history.canUndo).toBe(false);
     expect(area(store.scene, item.mesh)).toBeCloseTo(whole, 9);
 
-    await trimAlongPath(store, item.mesh, path, "outside");
+    await trimmed(editor, item, path, "outside");
     await settle(store);
     const outsideArea = area(store.scene, item.mesh);
     expect(outsideArea).toBeGreaterThan(whole / 2);
@@ -789,7 +795,7 @@ describe.each(["local", "worker"] as const)("trim and split on a %s scene", (kin
     const item = await listed(store, editor, "Ball", data.positions, data.indices);
     const path = await loopThrough(store, item.mesh, capDirections(), "dijkstra");
     const whole = area(store.scene, item.mesh);
-    const r = await splitAlongPath(store, editor, item, path);
+    const r = await splitUp(editor, item, path);
     await settle(store);
     expect(editor.document.getSnapshot().items.map((i) => i.name)).toEqual(["Ball", "Ball inside"]);
     const outer = area(store.scene, item.mesh);
@@ -817,13 +823,13 @@ describe.each(["local", "worker"] as const)("trim and split on a %s scene", (kin
     const meshes = store.getSnapshot().meshes.size;
 
     for (const keep of ["inside", "outside"] as const) {
-      await expect(trimAlongPath(store, item.mesh, path, keep)).rejects.toThrow(NO_CUT_MESSAGE);
-      await settleChanges(store, item.mesh);
+      await expect(trimmed(editor, item, path, keep)).rejects.toThrow(NO_CUT_MESSAGE);
+      await settle(store);
       expect(geometry(store.scene, item.mesh)).toEqual(before);
       expect(store.getSnapshot().history.canUndo).toBe(false);
     }
-    await expect(splitAlongPath(store, editor, item, path)).rejects.toThrow(NO_CUT_MESSAGE);
-    await settleChanges(store, item.mesh);
+    await expect(splitUp(editor, item, path)).rejects.toThrow(NO_CUT_MESSAGE);
+    await settle(store);
     expect(geometry(store.scene, item.mesh)).toEqual(before);
     expect(store.getSnapshot().history.canUndo).toBe(false);
     // The copy split was filling is gone, and nothing was listed.
@@ -916,7 +922,7 @@ describe.each(["local", "worker"] as const)("a mesh with several parts on a %s s
     const sideArea: Partial<Record<"inside" | "outside", number>> = {};
 
     for (const keep of ["inside", "outside"] as const) {
-      const r = await trimAlongPath(store, item.mesh, path, keep);
+      const r = await trimmed(editor, item, path, keep);
       await settle(store);
       expect(r.triangles).toBe(geometry(store.scene, item.mesh).triangles);
       // Every triangle of the parts the loop is not on is there, on the same vertices, in the same place.
@@ -933,7 +939,7 @@ describe.each(["local", "worker"] as const)("a mesh with several parts on a %s s
     expect(sideArea.inside).toBeGreaterThan(0.02 * partArea);
     expect(sideArea.outside).toBeGreaterThan(0.2 * partArea);
 
-    const split = await splitAlongPath(store, editor, item, path);
+    const split = await splitUp(editor, item, path);
     await settle(store);
     const innerArea = area(store.scene, split.inside.mesh);
     expect(innerArea).toBeCloseTo(sideArea.inside!, 3);
@@ -959,13 +965,13 @@ describe.each(["local", "worker"] as const)("a mesh with several parts on a %s s
     const seed = path.points[0].slot;
     const others = otherPart(store.scene, item.mesh, seed);
     for (const keep of ["inside", "outside"] as const) {
-      await expect(trimAlongPath(store, item.mesh, path, keep)).rejects.toThrow(NO_CUT_MESSAGE);
-      await settleChanges(store, item.mesh);
+      await expect(trimmed(editor, item, path, keep)).rejects.toThrow(NO_CUT_MESSAGE);
+      await settle(store);
       expect(geometry(store.scene, item.mesh)).toEqual(before);
       expect(otherPart(store.scene, item.mesh, seed)).toEqual(others);
     }
-    await expect(splitAlongPath(store, editor, item, path)).rejects.toThrow(NO_CUT_MESSAGE);
-    await settleChanges(store, item.mesh);
+    await expect(splitUp(editor, item, path)).rejects.toThrow(NO_CUT_MESSAGE);
+    await settle(store);
     expect(geometry(store.scene, item.mesh)).toEqual(before);
     expect(store.getSnapshot().history.canUndo).toBe(false);
   }, 60_000);
@@ -1002,7 +1008,7 @@ describe("a split's copy", () => {
     const item = await listed(store, editor, "Parts", data.positions, data.indices);
     const points = capDirections(0.7).map((d): V3 => [30 + 0.3 * d[0], 0.3 * d[1], 0.3 * d[2]]);
     const path = await loopThrough(store, item.mesh, points, "heatMethod");
-    const { inside } = await splitAlongPath(store, editor, item, path);
+    const { inside } = await splitUp(editor, item, path);
     expect(inside.radius).toBeLessThan(0.3);
     const v = store.scene.views(inside.mesh);
     const ix = v.indices();
@@ -1033,7 +1039,7 @@ describe("a split's copy", () => {
       await settle(store);
       const whole = area(store.scene, item.mesh);
       const path = await loopThrough(store, item.mesh, [[1, 0, 0], [0, 0, 1], [-1, 0, 0], [0, 0, -1]], "dijkstra");
-      const r = await splitAlongPath(store, editor, item, path);
+      const r = await splitUp(editor, item, path);
       expect(r.insideTriangles).toBe(r.outsideTriangles);
       expect(area(store.scene, r.inside.mesh) / whole).toBeCloseTo(0.5, 4);
       expect(area(store.scene, item.mesh) / whole).toBeCloseTo(0.5, 4);
@@ -1089,7 +1095,7 @@ describe("a split's copy", () => {
     const leg: PathLeg = { positions: Float64Array.from(ring.flat()), normals: new Float32Array(3 * ring.length), length: 4 };
     const path: SurfacePath = { points: [{ slot: 0, point: ring[0] }], legs: [leg], closed: true };
     const whole = area(store.scene, item.mesh);
-    const r = await splitAlongPath(store, editor, item, path);
+    const r = await splitUp(editor, item, path);
     const inner = area(store.scene, r.inside.mesh);
     expect(inner).toBeGreaterThan(0.5);
     expect(inner).toBeLessThan(0.7);
@@ -1128,7 +1134,7 @@ describe("the demo meshes", () => {
       const whole = area(store.scene, item.mesh);
       const parts: number[] = [];
       for (const keep of ["inside", "outside"] as const) {
-        await trimAlongPath(store, item.mesh, path, keep);
+        await trimmed(editor, item, path, keep);
         parts.push(area(store.scene, item.mesh));
         store.undo();
         expect(store.getSnapshot().history.canUndo).toBe(false);
@@ -1137,7 +1143,7 @@ describe("the demo meshes", () => {
       // Keeping one side keeps that side and the parts the loop is not on, so the two overlap by those.
       const other = areaOfCorners(store.scene, item.mesh, partsAt(store.scene, item.mesh, path.points[0].slot).others);
       expect(parts[0] + parts[1] - other).toBeCloseTo(whole, 2);
-      const split = await splitAlongPath(store, editor, item, path);
+      const split = await splitUp(editor, item, path);
       expect(area(store.scene, item.mesh) + area(store.scene, split.inside.mesh)).toBeCloseTo(whole, 2);
       store.undo();
       expect(store.getSnapshot().meshes.has(split.inside.mesh)).toBe(false);
@@ -1156,7 +1162,7 @@ describe("cut or only imprinted", () => {
     const around = t.around.map((p): V3 => [p[0] + off[0], p[1] + off[1], p[2] + off[2]]);
     for (const method of ["dijkstra", "heatMethod"] as const) {
       const path = await loopThrough(store, item.mesh, around, method);
-      await expect(trimAlongPath(store, item.mesh, path, "inside")).rejects.toThrow(NO_CUT_MESSAGE);
+      await expect(trimmed(editor, item, path, "inside")).rejects.toThrow(NO_CUT_MESSAGE);
     }
   });
 
@@ -1175,7 +1181,7 @@ describe("cut or only imprinted", () => {
         path = extendPath(path, { slot: corners[k], point: [0, 0, 0] }, await traceLeg(store.scene, item.mesh, { slot: corners[k - 1], point: [0, 0, 0] }, { slot: corners[k], point: [0, 0, 0] }, "dijkstra"));
       }
       path = closePath(path, await traceLeg(store.scene, item.mesh, { slot: corners[2], point: [0, 0, 0] }, { slot: corners[0], point: [0, 0, 0] }, "dijkstra"));
-      const r = await trimAlongPath(store, item.mesh, path, "outside");
+      const r = await trimmed(editor, item, path, "outside");
       expect(r.triangles).toBe(before.triangles - 1);
     }
   });
@@ -1193,7 +1199,7 @@ describe("cut or only imprinted", () => {
       const before = geometry(store.scene, item.mesh);
       const whole = area(store.scene, item.mesh);
       const loop = await loopThrough(store, item.mesh, [[-b, 0, -b], [b, 0, -b], [b, 0, b], [-b, 0, b]], "heatMethod");
-      const r = await splitAlongPath(store, editor, item, loop);
+      const r = await splitUp(editor, item, loop);
       expect(r.insideTriangles).toBeGreaterThanOrEqual(before.triangles);
       const inner = area(store.scene, r.inside.mesh);
       expect(inner).toBeGreaterThan(0.5 * whole);
@@ -1210,7 +1216,7 @@ describe("cut or only imprinted", () => {
       await settle(store);
       const path = await loopThrough(store, item.mesh, capDirections(), "heatMethod");
       const whole = area(store.scene, item.mesh);
-      const r = await splitAlongPath(store, editor, item, path);
+      const r = await splitUp(editor, item, path);
       expect(area(store.scene, item.mesh) + area(store.scene, r.inside.mesh)).toBeCloseTo(whole, 2 + Math.round(-2 * Math.log10(scale)));
       // And a loop that separates nothing is still refused there.
       const t = torus();
@@ -1218,7 +1224,7 @@ describe("cut or only imprinted", () => {
       store.setPlacement(ring.mesh, { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [0, 0, 0], scale: [scale, scale, scale] });
       await settle(store);
       const loop = await loopThrough(store, ring.mesh, t.around, "heatMethod");
-      await expect(splitAlongPath(store, editor, ring, loop)).rejects.toThrow(NO_CUT_MESSAGE);
+      await expect(splitUp(editor, ring, loop)).rejects.toThrow(NO_CUT_MESSAGE);
     }
   });
 });

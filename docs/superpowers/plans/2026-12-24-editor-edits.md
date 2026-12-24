@@ -180,7 +180,7 @@ class Edits { constructor(options: EditsOptions); /* 6.2절 */ dispose(): void }
 
 **Files:** `print-prep-ops.ts`, `use-lattice.ts`, `use-placement-picks.ts`(와 부르는 쪽), `use-collision-rules.ts`, `segment-cut.ts`, `arrange.ts`, `multi-clone.ts`, `surface-path-actions.ts`. Test: `test/edits/one-shot-mesh-edit.test.tsx`.
 
-- [ ] Task 11과 같은 검사. 씨앗 분할은 세 번째 조각에서 실패시켜 메시 목록과 단계가 처음과 같은지 본다. 원본을 지우는 씨앗 분할은 단계 1, 줄 1.
+- [x] Task 11과 같은 검사. 씨앗 분할은 세 번째 조각에서 실패시켜 메시 목록과 단계가 처음과 같은지 본다. 원본을 지우는 씨앗 분할은 단계 1, 줄 1.
 
 ### Task 13: 폴리라인, 점군, 도형·글자·부조 추가 (3단계 다)
 

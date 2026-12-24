@@ -9,12 +9,11 @@ import type { GeodesicMethod, MeshHandle } from "fast-mesh-wasm";
 import { useScene } from "fast-mesh-wasm/react";
 import { useEffect, useRef, useState } from "react";
 import type { Item } from "../../../editor-core/document/editor-document";
-import { useEditor, useToolState } from "../../../editor-core/react";
+import { useCommandRunner, useEditor, useToolState } from "../../../editor-core/react";
 import { describeKept, keepPath } from "../../polylines/ux/polyline-actions";
 import {
   cancelSurfaceLeg,
   closeSurfaceLoop,
-  settleChanges,
   splitAlongPath,
   type TrimKeep,
   trimAlongPath,
@@ -28,6 +27,9 @@ import {
   undoPathPoint,
   useSurfacePath,
 } from "./surface-paths";
+
+const TRIM = "Trim Along Path";
+const SPLIT = "Split Along Path";
 
 export function useSurfacePaths(items: readonly Item[], selection: MeshHandle | null) {
   const editor = useEditor();
@@ -45,7 +47,7 @@ export function useSurfacePaths(items: readonly Item[], selection: MeshHandle | 
       s.interactionClaims.placementPick !== undefined ||
       (s.brushPick !== null && s.brushPick.point === null),
   );
-  const [busy, setBusy] = useState(false);
+  const { busy, activeLabel } = useCommandRunner();
   const [status, setStatus] = useState<string | null>(null);
   /** A cut is running: its changes are its own (a failed one takes them back), so they clear no picks. */
   const cutting = useRef(false);
@@ -143,58 +145,57 @@ export function useSurfacePaths(items: readonly Item[], selection: MeshHandle | 
   };
 
   /**
-   * Runs a cut on the selected mesh's closed loop. A cut that lands used the
-   * picks up: they clear. One that fails left the mesh as it was: they stay,
-   * with the reason.
+   * Runs a cut on the selected mesh's closed loop as one edit. A cut that
+   * lands used the picks up: they clear. One that fails left the mesh as it
+   * was: they stay, with the reason.
    */
-  const cut = async (work: () => Promise<string>) => {
+  const cut = async (label: string, work: () => Promise<string>) => {
     if (cutting.current || item === null) {
       return;
     }
     const mesh = item.mesh;
     cutting.current = true;
-    setBusy(true);
     setStatus(null);
     editor.toolState.getSnapshot().interactionClaims.placementPick?.();
     sp.set({ armed: null, error: null });
-    try {
-      const done = await work();
-      const s = sp.getSnapshot();
-      if (s.mesh === mesh) {
+    const onError = (e: unknown) => sp.set({ error: e instanceof Error ? e.message : String(e) });
+    const done = await editor.runner.run({ label, detail: item.name, onError }, work);
+    if (done !== undefined) {
+      if (sp.getSnapshot().mesh === mesh) {
         sp.set({ sources: [], path: null, error: null, isoLines: null });
       }
       setStatus(done);
-    } catch (e) {
-      const text = e instanceof Error ? e.message : String(e);
-      await settleChanges(store, mesh); // the changes the failed cut took back go by before the picks react again
-      sp.set({ error: text });
-    } finally {
-      cutting.current = false;
-      setBusy(false);
+    } else {
+      // The changes that took a failed cut back go by before the picks react to changes again.
+      await store.settleStep();
+      if (!editor.runner.disposed) {
+        store.commitFrame();
+      }
     }
+    cutting.current = false;
   };
 
-  /** Deletes one side of the loop (one undo step). */
+  /** Deletes one side of the loop. */
   const trim = (keep: TrimKeep) => {
     if (item === null) {
       return Promise.resolve();
     }
     const s = sp.getSnapshot();
     const path = s.mesh === item.mesh ? s.path : null;
-    return cut(async () => {
+    return cut(TRIM, async () => {
       const r = await trimAlongPath(store, item.mesh, path, keep);
       return `Trimmed along the loop: kept the ${r.keep} (${r.triangles} triangles).`;
     });
   };
 
-  /** Splits the mesh along the loop into two meshes (one undo step). */
+  /** Splits the mesh along the loop into two meshes. */
   const split = () => {
     if (item === null) {
       return Promise.resolve();
     }
     const s = sp.getSnapshot();
     const path = s.mesh === item.mesh ? s.path : null;
-    return cut(async () => {
+    return cut(SPLIT, async () => {
       const r = await splitAlongPath(store, editor, item, path);
       return `Split along the loop: "${item.name}" keeps the outside (${r.outsideTriangles} triangles) and "${r.inside.name}" holds the inside (${r.insideTriangles}).`;
     });
@@ -230,7 +231,8 @@ export function useSurfacePaths(items: readonly Item[], selection: MeshHandle | 
     /** Cancels the leg being traced. */
     cancelTracing: () => cancelSurfaceLeg(editor),
     error: onTarget || tool.mesh === null ? tool.error : null,
-    busy,
+    /** A cut runs. */
+    cutting: activeLabel === TRIM || activeLabel === SPLIT,
     status,
     locked,
     canClose: canClose(path),

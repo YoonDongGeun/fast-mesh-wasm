@@ -372,7 +372,7 @@ function InterObjectRulesSection(props: {
           <button
             type="button"
             data-collision-nudge
-            disabled={nudging || !canNudge}
+            disabled={!canNudge}
             onClick={() => void nudgeBTowardA()}
           >
             {nudging ? "Nudging..." : "Nudge B toward A"}

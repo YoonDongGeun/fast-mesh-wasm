@@ -19,7 +19,7 @@ import { joinMeshes } from "../src/features/mesh-repair/ux/join";
 import { createSyntheticSphereCloud } from "../src/features/points/ux/point-cloud";
 import { countLiveTriangles } from "../src/features/select/ux/face-sets";
 import { blobbySphere } from "../src/io/demo";
-import { createTestEditor } from "./helpers/editor-harness";
+import { asEdit, createTestEditor } from "./helpers/editor-harness";
 
 const cleanups: (() => void | Promise<void>)[] = [];
 afterEach(async () => {
@@ -58,8 +58,8 @@ interface Harness {
 async function local(): Promise<Harness> {
   const scene = new Scene();
   const store = createSceneStore(scene);
-  const { editor } = createTestEditor();
-  cleanups.push(editor.document.follow(store));
+  const { editor } = createTestEditor({ store });
+  cleanups.push(() => editor.dispose());
   cleanups.push(() => {
     store.dispose();
     scene.free();
@@ -79,8 +79,8 @@ async function local(): Promise<Harness> {
 async function worker(): Promise<Harness> {
   const scene = await createWorkerScene({ createWorker: () => new NodeWorker() });
   const store = createSceneStore(scene);
-  const { editor } = createTestEditor();
-  cleanups.push(editor.document.follow(store));
+  const { editor } = createTestEditor({ store });
+  cleanups.push(() => editor.dispose());
   cleanups.push(() => {
     store.dispose();
     scene.terminate();
@@ -262,7 +262,7 @@ for (const [mode, open] of [
       (h.scene as Scene).clearHistory();
       await h.settle();
       const were = [shape(h, ball.mesh)];
-      const r = await h.settle(splitAlongPath(h.store, h.editor, ball, loop));
+      const r = await h.settle(asEdit(h.editor, () => splitAlongPath(h.store, h.editor, ball, loop)));
       await h.settle();
       expect(r.inside.name).toBe("Ball inside");
       expect(r.insideTriangles).toBe(countLiveTriangles(h.store.scene.views(r.inside.mesh).indices()));

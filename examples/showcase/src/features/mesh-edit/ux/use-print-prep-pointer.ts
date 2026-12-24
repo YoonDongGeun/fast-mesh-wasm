@@ -1,15 +1,15 @@
 // The print-prep viewport tool (#236): while Drain Hole or Place Stamp is
 // armed, hovering raycasts the visible, unlocked meshes (never the scene
 // stamp itself) and stands the preview on the surface, and a tap (not a
-// drag, not a pinch) punches the hole or places the stamp there, one op at
-// a time. Routed through `editor.pointer.modal` (`"printPrep"` slot, `owner: "wave6PrintPrep"`).
+// drag, not a pinch) punches the hole or places the stamp there, one edit
+// each. Routed through `editor.pointer.modal` (`"printPrep"` slot, `owner: "wave6PrintPrep"`).
 import type { MeshHandle, Scene, Vec3 } from "fast-mesh-wasm";
 import type { PointerRay } from "fast-mesh-wasm/editor";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useEffect, useRef } from "react";
 import { useDocument, useEditor } from "../../../editor-core/react";
-import type { Wave6PrintPrepState } from "../../../editor-core/state/types";
+import type { Item, Wave6PrintPrepState } from "../../../editor-core/state/types";
 import { useInputSlot } from "../../../viewport/ux/use-viewport-interaction";
 import { executeDrainHoleAtHit, executePlaceStampAtHit, getPlaceAlignToNormal } from "./print-prep-ops";
 import { computeHitPointAndWorldNormal, orientationFromSurfaceNormal } from "./surface-orientation";
@@ -100,7 +100,6 @@ export function usePrintPrepPointerTool(args: {
   const { store, printPrep, active, preview, raycast } = args;
   const editor = useEditor();
   const items = useDocument((s) => s.items);
-  const busyRef = useRef(false);
   const printPrepRef = useRef(printPrep);
   printPrepRef.current = printPrep;
   const itemsRef = useRef(items);
@@ -115,7 +114,7 @@ export function usePrintPrepPointerTool(args: {
     };
   }, [active, preview]);
 
-  const raycastAlong = async (ray: PointerRay) => {
+  const raycastAlong = async (ray: PointerRay): Promise<{ item: Item; point: Vec3; normal: Vec3 } | null> => {
     const curItems = itemsRef.current;
     const prep = printPrepRef.current;
     const itemsByMesh = new Map<MeshHandle, (typeof curItems)[number]>();
@@ -141,12 +140,27 @@ export function usePrintPrepPointerTool(args: {
     if (hit === null) {
       return null;
     }
+    const item = itemsByMesh.get(hit.mesh);
     const resolved = computeHitPointAndWorldNormal(store.scene, hit);
-    if (resolved === null) {
+    if (item === undefined || resolved === null) {
       return null;
     }
-    const item = itemsByMesh.get(hit.mesh) ?? null;
-    return { mesh: hit.mesh, item, point: resolved.point, normal: resolved.normal };
+    return { item, point: resolved.point, normal: resolved.normal };
+  };
+
+  /** Punches the hole, or places the stamp, at a surface point: one edit. */
+  const applyAt = ({ item, point, normal }: { item: Item; point: Vec3; normal: Vec3 }) => {
+    const { activeTool, drainParams, placeParams } = printPrepRef.current;
+    const at = { store, app: editor.document, target: item.mesh, targetName: item.name, hitPoint: point, hitNormal: normal };
+    if (activeTool === "drainHole") {
+      void editor.runner.run({ label: "Drain Hole", detail: item.name }, () =>
+        executeDrainHoleAtHit({ ...at, drainParams, through: drainParams.depth <= 0 }),
+      );
+    } else if (activeTool === "placeStamp") {
+      void editor.runner.run({ label: "Surface Stamp", detail: item.name }, () =>
+        executePlaceStampAtHit({ ...at, placeParams, alignToNormal: getPlaceAlignToNormal(editor) }),
+      );
+    }
   };
 
   useInputSlot(
@@ -181,50 +195,21 @@ export function usePrintPrepPointerTool(args: {
         return "pass";
       },
       onTap(sample) {
-        if (busyRef.current) {
-          return true;
-        }
         const ray = sample.ray?.();
         if (ray === null || ray === undefined) {
           return false;
         }
-        busyRef.current = true;
-        void (async () => {
-          try {
-            const res = await raycastAlong(ray);
-            if (res === null) {
-              return;
+        // A click while another runs is dropped by the runner.
+        void raycastAlong(ray).then(
+          (hit) => {
+            if (hit !== null) {
+              applyAt(hit);
             }
-            const prep = printPrepRef.current;
-            if (prep.activeTool === "drainHole") {
-              await executeDrainHoleAtHit({
-                store,
-                app: editor.document,
-                target: res.mesh,
-                targetName: res.item?.name,
-                hitPoint: res.point,
-                hitNormal: res.normal,
-                drainParams: prep.drainParams,
-                through: prep.drainParams.depth <= 0,
-              });
-            } else if (prep.activeTool === "placeStamp") {
-              await executePlaceStampAtHit({
-                store,
-                app: editor.document,
-                target: res.mesh,
-                targetName: res.item?.name,
-                hitPoint: res.point,
-                hitNormal: res.normal,
-                placeParams: prep.placeParams,
-                alignToNormal: getPlaceAlignToNormal(editor),
-              });
-            }
-          } catch (err) {
-            console.error("Print prep viewport tool action failed:", err);
-          } finally {
-            busyRef.current = false;
-          }
-        })();
+          },
+          () => {
+            // The mesh was removed meanwhile: the click is dropped.
+          },
+        );
         return true;
       },
     },

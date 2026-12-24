@@ -1,25 +1,19 @@
 // 2-Point Screen-Line Cut & Multi-Point Curvature-Aware / Geodesic Seed Segmentation (#294).
 // Supports:
 //   1. 2-Point Line Cut: click Point A & Point B -> camera-aligned plane `(B - A) x viewDir`,
-//      with 1-click Split into 2 Meshes, Keep Side A, or Keep Side B in 1 atomic Undo step.
+//      with 1-click Split into 2 Meshes, Keep Side A, or Keep Side B.
 //   2. 2+ Point Smart Segmentation: place 2 or more seed points on the mesh surface ->
 //      curvature/concavity-weighted dual-graph watershed (or WASM geodesic Voronoi),
-//      live color-coded partition preview, and 1-click Split into N Meshes in 1 atomic Undo step.
+//      live color-coded partition preview, and 1-click Split into N Meshes.
+// The panel runs each cut and split as one edit.
 import type { CutReport, MeshHandle, Scene, SectionPlane, Vec3 } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import type { EditorDocument } from "../../../editor-core/document/editor-document";
-import type { EditorView } from "../../../editor-core/state/editor-view";
 import type { Item } from "../../../editor-core/state/types";
 
-/** Narrow structural port satisfied by `Editor` document & workspace methods. */
-export type SegmentCutPort = {
-  adoptSceneMesh: EditorDocument["adoptSceneMesh"];
-  setItemColor: EditorDocument["setItemColor"];
-  removeMesh: EditorDocument["removeMesh"];
-  getSnapshot(): { readonly items: readonly Item[] };
-  pushHistoryStep: EditorView["pushHistoryStep"];
-};
+/** Narrow structural port satisfied by `EditorDocument`. */
+export type SegmentCutPort = Pick<EditorDocument, "adoptSceneMesh" | "setItemColor" | "removeMesh" | "getSnapshot">;
 
 export interface SegmentSeed {
   readonly id: number;
@@ -611,9 +605,16 @@ export function nearestVertexOfTriangle(
   return bestV;
 }
 
+/** What each cut's edit is called in the History panel. */
+export const LINE_CUT_LABELS: Readonly<Record<LineCutMode, string>> = {
+  split: "2-Point Split",
+  keepA: "2-Point Cut (Keep A)",
+  keepB: "2-Point Cut (Keep B)",
+};
+
 /**
- * Executes a 2-point screen-line plane cut on `item` inside a single atomic Undo step
- * (`store.beginStep()` / `store.endStep()`). Works on both `Scene` and `WorkerScene`.
+ * Executes a 2-point screen-line plane cut on `item`, inside the caller's edit.
+ * Works on both `Scene` and `WorkerScene`.
  */
 export async function executeLineCut(params: {
   store: SceneStore;
@@ -636,32 +637,23 @@ export async function executeLineCut(params: {
   }
 
   const baseName = item.name.replace(/\.[^.]+$/, "");
-  store.beginStep();
-  try {
-    const report = await Promise.resolve(bool.cut(item.mesh, cutPlane, { cap }));
-    let addedItem: Item | null = null;
-    if (mode === "split") {
-      addedItem = app.adoptSceneMesh(store, report.removed, `${baseName} (Part B)`);
-      const partBColor = segmentColorFor(1).hex;
-      app.setItemColor(addedItem.mesh, partBColor);
-      addedItem = app.getSnapshot().items.find((it) => it.mesh === report.removed) ?? addedItem;
-    } else {
-      (store.scene as unknown as { removeMesh: (m: MeshHandle) => void }).removeMesh(report.removed);
-    }
-    store.commitFrame();
-    app.pushHistoryStep(
-      mode === "split" ? "2-Point Split" : mode === "keepA" ? "2-Point Cut (Keep A)" : "2-Point Cut (Keep B)",
-      item.name,
-    );
-    return { report, addedItem };
-  } finally {
-    store.endStep();
+  const report = await bool.cut(item.mesh, cutPlane, { cap });
+  let addedItem: Item | null = null;
+  if (mode === "split") {
+    addedItem = app.adoptSceneMesh(store, report.removed, `${baseName} (Part B)`);
+    const partBColor = segmentColorFor(1).hex;
+    app.setItemColor(addedItem.mesh, partBColor);
+    addedItem = app.getSnapshot().items.find((it) => it.mesh === report.removed) ?? addedItem;
+  } else {
+    (store.scene as unknown as { removeMesh: (m: MeshHandle) => void }).removeMesh(report.removed);
   }
+  store.commitFrame();
+  return { report, addedItem };
 }
 
 /**
  * Splits `item` into individual scene meshes according to `labels` (one mesh per non-empty
- * seed partition), coalesced into a single atomic Undo step via `store.beginStep()`/`endStep()`.
+ * seed partition), inside the caller's edit.
  */
 export async function executeSeedSplit(params: {
   store: SceneStore;
@@ -694,24 +686,16 @@ export async function executeSeedSplit(params: {
   const baseName = item.name.replace(/\.[^.]+$/, "");
   const created: Item[] = [];
 
-  store.beginStep();
-  try {
-    for (let i = 0; i < nonEmpty.length; i++) {
-      const part = nonEmpty[i];
-      const extracted = await Promise.resolve(
-        repair.extractSelectedFaces(item.mesh, Uint32Array.from(part.tris)),
-      );
-      const adopted = app.adoptSceneMesh(store, extracted, `${baseName} — Segment ${i + 1}`);
-      app.setItemColor(adopted.mesh, part.seed.colorHex);
-      created.push(app.getSnapshot().items.find((it) => it.mesh === extracted) ?? adopted);
-    }
-    if (!keepOriginal) {
-      app.removeMesh(store, item);
-    }
-    store.commitFrame();
-    app.pushHistoryStep(`Segment Split (${created.length} parts)`, item.name);
-    return created;
-  } finally {
-    store.endStep();
+  for (let i = 0; i < nonEmpty.length; i++) {
+    const part = nonEmpty[i];
+    const extracted = await repair.extractSelectedFaces(item.mesh, Uint32Array.from(part.tris));
+    const adopted = app.adoptSceneMesh(store, extracted, `${baseName} — Segment ${i + 1}`);
+    app.setItemColor(adopted.mesh, part.seed.colorHex);
+    created.push(app.getSnapshot().items.find((it) => it.mesh === extracted) ?? adopted);
   }
+  if (!keepOriginal) {
+    app.removeMesh(store, item);
+  }
+  store.commitFrame();
+  return created;
 }

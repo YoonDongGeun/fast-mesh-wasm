@@ -3,7 +3,6 @@
 // bar, the deform panel, the sculpt toolbox and the repair strip, with the
 // engine in a real Worker: each is one undo step and one History row.
 import { afterEach, beforeEach, describe, it } from "vitest";
-import { act, type ReactNode } from "react";
 import type { Item } from "../../src/editor-core/document/types";
 import type { Wave6DeformState } from "../../src/editor-core/state/types";
 import { MeshToolStrip } from "../../src/editors/mesh/MeshToolStrip";
@@ -14,22 +13,17 @@ import { applyDisplacementToLattice } from "../../src/features/sculpt/ux/ffd-lat
 import { patchDeform } from "../../src/features/sculpt/ux/use-deform-state";
 import { SelectPanel } from "../../src/features/select/ui/SelectPanel";
 import { writeMeshFaceSelection } from "../../src/features/select/ux/face-selection-ops";
-import { expectOneEdit, mountPanel, type OneEdit, type Panel } from "../helpers/one-edit";
+import { expectOneEditPerClick } from "../helpers/one-edit";
 import { ball } from "../helpers/stroke-script";
 import { createWorkerEditor, cube, type WorkerEditor } from "../helpers/worker-editor";
 
 let w: WorkerEditor;
-let panel: Panel | null = null;
 
 beforeEach(async () => {
   w = await createWorkerEditor();
 });
 
-afterEach(async () => {
-  await panel?.close();
-  panel = null;
-  w.dispose();
-});
+afterEach(() => w.dispose());
 
 const add = (name: string, data: { positions: Float64Array; indices: Uint32Array }): Item => {
   const item = w.editor.document.addMesh(w.store, {
@@ -44,19 +38,6 @@ const add = (name: string, data: { positions: Float64Array; indices: Uint32Array
   return item;
 };
 
-/** Shows `node`, clicks `button` once per run, and checks the edit. */
-async function press(node: ReactNode, button: string, edit: Omit<OneEdit, "run">, before?: () => void) {
-  await act(async () => w.settle());
-  panel = await mountPanel(w, node);
-  await expectOneEdit(w, {
-    ...edit,
-    run: async () => {
-      await act(async () => before?.());
-      await panel!.click(button);
-    },
-  });
-}
-
 describe("faces that are selected", () => {
   const FACES = Uint32Array.of(0, 1);
 
@@ -69,14 +50,14 @@ describe("faces that are selected", () => {
       const box = add("Box", cube());
       const select = () => writeMeshFaceSelection(w.editor.toolState, box.id, FACES);
       const edit = { label, detail: "Box", failAt: [[w.scene.repair, name] as const] };
-      await press(<SelectPanel store={w.store} />, button, edit, select);
+      await expectOneEditPerClick(w, <SelectPanel store={w.store} />, button, edit, select);
     });
   }
 
   it("select panel: Fill Holes", async () => {
     const { positions, indices } = cube();
     add("Open box", { positions, indices: indices.slice(6) });
-    await press(<SelectPanel store={w.store} />, '[data-select-action="fill-holes"]', {
+    await expectOneEditPerClick(w, <SelectPanel store={w.store} />, '[data-select-action="fill-holes"]', {
       label: "Fill Holes",
       detail: "Open box",
       failAt: [[w.scene.repair, "fillHoles"]],
@@ -93,7 +74,7 @@ describe("faces that are selected", () => {
       const select = () => writeMeshFaceSelection(w.editor.toolState, box.id, FACES);
       const failAt = [[on === "repair" ? w.scene.repair : w.scene, name] as const];
       const edit = { label, detail: "Box", failAt };
-      await press(<ViewportSelectionBar />, `[data-vsb-action="${action}"]`, edit, select);
+      await expectOneEditPerClick(w, <ViewportSelectionBar />, `[data-vsb-action="${action}"]`, edit, select);
     });
   }
 });
@@ -113,7 +94,7 @@ describe("the deform panel's buttons", () => {
     await w.settle();
     const cage = await w.scene.deform!.buildFfdLattice(mesh, [3, 3, 3], "bernstein", 0);
     deform({ algorithm: "ffd", ffdLattice: applyDisplacementToLattice(cage, 0, [0.4, 0, 0]) });
-    await press(<DeformPanel store={w.store} />, "Apply FFD", {
+    await expectOneEditPerClick(w, <DeformPanel store={w.store} />, "Apply FFD", {
       label: "Apply FFD",
       detail: "Ball",
       failAt: [[w.scene.deform, "applyFfd"]],
@@ -123,7 +104,7 @@ describe("the deform panel's buttons", () => {
   it("Apply ARAP", async () => {
     add("Ball", ball());
     deform({ algorithm: "arap", arapAnchors: [HELD], arapHandles: [pulled()] });
-    await press(<DeformPanel store={w.store} />, "Apply ARAP", {
+    await expectOneEditPerClick(w, <DeformPanel store={w.store} />, "Apply ARAP", {
       label: "Apply ARAP",
       detail: "Ball",
       failAt: [[w.scene.deform, "applyArap"]],
@@ -133,7 +114,7 @@ describe("the deform panel's buttons", () => {
   it("Apply Kelvinlet", async () => {
     add("Ball", ball());
     deform({ algorithm: "kelvinlet" });
-    await press(<DeformPanel store={w.store} />, "Apply Kelvinlet", {
+    await expectOneEditPerClick(w, <DeformPanel store={w.store} />, "Apply Kelvinlet", {
       label: "Apply Kelvinlet",
       detail: "Ball",
       failAt: [[w.scene.deform, "applyKelvinlet"]],
@@ -143,7 +124,7 @@ describe("the deform panel's buttons", () => {
   it("Apply XPBD", async () => {
     add("Ball", ball());
     deform({ algorithm: "xpbd", arapAnchors: [HELD] });
-    await press(<DeformPanel store={w.store} />, "Apply XPBD", {
+    await expectOneEditPerClick(w, <DeformPanel store={w.store} />, "Apply XPBD", {
       label: "Apply XPBD",
       detail: "Ball",
       failAt: [[w.scene.deform, "applyXpbd"]],
@@ -156,7 +137,7 @@ it("the sculpt toolbox: Remesh ROI", async () => {
   w.editor.toolState.setBrushPick({ mesh, point: [0, 0, 1] });
   w.editor.toolState.setSculptDyntopo(true);
   w.editor.toolState.setSculptDyntopoDetail(0.08);
-  await press(<SculptToolbox />, '[data-action="sculpt-dyntopo-apply"]', {
+  await expectOneEditPerClick(w, <SculptToolbox />, '[data-action="sculpt-dyntopo-apply"]', {
     label: "Remesh ROI",
     detail: "Ball",
     failAt: [[w.scene, "applyDyntopo"]],
@@ -178,7 +159,7 @@ describe("the repair strip", () => {
         indices: Uint32Array.from(indices),
       });
       w.editor.view.setActiveTab("repair");
-      await press(<MeshToolStrip />, `[data-action="quick-repair-${action}"]`, {
+      await expectOneEditPerClick(w, <MeshToolStrip />, `[data-action="quick-repair-${action}"]`, {
         label,
         detail: "Box",
         failAt: [[w.scene, "repair"]],

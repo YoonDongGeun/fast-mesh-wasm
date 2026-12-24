@@ -24,7 +24,7 @@ export function ModelingHollowSection(props: {
             className="preset-chip"
             data-hollow-preset={mm}
             aria-pressed={Math.abs(prep.hollowWallMm - mm) < 0.01}
-            disabled={disabled || prep.prepBusy !== null}
+            disabled={disabled}
             onClick={() => prep.setHollowWallMm(mm)}
           >
             {mm} mm
@@ -93,7 +93,7 @@ export function ModelingHollowSection(props: {
       <button
         type="button"
         className="primary modeling-primary-cta"
-        disabled={disabled || prep.prepBusy !== null}
+        disabled={disabled}
         data-modeling-hollow-run
         onClick={() => {
           if (activeItem !== null) {

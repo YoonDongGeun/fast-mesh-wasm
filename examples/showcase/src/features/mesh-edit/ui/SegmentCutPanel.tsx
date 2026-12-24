@@ -1,23 +1,25 @@
 // 2-Point Segment & Cut Panel (#294):
 // - Mode 1: 2-Point Screen-Line Plane Cut (click Point A & B -> live slicing plane ->
-//   Split into 2 Meshes, Keep Side A, or Keep Side B in 1 atomic Undo step).
+//   Split into 2 Meshes, Keep Side A, or Keep Side B).
 // - Mode 2: Multi-Point Smart Seed Segmentation (click 2, 3, 4+ seed points on the mesh ->
 //   curvature/concavity-aware watershed or WASM geodesic Voronoi -> live color preview ->
-//   1-click Split into N Segments in 1 atomic Undo step).
+//   1-click Split into N Segments).
+// Each cut and split is one edit, run by `editor.runner`.
 import type { Scene } from "fast-mesh-wasm";
 import { useScene, useSelection } from "fast-mesh-wasm/react";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useEffect, useMemo, useState } from "react";
-import { useDocument, useEditor, useToolState } from "../../../editor-core/react";
+import { useCommandRunner, useDocument, useEditor, useToolState } from "../../../editor-core/react";
+import type { Item } from "../../../editor-core/state/types";
 import { Icon } from "../../../shared/ui/Icons";
 import {
   computeScreenLineCutPlane,
   executeLineCut,
   executeSeedSplit,
+  LINE_CUT_LABELS,
   type LineCutMode,
   type SegmentAlgorithm,
   segmentColorFor,
-  type SegmentCutPort,
   segmentMeshByCurvature,
   segmentMeshByGeodesic,
 } from "../ux/segment-cut";
@@ -29,19 +31,8 @@ export function SegmentCutPanel(props: { scene: Scene | WorkerScene }) {
   const [selection] = useSelection();
   const items = useDocument((s) => s.items);
   const seg = useToolState((s) => s.segmentCut);
-  const [busy, setBusy] = useState<string | null>(null);
+  const { busy, activeLabel } = useCommandRunner();
   const [report, setReport] = useState<{ text: string; error?: boolean } | null>(null);
-
-  const segmentCutPort: SegmentCutPort = useMemo(
-    () => ({
-      adoptSceneMesh: (s, m, n) => editor.document.adoptSceneMesh(s, m, n),
-      setItemColor: (m, c) => editor.document.setItemColor(m, c),
-      getSnapshot: () => editor.document.getSnapshot(),
-      removeMesh: (s, it, opts) => editor.document.removeMesh(s, it, opts),
-      pushHistoryStep: (l, d) => editor.view.pushHistoryStep(l, d),
-    }),
-    [editor],
-  );
 
   const activeItem = useMemo(
     () => (selection !== null ? items.find((i) => i.mesh === selection) : undefined) ?? items[0] ?? null,
@@ -146,63 +137,53 @@ export function SegmentCutPanel(props: { scene: Scene | WorkerScene }) {
     [seg.previewCounts],
   );
 
-  const handleLineCut = async (mode: LineCutMode) => {
-    if (!activeItem || !linePlane || busy !== null) return;
-    setBusy(mode);
+  /** Runs a cut of `item` as one edit; `undefined` when it failed (the report says why) or another command runs. */
+  const runCut = <T,>(label: string, item: Item, failed: string, cut: () => Promise<T>): Promise<T | undefined> => {
     setReport(null);
-    try {
-      const { report: cutReport, addedItem } = await executeLineCut({
+    const onError = (err: unknown) =>
+      setReport({ text: `${failed}: ${err instanceof Error ? err.message : String(err)}`, error: true });
+    return editor.runner.run({ label, detail: item.name, onError }, cut);
+  };
+
+  const handleLineCut = async (mode: LineCutMode) => {
+    if (!activeItem || !linePlane) return;
+    const done = await runCut(LINE_CUT_LABELS[mode], activeItem, "Cut failed", () =>
+      executeLineCut({
         store,
-        app: segmentCutPort,
+        app: editor.document,
         item: activeItem,
         plane: linePlane,
         mode,
         cap: seg.lineCap,
-      });
-      editor.toolState.patchSegmentCut({ linePoints: [], lineViewDir: null });
-      const msg =
-        mode === "split"
-          ? `Split into 2 meshes (${cutReport.keptTriangles.toLocaleString()} + ${cutReport.removedTriangles.toLocaleString()} tris${addedItem ? ` · "${addedItem.name}"` : ""})`
-          : `Kept ${cutReport.keptTriangles.toLocaleString()} tris (removed ${cutReport.removedTriangles.toLocaleString()})`;
-      setReport({ text: msg });
-      editor.view.showToast(`${msg} (Ctrl+Z to undo)`, "success");
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      setReport({ text: `Cut failed: ${message}`, error: true });
-      editor.view.showToast(`Cut failed: ${message}`, "warn");
-    } finally {
-      setBusy(null);
-    }
+      }),
+    );
+    if (done === undefined) return;
+    const { report: cutReport, addedItem } = done;
+    editor.toolState.patchSegmentCut({ linePoints: [], lineViewDir: null });
+    const msg =
+      mode === "split"
+        ? `Split into 2 meshes (${cutReport.keptTriangles.toLocaleString()} + ${cutReport.removedTriangles.toLocaleString()} tris${addedItem ? ` · "${addedItem.name}"` : ""})`
+        : `Kept ${cutReport.keptTriangles.toLocaleString()} tris (removed ${cutReport.removedTriangles.toLocaleString()})`;
+    setReport({ text: msg });
+    editor.view.showToast(`${msg} (Ctrl+Z to undo)`, "success");
   };
 
+  const splitLabel = `Segment Split (${nonEmptySegments} parts)`;
   const handleSeedSplit = async () => {
-    if (!activeItem || !seg.previewLabels || nonEmptySegments < 2 || busy !== null) return;
-    setBusy("split-seeds");
-    setReport(null);
-    try {
-      const created = await executeSeedSplit({
-        store,
-        app: segmentCutPort,
-        item: activeItem,
-        seeds: seg.seeds,
-        labels: seg.previewLabels,
-        keepOriginal: seg.keepOriginal,
-      });
-      editor.toolState.patchSegmentCut({
-        seeds: [],
-        previewLabels: null,
-        previewCounts: [],
-      });
-      const msg = `Split into ${created.length} segments`;
-      setReport({ text: `${msg} (${created.map((c) => c.name).join(", ")})` });
-      editor.view.showToast(`${msg} (Ctrl+Z to undo)`, "success");
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      setReport({ text: `Segment split failed: ${message}`, error: true });
-      editor.view.showToast(`Segment split failed: ${message}`, "warn");
-    } finally {
-      setBusy(null);
-    }
+    const { previewLabels: labels, seeds, keepOriginal } = seg;
+    if (!activeItem || !labels || nonEmptySegments < 2) return;
+    const created = await runCut(splitLabel, activeItem, "Segment split failed", () =>
+      executeSeedSplit({ store, app: editor.document, item: activeItem, seeds, labels, keepOriginal }),
+    );
+    if (created === undefined) return;
+    editor.toolState.patchSegmentCut({
+      seeds: [],
+      previewLabels: null,
+      previewCounts: [],
+    });
+    const msg = `Split into ${created.length} segments`;
+    setReport({ text: `${msg} (${created.map((c) => c.name).join(", ")})` });
+    editor.view.showToast(`${msg} (Ctrl+Z to undo)`, "success");
   };
 
   const selectSegmentFaces = (seedIdx: number) => {
@@ -319,7 +300,7 @@ export function SegmentCutPanel(props: { scene: Scene | WorkerScene }) {
                   type="checkbox"
                   data-segment-line-cap
                   checked={seg.lineCap}
-                  disabled={busy !== null}
+                  disabled={busy}
                   onChange={(e) => editor.toolState.patchSegmentCut({ lineCap: e.currentTarget.checked })}
                 />
                 <span>Fill caps on cut boundary</span>
@@ -329,17 +310,17 @@ export function SegmentCutPanel(props: { scene: Scene | WorkerScene }) {
                 type="button"
                 className="primary modeling-primary-cta"
                 data-segment-line-action="split"
-                disabled={busy !== null || linePlane === null}
+                disabled={busy || linePlane === null}
                 onClick={() => void handleLineCut("split")}
               >
-                {busy === "split" ? "Splitting…" : "Split into 2 Meshes"}
+                {activeLabel === LINE_CUT_LABELS.split ? "Splitting…" : "Split into 2 Meshes"}
               </button>
 
               <div className="segment-side-grid">
                 <button
                   type="button"
                   data-segment-line-action="keepA"
-                  disabled={busy !== null || linePlane === null}
+                  disabled={busy || linePlane === null}
                   onClick={() => void handleLineCut("keepA")}
                 >
                   Keep Side A
@@ -347,7 +328,7 @@ export function SegmentCutPanel(props: { scene: Scene | WorkerScene }) {
                 <button
                   type="button"
                   data-segment-line-action="keepB"
-                  disabled={busy !== null || linePlane === null}
+                  disabled={busy || linePlane === null}
                   onClick={() => void handleLineCut("keepB")}
                 >
                   Keep Side B
@@ -358,7 +339,7 @@ export function SegmentCutPanel(props: { scene: Scene | WorkerScene }) {
                 type="button"
                 className="small"
                 data-segment-line-clear
-                disabled={busy !== null || seg.linePoints.length === 0}
+                disabled={busy || seg.linePoints.length === 0}
                 onClick={() => editor.toolState.patchSegmentCut({ linePoints: [], lineViewDir: null })}
               >
                 Clear Points
@@ -385,7 +366,7 @@ export function SegmentCutPanel(props: { scene: Scene | WorkerScene }) {
                       type="button"
                       data-segment-algorithm={alg}
                       aria-pressed={seg.algorithm === alg}
-                      disabled={busy !== null}
+                      disabled={busy}
                       onClick={() => editor.toolState.patchSegmentCut({ algorithm: alg })}
                     >
                       {label}
@@ -407,7 +388,7 @@ export function SegmentCutPanel(props: { scene: Scene | WorkerScene }) {
                       step={0.5}
                       data-segment-curvature-sensitivity
                       value={seg.curvatureSensitivity}
-                      disabled={busy !== null}
+                      disabled={busy}
                       onChange={(e) =>
                         editor.toolState.patchSegmentCut({ curvatureSensitivity: Number(e.currentTarget.value) })
                       }
@@ -421,7 +402,7 @@ export function SegmentCutPanel(props: { scene: Scene | WorkerScene }) {
                       type="checkbox"
                       data-segment-smooth-boundary
                       checked={seg.smoothBoundary}
-                      disabled={busy !== null}
+                      disabled={busy}
                       onChange={(e) => editor.toolState.patchSegmentCut({ smoothBoundary: e.currentTarget.checked })}
                     />
                     <span>Smooth seam</span>
@@ -431,7 +412,7 @@ export function SegmentCutPanel(props: { scene: Scene | WorkerScene }) {
                       type="checkbox"
                       data-segment-keep-original
                       checked={seg.keepOriginal}
-                      disabled={busy !== null}
+                      disabled={busy}
                       onChange={(e) => editor.toolState.patchSegmentCut({ keepOriginal: e.currentTarget.checked })}
                     />
                     <span>Keep original</span>
@@ -449,7 +430,7 @@ export function SegmentCutPanel(props: { scene: Scene | WorkerScene }) {
                       type="button"
                       className="small"
                       data-segment-seed-undo
-                      disabled={busy !== null || seg.seeds.length === 0}
+                      disabled={busy || seg.seeds.length === 0}
                       onClick={() => {
                         const next = seg.seeds.slice(0, -1);
                         editor.toolState.patchSegmentCut({
@@ -464,7 +445,7 @@ export function SegmentCutPanel(props: { scene: Scene | WorkerScene }) {
                       type="button"
                       className="small"
                       data-segment-seed-clear
-                      disabled={busy !== null || seg.seeds.length === 0}
+                      disabled={busy || seg.seeds.length === 0}
                       onClick={() =>
                         editor.toolState.patchSegmentCut({ seeds: [], previewLabels: null, previewCounts: [] })
                       }
@@ -525,10 +506,10 @@ export function SegmentCutPanel(props: { scene: Scene | WorkerScene }) {
                   type="button"
                   className="primary modeling-primary-cta"
                   data-segment-seeds-split
-                  disabled={busy !== null || nonEmptySegments < 2}
+                  disabled={busy || nonEmptySegments < 2}
                   onClick={() => void handleSeedSplit()}
                 >
-                  {busy === "split-seeds"
+                  {activeLabel === splitLabel
                     ? "Splitting…"
                     : nonEmptySegments >= 2
                       ? `Split into ${nonEmptySegments} Segments`

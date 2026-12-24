@@ -20,7 +20,7 @@ import { useScene } from "fast-mesh-wasm/react";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CollisionPair, Item } from "../../../editor-core/document/types";
-import { useEditor, useToolState } from "../../../editor-core/react";
+import { useCommandRunner, useEditor, useToolState } from "../../../editor-core/react";
 import { createDefaultWave6State, type Wave6CollisionState } from "../../../editor-core/state/types";
 import { worldCenter } from "../../../shared/ux/mesh-center";
 import { fromDisplayLength, type LengthUnit } from "../../../shared/ux/units";
@@ -32,6 +32,8 @@ import {
   nudgeOffset,
   summarizeCollisionStepReport,
 } from "./collision-math";
+
+const NUDGE = "Nudge B toward A";
 
 export const MODE_OPTIONS: ReadonlyArray<{ value: CollisionMode; label: string }> = [
   { value: "passThrough", label: "passThrough (Overlap)" },
@@ -112,9 +114,8 @@ export interface CollisionRulesState {
  * override (`activePair` once two different meshes are picked). The
  * `apply*` setters clamp their input and sync the scene at once; the
  * contact margin is entered in the display `unit`. `nudgeBTowardA` moves B
- * one step toward A with collision, its report landing in `lastReport` and
- * `nudgeBTowardA` moves B one step toward A with collision, its report
- * landing in `lastReport` and the tool state's `lastStepSummary`.
+ * one step toward A with collision (one edit), its report landing in
+ * `lastReport` and the tool state's `lastStepSummary`.
  */
 export function useCollisionRules(
   scene: Scene | WorkerScene,
@@ -122,26 +123,18 @@ export function useCollisionRules(
   pair: CollisionPair,
   unit: LengthUnit,
 ): CollisionRulesState {
-  const { toolState } = useEditor();
+  const { document, runner, toolState } = useEditor();
+  const { busy, activeLabel } = useCommandRunner();
   const store = useScene();
   const collision = useToolState((s) => s.wave6.collision);
   const [stiffness, setStiffness] = useState(DEFAULT_COLLISION_STIFFNESS);
   const [contactMargin, setContactMargin] = useState(DEFAULT_CONTACT_MARGIN);
   const [pairOverrides, setPairOverrides] = useState<Record<string, PairOverrideEntry>>({});
   const [lastReport, setLastReport] = useState<CollisionStepReport<MeshHandle> | null>(null);
-  const [nudging, setNudging] = useState(false);
   const [nudgeError, setNudgeError] = useState<string | null>(null);
 
   const lastSceneRef = useRef<object | null>(store.scene);
   const lastSyncedSigRef = useRef<string>(INITIAL_DEFAULT_RULE_SIG);
-  const mountedRef = useRef(true);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
 
   if (lastSceneRef.current !== store.scene) {
     lastSceneRef.current = store.scene;
@@ -267,45 +260,30 @@ export function useCollisionRules(
       return;
     }
     const [a, b] = activePair;
-    setNudging(true);
     setNudgeError(null);
-    try {
-      const [boundsA, boundsB, placeB] = await Promise.all([
-        Promise.resolve(scene.bounds(a)),
-        Promise.resolve(scene.bounds(b)),
-        Promise.resolve(scene.placement(b)),
-      ]);
+    const onError = (err: unknown) => setNudgeError(err instanceof Error ? err.message : String(err));
+    const report = await runner.run({ label: NUDGE, detail: document.itemOf(b)?.name, onError }, async () => {
+      const [boundsA, boundsB] = await Promise.all([scene.bounds(a), scene.bounds(b)]);
       if (!boundsA || !boundsB) {
-        if (mountedRef.current) {
-          setNudgeError("Empty mesh cannot be nudged.");
-        }
-        return;
+        throw new Error("Empty mesh cannot be nudged.");
       }
+      const placeB = scene.placement(b);
       const [sx, sy, sz] = nudgeOffset(worldCenter(scene, a), worldCenter(scene, b));
       const nextPlacement: PlacementInput = {
         rotation: placeB.rotation,
         translation: [placeB.translation[0] + sx, placeB.translation[1] + sy, placeB.translation[2] + sz],
         scale: placeB.scale,
       };
-      const report = await Promise.resolve(store.scene.moveWithCollision(b, nextPlacement, true));
-      if (!mountedRef.current) {
-        return;
-      }
-      const summary = summarizeCollisionStepReport(report);
-      setLastReport(report);
-      toolState.updateWave6((prev) => ({
-        ...prev,
-        collision: { ...prev.collision, lastStepSummary: summary },
-      }));
-    } catch (err) {
-      if (mountedRef.current) {
-        setNudgeError(err instanceof Error ? err.message : String(err));
-      }
-    } finally {
-      if (mountedRef.current) {
-        setNudging(false);
-      }
+      return store.scene.moveWithCollision!(b, nextPlacement, true);
+    });
+    if (report === undefined) {
+      return;
     }
+    setLastReport(report);
+    toolState.updateWave6((prev) => ({
+      ...prev,
+      collision: { ...prev.collision, lastStepSummary: summarizeCollisionStepReport(report) },
+    }));
   }
 
   return {
@@ -322,8 +300,8 @@ export function useCollisionRules(
     applyContactMargin,
     setPairOverride,
     clearPairOverride,
-    canNudge: typeof store.scene.moveWithCollision === "function",
-    nudging,
+    canNudge: !busy && typeof store.scene.moveWithCollision === "function",
+    nudging: activeLabel === NUDGE,
     nudgeError,
     lastReport,
     nudgeBTowardA,

@@ -229,20 +229,6 @@ function loopCurve(path: SurfacePath | null): Vec3[] {
   return curve;
 }
 
-/**
- * Waits until what was asked of the engine so far has landed and its change
- * records are out: a `WorkerScene` takes a cancelled step back later than
- * the call that asked for it. `mesh` is a live mesh to ask about.
- */
-export async function settleChanges(store: SceneStore, mesh: MeshHandle): Promise<void> {
-  try {
-    await store.scene.inspect?.measure(mesh);
-  } catch {
-    // Removed meanwhile: nothing more to wait for.
-  }
-  store.commitFrame();
-}
-
 /** What a trim did. */
 export interface PathTrimResult {
   keep: TrimKeep;
@@ -251,11 +237,11 @@ export interface PathTrimResult {
 }
 
 /**
- * Trims `mesh` along the closed `path`, keeping `keep`: one undo step. Of the
- * part the loop is on, the inside is the side away from its open edges, or on
- * a closed part the side with the smaller area. Other parts stay. A loop that
- * cuts nothing away is undone (see {@link settleChanges}) and throws
- * {@link NO_CUT_MESSAGE}.
+ * Trims `mesh` along the closed `path`, keeping `keep`. Of the part the loop
+ * is on, the inside is the side away from its open edges, or on a closed part
+ * the side with the smaller area. Other parts stay. A loop that cuts nothing
+ * away throws {@link NO_CUT_MESSAGE}, its imprint in the mesh: run it in an
+ * edit, which takes that back.
  */
 export async function trimAlongPath(
   store: SceneStore,
@@ -265,14 +251,7 @@ export async function trimAlongPath(
 ): Promise<PathTrimResult> {
   const curve = loopCurve(path);
   const cutAway = cutAwayCall(store.scene);
-  store.beginStep();
-  try {
-    await cutAway(mesh, curve, keep === "outside" ? "inside" : "outside");
-  } catch (err) {
-    store.cancelStep();
-    throw err;
-  }
-  store.endStep();
+  await cutAway(mesh, curve, keep === "outside" ? "inside" : "outside");
   return { keep, triangles: countLiveTriangles(store.scene.views(mesh).indices()) };
 }
 
@@ -345,13 +324,11 @@ export interface PathSplitResult {
 }
 
 /**
- * Splits `item` along the closed `path` into two meshes, one undo step:
- * `item` keeps the outside (and every part the loop is not on), a new mesh
- * named `<name> inside` (listed once the split lands) holds the inside, with
- * the origin, placement and UVs it had there. Undo makes `item` whole again
- * and removes the new mesh. A loop that cuts nothing away changes nothing:
- * the step is cancelled, the new mesh with it, and it throws
- * {@link NO_CUT_MESSAGE}.
+ * Splits `item` along the closed `path` into two meshes: `item` keeps the
+ * outside (and every part the loop is not on), a new mesh named `<name> inside`
+ * (listed once both are cut) holds the inside, with the origin, placement and
+ * UVs it had there. A loop that cuts nothing away throws {@link NO_CUT_MESSAGE},
+ * with the new mesh in the scene: run it in an edit, which takes that back.
  */
 export async function splitAlongPath(
   store: SceneStore,
@@ -370,32 +347,23 @@ export async function splitAlongPath(
   }
   const copied = whole.indices.slice(); // a Worker scene takes the added arrays away
   const { origin } = whole;
-  let copy: MeshHandle;
-  store.beginStep();
-  try {
-    copy = store.addMesh(
-      whole.positions.map((x, i) => x + origin[i % 3]),
-      whole.indices,
-      { origin, undoable: true, ...(whole.uvs ? { uvs: whole.uvs } : {}) },
-    );
-    store.setPlacement(copy, whole.placement);
-    await cutAway(item.mesh, curve, "inside");
-    await cutAway(copy, curve, "outside");
-    const others = uncutTriangles(
-      liveTriangleIds(before),
-      { before, after: indices(item.mesh) },
-      { before: copied, after: indices(copy) },
-    );
-    const drop = removalOps(indices(copy), Math.floor(scene.views(copy).positions().length / 3), others);
-    if (drop.length > 0) {
-      await store.edit(copy, drop);
-    }
-  } catch (err) {
-    // Takes the copy out again.
-    store.cancelStep();
-    throw err;
+  const copy = store.addMesh(
+    whole.positions.map((x, i) => x + origin[i % 3]),
+    whole.indices,
+    { origin, undoable: true, ...(whole.uvs ? { uvs: whole.uvs } : {}) },
+  );
+  store.setPlacement(copy, whole.placement);
+  await cutAway(item.mesh, curve, "inside");
+  await cutAway(copy, curve, "outside");
+  const others = uncutTriangles(
+    liveTriangleIds(before),
+    { before, after: indices(item.mesh) },
+    { before: copied, after: indices(copy) },
+  );
+  const drop = removalOps(indices(copy), Math.floor(scene.views(copy).positions().length / 3), others);
+  if (drop.length > 0) {
+    await store.edit(copy, drop);
   }
-  store.endStep();
   const cut = extractLiveMeshData(scene, copy);
   const insideTriangles = cut.indices.length / 3;
   const inside = host.document.listMesh(copy, {

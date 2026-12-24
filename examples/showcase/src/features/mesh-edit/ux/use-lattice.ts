@@ -1,7 +1,7 @@
 // The lattice section's behaviour (#265): its settings, the grid the engine
 // plans for them (replanned once the settings, the mesh or its selection
 // rest), the preview on a coarse grid while it is on (rebuilt the same way,
-// one at a time), and the fill as one undo step, with a one-line report. The
+// one at a time), and the fill as one edit, with a one-line report. The
 // engine calls are `engine/workbench-ops.ts`'s `planLattice`,
 // `previewLattice` and `fillLattice`: on the Worker when the scene is there,
 // so the page stays live. Nothing is planned or previewed while another
@@ -10,7 +10,7 @@ import type { LatticePlan } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { useEffect, useRef, useState } from "react";
 import type { Item } from "../../../editor-core/state/types";
-import { useEditor, useView } from "../../../editor-core/react";
+import { useCommandRunner, useEditor, useView } from "../../../editor-core/react";
 import { fillLattice, planLattice, previewLattice } from "../../../engine/workbench-ops";
 import type { LengthUnit } from "../../../shared/ux/units";
 import { worldExtent } from "../../../shared/domain/repair-metrics";
@@ -33,6 +33,8 @@ export interface LatticeLine {
   error: boolean;
 }
 
+const FILL = "Fill with Lattice";
+
 /** An engine error as a sentence, without the engine's own preamble. */
 function message(e: unknown): string {
   const text = (e instanceof Error ? e.message : String(e)).replace(/^repair operation failed: (invalid input: )?/, "");
@@ -47,6 +49,7 @@ export function useLattice(args: {
 }) {
   const { store, activeItem, units } = args;
   const editor = useEditor();
+  const { activeLabel } = useCommandRunner();
   const shown = latticePreviewOf(editor);
   const open = useView((s) => s.activeTab === "edit");
   const [settings, setSettings] = useState<LatticeSettings>(DEFAULT_LATTICE_SETTINGS);
@@ -55,7 +58,6 @@ export function useLattice(args: {
   const [previewing, setPreviewing] = useState(false);
   const [previewBusy, setPreviewBusy] = useState(false);
   const [previewLine, setPreviewLine] = useState<LatticeLine | null>(null);
-  const [busy, setBusy] = useState(false);
   const [report, setReport] = useState<LatticeLine | null>(null);
   const [revision, setRevision] = useState(0);
 
@@ -196,7 +198,7 @@ export function useLattice(args: {
 
   const run = async () => {
     const item = activeItem;
-    if (busy || item === null) {
+    if (item === null) {
       return;
     }
     const { lengths, problem, options } = optionsFor(item);
@@ -204,17 +206,15 @@ export function useLattice(args: {
       setReport({ text: problem, error: true });
       return;
     }
-    setBusy(true);
     setReport(null);
     // The walls it previews are about to be real.
     setPreviewing(false);
-    try {
-      const r = await fillLattice({ store, mesh: item.mesh, options });
+    const onError = (e: unknown) => setReport({ text: `Lattice failed: ${message(e)}`, error: true });
+    const r = await editor.runner.run({ label: FILL, detail: item.name, onError }, () =>
+      fillLattice({ store, mesh: item.mesh, options }),
+    );
+    if (r !== undefined) {
       setReport({ text: describeLattice(item.name, settings.kind, r, lengths.shell, units), error: false });
-    } catch (e) {
-      setReport({ text: `Lattice failed: ${message(e)}`, error: true });
-    } finally {
-      setBusy(false);
     }
   };
 
@@ -233,7 +233,8 @@ export function useLattice(args: {
     previewLine,
     /** Nothing to fill, a plan that failed, or a grid over the limit. */
     blocked: activeItem === null || plan.error !== null || (plan.plan !== null && !plan.plan.fits),
-    busy,
+    /** The fill runs. */
+    filling: activeLabel === FILL,
     report,
     run,
   };

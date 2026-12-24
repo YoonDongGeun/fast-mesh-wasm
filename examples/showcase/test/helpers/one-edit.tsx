@@ -88,7 +88,7 @@ export interface OneEdit {
   run(): Promise<unknown>;
   /**
    * Engine functions to fail, one after the other: each does its work and then
-   * rejects, at its first call or at the one given.
+   * rejects (or throws, if it is not async), at its first call or at the one given.
    */
   readonly failAt?: readonly (readonly [on: object | undefined, name: string, call?: number])[];
 }
@@ -104,11 +104,13 @@ function failAfterWork(on: object, name: string, call: number): () => void {
     writable: true,
     value: (...args: unknown[]) => {
       const result = real.apply(on, args);
-      return ++calls === call
-        ? Promise.resolve(result).then(() => {
-            throw new Error("no room");
-          })
-        : result;
+      if (++calls !== call) {
+        return result;
+      }
+      const fail = () => {
+        throw new Error("no room");
+      };
+      return result instanceof Promise ? result.then(fail) : fail();
     },
   });
   return () => {
@@ -118,6 +120,29 @@ function failAfterWork(on: object, name: string, call: number): () => void {
       Object.defineProperty(on, name, own);
     }
   };
+}
+
+/** Shows `node`, clicks `button` once per run (after `before`), and checks the edit. */
+export async function expectOneEditPerClick(
+  w: WorkerEditor,
+  node: ReactNode,
+  button: string,
+  edit: Omit<OneEdit, "run">,
+  before?: () => void,
+): Promise<void> {
+  await act(async () => w.settle());
+  const panel = await mountPanel(w, node);
+  try {
+    await expectOneEdit(w, {
+      ...edit,
+      run: async () => {
+        await act(async () => before?.());
+        await panel.click(button);
+      },
+    });
+  } finally {
+    await panel.close();
+  }
 }
 
 export async function expectOneEdit(w: WorkerEditor, edit: OneEdit): Promise<void> {

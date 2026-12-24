@@ -2,28 +2,31 @@
 // on the canvas (not a drag, not a pinch) raycasts the engine's BVH for the
 // armed mesh only, looking past the others, and lands the hit: its world
 // point and its face's outward world normal. The last click of a pick sets
-// the new placement (one undo step) and disarms it.
+// the new placement (one edit) and disarms it.
 import type { MeshHandle, RayHit, Scene, Vec3 } from "fast-mesh-wasm";
-import type { SceneStore } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useRef } from "react";
-import { useEditor } from "../../../editor-core/react";
+import type { Editor } from "../../../editor-core";
 import { raycastVisibleSurface } from "../../../viewport/ux/surface-raycast";
 import { useInputSlot } from "../../../viewport/ux/use-viewport-interaction";
 import { placeMesh, worldTriangleNormal } from "./placement-helpers";
-import { addPlacementHit, placementForPick, type PlacementToolHost, pickReport, placementToolOf, usePlacementTool } from "./placement-picks";
+import {
+  addPlacementHit,
+  PICK_LABELS,
+  pickReport,
+  placementForPick,
+  placementToolOf,
+  usePlacementTool,
+} from "./placement-picks";
 
 /**
  * Lands an engine hit on the armed pick: adds it while more clicks are
  * needed, and sets the placement on the last one. A hit on another mesh, or
  * with nothing armed, does nothing.
  */
-export function landPlacementHit(
-  host: PlacementToolHost,
-  store: SceneStore,
-  hit: Pick<RayHit, "mesh" | "triangle" | "point">,
-): void {
-  const pt = placementToolOf(host);
+export function landPlacementHit(editor: Editor, hit: Pick<RayHit, "mesh" | "triangle" | "point">): void {
+  const { document, runner, store } = editor;
+  const pt = placementToolOf(editor);
   const pick = pt.getSnapshot().pick;
   if (pick === null || hit.mesh !== pick.mesh) {
     return;
@@ -39,18 +42,22 @@ export function landPlacementHit(
     pt.set({ pick: next });
     return;
   }
-  try {
-    const placed = placeMesh(store, pick.mesh, (mesh) => placementForPick(mesh, next));
-    pt.set({ pick: null, report: { text: placed === null ? "Already in place" : pickReport(next), error: false } });
-  } catch (e) {
+  const label = PICK_LABELS[pick.kind];
+  const onError = (e: unknown) =>
     pt.set({ pick: null, report: { text: e instanceof Error ? e.message : String(e), error: true } });
-  }
+  runner.runSync({ label, detail: document.itemOf(pick.mesh)?.name, onError }, (ctx) => {
+    const placed = placeMesh(store, pick.mesh, (mesh) => placementForPick(mesh, next));
+    if (placed === null) {
+      ctx.markNoOp();
+    }
+    pt.set({ pick: null, report: { text: placed === null ? "Already in place" : pickReport(next), error: false } });
+  });
 }
 
 /** Takes the canvas's taps while a placement pick is armed (via PointerRouter). */
-export function usePlacementPickPointer(host: PlacementToolHost, store: SceneStore): void {
-  const editor = useEditor();
-  const armed = usePlacementTool(host, (s) => s.pick !== null);
+export function usePlacementPickPointer(editor: Editor): void {
+  const { store } = editor;
+  const armed = usePlacementTool(editor, (s) => s.pick !== null);
   const busyRef = useRef(false);
 
   useInputSlot(
@@ -63,7 +70,7 @@ export function usePlacementPickPointer(host: PlacementToolHost, store: SceneSto
         if (busyRef.current) {
           return true;
         }
-        const pick = placementToolOf(host).getSnapshot().pick;
+        const pick = placementToolOf(editor).getSnapshot().pick;
         if (pick === null) {
           return false;
         }
@@ -81,7 +88,7 @@ export function usePlacementPickPointer(host: PlacementToolHost, store: SceneSto
         )
           .then((hit) => {
             if (hit !== null) {
-              landPlacementHit(host, store, hit);
+              landPlacementHit(editor, hit);
             }
           })
           .catch(() => {

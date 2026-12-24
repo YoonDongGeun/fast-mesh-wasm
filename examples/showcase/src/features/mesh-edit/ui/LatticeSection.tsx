@@ -22,7 +22,7 @@ export function LatticeSection(props: {
   const { activeItem, units } = props;
   const l = useLattice(props);
   const { settings, lengths } = l;
-  const disabled = props.disabled || l.busy || activeItem === null;
+  const disabled = props.disabled || activeItem === null;
 
   return (
     <div className="op" data-lattice-section>
@@ -185,7 +185,7 @@ export function LatticeSection(props: {
           {l.previewLine.text}
         </p>
       ) : null}
-      {l.busy ? (
+      {l.filling ? (
         <p className="busy small" data-lattice-busy>
           Lattice: computing… <span className="progress" aria-hidden="true" />
         </p>
