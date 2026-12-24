@@ -5,7 +5,6 @@ export type InteractionKind =
   | "maskPaint"
   | "wave6Select"
   | "wave6Deform"
-  | "wave6PrintPrep"
   | "brushPick"
   | "placementPick"
   | "alignLandmarkPick"

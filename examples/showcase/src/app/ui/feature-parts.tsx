@@ -90,7 +90,6 @@ export const BuildPlateLayer = lazyPart(featureChunks.buildPlate, (m) => m.Build
 export const CreatePreviewLayer = lazyPart(featureChunks.home, (m) => m.CreatePreviewLayer);
 export const DeformHandlesLayer = lazyPart(featureChunks.sculpt, (m) => m.DeformHandlesLayer);
 export const FaceSelectionLayer = lazyPart(featureChunks.select, (m) => m.FaceSelectionLayer);
-export const HollowPlaceToolsLayer = lazyPart(featureChunks.meshEdit, (m) => m.HollowPlaceToolsLayer);
 export const InspectLayers = lazyPart(featureChunks.inspect, (m) => m.InspectLayers);
 export const LatticePreviewLayer = lazyPart(featureChunks.meshEdit, (m) => m.LatticePreviewLayer);
 export const LatticeSeeThrough = lazyPart(featureChunks.meshEdit, (m) => m.LatticeSeeThrough);
@@ -103,5 +102,6 @@ export const ReliefPreviewLayer = lazyPart(featureChunks.meshEdit, (m) => m.Reli
 export const SculptLayer = lazyPart(featureChunks.sculpt, (m) => m.SculptLayer);
 export const SculptMaskOverlay = lazyPart(featureChunks.sculpt, (m) => m.SculptMaskOverlay);
 export const SegmentCutLayer = lazyPart(featureChunks.meshEdit, (m) => m.SegmentCutLayer);
+export const SurfaceClickLayer = lazyPart(featureChunks.meshEdit, (m) => m.SurfaceClickLayer);
 export const SurfacePathLayer = lazyPart(featureChunks.inspect, (m) => m.SurfacePathLayer);
 export const TextPreviewLayer = lazyPart(featureChunks.meshEdit, (m) => m.TextPreviewLayer);

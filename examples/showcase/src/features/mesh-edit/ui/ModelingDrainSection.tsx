@@ -1,18 +1,24 @@
-// Print Prep — Drain Hole section of the Modeling & Resampling panel (#236).
-import type { Item } from "../../../editor-core/state/types";
+// Print Prep — Drain Hole section of the Modeling & Resampling panel (#236):
+// the numbers of `DrainTool`, and its two ways to punch.
+import { useEditor, useStoreSlice, useTool } from "../../../editor-core/react";
+import type { Item } from "../../../editor-core/document/types";
 import { LengthInput } from "../../../shared/ui/LengthInput";
 import { ScrubInput } from "../../../shared/ui/ScrubInput";
 import type { LengthUnit } from "../../../shared/ux/units";
-import type { usePrintPrepOps } from "../ux/use-print-prep-ops";
+import { DrainTool } from "../tools/drain-tool";
+import { PrintPrepReport } from "./PrintPrepReport";
 
 export function ModelingDrainSection(props: {
   activeItem: Item | null;
   units: LengthUnit;
-  prep: ReturnType<typeof usePrintPrepOps>;
   disabled: boolean;
   showHeading: boolean;
 }) {
-  const { activeItem, units, prep, disabled, showHeading } = props;
+  const { activeItem, units, disabled, showHeading } = props;
+  const editor = useEditor();
+  const tool = useTool(DrainTool);
+  const drain = useStoreSlice(tool, (s) => s);
+  const picking = useStoreSlice(editor.toolbox, (s) => s.tool === "drain" && s.subTool !== null);
   return (
     <div className="op modeling-card" data-modeling-drain-section>
       {showHeading ? <span className="muted">6. Print Prep — Drain Hole</span> : null}
@@ -20,20 +26,20 @@ export function ModelingDrainSection(props: {
         <label className="field">
           <span>Radius</span>
           <LengthInput
-            mm={prep.printPrep.drainParams.diameter * 0.5}
+            mm={drain.diameter / 2}
             unit={units}
             data-modeling-drain-radius
-            onMm={(mm) => prep.updateDrainParams({ diameter: Math.max(0.2, mm * 2) })}
+            onMm={(mm) => tool.set({ diameter: mm * 2 })}
           />
         </label>
         <label className="field">
           <span>Depth</span>
           <LengthInput
-            mm={prep.drainThrough ? prep.drainSavedDepthMm : prep.printPrep.drainParams.depth}
+            mm={drain.depth}
             unit={units}
-            disabled={prep.drainThrough}
+            disabled={drain.through}
             data-modeling-drain-depth
-            onMm={prep.setDrainDepth}
+            onMm={(mm) => tool.set({ depth: mm })}
           />
         </label>
       </div>
@@ -41,10 +47,10 @@ export function ModelingDrainSection(props: {
         <label className="field">
           <span>Chamfer</span>
           <LengthInput
-            mm={prep.printPrep.drainParams.outerChamfer}
+            mm={drain.outerChamfer}
             unit={units}
             data-modeling-drain-chamfer
-            onMm={(mm) => prep.updateDrainParams({ outerChamfer: Math.max(0, mm) })}
+            onMm={(mm) => tool.set({ outerChamfer: mm })}
           />
         </label>
         <ScrubInput
@@ -54,27 +60,27 @@ export function ModelingDrainSection(props: {
           step={1}
           unit="°"
           precision={0}
-          value={prep.printPrep.drainParams.taperDeg}
+          value={drain.taperDeg}
           data-modeling-drain-taper
-          onChange={(v) => prep.updateDrainParams({ taperDeg: Math.max(0, Math.min(45, v)) })}
+          onChange={(taperDeg) => tool.set({ taperDeg })}
         />
       </div>
       <div className="op-row">
         <label className="check">
           <input
             type="checkbox"
-            checked={prep.drainThrough}
+            checked={drain.through}
             data-modeling-drain-through
-            onChange={(e) => prep.setDrainThrough(e.target.checked)}
+            onChange={(e) => tool.set({ through: e.target.checked })}
           />
           <span>Through wall</span>
         </label>
         <label className="check">
           <input
             type="checkbox"
-            checked={prep.printPrep.drainParams.generatePlug}
+            checked={drain.generatePlug}
             data-modeling-drain-plug
-            onChange={(e) => prep.updateDrainParams({ generatePlug: e.target.checked })}
+            onChange={(e) => tool.set({ generatePlug: e.target.checked })}
           />
           <span>Create plug</span>
         </label>
@@ -82,11 +88,11 @@ export function ModelingDrainSection(props: {
       <div className="op-row">
         <button
           type="button"
-          className={prep.printPrep.activeTool === "drainHole" ? "primary" : undefined}
-          aria-pressed={prep.printPrep.activeTool === "drainHole"}
+          className={picking ? "primary" : undefined}
+          aria-pressed={picking}
           disabled={disabled}
           data-modeling-drain-tool
-          onClick={() => prep.toggleTool("drainHole")}
+          onClick={() => editor.openTool("drain", picking ? null : "drainHole")}
         >
           Pick Surface Point to Punch Hole
         </button>
@@ -96,13 +102,14 @@ export function ModelingDrainSection(props: {
           data-modeling-drain-center
           onClick={() => {
             if (activeItem !== null) {
-              void prep.punchAtCenter(activeItem);
+              void tool.punchCenter(activeItem);
             }
           }}
         >
           Punch at Center
         </button>
       </div>
+      <PrintPrepReport label="Drain Hole" report={drain.report} />
     </div>
   );
 }

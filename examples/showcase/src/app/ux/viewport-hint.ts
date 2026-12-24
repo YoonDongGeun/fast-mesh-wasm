@@ -13,7 +13,6 @@ export interface HintState {
   maskPaint: boolean;
   selectTool: Wave6["select"]["activeTool"];
   deformTool: Wave6["deform"]["activeTool"];
-  printTool: Wave6["printPrep"]["activeTool"];
   /** Waiting for a click to set the brush centre. */
   picking: boolean;
   /** A placement helper waits for clicks on the selected mesh (#256). */
@@ -40,12 +39,6 @@ export function viewportHint(s: HintState): string {
   }
   if (s.deformTool !== null) {
     return "Drag deformation handle in viewport · Esc disarms";
-  }
-  if (s.printTool === "drainHole") {
-    return "Click mesh surface to punch drain hole · Esc disarms";
-  }
-  if (s.printTool === "placeStamp") {
-    return "Click mesh surface to align and place stamp · Esc disarms";
   }
   if (s.picking) {
     return "Click the mesh to set the brush center · Esc cancels";

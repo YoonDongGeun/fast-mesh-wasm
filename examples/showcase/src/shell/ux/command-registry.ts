@@ -310,7 +310,6 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
           ...prev,
           select: { ...prev.select, activeTool: "box" },
           deform: { ...prev.deform, activeTool: null },
-          printPrep: { ...prev.printPrep, activeTool: null },
         }));
         view.setActiveTab("select");
       },
@@ -327,7 +326,6 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
           ...prev,
           select: { ...prev.select, activeTool: "lasso" },
           deform: { ...prev.deform, activeTool: null },
-          printPrep: { ...prev.printPrep, activeTool: null },
         }));
         view.setActiveTab("select");
       },
@@ -344,7 +342,6 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
           ...prev,
           select: { ...prev.select, activeTool: "brush" },
           deform: { ...prev.deform, activeTool: null },
-          printPrep: { ...prev.printPrep, activeTool: null },
         }));
         view.setActiveTab("select");
       },
@@ -443,34 +440,14 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       title: "Print Prep: Punch Drain Hole",
       category: "Tool",
       keywords: "hollow drain hole resin plug chamfer print prep",
-      run: () => {
-        toolState.setSculpt(null);
-        toolState.setMaskPaint(false);
-        toolState.updateWave6((prev) => ({
-          ...prev,
-          select: { ...prev.select, activeTool: null },
-          deform: { ...prev.deform, activeTool: null },
-          printPrep: { ...prev.printPrep, activeTool: "drainHole" },
-        }));
-        view.setActiveTab("edit");
-      },
+      run: () => editor.openTool("drain", "drainHole"),
     },
     {
       id: "tool:print-place-stamp",
       title: "Print Prep: Surface Stamp (Place Mesh)",
       category: "Tool",
       keywords: "place mesh stamp surface align peg boss normal",
-      run: () => {
-        toolState.setSculpt(null);
-        toolState.setMaskPaint(false);
-        toolState.updateWave6((prev) => ({
-          ...prev,
-          select: { ...prev.select, activeTool: null },
-          deform: { ...prev.deform, activeTool: null },
-          printPrep: { ...prev.printPrep, activeTool: "placeStamp" },
-        }));
-        view.setActiveTab("edit");
-      },
+      run: () => editor.openTool("stamp", "placeStamp"),
     },
     {
       id: "tool:repair-wrap",

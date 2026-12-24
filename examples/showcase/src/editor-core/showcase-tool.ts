@@ -2,7 +2,14 @@
 // while it is on, the line that says what the pointer does, the mesh it works
 // on, what a click meets, and which of the saved settings are its own.
 import type { MeshHandle, RaycastOptions, RayHit, Scene } from "fast-mesh-wasm";
-import { type PointerRay, type ReadableStore, type TapSample, Tool, type ToolBox } from "fast-mesh-wasm/editor";
+import {
+  type PointerRay,
+  type PointerSample,
+  type ReadableStore,
+  type TapSample,
+  Tool,
+  type ToolBox,
+} from "fast-mesh-wasm/editor";
 import { meshState } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { raycastVisibleSurface } from "../engine/ops/surface-raycast";
@@ -38,6 +45,10 @@ export abstract class ShowcaseTool<TState extends object = object> extends Tool<
   #life: AbortSignal = AbortSignal.abort();
   /** The last click was answered. */
   #answered: Promise<void> = Promise.resolve();
+  /** Where the pointer is, while it is over the viewport with nothing pressed. */
+  #over: PointerRay | null = null;
+  /** The life of the tool in which `hover` still waits for an answer. */
+  #hovering: AbortSignal | null = null;
 
   constructor(
     readonly editor: Editor,
@@ -85,16 +96,15 @@ export abstract class ShowcaseTool<TState extends object = object> extends Tool<
   protected pick(
     sample: TapSample,
     land: (hit: RayHit | null, ray: PointerRay) => void,
-    { accept = () => true, ...options }: PickOptions = {},
+    options?: PickOptions,
   ): boolean {
     const ray = sample.ray?.() ?? null;
     if (ray === null) {
       return false;
     }
-    const { store, toolbox, view } = this.editor;
+    const { toolbox, view } = this.editor;
     const life = this.#life;
-    const shows = (mesh: MeshHandle) => meshState(store.getSnapshot(), mesh).desired.visible && accept(mesh);
-    const answer = raycastVisibleSurface(this.scene, ray.origin, ray.direction, shows, options).then(
+    const answer = this.#meets(ray, options).then(
       (hit) => () => land(hit, ray),
       (err: unknown) => () => {
         throw err;
@@ -116,6 +126,54 @@ export abstract class ShowcaseTool<TState extends object = object> extends Tool<
       }
     });
     return true;
+  }
+
+  /**
+   * Tells `show` what the pointer is over, found as for a click: `null` for
+   * nothing, and while it is pressed or away. One question at a time, and the
+   * next for where the pointer is by then.
+   */
+  protected hover(sample: PointerSample, show: (hit: RayHit | null) => void, options?: PickOptions): void {
+    if (sample.phase !== "move" && sample.phase !== "leave") {
+      return;
+    }
+    const free = sample.phase === "move" && !sample.isExtraFinger && (sample.buttons ?? 0) === 0;
+    this.#over = free ? (sample.ray?.() ?? null) : null;
+    if (this.#over === null) {
+      show(null);
+    } else if (this.#hovering !== this.#life) {
+      void this.#followPointer(show, options);
+    }
+  }
+
+  async #followPointer(show: (hit: RayHit | null) => void, options?: PickOptions): Promise<void> {
+    const life = this.#life;
+    this.#hovering = life;
+    let asked: PointerRay | null = null;
+    while (!life.aborted && this.#over !== null && this.#over !== asked) {
+      asked = this.#over;
+      try {
+        const hit = await this.#meets(asked, options);
+        if (!life.aborted && this.#over !== null) {
+          show(hit);
+        }
+      } catch {
+        // A mesh went away meanwhile.
+        if (!life.aborted) {
+          show(null);
+        }
+      }
+    }
+    if (this.#hovering === life) {
+      this.#hovering = null;
+    }
+  }
+
+  #meets({ origin, direction }: PointerRay, { accept, ...options }: PickOptions = {}): Promise<RayHit | null> {
+    const { store } = this.editor;
+    const shows = (mesh: MeshHandle) =>
+      meshState(store.getSnapshot(), mesh).desired.visible && (accept === undefined || accept(mesh));
+    return raycastVisibleSurface(this.scene, origin, direction, shows, options);
   }
 
   /** Those of the saved settings that are this tool's. */

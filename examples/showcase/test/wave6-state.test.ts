@@ -68,11 +68,6 @@ describe("Showcase Wave 6 EditorDocument/EditorTools & adoptSceneMesh", () => {
         activeTool: "lasso",
       },
       deform: { ...prev.deform, activeTool: "ffdCage" },
-      printPrep: {
-        ...prev.printPrep,
-        activeTool: "placeStamp",
-        placeParams: { ...prev.printPrep.placeParams, stampMeshId: adopted.id },
-      },
     }));
 
     doc.setSelectedFaces(adopted.id, new Uint32Array([0, 1]));
@@ -81,12 +76,9 @@ describe("Showcase Wave 6 EditorDocument/EditorTools & adoptSceneMesh", () => {
     const afterDisarm = toolState.getSnapshot().wave6;
     expect(afterDisarm.select.activeTool).toBeNull();
     expect(afterDisarm.deform.activeTool).toBeNull();
-    expect(afterDisarm.printPrep.activeTool).toBeNull();
     expect(doc.getSnapshot().selectedFaces).toEqual({ [adopted.id]: new Uint32Array([0, 1]) });
 
     doc.removeMesh(store, adopted);
-    const afterRemove = toolState.getSnapshot().wave6;
     expect(doc.getSnapshot().selectedFaces).toEqual({});
-    expect(afterRemove.printPrep.placeParams.stampMeshId).toBeNull();
   });
 });

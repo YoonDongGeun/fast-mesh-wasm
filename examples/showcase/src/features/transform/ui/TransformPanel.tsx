@@ -46,8 +46,7 @@ export function TransformPanel(props: {
       s.maskPaint ||
       s.inspectTool !== null ||
       s.wave6.select.activeTool !== null ||
-      s.wave6.deform.activeTool !== null ||
-      s.wave6.printPrep.activeTool !== null,
+      s.wave6.deform.activeTool !== null,
   );
   const [mirrorBusy, setMirrorBusy] = useState(false);
 

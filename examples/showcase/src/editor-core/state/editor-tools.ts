@@ -76,15 +76,9 @@ export function dropItemFromToolState(
     | "repairAnalysis"
     | "inspectQuery"
     | "healerFocusRequest"
-    | "wave6"
   >,
   item: Item,
 ): Partial<EditorToolsSnapshot> {
-  let { wave6 } = slice;
-  if (wave6.printPrep.placeParams.stampMeshId === item.id) {
-    const placeParams = { ...wave6.printPrep.placeParams, stampMeshId: null };
-    wave6 = { ...wave6, printPrep: { ...wave6.printPrep, placeParams } };
-  }
   return {
     sculpt: slice.sculpt?.mesh === item.mesh ? null : slice.sculpt,
     sculptMask: slice.sculptMask?.mesh === item.mesh ? null : slice.sculptMask,
@@ -93,7 +87,6 @@ export function dropItemFromToolState(
     repairAnalysis: slice.repairAnalysis?.mesh === item.mesh ? null : slice.repairAnalysis,
     inspectQuery: slice.inspectQuery?.mesh === item.mesh ? null : slice.inspectQuery,
     healerFocusRequest: slice.healerFocusRequest?.mesh === item.mesh ? null : slice.healerFocusRequest,
-    wave6,
   };
 }
 
@@ -152,14 +145,13 @@ export function nextFocusDefectRequest(
 }
 
 export function disarmWave6ToolsInState(w: Wave6State): Wave6State | null {
-  if (w.select.activeTool === null && w.deform.activeTool === null && w.printPrep.activeTool === null) {
+  if (w.select.activeTool === null && w.deform.activeTool === null) {
     return null;
   }
   return {
     ...w,
     select: w.select.activeTool === null ? w.select : { ...w.select, activeTool: null },
     deform: w.deform.activeTool === null ? w.deform : { ...w.deform, activeTool: null },
-    printPrep: w.printPrep.activeTool === null ? w.printPrep : { ...w.printPrep, activeTool: null },
   };
 }
 

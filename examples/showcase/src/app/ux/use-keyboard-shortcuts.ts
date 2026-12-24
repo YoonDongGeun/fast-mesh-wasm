@@ -10,6 +10,8 @@ import { useEditor } from "../../editor-core/react";
 import type { GizmoMode } from "../../editor-core/state/types";
 import { cameraPresetForKey } from "../../features/view/ux/navigation-hud";
 
+const GIZMO_KEYS: Readonly<Record<string, GizmoMode | undefined>> = { t: "translate", r: "rotate", s: "scale" };
+
 export function useKeyboardShortcuts(opts: {
   selection: MeshHandle | null;
   undo: () => void;
@@ -86,15 +88,10 @@ export function useKeyboardShortcuts(opts: {
         } else if (!editor.toolbox.back()) {
           editor.clearSelection();
         }
-      } else if (key === "t") {
+      } else if (GIZMO_KEYS[key] !== undefined) {
         editor.pointer.disarmForGizmoMode();
-        setMode("translate");
-      } else if (key === "r") {
-        editor.pointer.disarmForGizmoMode();
-        setMode("rotate");
-      } else if (key === "s") {
-        editor.pointer.disarmForGizmoMode();
-        setMode("scale");
+        editor.leaveSubTool((viewport) => viewport.gizmoKeysLeave);
+        setMode(GIZMO_KEYS[key]);
       } else if (key === "f" && selection !== null) {
         focusOn(selection);
       } else if (key === "h" && selection !== null && onToggleHideSelected !== undefined) {

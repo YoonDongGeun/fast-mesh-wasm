@@ -197,7 +197,6 @@ describe("landmark alignment (#253)", () => {
         maskPaint: false,
         selectTool: null,
         deformTool: null,
-        printTool: null,
         picking: false,
         landmarkPick: true,
         selected: true,

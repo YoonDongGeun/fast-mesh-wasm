@@ -10,10 +10,9 @@ import { extractLiveMeshData } from "../../../engine/workbench-ops";
 import { hullSources } from "../../../shared/domain/repair-metrics";
 import { computeLocalExtents } from "../../transform/ux/transform-math";
 import { localToWorld } from "../ux/batch-boolean";
-import { usePrintPrepOps } from "../ux/use-print-prep-ops";
+import { useHollow } from "../ux/use-hollow";
 import { BatchBooleanSection } from "./BatchBooleanSection";
 import { ExtrudeSection } from "./ExtrudeSection";
-import { findCenterSurfaceHit } from "./HollowPlaceToolsLayer";
 import { IsotropicRemeshSection } from "./IsotropicRemeshSection";
 import { LatticeSection } from "./LatticeSection";
 import { ModelingBooleanSection } from "./ModelingBooleanSection";
@@ -49,7 +48,7 @@ export function ModelingPanel(props: { tool?: ModelingToolId | null }) {
   const items = useDocument((s) => s.items);
   const multi = useDocument((s) => s.multi);
   const units = useView((s) => s.units);
-  const prep = usePrintPrepOps({ store, findCenterHit: findCenterSurfaceHit });
+  const hollow = useHollow();
 
   const selectedItem = selection === null ? null : (items.find((i) => i.mesh === selection) ?? null);
   const activeItem = selectedItem ?? items[0] ?? null;
@@ -184,7 +183,7 @@ export function ModelingPanel(props: { tool?: ModelingToolId | null }) {
             <ModelingHollowSection
               activeItem={activeItem}
               units={units}
-              prep={prep}
+              hollow={hollow}
               disabled={disabled}
               showHeading={showHeading}
             />
@@ -200,7 +199,6 @@ export function ModelingPanel(props: { tool?: ModelingToolId | null }) {
             <ModelingDrainSection
               activeItem={activeItem}
               units={units}
-              prep={prep}
               disabled={disabled}
               showHeading={showHeading}
             />
@@ -212,16 +210,9 @@ export function ModelingPanel(props: { tool?: ModelingToolId | null }) {
               items={items}
               activeItem={activeItem}
               units={units}
-              prep={prep}
               disabled={disabled}
               showHeading={showHeading}
             />
-          ) : null}
-
-          {prep.prepReport !== null ? (
-            <p className={prep.prepReport.error ? "report error" : "report"} data-modeling-print-prep-report>
-              <strong>{prep.prepReport.label}:</strong> {prep.prepReport.text}
-            </p>
           ) : null}
         </>
       )}

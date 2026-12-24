@@ -1,22 +1,27 @@
 // Print Prep — Surface Stamp (Place Mesh) section of the Modeling & Resampling
-// panel (#236, #260).
+// panel (#236, #260): the settings of `StampTool`.
 import type { PlaceUpAxis } from "fast-mesh-wasm";
-import type { Item } from "../../../editor-core/state/types";
+import { useEditor, useStoreSlice, useTool } from "../../../editor-core/react";
+import type { Item } from "../../../editor-core/document/types";
 import { LengthInput } from "../../../shared/ui/LengthInput";
 import { ScrubInput } from "../../../shared/ui/ScrubInput";
 import type { LengthUnit } from "../../../shared/ux/units";
-import type { usePrintPrepOps } from "../ux/use-print-prep-ops";
+import { StampTool } from "../tools/stamp-tool";
+import type { StampParams } from "../ux/surface-stamp";
 import { TextStampFields } from "./TextStampFields";
 
 export function ModelingStampSection(props: {
   items: readonly Item[];
   activeItem: Item | null;
   units: LengthUnit;
-  prep: ReturnType<typeof usePrintPrepOps>;
   disabled: boolean;
   showHeading: boolean;
 }) {
-  const { items, activeItem, units, prep, disabled, showHeading } = props;
+  const { items, activeItem, units, disabled, showHeading } = props;
+  const editor = useEditor();
+  const tool = useTool(StampTool);
+  const stamp = useStoreSlice(tool, (s) => s);
+  const picking = useStoreSlice(editor.toolbox, (s) => s.tool === "stamp" && s.subTool !== null);
   return (
     <div className="op modeling-card" data-modeling-place-section>
       {showHeading ? <span className="muted">7. Print Prep — Surface Stamp (Place Mesh)</span> : null}
@@ -24,13 +29,9 @@ export function ModelingStampSection(props: {
         <label className="field">
           <span>Stamp</span>
           <select
-            value={prep.printPrep.placeParams.stampSource}
+            value={stamp.stampSource}
             data-modeling-place-source
-            onChange={(e) =>
-              prep.updatePlaceParams({
-                stampSource: e.target.value as typeof prep.printPrep.placeParams.stampSource,
-              })
-            }
+            onChange={(e) => tool.set({ stampSource: e.target.value as StampParams["stampSource"] })}
           >
             <option value="peg">Peg</option>
             <option value="hexBoss">Hex Boss</option>
@@ -43,11 +44,9 @@ export function ModelingStampSection(props: {
         <label className="field">
           <span>Scene Stamp</span>
           <select
-            value={
-              prep.printPrep.placeParams.stampMeshId === null ? "" : String(prep.printPrep.placeParams.stampMeshId)
-            }
+            value={items.find((item) => item.mesh === stamp.stampMesh)?.id ?? ""}
             data-modeling-place-stamp-mesh
-            onChange={(e) => prep.pickSceneStamp(e.target.value)}
+            onChange={(e) => tool.takeMesh(items.find((item) => String(item.id) === e.target.value)?.mesh ?? null)}
           >
             <option value="">Built-in preset</option>
             {items
@@ -60,18 +59,14 @@ export function ModelingStampSection(props: {
           </select>
         </label>
       </div>
-      {prep.printPrep.placeParams.stampSource === "text" ? <TextStampFields /> : null}
+      {stamp.stampSource === "text" ? <TextStampFields /> : null}
       <div className="op-row">
         <label className="field">
           <span>Mode</span>
           <select
-            value={prep.printPrep.placeParams.mode}
+            value={stamp.mode}
             data-modeling-place-mode
-            onChange={(e) =>
-              prep.updatePlaceParams({
-                mode: e.target.value as typeof prep.printPrep.placeParams.mode,
-              })
-            }
+            onChange={(e) => tool.set({ mode: e.target.value as StampParams["mode"] })}
           >
             <option value="embedUnion">Embed & Union</option>
             <option value="engraveSubtract">Engrave</option>
@@ -81,11 +76,9 @@ export function ModelingStampSection(props: {
         <label className="field">
           <span>Up Axis</span>
           <select
-            value={prep.printPrep.placeParams.upAxis}
+            value={stamp.upAxis}
             data-modeling-place-up-axis
-            onChange={(e) =>
-              prep.updatePlaceParams({ upAxis: e.target.value as PlaceUpAxis })
-            }
+            onChange={(e) => tool.set({ upAxis: e.target.value as PlaceUpAxis })}
           >
             <option value="posZ">+Z (posZ)</option>
             <option value="negZ">-Z (negZ)</option>
@@ -101,16 +94,16 @@ export function ModelingStampSection(props: {
           max={10}
           step={0.1}
           unit="×"
-          value={prep.printPrep.placeParams.uniformScale}
+          value={stamp.uniformScale}
           data-modeling-place-scale
-          onChange={(v) => prep.updatePlaceParams({ uniformScale: Math.max(0.05, v) })}
+          onChange={(uniformScale) => tool.set({ uniformScale })}
         />
         <LengthInput
           label="Embed"
-          mm={prep.printPrep.placeParams.embedDepth}
+          mm={stamp.embedDepth}
           unit={units}
           data-modeling-place-embed-depth
-          onMm={(mm) => prep.updatePlaceParams({ embedDepth: mm })}
+          onMm={(embedDepth) => tool.set({ embedDepth })}
         />
         <ScrubInput
           label="Spin"
@@ -119,29 +112,27 @@ export function ModelingStampSection(props: {
           step={5}
           unit="°"
           precision={0}
-          value={prep.printPrep.placeParams.twistDeg}
+          value={stamp.twistDeg}
           data-modeling-place-spin
-          onChange={(v) => prep.updatePlaceParams({ twistDeg: v })}
+          onChange={(twistDeg) => tool.set({ twistDeg })}
         />
       </div>
       <div className="op-row">
         <label className="check">
           <input
             type="checkbox"
-            checked={prep.placeAlignToNormal}
+            checked={stamp.alignToNormal}
             data-modeling-place-align-normal
-            onChange={(e) => prep.setAlignToNormal(e.target.checked)}
+            onChange={(e) => tool.set({ alignToNormal: e.target.checked })}
           />
           <span>Align to normal</span>
         </label>
         <label className="check">
           <input
             type="checkbox"
-            checked={prep.printPrep.placeParams.conformToSurface}
+            checked={stamp.conformToSurface}
             data-modeling-place-conform
-            onChange={(e) =>
-              prep.updatePlaceParams({ conformToSurface: e.target.checked })
-            }
+            onChange={(e) => tool.set({ conformToSurface: e.target.checked })}
           />
           <span>Conform to surface</span>
         </label>
@@ -149,11 +140,11 @@ export function ModelingStampSection(props: {
       <div className="op-row">
         <button
           type="button"
-          className={prep.printPrep.activeTool === "placeStamp" ? "primary" : undefined}
-          aria-pressed={prep.printPrep.activeTool === "placeStamp"}
+          className={picking ? "primary" : undefined}
+          aria-pressed={picking}
           disabled={disabled}
           data-modeling-place-tool
-          onClick={() => prep.toggleTool("placeStamp")}
+          onClick={() => editor.openTool("stamp", picking ? null : "placeStamp")}
         >
           Click Surface to Place Stamp
         </button>

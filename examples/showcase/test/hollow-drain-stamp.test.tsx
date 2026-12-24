@@ -2,19 +2,17 @@ import { type MeshHandle, Scene, type Vec3 } from "fast-mesh-wasm";
 import { SceneProvider } from "fast-mesh-wasm/react";
 import { SceneStore } from "fast-mesh-wasm/store";
 import { renderToStaticMarkup } from "react-dom/server";
+import { Quaternion, Vector3 } from "three";
 import { afterEach, describe, expect, it } from "vitest";
 import { EditorProvider } from "../src/editor-core/react";
 import { ModelingPanel } from "../src/features/mesh-edit/ui/ModelingPanel";
 import { createTestEditor } from "./helpers/editor-harness";
 import { selectMesh } from "../src/features/select/ux/selection";
-import { findCenterSurfaceHit } from "../src/features/mesh-edit/ui/HollowPlaceToolsLayer";
-import {
-  executeDrainHoleAtHit,
-  executePlaceStampAtHit,
-  getPlaceAlignToNormal,
-  runHollowMeshOp,
-  setPlaceAlignToNormal,
-} from "../src/features/mesh-edit/ux/print-prep-ops";
+import { DrainTool } from "../src/features/mesh-edit/tools/drain-tool";
+import { StampTool } from "../src/features/mesh-edit/tools/stamp-tool";
+import { DEFAULT_DRAIN, executeDrainHoleAtHit, findCenterSurfaceHit } from "../src/features/mesh-edit/ux/drain-hole";
+import { runHollowMeshOp } from "../src/features/mesh-edit/ux/hollow";
+import { DEFAULT_STAMP, executePlaceStampAtHit } from "../src/features/mesh-edit/ux/surface-stamp";
 import { createBuiltinStampMeshGeometry } from "../src/features/mesh-edit/ux/stamp-geometry";
 import { computeHitPointAndWorldNormal, orientationFromSurfaceNormal } from "../src/features/mesh-edit/ux/surface-orientation";
 
@@ -169,46 +167,32 @@ describe("Issue #236 Hollowing, Drain Holes & Place Mesh UI + Tools", () => {
     expect(stampSelectMatch![1]).toContain(`value="${stampItem.id}"`);
     expect(stampSelectMatch![1]).not.toContain(`value="${targetItem.id}"`);
 
-    // Verify activeTool & Wave 6 Print Prep state reflection in rendered HTML
-    const prev = editor.toolState.getSnapshot().wave6.printPrep;
-    editor.toolState.updateWave6({
-      printPrep: {
-        ...prev,
-        activeTool: "drainHole",
-        drainParams: { ...prev.drainParams, generatePlug: true, depth: 0 },
-        placeParams: { ...prev.placeParams, stampSource: "sceneMesh", stampMeshId: stampItem.id },
-      },
-    });
+    // The sections show what the tools are set to, and which one waits for a click.
+    const drain = editor.toolbox.get(DrainTool)!;
+    const stamp = editor.toolbox.get(StampTool)!;
+    drain.set({ generatePlug: true, through: true });
+    stamp.takeMesh(stampItem.mesh);
+    stamp.set({ alignToNormal: false });
+    editor.openTool("drain", "drainHole");
     const armedDrainHtml = renderHtml();
-    expect(armedDrainHtml).toMatch(/aria-pressed="true"[^>]*data-modeling-drain-tool|data-modeling-drain-tool[^>]*aria-pressed="true"/);
+    expect(armedDrainHtml).toMatch(/aria-pressed="true"[^>]*data-modeling-drain-tool/);
     expect(armedDrainHtml).toMatch(/disabled[^>]*data-modeling-drain-depth|data-modeling-drain-depth[^>]*disabled/);
     expect(armedDrainHtml).toMatch(/data-modeling-drain-plug[^>]*checked|checked[^>]*data-modeling-drain-plug/);
+    expect(armedDrainHtml).toMatch(new RegExp(`<option value="${stampItem.id}" selected="">`));
+    expect(armedDrainHtml).toMatch(/type="checkbox" data-modeling-place-align-normal/);
 
-    editor.toolState.updateWave6({
-      printPrep: {
-        ...editor.toolState.getSnapshot().wave6.printPrep,
-        activeTool: "placeStamp",
-      },
-    });
+    editor.openTool("stamp", "placeStamp");
     const armedPlaceHtml = renderHtml();
-    expect(armedPlaceHtml).toMatch(/aria-pressed="true"[^>]*data-modeling-place-tool|data-modeling-place-tool[^>]*aria-pressed="true"/);
-
-    setPlaceAlignToNormal(editor, false);
-    expect(getPlaceAlignToNormal(editor)).toBe(false);
-    setPlaceAlignToNormal(editor, true);
-    expect(getPlaceAlignToNormal(editor)).toBe(true);
+    expect(armedPlaceHtml).toMatch(/aria-pressed="true"[^>]*data-modeling-place-tool/);
+    expect(armedPlaceHtml).toMatch(/aria-pressed="false"[^>]*data-modeling-drain-tool/);
   });
 
   it("computes orientation from surface normal, world hit normal under scale, and valid builtin stamps", () => {
-    const orientX = orientationFromSurfaceNormal([1, 0, 0]);
-    expect(orientX.axis).toEqual([1, 0, 0]);
-    expect(orientX.matrix4[8]).toBeCloseTo(1, 5);
-    expect(orientX.matrix4[9]).toBeCloseTo(0, 5);
-    expect(orientX.matrix4[10]).toBeCloseTo(0, 5);
-
-    const orientTwisted = orientationFromSurfaceNormal([0, 0, 1], Math.PI * 0.5);
-    expect(orientTwisted.matrix4[0]).toBeCloseTo(0, 5);
-    expect(orientTwisted.matrix4[1]).toBeCloseTo(1, 5);
+    const turned = (v: Vec3, by: Parameters<typeof orientationFromSurfaceNormal>) =>
+      new Vector3(...v).applyQuaternion(new Quaternion(...orientationFromSurfaceNormal(...by))).toArray();
+    const near = (...v: Vec3) => v.map((c) => expect.closeTo(c, 5));
+    expect(turned([0, 0, 1], [[1, 0, 0]])).toEqual(near(1, 0, 0));
+    expect(turned([1, 0, 0], [[0, 0, 1], Math.PI / 2])).toEqual(near(0, 1, 0));
 
     for (const kind of ["peg", "hexBoss", "dome", "cube"] as const) {
       const geom = createBuiltinStampMeshGeometry(kind);
@@ -256,7 +240,7 @@ describe("Issue #236 Hollowing, Drain Holes & Place Mesh UI + Tools", () => {
   });
 
   it("executeDrainHoleAtHit punches drain hole at center hit and adopts plug mesh as visible in SceneStore", async () => {
-    const { store, editor, targetItem } = createHarness();
+    const { scene, store, editor, targetItem } = createHarness();
     cleanups.push(() => store.dispose());
 
     await runHollowMeshOp({
@@ -268,7 +252,7 @@ describe("Issue #236 Hollowing, Drain Holes & Place Mesh UI + Tools", () => {
       },
     });
 
-    const centerHit = await findCenterSurfaceHit(store.scene, targetItem.mesh);
+    const centerHit = await findCenterSurfaceHit(scene, targetItem.mesh);
     expect(centerHit).not.toBeNull();
     expect(centerHit!.point[2]).toBeCloseTo(10, 3);
     expect(centerHit!.normal[2]).toBeCloseTo(1, 3);
@@ -280,14 +264,7 @@ describe("Issue #236 Hollowing, Drain Holes & Place Mesh UI + Tools", () => {
       targetName: targetItem.name,
       hitPoint: centerHit!.point,
       hitNormal: centerHit!.normal,
-      drainParams: {
-        diameter: 4.0,
-        depth: 0,
-        outerChamfer: 0.4,
-        taperDeg: 5,
-        generatePlug: true,
-      },
-      through: true,
+      params: { ...DEFAULT_DRAIN, through: true, outerChamfer: 0.4, taperDeg: 5, generatePlug: true },
     });
 
     expect(drainRes.report.holesPunched).toBe(1);
@@ -310,29 +287,17 @@ describe("Issue #236 Hollowing, Drain Holes & Place Mesh UI + Tools", () => {
 
     for (const upAxis of upAxes) {
       const { store, editor, targetItem, stampItem } = createHarness();
-      const basePlaceParams = editor.toolState.getSnapshot().wave6.printPrep.placeParams;
-
       const hitPoint: Vec3 = [0, 0, 10];
       const hitNormal: Vec3 = [0, 0, 1];
 
       const unionRes = await executePlaceStampAtHit({
         store,
-      app: editor.document,
+        app: editor.document,
         target: targetItem.mesh,
         targetName: targetItem.name,
         hitPoint,
         hitNormal,
-        placeParams: {
-          ...basePlaceParams,
-          stampSource: "sceneMesh",
-          stampMeshId: stampItem.id,
-          mode: "embedUnion",
-          upAxis,
-          embedDepth: 0.5,
-          uniformScale: 1.0,
-          twistDeg: 15,
-          conformToSurface: false,
-        },
+        params: { ...DEFAULT_STAMP, stampSource: "sceneMesh", stampMesh: stampItem.mesh, upAxis, twistDeg: 15 },
       });
 
       expect(unionRes.report.transform.translation[0]).toBeCloseTo(0, 1);
@@ -342,22 +307,12 @@ describe("Issue #236 Hollowing, Drain Holes & Place Mesh UI + Tools", () => {
 
       const sepRes = await executePlaceStampAtHit({
         store,
-      app: editor.document,
+        app: editor.document,
         target: targetItem.mesh,
         targetName: targetItem.name,
         hitPoint: [10, 0, 0],
         hitNormal: [1, 0, 0],
-        placeParams: {
-          ...basePlaceParams,
-          stampSource: "peg",
-          stampMeshId: null,
-          mode: "keepSeparate",
-          upAxis,
-          embedDepth: 0.25,
-          uniformScale: 0.8,
-          twistDeg: 0,
-          conformToSurface: false,
-        },
+        params: { ...DEFAULT_STAMP, mode: "keepSeparate", upAxis, embedDepth: 0.25, uniformScale: 0.8 },
       });
 
       expect(sepRes.added).not.toBeNull();

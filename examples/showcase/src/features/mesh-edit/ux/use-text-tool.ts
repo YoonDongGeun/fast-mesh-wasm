@@ -1,22 +1,20 @@
 // The Text dialog's form (#260): the text and its letter height, depth,
-// spacing and curve detail (kept in the app's Place Mesh settings, so the
-// dialog, the Surface Stamp section and the viewport tool share one text),
-// the name, centre and rotation of a created mesh; the live preview, rebuilt
-// once edits settle; Create, which adds the text as a mesh in one edit (as
-// the Create dialog adds a shape), selects it and closes the dialog; and
-// Emboss or Engrave, which arm Place Mesh with the text as its stamp.
+// spacing and curve detail (`StampTool` keeps them: the stamp writes the same
+// text), the name, centre and rotation of a created mesh; the live preview,
+// rebuilt once edits settle; Create, which adds the text as a mesh in one edit
+// (as the Create dialog adds a shape), selects it and closes the dialog; and
+// Emboss or Engrave, which go on to a click on a surface.
 import { useScene, useSelection } from "fast-mesh-wasm/react";
 import { useEffect, useState } from "react";
 import type { Vec3 } from "../../../io/mesh-data";
-import { useCommandRunner, useDocument, useEditor, useTool, useToolState, useView } from "../../../editor-core/react";
-import type { EditorTools } from "../../../editor-core/state/editor-tools";
+import { useCommandRunner, useDocument, useEditor, useStoreSlice, useTool, useView } from "../../../editor-core/react";
 import { ADD_MESH, addPrimitive, allLanded, PREVIEW_DEBOUNCE_MS, uniqueName } from "../../../engine/ops/create-mesh";
 import { selectMesh } from "../../select/ux/selection";
 import { formatLength } from "../../../shared/ux/units";
+import { StampTool, type TextStampMode } from "../tools/stamp-tool";
 import { TextTool } from "../tools/text-tool";
 import { loadTextFont, type TypefaceFont } from "./text-font";
 import { buildTextMesh, type TextMesh, type TextParams, textParamsProblem } from "./text-mesh";
-import { armTextStamp, type TextStampMode } from "./text-stamp";
 
 function message(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
@@ -60,17 +58,6 @@ export function describeTextMesh(mesh: TextMesh, unit: Parameters<typeof formatL
   return parts.join(" · ");
 }
 
-/** Updates `tools`'s text (the Place Mesh text) with `patch`. */
-export function updateText(tools: Pick<EditorTools, "updateWave6">, patch: Partial<TextParams>): void {
-  tools.updateWave6((prev) => ({
-    ...prev,
-    printPrep: {
-      ...prev.printPrep,
-      placeParams: { ...prev.printPrep.placeParams, text: { ...prev.printPrep.placeParams.text, ...patch } },
-    },
-  }));
-}
-
 export function useTextTool() {
   const editor = useEditor();
   const { busy, activeLabel } = useCommandRunner();
@@ -79,7 +66,8 @@ export function useTextTool() {
   const tool = useTool(TextTool);
   const units = useView((s) => s.units);
   const items = useDocument((s) => s.items);
-  const text = useToolState((s) => s.wave6.printPrep.placeParams.text);
+  const stamp = useTool(StampTool);
+  const text = useStoreSlice(stamp, (s) => s.text);
   const [font, setFont] = useState<TypefaceFont | null>(null);
   const [nameDraft, setNameDraft] = useState<string | null>(null);
   const name = nameDraft ?? uniqueName(defaultTextName(text.text), items.map((i) => i.name));
@@ -161,13 +149,11 @@ export function useTextTool() {
     }
   };
 
-  /** Arms Place Mesh with this text, to emboss or engrave it where the surface is clicked. */
+  /** Goes on to a click on a surface, to emboss or engrave the text there. */
   const placeOnSurface = (mode: TextStampMode) => {
-    if (problem !== null) {
-      return;
+    if (problem === null) {
+      stamp.placeText(mode);
     }
-    armTextStamp(editor, text, mode);
-    editor.closeTool();
   };
 
   const pending = problem === null && (font === null || built?.key !== key);
@@ -187,7 +173,7 @@ export function useTextTool() {
 
   return {
     text,
-    setText: (patch: Partial<TextParams>) => updateText(editor.toolState, patch),
+    setText: (patch: Partial<TextParams>) => stamp.setText(patch),
     name,
     setName: setNameDraft,
     centre,

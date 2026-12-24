@@ -25,7 +25,6 @@ export const MODAL_INPUT_SLOTS = [
   "sculpt",
   "maskPaint",
   "faceSelect",
-  "printPrep",
   "landmarkPick",
   "placementPick",
   "surfacePathPick",

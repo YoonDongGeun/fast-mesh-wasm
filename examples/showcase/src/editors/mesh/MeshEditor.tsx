@@ -174,7 +174,6 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
   const maskPaint = useToolState((s) => s.maskPaint);
   const wave6SelectTool = useToolState((s) => s.wave6.select.activeTool);
   const wave6DeformTool = useToolState((s) => s.wave6.deform.activeTool);
-  const wave6PrintTool = useToolState((s) => s.wave6.printPrep.activeTool);
   const placementPick = usePlacementTool(editor, (s) => s.pick);
   const landmarkPick = useAlignTool(editor, (s) => s.landmarks?.picking === true);
   const surfacePick = useSurfacePath(editor, (s) => s.armed);
@@ -408,7 +407,6 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
               maskPaint,
               selectTool: wave6SelectTool,
               deformTool: wave6DeformTool,
-              printTool: wave6PrintTool,
               picking: picking !== null,
               placementPick: placementPick !== null,
               landmarkPick,

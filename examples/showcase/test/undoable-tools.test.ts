@@ -14,7 +14,8 @@ import { getMeshMaterialCache } from "../src/viewport/ux/mesh-material-cache";
 import { runWrap } from "../src/engine/workbench-ops";
 import { splitAlongPath } from "../src/features/inspect/ux/surface-path-actions";
 import { closePath, extendPath, type SurfacePath, startPath, traceLeg } from "../src/features/inspect/ux/surface-paths";
-import { executeDrainHoleAtHit, executePlaceStampAtHit } from "../src/features/mesh-edit/ux/print-prep-ops";
+import { DEFAULT_DRAIN, executeDrainHoleAtHit } from "../src/features/mesh-edit/ux/drain-hole";
+import { DEFAULT_STAMP, executePlaceStampAtHit } from "../src/features/mesh-edit/ux/surface-stamp";
 import { joinMeshes } from "../src/features/mesh-repair/ux/join";
 import { createSyntheticSphereCloud } from "../src/features/points/ux/point-cloud";
 import { countLiveTriangles } from "../src/features/select/ux/face-sets";
@@ -301,7 +302,7 @@ for (const [mode, open] of [
           targetName: "A",
           hitPoint: [0, 0, 5],
           hitNormal: [0, 0, 1],
-          drainParams: { diameter: 2, depth: 3, outerChamfer: 0.2, taperDeg: 2, generatePlug: true },
+          params: { ...DEFAULT_DRAIN, diameter: 2, depth: 3, outerChamfer: 0.2, taperDeg: 2, generatePlug: true },
         }),
       );
       await h.settle();
@@ -326,15 +327,12 @@ for (const [mode, open] of [
           targetName: "A",
           hitPoint: [5, 0, 0],
           hitNormal: [1, 0, 0],
-          placeParams: {
-            ...h.editor.toolState.getSnapshot().wave6.printPrep.placeParams,
+          params: {
+            ...DEFAULT_STAMP,
             stampSource,
-            stampMeshId: stampSource === "sceneMesh" ? stamp.id : null,
+            stampMesh: stampSource === "sceneMesh" ? stamp.mesh : null,
             mode: "keepSeparate",
-            uniformScale: 1,
             embedDepth: 0.25,
-            twistDeg: 0,
-            conformToSurface: false,
           },
         }),
       );

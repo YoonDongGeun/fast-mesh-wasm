@@ -19,7 +19,8 @@ import {
   traceLeg,
 } from "../../src/features/inspect/ux/surface-paths";
 import { SegmentCutTool } from "../../src/features/mesh-edit/tools/segment-cut-tool";
-import { HollowPlaceToolsLayer } from "../../src/features/mesh-edit/ui/HollowPlaceToolsLayer";
+import { DrainTool } from "../../src/features/mesh-edit/tools/drain-tool";
+import { StampTool } from "../../src/features/mesh-edit/tools/stamp-tool";
 import { ModelingPanel } from "../../src/features/mesh-edit/ui/ModelingPanel";
 import { SegmentCutPanel } from "../../src/features/mesh-edit/ui/SegmentCutPanel";
 import { PlacementPicksLayer } from "../../src/features/transform/ui/PlacementPicksLayer";
@@ -80,10 +81,6 @@ const vertexAt = (positions: ArrayLike<number>, at: readonly number[]): number =
 const pointOf = (positions: ArrayLike<number>, v: number) =>
   [positions[v * 3], positions[v * 3 + 1], positions[v * 3 + 2]] as [number, number, number];
 
-const printPrep = (patch: Partial<ReturnType<typeof prepNow>>) =>
-  w.editor.toolState.updateWave6({ printPrep: { ...prepNow(), ...patch } });
-const prepNow = () => w.editor.toolState.getSnapshot().wave6.printPrep;
-
 describe("the modeling panel", () => {
   it("Hollow Mesh", async () => {
     w.addCube("Box", 5);
@@ -96,7 +93,7 @@ describe("the modeling panel", () => {
 
   it("Drain Hole at the centre, with its plug", async () => {
     w.addCube("Box", 5);
-    printPrep({ drainParams: { ...prepNow().drainParams, depth: 3, generatePlug: true } });
+    w.editor.toolbox.get(DrainTool)!.set({ depth: 3, generatePlug: true });
     await expectOneEditPerClick(w, <ModelingPanel tool="drain" />, "[data-modeling-drain-center]", {
       label: "Drain Hole",
       detail: "Box",
@@ -125,8 +122,9 @@ describe("a click on a mesh", () => {
   it("punches a Drain Hole", async () => {
     const box = w.addCube("Box", 2);
     await settle();
-    printPrep({ activeTool: "drainHole", drainParams: { ...prepNow().drainParams, diameter: 1, depth: 1 } });
-    viewport = await openViewport(w, [box], <HollowPlaceToolsLayer store={w.store} />);
+    w.editor.toolbox.get(DrainTool)!.set({ diameter: 1, depth: 1 });
+    w.editor.openTool("drain", "drainHole");
+    viewport = await openViewport(w, [box], null);
     await expectOneEdit(w, {
       label: "Drain Hole",
       detail: "Box",
@@ -142,8 +140,9 @@ describe("a click on a mesh", () => {
     it(`presses a Surface Stamp (${mode})`, async () => {
       const box = w.addCube("Box", 2);
       await settle();
-      printPrep({ activeTool: "placeStamp", placeParams: { ...prepNow().placeParams, uniformScale: 0.3, mode } });
-      viewport = await openViewport(w, [box], <HollowPlaceToolsLayer store={w.store} />);
+      w.editor.toolbox.get(StampTool)!.set({ uniformScale: 0.3, mode });
+      w.editor.openTool("stamp", "placeStamp");
+      viewport = await openViewport(w, [box], null);
       await expectOneEdit(w, {
         label: "Surface Stamp",
         detail: "Box",

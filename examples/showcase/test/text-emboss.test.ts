@@ -6,8 +6,7 @@ import { generatePrimitive, Scene, type Vec3 } from "fast-mesh-wasm";
 import { createSceneStore } from "fast-mesh-wasm/store";
 import * as THREE from "three";
 import { afterEach, describe, expect, it } from "vitest";
-import { createDefaultWave6State, type Wave6PrintPrepState } from "../src/editor-core/state/types";
-import { executePlaceStampAtHit } from "../src/features/mesh-edit/ux/print-prep-ops";
+import { DEFAULT_STAMP, executePlaceStampAtHit, type StampParams } from "../src/features/mesh-edit/ux/surface-stamp";
 import { orientationFromSurfaceNormal } from "../src/features/mesh-edit/ux/surface-orientation";
 import { type Contour, loadTextFont } from "../src/features/mesh-edit/ux/text-font";
 import {
@@ -16,7 +15,7 @@ import {
   layoutText,
   type TextParams,
 } from "../src/features/mesh-edit/ux/text-mesh";
-import { armTextStamp, textStampEffect, textStampGeometry } from "../src/features/mesh-edit/ux/text-stamp";
+import { textStampEffect, textStampGeometry } from "../src/features/mesh-edit/ux/text-stamp";
 import { createTestEditor } from "./helpers/editor-harness";
 
 const cleanups: (() => void)[] = [];
@@ -50,9 +49,9 @@ function sphereScene() {
 
 const TEXT: TextParams = { ...DEFAULT_TEXT_PARAMS, text: "AB8", size: 6, depth: 1.5 };
 
-function placeParams(patch: Partial<Wave6PrintPrepState["placeParams"]>): Wave6PrintPrepState["placeParams"] {
+function stampParams(patch: Partial<StampParams>): StampParams {
   return {
-    ...createDefaultWave6State().printPrep.placeParams,
+    ...DEFAULT_STAMP,
     stampSource: "text",
     text: TEXT,
     embedDepth: 0.5,
@@ -152,16 +151,17 @@ async function reliefInsideLetters(args: {
     store,
     app: editor.document,
     target: item.mesh,
+    targetName: item.name,
     hitPoint: hit,
     hitNormal: normal,
-    placeParams: placeParams({ mode, text, embedDepth }),
+    params: stampParams({ mode, text, embedDepth }),
   });
   const measured = scene.inspect.measure(item.mesh);
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.BufferAttribute(Float32Array.from(scene.views(item.mesh).positions()), 3));
   geometry.setIndex(new THREE.BufferAttribute(Uint32Array.from(scene.views(item.mesh).indices()), 1));
   const placed = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
-  const q = new THREE.Quaternion(...orientationFromSurfaceNormal(normal, 0).quaternion);
+  const q = new THREE.Quaternion(...orientationFromSurfaceNormal(normal));
   const n = new THREE.Vector3(...normal);
   const x = new THREE.Vector3(1, 0, 0).applyQuaternion(q);
   const y = new THREE.Vector3(0, 1, 0).applyQuaternion(q);
@@ -232,7 +232,7 @@ describe("text on a curved surface", () => {
       targetName: item.name,
       hitPoint: HIT,
       hitNormal: DIR,
-      placeParams: placeParams({ mode: "embedUnion" }),
+      params: stampParams({ mode: "embedUnion" }),
     });
     expect(res.added).toBeNull();
     expect(res.afterTriangles).toBeGreaterThan(res.beforeTriangles);
@@ -268,7 +268,7 @@ describe("text on a curved surface", () => {
       targetName: item.name,
       hitPoint: HIT,
       hitNormal: DIR,
-      placeParams: placeParams({ mode: "engraveSubtract", embedDepth: 0.8 }),
+      params: stampParams({ mode: "engraveSubtract", embedDepth: 0.8 }),
     });
     const after = scene.inspect.measure(item.mesh);
     expect(after.closed).toBe(true);
@@ -291,9 +291,10 @@ describe("text on a curved surface", () => {
         store,
         app: editor.document,
         target: item.mesh,
+        targetName: item.name,
         hitPoint: HIT,
         hitNormal: DIR,
-        placeParams: placeParams({ text: { ...TEXT, text: "  " } }),
+        params: stampParams({ text: { ...TEXT, text: "  " } }),
       }),
     ).rejects.toThrow(/Type some text/);
     expect(scene.canUndo()).toBe(false);
@@ -319,7 +320,7 @@ describe("the text stamp", () => {
   });
 
   it("says what it will do to the surface", () => {
-    const base = placeParams({ embedDepth: 0.5, uniformScale: 1 });
+    const base = stampParams({ embedDepth: 0.5, uniformScale: 1 });
     expect(textStampEffect({ ...base, mode: "embedUnion" }, "mm")).toEqual({
       text: "Raises the text 1 mm out of the surface.",
       problem: false,
@@ -331,21 +332,5 @@ describe("the text stamp", () => {
     // Scale scales the depth too.
     expect(textStampEffect({ ...base, mode: "embedUnion", uniformScale: 2 }, "mm")?.text).toMatch(/2\.5 mm/);
     expect(textStampEffect({ ...base, mode: "keepSeparate" }, "mm")).toBeNull();
-  });
-
-  it("arms Place Mesh with the text, conforming, on the Mesh Edit tab", () => {
-    const { editor } = createTestEditor();
-    editor.toolState.updateWave6((prev) => ({ ...prev, select: { ...prev.select, activeTool: "brush" } }));
-    armTextStamp({ toolState: editor.toolState, view: editor.view }, { ...TEXT, text: "Hi" }, "engraveSubtract");
-    const snap = editor.toolState.getSnapshot();
-    expect(editor.view.getSnapshot().activeTab).toBe("edit");
-    expect(snap.wave6.select.activeTool).toBeNull();
-    expect(snap.wave6.printPrep.activeTool).toBe("placeStamp");
-    expect(snap.wave6.printPrep.placeParams).toMatchObject({
-      stampSource: "text",
-      mode: "engraveSubtract",
-      conformToSurface: true,
-      text: { text: "Hi", size: 6 },
-    });
   });
 });

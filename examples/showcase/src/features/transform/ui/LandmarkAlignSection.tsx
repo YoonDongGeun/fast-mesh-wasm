@@ -47,8 +47,7 @@ export function LandmarkAlignSection(props: LandmarkAlignSectionProps) {
       s.inspectTool !== null ||
       s.interactionClaims.placementPick !== undefined ||
       s.wave6.select.activeTool !== null ||
-      s.wave6.deform.activeTool !== null ||
-      s.wave6.printPrep.activeTool !== null,
+      s.wave6.deform.activeTool !== null,
   );
 
   const [busy, setBusy] = useState(false);

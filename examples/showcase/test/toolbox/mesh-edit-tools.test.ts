@@ -1,12 +1,17 @@
-// The two tools that cut a mesh, without a page: what a click and a drag do, on
-// which mesh, and what is left when the mesh or the tool goes. The engine is in
-// a real Worker.
+// The mesh edit tools that take the pointer, without a page: what a click and a
+// drag do, on which mesh, and what is left when the mesh or the tool goes. The
+// engine is in a real Worker.
 import type { MeshHandle, RayHit, Vec3 } from "fast-mesh-wasm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toolHint, toolViewport } from "../../src/editor-core";
 import type { Item } from "../../src/editor-core/document/types";
+import { addTool } from "../../src/app/ux/feature-tools";
+import { DrainTool } from "../../src/features/mesh-edit/tools/drain-tool";
 import { PlaneCutTool } from "../../src/features/mesh-edit/tools/plane-cut-tool";
 import { SegmentCutTool } from "../../src/features/mesh-edit/tools/segment-cut-tool";
+import { StampTool } from "../../src/features/mesh-edit/tools/stamp-tool";
+import { textCommands } from "../../src/features/mesh-edit/ux/text-commands";
+import { createTestEditor } from "../helpers/editor-harness";
 import { lookFromFront, point, tap } from "../helpers/pointer";
 import { allDone, createWorkerEditor, type WorkerEditor } from "../helpers/worker-editor";
 
@@ -380,5 +385,281 @@ describe("Plane Cut", () => {
     expect(grip()).toBe("none");
     expect(w.editor.scene.camera.navigationLocked).toBe(false);
     expect(pointer("move", 1, 1, 1)).toBe("pass");
+  });
+});
+
+describe("Drain Hole and Surface Stamp", () => {
+  let drain: DrainTool;
+  let stamp: StampTool;
+  beforeEach(() => {
+    drain = w.editor.toolbox.get(DrainTool)!;
+    stamp = w.editor.toolbox.get(StampTool)!;
+  });
+  const open = () => w.editor.toolbox.getSnapshot();
+  const names = () => w.editor.document.getSnapshot().items.map((i) => i.name);
+  const trianglesOf = (item: Item) => w.scene.views(item.mesh).indices().length / 3;
+  const hover = (x: number, y: number, z = 1, buttons = 0) => point(w.editor, "move", EYE, [x, y, z], buttons);
+  /** What the engine was asked for. */
+  const punched = () => vi.spyOn(w.scene.boolean!, "punchDrainHole");
+  const stamped = () => vi.spyOn(w.scene.boolean!, "placeMesh");
+
+  it.each([
+    ["drain", "drainHole", "Click mesh surface to punch drain hole · Esc disarms"],
+    ["stamp", "placeStamp", "Click mesh surface to align and place stamp · Esc disarms"],
+  ] as const)("%s takes clicks only once it is asked to: a click changes a mesh at once", (tool, subTool, hint) => {
+    w.addCube("Box");
+    w.editor.openTool(tool);
+    expect(open()).toEqual({ tool, subTool: null });
+    expect(click(0, 0)).toBe(false);
+
+    w.editor.openTool(tool, subTool as never);
+    expect(toolViewport(w.editor.toolbox)).toEqual({
+      takesClicks: true,
+      hidesGizmo: true,
+      crosshair: true,
+      keepsSelection: false,
+      blocksHandles: false,
+      gizmoKeysLeave: true,
+    });
+    expect(toolHint(w.editor.toolbox, false)).toBe(hint);
+    w.editor.closeTool();
+    w.editor.openTool(tool);
+    expect(open()).toEqual({ tool, subTool: null });
+  });
+
+  it("punches where a surface is clicked, past locked and hidden meshes", async () => {
+    const [box, lid, ghost] = [w.addCube("Box", 2), w.addCube("Lid", 0.5, [0, 0, 4]), w.addCube("Ghost", 0.5, [0, 0, 6])];
+    await w.settle();
+    w.editor.document.setMeshLocked(lid.mesh, true);
+    w.store.setDisplay(ghost.mesh, { visible: false });
+    drain.set({ diameter: 1, depth: 1, generatePlug: true });
+    w.editor.openTool("drain", "drainHole");
+    const punch = punched();
+    expect(click(0.4, 0.3, 2)).toBe(true);
+    await vi.waitFor(() => expect(punch).toHaveBeenCalled());
+    await w.settle();
+    expect(w.counts()).toEqual(allDone("Drain Hole"));
+    expect(punch.mock.calls).toEqual([
+      [
+        box.mesh,
+        expect.objectContaining({ surfacePoint: near([0.4, 0.3, 2]), surfaceNormal: near([0, 0, 1]), diameter: 1, depth: 1 }),
+      ],
+    ]);
+    expect([trianglesOf(lid), trianglesOf(ghost)]).toEqual([12, 12]);
+    expect(names()).toEqual(["Box", "Lid", "Ghost", "Box plug"]);
+    expect(drain.getSnapshot().report).toEqual({
+      text: `12 -> ${trianglesOf(box)} tris (1 hole · 1 plug adopted)`,
+      error: false,
+    });
+    // Beside it there is nothing to punch.
+    click(5, 0);
+    await w.settle();
+    expect(punch).toHaveBeenCalledOnce();
+  });
+
+  it("punches the middle of the top, and says why it could not", async () => {
+    const box = w.addCube("Box", 2, [1, 0, 0]);
+    await w.settle();
+    w.editor.openTool("drain");
+    drain.set({ through: true });
+    const punch = punched();
+    await drain.punchCenter(box);
+    await w.settle();
+    expect(w.counts()).toEqual(allDone("Drain Hole"));
+    const [, options] = punch.mock.calls[0];
+    expect(options).toMatchObject({ surfacePoint: near([1, 0, 2]), surfaceNormal: near([0, 0, 1]) });
+    expect(options).not.toHaveProperty("depth");
+
+    punch.mockRejectedValueOnce(new Error("no room"));
+    await drain.punchCenter(box);
+    expect(drain.getSnapshot().report).toEqual({ text: "no room", error: true });
+    expect(toast()).toBe("Drain Hole failed: no room");
+    w.editor.closeTool();
+    w.editor.openTool("drain");
+    expect(drain.getSnapshot().report).toBeNull();
+  });
+
+  it("goes in as the surface faces once the mesh is where it will be", async () => {
+    const box = w.addCube("Box", 2);
+    await w.settle();
+    w.editor.openTool("drain", "drainHole");
+    const punch = punched();
+    let land!: () => void;
+    const turn = w.editor.edits.begin({ label: "Turn" })!;
+    // A quarter turn about y: what was its left side is in front.
+    const placement = w.store.scene.placement(box.mesh);
+    w.store.setPlacement(box.mesh, { ...placement, rotation: [0, 0, 1, 0, 1, 0, -1, 0, 0] });
+    void turn.commit(new Promise<void>((resolve) => (land = resolve)));
+    click(0.4, 0.3, 2);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(punch).not.toHaveBeenCalled();
+    land();
+    await w.settle();
+    expect(punch.mock.calls[0]?.[1]).toMatchObject({
+      surfacePoint: near([0.4, 0.3, 2]),
+      surfaceNormal: near([0, 0, 1]),
+    });
+    expect(w.counts()).toEqual(allDone("Turn", "Drain Hole"));
+  });
+
+  it("says why a click could not be answered, unless its mesh is gone", async () => {
+    w.addCube("Box");
+    await w.settle();
+    w.editor.openTool("drain", "drainHole");
+    const raycast = vi.spyOn(w.scene, "raycast");
+    raycast.mockRejectedValueOnce(Object.assign(new Error("no such mesh"), { code: "UNKNOWN_MESH" }));
+    click(0, 0);
+    await w.settle();
+    expect(toast()).toBeUndefined();
+    raycast.mockRejectedValueOnce(new Error("out of memory"));
+    click(0, 0);
+    await vi.waitFor(() => expect(toast()).toBe("Drain Hole failed: out of memory"));
+  });
+
+  it("keeps the hole's numbers in range, and its depth while it goes through the wall", () => {
+    drain.set({ diameter: 0, depth: 0.05, outerChamfer: -1, taperDeg: 60 });
+    expect(drain.getSnapshot()).toMatchObject({ diameter: 0.2, depth: 0.2, outerChamfer: 0, taperDeg: 45 });
+    drain.set({ depth: 3, through: true });
+    drain.set({ through: false });
+    expect(drain.getSnapshot()).toMatchObject({ depth: 3, through: false });
+  });
+
+  it("shows under the pointer where it would go, and tells only who draws it", async () => {
+    const box = w.addCube("Box");
+    await w.settle();
+    w.editor.openTool("drain", "drainHole");
+    const { spot } = drain.hole;
+    const [drawn, told] = [vi.fn(), vi.fn()];
+    spot.subscribe(drawn);
+    for (const store of [drain, drain.hole, w.editor.toolbox]) {
+      store.subscribe(told);
+    }
+    expect(hover(0.2, 0.1)).toBe("pass");
+    await vi.waitFor(() =>
+      expect(spot.get()).toEqual({ mesh: box.mesh, point: near([0.2, 0.1, 1]), normal: near([0, 0, 1]) }),
+    );
+    hover(5, 0);
+    await vi.waitFor(() => expect(spot.get()).toBeNull());
+    hover(0.2, 0.1);
+    await vi.waitFor(() => expect(spot.get()).not.toBeNull());
+    // Pressed, it turns the camera.
+    hover(0.3, 0.1, 1, 1);
+    expect(spot.get()).toBeNull();
+
+    // An answer that comes after the pointer left is nobody's.
+    hover(0.2, 0.1);
+    point(w.editor, "leave", EYE, [0, 0, 0]);
+    await w.settle();
+    expect(spot.get()).toBeNull();
+    expect(told).not.toHaveBeenCalled();
+    expect(drawn).toHaveBeenCalledTimes(4);
+
+    hover(0.2, 0.1);
+    await vi.waitFor(() => expect(spot.get()).not.toBeNull());
+    w.editor.commands.scene.remove.execute([box.mesh]);
+    expect(spot.get()).toBeNull();
+    w.addCube("Other");
+    await w.settle();
+    hover(0.2, 0.1);
+    await vi.waitFor(() => expect(spot.get()).not.toBeNull());
+    w.editor.toolbox.back();
+    expect(spot.get()).toBeNull();
+  });
+
+  it("asks about the pointer one question at a time, and then for where it is by then", async () => {
+    const box = w.addCube("Box");
+    await w.settle();
+    w.editor.openTool("stamp", "placeStamp");
+    const answers: { land(hit: RayHit): void; fail(err: Error): void }[] = [];
+    const raycast = vi
+      .spyOn(w.scene, "raycast")
+      .mockImplementation(() => new Promise((land, fail) => answers.push({ land, fail })));
+    const front = (x: number): RayHit => ({ mesh: box.mesh, triangle: 2, point: [x, 0, 1], distance: 9, barycentric: [1, 0, 0] });
+    for (const x of [0.1, 0.2, 0.3]) {
+      hover(x, 0);
+    }
+    expect(raycast).toHaveBeenCalledOnce();
+    answers[0].land(front(0.1));
+    await vi.waitFor(() => expect(raycast).toHaveBeenCalledTimes(2));
+    expect(stamp.place.spot.get()?.point).toEqual([0.1, 0, 1]);
+    expect(raycast.mock.calls[1][1][0]).toBeCloseTo(0.3 / Math.hypot(0.3, 9), 6);
+    answers[1].land(front(0.3));
+    await vi.waitFor(() => expect(stamp.place.spot.get()?.point).toEqual([0.3, 0, 1]));
+    expect(raycast).toHaveBeenCalledTimes(2);
+
+    // What fails shows nothing, and the next move asks again.
+    hover(0.4, 0);
+    answers[2].fail(new Error("no such mesh"));
+    await vi.waitFor(() => expect(stamp.place.spot.get()).toBeNull());
+    hover(0.5, 0);
+    expect(raycast).toHaveBeenCalledTimes(4);
+    expect(toast()).toBeUndefined();
+  });
+
+  it("stamps with a mesh of the scene, which it looks past and forgets when it is removed", async () => {
+    const [box, knob] = [w.addCube("Box", 2), w.addCube("Knob", 0.5, [0, 0, 4])];
+    await w.settle();
+    stamp.set({ stampSource: "sceneMesh", mode: "keepSeparate" });
+    w.editor.openTool("stamp", "placeStamp");
+    click(0, 0, 4.5);
+    await vi.waitFor(() => expect(toast()).toBe("Surface Stamp failed: Select a stamp source mesh other than the target."));
+
+    stamp.takeMesh(knob.mesh);
+    expect(stamp.getSnapshot()).toMatchObject({ stampSource: "sceneMesh", stampMesh: knob.mesh });
+    const place = stamped();
+    click(0, 0, 4.5);
+    await vi.waitFor(() => expect(place).toHaveBeenCalled());
+    expect(place).toHaveBeenCalledWith(box.mesh, knob.mesh, expect.objectContaining({ hitPoint: near([0, 0, 2]) }));
+    await w.settle();
+    expect(w.counts()).toEqual(allDone("Surface Stamp"));
+    expect(names()).toEqual(["Box", "Knob", "Box stamp"]);
+
+    w.editor.closeTool();
+    w.editor.commands.scene.remove.execute([knob.mesh]);
+    expect(stamp.getSnapshot().stampMesh).toBeNull();
+    stamp.takeMesh(null);
+    expect(stamp.getSnapshot()).toMatchObject({ stampSource: "peg", stampMesh: null });
+  });
+
+  it("stands a stamp upright if it is not to follow the surface", async () => {
+    w.addCube("Box", 2);
+    await w.settle();
+    stamp.set({ alignToNormal: false, uniformScale: 0, twistDeg: 90 });
+    expect(stamp.getSnapshot().uniformScale).toBe(0.05);
+    w.editor.openTool("stamp", "placeStamp");
+    const place = stamped();
+    tap(w.editor, [10, 0.5, 0], [2, 0.5, 0]);
+    await w.settle();
+    expect(place.mock.calls[0]?.[2]).toMatchObject({
+      hitPoint: near([2, 0.5, 0]),
+      hitNormal: [0, 0, 1],
+      twistAngleRad: expect.closeTo(Math.PI / 2, 6),
+      uniformScale: 0.05,
+    });
+  });
+
+  it("puts the Text dialog's text on a surface", () => {
+    stamp.setText({ text: "No. 7" });
+    w.editor.openTool("text");
+    stamp.placeText("engraveSubtract");
+    expect(open()).toEqual({ tool: "stamp", subTool: "placeStamp" });
+    expect(stamp.getSnapshot()).toMatchObject({
+      stampSource: "text",
+      text: { text: "No. 7", size: 5 },
+      mode: "engraveSubtract",
+      conformToSurface: true,
+    });
+  });
+
+  it("is ready to put text on a surface from the palette, once its code is here", () => {
+    const h = createTestEditor({ tools: [] });
+    const emboss = textCommands(h.editor).find((c) => c.id === "tool:text-emboss")!;
+    emboss.run();
+    expect(h.editor.toolbox.getSnapshot()).toEqual({ tool: "stamp", subTool: null });
+    addTool(h.editor, StampTool);
+    expect(h.editor.toolbox.getSnapshot()).toEqual({ tool: "stamp", subTool: "placeStamp" });
+    expect(h.editor.toolbox.get(StampTool)!.getSnapshot()).toMatchObject({ stampSource: "text", mode: "embedUnion" });
+    expect(h.editor.view.getSnapshot()).toMatchObject({ activeTab: "print", rightVisible: true });
+    h.dispose();
   });
 });

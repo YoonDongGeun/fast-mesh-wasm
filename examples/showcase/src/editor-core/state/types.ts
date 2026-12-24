@@ -19,7 +19,6 @@ import type {
   MaterialMemory,
   MeshHandle,
   PackedPointCloud,
-  PlaceUpAxis,
   SectionHandle,
   SectionPlane,
   SoftDeformSolver,
@@ -29,7 +28,6 @@ import type { NamedGroup } from "../../shared/domain/groups";
 import type { InteractionKind } from "../../shared/domain/interaction-kind";
 import type { Polyline } from "../../shared/domain/polyline";
 import type { SculptBrush, SculptMask } from "../../shared/domain/sculpt-types";
-import { DEFAULT_TEXT_PARAMS, type TextParams } from "../../shared/domain/text-params";
 import type { Vec3 } from "../../shared/domain/vec3";
 import {
   type CameraProjection,
@@ -316,35 +314,11 @@ export interface Wave6MetrologyState {
   pointCloudReport: string | null;
 }
 
-export interface Wave6PrintPrepState {
-  activeTool: null | "drainHole" | "placeStamp";
-  drainParams: {
-    diameter: number;
-    depth: number;
-    outerChamfer: number;
-    taperDeg: number;
-    generatePlug: boolean;
-  };
-  placeParams: {
-    stampSource: "peg" | "hexBoss" | "dome" | "cube" | "sceneMesh" | "text";
-    stampMeshId: number | null;
-    /** The text a `"text"` stamp spells, and its letter height, depth and spacing (#260). */
-    text: TextParams;
-    mode: "embedUnion" | "engraveSubtract" | "keepSeparate";
-    upAxis: PlaceUpAxis;
-    embedDepth: number;
-    uniformScale: number;
-    twistDeg: number;
-    conformToSurface: boolean;
-  };
-}
-
 export interface Wave6State {
   select: Wave6SelectState;
   deform: Wave6DeformState;
   collision: Wave6CollisionState;
   metrology: Wave6MetrologyState;
-  printPrep: Wave6PrintPrepState;
 }
 
 export function createDefaultWave6State(): Wave6State {
@@ -405,27 +379,6 @@ export function createDefaultWave6State(): Wave6State {
       pointCloud: null,
       showPointCloudOverlay: false,
       pointCloudReport: null,
-    },
-    printPrep: {
-      activeTool: null,
-      drainParams: {
-        diameter: 4.0,
-        depth: 12.0,
-        outerChamfer: 0.5,
-        taperDeg: 0,
-        generatePlug: false,
-      },
-      placeParams: {
-        stampSource: "peg",
-        stampMeshId: null,
-        text: { ...DEFAULT_TEXT_PARAMS },
-        mode: "embedUnion",
-        upAxis: "posZ",
-        embedDepth: 0.5,
-        uniformScale: 1.0,
-        twistDeg: 0,
-        conformToSurface: false,
-      },
     },
   };
 }

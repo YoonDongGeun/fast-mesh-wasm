@@ -12,7 +12,6 @@ import {
   CreatePreviewLayer,
   DeformHandlesLayer,
   FaceSelectionLayer,
-  HollowPlaceToolsLayer,
   InspectLayers,
   LatticePreviewLayer,
   LatticeSeeThrough,
@@ -25,6 +24,7 @@ import {
   SculptLayer,
   SculptMaskOverlay,
   SegmentCutLayer,
+  SurfaceClickLayer,
   SurfacePathLayer,
   TextPreviewLayer,
 } from "../../app/ui/feature-parts";
@@ -69,7 +69,6 @@ export function MeshViewportSceneLayers(ctx: ViewportSceneContext) {
       <FaceSelectionLayer store={store} />
       <DeformHandlesLayer store={store} />
       <MetrologyOverlaysLayer store={store} />
-      <HollowPlaceToolsLayer store={store} />
       <LatticePreviewLayer store={store} />
       <PlacementPicksLayer store={store} />
       <AlignToolsLayer store={store} />
@@ -81,6 +80,7 @@ export function MeshViewportSceneLayers(ctx: ViewportSceneContext) {
       <ReliefPreviewLayer />
       <PlaneCutPreviewLayer />
       <SegmentCutLayer />
+      <SurfaceClickLayer />
     </>
   );
 }

@@ -1,35 +1,32 @@
-// The command palette's Text entries (#260): one that opens the Text
-// dialog, and two that arm Place Mesh with the current text to emboss or
-// engrave it on a clicked surface.
-import type { CommandPaletteItem, Editor } from "../../../editor-core";
-import { armTextStamp } from "./text-stamp-arm";
+// The command palette's Text entries (#260): one that opens the Text dialog, and
+// two that go on to a click on a surface, to emboss or engrave the same text there.
+import { type CommandPaletteItem, type Editor, openToolWith } from "../../../editor-core";
+import type { StampTool, TextStampMode } from "../tools/stamp-tool";
 
-type TextCommandsTarget = Pick<Editor, "openTool" | "toolState" | "view">;
-
-export function textCommands(target: TextCommandsTarget): CommandPaletteItem[] {
+export function textCommands(editor: Editor): CommandPaletteItem[] {
   const words = "text letters lettering label font word type 3d";
-  const textNow = () => target.toolState.getSnapshot().wave6.printPrep.placeParams.text;
+  const stamp = (mode: TextStampMode) => openToolWith<StampTool>(editor, "stamp", (tool) => tool.placeText(mode));
   return [
     {
       id: "action:create-text",
       title: "Create Text…",
       category: "Action",
       keywords: `${words} create add new mesh solid extrude`,
-      run: () => target.openTool("text"),
+      run: () => editor.openTool("text"),
     },
     {
       id: "tool:text-emboss",
       title: "Text: Emboss on Surface",
       category: "Tool",
       keywords: `${words} emboss raise relief stamp place mesh surface`,
-      run: () => armTextStamp(target, textNow(), "embedUnion"),
+      run: () => stamp("embedUnion"),
     },
     {
       id: "tool:text-engrave",
       title: "Text: Engrave on Surface",
       category: "Tool",
       keywords: `${words} engrave cut carve deboss stamp place mesh surface`,
-      run: () => armTextStamp(target, textNow(), "engraveSubtract"),
+      run: () => stamp("engraveSubtract"),
     },
   ];
 }

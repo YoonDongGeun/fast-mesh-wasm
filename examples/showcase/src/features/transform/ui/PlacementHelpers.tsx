@@ -100,8 +100,7 @@ export function PlacementHelpers(props: { selectedItem: Item; onBaked?: () => vo
       s.maskPaint ||
       s.inspectTool !== null ||
       s.wave6.select.activeTool !== null ||
-      s.wave6.deform.activeTool !== null ||
-      s.wave6.printPrep.activeTool !== null,
+      s.wave6.deform.activeTool !== null,
   );
   const up = useEditorStore(editor.commands.transform.state, (s) => s.upAxis);
   const target = useEditorStore(editor.commands.transform.state, (s) => s.alignTargetAxis);

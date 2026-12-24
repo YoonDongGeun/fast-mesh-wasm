@@ -30,7 +30,7 @@ import { SurfacePathLayer } from "../src/features/inspect/ui/SurfacePathLayer";
 import { createTestEditor } from "./helpers/editor-harness";
 import { pathSegments, pickFromHit, startPath, surfacePathOf, traceLeg, extendPath } from "../src/features/inspect/ux/surface-paths";
 import { exportContourSlicesDxf, sliceCurves } from "../src/editor-core/commands/inspect";
-import { executePlaceStampAtHit } from "../src/features/mesh-edit/ux/print-prep-ops";
+import { DEFAULT_STAMP, executePlaceStampAtHit } from "../src/features/mesh-edit/ux/surface-stamp";
 import {
   buildContourSegmentsGeometry,
   buildPointCloudGeometry,
@@ -329,16 +329,15 @@ describe("scene stamps far from their own zero", () => {
         store,
         app: editor.document,
         target: target.mesh,
+        targetName: target.name,
         hitPoint: [1, 0.5, 4],
         hitNormal: [0, 0, 1],
-        placeParams: {
-          ...editor.toolState.getSnapshot().wave6.printPrep.placeParams,
+        params: {
+          ...DEFAULT_STAMP,
           stampSource: "sceneMesh",
-          stampMeshId: stamp.id,
+          stampMesh: stamp.mesh,
           mode: "keepSeparate",
           embedDepth: 0,
-          twistDeg: 0,
-          uniformScale: 1,
         },
       });
       return worldPositions(scene, res.added!);

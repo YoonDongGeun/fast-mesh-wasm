@@ -43,7 +43,6 @@ export function useSurfacePaths(items: readonly Item[], selection: MeshHandle | 
       s.inspectTool !== null ||
       s.wave6.select.activeTool !== null ||
       s.wave6.deform.activeTool !== null ||
-      s.wave6.printPrep.activeTool !== null ||
       s.interactionClaims.placementPick !== undefined ||
       (s.brushPick !== null && s.brushPick.point === null),
   );

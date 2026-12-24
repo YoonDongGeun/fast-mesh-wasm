@@ -99,16 +99,6 @@ export const INTERACTION_DESCRIPTORS: readonly InteractionDescriptor[] = [
     dismiss: (host) => host.disarmWave6Tools(),
   },
   {
-    kind: "wave6PrintPrep",
-    isActive: (snap) => snap.wave6.printPrep.activeTool !== null,
-    ownsPointer: true,
-    suppressesGizmo: true,
-    suppressesMeshClick: true,
-    showsPickCursor: true,
-    preservesSelectionOnClick: false,
-    dismiss: (host) => host.disarmWave6Tools(),
-  },
-  {
     kind: "brushPick",
     isActive: (snap) => snap.brushPick !== null,
     ownsPointer: true,

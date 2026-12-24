@@ -11,6 +11,7 @@ import { addTool } from "../../src/app/ux/feature-tools";
 import { CreatePrimitiveDialog } from "../../src/app/ui/feature-parts";
 import { CreateTool } from "../../src/features/home/tools/create-tool";
 import { ReliefTool } from "../../src/features/mesh-edit/tools/relief-tool";
+import { StampTool } from "../../src/features/mesh-edit/tools/stamp-tool";
 import { TextTool } from "../../src/features/mesh-edit/tools/text-tool";
 import { useReliefDrop } from "../../src/features/mesh-edit/ux/use-relief-drop";
 import { createTestEditor, renderWithEditor, type TestEditorHarness } from "../helpers/editor-harness";
@@ -58,16 +59,13 @@ describe("the dialogs", () => {
 
   it("keep the text of the Surface Stamp through opening and closing", () => {
     const { editor } = h;
-    const text = () => editor.toolState.getSnapshot().wave6.printPrep.placeParams.text.text;
+    const stamp = editor.toolbox.get(StampTool)!;
     editor.openTool("stamp");
-    editor.toolState.updateWave6(({ printPrep: p, ...rest }) => ({
-      ...rest,
-      printPrep: { ...p, placeParams: { ...p.placeParams, text: { ...p.placeParams.text, text: "No. 7" } } },
-    }));
+    stamp.setText({ text: "No. 7" });
     editor.openTool("text");
     editor.closeTool();
     editor.openTool("stamp");
-    expect(text()).toBe("No. 7");
+    expect(stamp.getSnapshot().text.text).toBe("No. 7");
   });
 });
 

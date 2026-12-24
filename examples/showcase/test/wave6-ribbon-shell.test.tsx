@@ -248,7 +248,7 @@ describe("Wave 6 Shell Slot Routing, CommandPalette & Lazy Wasm Safety", () => {
     const drainCmd = cmds.find((c) => c.id === "tool:print-drain-hole");
     expect(drainCmd).toBeDefined();
     drainCmd!.run();
-    expect(editor.view.getSnapshot().activeTab).toBe("edit");
-    expect(editor.toolState.getSnapshot().wave6.printPrep.activeTool).toBe("drainHole");
+    expect(editor.view.getSnapshot()).toMatchObject({ activeTab: "print", rightVisible: true });
+    expect(editor.toolbox.getSnapshot()).toEqual({ tool: "drain", subTool: "drainHole" });
   });
 });

@@ -21,6 +21,8 @@ const HEIGHT = 300;
 export type PagePoint = readonly [x: number, y: number];
 
 export interface ViewportRig {
+  /** What the layers have put there. */
+  readonly scene: THREE.Scene;
   /** Where a world point is on the page, by a camera at (0, 0, 10) that looks at the origin. */
   at(x: number, y: number, z?: number): PagePoint;
   press(at: PagePoint): Promise<void>;
@@ -71,7 +73,7 @@ export async function openViewport(w: WorkerEditor, items: readonly Item[], laye
     dpr: 1,
     size: { width: WIDTH, height: HEIGHT, top: 0, left: 0 },
   });
-  await act(async () => {
+  const store = await act(async () =>
     root.render(
       <SceneProvider store={w.store}>
         <EditorProvider editor={w.editor}>
@@ -83,8 +85,8 @@ export async function openViewport(w: WorkerEditor, items: readonly Item[], laye
           </ViewportRuntimeProvider>
         </EditorProvider>
       </SceneProvider>,
-    );
-  });
+    ),
+  );
   let time = 0;
   const frame = () =>
     act(async () => {
@@ -104,6 +106,7 @@ export async function openViewport(w: WorkerEditor, items: readonly Item[], laye
       canvas.dispatchEvent(e);
     });
   return {
+    scene: store.getState().scene,
     at: (x, y, z = 0) => {
       const p = new THREE.Vector3(x, y, z).project(camera);
       return [((p.x + 1) / 2) * WIDTH, ((1 - p.y) / 2) * HEIGHT];

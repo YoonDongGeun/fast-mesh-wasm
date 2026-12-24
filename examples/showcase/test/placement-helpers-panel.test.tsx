@@ -169,7 +169,6 @@ describe("placement helpers panel (#256)", () => {
         maskPaint: false,
         selectTool: null,
         deformTool: null,
-        printTool: null,
         picking: false,
         placementPick: true,
         selected: true,
