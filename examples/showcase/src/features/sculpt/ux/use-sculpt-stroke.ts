@@ -189,7 +189,7 @@ export function useSculptStroke(params: {
     const maskLive = (mesh: MeshHandle) => maskTracker.liveSnapshot(mesh, maskRef.current);
 
     /**
-     * Fails the mask loudly: clears it with its notice (the toolbox shows
+     * Fails the mask loudly: clears it with its notice (the panel shows
      * it) and counts it for the test hook, so a topology edit that took a
      * masked vertex never silently re-points the brush.
      */

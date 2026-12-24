@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // The buttons that change a mesh at once, in the select panel, the selection
-// bar, the deform panel, the sculpt toolbox and the repair strip, with the
+// bar, the deform panel, the sculpt panel and the repair strip, with the
 // engine in a real Worker: each is one undo step and one History row.
 import { afterEach, beforeEach, describe, it } from "vitest";
 import type { Item } from "../../src/editor-core/document/types";
@@ -8,7 +8,7 @@ import type { Wave6DeformState } from "../../src/editor-core/state/types";
 import { MeshToolStrip } from "../../src/editors/mesh/MeshToolStrip";
 import { ViewportSelectionBar } from "../../src/editors/mesh/ViewportSelectionBar";
 import { DeformPanel } from "../../src/features/sculpt/ui/DeformPanel";
-import { SculptToolbox } from "../../src/features/sculpt/ui/Toolbox";
+import { SculptPanel } from "../../src/features/sculpt/ui/SculptPanel";
 import { applyDisplacementToLattice } from "../../src/features/sculpt/ux/ffd-lattice";
 import { patchDeform } from "../../src/features/sculpt/ux/use-deform-state";
 import { SelectPanel } from "../../src/features/select/ui/SelectPanel";
@@ -137,7 +137,7 @@ it("the sculpt toolbox: Remesh ROI", async () => {
   w.editor.toolState.setBrushPick({ mesh, point: [0, 0, 1] });
   w.editor.toolState.setSculptDyntopo(true);
   w.editor.toolState.setSculptDyntopoDetail(0.08);
-  await expectOneEditPerClick(w, <SculptToolbox />, '[data-action="sculpt-dyntopo-apply"]', {
+  await expectOneEditPerClick(w, <SculptPanel />, '[data-action="sculpt-dyntopo-apply"]', {
     label: "Remesh ROI",
     detail: "Ball",
     failAt: [[w.scene, "applyDyntopo"]],

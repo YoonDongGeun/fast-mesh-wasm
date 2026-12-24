@@ -11,7 +11,7 @@ import { EditorProvider } from "../src/editor-core/react";
 import { RepairPanel } from "../src/features/mesh-repair/ui/RepairPanel";
 import { createTestEditor } from "./helpers/editor-harness";
 import { selectMesh } from "../src/features/select/ux/selection";
-import { SculptToolbox } from "../src/features/sculpt/ui/Toolbox";
+import { SculptPanel } from "../src/features/sculpt/ui/SculptPanel";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -190,7 +190,7 @@ function mount(element: React.ReactNode): { host: HTMLDivElement; root: Root } {
 }
 
 describe("Showcase Wave 5 UI controls (#210 & #212)", () => {
-  it("renders Dyntopo controls in SculptToolbox and wires ROI application", async () => {
+  it("renders Dyntopo controls in SculptPanel and wires ROI application", async () => {
     const { scene, spies } = createMockScene();
     const store = createSceneStore(scene);
     cleanups.push(() => store.dispose());
@@ -217,7 +217,7 @@ describe("Showcase Wave 5 UI controls (#210 & #212)", () => {
           createElement(
             "div",
             null,
-            createElement(SculptToolbox, { selection: item.mesh }),
+            createElement(SculptPanel, { selection: item.mesh }),
           ),
         ),
       ),

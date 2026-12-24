@@ -18,7 +18,7 @@ import { reliefCommands } from "../../features/mesh-edit/ux/relief-commands";
 import { textCommands } from "../../features/mesh-edit/ux/text-commands";
 import { polylineCommands } from "../../features/polylines/ux/polyline-commands";
 import { SURFACE_CLEANUP_COMMANDS } from "../../features/mesh-repair/ux/surface-cleanup-commands";
-import { sculptBrush, type SculptTool } from "../../features/sculpt/ux/sculpt";
+import { sculptBrush, type BrushId } from "../../features/sculpt/ux/sculpt";
 import { PLACEMENT_COMMANDS } from "../../features/transform/ux/placement-picks";
 import { ALIGN_COMMANDS } from "../../features/transform/ux/align-state";
 import { objectInfoOf } from "../../features/inspect/ux/object-info-state";
@@ -72,7 +72,7 @@ const CAMERA_PRESETS: readonly { preset: CameraPreset; label: string; shortcut: 
   { preset: "bottom", label: "Camera: Bottom View", shortcut: "Shift+7" },
 ];
 
-const SCULPT_TOOLS: readonly { tool: SculptTool; label: string; keywords: string }[] = [
+const SCULPT_TOOLS: readonly { tool: BrushId; label: string; keywords: string }[] = [
   { tool: "inflate", label: "Sculpt: Inflate Brush", keywords: "sculpt inflate push dent brush" },
   { tool: "smooth", label: "Sculpt: Smooth Brush", keywords: "sculpt smooth taubin relax brush" },
   { tool: "flatten", label: "Sculpt: Flatten Brush", keywords: "sculpt flatten planar brush" },

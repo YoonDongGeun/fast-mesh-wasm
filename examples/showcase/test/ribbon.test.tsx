@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Workspace tabs, single active right inspector slot matching,
-// EditorTopBar + MeshToolStrip + ViewportQuickBar + SculptToolbox DOM preservation tests (#228).
+// EditorTopBar + MeshToolStrip + ViewportQuickBar + SculptPanel DOM preservation tests (#228).
 import type { MeshHandle, Scene } from "fast-mesh-wasm";
 import { SceneProvider } from "fast-mesh-wasm/react";
 import { createSceneStore } from "fast-mesh-wasm/store";
@@ -13,7 +13,7 @@ import { ViewportQuickBar } from "../src/editors/mesh/ViewportQuickBar";
 import { registerBuiltinEditors } from "../src/editors/register-builtin";
 import { EditorProvider } from "../src/editor-core/react";
 import { createTestEditor } from "./helpers/editor-harness";
-import { SculptToolbox } from "../src/features/sculpt/ui/Toolbox";
+import { SculptPanel } from "../src/features/sculpt/ui/SculptPanel";
 import type { Loader } from "../src/io/loader";
 import type { EditorFileActions } from "../src/shell/editors/registry";
 import { EditorTopBar } from "../src/shell/ui/EditorTopBar";
@@ -69,7 +69,7 @@ describe("Workbench Tabs & Shell Slot Routing (#228)", () => {
     expect(tabMatchesSlot("inspect", "inspect")).toBe(true);
   });
 
-  it("renders EditorTopBar, MeshToolStrip, ViewportQuickBar, and SculptToolbox cleanly", async () => {
+  it("renders EditorTopBar, MeshToolStrip, ViewportQuickBar, and SculptPanel cleanly", async () => {
     registerBuiltinEditors();
     const scene = createMockScene();
     const { store, editor } = createTestEditor({
@@ -125,7 +125,7 @@ describe("Workbench Tabs & Shell Slot Routing (#228)", () => {
               onSetMode,
               onResetView: () => {},
             }),
-              createElement(SculptToolbox, { selection: item.mesh }),
+              createElement(SculptPanel, { selection: item.mesh }),
             ),
           ),
         ),

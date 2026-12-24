@@ -11,7 +11,7 @@ import { SceneTreePanel } from "../src/editors/mesh/SceneTreePanel";
 import { createTestEditor } from "./helpers/editor-harness";
 import { GroupMode } from "../src/features/collision/ui/GroupMode";
 import { contactHeatmap } from "fast-mesh-wasm/store";
-import { SculptToolbox } from "../src/features/sculpt/ui/Toolbox";
+import { SculptPanel } from "../src/features/sculpt/ui/SculptPanel";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -187,7 +187,7 @@ describe("Shift-Select Right-Click Analyze Groups & Sculpt Topology Modes", () =
         createElement(
           SceneProvider,
           { store },
-          createElement(EditorProvider, { editor }, createElement(SculptToolbox, { selection: item.mesh })),
+          createElement(EditorProvider, { editor }, createElement(SculptPanel, { selection: item.mesh })),
         ),
       );
     });
@@ -356,7 +356,7 @@ describe("Shift-Select Right-Click Analyze Groups & Sculpt Topology Modes", () =
         createElement(
           SceneProvider,
           { store },
-          createElement(EditorProvider, { editor }, createElement(SculptToolbox, { selection: item.mesh })),
+          createElement(EditorProvider, { editor }, createElement(SculptPanel, { selection: item.mesh })),
         ),
       );
     });

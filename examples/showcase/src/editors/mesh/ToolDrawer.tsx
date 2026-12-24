@@ -21,7 +21,7 @@ import {
   SegmentCutPanel,
   SelectPanel,
 } from "../../app/ui/feature-parts";
-import { SculptToolbox } from "../../features/sculpt/ui/Toolbox";
+import { SculptPanel } from "../../features/sculpt/ui/SculptPanel";
 import { TransformPanel } from "../../features/transform/ui/TransformPanel";
 import type { EditorContextProps } from "../../shell/editors/registry";
 import { Icon } from "../../shared/ui/Icons";
@@ -56,7 +56,7 @@ const PANELS: Readonly<Record<PanelToolId, (c: PanelContext) => ReactNode>> = {
   polylines: () => <PolylinePanel />,
   sculpt: (c) => (
     <div className="sculpt-drawer-stack">
-      <SculptToolbox selection={c.selection} />
+      <SculptPanel selection={c.selection} />
     </div>
   ),
   deform: (c) => <DeformPanel store={c.store} />,

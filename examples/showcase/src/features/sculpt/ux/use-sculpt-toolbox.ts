@@ -20,13 +20,13 @@ import {
   invertMaskIds,
   sculptBrush,
   SMOOTH_METHOD_OPTIONS,
-  type SculptTool,
+  type BrushId,
   TWIST_METHOD_OPTIONS,
 } from "./sculpt";
 import { resolveTargetFromEligible } from "./sculpt-target";
 
 /** The brush picker's buttons, in toolbox order. */
-export const SCULPT_TOOLS: { tool: SculptTool; label: string; title: string }[] = [
+export const SCULPT_TOOLS: { tool: BrushId; label: string; title: string }[] = [
   { tool: "inflate", label: "Inflate", title: "Puff the surface up along its normals" },
   { tool: "deflate", label: "Deflate", title: "Shrink the surface back along its normals" },
   { tool: "smooth", label: "Smooth", title: "Relax the surface toward its neighbours" },
@@ -46,7 +46,7 @@ export const formatReadout = (v: number): string => String(Number(v.toPrecision(
 
 /** The method picker for `tool`'s brush kernel, or null when the brush has one kernel. */
 export function methodConfigFor(
-  tool: SculptTool,
+  tool: BrushId,
   methods: SculptMethods,
   toolState: Pick<EditorTools, "setSculptMethods">,
 ): {
@@ -98,7 +98,7 @@ export function methodConfigFor(
 export function armSculptBrush(
   toolState: Pick<EditorTools, "setSculpt">,
   mesh: MeshHandle,
-  tool: SculptTool,
+  tool: BrushId,
   radius: number,
   strength: number,
   falloff: "linear" | "smooth",
@@ -149,9 +149,9 @@ export function useSculptToolbox(selectionProp: MeshHandle | null | undefined) {
     [eligibleItems, selection, preferredCurrent, pinToActive],
   );
   const targetMesh = targetItem?.mesh ?? null;
-  const [tool, setTool] = useState<SculptTool>(() => sculpt?.tool ?? "inflate");
+  const [tool, setTool] = useState<BrushId>(() => sculpt?.tool ?? "inflate");
   const [radius, setRadius] = useState(0.25);
-  const [strengths, setStrengths] = useState<Record<SculptTool, number>>(DEFAULT_STRENGTHS);
+  const [strengths, setStrengths] = useState<Record<BrushId, number>>(DEFAULT_STRENGTHS);
   const [falloff, setFalloff] = useState<"linear" | "smooth">("smooth");
   const armed = sculpt !== null && targetMesh !== null && sculpt.mesh === targetMesh;
   const activeTool = armed && sculpt.tool !== undefined ? sculpt.tool : tool;
@@ -213,7 +213,7 @@ export function useSculptToolbox(selectionProp: MeshHandle | null | undefined) {
   }, [toolState, armed, targetMesh, activeTool, radius, strengths, falloff, methods, grabPoisson, filter, symmetry]);
 
   /** Arms `next` on the target, or disarms it when it is the armed tool. */
-  const pickTool = (next: SculptTool) => {
+  const pickTool = (next: BrushId) => {
     if (armed && activeTool === next) {
       toolState.setSculpt(null);
       return;

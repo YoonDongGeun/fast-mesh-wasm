@@ -12,7 +12,7 @@ import type {
 import type {
   SculptBrush,
   SculptOpName,
-  SculptTool,
+  BrushId,
 } from "../../../shared/domain/sculpt-types";
 import type {
   SculptFilterKind,
@@ -21,7 +21,7 @@ import type {
   SculptSymmetrySettings,
 } from "../../../shared/ux/settings";
 
-export type { SculptBrush, SculptOpName, SculptTool };
+export type { SculptBrush, SculptOpName, BrushId };
 
 const DEFAULT_SCULPT_METHODS: SculptMethods = {
   inflate: "averageNormal",
@@ -72,7 +72,7 @@ export const FILTER_KIND_OPTIONS: readonly MethodOption<SculptFilterKind>[] = [
  * scrape/fill are flatten peak/valley modes; pinch is zero-normal crease).
  */
 export function sculptOpForTool(
-  tool: SculptTool,
+  tool: BrushId,
 ): "inflate" | "smooth" | "grab" | "flatten" | "crease" | "clay" | "twist" {
   switch (tool) {
     case "inflate":
@@ -102,7 +102,7 @@ export function sculptOpForTool(
  * Inflate's is the height of one dab over the brush radius (see `dabOperation`),
  * so a stroke looks the same at any model size.
  */
-export const DEFAULT_STRENGTHS: Record<SculptTool, number> = {
+export const DEFAULT_STRENGTHS: Record<BrushId, number> = {
   inflate: 0.1,
   deflate: 0.1,
   smooth: 0.5,
@@ -129,11 +129,11 @@ export interface SculptBrushExtras {
 
 /**
  * Arms (or steers) the sculpt brush for `tool` with a dab-sized strength.
- * The toolbox calls it live, so the radius/strength sliders stay adjustable
+ * The panel calls it live, so the radius/strength sliders stay adjustable
  * mid-stroke (the stroke reads its brush through a getter).
  */
 export function sculptBrush(
-  tool: SculptTool,
+  tool: BrushId,
   mesh: MeshHandle,
   radius: number,
   strength: number,

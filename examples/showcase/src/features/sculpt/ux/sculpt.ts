@@ -21,7 +21,7 @@ export type {
   SculptBrush,
   SculptBrushExtras,
   SculptOpName,
-  SculptTool,
+  BrushId,
 } from "./sculpt-brush";
 export { GrabRegion } from "./sculpt-grab";
 export {

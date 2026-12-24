@@ -12,9 +12,9 @@ import {
   scaleBrushRadiusForTarget,
   shouldAllowStrokeHit,
 } from "../src/features/sculpt/ux/brush-target";
-import { SculptToolbox } from "../src/features/sculpt/ui/Toolbox";
+import { SculptPanel } from "../src/features/sculpt/ui/SculptPanel";
 import { canArmSculpt, eligibleSculptItems, resolveSculptTargetItem } from "../src/features/sculpt/ux/sculpt-target";
-import { sculptBrush, type SculptTool } from "../src/features/sculpt/ux/sculpt";
+import { sculptBrush, type BrushId } from "../src/features/sculpt/ux/sculpt";
 
 function makeSelectedApp() {
   const scene = new Scene();
@@ -33,8 +33,8 @@ function makeSelectedApp() {
   return { scene, store, editor, dispose: () => editor.dispose(), mesh: item.mesh };
 }
 
-describe("SculptToolbox UI controls (#177, #192)", () => {
-  const ALL_TOOLS: readonly SculptTool[] = [
+describe("SculptPanel UI controls (#177, #192)", () => {
+  const ALL_TOOLS: readonly BrushId[] = [
     "inflate",
     "deflate",
     "smooth",
@@ -55,7 +55,7 @@ describe("SculptToolbox UI controls (#177, #192)", () => {
     const html = renderToStaticMarkup(
       <SceneProvider store={store}>
         <EditorProvider editor={editor}>
-          <SculptToolbox selection={mesh} />
+          <SculptPanel selection={mesh} />
         </EditorProvider>
       </SceneProvider>,
     );
@@ -86,7 +86,7 @@ describe("SculptToolbox UI controls (#177, #192)", () => {
     const smoothHtml = renderToStaticMarkup(
       <SceneProvider store={store}>
         <EditorProvider editor={editor}>
-          <SculptToolbox selection={mesh} />
+          <SculptPanel selection={mesh} />
         </EditorProvider>
       </SceneProvider>,
     );
@@ -109,7 +109,7 @@ describe("SculptToolbox UI controls (#177, #192)", () => {
     const grabHtml = renderToStaticMarkup(
       <SceneProvider store={store}>
         <EditorProvider editor={editor}>
-          <SculptToolbox selection={mesh} />
+          <SculptPanel selection={mesh} />
         </EditorProvider>
       </SceneProvider>,
     );
@@ -120,7 +120,7 @@ describe("SculptToolbox UI controls (#177, #192)", () => {
     const twistHtml = renderToStaticMarkup(
       <SceneProvider store={store}>
         <EditorProvider editor={editor}>
-          <SculptToolbox selection={mesh} />
+          <SculptPanel selection={mesh} />
         </EditorProvider>
       </SceneProvider>,
     );
@@ -133,7 +133,7 @@ describe("SculptToolbox UI controls (#177, #192)", () => {
     const flattenHtml = renderToStaticMarkup(
       <SceneProvider store={store}>
         <EditorProvider editor={editor}>
-          <SculptToolbox selection={mesh} />
+          <SculptPanel selection={mesh} />
         </EditorProvider>
       </SceneProvider>,
     );
@@ -146,7 +146,7 @@ describe("SculptToolbox UI controls (#177, #192)", () => {
     const angleHtml = renderToStaticMarkup(
       <SceneProvider store={store}>
         <EditorProvider editor={editor}>
-          <SculptToolbox selection={mesh} />
+          <SculptPanel selection={mesh} />
         </EditorProvider>
       </SceneProvider>,
     );
@@ -192,7 +192,7 @@ describe("Hover-to-sculpt & stroke-start lock (#229)", () => {
     const html = renderToStaticMarkup(
       <SceneProvider store={store}>
         <EditorProvider editor={editor}>
-          <SculptToolbox selection={null} />
+          <SculptPanel selection={null} />
         </EditorProvider>
       </SceneProvider>,
     );

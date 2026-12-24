@@ -1,7 +1,7 @@
 // The sculpt stroke: dab spacing and ops, one press-and-hold stroke
 // through a fake applier (lazy step, queueing and spacing guards, one undo
 // step per stroke where the scene nests steps), and the brush picker's
-// tool-to-brush mapping (what the toolbox arms).
+// tool-to-brush mapping (what the sculpt panel arms).
 //
 // Headless covers the stroke math and the picker mapping here. The rest is
 // manual, through the canvas (the e2e `sculpt-surface` path arms
@@ -31,7 +31,7 @@ import {
   symmetricRemeshOps,
   type SculptBrush,
   type SculptMask,
-  type SculptTool,
+  type BrushId,
   dabOp,
   dabOperation,
   dabSpacing,
@@ -570,7 +570,7 @@ describe("brush picker", () => {
   const mesh = 7 as unknown as MeshHandle;
 
   it("maps_each_tool_to_its_repair_op", () => {
-    const ops: Record<SculptTool, "inflate" | "smooth" | "grab" | "flatten" | "crease" | "clay" | "twist"> = {
+    const ops: Record<BrushId, "inflate" | "smooth" | "grab" | "flatten" | "crease" | "clay" | "twist"> = {
       inflate: "inflate",
       deflate: "inflate",
       smooth: "smooth",
@@ -585,7 +585,7 @@ describe("brush picker", () => {
       twist: "twist",
     };
     for (const [tool, op] of Object.entries(ops)) {
-      expect(sculptOpForTool(tool as SculptTool)).toBe(op);
+      expect(sculptOpForTool(tool as BrushId)).toBe(op);
     }
   });
 

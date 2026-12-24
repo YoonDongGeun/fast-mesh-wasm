@@ -4,8 +4,8 @@ import type { SculptFilterSettings, SculptMethods, SculptSymmetrySettings } from
 
 export type SculptOpName = "inflate" | "smooth" | "relax" | "grab" | "flatten" | "crease" | "clay" | "twist";
 
-/** The toolbox's brush picker (the viewport paints its strokes). */
-export type SculptTool =
+/** The sculpt brushes, by the name of what each does. */
+export type BrushId =
   | "inflate"
   | "deflate"
   | "smooth"
@@ -22,7 +22,7 @@ export type SculptTool =
 /** A sculpt brush armed on a mesh (`EditorTools.sculpt`). */
 export interface SculptBrush {
   mesh: MeshHandle;
-  tool?: SculptTool;
+  tool?: BrushId;
   op: SculptOpName;
   radius: number;
   strength: number;

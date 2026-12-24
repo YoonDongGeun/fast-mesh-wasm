@@ -4,10 +4,10 @@
 // their code was reorganised: a change here is a change of the feel, so record
 // again (`vitest -u`) only when that is what you wanted.
 import { describe, expect, it } from "vitest";
-import type { SculptTool } from "../src/features/sculpt/ux/sculpt";
+import type { BrushId } from "../src/features/sculpt/ux/sculpt";
 import { line, recordStroke, type StrokeRig } from "./helpers/stroke-script";
 
-const TOOLS: readonly SculptTool[] = [
+const TOOLS: readonly BrushId[] = [
   ...(["inflate", "deflate", "smooth", "grab", "flatten", "scrape"] as const),
   ...(["fill", "crease", "pinch", "clay", "clayStrips", "twist"] as const),
 ];

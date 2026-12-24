@@ -15,7 +15,7 @@ import {
   FILTER_KIND_OPTIONS,
   REMESH_TRI_LIMIT,
   remeshTooBig,
-  type SculptTool,
+  type BrushId,
 } from "../ux/sculpt";
 import {
   formatReadout,
@@ -25,13 +25,13 @@ import {
   useSculptToolbox,
 } from "../ux/use-sculpt-toolbox";
 
-export type { SculptTool };
+export type { BrushId };
 
-const PRIMARY_TOOLS: readonly SculptTool[] = ["inflate", "deflate", "smooth", "grab", "flatten"];
-const SECONDARY_TOOLS: readonly SculptTool[] = ["scrape", "fill", "crease", "pinch", "clay", "clayStrips", "twist"];
+const PRIMARY_TOOLS: readonly BrushId[] = ["inflate", "deflate", "smooth", "grab", "flatten"];
+const SECONDARY_TOOLS: readonly BrushId[] = ["scrape", "fill", "crease", "pinch", "clay", "clayStrips", "twist"];
 const RADIUS_PRESET_FACTORS = [0.05, 0.12, 0.25, 0.5] as const;
 
-const PRIMARY_DISPLAY_LABELS: Partial<Record<SculptTool, { title: string; subtitle: string }>> = {
+const PRIMARY_DISPLAY_LABELS: Partial<Record<BrushId, { title: string; subtitle: string }>> = {
   inflate: { title: "Inflate", subtitle: "Add" },
   deflate: { title: "Deflate", subtitle: "Remove" },
   smooth: { title: "Smooth", subtitle: "Relax" },
@@ -39,7 +39,7 @@ const PRIMARY_DISPLAY_LABELS: Partial<Record<SculptTool, { title: string; subtit
   flatten: { title: "Flatten", subtitle: "Level" },
 };
 
-function BrushCardIcon({ tool }: { tool: SculptTool }) {
+function BrushCardIcon({ tool }: { tool: BrushId }) {
   switch (tool) {
     case "inflate":
       return (
@@ -80,7 +80,7 @@ function BrushCardIcon({ tool }: { tool: SculptTool }) {
   }
 }
 
-export function SculptToolbox(props: { selection?: MeshHandle | null }) {
+export function SculptPanel(props: { selection?: MeshHandle | null }) {
   const { toolState } = useEditor();
   const {
     eligibleItems,
@@ -120,7 +120,7 @@ export function SculptToolbox(props: { selection?: MeshHandle | null }) {
     : null;
   const strength = strengths[activeTool];
   const methodUi = methodConfigFor(activeTool, methods, toolState);
-  const metaOf = (tool: SculptTool) => SCULPT_TOOLS.find((t) => t.tool === tool)!;
+  const metaOf = (tool: BrushId) => SCULPT_TOOLS.find((t) => t.tool === tool)!;
   const topologyMode: "vertex" | "split" | "dyntopo" = dyntopo
     ? "dyntopo"
     : liveRemesh || remesh

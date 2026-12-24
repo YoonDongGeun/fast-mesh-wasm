@@ -14,7 +14,7 @@ import type {
   Item,
 } from "../../editor-core/state/types";
 import type { ToolId } from "../../editor-core/tool-catalog";
-import { sculptBrush, type SculptTool } from "../../features/sculpt/ux/sculpt";
+import { sculptBrush, type BrushId } from "../../features/sculpt/ux/sculpt";
 import { createDialogOf } from "../../features/home/ux/create-dialog-state";
 import { Icon } from "../../shared/ui/Icons";
 
@@ -51,7 +51,7 @@ const SHADING_PILLS: readonly { mode: DiagnosticShadingMode; label: string }[] =
   { mode: "matcap", label: "MatCap" },
 ];
 
-const QUICK_SCULPT_BRUSHES: readonly { tool: SculptTool; label: string }[] = [
+const QUICK_SCULPT_BRUSHES: readonly { tool: BrushId; label: string }[] = [
   { tool: "inflate", label: "Inflate" },
   { tool: "deflate", label: "Deflate" },
   { tool: "smooth", label: "Smooth" },

@@ -19,7 +19,7 @@ import { Editor } from "../../src/editor-core";
 import type { Item } from "../../src/editor-core/document/types";
 import { EditorProvider, useDocument, useToolState } from "../../src/editor-core/react";
 import { MaskLayer, SculptLayer } from "../../src/features/sculpt/ui/BrushLayers";
-import { DEFAULT_STRENGTHS, sculptBrush, type SculptTool } from "../../src/features/sculpt/ux/sculpt";
+import { DEFAULT_STRENGTHS, sculptBrush, type BrushId } from "../../src/features/sculpt/ux/sculpt";
 import { useMaskPaintDisarm, useMaskTracker } from "../../src/features/sculpt/ux/use-mask-tracker";
 import { ThreeViewportAdapter } from "../../src/viewport/ux/three-viewport-adapter";
 import { ViewportRuntimeProvider } from "../../src/viewport/ux/viewport-runtime";
@@ -41,8 +41,8 @@ export interface StrokeRig {
   /** Two balls of radius 1 side by side: `a` around page point (130, 150), `b` around (270, 150). */
   readonly a: Item;
   readonly b: Item;
-  /** Arms a brush as the toolbox does. */
-  arm(tool: SculptTool, over?: { mesh?: Item; radius?: number; strength?: number }): void;
+  /** Arms a brush as the sculpt panel does. */
+  arm(tool: BrushId, over?: { mesh?: Item; radius?: number; strength?: number }): void;
   disarm(): void;
   /** Lets `ms` pass on the made-up clock, frames and answers included. */
   wait(ms: number): Promise<void>;
