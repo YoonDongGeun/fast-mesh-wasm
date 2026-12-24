@@ -1,0 +1,7 @@
+    0 inflate
+   12 repair A inflate center=[0.1909 0 0.9794] radius=0.3 falloff=smooth strength=0.01 method=averageNormal
+   36 repair A inflate center=[0.1909 0 0.9794] radius=0.3 falloff=smooth strength=0.003 method=averageNormal
+  150 grab
+  164 repair A captureStrokeState onlyIfMissing=false
+  300 released before the raycast answers
+  316 repair A inflate center=[0.3301 0 0.95] radius=0.3 falloff=smooth strength=0.01 method=averageNormal

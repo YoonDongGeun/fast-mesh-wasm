@@ -124,12 +124,12 @@ class Edits { constructor(options: EditsOptions); /* 6.2절 */ dispose(): void }
 
 ### Task 6: 바꾸기 전의 스트로크를 기록한다
 
-**Files:** Create `examples/showcase/test/helpers/stroke-script.tsx`, `test/stroke-ops.test.tsx`, `test/fixtures/stroke-ops.json`.
+**Files:** Create `examples/showcase/test/helpers/stroke-script.tsx`, `test/stroke-ops.test.tsx`, `test/fixtures/strokes/*.txt`(상황마다 한 파일, 바뀐 줄이 눈에 보인다).
 
-**Interfaces — Produces:** `recordStroke(script): Promise<string[]>`. 실제 로컬 엔진에 정해진 시간 뒤 답하는 껍데기를 씌우고 가짜 시계로 `useSculptStroke`, `useMaskPaint`에 포인터 움직임을 넣어, 엔진에 보낸 연산을 순서대로 글자로 돌려준다. 단계를 여닫는 호출은 기록에서 뺀다(작업 7이 일부러 바꾼다).
+**Interfaces — Produces:** `recordStroke(script, { dabMs }): Promise<string[]>`. 실제 엔진(`serveEngine`)을 같은 프로세스에서 돌리고 점 하나에 `dabMs`가 걸리는 가짜 시계 위에서 `SculptLayer`, `MaskLayer`에 포인터 움직임을 넣어, 엔진에 보낸 연산을 순서대로 글자로 돌려준다. 단계를 여닫는 호출은 기록에서 뺀다(작업 7이 일부러 바꾼다).
 
-- [ ] **Step 1:** 브러시 12개와 마스크, 누르고 있기, Alt+클릭, Ctrl+휠, 도중에 끊기, 대칭, 메시 사이 이동을 바꾸기 전 코드로 기록해 `stroke-ops.json`에 저장한다.
-- [ ] **Step 2:** 두 번 돌려 같은 기록이 나온다. 간격 상수를 잠깐 바꾸면 실패하는 것을 확인하고 되돌린다. 커밋 `test(showcase): record what every brush sends`.
+- [x] **Step 1:** 브러시 12개와 마스크, 누르고 있기, Alt+클릭, Ctrl+휠, 도중에 끊기, 대칭, 메시 사이 이동, 느린 엔진, 실시간 분할, 끝 리메시, dyntopo를 바꾸기 전 코드로 기록해 `fixtures/strokes/`에 저장한다(29개).
+- [x] **Step 2:** 두 번 돌려 같은 기록이 나온다. 간격 상수를 잠깐 바꾸면 실패하는 것을 확인하고 되돌린다. 커밋 `test(showcase): record what every brush sends`.
 
 ### Task 7: 스트로크
 

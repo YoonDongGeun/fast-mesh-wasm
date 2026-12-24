@@ -1,0 +1,13 @@
+   12 repair A clay center=[-0.0684 0.173 0.9805] radius=0.3 falloff=smooth strength=0.1667 profile=round
+   44 repair A clay center=[-0.0575 0.1629 0.9829]
+   44 repair A clay center=[-0.0466 0.1528 0.9853]
+   44 repair A clay center=[-0.0358 0.1428 0.9876]
+   44 repair A clay center=[-0.0249 0.1327 0.99]
+   44 repair A clay center=[-0.014 0.1226 0.9924]
+   44 repair A clay center=[-0.0031 0.1126 0.9947]
+   44 repair A clay center=[0.0077 0.1025 0.9971]
+   44 repair A clay center=[0.0186 0.0925 0.9994]
+  988 repair A captureStrokeState onlyIfMissing=false
+ 1020 repair A grab center=[0.0322 0.0912 1.0583] direction=[0 0 0] radius=0.3 falloff=smooth strength=0.3333 method=sphere fromStroke=true adaptiveReach=true
+ 1020 repair A grab center=[-0.0501 0.1705 1.0559] direction=[0.4086 -0.2557 0] radius=0.3 falloff=smooth strength=1 method=sphere fromStroke=true adaptiveReach=true
+ 1052 repair A grab center=[-0.0501 0.1705 1.0559] direction=[0.5721 -0.2285 0]

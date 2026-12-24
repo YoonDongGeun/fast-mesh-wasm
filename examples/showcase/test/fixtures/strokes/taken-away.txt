@@ -1,0 +1,27 @@
+    0 pointercancel
+   12 repair A inflate center=[-0.0684 0.173 0.9805] radius=0.3 falloff=smooth strength=0.01 method=averageNormal
+   20 repair A inflate center=[-0.0575 0.1629 0.9827]
+   20 repair A inflate center=[-0.0466 0.1528 0.985]
+   20 repair A inflate center=[-0.0357 0.1427 0.9872]
+   20 repair A inflate center=[-0.0249 0.1326 0.9894]
+   20 repair A inflate center=[-0.014 0.1225 0.9916]
+   20 repair A inflate center=[-0.0031 0.1124 0.9938]
+   20 repair A inflate center=[0.0077 0.1023 0.996]
+  184 a second finger
+  196 repair A inflate center=[-0.0508 0.1706 1.0528]
+  204 repair A inflate center=[-0.0401 0.1601 1.0525]
+  204 repair A inflate center=[-0.0293 0.1496 1.0523]
+  204 repair A inflate center=[-0.0186 0.1392 1.052]
+  204 repair A inflate center=[-0.0078 0.1287 1.0518]
+  204 repair A inflate center=[0.0029 0.1182 1.0515]
+  204 repair A inflate center=[0.0136 0.1078 1.0513]
+  204 repair A inflate center=[0.0244 0.0973 1.0511]
+  368 the brush is put down
+  380 repair A inflate center=[-0.0327 0.1681 1.1271]
+  388 repair A inflate center=[-0.0226 0.1576 1.1236]
+  388 repair A inflate center=[-0.0125 0.1471 1.1201]
+  388 repair A inflate center=[-0.0024 0.1366 1.1166]
+  388 repair A inflate center=[0.0077 0.126 1.1132]
+  388 repair A inflate center=[0.0178 0.1155 1.1097]
+  388 repair A inflate center=[0.0279 0.105 1.1062]
+  388 repair A inflate center=[0.0381 0.0945 1.1027]

@@ -1,0 +1,18 @@
+    0 pin B
+   60 A does not answer
+  212 B does
+  228 repair B inflate center=[-0.329 0 0.9428] radius=0.3 falloff=smooth strength=0.01 method=averageNormal
+  236 repair B inflate center=[-0.3148 0 0.9478]
+  236 repair B inflate center=[-0.3007 0 0.9529]
+  236 repair B inflate center=[-0.2866 0 0.9579]
+  236 repair B inflate center=[-0.2725 0 0.963]
+  236 repair B inflate center=[-0.2583 0 0.968]
+  236 repair B inflate center=[-0.2442 0 0.9731]
+  364 unpin
+  436 repair A inflate center=[0.0504 0 0.996]
+  444 repair A inflate center=[0.0654 0 0.996]
+  444 repair A inflate center=[0.0804 0 0.996]
+  444 repair A inflate center=[0.0954 0 0.9959]
+  444 repair A inflate center=[0.1104 0 0.9959]
+  444 repair A inflate center=[0.1254 0 0.9958]
+  444 repair A inflate center=[0.1404 0 0.9958]

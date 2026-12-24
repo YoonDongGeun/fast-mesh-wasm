@@ -1,0 +1,11 @@
+   12 repair A inflate center=[0.1909 0 0.9794] radius=0.3 falloff=smooth strength=0.01 method=averageNormal
+   36 repair A inflate center=[0.1909 0 0.9794] radius=0.3 falloff=smooth strength=0.003 method=averageNormal
+   60 repair A inflate center=[0.1909 0 0.9794]
+   84 repair A inflate center=[0.1909 0 0.9794]
+  108 repair A inflate center=[0.1909 0 0.9794]
+  132 repair A inflate center=[0.1909 0 0.9794]
+  156 repair A inflate center=[0.1909 0 0.9794]
+  180 repair A inflate center=[0.1909 0 0.9794]
+  204 repair A inflate center=[0.1909 0 0.9794]
+  228 repair A inflate center=[0.1909 0 0.9794]
+  252 repair A inflate center=[0.1909 0 0.9794]

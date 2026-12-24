@@ -1,0 +1,91 @@
+   76 verticesInSphere A center=[0.1909 0 0.9794] radius=0.25
+   84 verticesInSphere A center=[0.2426 -0.0181 0.9666]
+  100 verticesInSphere A center=[0.2945 -0.0362 0.9537]
+  165 mask of 33 on A
+  165 alt click pins
+  309 mask of 33 on A
+  309 inflate
+  324 repair A inflate center=[-0.0684 0.173 0.9805] radius=0.3 falloff=smooth strength=0.01 method=averageNormal protect=vertices=25#59249c89 weights=25#cf145d9 band=0.075
+  332 repair A inflate center=[-0.0575 0.1627 0.9821] radius=0.3 falloff=smooth strength=0.01 method=averageNormal protect=vertices=26#cae15a97 weights=26#91377547 band=0.075
+  332 repair A inflate center=[-0.0466 0.1525 0.9836] radius=0.3 falloff=smooth strength=0.01 method=averageNormal protect=vertices=28#2793d3c7 weights=28#212f3f87 band=0.075
+  332 repair A inflate center=[-0.0358 0.1423 0.9851]
+  332 repair A inflate center=[-0.0249 0.132 0.9867]
+  332 repair A inflate center=[-0.014 0.1218 0.9882]
+  332 repair A inflate center=[-0.0032 0.1116 0.9897] radius=0.3 falloff=smooth strength=0.01 method=averageNormal protect=vertices=29#caf0b739 weights=29#4b8b159 band=0.075
+  332 repair A inflate center=[0.0077 0.1014 0.9912] radius=0.3 falloff=smooth strength=0.01 method=averageNormal protect=vertices=30#932b8717 weights=30#925d79c7 band=0.075
+  356 repair A inflate center=[0.019 0.0915 0.9913]
+  356 repair A inflate center=[0.0302 0.0816 0.9914] radius=0.3 falloff=smooth strength=0.01 method=averageNormal protect=vertices=31#d25401c9 weights=31#b951bf19 band=0.075
+  356 repair A inflate center=[0.0415 0.0717 0.9915] radius=0.3 falloff=smooth strength=0.01 method=averageNormal protect=vertices=32#78362267 weights=32#70e62407 band=0.075
+  356 repair A inflate center=[0.0528 0.0618 0.9916] radius=0.3 falloff=smooth strength=0.01 method=averageNormal protect=vertices=33#8e057279 weights=33#abde5cd9 band=0.075
+  356 repair A inflate center=[0.0641 0.0519 0.9917]
+  356 repair A inflate center=[0.0753 0.042 0.9918]
+  356 repair A inflate center=[0.0866 0.0321 0.9919]
+  356 repair A inflate center=[0.0979 0.0222 0.992]
+  581 mask of 33 on A
+  581 grab
+  596 repair A captureStrokeState onlyIfMissing=false
+  604 repair A grab center=[0.0173 0.0924 0.9926] direction=[0 0 0] radius=0.3 falloff=smooth strength=0.3333 method=sphere fromStroke=true adaptiveReach=true protect=vertices=30#932b8717 weights=30#925d79c7 band=0.075
+  612 repair A grab center=[-0.0487 0.1703 1.0616] direction=[0.1633 -0.1501 0] radius=0.3 falloff=smooth strength=1 method=sphere fromStroke=true adaptiveReach=true protect=vertices=32#78362267 weights=32#70e62407 band=0.075
+  628 repair A grab center=[-0.0487 0.1703 1.0616] direction=[0.3265 -0.2414 0] radius=0.3 falloff=smooth strength=1 method=sphere fromStroke=true adaptiveReach=true protect=vertices=33#8e057279 weights=33#abde5cd9 band=0.075
+  644 repair A grab center=[-0.0487 0.1703 1.0616] direction=[0.4898 -0.2495 0]
+  660 repair A grab center=[-0.0487 0.1703 1.0616] direction=[0.6531 -0.1988 0]
+  853 mask of 33 on A
+  853 and split under it
+  868 repair A captureRestSizes onlyIfMissing=true
+  868 repair A inflate center=[-0.1094 0.1785 0.8118] radius=0.3 falloff=smooth strength=0.04 method=averageNormal protect=vertices=22#fa0ed677 weights=22#75b30c7 band=0.075
+  884 repair A inflate center=[-0.1014 0.1731 0.8233] radius=0.3 falloff=smooth strength=0.04 method=averageNormal protect=vertices=23#f0261b9 weights=23#e40ae819 band=0.075
+  884 repair A inflate center=[-0.0934 0.1677 0.8347]
+  884 repair A inflate center=[-0.0854 0.1623 0.8462] radius=0.3 falloff=smooth strength=0.04 method=averageNormal protect=vertices=24#d1539967 weights=24#9d521b07 band=0.075
+  884 repair A inflate center=[-0.0774 0.1569 0.8577] radius=0.3 falloff=smooth strength=0.04 method=averageNormal protect=vertices=25#59249c89 weights=25#cf145d9 band=0.075
+  884 repair A inflate center=[-0.0694 0.1514 0.8692] radius=0.3 falloff=smooth strength=0.04 method=averageNormal protect=vertices=26#cae15a97 weights=26#91377547 band=0.075
+  884 repair A inflate center=[-0.0614 0.146 0.8807] radius=0.3 falloff=smooth strength=0.04 method=averageNormal protect=vertices=27#7efa9f59 weights=27#95b73399 band=0.075
+  884 repair A inflate center=[-0.0534 0.1406 0.8921] radius=0.3 falloff=smooth strength=0.04 method=averageNormal protect=vertices=28#2793d3c7 weights=28#212f3f87 band=0.075
+  884 repair A inflate center=[-0.0454 0.1352 0.9036]
+  884 repair A inflate center=[-0.0375 0.1297 0.9151]
+  884 repair A inflate center=[-0.0295 0.1243 0.9266]
+  884 repair A inflate center=[-0.0215 0.1189 0.938]
+  884 repair A inflate center=[-0.0135 0.1135 0.9495] radius=0.3 falloff=smooth strength=0.04 method=averageNormal protect=vertices=29#caf0b739 weights=29#4b8b159 band=0.075
+  884 repair A inflate center=[-0.0055 0.108 0.961]
+  884 repair A inflate center=[0.0025 0.1026 0.9725]
+  884 repair A inflate center=[0.0105 0.0972 0.984] radius=0.3 falloff=smooth strength=0.04 method=averageNormal protect=vertices=30#932b8717 weights=30#925d79c7 band=0.075
+  884 repair A splitStretched center=[-0.0494 0.1379 0.8979] radius=0.7125 maxSplits=50000
+  940 repair A inflate center=[0.0201 0.0905 0.9933] radius=0.3 falloff=smooth strength=0.04 method=averageNormal protect=vertices=30#932b8717 weights=30#925d79c7 band=0.075
+  940 repair A inflate center=[0.0297 0.0838 1.0027] radius=0.3 falloff=smooth strength=0.04 method=averageNormal protect=vertices=31#d25401c9 weights=31#b951bf19 band=0.075
+  940 repair A inflate center=[0.0393 0.0771 1.0121]
+  940 repair A inflate center=[0.0489 0.0704 1.0215] radius=0.3 falloff=smooth strength=0.04 method=averageNormal protect=vertices=32#78362267 weights=32#70e62407 band=0.075
+  940 repair A inflate center=[0.0585 0.0637 1.0309]
+  940 repair A inflate center=[0.0681 0.057 1.0403] radius=0.3 falloff=smooth strength=0.04 method=averageNormal protect=vertices=33#8e057279 weights=33#abde5cd9 band=0.075
+  940 repair A inflate center=[0.0777 0.0503 1.0497]
+  940 repair A inflate center=[0.0873 0.0437 1.0591]
+  940 repair A inflate center=[0.0968 0.037 1.0685]
+  940 repair A inflate center=[0.1064 0.0303 1.0778]
+  940 repair A inflate center=[0.116 0.0236 1.0872]
+  980 repair A inflate center=[0.1307 0.0206 1.0868]
+  980 repair A inflate center=[0.1454 0.0177 1.0863]
+  980 repair A inflate center=[0.1602 0.0148 1.0859]
+  980 repair A inflate center=[0.1749 0.0119 1.0854]
+  980 repair A inflate center=[0.1896 0.0089 1.0849]
+  980 repair A inflate center=[0.2043 0.006 1.0845]
+  980 repair A inflate center=[0.219 0.0031 1.084]
+  980 repair A inflate center=[0.2337 0.0001 1.0836]
+  980 repair A inflate center=[0.2484 -0.0028 1.0831]
+  980 repair A inflate center=[0.2631 -0.0057 1.0827]
+  980 repair A inflate center=[0.2778 -0.0086 1.0822]
+  980 repair A inflate center=[0.2925 -0.0116 1.0817]
+  980 repair A inflate center=[0.3072 -0.0145 1.0813]
+  980 repair A inflate center=[0.3219 -0.0174 1.0808]
+  980 repair A inflate center=[0.3366 -0.0203 1.0804]
+  980 repair A inflate center=[0.3513 -0.0233 1.0799]
+  980 repair A inflate center=[0.366 -0.0262 1.0794]
+  980 repair A inflate center=[0.3807 -0.0291 1.079]
+  980 repair A inflate center=[0.3954 -0.0321 1.0785]
+  980 repair A inflate center=[0.4101 -0.035 1.0781]
+  980 repair A inflate center=[0.4248 -0.0379 1.0776] radius=0.3 falloff=smooth strength=0.04 method=averageNormal protect=vertices=32#eed7cab7 weights=32#70e62407 band=0.075
+  980 repair A inflate center=[0.4395 -0.0408 1.0772]
+  980 repair A inflate center=[0.4542 -0.0438 1.0767] radius=0.3 falloff=smooth strength=0.04 method=averageNormal protect=vertices=30#4c63f467 weights=30#925d79c7 band=0.075
+  980 repair A inflate center=[0.4689 -0.0467 1.0762] radius=0.3 falloff=smooth strength=0.04 method=averageNormal protect=vertices=29#bebf2bf9 weights=29#4b8b159 band=0.075
+  980 repair A inflate center=[0.4836 -0.0496 1.0758] radius=0.3 falloff=smooth strength=0.04 method=averageNormal protect=vertices=27#3ef0b869 weights=27#95b73399 band=0.075
+  980 repair A inflate center=[0.4984 -0.0526 1.0753]
+  980 repair A inflate center=[0.5131 -0.0555 1.0749] radius=0.3 falloff=smooth strength=0.04 method=averageNormal protect=vertices=25#32381e59 weights=25#cf145d9 band=0.075
+ 1004 repair A splitStretched center=[0.2018 0.0615 0.9495] radius=0.9599 maxSplits=50000
+ 1197 mask of 33 on A

@@ -1,0 +1,26 @@
+   12 repair A inflate center=[-0.0684 0.173 0.9805] radius=0.3 falloff=smooth strength=0.01 method=averageNormal symmetry=x=true y=true z=false
+   20 repair A inflate center=[-0.0555 0.1664 0.9847]
+   20 repair A inflate center=[-0.0427 0.1599 0.9889]
+   20 repair A inflate center=[-0.0298 0.1534 0.9931]
+   36 repair A inflate center=[-0.0174 0.1473 0.9989]
+   36 repair A inflate center=[-0.005 0.1412 1.0048]
+   36 repair A inflate center=[0.0074 0.1351 1.0106]
+   36 repair A inflate center=[0.0198 0.129 1.0164]
+   36 repair A inflate center=[0.0322 0.1229 1.0223]
+  204 repair A captureRestSizes onlyIfMissing=true
+  204 repair A inflate center=[-0.0474 0.1701 1.0666] radius=0.3 falloff=smooth strength=0.01 method=averageNormal symmetry=x=true y=true z=false
+  220 repair A inflate center=[-0.0343 0.1632 1.0686]
+  220 repair A inflate center=[-0.0211 0.1563 1.0706]
+  220 repair A inflate center=[-0.0079 0.1494 1.0726]
+  220 repair A splitStretched center=[-0.0277 0.1598 1.0696] radius=0.6225 maxSplits=50000
+  236 repair A splitStretched center=[0.0277 0.1598 1.0696]
+  244 repair A splitStretched center=[-0.0277 -0.1598 1.0696]
+  252 repair A splitStretched center=[0.0277 -0.1598 1.0696]
+  260 repair A splitStretched center=[-0.0277 0.1598 1.0696]
+  268 repair A splitStretched center=[0.0277 0.1598 1.0696]
+  276 repair A splitStretched center=[-0.0277 -0.1598 1.0696]
+  284 repair A splitStretched center=[0.0277 -0.1598 1.0696]
+  292 repair A remesh center=[-0.0277 0.1598 1.0696] radius=0.6225 maxRounds=4 targetLength=0.1666
+  292 repair A remesh center=[0.0277 0.1598 1.0696]
+  292 repair A remesh center=[-0.0277 -0.1598 1.0696]
+  292 repair A remesh center=[0.0277 -0.1598 1.0696]
