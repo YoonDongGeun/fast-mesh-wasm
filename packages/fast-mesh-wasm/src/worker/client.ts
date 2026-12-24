@@ -514,6 +514,10 @@ let endStepWithRevOf: (scene: WorkerScene) => { rev: number; outermost: boolean 
 let onStepEndedOf: (scene: WorkerScene, listener: (event: { rev: number; committed: boolean }) => void) => () => void;
 /** Set by `WorkerScene`'s static block: the internal {@link flushStep}. */
 let flushStepOf: (scene: WorkerScene, targetRev: number) => Promise<void>;
+/** Set by `WorkerScene`'s static block: the internal {@link latestRev}. */
+let latestRevOf: (scene: WorkerScene) => number;
+/** Set by `WorkerScene`'s static block: the internal {@link isAnswered}. */
+let isAnsweredOf: (scene: WorkerScene, rev: number) => boolean;
 
 /**
  * A scene whose engine runs in a Worker, from {@link createWorkerScene}. It
@@ -3699,6 +3703,15 @@ export class WorkerScene implements SceneLike {
     });
   }
 
+  /** Whether the request `rev` is neither queued nor on its way: its answer came, or never will. */
+  #isAnswered(rev: number): boolean {
+    if (this.#terminated || this.#poison !== undefined || this.#lastAppliedRev >= rev) {
+      return true;
+    }
+    const has = (reqs: readonly Request[]) => reqs.some((req) => req.rev === rev);
+    return !has(this.#queue) && !this.#inflight.some(has);
+  }
+
   /** Reverts and discards the open step, however deeply nested. Throws `STEP_NOT_OPEN` when none is open. */
   cancelStep(): void {
     this.#alive();
@@ -4824,6 +4837,8 @@ export class WorkerScene implements SceneLike {
       };
     };
     flushStepOf = (scene, targetRev) => scene.#flushStep(targetRev);
+    latestRevOf = (scene) => scene.#rev;
+    isAnsweredOf = (scene, rev) => scene.#isAnswered(rev);
     debugDumpOf = (scene, mesh) =>
       scene.#query(
         "debugDump",
@@ -4910,6 +4925,20 @@ export function onStepEnded(
  */
 export function flushStep(scene: WorkerScene, targetRev: number): Promise<void> {
   return flushStepOf(scene, targetRev);
+}
+
+/** Internal, not exported from `fast-mesh-wasm/worker`: the revision of the latest request made. */
+export function latestRev(scene: WorkerScene): number {
+  return latestRevOf(scene);
+}
+
+/**
+ * Internal, not exported from `fast-mesh-wasm/worker`: whether nothing is left
+ * to wait for about the request `rev`: the Worker answered it, or never will
+ * (it could not be sent; the scene was poisoned, restarted or terminated).
+ */
+export function isAnswered(scene: WorkerScene, rev: number): boolean {
+  return isAnsweredOf(scene, rev);
 }
 
 /** Test-only, not exported from `fast-mesh-wasm/worker`: the sizes of the scene's internal maps. */
