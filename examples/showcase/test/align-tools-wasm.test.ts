@@ -4,7 +4,7 @@ import type { Editor } from "../src/editor-core";
 // symmetry plane is found and mirrored across, each one undo step, on the
 // sync `Scene` and on a `WorkerScene` run in a Node worker thread.
 import { Worker } from "node:worker_threads";
-import { Scene, type SceneLike } from "fast-mesh-wasm";
+import { type LandmarkPair, Scene, type SceneLike } from "fast-mesh-wasm";
 import { createSceneStore, type SceneStore } from "fast-mesh-wasm/store";
 import { createWorkerScene, type WorkerLike } from "fast-mesh-wasm/worker";
 import { afterEach, describe, expect, it } from "vitest";
@@ -27,6 +27,8 @@ import {
 } from "../src/features/transform/ux/align-tools";
 import { demoMeshes } from "../src/io/demo";
 import { bounds } from "../src/io/mesh-data";
+import type { LandmarkSet } from "../src/shared/domain/align-types";
+import { worldPoint } from "../src/shared/domain/placement-math";
 import { localHitPoint } from "../src/engine/ops/surface-raycast";
 import { asEdit, createTestEditor } from "./helpers/editor-harness";
 
@@ -86,6 +88,14 @@ function pairsAt(scene: SceneLike, moving: Item, fixed: Item, triangles: readonl
   return set;
 }
 
+/** The pairs where the meshes are now. */
+function worldPairs(scene: SceneLike, set: LandmarkSet): LandmarkPair[] {
+  return landmarkPairs(set).map(({ source, target }) => ({
+    source: worldPoint(scene.matrix4(set.moving), ...source),
+    target: worldPoint(scene.matrix4(set.fixed), ...target),
+  }));
+}
+
 describe("align tools on the demo meshes (Scene)", () => {
   function setup() {
     const scene = new Scene();
@@ -110,7 +120,7 @@ describe("align tools on the demo meshes (Scene)", () => {
         store,
         moving: copy.mesh,
         fixed: demos[0].mesh,
-        pairs: landmarkPairs(set, scene.matrix4(copy.mesh), scene.matrix4(demos[0].mesh)),
+        pairs: worldPairs(scene, set),
         allowScaling: false,
       }),
     );
@@ -270,7 +280,7 @@ describe("align tools on the demo meshes (WorkerScene)", () => {
         store,
         moving: copy.mesh,
         fixed: demos[1].mesh,
-        pairs: landmarkPairs(set, scene.matrix4(copy.mesh), scene.matrix4(demos[1].mesh)),
+        pairs: worldPairs(scene, set),
         allowScaling: false,
       }),
     );

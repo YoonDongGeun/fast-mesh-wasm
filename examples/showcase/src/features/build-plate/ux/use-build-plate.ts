@@ -19,7 +19,7 @@ export interface PlateReport {
 }
 
 export function useBuildPlate(store: SceneStore) {
-  const { document, runner, toolState, view } = useEditor();
+  const { document, runner, view } = useEditor();
   const { busy, activeLabel } = useCommandRunner();
   const plate = useView((s) => s.buildPlate);
   const units = useView((s) => s.units);
@@ -45,8 +45,6 @@ export function useBuildPlate(store: SceneStore) {
     if (!ready) return;
     setReport(null);
     view.setBuildPlate({ visible: true });
-    // A placement pick in flight holds points of where its mesh was.
-    toolState.getSnapshot().interactionClaims.placementPick?.();
     const targets = arrangeTargets(scope, items, multi, selection, (m) => meshVisible(store, m));
     const detail = targets.length === 1 ? targets[0].name : `${targets.length} items`;
     const onError = (e: unknown) =>

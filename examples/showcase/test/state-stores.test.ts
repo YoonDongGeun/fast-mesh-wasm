@@ -6,8 +6,6 @@ import { describe, expect, it, vi } from "vitest";
 import { getInteractionMask } from "../src/editor-core/interaction-controller";
 import { objectInfoOf } from "../src/features/inspect/ux/object-info-state";
 import { surfacePathOf } from "../src/features/inspect/ux/surface-paths";
-import { alignToolOf } from "../src/features/transform/ux/align-state";
-import { placementToolOf } from "../src/features/transform/ux/placement-picks";
 import { createTestEditor } from "./helpers/editor-harness";
 
 const MESH_A = 10 as unknown as MeshHandle;
@@ -77,9 +75,9 @@ describe("Editor 3-store separation (EditorDocument / EditorView / EditorTools)"
     let active = true;
     const dismiss = vi.fn(() => {
       active = false;
-      toolState.setInteractionClaim("placementPick", null);
+      toolState.setInteractionClaim("surfacePathPick", null);
     });
-    toolState.setInteractionClaim("placementPick", dismiss);
+    toolState.setInteractionClaim("surfacePathPick", dismiss);
 
     expect(onTools).toHaveBeenCalledTimes(1);
     expect(getInteractionMask(toolState.getSnapshot())).not.toBe(0);
@@ -124,7 +122,7 @@ describe("Editor 3-store separation (EditorDocument / EditorView / EditorTools)"
     editor.dispose();
   });
 
-  it("wires all 3 interactive sidecars to EditorTools claims, dismisses on Escape, and cleans all 4 on removeMesh", () => {
+  it("wires the surface path sidecar to EditorTools claims, dismisses on Escape, and cleans all of them on removeMesh", () => {
     const meshA = { __mesh: 1 } as unknown as MeshHandle;
     const meshB = { __mesh: 2 } as unknown as MeshHandle;
     const handles = [meshA, meshB];
@@ -153,26 +151,18 @@ describe("Editor 3-store separation (EditorDocument / EditorView / EditorTools)"
     const onTools = vi.fn();
     toolState.subscribe(onTools);
 
-    // 1. Sidecars synchronously update interactionMask & notify EditorTools
-    placementToolOf(editor).set({
-      pick: { kind: "layFlat", mesh: hA, points: [], normal: null, up: "z", target: "+z" },
-    });
+    // 1. The sidecar synchronously updates interactionMask & notifies EditorTools
+    surfacePathOf(editor).set({ mesh: hA, armed: "path" });
     expect(onTools).toHaveBeenCalledTimes(1);
-    expect(toolState.getSnapshot().interactionClaims.placementPick).toBeTypeOf("function");
+    expect(toolState.getSnapshot().interactionClaims.surfacePathPick).toBeTypeOf("function");
     expect(getInteractionMask(toolState.getSnapshot())).not.toBe(0);
 
     expect(editor.pointer.dismiss()).toBe(true);
-    expect(placementToolOf(editor).getSnapshot().pick).toBeNull();
-    expect(toolState.getSnapshot().interactionClaims.placementPick).toBeUndefined();
+    expect(surfacePathOf(editor).getSnapshot().armed).toBeNull();
+    expect(toolState.getSnapshot().interactionClaims.surfacePathPick).toBeUndefined();
     expect(getInteractionMask(toolState.getSnapshot())).toBe(0);
 
     // 2. Arm all sidecars targeting hA, then remove hA
-    placementToolOf(editor).set({
-      pick: { kind: "layFlat", mesh: hA, points: [], normal: null, up: "z", target: "+z" },
-    });
-    alignToolOf(editor).set({
-      landmarks: { moving: hA, fixed: hB, movingPoints: [], fixedPoints: [], picking: true },
-    });
     doc.setSymmetry({ mesh: hA, point: [0, 0, 0], normal: [1, 0, 0], errorRms: 0, score: 1 });
     surfacePathOf(editor).set({ mesh: hA, armed: "path" });
     objectInfoOf(editor).set({ angle: [[1, 0, 0], [0, 0, 0]] });
@@ -182,8 +172,6 @@ describe("Editor 3-store separation (EditorDocument / EditorView / EditorTools)"
     // Remove hA via doc.removeMesh -> clears stale hA handles & claims
     const itemA = doc.getSnapshot().items.find((i) => i.mesh === hA)!;
     doc.removeMesh(store, itemA);
-    expect(placementToolOf(editor).getSnapshot().pick).toBeNull();
-    expect(alignToolOf(editor).getSnapshot().landmarks).toBeNull();
     expect(doc.getSnapshot().symmetry).toBeNull();
     expect(surfacePathOf(editor).getSnapshot().mesh).toBeNull();
     expect(surfacePathOf(editor).getSnapshot().armed).toBeNull();

@@ -43,7 +43,6 @@ export function useSurfacePaths(items: readonly Item[], selection: MeshHandle | 
       s.inspectTool !== null ||
       s.wave6.select.activeTool !== null ||
       s.wave6.deform.activeTool !== null ||
-      s.interactionClaims.placementPick !== undefined ||
       (s.brushPick !== null && s.brushPick.point === null),
   );
   const { busy, activeLabel } = useCommandRunner();
@@ -104,7 +103,6 @@ export function useSurfacePaths(items: readonly Item[], selection: MeshHandle | 
     if (s.sculpt !== null) editor.toolState.setSculpt(null);
     if (s.maskPaint) editor.toolState.setMaskPaint(false);
     if (s.inspectTool !== null) editor.toolState.setInspectTool(null);
-    s.interactionClaims.placementPick?.();
     if (s.brushPick !== null && s.brushPick.point === null) editor.toolState.setBrushPick(null);
     editor.toolState.disarmWave6Tools();
     const base = cur.mesh === target ? cur : clearedPicks(cur);
@@ -155,7 +153,6 @@ export function useSurfacePaths(items: readonly Item[], selection: MeshHandle | 
     const mesh = item.mesh;
     cutting.current = true;
     setStatus(null);
-    editor.toolState.getSnapshot().interactionClaims.placementPick?.();
     sp.set({ armed: null, error: null });
     const onError = (e: unknown) => sp.set({ error: e instanceof Error ? e.message : String(e) });
     const done = await editor.runner.run({ label, detail: item.name, onError }, work);

@@ -21,11 +21,8 @@ import {
 import { createTestEditor } from "./helpers/editor-harness";
 import type { SculptBrush } from "../src/features/sculpt/ux/sculpt";
 import { surfacePathOf } from "../src/features/inspect/ux/surface-paths";
-import { alignToolOf } from "../src/features/transform/ux/align-state";
-import { placementToolOf } from "../src/features/transform/ux/placement-picks";
 
 const MESH_A = 1 as unknown as MeshHandle;
-const MESH_B = 2 as unknown as MeshHandle;
 
 const SAMPLE_BRUSH: SculptBrush = {
   mesh: MESH_A,
@@ -56,22 +53,6 @@ function armKind(editor: Editor, kind: InteractionKind): void {
     case "brushPick":
       toolState.setBrushPick({ mesh: MESH_A, point: null });
       break;
-    case "placementPick":
-      placementToolOf(editor).set({
-        pick: { kind: "layFlat", mesh: MESH_A, points: [], normal: null, up: "y", target: "+z" },
-      });
-      break;
-    case "alignLandmarkPick":
-      alignToolOf(editor).set({
-        landmarks: {
-          moving: MESH_A,
-          fixed: MESH_B,
-          movingPoints: [[1, 2, 3]],
-          fixedPoints: [[4, 5, 6]],
-          picking: true,
-        },
-      });
-      break;
     case "surfacePathPick":
       surfacePathOf(editor).set({ armed: "path" });
       break;
@@ -87,8 +68,6 @@ const ALL_KINDS_IN_PRIORITY_ORDER: readonly InteractionKind[] = [
   "wave6Select",
   "wave6Deform",
   "brushPick",
-  "placementPick",
-  "alignLandmarkPick",
   "surfacePathPick",
   "inspect",
 ];
@@ -111,7 +90,7 @@ describe("InteractionController (#307)", () => {
     expect(dismissActiveInteraction(toolState)).toBe(false);
   });
 
-  it("declares all 9 interaction kinds in exact priority order", () => {
+  it("declares all 7 interaction kinds in exact priority order", () => {
     expect(INTERACTION_DESCRIPTORS.map((d) => d.kind)).toEqual(ALL_KINDS_IN_PRIORITY_ORDER);
   });
 
@@ -154,22 +133,6 @@ describe("InteractionController (#307)", () => {
         ownsPointer: true,
         suppressesGizmo: false,
         suppressesMeshClick: false,
-        showsPickCursor: true,
-        preservesSelectionOnClick: false,
-      },
-      placementPick: {
-        active: "placementPick",
-        ownsPointer: true,
-        suppressesGizmo: true,
-        suppressesMeshClick: true,
-        showsPickCursor: true,
-        preservesSelectionOnClick: false,
-      },
-      alignLandmarkPick: {
-        active: "alignLandmarkPick",
-        ownsPointer: true,
-        suppressesGizmo: true,
-        suppressesMeshClick: true,
         showsPickCursor: true,
         preservesSelectionOnClick: false,
       },
@@ -271,26 +234,14 @@ describe("InteractionController (#307)", () => {
     // 4. brushPick
     expect(dismissActiveInteraction(toolState)).toBe(true);
     expect(toolState.getSnapshot().brushPick).toBeNull();
-    expect(getActiveInteraction(toolState.getSnapshot())).toBe("placementPick");
-
-    // 5. placementPick
-    expect(dismissActiveInteraction(toolState)).toBe(true);
-    expect(placementToolOf(editor).getSnapshot().pick).toBeNull();
-    expect(getActiveInteraction(toolState.getSnapshot())).toBe("alignLandmarkPick");
-
-    // 6. alignLandmarkPick (stops picking while preserving picked points)
-    expect(dismissActiveInteraction(toolState)).toBe(true);
-    expect(alignToolOf(editor).getSnapshot().landmarks?.picking).toBe(false);
-    expect(alignToolOf(editor).getSnapshot().landmarks?.movingPoints).toEqual([[1, 2, 3]]);
-    expect(alignToolOf(editor).getSnapshot().landmarks?.fixedPoints).toEqual([[4, 5, 6]]);
     expect(getActiveInteraction(toolState.getSnapshot())).toBe("surfacePathPick");
 
-    // 7. surfacePathPick
+    // 5. surfacePathPick
     expect(dismissActiveInteraction(toolState)).toBe(true);
     expect(surfacePathOf(editor).getSnapshot().armed).toBeNull();
     expect(getActiveInteraction(toolState.getSnapshot())).toBe("inspect");
 
-    // 8. inspect is not dismissed by Escape (lets activeTool / selection fallback run)
+    // 6. inspect is not dismissed by Escape (lets activeTool / selection fallback run)
     expect(dismissActiveInteraction(toolState)).toBe(false);
     expect(toolState.getSnapshot().inspectTool).toBe("ruler");
   });

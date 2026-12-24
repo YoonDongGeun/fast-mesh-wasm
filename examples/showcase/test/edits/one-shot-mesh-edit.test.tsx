@@ -24,7 +24,8 @@ import { StampTool } from "../../src/features/mesh-edit/tools/stamp-tool";
 import { ModelingPanel } from "../../src/features/mesh-edit/ui/ModelingPanel";
 import { SegmentCutPanel } from "../../src/features/mesh-edit/ui/SegmentCutPanel";
 import { PlacementPicksLayer } from "../../src/features/transform/ui/PlacementPicksLayer";
-import { type PlacementPick, placementToolOf } from "../../src/features/transform/ux/placement-picks";
+import { PlacementTool } from "../../src/features/transform/tools/placement-tool";
+import type { PlacementWayId } from "../../src/features/transform/ux/placement-ways";
 import { expectOneEdit, expectOneEditPerClick, mountPanel, stateOf } from "../helpers/one-edit";
 import { lookFromFront, tap } from "../helpers/pointer";
 import { ball } from "../helpers/stroke-script";
@@ -155,72 +156,69 @@ describe("a click on a mesh", () => {
     });
   }
 
-  /** Arms a placement pick on `box` and clicks these points of its front. */
-  const place = async (box: Item, pick: Pick<PlacementPick, "kind"> & Partial<PlacementPick>, clicks: [number, number][]) => {
-    await act(async () =>
-      placementToolOf(w.editor).set({
-        pick: { mesh: box.mesh, points: [], normal: null, up: "z", target: "+x", ...pick },
-        report: null,
-      }),
-    );
+  const placement = () => w.editor.toolbox.getSnapshot();
+  /** Places the selected mesh by clicks on these points of its front. */
+  const place = async (way: PlacementWayId, clicks: [number, number][]) => {
+    await act(async () => {
+      w.editor.commands.transform.patch({ upAxis: "z", alignTargetAxis: "+x" });
+      w.editor.openTool("placement", way);
+    });
     for (const [x, y] of clicks) {
       expect(w.counts().undo).toBe(0);
       await click(viewport!.at(x, y, 1));
       await settle();
     }
   };
-  const report = () => placementToolOf(w.editor).getSnapshot().report;
+  const report = () => w.editor.toolbox.get(PlacementTool)!.getSnapshot().report;
+  const addBox = async (): Promise<Item> => {
+    const box = w.addCube("Box");
+    w.store.select(box.mesh);
+    await settle();
+    return box;
+  };
 
-  for (const [label, pick, clicks] of [
-    ["Lay Flat", { kind: "layFlat" }, [[0.2, 0.1]]],
-    ["Align to Axis", { kind: "alignPoints" }, [[-0.5, -0.5], [0.5, 0.5]]],
-    ["Align to Axis", { kind: "alignFace" }, [[0.2, 0.1]]],
-    ["3-2-1 Alignment", { kind: "datum321" }, [[-0.8, -0.8], [0.8, -0.7], [0, 0.8], [-0.5, 0], [0.5, 0.2], [0.1, 0.1]]],
-  ] as [string, Pick<PlacementPick, "kind">, [number, number][]][]) {
-    it(`places it: ${label}, ${clicks.length} of ${pick.kind}`, async () => {
-      const box = w.addCube("Box");
-      await settle();
-      viewport = await openViewport(w, [box], <PlacementPicksLayer store={w.store} />);
+  for (const [label, way, clicks] of [
+    ["Lay Flat", "layFlat", [[0.2, 0.1]]],
+    ["Align to Axis", "alignPoints", [[-0.5, -0.5], [0.5, 0.5]]],
+    ["Align to Axis", "alignFace", [[0.2, 0.1]]],
+    ["3-2-1 Alignment", "datum321", [[-0.8, -0.8], [0.8, -0.7], [0, 0.8], [-0.5, 0], [0.5, 0.2], [0.1, 0.1]]],
+  ] as [string, PlacementWayId, [number, number][]][]) {
+    it(`places it: ${label}, ${clicks.length} of ${way}`, async () => {
+      const box = await addBox();
+      viewport = await openViewport(w, [box], <PlacementPicksLayer />);
       await expectOneEdit(w, {
         label,
         detail: "Box",
         failAt: [[w.store, "setPlacement"]],
-        run: () => place(box, pick, clicks),
+        run: () => place(way, clicks),
       });
     });
   }
 
   it("ends a placement pick at its last click, also when the mesh has yet to be placed", async () => {
-    const box = w.addCube("Box");
-    await settle();
-    viewport = await openViewport(w, [box], <PlacementPicksLayer store={w.store} />);
+    const box = await addBox();
+    viewport = await openViewport(w, [box], <PlacementPicksLayer />);
     let land!: () => void;
     void w.editor.edits.begin({ label: "Before" })?.commit(new Promise<void>((resolve) => (land = resolve)));
-    const pick = () => placementToolOf(w.editor).getSnapshot().pick;
-    await act(async () =>
-      placementToolOf(w.editor).set({
-        pick: { kind: "layFlat", mesh: box.mesh, points: [], normal: null, up: "z", target: "+x" },
-      }),
-    );
+    await act(async () => w.editor.openTool("placement", "layFlat"));
     // Its front, twice; laid flat, the front is at the bottom.
     await click(viewport.at(0.2, 0.1, 1));
-    expect(pick()).toBeNull();
+    await vi.waitFor(() => expect(placement()).toEqual({ tool: "placement", subTool: null }));
     await click(viewport.at(-0.2, 0.1, 1));
     land();
     await settle();
     expect(w.counts()).toEqual(allDone("Lay Flat"));
     expect(w.scene.placement(box.mesh).rotation[8]).toBeCloseTo(-1, 6);
-    expect(report()).toEqual({ text: "Laid flat on Z = 0", error: false });
+    expect(report()).toEqual({ mesh: box.mesh, text: "Laid flat on Z = 0", error: false });
   });
 
   it("records nothing for a mesh that is in place, and says why picks give no placement", async () => {
-    const box = w.addCube("Box");
-    await settle();
-    viewport = await openViewport(w, [box], <PlacementPicksLayer store={w.store} />);
-    await place(box, { kind: "alignPoints" }, [[-0.5, 0], [0.5, 0]]);
-    expect(report()).toEqual({ text: "Already in place", error: false });
+    const box = await addBox();
+    viewport = await openViewport(w, [box], <PlacementPicksLayer />);
+    await place("alignPoints", [[-0.5, 0], [0.5, 0]]);
+    expect(report()).toEqual({ mesh: box.mesh, text: "Already in place", error: false });
     expect(w.counts()).toEqual(allDone());
-    await place(box, { kind: "alignPoints" }, [[0.5, 0], [0.5, 0]]);
+    await place("alignPoints", [[0.5, 0], [0.5, 0]]);
     expect(report()?.error).toBe(true);
     expect(w.counts()).toEqual(allDone());
     expect(w.editor.view.getSnapshot().toast?.message).toBe(`Align to Axis failed: ${report()!.text}`);

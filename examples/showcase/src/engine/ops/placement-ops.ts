@@ -4,7 +4,7 @@
 // identity placement and then writes the world positions the old one put
 // the vertices at (an edit's positions are world positions). Where the mesh is
 // too far from its origin for that, a translation stays.
-import type { MeshHandle, PlacementInput, SceneLike, Vec3 } from "fast-mesh-wasm";
+import type { MeshHandle, PlacementInput, SceneLike } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import {
   bakedPositions,
@@ -13,8 +13,6 @@ import {
   keptTranslation,
   type PlacedMesh,
   samePlacement,
-  triangleNormal,
-  worldPoint,
 } from "../../shared/domain/placement-math";
 import { meshOrigin } from "../../shared/ux/mesh-center";
 
@@ -75,18 +73,4 @@ export async function applyTransform(store: SceneStore, mesh: MeshHandle): Promi
     await store.edit(mesh, [{ op: "setPositions", vertices, positions }]);
   }
   return true;
-}
-
-/** The outward world normal of the mesh's triangle `triangle`, or `null` when it is degenerate or gone. */
-export function worldTriangleNormal(scene: PlacementScene, mesh: MeshHandle, triangle: number): Vec3 | null {
-  const placed = readPlacedMesh(scene, mesh);
-  const { positions, indices, matrix } = placed;
-  if (triangle < 0 || 3 * triangle + 2 >= indices.length) {
-    return null;
-  }
-  const corner = (k: number): Vec3 => {
-    const v = indices[3 * triangle + k];
-    return worldPoint(matrix, positions[3 * v], positions[3 * v + 1], positions[3 * v + 2]);
-  };
-  return triangleNormal(corner(0), corner(1), corner(2));
 }

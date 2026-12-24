@@ -6,7 +6,5 @@ export type InteractionKind =
   | "wave6Select"
   | "wave6Deform"
   | "brushPick"
-  | "placementPick"
-  | "alignLandmarkPick"
   | "surfacePathPick"
   | "inspect";

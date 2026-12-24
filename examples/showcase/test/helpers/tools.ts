@@ -6,8 +6,9 @@ import { useEditor, useStoreSlice } from "../../src/editor-core/react";
 import type { DialogToolId } from "../../src/editor-core/tool-catalog";
 import { tools as home } from "../../src/features/home/tools";
 import { tools as meshEdit } from "../../src/features/mesh-edit/tools";
+import { tools as transform } from "../../src/features/transform/tools";
 
-export const ALL_TOOLS: readonly ShowcaseToolClass[] = [...home, ...meshEdit];
+export const ALL_TOOLS: readonly ShowcaseToolClass[] = [...home, ...meshEdit, ...transform];
 
 export function addTools(editor: Editor, ...types: readonly ShowcaseToolClass[]): void {
   for (const Tool of types) {

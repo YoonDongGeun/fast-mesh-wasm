@@ -2,14 +2,14 @@
 // ICP registration, Coarse + ICP multistage, Landmark pairs, and Symmetry Plane.
 import { useSelection } from "fast-mesh-wasm/react";
 import { useCallback, useRef, useState } from "react";
-import { pickDistinctMesh, resolveMesh } from "../../../editor-core/commands/transform";
+import { alignMeshes } from "../../../editor-core/commands/transform";
 import { useCommandRunner, useDocument, useEditor, useView } from "../../../editor-core/react";
 import { IcpAlignSection } from "./IcpAlignSection";
 import { LandmarkAlignSection } from "./LandmarkAlignSection";
 import { MultistageAlignSection } from "./MultistageAlignSection";
 import { SymmetryPlaneSection } from "./SymmetryPlaneSection";
 
-type AlignBusyKey = "icp" | "multi" | "marks" | "sym";
+type AlignBusyKey = "icp" | "multi" | "sym";
 
 export function AlignPanel() {
   const editor = useEditor();
@@ -17,13 +17,11 @@ export function AlignPanel() {
   const [selection] = useSelection();
   const items = useDocument((s) => s.items);
   const units = useView((s) => s.units);
-  const movingPick = useDocument((s) => s.alignPair.moving);
-  const fixedPick = useDocument((s) => s.alignPair.fixed);
+  const alignPair = useDocument((s) => s.alignPair);
 
   const [busyBy, setBusyBy] = useState<Readonly<Record<AlignBusyKey, boolean>>>({
     icp: false,
     multi: false,
-    marks: false,
     sym: false,
   });
   const setSectionBusy = useCallback((key: AlignBusyKey, next: boolean) => {
@@ -31,22 +29,19 @@ export function AlignPanel() {
   }, []);
   const setIcpBusy = useCallback((next: boolean) => setSectionBusy("icp", next), [setSectionBusy]);
   const setMultiBusy = useCallback((next: boolean) => setSectionBusy("multi", next), [setSectionBusy]);
-  const setMarksBusy = useCallback((next: boolean) => setSectionBusy("marks", next), [setSectionBusy]);
   const setSymBusy = useCallback((next: boolean) => setSectionBusy("sym", next), [setSectionBusy]);
 
   const runMultiRef = useRef<(() => void) | null>(null);
   const onRunMulti = useCallback(() => runMultiRef.current?.(), []);
 
-  const resolvedMoving = resolveMesh(items, movingPick, selection);
-  const resolvedFixed = pickDistinctMesh(items, resolvedMoving, fixedPick);
+  const meshes = alignMeshes({ items, alignPair }, selection);
+  const [resolvedMoving, resolvedFixed] = [meshes?.moving ?? null, meshes?.fixed ?? null];
   const movingLocked = items.some((i) => i.mesh === resolvedMoving && i.locked);
-  const anyBusy = runner.busy || busyBy.icp || busyBy.multi || busyBy.marks || busyBy.sym;
+  const anyBusy = runner.busy || busyBy.icp || busyBy.multi || busyBy.sym;
   const canMulti =
     !anyBusy &&
-    resolvedMoving !== null &&
-    resolvedFixed !== null &&
-    resolvedMoving !== resolvedFixed &&
-    editor.commands.transform.multistageAlign.canExecute({ moving: resolvedMoving, fixed: resolvedFixed });
+    meshes !== null &&
+    editor.commands.transform.multistageAlign.canExecute(meshes);
 
   return (
     <section className="panel align-panel" aria-label="Registration" data-panel="align">
@@ -82,14 +77,12 @@ export function AlignPanel() {
             onBusyChange={setMultiBusy}
           />
           <LandmarkAlignSection
-            items={items}
             units={units}
             resolvedMoving={resolvedMoving}
             resolvedFixed={resolvedFixed}
             movingLocked={movingLocked}
             anyBusy={anyBusy}
             runnerBusy={runner.busy}
-            onBusyChange={setMarksBusy}
           />
         </>
       )}

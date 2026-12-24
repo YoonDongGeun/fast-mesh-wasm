@@ -70,8 +70,8 @@ export function MeshViewportSceneLayers(ctx: ViewportSceneContext) {
       <DeformHandlesLayer store={store} />
       <MetrologyOverlaysLayer store={store} />
       <LatticePreviewLayer store={store} />
-      <PlacementPicksLayer store={store} />
-      <AlignToolsLayer store={store} />
+      <PlacementPicksLayer />
+      <AlignToolsLayer />
       <SurfacePathLayer store={store} />
       <PolylineLayer />
       <CreatePreviewLayer />

@@ -20,9 +20,9 @@ import {
   RepairPanel,
   SegmentCutPanel,
   SelectPanel,
+  TransformPanel,
 } from "../../app/ui/feature-parts";
 import { SculptPanel } from "../../features/sculpt/ui/SculptPanel";
-import { TransformPanel } from "../../features/transform/ui/TransformPanel";
 import type { EditorContextProps } from "../../shell/editors/registry";
 import { Icon } from "../../shared/ui/Icons";
 

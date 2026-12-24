@@ -7,6 +7,7 @@ import {
   runLandmarkAlign,
   runMultistageAlign,
 } from "../../../engine/workbench-ops";
+import { worldPoint } from "../../../shared/domain/placement-math";
 import type { Item } from "../../document/editor-document";
 import { type AsyncEditorCommand, defineAsyncCommand } from "../define-command";
 import {
@@ -167,13 +168,13 @@ export function createTransformAlignCommands(deps: TransformCommandDeps): Transf
           { id: "transform:landmark-align", label: "Landmark Align", detail: pair.moving.name, onError },
           async (ctx) => {
             state.update({ error: null });
-            const result = await runLandmarkAlign({
-              store: host.store,
-              moving: pair.moving.mesh,
-              fixed: pair.fixed.mesh,
-              pairs: options.pairs,
-              allowScaling,
-            });
+            const [moving, fixed] = [pair.moving.mesh, pair.fixed.mesh];
+            const [movingMatrix, fixedMatrix] = [host.store.scene.matrix4(moving), host.store.scene.matrix4(fixed)];
+            const pairs = options.pairs.map(({ source, target }) => ({
+              source: worldPoint(movingMatrix, ...source),
+              target: worldPoint(fixedMatrix, ...target),
+            }));
+            const result = await runLandmarkAlign({ store: host.store, moving, fixed, pairs, allowScaling });
             if (ctx.signal.aborted || isDisposed()) {
               return undefined;
             }

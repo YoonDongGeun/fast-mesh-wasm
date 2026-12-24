@@ -40,6 +40,10 @@ export const PointsPanel = lazyPanel(featureChunks.points, (m) => m.PointsPanel,
   title: "Point Cloud Source",
   height: 595,
 });
+export const TransformPanel = lazyPanel(featureChunks.transform, (m) => m.TransformPanel, {
+  title: "Transform",
+  height: 69,
+});
 export const AlignPanel = lazyPanel(featureChunks.transform, (m) => m.AlignPanel, { title: "Align", height: 181 });
 export const CollisionPanel = lazyPanel(featureChunks.collision, (m) => m.CollisionPanel, {
   title: "Collision",

@@ -5,7 +5,8 @@
 import { type MeshHandle, Scene, type Vec3 } from "fast-mesh-wasm";
 import { createSceneStore, type SceneStore } from "fast-mesh-wasm/store";
 import { afterEach, describe, expect, it } from "vitest";
-import { applyTransform, placeMesh, readPlacedMesh, worldTriangleNormal } from "../src/features/transform/ux/placement-helpers";
+import { localHitNormal } from "../src/engine/ops/surface-raycast";
+import { applyTransform, placeMesh, readPlacedMesh } from "../src/features/transform/ux/placement-helpers";
 import {
   alignToAxis,
   axisVector,
@@ -26,16 +27,13 @@ import {
   worldBounds,
 } from "../src/features/transform/ux/placement-math";
 import {
-  addPlacementHit,
-  PICKS_NEEDED,
-  type PlacementPick,
-  pickMarkerGroup,
-  pickPrompt,
-  placementForPick,
-  placementToolOf,
-} from "../src/features/transform/ux/placement-picks";
-import { landPlacementHit } from "../src/features/transform/ux/use-placement-picks";
+  PLACEMENT_WAYS,
+  type PlacementAxes,
+  type PlacementWayId,
+  type Spot,
+} from "../src/features/transform/ux/placement-ways";
 import { asEdit, createTestEditor } from "./helpers/editor-harness";
+import { tap } from "./helpers/pointer";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -315,44 +313,27 @@ describe("placement math (#256)", () => {
   });
 });
 
-describe("placement picks (#256)", () => {
-  const pick = (kind: PlacementPick["kind"], target: SignedAxis = "+z"): PlacementPick => ({
-    kind,
-    mesh: 1 as unknown as MeshHandle,
-    points: [],
-    normal: null,
-    up: "z",
-    target,
+describe("placing by clicked points (#256)", () => {
+  const place = (way: PlacementWayId, spots: readonly Spot[], axes: Partial<PlacementAxes> = {}) =>
+    PLACEMENT_WAYS[way].place(placed(), spots, { up: "z", target: "+z", ...axes });
+  const spot = (point: Vec3, normal: Vec3 = [0, 0, -1]): Spot => ({ point, normal });
+
+  it("lays flat on the clicked face, or turns its normal or the way between two points onto the axis", () => {
+    const side = spot([-13, 3, 32], [1, 0, 0]);
+    expect(place("layFlat", [side])).toEqual(layFlat(placed(), [1, 0, 0], "z"));
+    expect(place("layFlat", [side], { up: "y" })).toEqual(layFlat(placed(), [1, 0, 0], "y"));
+    expect(place("alignFace", [side], { target: "-y" })).toEqual(alignToAxis(placed(), [1, 0, 0], "-y"));
+    const two = [spot([-17, 2, 29]), spot([-17, 4, 29])];
+    expect(place("alignPoints", two, { target: "+x" })).toEqual(alignToAxis(placed(), [0, 2, 0], "+x"));
   });
 
-  it("counts clicks, prompts for each and colours 3-2-1's groups", () => {
-    let p = pick("datum321");
-    const prompts: string[] = [];
-    for (let i = 0; i < PICKS_NEEDED.datum321; i++) {
-      prompts.push(pickPrompt(p));
-      const r = addPlacementHit(p, { point: [i, 0, 0], normal: null });
-      p = r.pick;
-      expect(r.complete).toBe(i === 5);
-    }
-    expect(prompts[0]).toContain("Primary plane: click point 1 of 3");
-    expect(prompts[3]).toContain("Secondary direction: click point 1 of 2");
-    expect(prompts[5]).toContain("Origin");
-    expect([0, 1, 2, 3, 4, 5].map((i) => pickMarkerGroup("datum321", i))).toEqual([0, 0, 0, 1, 1, 2]);
-    expect(pickMarkerGroup("alignPoints", 1)).toBe(0);
-  });
-
-  it("ignores a degenerate face on a face pick and turns completed picks into placements", () => {
-    const lay = pick("layFlat");
-    expect(addPlacementHit(lay, { point: [0, 0, 0], normal: null })).toEqual({ pick: lay, complete: false });
-    const done = addPlacementHit(lay, { point: [-13, 3, 32], normal: [1, 0, 0] });
-    expect(done.complete).toBe(true);
-    expect(placementForPick(placed(), done.pick)).toEqual(layFlat(placed(), [1, 0, 0], "z"));
-
-    let two = pick("alignPoints", "+x");
-    two = addPlacementHit(two, { point: [-17, 2, 29], normal: [0, 0, -1] }).pick;
-    const both = addPlacementHit(two, { point: [-17, 4, 29], normal: [0, 0, -1] });
-    expect(both.complete).toBe(true);
-    expect(placementForPick(placed(), both.pick)).toEqual(alignToAxis(placed(), [0, 2, 0], "+x"));
+  it("takes the plane, the line and the origin of 3-2-1 in this order", () => {
+    const points: Vec3[] = [[-13, 2, 29], [-13, 4, 29], [-13, 2, 35], [-15, 2, 30], [-15, 2, 34], [-14, 3, 29]];
+    const [a, b, c, from, to, origin] = points;
+    expect(PLACEMENT_WAYS.datum321.groups).toEqual([0, 0, 0, 1, 1, 2]);
+    expect(place("datum321", points.map((p) => spot(p)))).toEqual(
+      datumAlign(placed(), { plane: [a, b, c], line: [from, to], origin }, "z"),
+    );
   });
 });
 
@@ -455,41 +436,55 @@ describe("placement helpers through the engine (#256)", () => {
     expect(engineBounds(scene, mesh)).toEqual(before);
   });
 
-  it("lands surface picks from engine hits: lay flat on a clicked face, 3-2-1 from six clicks", () => {
-    const { scene, store, mesh } = engineBox();
+  it("goes where clicks on it say: lay flat on a face, 3-2-1 from six points", async () => {
+    const scene = new Scene();
+    const store = createSceneStore(scene);
     const { editor } = createTestEditor({ store });
-    const pt = placementToolOf(editor);
-    // The box's -Y face is triangles 4 and 5; it faces world +X.
-    expect(worldTriangleNormal(scene, mesh, 4)).toEqual([1, 0, 0]);
-    pt.set({ pick: { kind: "layFlat", mesh, points: [], normal: null, up: "z", target: "+z" } });
-    landPlacementHit(editor, { mesh, triangle: 4, point: [-13, 3, 32] });
-    expect(pt.getSnapshot().pick).toBeNull();
-    expect(pt.getSnapshot().report).toEqual({ text: "Laid flat on Z = 0", error: false });
-    expect(engineBounds(scene, mesh)).toEqual({ min: [-18, 2, 0], max: [-12, 4, 4] });
-    store.undo();
-    expect(scene.canUndo()).toBe(false);
-
-    pt.set({ pick: { kind: "datum321", mesh, points: [], normal: null, up: "z", target: "+z" } });
-    const clicks: Vec3[] = [[-13, 2, 29], [-13, 4, 29], [-13, 2, 35], [-15, 2, 30], [-15, 2, 34], [-14, 3, 29]];
-    clicks.forEach((point, i) => {
-      landPlacementHit(editor, { mesh, triangle: 0, point });
-      expect(pt.getSnapshot().pick?.points.length ?? 6).toBe(i + 1);
+    cleanups.push(() => {
+      editor.dispose();
+      store.dispose();
+      scene.free();
     });
-    expect(pt.getSnapshot().report?.text).toBe("3-2-1 alignment applied");
-    expect(engineBounds(scene, mesh)).toEqual({ min: [0, 0, 0], max: [6, 2, 4] });
-    store.undo();
+    const { positions, indices } = boxLocal();
+    const { mesh } = editor.document.addMesh(store, {
+      name: "Box",
+      positions: Float64Array.from(positions, (v, i) => v + ORIGIN[i % 3]),
+      indices,
+      center: [...ORIGIN],
+      radius: 4,
+      volumeId: null,
+      preset: null,
+    });
+    store.setPlacement(mesh, { ...P0, rotation: QUARTER_Z, translation: P0.translation, scale: [1, 1, 1] });
+    store.select(mesh);
+    scene.clearHistory();
+    const click = async (eye: Vec3, at: Vec3) => {
+      tap(editor, eye, at);
+      await new Promise((r) => setTimeout(r, 0));
+    };
+    const expectBounds = (min: Vec3, max: Vec3) => {
+      const near = (v: Vec3) => v.map((c) => expect.closeTo(c, 5));
+      expect(engineBounds(scene, mesh)).toEqual({ min: near(min), max: near(max) });
+    };
+
+    // The box's -Y face is triangles 4 and 5; it faces world +X.
+    expect(localHitNormal(scene, { mesh, triangle: 4 })).toEqual([0, -1, 0]);
+    editor.openTool("placement", "layFlat");
+    await click([0, 3, 32], [-13, 3, 32]);
+    expectBounds([-18, 2, 0], [-12, 4, 4]);
+    editor.undo();
     expect(scene.canUndo()).toBe(false);
 
-    // A degenerate pick (two equal points) reports an error and changes nothing.
-    pt.set({ pick: { kind: "alignPoints", mesh, points: [], normal: null, up: "z", target: "+x" } });
-    landPlacementHit(editor, { mesh, triangle: 0, point: [1, 1, 1] });
-    landPlacementHit(editor, { mesh, triangle: 0, point: [1, 1, 1] });
-    expect(pt.getSnapshot().report?.error).toBe(true);
-    expect(pt.getSnapshot().pick).toBeNull();
-    expect(scene.canUndo()).toBe(false);
-
-    // A hit on another mesh, or with nothing armed, does nothing.
-    landPlacementHit(editor, { mesh, triangle: 0, point: [0, 0, 0] });
+    editor.openTool("placement", "datum321");
+    for (const at of [[-13, 2.5, 30], [-13, 3.5, 30], [-13, 2.5, 34]] as Vec3[]) {
+      await click([0, 3, 32], at);
+    }
+    for (const at of [[-15, 2, 30], [-15, 2, 34]] as Vec3[]) {
+      await click([-15, -10, 32], at);
+    }
+    await click([-14, 3, 0], [-14, 3, 29]);
+    expectBounds([0, 0, 0], [6, 2, 4]);
+    editor.undo();
     expect(scene.canUndo()).toBe(false);
   });
 });

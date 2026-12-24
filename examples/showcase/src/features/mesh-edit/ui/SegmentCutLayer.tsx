@@ -7,11 +7,12 @@ import { useScene } from "fast-mesh-wasm/react";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useDocument, useStoreSlice, useTool } from "../../../editor-core/react";
+import { MeshPin } from "../../../viewport/ui/MeshPin";
 import { meshMatrix } from "../../../viewport/ux/mesh-matrix";
 import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 import type { SeedParts } from "../tools/seed-split-tool";
 import { SegmentCutTool } from "../tools/segment-cut-tool";
-import { segmentColorFor, type LineCutPlane, type SegmentSeed } from "../ux/segment-cut";
+import { segmentColorFor, type LineCutPlane } from "../ux/segment-cut";
 
 const POINT_COLORS = ["#3b82f6", "#f59e0b"];
 
@@ -88,32 +89,16 @@ function Seeds({ mesh, radius }: { mesh: MeshHandle; radius: number }) {
     <>
       {parts !== null ? <Parts mesh={mesh} parts={parts} /> : null}
       {seeds.map((seed, k) => (
-        <SeedPin key={seed.id} mesh={mesh} seed={seed} color={segmentColorFor(k).css} radius={pinRadius(radius) * 1.25} />
+        <MeshPin
+          key={seed.id}
+          mesh={mesh}
+          at={seed.point}
+          color={segmentColorFor(k).css}
+          radius={pinRadius(radius) * 1.25}
+          renderOrder={15}
+        />
       ))}
     </>
-  );
-}
-
-/** A ball on a point of the mesh: it goes where the mesh goes, and keeps its size. */
-function SeedPin(props: { mesh: MeshHandle; seed: SegmentSeed; color: string; radius: number }) {
-  const { mesh, seed, color, radius } = props;
-  const store = useScene();
-  const runtime = useViewportRuntime();
-  const pin = useRef<THREE.Mesh>(null);
-  const matrix = useMemo(() => new THREE.Matrix4(), []);
-  const follow = () => {
-    if (pin.current !== null) {
-      pin.current.visible = meshMatrix(store, runtime, mesh, matrix);
-      pin.current.position.set(...seed.point).applyMatrix4(matrix);
-    }
-  };
-  useLayoutEffect(follow);
-  useFrame(follow);
-  return (
-    <mesh ref={pin} renderOrder={15}>
-      <sphereGeometry args={[radius, 18, 18]} />
-      <meshBasicMaterial color={color} depthTest={false} />
-    </mesh>
   );
 }
 

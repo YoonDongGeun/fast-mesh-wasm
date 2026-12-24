@@ -56,6 +56,7 @@ export interface MultistageAlignCommandOptions {
 }
 
 export interface LandmarkAlignCommandOptions {
+  /** Each point in the coordinates of its own mesh (`source` of the moving one, `target` of the fixed one). */
   readonly pairs: readonly LandmarkPair[];
   readonly moving?: MeshHandle;
   readonly fixed?: MeshHandle;

@@ -14,8 +14,6 @@ import type { ToolId } from "../../editor-core/tool-catalog";
 import { VOLUME_PRESETS } from "../../features/ct/ux/volume-presets";
 import { CollisionControllerProvider } from "../../features/collision/ux/collision-controller";
 import { useSurfacePath } from "../../features/inspect/ux/surface-paths";
-import { useAlignTool } from "../../features/transform/ux/align-state";
-import { usePlacementTool } from "../../features/transform/ux/placement-picks";
 import { liveMembers } from "../../features/collision/ux/groups";
 import {
   CreatePrimitiveDialog,
@@ -174,8 +172,6 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
   const maskPaint = useToolState((s) => s.maskPaint);
   const wave6SelectTool = useToolState((s) => s.wave6.select.activeTool);
   const wave6DeformTool = useToolState((s) => s.wave6.deform.activeTool);
-  const placementPick = usePlacementTool(editor, (s) => s.pick);
-  const landmarkPick = useAlignTool(editor, (s) => s.landmarks?.picking === true);
   const surfacePick = useSurfacePath(editor, (s) => s.armed);
   const toolHint = useToolHint(coarsePointer);
 
@@ -408,8 +404,6 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
               selectTool: wave6SelectTool,
               deformTool: wave6DeformTool,
               picking: picking !== null,
-              placementPick: placementPick !== null,
-              landmarkPick,
               surfacePick,
               tool: toolHint,
               selected: selection !== null,

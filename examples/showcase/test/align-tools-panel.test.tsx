@@ -1,10 +1,9 @@
-import type { Editor } from "../src/editor-core";
 // @vitest-environment jsdom
 // The align panel's landmark pairs, coarse + ICP and symmetry plane (#253) on
 // the real engine: picks land on the moving and fixed meshes in turn and an
 // alignment brings a moved copy back; coarse + ICP reports both stages; the
 // plane is detected and mirrored across. Each alignment, and the mirror, is
-// one undo step. The command palette presses the same buttons.
+// one undo step. The command palette offers the same.
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -13,25 +12,24 @@ vi.mock("fast-mesh-wasm", async () => {
   return await import("../../../packages/fast-mesh-wasm/dist/web.js");
 });
 
-import { init, type Placement, type PlacementInput, Scene } from "fast-mesh-wasm";
+import { init, type Placement, type PlacementInput, type RayHit, Scene } from "fast-mesh-wasm";
 import { SceneProvider } from "fast-mesh-wasm/react";
 import { createSceneStore, type SceneStore } from "fast-mesh-wasm/store";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
+import type { Editor } from "../src/editor-core";
 import type { Item } from "../src/editor-core/state/types";
 import { useKeyboardShortcuts } from "../src/app/ux/use-keyboard-shortcuts";
-import { viewportHint } from "../src/app/ux/viewport-hint";
 import { mirrorMesh } from "../src/engine/workbench-ops";
+import { AlignTool } from "../src/features/transform/tools/align-tool";
 import { AlignPanel } from "../src/features/transform/ui/AlignPanel";
-import { alignToolOf } from "../src/features/transform/ux/align-state";
 import { planeToWorld } from "../src/features/transform/ux/align-tools";
-import { placementToolOf } from "../src/features/transform/ux/placement-picks";
 import { readPlacedMesh } from "../src/features/transform/ux/placement-helpers";
 import { forEachWorldVertex, worldPoint } from "../src/features/transform/ux/placement-math";
-import { landLandmarkHit } from "../src/features/transform/ux/use-landmark-picks";
 import { buildCommandPaletteItems } from "../src/shell/ux/command-registry";
 import { EditorProvider } from "../src/editor-core/react";
 import { createTestEditor } from "./helpers/editor-harness";
+import { tap } from "./helpers/pointer";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -122,6 +120,23 @@ function addBox(store: SceneStore, editor: Editor, name: string): Item {
 
 const rotZ = (a: number): number[] => [Math.cos(a), -Math.sin(a), 0, Math.sin(a), Math.cos(a), 0, 0, 0, 1];
 
+const landmarksOf = (editor: Editor) => editor.toolbox.get(AlignTool)!.landmarks.getSnapshot().landmarks;
+const isPicking = (editor: Editor) => editor.toolbox.getSnapshot().subTool === "landmarks";
+
+/** A click that meets the mesh there. Returns whether a tool took it. */
+async function pickAt(editor: Editor, { mesh }: Item, triangle: number, barycentric: RayHit["barycentric"]): Promise<boolean> {
+  const ray = vi
+    .spyOn(editor.store.scene as Scene, "raycast")
+    .mockReturnValueOnce({ mesh, triangle, barycentric, point: [0, 0, 0], distance: 1 });
+  let taken = false;
+  await act(async () => {
+    taken = tap(editor, [0, 0, 10], [0, 0, 0]);
+    for (let i = 0; i < 8; i++) await Promise.resolve();
+  });
+  ray.mockRestore();
+  return taken;
+}
+
 /** A fixed wedge and a moved copy of it (the selection), with no history. */
 function setup(moved: PlacementInput) {
   const scene = new Scene();
@@ -131,6 +146,7 @@ function setup(moved: PlacementInput) {
   store.setPlacement(moving.mesh, moved);
   store.select(moving.mesh);
   scene.clearHistory();
+  editor.openTool("align");
   const host = mount(store, editor);
   cleanups.push(() => {
     editor.dispose();
@@ -188,40 +204,27 @@ describe("landmark alignment (#253)", () => {
     const { scene, store, editor, fixed, moving, host } = setup(MOVED);
     const before: Placement = scene.placement(moving.mesh);
 
+    const text = (what: string) => host.querySelector(`[data-align-landmark-${what}]`)?.textContent;
     await click(host.querySelector("[data-align-pick]"));
-    expect(alignToolOf(editor).getSnapshot().landmarks?.picking).toBe(true);
-    expect(host.querySelector("[data-align-landmark-prompt]")?.textContent).toContain("moving mesh (Moving)");
-    expect(
-      viewportHint({
-        sculpting: false,
-        maskPaint: false,
-        selectTool: null,
-        deformTool: null,
-        picking: false,
-        landmarkPick: true,
-        selected: true,
-        coarse: false,
-      }),
-    ).toContain("Esc stops");
-
-    // A hit on the fixed mesh first is not the point asked for.
-    const third = [1 / 3, 1 / 3, 1 / 3] as [number, number, number];
-    act(() => landLandmarkHit(editor, store, { mesh: fixed.mesh, triangle: 0, barycentric: third }));
-    expect(alignToolOf(editor).getSnapshot().landmarks?.fixedPoints).toHaveLength(0);
+    expect(isPicking(editor)).toBe(true);
+    expect(text("count")).toBe("0 pairs (at least 3 to align)");
+    expect(text("prompt")).toBe("Pair 1: click a point on the moving mesh (Moving). Esc stops.");
 
     // The same spots on both: triangle centroids of the bottom, top, right and back faces.
+    const third = [1 / 3, 1 / 3, 1 / 3] as const;
     for (const triangle of [0, 2, 6, 8]) {
-      act(() => landLandmarkHit(editor, store, { mesh: moving.mesh, triangle, barycentric: third }));
-      act(() => landLandmarkHit(editor, store, { mesh: fixed.mesh, triangle, barycentric: third }));
+      await pickAt(editor, moving, triangle, [...third]);
+      expect(text("prompt")).toContain("click the matching point on the fixed mesh (Fixed)");
+      await pickAt(editor, fixed, triangle, [...third]);
     }
-    act(() => landLandmarkHit(editor, store, { mesh: moving.mesh, triangle: 4, barycentric: third }));
-    expect(host.querySelector("[data-align-landmark-count]")?.textContent).toBe("4 pairs + 1 point");
+    await pickAt(editor, moving, 4, [...third]);
+    expect(text("count")).toBe("4 pairs + 1 point");
     await click(host.querySelector('[data-align-action="landmarks-undo"]'));
     expect(host.querySelector("[data-align-landmark-count]")?.textContent).toBe("4 pairs");
 
     await click(host.querySelector('[data-align-action="landmarks-run"]'));
     expect(host.querySelector("[data-align-landmark-error]")).toBeNull();
-    expect(alignToolOf(editor).getSnapshot().landmarks?.picking).toBe(false);
+    expect(isPicking(editor)).toBe(false);
     expectClose(worldVertices(scene, moving), worldVertices(scene, fixed), 1e-6);
     expect(host.querySelector("[data-align-landmark-rmse]")?.textContent).toMatch(/ mm$/);
     const residuals = [...host.querySelectorAll("[data-align-landmark-residuals] li")];
@@ -236,26 +239,24 @@ describe("landmark alignment (#253)", () => {
     expect(scene.canUndo()).toBe(false);
   });
 
-  it("stops picking when another tool arms, keeps the points, and clears them with other meshes", async () => {
+  it("stops and goes on by its button with the points it has, and starts over for other meshes", async () => {
     const { store, editor, fixed, moving, host } = setup(MOVED);
-    placementToolOf(editor).set({ pick: { kind: "layFlat", mesh: moving.mesh, points: [], normal: null, up: "z", target: "+z" } });
-    await click(host.querySelector("[data-align-pick]"));
-    expect(placementToolOf(editor).getSnapshot().pick).toBeNull();
-    act(() => landLandmarkHit(editor, store, { mesh: moving.mesh, triangle: 0, barycentric: [1, 0, 0] }));
+    const pick = () => host.querySelector("[data-align-pick]")!;
+    await click(pick());
+    await pickAt(editor, moving, 0, [1, 0, 0]);
+    expect(pick().textContent).toBe("Stop Picking");
+    await click(pick());
+    expect(isPicking(editor)).toBe(false);
+    expect(host.querySelector("[data-align-landmark-prompt]")).toBeNull();
+    // Not picking: a click is for the selection again.
+    expect(await pickAt(editor, fixed, 0, [1, 0, 0])).toBe(false);
+    expect(landmarksOf(editor)?.fixedPoints).toHaveLength(0);
 
-    await act(async () => editor.toolState.setInspectTool("ruler"));
-    const set = alignToolOf(editor).getSnapshot().landmarks;
-    expect(set?.picking).toBe(false);
-    expect(set?.movingPoints).toHaveLength(1);
-    // Not picking: taps do nothing.
-    act(() => landLandmarkHit(editor, store, { mesh: fixed.mesh, triangle: 0, barycentric: [1, 0, 0] }));
-    expect(alignToolOf(editor).getSnapshot().landmarks?.fixedPoints).toHaveLength(0);
-
-    // Resuming keeps the points; the selection moving away does not drop them.
-    await click(host.querySelector("[data-align-pick]"));
-    expect(alignToolOf(editor).getSnapshot().landmarks?.movingPoints).toHaveLength(1);
+    expect(pick().textContent).toBe("Pick More");
+    await click(pick());
+    expect(landmarksOf(editor)?.movingPoints).toHaveLength(1);
     await act(async () => store.select(fixed.mesh));
-    expect(alignToolOf(editor).getSnapshot().landmarks?.movingPoints).toHaveLength(1);
+    expect(landmarksOf(editor)?.movingPoints).toHaveLength(1);
 
     // Swapping the moving mesh drops them.
     const movingSelect = host.querySelector<HTMLSelectElement>("[data-align-moving]")!;
@@ -263,7 +264,7 @@ describe("landmark alignment (#253)", () => {
       Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")?.set?.call(movingSelect, "0");
       movingSelect.dispatchEvent(new Event("change", { bubbles: true }));
     });
-    expect(alignToolOf(editor).getSnapshot().landmarks).toBeNull();
+    expect(landmarksOf(editor)).toBeNull();
   });
 });
 
@@ -306,8 +307,8 @@ function Keys(props: { editor: Editor }) {
 }
 
 describe("Esc while picking pairs (#253)", () => {
-  it("stops picking and keeps the points, and only then deselects", async () => {
-    const { editor, store, moving, host } = setup(MOVED);
+  it("stops picking and keeps the points, then closes the panel, and only then deselects", async () => {
+    const { editor, moving, host } = setup(MOVED);
     const keys = document.createElement("div");
     const root = createRoot(keys);
     act(() => root.render(<EditorProvider editor={editor}><Keys editor={editor} /></EditorProvider>));
@@ -316,10 +317,13 @@ describe("Esc while picking pairs (#253)", () => {
     const esc = () => act(async () => void window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
 
     await click(host.querySelector("[data-align-pick]"));
-    act(() => landLandmarkHit(editor, store, { mesh: moving.mesh, triangle: 0, barycentric: [1, 0, 0] }));
+    await pickAt(editor, moving, 0, [1, 0, 0]);
     await esc();
-    expect(alignToolOf(editor).getSnapshot().landmarks?.picking).toBe(false);
-    expect(alignToolOf(editor).getSnapshot().landmarks?.movingPoints).toHaveLength(1);
+    expect(isPicking(editor)).toBe(false);
+    expect(landmarksOf(editor)?.movingPoints).toHaveLength(1);
+    // Then the panel, and only then the selection.
+    await esc();
+    expect(editor.toolbox.getSnapshot().tool).toBeNull();
     expect(clearSpy).not.toHaveBeenCalled();
     await esc();
     expect(clearSpy).toHaveBeenCalledTimes(1);
@@ -328,7 +332,7 @@ describe("Esc while picking pairs (#253)", () => {
 
 describe("alignment guards (#253)", () => {
   it("refuses landmarks on a line, which a fit with an RMSE of 0 would leave free to turn", async () => {
-    const { scene, store, editor, fixed, moving, host } = setup(MOVED);
+    const { scene, editor, fixed, moving, host } = setup(MOVED);
     await click(host.querySelector("[data-align-pick]"));
     // Corners 0, 3 and 0-3's midpoint: the bottom edge along Y.
     const onEdge: [number, [number, number, number]][] = [
@@ -337,8 +341,8 @@ describe("alignment guards (#253)", () => {
       [1, [0.5, 0.5, 0]],
     ];
     for (const [triangle, barycentric] of onEdge) {
-      act(() => landLandmarkHit(editor, store, { mesh: moving.mesh, triangle, barycentric }));
-      act(() => landLandmarkHit(editor, store, { mesh: fixed.mesh, triangle, barycentric }));
+      await pickAt(editor, moving, triangle, barycentric);
+      await pickAt(editor, fixed, triangle, barycentric);
     }
     const run = () => host.querySelector<HTMLButtonElement>('[data-align-action="landmarks-run"]')!;
     expect(host.querySelector("[data-align-landmark-problem]")?.textContent).toContain("lie on a line");
@@ -347,7 +351,7 @@ describe("alignment guards (#253)", () => {
 
     // One pair off the line settles it.
     for (const item of [moving, fixed]) {
-      act(() => landLandmarkHit(editor, store, { mesh: item.mesh, triangle: 2, barycentric: [0, 0, 1] }));
+      await pickAt(editor, item, 2, [0, 0, 1]);
     }
     expect(host.querySelector("[data-align-landmark-problem]")).toBeNull();
     expect(run().disabled).toBe(false);
@@ -440,9 +444,9 @@ describe("symmetry plane (#253)", () => {
 });
 
 describe("align commands (#253)", () => {
-  it("offers the tools in the command palette, pressing the panel's buttons", async () => {
-    const { editor, moving, host } = setup(MOVED);
-    void host;
+  it("offers the tools in the command palette", async () => {
+    const { store, editor, fixed, moving } = setup(MOVED);
+    editor.closeTool();
     const ctx = { editor,
       items: editor.document.getSnapshot().items,
       selection: moving.mesh,
@@ -461,8 +465,9 @@ describe("align commands (#253)", () => {
     expect(cmds.map((c) => c.id)).toEqual(["align:landmarks-pick", "align:multistage-run", "align:symmetry-detect"]);
     await act(async () => cmds[0].run());
     expect(editor.view.getSnapshot().activeTab).toBe("align");
-    expect(alignToolOf(editor).getSnapshot().landmarks?.picking).toBe(true);
-    const one = buildCommandPaletteItems({ ...ctx, items: ctx.items.slice(0, 1) });
+    expect(editor.toolbox.getSnapshot()).toEqual({ tool: "align", subTool: "landmarks" });
+    await act(async () => editor.document.removeMesh(store, fixed));
+    const one = buildCommandPaletteItems(ctx);
     expect(one.find((c) => c.id === "align:landmarks-pick")?.disabled).toBe(true);
     expect(one.find((c) => c.id === "align:symmetry-detect")?.disabled).toBe(false);
   });

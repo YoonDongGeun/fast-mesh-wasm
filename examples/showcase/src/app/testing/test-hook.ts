@@ -34,8 +34,8 @@ import { surfacePathOf } from "../../features/inspect/ux/surface-paths";
 import { CreateTool } from "../../features/home/tools/create-tool";
 import { ReliefTool } from "../../features/mesh-edit/tools/relief-tool";
 import { TextTool } from "../../features/mesh-edit/tools/text-tool";
-import { alignToolOf } from "../../features/transform/ux/align-state";
-import { placementToolOf } from "../../features/transform/ux/placement-picks";
+import { AlignTool } from "../../features/transform/tools/align-tool";
+import { PlacementPickTool } from "../../features/transform/tools/placement-pick-tool";
 
 export function installTestHook(
   store: SceneStore,
@@ -197,21 +197,23 @@ export function installTestHook(
     },
     /** The mesh's placement translation. */
     translation: (name: string) => [...store.scene.placement(find(name).mesh).translation],
-    /** The mesh's whole placement (rotation row-major), and the armed placement pick's kind and point count (#256). */
+    /** The mesh's whole placement (rotation row-major), and the placement pick that is on with its point count (#256). */
     placement: (name: string) => store.scene.placement(find(name).mesh),
     placementPick: () => {
-      const pick = placementToolOf(editor).getSnapshot().pick;
-      return pick === null ? null : { kind: pick.kind, points: pick.points.length };
+      const pick = editor.toolbox.activeSubTool;
+      return pick instanceof PlacementPickTool ? { kind: pick.id, points: pick.getSnapshot().spots.length } : null;
     },
     /** The align panel's landmark points per mesh and whether it is picking, and the symmetry plane's mesh (#253). */
     alignTool: () => {
-      const { landmarks } = alignToolOf(editor).getSnapshot();
+      const tool = editor.toolbox.get(AlignTool)?.landmarks;
+      const landmarks = tool?.getSnapshot().landmarks ?? null;
+      const picking = tool?.isOn === true;
       const symmetry = doc.getSnapshot().symmetry ?? null;
       return {
         landmarks:
-          landmarks === null
+          landmarks === null && !picking
             ? null
-            : { moving: landmarks.movingPoints.length, fixed: landmarks.fixedPoints.length, picking: landmarks.picking },
+            : { moving: landmarks?.movingPoints.length ?? 0, fixed: landmarks?.fixedPoints.length ?? 0, picking },
         symmetry: symmetry === null ? null : { mesh: nameOf(symmetry.mesh), errorRms: symmetry.errorRms, score: symmetry.score },
       };
     },

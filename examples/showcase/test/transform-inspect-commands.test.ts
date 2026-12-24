@@ -3,7 +3,7 @@
 // `createSceneStore`, `Editor`, and `Editor`.
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { init, type PlacementInput, Scene } from "fast-mesh-wasm";
+import { init, type PlacementInput, Scene, type Vec3 } from "fast-mesh-wasm";
 import { createSceneStore, type SceneStore } from "fast-mesh-wasm/store";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Item } from "../src/editor-core/state/types";
@@ -408,23 +408,16 @@ describe("TransformCommands", () => {
     editor.undo();
     expect(scene.canUndo()).toBe(false);
 
-    const matrix = scene.matrix4(moving.mesh);
-    const srcPts: [number, number, number][] = [
-      [0, 0, 0],
-      [3, 0, 0],
-      [0, 2, 0],
-      [0, 0, 1],
+    // The same four corners on both, each in its own mesh's coordinates.
+    const corners: Vec3[] = [
+      [-1.5, -1, -0.9],
+      [1.5, -1, -0.9],
+      [-1.5, 1, -0.9],
+      [-1.5, -1, 0.1],
     ];
-    const pairs = srcPts.map((p) => ({
-      source: [
-        matrix[0] * (p[0] - 1.5) + matrix[4] * (p[1] - 1) + matrix[8] * (p[2] - 0.9) + matrix[12],
-        matrix[1] * (p[0] - 1.5) + matrix[5] * (p[1] - 1) + matrix[9] * (p[2] - 0.9) + matrix[13],
-        matrix[2] * (p[0] - 1.5) + matrix[6] * (p[1] - 1) + matrix[10] * (p[2] - 0.9) + matrix[14],
-      ] as [number, number, number],
-      target: p,
-    }));
+    const pairs = corners.map((corner) => ({ source: corner, target: corner }));
     const lm = await editor.commands.transform.landmarkAlign.execute({ pairs });
-    expect(lm).toBeDefined();
+    expect(lm?.rmse).toBeLessThan(1e-6);
     expect(editor.commands.transform.state.getSnapshot().landmarkResult).toEqual(lm);
     expect(scene.canUndo()).toBe(true);
     editor.undo();

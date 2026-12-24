@@ -90,8 +90,9 @@ export abstract class ShowcaseTool<TState extends object = object> extends Tool<
 
   /**
    * Finds what a click meets, past hidden meshes and those not accepted, and
-   * hands it to `land` (`null` for nothing): in the order of the clicks, and
-   * not after the tool was left. `false` if there is no view to click in.
+   * hands it to `land` (`null` for nothing), unless the tool was left by then.
+   * One click after the other: each finds things as the one before left them.
+   * `false` if there is no view to click in.
    */
   protected pick(
     sample: TapSample,
@@ -104,20 +105,20 @@ export abstract class ShowcaseTool<TState extends object = object> extends Tool<
     }
     const { toolbox, view } = this.editor;
     const life = this.#life;
-    const answer = this.#meets(ray, options).then(
-      (hit) => () => land(hit, ray),
-      (err: unknown) => () => {
-        throw err;
-      },
-    );
     this.#answered = this.#answered.then(async () => {
-      const take = await answer;
       const { tool } = toolbox.getSnapshot();
       if (life.aborted || tool === null) {
         return;
       }
+      const [answer] = await Promise.allSettled([this.#meets(ray, options)]);
+      if (life.aborted) {
+        return;
+      }
       try {
-        take();
+        if (answer.status === "rejected") {
+          throw answer.reason;
+        }
+        land(answer.value, ray);
       } catch (err) {
         // A mesh that has just been removed was not there to be clicked.
         if ((err as { code?: unknown } | null)?.code !== "UNKNOWN_MESH") {

@@ -211,12 +211,12 @@ describe("Editor lifecycle, ToolBox, PointerRouter, and EditorScene", () => {
     editor.dispose();
   });
 
-  it("extends BaseEditorCore and exposes declarative modal (11), handles (2), and scene (3) InputGroups on editor.pointer", () => {
+  it("extends BaseEditorCore and exposes declarative modal (8), handles (2), and scene (3) InputGroups on editor.pointer", () => {
     const { editor } = makeEditor();
     expect(editor).toBeInstanceOf(BaseEditorCore);
     expect("inputs" in editor).toBe(false);
     expect(editor.pointer.modal.slots).toEqual(MODAL_INPUT_SLOTS);
-    expect(editor.pointer.modal.slots).toHaveLength(10);
+    expect(editor.pointer.modal.slots).toHaveLength(8);
     expect(editor.pointer.handles.slots).toEqual(HANDLE_INPUT_SLOTS);
     expect(editor.pointer.handles.slots).toHaveLength(2);
     expect(editor.pointer.scene.slots).toEqual(SCENE_INPUT_SLOTS);

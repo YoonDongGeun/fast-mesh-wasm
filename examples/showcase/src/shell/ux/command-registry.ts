@@ -19,8 +19,7 @@ import { textCommands } from "../../features/mesh-edit/ux/text-commands";
 import { polylineCommands } from "../../features/polylines/ux/polyline-commands";
 import { SURFACE_CLEANUP_COMMANDS } from "../../features/mesh-repair/ux/surface-cleanup-commands";
 import { sculptBrush, type BrushId } from "../../features/sculpt/ux/sculpt";
-import { PLACEMENT_COMMANDS } from "../../features/transform/ux/placement-picks";
-import { ALIGN_COMMANDS } from "../../features/transform/ux/align-state";
+import { transformCommands } from "../../features/transform/ux/transform-commands";
 import { objectInfoOf } from "../../features/inspect/ux/object-info-state";
 import { focusElement } from "./panel-triggers";
 
@@ -610,70 +609,7 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
     },
   );
 
-  // Headless placement commands execute directly through `editor.commands.transform`;
-  // interactive surface picks dispatch via `commandBus` to arm viewport picking (#256).
-  const runnerBusy = editor.runner.busy;
-  const selectionLocked = selection !== null && items.some((i) => i.mesh === selection && i.locked);
-  for (const c of PLACEMENT_COMMANDS) {
-    const headlessCmd =
-      c.action === "origin-center"
-        ? editor.commands.transform.moveToOriginCenter
-        : c.action === "origin-bottom"
-          ? editor.commands.transform.moveToOriginBottom
-          : c.action === "apply-transform"
-            ? editor.commands.transform.applyTransform
-            : undefined;
-    const isDisabled =
-      headlessCmd !== undefined
-        ? selection === null || !headlessCmd.canExecute(selection)
-        : selection === null || runnerBusy || selectionLocked;
-    cmds.push({
-      id: `placement:${c.action}`,
-      title: c.label,
-      category: "Tool",
-      keywords: c.keywords,
-      disabled: isDisabled,
-      run: () => {
-        view.setActiveTab("select");
-        if (headlessCmd !== undefined) {
-          if (selection !== null) {
-            void headlessCmd.execute(selection);
-          }
-        } else {
-          editor.commandBus.dispatch(`placement:${c.action}`, { openTool: "transform" });
-        }
-      },
-    });
-  }
-
-  // Headless align commands execute directly through `editor.commands.transform`;
-  // landmark picking dispatches via `commandBus` to toggle UI picking mode (#253).
-  for (const c of ALIGN_COMMANDS) {
-    const isMultistage = c.action === "multistage-run";
-    const isSymmetry = c.action === "symmetry-detect";
-    const isDisabled = isMultistage
-      ? items.length < c.meshes || !editor.commands.transform.multistageAlign.canExecute()
-      : isSymmetry
-        ? items.length < c.meshes || !editor.commands.transform.detectSymmetry.canExecute(selection ?? undefined)
-        : items.length < c.meshes || runnerBusy;
-    cmds.push({
-      id: `align:${c.action}`,
-      title: c.label,
-      category: "Tool",
-      keywords: c.keywords,
-      disabled: isDisabled,
-      run: () => {
-        view.setActiveTab("align");
-        if (isMultistage) {
-          void editor.commands.transform.multistageAlign.execute();
-        } else if (isSymmetry) {
-          void editor.commands.transform.detectSymmetry.execute(selection ?? undefined);
-        } else {
-          editor.commandBus.dispatch(`align:${c.action}`, { openTool: "align" });
-        }
-      },
-    });
-  }
+  cmds.push(...transformCommands(editor));
 
   // Denoise and Delaunay flips execute directly through `editor.commands.repair` (#264).
   for (const c of SURFACE_CLEANUP_COMMANDS) {

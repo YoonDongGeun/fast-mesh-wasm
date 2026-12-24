@@ -1,0 +1,79 @@
+// The command palette's placement and alignment entries (#256, #253): those that
+// need clicks open their tool for them, the others run at once.
+import type { CommandPaletteItem, Editor } from "../../../editor-core";
+import type { PlacementWayId } from "./placement-ways";
+
+export function transformCommands(editor: Editor): CommandPaletteItem[] {
+  const { document, runner, selectedItem, view } = editor;
+  const { transform } = editor.commands;
+  const fewerThanTwo = document.getSnapshot().items.length < 2;
+  const at = (tab: "select" | "align", command: { canExecute(): boolean; execute(): unknown }) => ({
+    disabled: !command.canExecute(),
+    run: () => {
+      view.setActiveTab(tab);
+      void command.execute();
+    },
+  });
+  const pick = (way: PlacementWayId) => ({
+    disabled: selectedItem === null || selectedItem.locked || runner.busy,
+    run: () => editor.openTool("placement", way),
+  });
+  const entries: readonly Omit<CommandPaletteItem, "category">[] = [
+    {
+      id: "placement:origin-center",
+      title: "Placement: Move Centre to Origin",
+      keywords: "placement move origin centre center bounding box zero",
+      ...at("select", transform.moveToOriginCenter),
+    },
+    {
+      id: "placement:origin-bottom",
+      title: "Placement: Move Bottom Centre to Origin",
+      keywords: "placement move origin bottom floor base zero",
+      ...at("select", transform.moveToOriginBottom),
+    },
+    {
+      id: "placement:lay-flat",
+      title: "Placement: Lay Flat on a Face",
+      keywords: "placement lay flat face down floor rest orient",
+      ...pick("layFlat"),
+    },
+    {
+      id: "placement:align-points",
+      title: "Placement: Align Two Points to an Axis",
+      keywords: "placement align axis direction two points rotate orient",
+      ...pick("alignPoints"),
+    },
+    {
+      id: "placement:datum-321",
+      title: "Placement: 3-2-1 Alignment",
+      keywords: "placement 3-2-1 321 datum plane line point align origin",
+      ...pick("datum321"),
+    },
+    {
+      id: "placement:apply-transform",
+      title: "Placement: Apply Transform",
+      keywords: "placement apply bake freeze transform reset identity vertices",
+      ...at("select", transform.applyTransform),
+    },
+    {
+      id: "align:landmarks-pick",
+      title: "Align: Pick Landmark Pairs",
+      keywords: "align landmark pairs points pick correspond register",
+      disabled: fewerThanTwo || runner.busy,
+      run: () => editor.openTool("align", "landmarks"),
+    },
+    {
+      id: "align:multistage-run",
+      title: "Align: Coarse + ICP",
+      keywords: "align register coarse icp multistage bounding box principal axes",
+      ...at("align", transform.multistageAlign),
+    },
+    {
+      id: "align:symmetry-detect",
+      title: "Align: Detect Symmetry Plane",
+      keywords: "align symmetry plane mirror reflect detect",
+      ...at("align", transform.detectSymmetry),
+    },
+  ];
+  return entries.map((entry) => ({ ...entry, category: "Tool" }));
+}

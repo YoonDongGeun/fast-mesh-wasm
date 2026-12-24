@@ -19,7 +19,7 @@ import { grabLocalDelta } from "../src/features/sculpt/ux/sculpt";
 import { buildScreenSelectOptions } from "../src/features/select/ux/screen-select";
 import { landmarkPairs, landmarkResiduals, planeToLocal, planeToWorld } from "../src/features/transform/ux/align-tools";
 import { applyTransform, readPlacedMesh } from "../src/features/transform/ux/placement-helpers";
-import { keptTranslation, moveToOrigin, worldBounds } from "../src/features/transform/ux/placement-math";
+import { keptTranslation, moveToOrigin, worldBounds, worldPoint } from "../src/features/transform/ux/placement-math";
 import { placementToValues, scaleFactor, valuesToPlacement } from "../src/features/transform/ux/transform-math";
 import { drawOrigin } from "../src/shared/ux/draw-origin";
 import { worldCenter } from "../src/shared/ux/mesh-center";
@@ -285,10 +285,12 @@ describe("one world, however it is stored (#289)", () => {
         movingPoints: [[p[30], p[31], p[32]] as Vec3],
         fixedPoints: [LUMP.points[10]],
       } as unknown as Parameters<typeof landmarkPairs>[0];
-      const [pair] = landmarkPairs(set, m, h.scene.matrix4(b));
+      const [pair] = landmarkPairs(set);
+      const source = worldPoint(m, ...pair.source);
+      const target = worldPoint(h.scene.matrix4(b), ...pair.target);
       const [residual] = landmarkResiduals(set, m, h.scene.matrix4(b));
-      expect(residual).toBeCloseTo(Math.hypot(...sub(pair.source as Vec3, pair.target as Vec3)), 9);
-      return [...sub(world.point, put.at), ...world.normal, ...sub(pair.source as Vec3, put.at), ...(pair.target as Vec3)];
+      expect(residual).toBeCloseTo(Math.hypot(...sub(source, target)), 9);
+      return [...sub(world.point, put.at), ...world.normal, ...sub(source, put.at), ...target];
     });
   });
 

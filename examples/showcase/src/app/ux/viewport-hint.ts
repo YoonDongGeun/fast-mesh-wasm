@@ -15,10 +15,6 @@ export interface HintState {
   deformTool: Wave6["deform"]["activeTool"];
   /** Waiting for a click to set the brush centre. */
   picking: boolean;
-  /** A placement helper waits for clicks on the selected mesh (#256). */
-  placementPick?: boolean;
-  /** The align panel picks landmark pairs on its moving and fixed meshes (#253). */
-  landmarkPick?: boolean;
   /** The inspect panel takes clicks on the selected mesh as geodesic sources or path points (#252). */
   surfacePick?: "sources" | "path" | null;
   /** What the open tool says (`useToolHint`). */
@@ -42,12 +38,6 @@ export function viewportHint(s: HintState): string {
   }
   if (s.picking) {
     return "Click the mesh to set the brush center · Esc cancels";
-  }
-  if (s.placementPick === true) {
-    return "Click the selected mesh to pick (the Transform panel says what) · Esc cancels";
-  }
-  if (s.landmarkPick === true) {
-    return "Click a point on the moving mesh, then its match on the fixed mesh · Esc stops";
   }
   if (s.surfacePick === "sources") {
     return "Click the selected mesh to add a distance source · drag to rotate · Esc stops";

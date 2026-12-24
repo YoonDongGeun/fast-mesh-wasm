@@ -82,14 +82,15 @@ export function useToolViewport(): ToolViewport {
 
 /** What the pointer does now, as the present tool says it; `null` when it says nothing. */
 export function useToolHint(coarse: boolean): string | null {
-  const { toolbox } = useEditor();
+  const { document, store, toolbox } = useEditor();
   const on = useStoreSlice(toolbox, (s) => s);
   const subscribe = useCallback(
     (listener: () => void) => {
-      const off = [toolbox.activeTool, toolbox.activeSubTool].map((tool) => tool?.subscribe(listener));
+      // A tool may name what is selected.
+      const off = [toolbox.activeTool, toolbox.activeSubTool, document, store].map((from) => from?.subscribe(listener));
       return () => off.forEach((stop) => stop?.());
     },
-    [toolbox, on],
+    [document, store, toolbox, on],
   );
   const getHint = () => toolHint(toolbox, coarse);
   return useSyncExternalStore(subscribe, getHint, getHint);
