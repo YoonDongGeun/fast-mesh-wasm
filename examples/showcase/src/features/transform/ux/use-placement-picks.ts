@@ -7,7 +7,7 @@ import type { MeshHandle, RayHit, Scene, Vec3 } from "fast-mesh-wasm";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useRef } from "react";
 import type { Editor } from "../../../editor-core";
-import { raycastVisibleSurface } from "../../../viewport/ux/surface-raycast";
+import { raycastVisibleSurface } from "../../../engine/ops/surface-raycast";
 import { useInputSlot } from "../../../viewport/ux/use-viewport-interaction";
 import { placeMesh, worldTriangleNormal } from "./placement-helpers";
 import {

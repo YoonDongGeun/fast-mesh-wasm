@@ -24,7 +24,8 @@ import { faceNormal, interpolateHit, reflectCenters, toSymmetry } from "./sculpt
 import { easeNormal, placeBrushCursor } from "../ui/brush-cursor";
 import { applyMaskPaintStep, type MaskLiveTracker } from "./mask-protect";
 import { applyAltPinClick, shouldAllowStrokeHit } from "./brush-target";
-import { HOVER_PERIOD_MS, raycastVisibleSurface, STROKE_PERIOD_MS } from "../../../viewport/ux/surface-raycast";
+import { raycastVisibleSurface } from "../../../engine/ops/surface-raycast";
+import { HOVER_PERIOD_MS, STROKE_PERIOD_MS } from "../../../viewport/ux/surface-raycast";
 import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 
 /**

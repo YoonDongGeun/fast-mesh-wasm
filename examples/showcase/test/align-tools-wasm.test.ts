@@ -27,7 +27,7 @@ import {
 } from "../src/features/transform/ux/align-tools";
 import { demoMeshes } from "../src/io/demo";
 import { bounds } from "../src/io/mesh-data";
-import { localHitPoint } from "../src/viewport/ux/surface-raycast";
+import { localHitPoint } from "../src/engine/ops/surface-raycast";
 import { asEdit, createTestEditor } from "./helpers/editor-harness";
 
 const DEMO_TIMEOUT_MS = 60_000;

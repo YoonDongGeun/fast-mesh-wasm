@@ -16,7 +16,7 @@ import { type RefObject, useCallback, useEffect, useRef } from "react";
 import { useEditor } from "../../editor-core/react";
 import type { InspectTool } from "../../editor-core/state/types";
 import { selectMesh } from "../../shared/domain/selection";
-import { localHitPoint, raycastVisibleSurface } from "./surface-raycast";
+import { localHitPoint, raycastVisibleSurface } from "../../engine/ops/surface-raycast";
 import { isExtraFinger, tapSlop } from "./touch";
 import { useViewportRuntime } from "./viewport-runtime";
 

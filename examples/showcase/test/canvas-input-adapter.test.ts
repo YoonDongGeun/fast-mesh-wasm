@@ -437,6 +437,32 @@ describe("CanvasInputAdapter & ThreeViewportAdapter", () => {
     second.canvas.remove();
   });
 
+  it("tells where its camera is and how it sees, while a canvas is bound", () => {
+    const { editor, canvas, camera, fakeOrbit, adapter } = makeSetup();
+    const detach = editor.scene.attach(adapter);
+    expect(editor.scene.camera.pose()).toBeNull();
+    const unbind = adapter.bindViewport({ canvas, getCamera: () => camera, orbit: fakeOrbit });
+    camera.position.set(4, 0, 0);
+    camera.lookAt(0, 0, 0);
+    const near = (v: readonly number[]) => v.map((x) => expect.closeTo(x, 6));
+    const pose = editor.scene.camera.pose()!;
+    expect(pose).toMatchObject({
+      position: [4, 0, 0],
+      direction: near([-1, 0, 0]),
+      right: near([0, 0, -1]),
+      up: near([0, 1, 0]),
+      fov: 45,
+    });
+    // What it looks at is in the middle of the picture.
+    const middle = new THREE.Vector3(0, 0, 0).applyMatrix4(new THREE.Matrix4().fromArray([...pose.viewProjection]));
+    expect([middle.x, middle.y]).toEqual(near([0, 0]));
+    unbind();
+    expect(editor.scene.camera.pose()).toBeNull();
+    detach();
+    editor.dispose();
+    canvas.remove();
+  });
+
   it("restores orbit.enabled = true when bindViewport() cleanup runs while navigationLock is held", () => {
     const { editor, canvas, camera, fakeOrbit, adapter } = makeSetup();
     const detach = editor.scene.attach(adapter);

@@ -8,7 +8,7 @@ import type { SceneStore } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useRef } from "react";
 import { useEditor } from "../../../editor-core/react";
-import { localHitPoint, raycastVisibleSurface } from "../../../viewport/ux/surface-raycast";
+import { localHitPoint, raycastVisibleSurface } from "../../../engine/ops/surface-raycast";
 import { useInputSlot } from "../../../viewport/ux/use-viewport-interaction";
 import { type AlignToolHost, alignToolOf, useAlignTool } from "./align-state";
 import { addLandmark, type LandmarkSet, nextLandmarkSide } from "./align-tools";

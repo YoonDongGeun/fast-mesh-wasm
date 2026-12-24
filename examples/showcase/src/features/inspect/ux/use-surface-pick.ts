@@ -7,7 +7,7 @@ import type { Scene } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useEditor } from "../../../editor-core/react";
-import { raycastVisibleSurface } from "../../../viewport/ux/surface-raycast";
+import { raycastVisibleSurface } from "../../../engine/ops/surface-raycast";
 import { useInputSlot } from "../../../viewport/ux/use-viewport-interaction";
 import { queueSurfaceTap } from "./surface-path-actions";
 import { type SurfacePathHost, surfacePathOf, useSurfacePath } from "./surface-paths";

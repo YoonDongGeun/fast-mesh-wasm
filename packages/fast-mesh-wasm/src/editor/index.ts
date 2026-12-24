@@ -17,6 +17,7 @@ export {
   CameraBridge,
   type CameraFocusBox,
   type CameraPort,
+  type CameraPose,
   EditorScene,
   type ViewportRenderer,
 } from "./editor-scene.js";

@@ -10,6 +10,7 @@ import {
   BaseEditorCore,
   CameraBridge,
   type CameraPort,
+  type CameraPose,
   CleanupRegistry,
   type CommandRunnerOptions,
   type EditorCommand,
@@ -184,6 +185,26 @@ describe("CameraBridge & EditorScene", () => {
 
     detach1();
     expect(cam.attached).toBe(false);
+  });
+
+  it("tells where the camera of the active port is, if that port knows", () => {
+    const pose: CameraPose = {
+      position: [0, 0, 10],
+      direction: [0, 0, -1],
+      right: [1, 0, 0],
+      up: [0, 1, 0],
+      fov: 45,
+      viewProjection: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+    };
+    const cam = new CameraBridge();
+    expect(cam.pose()).toBeNull();
+    const headless = { focusOn: () => {}, resetView: () => {} };
+    cam.attach(headless);
+    expect(cam.pose()).toBeNull();
+    const detach = cam.attach({ ...headless, pose: () => pose });
+    expect(cam.pose()).toBe(pose);
+    detach();
+    expect(cam.pose()).toBeNull();
   });
 
   it("attaches and swaps ViewportRenderer, forwards its CameraPort, and disposes cleanly", () => {

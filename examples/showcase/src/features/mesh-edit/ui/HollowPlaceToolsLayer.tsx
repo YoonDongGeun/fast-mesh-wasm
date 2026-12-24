@@ -9,7 +9,7 @@ import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import { useToolState } from "../../../editor-core/react";
-import { raycastVisibleSurface } from "../../../viewport/ux/surface-raycast";
+import { raycastVisibleSurface } from "../../../engine/ops/surface-raycast";
 import { computeHitPointAndWorldNormal } from "../ux/surface-orientation";
 import { loadTextFont } from "../ux/text-font";
 import { textOutlineSegments, textParamsProblem } from "../ux/text-mesh";

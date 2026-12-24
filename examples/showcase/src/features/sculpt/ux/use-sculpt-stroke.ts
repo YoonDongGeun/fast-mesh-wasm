@@ -55,7 +55,8 @@ import {
   protectMaskedDab,
 } from "./mask-protect";
 import { applyAltPinClick, scaleBrushRadiusForTarget, shouldAllowStrokeHit } from "./brush-target";
-import { HOVER_PERIOD_MS, raycastVisibleSurface, STROKE_PERIOD_MS } from "../../../viewport/ux/surface-raycast";
+import { raycastVisibleSurface } from "../../../engine/ops/surface-raycast";
+import { HOVER_PERIOD_MS, STROKE_PERIOD_MS } from "../../../viewport/ux/surface-raycast";
 import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 
 /** Hold-still buildup: a forced dab this often while the button stays down without moving. */

@@ -1,15 +1,10 @@
-// The canvas's raycasts: the ray through a pointer, the raycast that looks
-// past hidden meshes, and what a hit means in its mesh's local positions.
+// Raycasts: the ray through a pointer, the raycast that looks past hidden
+// meshes, and what a hit means in its mesh's local positions.
 import type { MeshHandle, RayHit, Scene } from "fast-mesh-wasm";
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import {
-  castVisibleSurface,
-  localHitPoint,
-  nearestCorner,
-  rayThroughPointer,
-  raycastVisibleSurface,
-} from "../src/viewport/ux/surface-raycast";
+import { localHitPoint, nearestCorner, raycastVisibleSurface } from "../src/engine/ops/surface-raycast";
+import { rayThroughPointer } from "../src/viewport/ux/surface-raycast";
 
 const hidden = 1 as unknown as MeshHandle;
 const shown = 2 as unknown as MeshHandle;
@@ -98,17 +93,6 @@ describe("rayThroughPointer", () => {
     expect(ray.direction.x).toBeLessThan(0);
     expect(ray.direction.y).toBeGreaterThan(0);
     expect(ray.direction.z).toBeLessThan(0);
-  });
-
-  it("casts_that_ray_past_hidden_meshes", async () => {
-    const { scene, calls } = layeredScene([
-      { mesh: hidden, distance: 1 },
-      { mesh: shown, distance: 2 },
-    ]);
-    const hit = await castVisibleSurface(scene, new THREE.Raycaster(), canvas, camera, 110, 70, (m) => m === shown);
-    expect(hit?.mesh).toBe(shown);
-    expect(calls[0].origin).toEqual([0, 0, 5]);
-    expect(calls[0].direction[2]).toBeCloseTo(-1, 9);
   });
 });
 

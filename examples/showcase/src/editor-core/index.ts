@@ -6,6 +6,7 @@ export {
   CameraBridge,
   type CameraFocusBox,
   type CameraPort,
+  type CameraPose,
   type CaptureLostReason,
   type CleanupFn,
   CleanupRegistry,
