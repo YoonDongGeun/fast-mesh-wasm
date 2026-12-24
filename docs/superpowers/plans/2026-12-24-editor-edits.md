@@ -167,8 +167,8 @@ class Edits { constructor(options: EditsOptions); /* 6.2절 */ dispose(): void }
 
 **Files:** Modify `features/sculpt/ux/use-deform-drags.ts`. Test: `test/edits/deform-drags.test.tsx`.
 
-- [ ] **Step 1:** 실패하는 테스트. FFD, ARAP, Kelvinlet 드래그 각각 단계 1, 줄 `FFD Drag`/`ARAP Drag`/`Kelvinlet Drag` 1. 도중에 끊기거나 계산이 실패하면 단계 0이고 `ffdLattice`/`arapHandles`가 누르기 전 값. 누르고 그냥 떼면 줄 0이고, ARAP 손잡이는 지금처럼 생긴다.
-- [ ] **Step 2~4:** FAIL → 구현 → PASS. 커밋 `refactor(sculpt): deform drags are edits`.
+- [x] **Step 1:** 실패하는 테스트. FFD, ARAP, Kelvinlet 드래그 각각 단계 1, 줄 `FFD Drag`/`ARAP Drag`/`Kelvinlet Drag` 1. 도중에 끊기거나 계산이 실패하면 단계 0이고 `ffdLattice`/`arapHandles`가 누르기 전 값. 누르고 그냥 떼면 줄 0이고, ARAP 손잡이는 지금처럼 생긴다.
+- [x] **Step 2~4:** FAIL → 구현 → PASS. 커밋 `refactor(sculpt): deform drags are edits`.
 
 ### Task 11: 면 선택, 변형 버튼, 조각 정리, 빠른 수리 (3단계 가)
 

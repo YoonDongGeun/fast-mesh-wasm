@@ -14,7 +14,7 @@ import type { SceneStore } from "fast-mesh-wasm/store";
 import type { Wave6DeformState } from "../../../editor-core/state/types";
 import type { Vec3Tuple } from "./ffd-lattice";
 
-type DeformDomain = NonNullable<SceneStore["scene"]["deform"]>;
+export type DeformDomain = NonNullable<SceneStore["scene"]["deform"]>;
 
 /** Retrieves `store.scene.deform`, throwing if the scene was built without the deform domain. */
 export function requireDeformDomain(store: SceneStore): DeformDomain {

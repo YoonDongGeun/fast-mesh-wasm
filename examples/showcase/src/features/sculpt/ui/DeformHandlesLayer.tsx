@@ -19,8 +19,6 @@ export function DeformHandlesLayer({ store }: DeformHandlesLayerProps) {
 
   const rootGroupRef = useRef<THREE.Group | null>(null);
   const cpMeshRefs = useRef<Array<THREE.Mesh | null>>([]);
-  const deformRef = useRef(deform);
-  deformRef.current = deform;
   const maskRef = useRef(sculptMask);
   maskRef.current = sculptMask;
 
@@ -153,7 +151,6 @@ export function DeformHandlesLayer({ store }: DeformHandlesLayerProps) {
     activeMesh,
     hasLattice: lattice !== null,
     cpMeshRefs,
-    deformRef,
     maskRef,
     three,
   });
@@ -161,7 +158,6 @@ export function DeformHandlesLayer({ store }: DeformHandlesLayerProps) {
     store,
     activeTool: deform.activeTool,
     activeMesh,
-    deformRef,
     maskRef,
     three,
   });

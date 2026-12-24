@@ -94,7 +94,7 @@ export function useGizmoDrag(params: {
     const begin = (mesh: MeshHandle) =>
       editor.edits.begin({
         label: DRAG_LABEL[controls.mode],
-        detail: editor.document.getSnapshot().items.find((i) => i.mesh === mesh)?.name,
+        detail: editor.document.itemOf(mesh)?.name,
         signal: lifetime.signal,
       });
     const detach = isScale ? null : attachTransformControls(controls, editedDrags(store.scene, begin), bound);

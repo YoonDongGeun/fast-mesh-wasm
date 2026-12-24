@@ -69,7 +69,7 @@ export function line(from: Point, to: Point, n = 10, bend = 0): Point[] {
 }
 
 /** A UV ball of radius 1, `2 * SEGMENTS * (RINGS - 1)` triangles. */
-function ball() {
+export function ball() {
   const SEGMENTS = 32;
   const RINGS = 20;
   const positions = [0, 0, 1];

@@ -232,6 +232,11 @@ export class EditorDocument extends ExternalStore<EditorDocumentSnapshot> {
     this.patch(update);
   }
 
+  /** The entry of `mesh` in the list, if it has one. */
+  itemOf(mesh: MeshHandle): Item | undefined {
+    return this.getSnapshot().items.find((i) => i.mesh === mesh);
+  }
+
   /** Subscribes sidecar stores to clean up ephemeral tool state when an item leaves the scene. */
   onItemRemoved(listener: (item: Item) => void): () => void {
     this.#itemRemovedListeners.add(listener);
@@ -254,7 +259,7 @@ export class EditorDocument extends ExternalStore<EditorDocumentSnapshot> {
       return;
     }
     const nameOf = (mesh: MeshHandle) =>
-      (this.getSnapshot().items.find((i) => i.mesh === mesh) ?? this.#parked.get(mesh)?.item)?.name;
+      (this.itemOf(mesh) ?? this.#parked.get(mesh)?.item)?.name;
     this.#onHistoryNotice(formatPermanentNotice(step, nameOf, store.historyBudget));
   }
 
