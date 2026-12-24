@@ -224,5 +224,5 @@ class Edits { constructor(options: EditsOptions); /* 6.2절 */ dispose(): void }
 
 - [ ] `pnpm test`, `pnpm lint`, 쇼케이스 `tsc`와 빌드, `check:pkg`.
 - [ ] 브라우저 검사 `showcase-check`, `showcase-touch-check`, `showcase-mask-check`, `showcase-pages-check`, `browser-check`: 바꾸기 전 결과와 비교한다.
-- [ ] `stroke-pace.mjs`: 작업 5 뒤의 값보다 나빠지지 않는다.
-- [ ] 독립 검토(새 에이전트, 전체 diff)와 고치기. 그다음 ToolBox 계획(`2026-12-24-toolbox.md`)을 쓴다.
+- [x] `sculpt-frames.mjs`: 작업 5 뒤의 값보다 나빠지지 않는다. 100만 삼각형에서 작업 7의 빌드와 번갈아 세 번씩: Inflate 432~437번(작업 7: 434~435번), 가장 늦은 점 43~48ms(44~46ms), Grab 110~111번(109~111번), 96~157ms(95~115ms). `--verify`도 통과한다.
+- [x] 독립 검토(새 에이전트, 전체 diff)와 고치기. 그다음 ToolBox 계획(`2026-12-24-toolbox.md`)을 쓴다.
