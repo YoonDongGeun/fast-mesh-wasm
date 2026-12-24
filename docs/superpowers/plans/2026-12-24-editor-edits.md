@@ -58,10 +58,10 @@
 - `SceneStore.settleStep(): Promise<void>`. 지금의 뜻에 더해 취소, 실행 취소, 다시 실행의 답도 기다린다. 끝났을 때 `getSnapshot().redoCount`는 새 값이다.
 - `SceneStore.restart()`는 열려 있던 단계를 잊고 `{ type: "clear" }`를 알린다.
 
-- [ ] **Step 1:** 실패하는 테스트. Worker store에서 `cancelStep()` 직후 `stepPending === true`이고 `await settleStep()` 뒤 `false`이며 `redoCount`가 0이 된다. `undo()`, `redo()`, `endStep()`도 같다. 로컬 store에서는 네 경우 모두 `false`다. 단계를 연 채 `restart()`한 뒤 `beginStep`/변경/`endStep`을 하면 `commit`이 한 번 온다. `dispose()`와 `clearHistory()`가 기다리던 `settleStep()`을 끝낸다.
-- [ ] **Step 2:** `npx vitest run test/store-step-pending.test.ts` → FAIL (`stepPending` 없음).
-- [ ] **Step 3:** 구현. Worker 쪽은 마지막 요청 번호와 적용된 번호를 읽는 내부 함수로 비교한다. 공개 `WorkerScene`에는 더하지 않는다.
-- [ ] **Step 4:** 새 테스트와 `store-history`, `worker-step-nesting`, `worker-client`가 통과한다. 커밋 `feat(store): report unanswered history steps`.
+- [x] **Step 1:** 실패하는 테스트. Worker store에서 `cancelStep()` 직후 `stepPending === true`이고 `await settleStep()` 뒤 `false`이며 `redoCount`가 0이 된다. `undo()`, `redo()`, `endStep()`도 같다. 로컬 store에서는 네 경우 모두 `false`다. 단계를 연 채 `restart()`한 뒤 `beginStep`/변경/`endStep`을 하면 `commit`이 한 번 온다. `dispose()`와 `clearHistory()`가 기다리던 `settleStep()`을 끝낸다.
+- [x] **Step 2:** `npx vitest run test/store-step-pending.test.ts` → FAIL (`stepPending` 없음).
+- [x] **Step 3:** 구현. Worker 쪽은 마지막 요청 번호와 적용된 번호를 읽는 내부 함수로 비교한다. 공개 `WorkerScene`에는 더하지 않는다.
+- [x] **Step 4:** 새 테스트와 `store-history`, `worker-step-nesting`, `worker-client`가 통과한다. 커밋 `feat(store): report unanswered history steps`.
 
 ### Task 2: `Edits`와 `Edit`
 
@@ -85,10 +85,10 @@ class Edits { constructor(options: EditsOptions); /* 6.2절 */ dispose(): void }
 
 정한 것: `ready`는 기다리는 동안만 약속이고 그 밖에는 `null`. `onEnd`는 나중에 등록한 것부터 부르고, 이미 끝난 편집에 등록하면 바로 부른다. `recordEntry`를 기다리는 편집에 부르면 오류를 던지고, 끝난 편집에 부르면 무시한다. `whenIdle`로 미룬 일 안에서 여는 편집은 뒤에 기다리는 편집보다 먼저 바로 열린다. 그 일이 편집을 연 채 돌아오면 취소하고 오류를 알린다. `endStep`이 `STEP_NOT_OPEN`을 던지면 엔진이 단계를 버린 것으로 보고 취소로 끝낸다.
 
-- [ ] **Step 1:** 실패하는 테스트. 6.3절 표의 `begin`과 `whenIdle` 칸마다 하나씩, 반영 중 세 번 연달아, 기다리는 동안 `commit`/`cancel`/`signal`, 미룬 일과 기다리는 편집의 순서, 앞의 것이 실패, `onEnd` 한 번씩, `after` 실패는 취소, 엔진이 먼저 버림(`clear`, `cancel`, `undo` 알림), `dispose`, 엔진이 답하기 전의 `whenIdle`은 답 뒤에 실행.
-- [ ] **Step 2:** 실행 → FAIL.
-- [ ] **Step 3:** 구현.
-- [ ] **Step 4:** 실제 Worker로 무작위 60개 × 8번: 끝난 뒤 `undoCount`와 확정·취소 기록으로 계산한 값이 같다(1분 안에 끝나는 크기). PASS. 커밋 `feat(editor): Edits, one place that opens and closes steps`.
+- [x] **Step 1:** 실패하는 테스트. 6.3절 표의 `begin`과 `whenIdle` 칸마다 하나씩, 반영 중 세 번 연달아, 기다리는 동안 `commit`/`cancel`/`signal`, 미룬 일과 기다리는 편집의 순서, 앞의 것이 실패, `onEnd` 한 번씩, `after` 실패는 취소, 엔진이 먼저 버림(`clear`, `cancel`, `undo` 알림), `dispose`, 엔진이 답하기 전의 `whenIdle`은 답 뒤에 실행.
+- [x] **Step 2:** 실행 → FAIL.
+- [x] **Step 3:** 구현.
+- [x] **Step 4:** 실제 Worker로 무작위 60개 × 8번: 끝난 뒤 `undoCount`와 확정·취소 기록으로 계산한 값이 같다(1분 안에 끝나는 크기). PASS. 커밋 `feat(editor): Edits, one place that opens and closes steps`.
 
 ### Task 3: `CommandRunner`와 에디터가 `Edits`를 쓴다
 
@@ -101,17 +101,17 @@ class Edits { constructor(options: EditsOptions); /* 6.2절 */ dispose(): void }
 - `EditorView.trimHistoryRedo(count: number): void`: 커서 뒤의 줄을 `count`개만 남긴다.
 - `createWorkerEditor(): Promise<{ editor, store, scene, counts(): { undo, redo, rows: string[], cursor }, settle(): Promise<void>, dispose() }>`
 
-- [ ] **Step 1:** 실패하는 테스트. 6.3절 표의 `run`, `runSync`, 읽기 전용, 실행 취소 칸. Worker 에디터에서 이름 바꾸고 바로 `editor.undo()` → `counts()`가 `undo 0, cursor 0`; 실행 취소 → 메시를 건드린 편집 취소 → 남은 줄이 `redoCount`와 같다; `undo()` 직후 `redo()` → 제자리; `undo()` 두 번 연속 → 두 단계.
-- [ ] **Step 2:** 실행 → FAIL.
-- [ ] **Step 3:** 구현. 스트로크를 옮기기 전까지 `undo`/`redo`는 `pointer.afterStroke`도 함께 본다(작업 7에서 뺀다).
-- [ ] **Step 4:** SDK와 쇼케이스 테스트 전체 PASS. `runner.run`을 쓰는 코드는 고치지 않았다. 커밋 `refactor(editor): commands open their step through Edits`.
+- [x] **Step 1:** 실패하는 테스트. 6.3절 표의 `run`, `runSync`, 읽기 전용, 실행 취소 칸. Worker 에디터에서 이름 바꾸고 바로 `editor.undo()` → `counts()`가 `undo 0, cursor 0`; 실행 취소 → 메시를 건드린 편집 취소 → 남은 줄이 `redoCount`와 같다; `undo()` 직후 `redo()` → 제자리; `undo()` 두 번 연속 → 두 단계.
+- [x] **Step 2:** 실행 → FAIL.
+- [x] **Step 3:** 구현. 스트로크를 옮기기 전까지 `undo`/`redo`는 `pointer.afterStroke`도 함께 본다(작업 7에서 뺀다).
+- [x] **Step 4:** SDK와 쇼케이스 테스트 전체 PASS. `runner.run`을 쓰는 코드는 고치지 않았다. 커밋 `refactor(editor): commands open their step through Edits`.
 
 ### Task 4: 새 길로만 바꾸는지 지키는 정적 테스트
 
 **Files:** Create `examples/showcase/test/edit-boundaries.test.ts`.
 
-- [ ] **Step 1:** 설계 11절의 세 규칙. (가) `src/`에서 `beginStep|endStep|cancelStep|setPendingHistoryLabel` 호출 금지, `pushHistoryStep`은 `history-stack.ts`만. (나) `addGroup|removeGroup|setGroup…|rename|setLocked`에 해당하는 `EditorDocument`의 바꾸는 함수는 `editor-core/commands/`만. (다) 엔진을 바꾸는 36개 함수(11절의 이름)를 `store|scene|modeling|…`에 부르는 파일의 목록 `ENGINE_CALLERS`. 아직 옮기지 않은 파일은 `NOT_YET` 목록에 둔다. 목록에 있는데 더는 부르지 않는 파일도 실패한다.
-- [ ] **Step 2:** 실행 → PASS. 규칙을 어기는 줄을 잠깐 넣어 실패하는지 확인하고 되돌린다. 커밋 `test(showcase): only Edits opens steps`.
+- [x] **Step 1:** 설계 11절의 세 규칙. (가) `src/`에서 `beginStep|endStep|cancelStep|setPendingHistoryLabel` 호출 금지, `pushHistoryStep`은 `history-stack.ts`만. (나) `addGroup|removeGroup|setGroup…|rename|setLocked`에 해당하는 `EditorDocument`의 바꾸는 함수는 `editor-core/commands/`만. (다) 엔진을 바꾸는 36개 함수(11절의 이름)를 `store|scene|modeling|…`에 부르는 파일의 목록 `ENGINE_CALLERS`. 아직 옮기지 않은 파일은 `NOT_YET` 목록에 둔다. 목록에 있는데 더는 부르지 않는 파일도 실패한다.
+- [x] **Step 2:** 실행 → PASS. 규칙을 어기는 줄을 잠깐 넣어 실패하는지 확인하고 되돌린다. 커밋 `test(showcase): only Edits opens steps`.
 
 ### Task 5: 열린 단계 안에서도 점을 나눠 처리한다 (`#inSteps`, 따로 떼어 낼 수 있는 커밋)
 
