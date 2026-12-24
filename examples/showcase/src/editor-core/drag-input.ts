@@ -11,32 +11,108 @@ export interface Drag {
   cancel(): void;
 }
 
+/** What the pointer holds. */
+class Hand {
+  held: Drag | null = null;
+
+  /** Goes where the pointer goes that it was given. */
+  follow(sample: PointerSample): "consume" {
+    if (sample.phase === "up") {
+      this.#letGo()?.drop(sample);
+    } else if (sample.phase === "cancel") {
+      this.#letGo()?.cancel();
+    } else {
+      this.held?.move(sample);
+    }
+    return "consume";
+  }
+
+  readonly drawBack = (): void => this.#letGo()?.cancel();
+
+  #letGo(): Drag | null {
+    const drag = this.held;
+    this.held = null;
+    return drag;
+  }
+}
+
+const isPress = ({ phase, button, isExtraFinger }: PointerSample) => phase === "down" && button === 0 && !isExtraFinger;
+
 /** `grab` says what a press takes hold of; with `null`, the press is for others. */
 export function dragInput(grab: (press: PointerSample) => Drag | null): ToolInput {
-  let held: Drag | null = null;
-  const letGo = (): Drag | null => {
-    const drag = held;
-    held = null;
-    return drag;
-  };
+  const hand = new Hand();
   return {
     onPointer: (sample, { isCaptured }) => {
       if (isCaptured) {
-        if (sample.phase === "up") {
-          letGo()?.drop(sample);
-        } else if (sample.phase === "cancel") {
-          letGo()?.cancel();
-        } else {
-          held?.move(sample);
-        }
-        return "consume";
+        return hand.follow(sample);
       }
-      if (sample.phase !== "down" || sample.button !== 0 || sample.isExtraFinger) {
+      if (!isPress(sample)) {
         return "pass";
       }
-      held = grab(sample);
-      return held === null ? "pass" : "capture";
+      hand.held = grab(sample);
+      return hand.held === null ? "pass" : "capture";
     },
-    onCaptureLost: () => letGo()?.cancel(),
+    onCaptureLost: hand.drawBack,
+  };
+}
+
+/** A press that the engine is asked about. */
+interface Press {
+  /** The last that was heard of its pointer. */
+  sample: PointerSample;
+  isAnswered: boolean;
+}
+
+/**
+ * The same where only the engine knows what a press met: `find` asks it, and
+ * hands on the answer, `null` for nothing. A press counts however long that
+ * takes: the drag goes to where the pointer is by then, or was let go. The view
+ * holds still meanwhile, and with nothing to drag the camera makes up for it.
+ */
+export function lateDragInput<T>(
+  find: (press: PointerSample, answer: (what: T | null) => void) => void,
+  grab: (what: T, press: PointerSample) => Drag | null,
+): ToolInput {
+  const hand = new Hand();
+  let last: Press | null = null;
+  return {
+    onPointer: (sample, ctx) => {
+      if (ctx.isCaptured) {
+        return hand.follow(sample);
+      }
+      if (isPress(sample)) {
+        const press: Press = { sample, isAnswered: false };
+        last = press;
+        find(sample, (what) => {
+          press.isAnswered = true;
+          const now = press.sample;
+          const drag = what === null || now.phase === "cancel" ? null : grab(what, sample);
+          if (drag === null) {
+            return;
+          }
+          if (now.phase === "up") {
+            drag.drop(now);
+          } else if (last === press && ctx.claimCapture()) {
+            hand.held = drag;
+            if (now !== sample) {
+              drag.move(now);
+            }
+          } else {
+            drag.cancel();
+          }
+        });
+        return "pass";
+      }
+      if (last === null || last.sample.pointerId !== sample.pointerId || sample.phase === "leave") {
+        return "pass";
+      }
+      last.sample = sample;
+      if (sample.phase === "move") {
+        return last.isAnswered ? "pass" : "consume";
+      }
+      last = null;
+      return "pass";
+    },
+    onCaptureLost: hand.drawBack,
   };
 }

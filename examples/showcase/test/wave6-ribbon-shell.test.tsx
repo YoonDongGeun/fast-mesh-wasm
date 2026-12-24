@@ -23,6 +23,7 @@ import { MetrologyPanel } from "../src/features/inspect/ui/MetrologyPanel";
 import { SectionPanel } from "../src/features/inspect/ui/SectionPanel";
 import { ModelingPanel } from "../src/features/mesh-edit/ui/ModelingPanel";
 import { PointsPanel } from "../src/features/points/ui/PointsPanel";
+import { DeformTool } from "../src/features/sculpt/tools/deform-tool";
 import { DeformPanel } from "../src/features/sculpt/ui/DeformPanel";
 import { FaceSelectionMarquee } from "../src/features/select/ui/FaceSelectionLayer";
 import { SelectPanel } from "../src/features/select/ui/SelectPanel";
@@ -139,7 +140,7 @@ describe("Wave 6 Shell Slot Routing, CommandPalette & Lazy Wasm Safety", () => {
               }),
               createElement(FaceSelectionMarquee),
               createElement(SelectPanel),
-              createElement(DeformPanel, { store }),
+              createElement(DeformPanel),
               createElement(PointsPanel, { store }),
               createElement(ModelingPanel),
               createElement(CollisionPanel, { scene: mockScene }),
@@ -202,7 +203,7 @@ describe("Wave 6 Shell Slot Routing, CommandPalette & Lazy Wasm Safety", () => {
     await act(async () => {
       arapBtn.click();
     });
-    expect(editor.toolState.getSnapshot().wave6.deform.algorithm).toBe("arap");
+    expect(editor.toolbox.get(DeformTool)!.getSnapshot().method).toBe("arap");
 
     // Print, Align, and Inspect category Wave 6 tool buttons exist
     await act(async () => {

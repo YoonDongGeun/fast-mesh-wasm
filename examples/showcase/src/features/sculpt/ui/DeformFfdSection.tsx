@@ -1,46 +1,13 @@
-// FFD Lattice deformation controls for the Deform panel.
-import type { FfdBasis, FfdOutsideMode, MeshHandle } from "fast-mesh-wasm";
-import type { Wave6DeformState } from "../../../editor-core/state/types";
-import type { Vec3Tuple } from "../ux/ffd-lattice";
-import { clampInt, parseFinite } from "../ux/use-deform-panel";
+// Deforming by a cage around the mesh (FFD), in the deform panel.
+import type { FfdBasis, FfdOutsideMode } from "fast-mesh-wasm";
+import { controlPointIn, type Vec3Tuple } from "../ux/ffd-lattice";
+import { useDeform } from "../ux/use-deform";
+import { NumberField, VectorField } from "./DeformFields";
 
-export interface DeformFfdSectionProps {
-  deform: Wave6DeformState;
-  activeMesh: MeshHandle | null;
-  busy: boolean;
-  patchDeform: (next: Partial<Wave6DeformState>) => void;
-  ffdPadding: number;
-  setFfdPadding: (value: number) => void;
-  ffdOutside: FfdOutsideMode;
-  setFfdOutside: (value: FfdOutsideMode) => void;
-  cpIndexIjk: [number, number, number];
-  setCpIndexIjk: (value: [number, number, number]) => void;
-  cpDelta: Vec3Tuple;
-  setCpDelta: (value: Vec3Tuple) => void;
-  onBuildLattice: () => void;
-  onResetLattice: () => void;
-  onMoveCp: () => void;
-  onApplyFfd: () => void;
-}
-
-export function DeformFfdSection({
-  deform,
-  activeMesh,
-  busy,
-  patchDeform,
-  ffdPadding,
-  setFfdPadding,
-  ffdOutside,
-  setFfdOutside,
-  cpIndexIjk,
-  setCpIndexIjk,
-  cpDelta,
-  setCpDelta,
-  onBuildLattice,
-  onResetLattice,
-  onMoveCp,
-  onApplyFfd,
-}: DeformFfdSectionProps) {
+export function DeformFfdSection() {
+  const { tool, settings, item, rig, busy } = useDeform();
+  const { dims, basis, padding, outsideMode, step } = settings.ffd;
+  const { lattice } = rig;
   return (
     <div className="op modeling-card">
       <h4>FFD Lattice</h4>
@@ -51,59 +18,23 @@ export function DeformFfdSection({
             type="button"
             className="preset-chip"
             data-deform-ffd-preset={`${n}x${n}x${n}`}
-            aria-pressed={deform.ffdDims[0] === n && deform.ffdDims[1] === n && deform.ffdDims[2] === n}
-            onClick={() => patchDeform({ ffdDims: [n, n, n] })}
+            aria-pressed={dims.every((count) => count === n)}
+            onClick={() => tool.set("ffd", { dims: [n, n, n] })}
           >
             {n}×{n}×{n}
           </button>
         ))}
       </div>
       <div className="op-row">
-        <label className="field">
-          <span>Nx</span>
-          <input
-            aria-label="FFD grid X"
-            type="number"
-            min={2}
-            max={16}
-            value={deform.ffdDims[0]}
-            onChange={(e) =>
-              patchDeform({
-                ffdDims: [clampInt(e.target.value, 2, 16, deform.ffdDims[0]), deform.ffdDims[1], deform.ffdDims[2]],
-              })
-            }
-          />
-        </label>
-        <label className="field">
-          <span>Ny</span>
-          <input
-            aria-label="FFD grid Y"
-            type="number"
-            min={2}
-            max={16}
-            value={deform.ffdDims[1]}
-            onChange={(e) =>
-              patchDeform({
-                ffdDims: [deform.ffdDims[0], clampInt(e.target.value, 2, 16, deform.ffdDims[1]), deform.ffdDims[2]],
-              })
-            }
-          />
-        </label>
-        <label className="field">
-          <span>Nz</span>
-          <input
-            aria-label="FFD grid Z"
-            type="number"
-            min={2}
-            max={16}
-            value={deform.ffdDims[2]}
-            onChange={(e) =>
-              patchDeform({
-                ffdDims: [deform.ffdDims[0], deform.ffdDims[1], clampInt(e.target.value, 2, 16, deform.ffdDims[2])],
-              })
-            }
-          />
-        </label>
+        <VectorField
+          labels={["Nx", "Ny", "Nz"]}
+          name="FFD grid"
+          min={2}
+          max={16}
+          whole
+          value={dims}
+          onChange={(next) => tool.set("ffd", { dims: next })}
+        />
       </div>
 
       <details className="inspect-accordion">
@@ -113,30 +44,27 @@ export function DeformFfdSection({
             <span>Basis</span>
             <select
               aria-label="FFD basis"
-              value={deform.ffdBasis}
-              onChange={(e) => patchDeform({ ffdBasis: e.target.value as FfdBasis })}
+              value={basis}
+              onChange={(e) => tool.set("ffd", { basis: e.target.value as FfdBasis })}
             >
               <option value="bernstein">Bernstein</option>
               <option value="cubicBSpline">Cubic B-Spline</option>
             </select>
           </label>
-          <label className="field">
-            <span>Padding</span>
-            <input
-              aria-label="FFD padding"
-              type="number"
-              min={0}
-              step={0.05}
-              value={ffdPadding}
-              onChange={(e) => setFfdPadding(Math.max(0, parseFinite(e.target.value, ffdPadding)))}
-            />
-          </label>
+          <NumberField
+            label="Padding"
+            name="FFD padding"
+            min={0}
+            step={0.05}
+            value={padding}
+            onChange={(next) => tool.set("ffd", { padding: next })}
+          />
           <label className="field">
             <span>Outside</span>
             <select
               aria-label="FFD outside mode"
-              value={ffdOutside}
-              onChange={(e) => setFfdOutside(e.target.value as FfdOutsideMode)}
+              value={outsideMode}
+              onChange={(e) => tool.set("ffd", { outsideMode: e.target.value as FfdOutsideMode })}
             >
               <option value="clamp">Clamp</option>
               <option value="ignore">Ignore</option>
@@ -146,109 +74,41 @@ export function DeformFfdSection({
       </details>
 
       <div className="op-row">
-        <button type="button" className="primary" disabled={busy || activeMesh === null} onClick={onBuildLattice}>
+        <button
+          type="button"
+          className="primary"
+          disabled={busy || item === null}
+          onClick={() => void tool.buildLattice()}
+        >
           Build Lattice
         </button>
-        <button type="button" disabled={busy || !deform.ffdLattice} onClick={onResetLattice}>
+        <button type="button" disabled={busy || lattice === null} onClick={() => tool.resetLattice()}>
           Reset Lattice
         </button>
       </div>
 
-      {deform.ffdLattice && (
+      {lattice === null ? null : (
         <>
           <div className="muted">
-            Lattice: {deform.ffdLattice.dims.join(" x ")} ({deform.ffdLattice.basis})
+            Lattice: {lattice.dims.join(" x ")} ({lattice.basis})
           </div>
           <div className="op-row">
-            <label className="field">
-              <span>CP i</span>
-              <input
-                aria-label="CP i"
-                type="number"
-                min={0}
-                max={deform.ffdLattice.dims[0] - 1}
-                value={cpIndexIjk[0]}
-                onChange={(e) =>
-                  setCpIndexIjk([
-                    clampInt(e.target.value, 0, deform.ffdLattice!.dims[0] - 1, cpIndexIjk[0]),
-                    cpIndexIjk[1],
-                    cpIndexIjk[2],
-                  ])
-                }
-              />
-            </label>
-            <label className="field">
-              <span>CP j</span>
-              <input
-                aria-label="CP j"
-                type="number"
-                min={0}
-                max={deform.ffdLattice.dims[1] - 1}
-                value={cpIndexIjk[1]}
-                onChange={(e) =>
-                  setCpIndexIjk([
-                    cpIndexIjk[0],
-                    clampInt(e.target.value, 0, deform.ffdLattice!.dims[1] - 1, cpIndexIjk[1]),
-                    cpIndexIjk[2],
-                  ])
-                }
-              />
-            </label>
-            <label className="field">
-              <span>CP k</span>
-              <input
-                aria-label="CP k"
-                type="number"
-                min={0}
-                max={deform.ffdLattice.dims[2] - 1}
-                value={cpIndexIjk[2]}
-                onChange={(e) =>
-                  setCpIndexIjk([
-                    cpIndexIjk[0],
-                    cpIndexIjk[1],
-                    clampInt(e.target.value, 0, deform.ffdLattice!.dims[2] - 1, cpIndexIjk[2]),
-                  ])
-                }
-              />
-            </label>
+            <ControlPointFields dims={lattice.dims} />
           </div>
           <div className="op-row">
-            <label className="field">
-              <span>dX</span>
-              <input
-                aria-label="CP delta X"
-                type="number"
-                step={0.05}
-                value={cpDelta[0]}
-                onChange={(e) => setCpDelta([parseFinite(e.target.value, cpDelta[0]), cpDelta[1], cpDelta[2]])}
-              />
-            </label>
-            <label className="field">
-              <span>dY</span>
-              <input
-                aria-label="CP delta Y"
-                type="number"
-                step={0.05}
-                value={cpDelta[1]}
-                onChange={(e) => setCpDelta([cpDelta[0], parseFinite(e.target.value, cpDelta[1]), cpDelta[2]])}
-              />
-            </label>
-            <label className="field">
-              <span>dZ</span>
-              <input
-                aria-label="CP delta Z"
-                type="number"
-                step={0.05}
-                value={cpDelta[2]}
-                onChange={(e) => setCpDelta([cpDelta[0], cpDelta[1], parseFinite(e.target.value, cpDelta[2])])}
-              />
-            </label>
+            <VectorField
+              labels={["dX", "dY", "dZ"]}
+              name="CP delta"
+              step={0.05}
+              value={step}
+              onChange={(next) => tool.set("ffd", { step: next })}
+            />
           </div>
           <div className="op-row">
-            <button type="button" disabled={busy} onClick={onMoveCp}>
+            <button type="button" disabled={busy} onClick={() => tool.moveControlPoint()}>
               Move Control Point
             </button>
-            <button type="button" className="primary" disabled={busy || activeMesh === null} onClick={onApplyFfd}>
+            <button type="button" className="primary" disabled={busy} onClick={() => void tool.apply("ffd")}>
               Apply FFD
             </button>
           </div>
@@ -256,4 +116,26 @@ export function DeformFfdSection({
       )}
     </div>
   );
+}
+
+/** Which of the cage's control points the button moves. */
+function ControlPointFields({ dims }: { dims: readonly [number, number, number] }) {
+  const { tool, settings } = useDeform();
+  const point = controlPointIn(dims, settings.ffd.point);
+  return (["CP i", "CP j", "CP k"] as const).map((name, axis) => (
+    <NumberField
+      key={name}
+      label={name}
+      name={name}
+      min={0}
+      max={dims[axis] - 1}
+      whole
+      value={point[axis]}
+      onChange={(index) => {
+        const next: Vec3Tuple = [...point];
+        next[axis] = index;
+        tool.set("ffd", { point: next });
+      }}
+    />
+  ));
 }

@@ -62,7 +62,7 @@ const PANELS: Readonly<Record<PanelToolId, (c: PanelContext) => ReactNode>> = {
       <SculptPanel selection={c.selection} />
     </div>
   ),
-  deform: (c) => <DeformPanel store={c.store} />,
+  deform: () => <DeformPanel />,
   align: () => <AlignPanel />,
   collision: (c) => <CollisionPanel scene={c.scene} />,
   points: (c) => <PointsPanel store={c.store} />,

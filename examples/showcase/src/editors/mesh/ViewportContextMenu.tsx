@@ -331,7 +331,7 @@ export function ViewportContextMenu(props: ViewportContextMenuProps) {
                 onClick={() => {
                   toolState.setSculpt(null);
                   toolState.setMaskPaint(false);
-                  toolState.disarmWave6Tools();
+                  editor.leaveSubTool((viewport) => viewport.hidesGizmo);
                   onSetMode(m);
                   onClose();
                 }}

@@ -89,7 +89,6 @@ export function useKeyboardShortcuts(opts: {
           editor.clearSelection();
         }
       } else if (GIZMO_KEYS[key] !== undefined) {
-        editor.pointer.disarmForGizmoMode();
         editor.leaveSubTool((viewport) => viewport.gizmoKeysLeave);
         setMode(GIZMO_KEYS[key]);
       } else if (key === "f" && selection !== null) {

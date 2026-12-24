@@ -138,7 +138,6 @@ export { Editor, type EditorOptions, type EditorState } from "./editor";
 export { createLoaderPort, createProjectPort, type IoPortHost } from "./io-adapters";
 export {
   type ActiveInteraction,
-  disarmForGizmoMode,
   dismissActiveInteraction,
   dismissInteractionKind,
   getActiveInteraction,

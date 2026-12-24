@@ -216,7 +216,7 @@ describe("Editor lifecycle, ToolBox, PointerRouter, and EditorScene", () => {
     expect(editor).toBeInstanceOf(BaseEditorCore);
     expect("inputs" in editor).toBe(false);
     expect(editor.pointer.modal.slots).toEqual(MODAL_INPUT_SLOTS);
-    expect(editor.pointer.modal.slots).toHaveLength(4);
+    expect(editor.pointer.modal.slots).toHaveLength(2);
     expect(editor.pointer.handles.slots).toEqual(HANDLE_INPUT_SLOTS);
     expect(editor.pointer.handles.slots).toHaveLength(2);
     expect(editor.pointer.scene.slots).toEqual(SCENE_INPUT_SLOTS);
@@ -237,28 +237,22 @@ describe("Editor lifecycle, ToolBox, PointerRouter, and EditorScene", () => {
       pointerType: "mouse",
     };
 
-    // 1. Modal slots: bind deformSurface before deformCage -> deformCage still runs first.
+    // 1. Modal slots: bind maskPaint before sculpt -> sculpt still runs first.
     const modalOrder: string[] = [];
-    editor.pointer.modal.bindSlot("deformSurface", {
-      id: "deform-surface-drag",
-      owner: "wave6Deform",
-      onPointer: () => {
-        modalOrder.push("deformSurface");
-        return false;
-      },
-    });
-    editor.pointer.modal.bindSlot("deformCage", {
-      id: "deform-ffd-cage",
-      owner: "wave6Deform",
-      onPointer: () => {
-        modalOrder.push("deformCage");
-        return false;
-      },
-    });
-    editor.toolState.updateWave6((w) => ({ ...w, deform: { ...w.deform, activeTool: "ffdCage" } }));
+    for (const slot of ["maskPaint", "sculpt"] as const) {
+      editor.pointer.modal.bindSlot(slot, {
+        id: `${slot}-input`,
+        owner: "maskPaint",
+        onPointer: () => {
+          modalOrder.push(slot);
+          return false;
+        },
+      });
+    }
+    editor.toolState.setMaskPaint(true);
     editor.pointer.dispatch(sample);
-    expect(modalOrder).toEqual(["deformCage", "deformSurface"]);
-    editor.toolState.disarmWave6Tools();
+    expect(modalOrder).toEqual(["sculpt", "maskPaint"]);
+    editor.toolState.setMaskPaint(false);
 
     // 2. Handle slots: bind sliceDrag, sectionDrag -> sectionDrag > sliceDrag.
     const handleOrder: string[] = [];

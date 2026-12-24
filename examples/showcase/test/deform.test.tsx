@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-// Real-WASM integration and UI tests for Issue #193 (Free-Form Deformation & Self-Collision).
+// Free-form deformation and self-collision (#193): the cage's maths, the solvers
+// on a real scene, and the panel from its buttons to the mesh.
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import type { FreeformProtection } from "fast-mesh-wasm";
@@ -9,11 +10,10 @@ import { createRoot, type Root } from "react-dom/client";
 import * as THREE from "three";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { init, Scene } from "../../../packages/fast-mesh-wasm/dist/web.js";
-import { DeformPanel, type DeformPanelProps } from "../src/features/sculpt/ui/DeformPanel";
+import { DeformTool } from "../src/features/sculpt/tools/deform-tool";
+import { DeformPanel } from "../src/features/sculpt/ui/DeformPanel";
 import { EditorProvider } from "../src/editor-core/react";
 import { createTestEditor } from "./helpers/editor-harness";
-import { DeformHandlesLayer, type DeformHandlesLayerProps } from "../src/features/sculpt/ui/DeformHandlesLayer";
-import { buildFreeformProtectionFromMask, buildProtectionOption } from "../src/features/sculpt/ux/deform-protection";
 import {
   applyDisplacementToLattice,
   buildLatticeEdgeSegments,
@@ -77,7 +77,7 @@ function createSubdividedGrid(cols = 4, rows = 4, width = 2, height = 2): {
 function createDeformSetup() {
   const scene = new Scene();
   const store = createSceneStore(scene);
-  const { editor } = createTestEditor();
+  const { editor } = createTestEditor({ store });
   const grid = createSubdividedGrid(4, 4, 2, 2);
   const item = editor.document.addMesh(store, {
     name: "TestGrid",
@@ -105,7 +105,7 @@ async function clickAndFlush(btn: HTMLElement) {
   });
 }
 
-describe("Issue #193 Deform UI & Viewport Helpers", () => {
+describe("free-form deformation (#193)", () => {
   const cleanups: Array<() => void> = [];
 
   beforeAll(async () => {
@@ -131,14 +131,7 @@ describe("Issue #193 Deform UI & Viewport Helpers", () => {
     });
   }
 
-  it("exports expected component prop contracts and pure wireframe/displacement/protection helpers", () => {
-    const _panelCheck: DeformPanelProps | null = null;
-    const _layerCheck: DeformHandlesLayerProps | null = null;
-    expect(_panelCheck).toBeNull();
-    expect(_layerCheck).toBeNull();
-    expect(typeof DeformPanel).toBe("function");
-    expect(typeof DeformHandlesLayer).toBe("function");
-
+  it("displaces control points and draws the cage they span", () => {
     const dims: [number, number, number] = [3, 4, 2];
     const total = dims[0] * dims[1] * dims[2];
     const lattice = {
@@ -185,27 +178,6 @@ describe("Issue #193 Deform UI & Viewport Helpers", () => {
 
     const zeroed = resetLatticeOffsets(movedAgain);
     expect(Array.from(zeroed.offsets).every((v) => v === 0)).toBe(true);
-
-    // Verify FreeformProtection critical semantics: weight = 0 frozen, 1 = full move.
-    const fakeMesh = {} as ReturnType<Scene["addMesh"]>;
-    const otherMesh = {} as ReturnType<Scene["addMesh"]>;
-    const mask = { mesh: fakeMesh, vertices: Uint32Array.from([2, 5, 9]), slots: 25 };
-    expect(buildFreeformProtectionFromMask(mask, otherMesh)).toBeUndefined();
-    const maskProtect = buildFreeformProtectionFromMask(mask, fakeMesh);
-    expect(maskProtect).toBeDefined();
-    expect(Array.from(maskProtect!.vertices)).toEqual([2, 5, 9]);
-    expect(Array.from(maskProtect!.weights!)).toEqual([0, 0, 0]);
-
-    const combined = buildProtectionOption({
-      mask,
-      activeMesh: fakeMesh,
-      protectMask: true,
-      frozenVertices: [5, 11],
-      weights: [1.0, 0.25],
-    });
-    expect(Array.from(combined!.vertices)).toEqual([2, 5, 9, 11]);
-    // Vertex 5 overlapped mask (0 = frozen) and explicit (1 = full move); frozen 0 takes precedence.
-    expect(Array.from(combined!.weights!)).toEqual([0, 0, 0, 0.25]);
   });
 
   it("builds FFD lattice, displaces control points, and applies FFD on real Scene/Store", async () => {
@@ -354,7 +326,7 @@ describe("Issue #193 Deform UI & Viewport Helpers", () => {
     act(() => {
       root.render(
         <EditorProvider editor={editor}>
-          <DeformPanel store={store} />
+          <DeformPanel />
         </EditorProvider>,
       );
     });
@@ -367,15 +339,20 @@ describe("Issue #193 Deform UI & Viewport Helpers", () => {
       return btn;
     };
 
-    // Toggle viewport tools safely.
-    act(() => getBtn("FFD Cage").click());
-    expect(editor.toolState.getSnapshot().wave6.deform.activeTool).toBe("ffdCage");
-    act(() => getBtn("FFD Cage").click());
-    expect(editor.toolState.getSnapshot().wave6.deform.activeTool).toBeNull();
-    act(() => getBtn("Kelvinlet Drag").click());
-    expect(editor.toolState.getSnapshot().wave6.deform.activeTool).toBe("kelvinletDrag");
-    act(() => getBtn("Off").click());
-    expect(editor.toolState.getSnapshot().wave6.deform.activeTool).toBeNull();
+    const tool = editor.toolbox.get(DeformTool)!;
+    const rig = () => tool.rigOf(item.mesh);
+    const report = () => container.querySelector('[data-testid="deform-report"]')?.textContent;
+
+    // What is on in the viewport.
+    const press = (label: string) => {
+      act(() => getBtn(label).click());
+      return editor.toolbox.getSnapshot();
+    };
+    expect(press("FFD Cage")).toEqual({ tool: "deform", subTool: "ffdCage" });
+    expect(getBtn("FFD Cage").getAttribute("aria-pressed")).toBe("true");
+    expect(press("FFD Cage")).toEqual({ tool: "deform", subTool: null });
+    expect(press("Kelvinlet Drag").subTool).toBe("kelvinletDrag");
+    expect(press("Off").subTool).toBeNull();
 
     // Freeze vertex 0 via SculptMask (weight = 0 = frozen).
     editor.toolState.setSculptMask({
@@ -388,16 +365,15 @@ describe("Issue #193 Deform UI & Viewport Helpers", () => {
 
     // Build FFD lattice, move default CP (1, 2, 1), and apply FFD via panel UI.
     await clickAndFlush(getBtn("Build Lattice"));
-    expect(editor.toolState.getSnapshot().wave6.deform.ffdLattice).not.toBeNull();
+    expect(rig().lattice).not.toBeNull();
 
     act(() => getBtn("Move Control Point").click());
-    const movedLattice = editor.toolState.getSnapshot().wave6.deform.ffdLattice!;
+    const movedLattice = rig().lattice!;
     const cpIdx = ffdControlPointIndex(movedLattice.dims, 1, 2, 1);
     expect(movedLattice.offsets[cpIdx * 3 + 1]).toBeCloseTo(0.25, 6);
 
     await clickAndFlush(getBtn("Apply FFD"));
-    const reportEl = container.querySelector('[data-testid="deform-report"]');
-    expect(reportEl?.textContent).toContain("FFD:");
+    expect(report()).toContain("FFD:");
     const afterMasked0 = readPos(store, item.mesh, 0);
     const afterTopCenter22 = readPos(store, item.mesh, 22);
     expect(new THREE.Vector3(...afterMasked0).distanceTo(new THREE.Vector3(...beforeMasked0))).toBeLessThan(1e-6);
@@ -405,36 +381,36 @@ describe("Issue #193 Deform UI & Viewport Helpers", () => {
 
     // Switch to Kelvinlets tab & apply.
     act(() => getBtn("Kelvinlets").click());
-    expect(editor.toolState.getSnapshot().wave6.deform.algorithm).toBe("kelvinlet");
+    expect(tool.getSnapshot().method).toBe("kelvinlet");
     act(() => getBtn("Center").click());
     await clickAndFlush(getBtn("Apply Kelvinlet"));
-    expect(editor.toolState.getSnapshot().wave6.deform.lastReport).toContain("Kelvinlet:");
+    expect(report()).toContain("Kelvinlet:");
 
     // Switch to XPBD tab, toggle self-collision checkbox, and apply.
     act(() => getBtn("XPBD").click());
-    expect(editor.toolState.getSnapshot().wave6.deform.algorithm).toBe("xpbd");
+    expect(tool.getSnapshot().method).toBe("xpbd");
     const selfColInput = container.querySelector('input[aria-label="Self-collision"]') as HTMLInputElement;
     expect(selfColInput.checked).toBe(true);
     act(() => {
       selfColInput.click();
     });
-    expect(editor.toolState.getSnapshot().wave6.deform.xpbdSelfCollision).toBe(false);
+    expect(tool.getSnapshot().xpbd.selfCollision).toBe(false);
     act(() => {
       selfColInput.click();
     });
-    expect(editor.toolState.getSnapshot().wave6.deform.xpbdSelfCollision).toBe(true);
+    expect(tool.getSnapshot().xpbd.selfCollision).toBe(true);
 
     await clickAndFlush(getBtn("Apply XPBD"));
-    expect(editor.toolState.getSnapshot().wave6.deform.lastReport).toContain("XPBD:");
+    expect(report()).toContain("XPBD:");
 
     // Switch to ARAP tab, pin base, add handle, and apply.
     act(() => getBtn("ARAP").click());
-    expect(editor.toolState.getSnapshot().wave6.deform.algorithm).toBe("arap");
+    expect(tool.getSnapshot().method).toBe("arap");
     act(() => getBtn("Pin Base").click());
-    expect(editor.toolState.getSnapshot().wave6.deform.arapAnchors.length).toBeGreaterThan(0);
+    expect(rig().anchors.length).toBeGreaterThan(0);
     act(() => getBtn("Add Handle (+Delta)").click());
-    expect(editor.toolState.getSnapshot().wave6.deform.arapHandles.length).toBeGreaterThan(0);
+    expect(rig().handles.length).toBeGreaterThan(0);
     await clickAndFlush(getBtn("Apply ARAP"));
-    expect(editor.toolState.getSnapshot().wave6.deform.lastReport).toContain("ARAP:");
+    expect(report()).toContain("ARAP:");
   });
 });

@@ -24,15 +24,14 @@ export async function raycastVisibleSurface(
   return null;
 }
 
-/** The vertex slot nearest to a hit: the hit triangle's corner with the largest barycentric weight. */
+/** The vertex slot nearest to a hit, of the triangle that was hit. */
 export function nearestCorner(
   scene: Pick<Scene | WorkerScene, "views">,
   hit: Pick<RayHit, "mesh" | "triangle" | "barycentric">,
 ): number {
-  const corners = scene.views(hit.mesh).indices().subarray(3 * hit.triangle, 3 * hit.triangle + 3);
-  const [u, v, w] = hit.barycentric;
-  const k = u >= v && u >= w ? 0 : v >= w ? 1 : 2;
-  return corners[k];
+  const [x, y, z] = localHitPoint(scene, hit);
+  const distances = hitCorners(scene, hit).map((corner) => Math.hypot(corner[0] - x, corner[1] - y, corner[2] - z));
+  return scene.views(hit.mesh).indices()[3 * hit.triangle + distances.indexOf(Math.min(...distances))];
 }
 
 type HitTriangle = Pick<RayHit, "mesh" | "triangle">;

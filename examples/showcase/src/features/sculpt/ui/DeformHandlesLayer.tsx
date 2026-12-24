@@ -1,267 +1,133 @@
-// Viewport 3D cage, anchor, handle, and Kelvinlet pull gizmos for #193 deformation.
-import { useThree } from "@react-three/fiber";
-import type { SceneStore } from "fast-mesh-wasm/store";
+// What the deform tool has in the viewport (#193): the cage around the mesh,
+// the vertices that are held and pulled, and the pull of a Kelvinlet. The tool
+// takes the pointer; this draws, and what is dragged without React.
+import { useFrame, useThree } from "@react-three/fiber";
+import { useScene } from "fast-mesh-wasm/react";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
-import { deformMarkers, latticeCage } from "../ux/deform-gizmos";
-import { useFfdCageDrag, useSurfaceDeformDrag } from "../ux/use-deform-drags";
-import { useDeformState, useSceneRevision } from "../ux/use-deform-state";
+import { useEditor, useStoreSlice, useTool } from "../../../editor-core/react";
+import { follow } from "../../../editor-core/showcase-tool";
+import { meshMatrix } from "../../../viewport/ux/mesh-matrix";
+import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
+import { DeformTool, type DeformView } from "../tools/deform-tool";
+import { anchorPoints, controlPointRadius, handlePairs, isDisplaced, markerRadius } from "../ux/deform-gizmos";
+import { buildLatticeEdgeSegments, computeLatticeControlPoints } from "../ux/ffd-lattice";
+import { type MarkerShape, Markers } from "./deform-markers";
 
-export interface DeformHandlesLayerProps {
-  store: SceneStore;
+const CAGE = 0x38bdf8;
+const MOVED = 0xf59e0b;
+const HELD = 0x34d399;
+const ANCHOR = 0x3b82f6;
+const HANDLE = 0xf59e0b;
+const TARGET = 0x10b981;
+const PULL = 0xec4899;
+
+const NOTHING: MarkerShape = { lines: new Float32Array(0), balls: [] };
+
+/** With these the held and pulled vertices show; with the cage's sub-tool, the cage does. */
+const ON_VERTICES: readonly (string | null)[] = ["arap", "xpbd", "arapPin", "arapHandle", "xpbdPin"];
+
+export function DeformHandlesLayer() {
+  const isOpen = useStoreSlice(useEditor().toolbox, ({ tool }) => tool === "deform");
+  return isOpen ? <Rig /> : null;
 }
 
-/** R3F viewport layer rendering FFD control cage, ARAP anchors/handles, and Kelvinlet pull gizmo. */
-export function DeformHandlesLayer({ store }: DeformHandlesLayerProps) {
-  const { camera, gl, raycaster, invalidate } = useThree();
-  const { deform, sculptMask, activeMesh } = useDeformState(store);
-  const sceneRev = useSceneRevision(store);
+function Rig() {
+  const { document, toolbox } = useEditor();
+  const tool = useTool(DeformTool);
+  const store = useScene();
+  const runtime = useViewportRuntime();
+  const invalidate = useThree((state) => state.invalidate);
+  const group = useRef<THREE.Group>(null);
+  const parts = useMemo(
+    () => ({
+      cage: new Markers({ color: CAGE, transparent: true, opacity: 0.85 }, 4),
+      points: new Markers({ color: TARGET }, 4),
+      pull: new Markers({ color: PULL }, 5),
+    }),
+    [],
+  );
+  useEffect(() => () => Object.values(parts).forEach((part) => part.dispose()), [parts]);
 
-  const rootGroupRef = useRef<THREE.Group | null>(null);
-  const cpMeshRefs = useRef<Array<THREE.Mesh | null>>([]);
-  const maskRef = useRef(sculptMask);
-  maskRef.current = sculptMask;
-
-  // Keep local-space handles synchronized with the active mesh's world matrix.
+  /** Counts what the engine has changed: where a vertex is may be another place now. */
+  const revision = useRef(0);
   useLayoutEffect(() => {
-    const grp = rootGroupRef.current;
-    if (!grp) return;
-    if (activeMesh === null) {
-      grp.matrix.identity();
+    const life = new AbortController();
+    const redraw = () => invalidate();
+    follow(life.signal, [tool, tool.cage, tool.dragged, toolbox, document, store], redraw);
+    const off = store.scene.onChanges(() => {
+      revision.current++;
+      redraw();
+    });
+    life.signal.addEventListener("abort", off);
+    redraw();
+    return () => life.abort();
+  }, [tool, toolbox, document, store, invalidate]);
+
+  useFrame(() => {
+    const view = tool.view();
+    group.current!.visible = view !== null && meshMatrix(store, runtime, view.mesh, group.current!.matrix);
+    if (view === null || !group.current!.visible) {
       return;
     }
-    try {
-      const m = store.scene.matrix4(activeMesh);
-      grp.matrix.fromArray(m);
-    } catch {
-      grp.matrix.identity();
-    }
-    invalidate();
-  }, [activeMesh, store, sceneRev, deform.ffdLattice, deform.arapAnchors, deform.arapHandles, invalidate]);
-
-  const lattice = deform.ffdLattice;
-  const showFfd =
-    activeMesh !== null &&
-    lattice !== null &&
-    (deform.algorithm === "ffd" || deform.activeTool === "ffdCage");
-
-  const { cpPoints, edgePositions, sphereRadius } = useMemo(
-    () => latticeCage(showFfd ? lattice : null),
-    [showFfd, lattice],
-  );
-
-  const wireGeometry = useMemo(() => new THREE.BufferGeometry(), []);
-  useLayoutEffect(() => {
-    cpMeshRefs.current.length = cpPoints.length;
-    wireGeometry.setAttribute("position", new THREE.BufferAttribute(edgePositions, 3));
-    wireGeometry.computeBoundingSphere();
-    invalidate();
-  }, [wireGeometry, edgePositions, cpPoints.length, invalidate]);
-
-  const arapLineGeometry = useMemo(() => new THREE.BufferGeometry(), []);
-  const kelvinletLineGeometry = useMemo(() => new THREE.BufferGeometry(), []);
-  const sharedSphereGeo = useMemo(() => new THREE.SphereGeometry(1, 14, 12), []);
-  const matWire = useMemo(() => new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.85 }), []);
-  const matCpRest = useMemo(() => new THREE.MeshBasicMaterial({ color: 0x38bdf8 }), []);
-  const matCpMoved = useMemo(() => new THREE.MeshBasicMaterial({ color: 0xf59e0b }), []);
-  const matCpActive = useMemo(() => new THREE.MeshBasicMaterial({ color: 0x34d399 }), []);
-  const matAnchor = useMemo(() => new THREE.MeshBasicMaterial({ color: 0x3b82f6 }), []);
-  const matHandle = useMemo(() => new THREE.MeshBasicMaterial({ color: 0xf59e0b }), []);
-  const matTarget = useMemo(() => new THREE.MeshBasicMaterial({ color: 0x10b981 }), []);
-  const matArapLine = useMemo(() => new THREE.LineBasicMaterial({ color: 0x10b981 }), []);
-  const matKelvinlet = useMemo(() => new THREE.MeshBasicMaterial({ color: 0xec4899 }), []);
-  const matKelvinletLine = useMemo(() => new THREE.LineBasicMaterial({ color: 0xec4899 }), []);
-
-  useEffect(() => {
-    return () => {
-      wireGeometry.dispose();
-      arapLineGeometry.dispose();
-      kelvinletLineGeometry.dispose();
-      sharedSphereGeo.dispose();
-      matWire.dispose();
-      matCpRest.dispose();
-      matCpMoved.dispose();
-      matCpActive.dispose();
-      matAnchor.dispose();
-      matHandle.dispose();
-      matTarget.dispose();
-      matArapLine.dispose();
-      matKelvinlet.dispose();
-      matKelvinletLine.dispose();
+    const { mesh, rig, pull } = view;
+    const { method } = tool.getSnapshot();
+    const { subTool } = toolbox.getSnapshot();
+    const { point } = tool.cage.getSnapshot();
+    const lattice = method === "ffd" || subTool === "ffdCage" ? rig.lattice : null;
+    const showsPoints = ON_VERTICES.includes(method) || ON_VERTICES.includes(subTool);
+    const radius = () => {
+      const { min, max } = store.scene.bounds?.(mesh) ?? { min: [0], max: [0] };
+      return markerRadius(max[0] - min[0]);
     };
-  }, [
-    wireGeometry,
-    arapLineGeometry,
-    kelvinletLineGeometry,
-    sharedSphereGeo,
-    matWire,
-    matCpRest,
-    matCpMoved,
-    matCpActive,
-    matAnchor,
-    matHandle,
-    matTarget,
-    matArapLine,
-    matKelvinlet,
-    matKelvinletLine,
-  ]);
-
-  // Read live vertex positions for ARAP/XPBD anchor and handle markers.
-  const showArapXpbd =
-    activeMesh !== null &&
-    (deform.algorithm === "arap" ||
-      deform.algorithm === "xpbd" ||
-      deform.activeTool === "arapPin" ||
-      deform.activeTool === "arapHandle" ||
-      deform.activeTool === "xpbdPin");
-
-  const { anchorPoints, handlePairs, markerRadius } = useMemo(() => {
-    let positions: Float32Array | null = null;
-    if (showArapXpbd && activeMesh !== null) {
-      try {
-        positions = store.scene.views(activeMesh).positions();
-      } catch {
-        positions = null;
-      }
-    }
-    return deformMarkers(positions, deform.arapAnchors, deform.arapHandles);
-  }, [showArapXpbd, activeMesh, store, sceneRev, deform.arapAnchors, deform.arapHandles]);
-
-  useLayoutEffect(() => {
-    const arr = new Float32Array(handlePairs.length * 6);
-    for (let i = 0; i < handlePairs.length; i++) {
-      const { from, to } = handlePairs[i];
-      const base = i * 6;
-      arr[base] = from[0];
-      arr[base + 1] = from[1];
-      arr[base + 2] = from[2];
-      arr[base + 3] = to[0];
-      arr[base + 4] = to[1];
-      arr[base + 5] = to[2];
-    }
-    arapLineGeometry.setAttribute("position", new THREE.BufferAttribute(arr, 3));
-    arapLineGeometry.computeBoundingSphere();
-    invalidate();
-  }, [arapLineGeometry, handlePairs, invalidate]);
-
-  const three = { camera, gl, raycaster, invalidate };
-  const { hoveredCp, activeCp } = useFfdCageDrag({
-    store,
-    activeTool: deform.activeTool,
-    activeMesh,
-    hasLattice: lattice !== null,
-    cpMeshRefs,
-    maskRef,
-    three,
+    parts.cage.show([lattice, point], () => (lattice === null ? NOTHING : cageShape(lattice, point)));
+    parts.points.show([showsPoints, mesh, rig.anchors, rig.handles, revision.current], () =>
+      showsPoints ? pointsShape(store.scene.views(mesh).positions(), rig, radius()) : NOTHING,
+    );
+    parts.pull.show([pull], () => (pull === undefined ? NOTHING : pullShape(pull, radius())));
   });
-  const kelvinletPreview = useSurfaceDeformDrag({
-    store,
-    activeTool: deform.activeTool,
-    activeMesh,
-    maskRef,
-    three,
-  });
-
-  useLayoutEffect(() => {
-    const arr = kelvinletPreview
-      ? new Float32Array([
-          kelvinletPreview.start[0],
-          kelvinletPreview.start[1],
-          kelvinletPreview.start[2],
-          kelvinletPreview.end[0],
-          kelvinletPreview.end[1],
-          kelvinletPreview.end[2],
-        ])
-      : new Float32Array(0);
-    kelvinletLineGeometry.setAttribute("position", new THREE.BufferAttribute(arr, 3));
-    kelvinletLineGeometry.computeBoundingSphere();
-    invalidate();
-  }, [kelvinletLineGeometry, kelvinletPreview, invalidate]);
 
   return (
-    <group ref={rootGroupRef} matrixAutoUpdate={false}>
-      {showFfd && lattice && (
-        <group>
-          <lineSegments geometry={wireGeometry} material={matWire} renderOrder={4} />
-          {cpPoints.map((pos, idx) => {
-            const b = idx * 3;
-            const moved =
-              Math.abs(lattice.offsets[b]) > 1e-6 ||
-              Math.abs(lattice.offsets[b + 1]) > 1e-6 ||
-              Math.abs(lattice.offsets[b + 2]) > 1e-6;
-            const highlighted = activeCp === idx || hoveredCp === idx;
-            const mat = highlighted ? matCpActive : moved ? matCpMoved : matCpRest;
-            return (
-              <mesh
-                key={idx}
-                ref={(el) => {
-                  cpMeshRefs.current[idx] = el;
-                }}
-                position={pos}
-                scale={highlighted ? sphereRadius * 1.25 : sphereRadius}
-                geometry={sharedSphereGeo}
-                material={mat}
-                userData={{ cpIndex: idx }}
-                renderOrder={5}
-              />
-            );
-          })}
-        </group>
-      )}
-
-      {showArapXpbd && (
-        <group>
-          <lineSegments geometry={arapLineGeometry} material={matArapLine} renderOrder={4} />
-          {anchorPoints.map((pos, i) => (
-            <mesh
-              key={`anchor-${i}`}
-              position={pos}
-              scale={markerRadius}
-              geometry={sharedSphereGeo}
-              material={matAnchor}
-              renderOrder={5}
-            />
-          ))}
-          {handlePairs.map((pair, i) => (
-            <group key={`handle-${i}`}>
-              <mesh
-                position={pair.from}
-                scale={markerRadius}
-                geometry={sharedSphereGeo}
-                material={matHandle}
-                renderOrder={5}
-              />
-              <mesh
-                position={pair.to}
-                scale={markerRadius * 0.9}
-                geometry={sharedSphereGeo}
-                material={matTarget}
-                renderOrder={5}
-              />
-            </group>
-          ))}
-        </group>
-      )}
-
-      {kelvinletPreview && (
-        <group>
-          <lineSegments geometry={kelvinletLineGeometry} material={matKelvinletLine} renderOrder={5} />
-          <mesh
-            position={kelvinletPreview.start}
-            scale={markerRadius}
-            geometry={sharedSphereGeo}
-            material={matKelvinlet}
-            renderOrder={6}
-          />
-          <mesh
-            position={kelvinletPreview.end}
-            scale={markerRadius * 0.85}
-            geometry={sharedSphereGeo}
-            material={matCpActive}
-            renderOrder={6}
-          />
-        </group>
-      )}
+    <group ref={group} matrixAutoUpdate={false}>
+      <primitive object={parts.cage.object} />
+      <primitive object={parts.points.object} />
+      <primitive object={parts.pull.object} />
     </group>
   );
+}
+
+function cageShape(lattice: NonNullable<DeformView["rig"]["lattice"]>, taken: number | null): MarkerShape {
+  const radius = controlPointRadius(lattice);
+  return {
+    lines: buildLatticeEdgeSegments(lattice),
+    balls: computeLatticeControlPoints(lattice).map((at, k) =>
+      k === taken
+        ? { at, radius: radius * 1.25, color: HELD }
+        : { at, radius, color: isDisplaced(lattice, k) ? MOVED : CAGE },
+    ),
+  };
+}
+
+function pointsShape(positions: ArrayLike<number>, rig: DeformView["rig"], radius: number): MarkerShape {
+  const pairs = handlePairs(positions, rig.handles);
+  return {
+    lines: Float32Array.from(pairs.flatMap(({ from, to }) => [...from, ...to])),
+    balls: [
+      ...anchorPoints(positions, rig.anchors).map((at) => ({ at, radius, color: ANCHOR })),
+      ...pairs.flatMap(({ from, to }) => [
+        { at: from, radius, color: HANDLE },
+        { at: to, radius: radius * 0.9, color: TARGET },
+      ]),
+    ],
+  };
+}
+
+function pullShape({ from, to }: NonNullable<DeformView["pull"]>, radius: number): MarkerShape {
+  return {
+    lines: Float32Array.from([...from, ...to]),
+    balls: [
+      { at: from, radius, color: PULL },
+      { at: to, radius: radius * 0.85, color: HELD },
+    ],
+  };
 }

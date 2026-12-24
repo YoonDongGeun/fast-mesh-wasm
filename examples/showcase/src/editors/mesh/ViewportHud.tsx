@@ -23,7 +23,7 @@ export function ViewportHud(props: {
   const pickGizmo = (next: GizmoMode) => {
     editor.toolState.setSculpt(null);
     editor.toolState.setMaskPaint(false);
-    editor.toolState.disarmWave6Tools();
+    editor.leaveSubTool((viewport) => viewport.hidesGizmo);
     onSetMode(next);
   };
 

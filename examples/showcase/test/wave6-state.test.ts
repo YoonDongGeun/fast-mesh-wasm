@@ -28,7 +28,7 @@ describe("Showcase Wave 6 EditorDocument/EditorTools & adoptSceneMesh", () => {
     for (const fn of cleanups.splice(0).reverse()) fn();
   });
 
-  it("initializes Wave 6 defaults, updates/disarms tools, adopts scene-created meshes, and cleans up removed items", () => {
+  it("initializes Wave 6 defaults, adopts scene-created meshes, and cleans up removed items", () => {
     const scene = new Scene();
     const store = createSceneStore(scene);
     const doc = new EditorDocument();
@@ -61,16 +61,8 @@ describe("Showcase Wave 6 EditorDocument/EditorTools & adoptSceneMesh", () => {
     expect(doc.adoptSceneMesh(store, extracted, "dup")).toBe(adopted);
     expect(doc.getSnapshot().items.map((i) => i.id)).toEqual([item.id, adopted.id]);
 
-    toolState.updateWave6((prev) => ({
-      ...prev,
-      deform: { ...prev.deform, activeTool: "ffdCage" },
-    }));
-
     doc.setSelectedFaces(adopted.id, new Uint32Array([0, 1]));
 
-    toolState.disarmWave6Tools();
-    const afterDisarm = toolState.getSnapshot().wave6;
-    expect(afterDisarm.deform.activeTool).toBeNull();
     expect(doc.getSnapshot().selectedFaces).toEqual({ [adopted.id]: new Uint32Array([0, 1]) });
 
     doc.removeMesh(store, adopted);

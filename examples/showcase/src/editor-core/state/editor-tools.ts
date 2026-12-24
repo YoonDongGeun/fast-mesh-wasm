@@ -127,10 +127,6 @@ export function nextFocusDefectRequest(
   };
 }
 
-export function disarmWave6ToolsInState(w: Wave6State): Wave6State | null {
-  return w.deform.activeTool === null ? null : { ...w, deform: { ...w.deform, activeTool: null } };
-}
-
 export function createInitialEditorTools(initial: ShowcaseSettings = defaultSettings()): EditorToolsSnapshot {
   return {
     collisionMode: initial.collisionMode,
@@ -323,13 +319,5 @@ export class EditorTools extends ExternalStore<EditorToolsSnapshot> {
     const prev = this.getSnapshot().wave6;
     const next = typeof patch === "function" ? patch(prev) : { ...prev, ...patch };
     this.patch({ wave6: next });
-  }
-
-  /** Disarms any active Wave 6 viewport interaction tool while preserving results. */
-  disarmWave6Tools(): void {
-    const next = disarmWave6ToolsInState(this.getSnapshot().wave6);
-    if (next !== null) {
-      this.patch({ wave6: next });
-    }
   }
 }

@@ -3,17 +3,13 @@
 // in `viewport/ux/mesh-material-cache.ts` keyed by `MeshHandle`.
 import type {
   Analysis,
-  ArapWeights,
   BooleanMethod,
   CollisionDistanceBackend,
   CollisionMode as Wave6CollisionMode,
   CollisionRole,
   ContourSlice,
   CutTrigger,
-  FfdBasis,
-  FfdLatticeData,
   FittedPrimitiveReport,
-  KelvinletScale,
   MaterialMemory,
   MeshHandle,
   PackedPointCloud,
@@ -203,31 +199,6 @@ export interface FocusTargetRequest {
   n: number;
 }
 
-export interface Wave6DeformState {
-  algorithm: "ffd" | "arap" | "kelvinlet" | "xpbd";
-  activeTool: null | "ffdCage" | "arapPin" | "arapHandle" | "kelvinletDrag" | "xpbdPin";
-  ffdDims: [number, number, number];
-  ffdBasis: FfdBasis;
-  ffdLattice: FfdLatticeData | null;
-  arapAnchors: number[];
-  arapHandles: Array<{ vertex: number; target: [number, number, number] }>;
-  arapWeights: ArapWeights;
-  kelvinletKind: "grab" | "scale" | "twist" | "pinch";
-  kelvinletScale: KelvinletScale;
-  kelvinletNu: number;
-  kelvinletEpsilon: number;
-  kelvinletSymX: boolean;
-  kelvinletSymY: boolean;
-  kelvinletSymZ: boolean;
-  xpbdSelfCollision: boolean;
-  xpbdThickness: number;
-  xpbdStretchCompliance: number;
-  xpbdBendCompliance: number;
-  xpbdSubsteps: number;
-  xpbdProtectMask: boolean;
-  lastReport: string | null;
-}
-
 export interface Wave6CollisionState {
   mode: Wave6CollisionMode;
   role: CollisionRole;
@@ -254,37 +225,12 @@ export interface Wave6MetrologyState {
 }
 
 export interface Wave6State {
-  deform: Wave6DeformState;
   collision: Wave6CollisionState;
   metrology: Wave6MetrologyState;
 }
 
 export function createDefaultWave6State(): Wave6State {
   return {
-    deform: {
-      algorithm: "ffd",
-      activeTool: null,
-      ffdDims: [3, 3, 3],
-      ffdBasis: "bernstein",
-      ffdLattice: null,
-      arapAnchors: [],
-      arapHandles: [],
-      arapWeights: "cotangent",
-      kelvinletKind: "grab",
-      kelvinletScale: "bi",
-      kelvinletNu: 0.35,
-      kelvinletEpsilon: 0.4,
-      kelvinletSymX: false,
-      kelvinletSymY: false,
-      kelvinletSymZ: false,
-      xpbdSelfCollision: true,
-      xpbdThickness: 0.02,
-      xpbdStretchCompliance: 0.0,
-      xpbdBendCompliance: 0.02,
-      xpbdSubsteps: 4,
-      xpbdProtectMask: true,
-      lastReport: null,
-    },
     collision: {
       mode: "passThrough",
       role: "symmetric",

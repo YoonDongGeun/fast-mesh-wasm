@@ -3,7 +3,6 @@
 // the declarative `modal`, `handles`, and `scene` `InputGroup`s.
 import { InputGroup, PointerRouter } from "fast-mesh-wasm/editor";
 import {
-  disarmForGizmoMode,
   dismissActiveInteraction,
   dismissInteractionKind,
   getActiveInteraction,
@@ -20,8 +19,6 @@ import type { ToolId } from "./tool-catalog";
 
 /** Priority-ordered modal tool slots (highest precedence first). */
 export const MODAL_INPUT_SLOTS = [
-  "deformCage",
-  "deformSurface",
   "sculpt",
   "maskPaint",
 ] as const;
@@ -102,11 +99,6 @@ export class ShowcasePointerRouter extends PointerRouter<InteractionKind> {
   /** Dismisses a specific active viewport interaction kind if currently armed. */
   dismissKind(kind: InteractionKind): boolean {
     return dismissInteractionKind(this.#toolState, kind);
-  }
-
-  /** Disarms pointer-exclusive tools when switching to a transform gizmo mode (T/R/S). */
-  disarmForGizmoMode(): void {
-    disarmForGizmoMode(this.#toolState);
   }
 
   /** The tool to open for the active interaction (or a specific kind). */

@@ -26,7 +26,6 @@ export function ViewportQuickBar(props: {
   const disarmInteractive = () => {
     toolState.setSculpt(null);
     toolState.setMaskPaint(false);
-    toolState.disarmWave6Tools();
   };
 
   const isSelectIdle = sculpt === null && !maskPaint && activeTool === null;
@@ -46,7 +45,6 @@ export function ViewportQuickBar(props: {
     const eligible = items.filter((i) => !i.locked);
     const target =
       (selection !== null ? eligible.find((i) => i.mesh === selection) : undefined) ?? eligible[0] ?? null;
-    toolState.disarmWave6Tools();
     editor.openTool("sculpt");
     if (target !== null && sculpt === null) {
       const snap = toolState.getSnapshot();
@@ -65,7 +63,6 @@ export function ViewportQuickBar(props: {
   const activateSegment = () => {
     toolState.setSculpt(null);
     toolState.setMaskPaint(false);
-    toolState.disarmWave6Tools();
     editor.openTool("segmentCut");
   };
 

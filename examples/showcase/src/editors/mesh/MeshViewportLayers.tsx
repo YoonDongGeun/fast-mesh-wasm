@@ -67,7 +67,7 @@ export function MeshViewportSceneLayers(ctx: ViewportSceneContext) {
       <SceneVolume loader={loader} scene={scene} />
       <InspectLayers scene={scene} items={items} />
       <FaceSelectionLayer />
-      <DeformHandlesLayer store={store} />
+      <DeformHandlesLayer />
       <MetrologyOverlaysLayer store={store} />
       <LatticePreviewLayer store={store} />
       <PlacementPicksLayer />

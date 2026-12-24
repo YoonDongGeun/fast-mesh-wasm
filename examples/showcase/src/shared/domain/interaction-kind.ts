@@ -2,5 +2,4 @@
 // (claim ownership) and editor-core/interaction-controller (priority table).
 export type InteractionKind =
   | "sculpt"
-  | "maskPaint"
-  | "wave6Deform";
+  | "maskPaint";

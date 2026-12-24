@@ -1,25 +1,23 @@
-// The free-form solvers' inputs and outputs (#193): the deform domain guard,
-// the ARAP and Kelvinlet options from the deform state, the Kelvinlet loads
-// from the panel and from a viewport pull, the vertex picks the panel seeds
-// anchors, handles, pins and centers with, the report line, and the mask
-// protection a viewport drag solves under.
-import type { FreeformReport, MeshHandle } from "fast-mesh-wasm";
-import type { SceneStore } from "fast-mesh-wasm/store";
+// The free-form solvers' inputs and outputs (#193): the options from the tool's
+// settings, the Kelvinlet loads from the panel and from a pull in the viewport,
+// the vertices that the panel holds and pulls, what a deformation leaves where it
+// is, and the report line.
+import type { FreeformReport } from "fast-mesh-wasm";
 import { describe, expect, it } from "vitest";
-import { createDefaultWave6State } from "../src/editor-core/state/types";
-import { dragProtection } from "../src/features/sculpt/ux/deform-protection";
+import { liveVertices } from "../src/engine/ops/live-triangles";
+import { type PinBox, protectionOf } from "../src/features/sculpt/ux/deform-protection";
+import { NO_RIG, withAnchors, withHandle } from "../src/features/sculpt/ux/deform-rig";
+import { DEFAULT_DEFORM } from "../src/features/sculpt/ux/deform-settings";
 import {
   anchorPins,
   arapOptions,
   bottomBandAnchors,
-  boundsCenter,
   buildKelvinletLoad,
   buildKelvinletLoadFromDrag,
   formatError,
   formatFreeformReport,
   handleTargetFromDelta,
   kelvinletOptions,
-  requireDeformDomain,
 } from "../src/features/sculpt/ux/deform-solve";
 
 /** A 5 x 5 grid in the XY plane over [-1, 1], row by row from y = -1. */
@@ -45,14 +43,6 @@ const report = (contacts: number): FreeformReport => ({
 });
 
 describe("deform solver plumbing", () => {
-  it("requires_the_deform_domain", () => {
-    const bare = { scene: {} } as unknown as SceneStore;
-    expect(() => requireDeformDomain(bare)).toThrow("Deform domain is unavailable on this scene.");
-    const domain = {};
-    const withDomain = { scene: { deform: domain } } as unknown as SceneStore;
-    expect(requireDeformDomain(withDomain)).toBe(domain);
-  });
-
   it("formats_the_report_and_errors", () => {
     expect(formatFreeformReport("FFD", report(0))).toBe("FFD: moved 7/25 verts, max disp 0.1235");
     expect(formatFreeformReport("XPBD", report(4))).toBe(
@@ -62,23 +52,20 @@ describe("deform solver plumbing", () => {
     expect(formatError("plain")).toBe("plain");
   });
 
-  it("builds_arap_and_kelvinlet_options_from_the_state", () => {
-    const deform = {
-      ...createDefaultWave6State().deform,
-      arapAnchors: [0, 3],
-      arapHandles: [{ vertex: 7, target: [1, 2, 3] as [number, number, number] }],
-      kelvinletSymY: true,
-    };
+  it("builds_arap_and_kelvinlet_options_from_the_settings", () => {
+    const { arap, kelvinlet } = DEFAULT_DEFORM;
+    const handles = [{ vertex: 7, target: [1, 2, 3] as [number, number, number] }];
     const protect = { vertices: Uint32Array.from([2]) };
-    expect(arapOptions(deform, 15, protect)).toEqual({
+    expect(arapOptions(arap, { anchors: [0, 3], handles }, protect)).toEqual({
       anchors: [{ vertex: 0 }, { vertex: 3 }],
-      handles: deform.arapHandles,
+      handles,
       weights: "cotangent",
       iterations: 15,
       protect,
     });
     const load = { kind: "grab" as const, force: [0, 1, 0] as [number, number, number] };
-    expect(kelvinletOptions(deform, [1, 0, 0], load, undefined)).toEqual({
+    const mirrored = { ...kelvinlet, symmetry: { x: false, y: true, z: false } };
+    expect(kelvinletOptions(mirrored, [1, 0, 0], load, undefined)).toEqual({
       center: [1, 0, 0],
       load,
       epsilon: 0.4,
@@ -132,8 +119,20 @@ describe("kelvinlet loads", () => {
 
 describe("deform vertex picks", () => {
   it("pins_the_lowest_fifth_and_keeps_the_top_vertex", () => {
-    expect(bottomBandAnchors(grid())).toEqual({ pinned: [0, 1, 2, 3, 4], topVertex: 24 });
-    expect(bottomBandAnchors(new Float32Array(0))).toBeNull();
+    const all = [...Array(25).keys()];
+    expect(bottomBandAnchors(grid(), all)).toEqual({ pinned: [0, 1, 2, 3, 4], topVertex: 24 });
+    // Only of the vertices that are there.
+    expect(bottomBandAnchors(grid(), all.slice(7, 23))).toEqual({ pinned: [7, 8, 9], topVertex: 22 });
+    expect(bottomBandAnchors(grid(), [])).toBeNull();
+  });
+
+  it("holds_a_vertex_or_pulls_it_whichever_was_last", () => {
+    const pull = (vertex: number, x: number) => ({ vertex, target: [x, 0, 0] as [number, number, number] });
+    const held = withAnchors(NO_RIG, [4, 5]);
+    const pulled = withHandle(withHandle(held, pull(5, 1)), pull(6, 2));
+    expect(pulled).toEqual({ lattice: null, anchors: [4], handles: [pull(5, 1), pull(6, 2)] });
+    expect(withHandle(pulled, pull(5, 3)).handles).toEqual([pull(6, 2), pull(5, 3)]);
+    expect(withAnchors(pulled, [6])).toEqual({ lattice: null, anchors: [6], handles: [pull(5, 1)] });
   });
 
   it("targets_a_handle_by_delta_and_rejects_out_of_range", () => {
@@ -150,24 +149,29 @@ describe("deform vertex picks", () => {
       { vertex: 0, target: [1, 2, 3] },
     ]);
   });
-
-  it("centers_on_the_bounds_rounded_for_the_inputs", () => {
-    expect(boundsCenter(Float32Array.from([0, 0, 0, 2, 4, -2]))).toEqual([1, 2, -1]);
-    expect(boundsCenter([0, 0, 0, 0.123456, 0, 0])).toEqual([0.0617, 0, 0]);
-    expect(boundsCenter(new Float32Array(0))).toBeNull();
-  });
 });
 
-describe("drag protection", () => {
-  it("freezes_the_mask_on_the_mesh_while_protected", () => {
-    const mesh = {} as MeshHandle;
-    const other = {} as MeshHandle;
-    const mask = { mesh, vertices: Uint32Array.from([2, 5]), slots: 25 };
-    expect(dragProtection(false, mask, mesh)).toBeUndefined();
-    expect(dragProtection(true, null, mesh)).toBeUndefined();
-    expect(dragProtection(true, mask, other)).toBeUndefined();
-    const protect = dragProtection(true, mask, mesh)!;
-    expect(Array.from(protect.vertices)).toEqual([2, 5]);
-    expect(Array.from(protect.weights!)).toEqual([0, 0]);
+describe("what is protected", () => {
+  // Two triangles of the grid, and a slot from which one was removed.
+  const mesh = { positions: grid, indices: () => [0, 1, 6, 0, 0, 0, 22, 23, 24] };
+  const box = (min: PinBox["min"], max: PinBox["max"]): PinBox => ({ min, max });
+  const held = (...args: [masked: number[], box: PinBox | null]) => {
+    const protect = protectionOf(mesh, ...args);
+    return protect === undefined ? null : [Array.from(protect.vertices), Array.from(protect.weights!)];
+  };
+
+  it("are_the_masked_vertices_and_those_in_the_box_each_once_with_weight_zero", () => {
+    expect(held([], null)).toBeNull();
+    expect(held([24, 6], null)).toEqual([[6, 24], [0, 0]]);
+    expect(held([24], box([-9, 0.5, -1], [9, 9, 1]))).toEqual([[22, 23, 24], [0, 0, 0]]);
+    // The corners in any order, and with nothing in it.
+    expect(held([6], box([-0.5, -0.5, 1], [-1, -1, -1]))).toEqual([[0, 1, 6], [0, 0, 0]]);
+    expect(held([], box([5, 5, 5], [6, 6, 6]))).toBeNull();
+  });
+
+  it("are_only_vertices_that_are_there", () => {
+    expect(Array.from(liveVertices(mesh.indices()))).toEqual([0, 1, 6, 22, 23, 24]);
+    expect(held([5, 6, 7], null)).toEqual([[6], [0]]);
+    expect(held([], box([-9, -9, -9], [9, 9, 9]))?.[0]).toEqual([0, 1, 6, 22, 23, 24]);
   });
 });

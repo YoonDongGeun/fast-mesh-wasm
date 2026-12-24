@@ -19,6 +19,7 @@ import { reliefCommands } from "../../features/mesh-edit/ux/relief-commands";
 import { textCommands } from "../../features/mesh-edit/ux/text-commands";
 import { polylineCommands } from "../../features/polylines/ux/polyline-commands";
 import { SURFACE_CLEANUP_COMMANDS } from "../../features/mesh-repair/ux/surface-cleanup-commands";
+import { deformCommands } from "../../features/sculpt/ux/deform-commands";
 import { sculptBrush, type BrushId } from "../../features/sculpt/ux/sculpt";
 import { transformCommands } from "../../features/transform/ux/transform-commands";
 import { objectInfoOf } from "../../features/inspect/ux/object-info-state";
@@ -121,7 +122,6 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
   const selectFaces = (way: SubToolOf<"faceSelect">) => {
     toolState.setSculpt(null);
     toolState.setMaskPaint(false);
-    toolState.disarmWave6Tools();
     editor.openTool("faceSelect", way);
   };
 
@@ -248,6 +248,7 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
   cmds.push(...buildPlateCommands({ view }, items.length > 0, selection !== null, editor));
   cmds.push(...polylineCommands(editor));
   cmds.push(...reliefCommands(editor));
+  cmds.push(...deformCommands(editor));
 
   cmds.push(
     {
@@ -258,7 +259,7 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       run: () => {
         toolState.setSculpt(null);
         toolState.setMaskPaint(false);
-        toolState.disarmWave6Tools();
+        editor.leaveSubTool((viewport) => viewport.hidesGizmo);
         view.setActiveTab("select");
       },
     },
@@ -271,7 +272,7 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       run: () => {
         toolState.setSculpt(null);
         toolState.setMaskPaint(false);
-        toolState.disarmWave6Tools();
+        editor.leaveSubTool((viewport) => viewport.hidesGizmo);
         ctx.onSetMode("translate");
         view.setActiveTab("select");
       },
@@ -285,7 +286,7 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       run: () => {
         toolState.setSculpt(null);
         toolState.setMaskPaint(false);
-        toolState.disarmWave6Tools();
+        editor.leaveSubTool((viewport) => viewport.hidesGizmo);
         ctx.onSetMode("rotate");
         view.setActiveTab("select");
       },
@@ -299,7 +300,7 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       run: () => {
         toolState.setSculpt(null);
         toolState.setMaskPaint(false);
-        toolState.disarmWave6Tools();
+        editor.leaveSubTool((viewport) => viewport.hidesGizmo);
         ctx.onSetMode("scale");
         view.setActiveTab("select");
       },
@@ -349,58 +350,6 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       keywords: "extrude base boundary loop open surface solid flat plane cap pedestal floor",
       run: () => {
         view.setActiveTab("edit");
-      },
-    },
-    {
-      id: "tool:deform-ffd",
-      title: "Deform: FFD Lattice",
-      category: "Tool",
-      keywords: "deform ffd freeform lattice cage control points",
-      run: () => {
-        toolState.updateWave6((prev) => ({
-          ...prev,
-          deform: { ...prev.deform, algorithm: "ffd" },
-        }));
-        view.setActiveTab("sculpt");
-      },
-    },
-    {
-      id: "tool:deform-arap",
-      title: "Deform: ARAP Surface",
-      category: "Tool",
-      keywords: "deform arap rigid anchor handle protect",
-      run: () => {
-        toolState.updateWave6((prev) => ({
-          ...prev,
-          deform: { ...prev.deform, algorithm: "arap" },
-        }));
-        view.setActiveTab("sculpt");
-      },
-    },
-    {
-      id: "tool:deform-kelvinlet",
-      title: "Deform: Kelvinlets",
-      category: "Tool",
-      keywords: "deform kelvinlet grab pinch twist scale elastic",
-      run: () => {
-        toolState.updateWave6((prev) => ({
-          ...prev,
-          deform: { ...prev.deform, algorithm: "kelvinlet" },
-        }));
-        view.setActiveTab("sculpt");
-      },
-    },
-    {
-      id: "tool:deform-xpbd",
-      title: "Deform: XPBD Elastic / Cloth",
-      category: "Tool",
-      keywords: "deform xpbd cloth elastic self collision gravity",
-      run: () => {
-        toolState.updateWave6((prev) => ({
-          ...prev,
-          deform: { ...prev.deform, algorithm: "xpbd" },
-        }));
-        view.setActiveTab("sculpt");
       },
     },
     {

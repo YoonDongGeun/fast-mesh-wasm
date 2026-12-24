@@ -1,5 +1,6 @@
-// How many triangles a mesh has. One that was removed keeps its slot in the
-// index buffer, as (0, 0, 0): the buffer's length says less than it seems to.
+// How many triangles a mesh has, and which vertices. A triangle that was removed
+// keeps its slot in the index buffer, as (0, 0, 0), and a vertex its place in the
+// positions: the buffers' lengths say less than they seem to.
 import type { MeshHandle, SceneLike } from "fast-mesh-wasm";
 
 export function countLiveTriangles(indices: ArrayLike<number>): number {
@@ -14,4 +15,29 @@ export function countLiveTriangles(indices: ArrayLike<number>): number {
 
 export function trianglesOf(scene: Pick<SceneLike, "views">, mesh: MeshHandle): number {
   return countLiveTriangles(scene.views(mesh).indices());
+}
+
+/** The vertices that the triangles use, in ascending order. */
+export function liveVertices(indices: ArrayLike<number>): Uint32Array {
+  let slots = 0;
+  for (let k = 0; k < indices.length; k++) {
+    slots = Math.max(slots, indices[k] + 1);
+  }
+  const used = new Uint8Array(slots);
+  let count = 0;
+  for (let k = 0; k + 2 < indices.length; k += 3) {
+    if (indices[k] !== 0 || indices[k + 1] !== 0 || indices[k + 2] !== 0) {
+      for (let corner = k; corner < k + 3; corner++) {
+        count += 1 - used[indices[corner]];
+        used[indices[corner]] = 1;
+      }
+    }
+  }
+  const live = new Uint32Array(count);
+  for (let vertex = 0, at = 0; vertex < slots; vertex++) {
+    if (used[vertex] === 1) {
+      live[at++] = vertex;
+    }
+  }
+  return live;
 }

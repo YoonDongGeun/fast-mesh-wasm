@@ -39,6 +39,15 @@ export function ffdControlPointIndex(
   return (i * ny + j) * nz + k;
 }
 
+/** The control point `(i, j, k)`, or the one next to it that a cage of these dimensions has. */
+export function controlPointIn(
+  dims: readonly [number, number, number],
+  [i, j, k]: Readonly<Vec3Tuple>,
+): Vec3Tuple {
+  const within = (index: number, axis: number) => Math.max(0, Math.min(dims[axis] - 1, index));
+  return [within(i, 0), within(j, 1), within(k, 2)];
+}
+
 function bsplineKnot(n: number, p: number, idx: number): number {
   if (idx <= p) return 0;
   if (idx >= n) return 1;

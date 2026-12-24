@@ -99,10 +99,12 @@ describe("rayThroughPointer", () => {
 describe("hit_in_local_positions", () => {
   const hit = { mesh: shown, triangle: 1, barycentric: [0.2, 0.5, 0.3] as [number, number, number] };
 
-  it("snaps_to_the_corner_with_the_largest_weight", () => {
+  it("snaps_to_the_nearest_corner", () => {
     expect(nearestCorner(triangleScene, hit)).toBe(5);
     expect(nearestCorner(triangleScene, { ...hit, barycentric: [0.6, 0.2, 0.2] })).toBe(4);
     expect(nearestCorner(triangleScene, { ...hit, barycentric: [0.1, 0.3, 0.6] })).toBe(6);
+    // Nearer to that of a lesser weight, which is on the short side.
+    expect(nearestCorner(triangleScene, { ...hit, barycentric: [0.3, 0.3, 0.4] })).toBe(4);
   });
 
   it("interpolates_the_corners_by_their_weights", () => {

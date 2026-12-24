@@ -1,17 +1,13 @@
-// The one-line hint over the viewport: what the pointer does now. An armed
-// tool speaks first (sculpt, mask paint, a Wave 6 tool), else selecting or
-// moving, in touch words on a coarse pointer.
-import type { Wave6State } from "../../editor-core/state/types";
+// The one-line hint over the viewport: what the pointer does now. A tool that
+// is on speaks first, else selecting or moving, in touch words on a coarse
+// pointer.
 
 /** A finger is the main pointer here: the hints speak of tapping and pinching. */
 export const coarsePointer = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
 
-type Wave6 = Wave6State;
-
 export interface HintState {
   sculpting: boolean;
   maskPaint: boolean;
-  deformTool: Wave6["deform"]["activeTool"];
   /** What the open tool says (`useToolHint`). */
   tool?: string | null;
   selected: boolean;
@@ -24,9 +20,6 @@ export function viewportHint(s: HintState): string {
   }
   if (s.maskPaint) {
     return "Hover any visible mesh · drag to paint mask · Esc disarms";
-  }
-  if (s.deformTool !== null) {
-    return "Drag deformation handle in viewport · Esc disarms";
   }
   if (typeof s.tool === "string") {
     return s.tool;

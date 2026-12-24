@@ -9,9 +9,9 @@ import { SceneTreePanel } from "../../src/editors/mesh/SceneTreePanel";
 import { ModelingPanel } from "../../src/features/mesh-edit/ui/ModelingPanel";
 import { PointsPanel } from "../../src/features/points/ui/PointsPanel";
 import { createSyntheticSphereCloud } from "../../src/features/points/ux/point-cloud";
+import { DeformTool } from "../../src/features/sculpt/tools/deform-tool";
 import { DeformPanel } from "../../src/features/sculpt/ui/DeformPanel";
 import { DEFAULT_STRENGTHS, sculptBrush } from "../../src/features/sculpt/ux/sculpt";
-import { patchDeform } from "../../src/features/sculpt/ux/use-deform-state";
 import { SelectPanel } from "../../src/features/select/ui/SelectPanel";
 import { TransformPanel } from "../../src/features/transform/ui/TransformPanel";
 import { HistoryBar } from "../../src/shell/ui/HistoryBar";
@@ -115,8 +115,8 @@ it("keeps History and the engine together through every kind of edit, and goes t
     await view.close();
   });
 
-  patchDeform(toolState, { algorithm: "kelvinlet" });
-  await step("Apply Kelvinlet", button(<DeformPanel store={w.store} />, "Apply Kelvinlet"));
+  w.editor.toolbox.get(DeformTool)!.setMethod("kelvinlet");
+  await step("Apply Kelvinlet", button(<DeformPanel />, "Apply Kelvinlet"));
 
   await nothing(async () => {
     w.editor.commands.scene.rename.execute("Ball 2", sphere.mesh);

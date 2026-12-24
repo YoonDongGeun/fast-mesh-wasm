@@ -4,13 +4,11 @@
 // engine in a real Worker: each is one undo step and one History row.
 import { afterEach, beforeEach, describe, it } from "vitest";
 import type { Item } from "../../src/editor-core/document/types";
-import type { Wave6DeformState } from "../../src/editor-core/state/types";
 import { MeshToolStrip } from "../../src/editors/mesh/MeshToolStrip";
 import { ViewportSelectionBar } from "../../src/editors/mesh/ViewportSelectionBar";
+import { DeformTool } from "../../src/features/sculpt/tools/deform-tool";
 import { DeformPanel } from "../../src/features/sculpt/ui/DeformPanel";
 import { SculptPanel } from "../../src/features/sculpt/ui/SculptPanel";
-import { applyDisplacementToLattice } from "../../src/features/sculpt/ux/ffd-lattice";
-import { patchDeform } from "../../src/features/sculpt/ux/use-deform-state";
 import { SelectPanel } from "../../src/features/select/ui/SelectPanel";
 import { expectOneEditPerClick } from "../helpers/one-edit";
 import { ball } from "../helpers/stroke-script";
@@ -79,55 +77,42 @@ describe("faces that are selected", () => {
 });
 
 describe("the deform panel's buttons", () => {
-  const deform = (patch: Partial<Wave6DeformState>) => patchDeform(w.editor.toolState, patch);
-  /** A vertex of the ball held in place, and another pulled out. */
+  /** A vertex of the ball that is held in place, and another to pull. */
   const HELD = 3;
-  const pulled = () => {
-    const { positions } = ball();
-    const v = positions.length / 3 - 10;
-    return { vertex: v, target: [0, 1, 2].map((a) => positions[v * 3 + a] * 1.4) as [number, number, number] };
-  };
+  const PULLED = ball().positions.length / 3 - 10;
+  const deform = () => w.editor.toolbox.get(DeformTool)!;
+  const expectOneEdit = (label: string, solver: "applyFfd" | "applyArap" | "applyKelvinlet" | "applyXpbd") =>
+    expectOneEditPerClick(w, <DeformPanel />, label, { label, detail: "Ball", failAt: [[w.scene.deform, solver]] });
 
   it("Apply FFD", async () => {
-    const { mesh } = add("Ball", ball());
+    add("Ball", ball());
     await w.settle();
-    const cage = await w.scene.deform!.buildFfdLattice(mesh, [3, 3, 3], "bernstein", 0);
-    deform({ algorithm: "ffd", ffdLattice: applyDisplacementToLattice(cage, 0, [0.4, 0, 0]) });
-    await expectOneEditPerClick(w, <DeformPanel store={w.store} />, "Apply FFD", {
-      label: "Apply FFD",
-      detail: "Ball",
-      failAt: [[w.scene.deform, "applyFfd"]],
-    });
+    await deform().buildLattice();
+    deform().set("ffd", { point: [0, 0, 0], step: [0.4, 0, 0] });
+    deform().moveControlPoint();
+    await expectOneEdit("Apply FFD", "applyFfd");
   });
 
   it("Apply ARAP", async () => {
-    add("Ball", ball());
-    deform({ algorithm: "arap", arapAnchors: [HELD], arapHandles: [pulled()] });
-    await expectOneEditPerClick(w, <DeformPanel store={w.store} />, "Apply ARAP", {
-      label: "Apply ARAP",
-      detail: "Ball",
-      failAt: [[w.scene.deform, "applyArap"]],
-    });
+    const { mesh } = add("Ball", ball());
+    deform().setMethod("arap");
+    deform().toggleAnchor(mesh, HELD);
+    deform().set("arap", { handle: PULLED, step: [0.4, 0, 0] });
+    deform().addHandle();
+    await expectOneEdit("Apply ARAP", "applyArap");
   });
 
   it("Apply Kelvinlet", async () => {
     add("Ball", ball());
-    deform({ algorithm: "kelvinlet" });
-    await expectOneEditPerClick(w, <DeformPanel store={w.store} />, "Apply Kelvinlet", {
-      label: "Apply Kelvinlet",
-      detail: "Ball",
-      failAt: [[w.scene.deform, "applyKelvinlet"]],
-    });
+    deform().setMethod("kelvinlet");
+    await expectOneEdit("Apply Kelvinlet", "applyKelvinlet");
   });
 
   it("Apply XPBD", async () => {
-    add("Ball", ball());
-    deform({ algorithm: "xpbd", arapAnchors: [HELD] });
-    await expectOneEditPerClick(w, <DeformPanel store={w.store} />, "Apply XPBD", {
-      label: "Apply XPBD",
-      detail: "Ball",
-      failAt: [[w.scene.deform, "applyXpbd"]],
-    });
+    const { mesh } = add("Ball", ball());
+    deform().setMethod("xpbd");
+    deform().toggleAnchor(mesh, HELD);
+    await expectOneEdit("Apply XPBD", "applyXpbd");
   });
 });
 

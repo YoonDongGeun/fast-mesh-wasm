@@ -14,7 +14,6 @@ export interface InteractionToolsHost {
   getSnapshot(): EditorToolsSnapshot;
   setSculpt(sculpt: EditorToolsSnapshot["sculpt"]): void;
   setMaskPaint(on: boolean): void;
-  disarmWave6Tools(): void;
 }
 
 export interface InteractionDescriptor {
@@ -76,16 +75,6 @@ export const INTERACTION_DESCRIPTORS: readonly InteractionDescriptor[] = [
     preservesSelectionOnClick: false,
     dismiss: (host) => host.setMaskPaint(false),
     workspaceTarget: () => "sculpt",
-  },
-  {
-    kind: "wave6Deform",
-    isActive: (snap) => snap.wave6.deform.activeTool !== null,
-    ownsPointer: true,
-    suppressesGizmo: true,
-    suppressesMeshClick: true,
-    showsPickCursor: false,
-    preservesSelectionOnClick: false,
-    dismiss: (host) => host.disarmWave6Tools(),
   },
 ];
 
@@ -184,11 +173,6 @@ export function dismissActiveInteraction(host: InteractionToolsHost): boolean {
     }
   }
   return false;
-}
-
-/** Disarms pointer-exclusive Wave 6 tools when switching gizmo transform mode (T/R/S). */
-export function disarmForGizmoMode(host: InteractionToolsHost): void {
-  host.disarmWave6Tools();
 }
 
 /** The tool to open for a specific active interaction kind (or the one of highest priority). */

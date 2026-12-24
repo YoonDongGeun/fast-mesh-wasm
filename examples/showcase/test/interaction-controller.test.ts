@@ -1,12 +1,10 @@
 // Unified pointer/interaction ownership tests (#307):
 // verifies priority detection, per-kind and multi-flag capabilities,
-// Escape dismissal cascade, gizmo-mode disarming, and which panel an
-// interaction opens.
+// Escape dismissal cascade, and which panel an interaction opens.
 import type { MeshHandle } from "fast-mesh-wasm";
 import { describe, expect, it } from "vitest";
 import type { Editor } from "../src/editor-core";
 import {
-  disarmForGizmoMode,
   dismissActiveInteraction,
   getActiveInteraction,
   getActiveInteractions,
@@ -43,16 +41,12 @@ function armKind(editor: Editor, kind: InteractionKind): void {
     case "maskPaint":
       toolState.setMaskPaint(true);
       break;
-    case "wave6Deform":
-      toolState.updateWave6((w) => ({ ...w, deform: { ...w.deform, activeTool: "ffdCage" } }));
-      break;
   }
 }
 
 const ALL_KINDS_IN_PRIORITY_ORDER: readonly InteractionKind[] = [
   "sculpt",
   "maskPaint",
-  "wave6Deform",
 ];
 
 describe("InteractionController (#307)", () => {
@@ -89,14 +83,6 @@ describe("InteractionController (#307)", () => {
       },
       maskPaint: {
         active: "maskPaint",
-        ownsPointer: true,
-        suppressesGizmo: true,
-        suppressesMeshClick: true,
-        showsPickCursor: false,
-        preservesSelectionOnClick: false,
-      },
-      wave6Deform: {
-        active: "wave6Deform",
         ownsPointer: true,
         suppressesGizmo: true,
         suppressesMeshClick: true,
@@ -149,20 +135,8 @@ describe("InteractionController (#307)", () => {
     // 2. maskPaint
     expect(dismissActiveInteraction(toolState)).toBe(true);
     expect(toolState.getSnapshot().maskPaint).toBe(false);
-    expect(getActiveInteraction(toolState.getSnapshot())).toBe("wave6Deform");
-
-    // 3. deform
-    expect(dismissActiveInteraction(toolState)).toBe(true);
-    expect(toolState.getSnapshot().wave6.deform.activeTool).toBeNull();
     expect(getActiveInteraction(toolState.getSnapshot())).toBeNull();
     expect(dismissActiveInteraction(toolState)).toBe(false);
-  });
-
-  it("disarms wave6Deform for a gizmo mode", () => {
-    const { editor, toolState } = createTestEditor();
-    armKind(editor, "wave6Deform");
-    disarmForGizmoMode(toolState);
-    expect(toolState.getSnapshot().wave6.deform.activeTool).toBeNull();
   });
 
   it("names the tool whose panel an interaction opens", () => {

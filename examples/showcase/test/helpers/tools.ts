@@ -7,10 +7,18 @@ import type { ToolId } from "../../src/editor-core/tool-catalog";
 import { tools as home } from "../../src/features/home/tools";
 import { tools as inspect } from "../../src/features/inspect/tools";
 import { tools as meshEdit } from "../../src/features/mesh-edit/tools";
+import { tools as sculpt } from "../../src/features/sculpt/tools";
 import { tools as select } from "../../src/features/select/tools";
 import { tools as transform } from "../../src/features/transform/tools";
 
-export const ALL_TOOLS: readonly ShowcaseToolClass[] = [...home, ...inspect, ...meshEdit, ...select, ...transform];
+export const ALL_TOOLS: readonly ShowcaseToolClass[] = [
+  ...home,
+  ...inspect,
+  ...meshEdit,
+  ...sculpt,
+  ...select,
+  ...transform,
+];
 
 export function addTools(editor: Editor, ...types: readonly ShowcaseToolClass[]): void {
   for (const Tool of types) {
