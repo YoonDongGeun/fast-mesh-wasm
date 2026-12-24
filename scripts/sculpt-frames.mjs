@@ -7,13 +7,14 @@
 //   pnpm build && pnpm --filter fast-mesh-wasm-example-showcase build
 //   node scripts/sculpt-frames.mjs [--tris 100000,1000000] [--tools inflate,grab]
 //                                  [--modes sync,worker] [--radius 0.1] [--dist <dir>]
-//                                  [--swiftshader] [--profile]
+//                                  [--swiftshader] [--profile] [--wait <seconds>]
 //   node scripts/sculpt-frames.mjs --verify [--dist <dir>]
 //
 // Prints, per case: the animation-frame gaps (median, p95, longest), the longest
 // main-thread task, the dabs applied, the longest any of them took to land, how
 // long the stroke went on landing after its release, and the WebGL renderer.
 // Numbers go in docs/benchmarks.md. Hand feel is not something this measures.
+// `--wait` is the longest it waits for the page, a mesh or a stroke (180 s).
 //
 // `--verify` checks instead, on 20k triangles with both stroke remeshes on,
 // through the canvas on both scenes: a stroke changes the surface, a stroke takes one
