@@ -6,14 +6,16 @@
 //
 //   pnpm build && pnpm --filter fast-mesh-wasm-example-showcase build
 //   node scripts/sculpt-frames.mjs [--tris 100000,1000000] [--tools inflate,grab]
-//                                  [--radius 0.1] [--dist <dir>] [--swiftshader] [--profile]
+//                                  [--modes sync,worker] [--radius 0.1] [--dist <dir>]
+//                                  [--swiftshader] [--profile]
 //   node scripts/sculpt-frames.mjs --verify [--dist <dir>]
 //
 // Prints, per case: the animation-frame gaps (median, p95, longest), the longest
-// main-thread task, the dabs applied, and the WebGL renderer. Numbers go in
-// docs/benchmarks.md. Hand feel is not something this measures.
+// main-thread task, the dabs applied, the longest any of them took to land, how
+// long the stroke went on landing after its release, and the WebGL renderer.
+// Numbers go in docs/benchmarks.md. Hand feel is not something this measures.
 //
-// `--verify` checks instead, on 20k triangles with the default stroke remeshes on,
+// `--verify` checks instead, on 20k triangles with both stroke remeshes on,
 // through the canvas on both scenes: a stroke changes the surface, a stroke takes one
 // Ctrl+Z on the sync scene, the live remesh adds triangles during a stroke, a grab drags
 // the surface by the pointer's drag, and dabs that touch a painted mask are dropped and
@@ -34,6 +36,7 @@ const opt = (name, fallback) => {
 };
 const triangleCounts = opt("tris", "100000,1000000").split(",").map(Number);
 const tools = opt("tools", "inflate,grab").split(",");
+const modes = opt("modes", "sync,worker").split(",");
 const radius = Number(opt("radius", "0.1"));
 const dist = resolve(opt("dist", "examples/showcase/dist"));
 const swiftshader = argv.includes("--swiftshader") || process.env.CI !== undefined;
@@ -87,7 +90,7 @@ const browser = await launchChrome({
 });
 const fixtures = mkdtempSync(join(tmpdir(), "fast-mesh-sculpt-"));
 const page = (expr) => browser.evaluate(expr);
-async function waitFor(expr, timeout = 180_000) {
+async function waitFor(expr, timeout = Number(opt("wait", "180")) * 1000) {
   const t = Date.now();
   for (;;) {
     const v = await page(expr).catch(() => undefined);
@@ -106,6 +109,16 @@ const setValue = (selector, value) =>
     el.dispatchEvent(new Event("input", { bubbles: true }));
     return true;
   })()`);
+/** Opens the Sculpt tab's brushes: their buttons are there once its panel is. */
+async function openBrushes() {
+  await waitFor(`document.querySelector('[data-ribbon-tab="sculpt"]') !== null`);
+  await clickOn('[data-ribbon-tab="sculpt"]');
+  await waitFor(`document.querySelector('[data-tool-btn="sculpt"]') !== null`);
+  if (await page(`document.querySelector('[data-tool-drawer="sculpt"]') === null`)) {
+    await clickOn('[data-tool-btn="sculpt"]');
+  }
+  await waitFor(`document.querySelector('[data-action="sculpt-tool-inflate"]') !== null`);
+}
 const uncheck = (selector) =>
   page(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (el.checked) el.click(); return true; })()`);
 
@@ -146,6 +159,11 @@ async function stroke() {
   const elapsed = Date.now() - t0;
   const [xe, ye] = at(EVENTS);
   await mouse("mouseReleased", xe, ye, { buttons: 0 });
+  const landing = await page(`(async () => {
+    const t = performance.now();
+    while (__showcase.status().status === "computing") await new Promise((r) => setTimeout(r, 4));
+    return performance.now() - t;
+  })()`);
   if (argv.includes("--profile")) {
     printProfile((await browser.send("Profiler.stop")).profile);
   }
@@ -153,7 +171,16 @@ async function stroke() {
   const probe = await page("(window.__frames.on = false, { gaps: window.__frames.gaps, longest: window.__frames.longest })");
   const after = await page("window.__showcase.sculpt()");
   const gaps = probe.gaps.slice(2).sort((a, b) => a - b);
-  return { elapsed, gaps, longest: probe.longest, dabs: after.dabs - before.dabs, strokes: after.strokes - before.strokes };
+  const landMs = after.dabCost.landMs.slice(before.dabCost.landMs.length);
+  return {
+    elapsed,
+    landing,
+    gaps,
+    longest: probe.longest,
+    slowestDab: Math.max(0, ...landMs),
+    dabs: after.dabs - before.dabs,
+    strokes: after.strokes - before.strokes,
+  };
 }
 
 /** The main thread's top functions by self time. */
@@ -170,23 +197,20 @@ function printProfile(profile) {
   }
 }
 
-/** Loads the sphere in `mode` and frames it, with the boot head gone. */
+/** Loads the sphere in `mode`, frames it and opens the brushes. */
 async function load(mode, path) {
   await browser.goto(`${server.url}/?decimate=0${mode === "sync" ? "&local" : ""}`, SHOWCASE_READY);
   const { root: doc } = await browser.send("DOM.getDocument", { depth: 0 });
   const { nodeId } = await browser.send("DOM.querySelector", { nodeId: doc.nodeId, selector: "#file-input" });
   await browser.send("DOM.setFileInputFiles", { nodeId, files: [path] });
   await waitFor(`__showcase.items().find((i) => i.name === ${JSON.stringify(NAME)})?.drawn === true`);
-  // Drop the boot head: its volume is by far the costliest thing to draw, and it is in the way.
-  await waitFor(`__showcase.items().some((m) => m.name.includes("headsq") && m.drawn)`);
-  await page(`(document.querySelector('[data-mesh*="headsq"] button.danger')?.click(), true)`);
-  await waitFor(`!__showcase.items().some((m) => m.name.includes("headsq"))`);
   await clickOn(`[data-mesh=${JSON.stringify(NAME)}] .mesh-name`);
   await sleep(300);
   await page(`(document.activeElement?.blur?.(), true)`);
   await browser.send("Input.dispatchKeyEvent", { type: "keyDown", key: "f", code: "KeyF", text: "f", windowsVirtualKeyCode: 70 });
   await browser.send("Input.dispatchKeyEvent", { type: "keyUp", key: "f", code: "KeyF", windowsVirtualKeyCode: 70 });
   await sleep(1000);
+  await openBrushes();
 }
 
 /**
@@ -197,17 +221,16 @@ async function verifyOnDemo(check) {
   const name = "B · rounded box";
   const q = JSON.stringify(name);
   await browser.goto(`${server.url}/`, SHOWCASE_READY);
-  await waitFor(`__showcase.items().some((m) => m.name.includes("headsq") && m.drawn)`);
-  await clickOn('[data-action="demo-meshes"]');
+  await waitFor(`document.querySelector('[data-action="empty-demo-meshes"]') !== null`);
+  await clickOn('[data-action="empty-demo-meshes"]');
   await waitFor(`__showcase.items().filter((m) => m.drawn).length >= 3`);
-  await page(`(document.querySelector('[data-mesh*="headsq"] button.danger')?.click(), true)`);
-  await waitFor(`!__showcase.items().some((m) => m.name.includes("headsq"))`);
   await clickOn(`[data-mesh=${q}] .mesh-name`);
   await sleep(300);
   await page(`(document.activeElement?.blur?.(), true)`);
   await browser.send("Input.dispatchKeyEvent", { type: "keyDown", key: "f", code: "KeyF", text: "f", windowsVirtualKeyCode: 70 });
   await browser.send("Input.dispatchKeyEvent", { type: "keyUp", key: "f", code: "KeyF", windowsVirtualKeyCode: 70 });
   await sleep(1000);
+  await openBrushes();
   const armed = (tool) => page(`document.querySelector('[data-action="sculpt-tool-${tool}"]')?.getAttribute("aria-pressed") === "true"`);
   await clickOn('[data-action="sculpt-tool-inflate"]');
   await sleep(300);
@@ -336,12 +359,21 @@ async function verify() {
     await clickOn(`[data-action="sculpt-tool-${tool}"]`);
     await sleep(100);
   };
-  for (const mode of ["sync", "worker"]) {
+  const setRemeshes = (end, live) =>
+    page(`(() => {
+      for (const [action, on] of [["sculpt-remesh", ${end}], ["sculpt-live-remesh", ${live}]]) {
+        const el = document.querySelector('[data-action="' + action + '"]');
+        if (el.checked !== on) el.click();
+      }
+      return true;
+    })()`);
+  for (const mode of modes) {
     await load(mode, path);
     const start = await positions();
     original = start.length;
 
     await arm("inflate");
+    await setRemeshes(true, true);
     const before = await page("__showcase.sculpt()");
     await drag(80, 0);
     const painted = await positions();
@@ -422,15 +454,6 @@ async function verify() {
     const raceLater = await page("__showcase.sculpt()");
     check(`${mode} the next press still paints`, raceLater.strokes === raceAfter.strokes + 1 && raceLater.dabs > raceAfter.dabs, `${raceLater.dabs - raceAfter.dabs} dabs`);
     await disarm("inflate");
-
-    const setRemeshes = (end, live) =>
-      page(`(() => {
-        for (const [action, on] of [["sculpt-remesh", ${end}], ["sculpt-live-remesh", ${live}]]) {
-          const el = document.querySelector('[data-action="' + action + '"]');
-          if (el.checked !== on) el.click();
-        }
-        return true;
-      })()`);
 
     // Ctrl+Z during a grab, once and twice, over an earlier stroke.
     for (const presses of [1, 2]) {
@@ -637,10 +660,9 @@ for (const triangles of triangleCounts) {
   const { buf, count } = sphereStl(triangles);
   const path = join(fixtures, NAME);
   writeFileSync(path, buf);
-  for (const mode of ["sync", "worker"]) {
+  for (const mode of modes) {
     await load(mode, path);
     for (const tool of tools) {
-      await waitFor(`document.querySelector('[data-action="sculpt-tool-${tool}"]') !== null`);
       await clickOn(`[data-action="sculpt-tool-${tool}"]`);
       await waitFor(`document.querySelector('[data-action="sculpt-radius"]') !== null`);
       await uncheck('[data-action="sculpt-remesh"]');
@@ -656,12 +678,14 @@ for (const triangles of triangleCounts) {
         p95: percentile(r.gaps, 0.95),
         max: r.gaps.at(-1),
         longTask: r.longest,
+        slowestDab: r.slowestDab,
+        landing: r.landing,
         dabs: r.dabs,
         strokes: r.strokes,
       };
       rows.push(row);
       console.log(
-        `${mode.padEnd(6)} ${String(count).padStart(8)} ${tool.padEnd(8)} frame median ${ms(row.median)} p95 ${ms(row.p95)} max ${ms(row.max)} ms; long task ${ms(row.longTask)} ms; ${row.dabs} dabs in ${r.elapsed} ms, ${r.strokes} stroke(s)`,
+        `${mode.padEnd(6)} ${String(count).padStart(8)} ${tool.padEnd(8)} frame median ${ms(row.median)} p95 ${ms(row.p95)} max ${ms(row.max)} ms; long task ${ms(row.longTask)} ms; ${row.dabs} dabs in ${r.elapsed} ms, slowest to land ${ms(row.slowestDab)} ms, ${ms(row.landing)} ms after the release; ${r.strokes} stroke(s)`,
       );
       await clickOn(`[data-action="sculpt-tool-${tool}"]`);
       await sleep(100);
