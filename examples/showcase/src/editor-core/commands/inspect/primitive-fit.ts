@@ -1,5 +1,5 @@
 // Primitive fitting and datum alignment commands backed by `EditorDocument.metrology`.
-// Relies on `CommandRunner` (`skipEmpty: true`) for Rust 0-change suppression.
+// An edit in which the engine changed nothing leaves no undo step (see `Edits`).
 import type {
   FittedPrimitive,
   FittedPrimitiveReport,

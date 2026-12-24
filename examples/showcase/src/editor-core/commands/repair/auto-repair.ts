@@ -1,5 +1,5 @@
 // `autoRepair` command (general + preset branches) passing `view.units`.
-// Relies on `CommandRunner` (`skipEmpty: true`) for Rust 0-change suppression.
+// An edit in which the engine changed nothing leaves no undo step (see `Edits`).
 import type { AutoRepairReport, RepairOp, RepairReport, Scene } from "fast-mesh-wasm";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { formatHealerDelta, healerCountsOf } from "../../../shared/domain/healer-metrics";

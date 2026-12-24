@@ -1,5 +1,5 @@
 // Single-op repair, continuity hole filling, and partial arc bridging commands.
-// Relies on `CommandRunner` (`skipEmpty: true`) for Rust 0-change suppression.
+// An edit in which the engine changed nothing leaves no undo step (see `Edits`).
 import type { BridgeStats, FillContinuityStats, MeshHandle, RepairOp, RepairReport } from "fast-mesh-wasm";
 import { plural } from "../../../shared/domain/repair-metrics";
 import { formatRepairOpReport } from "../../../shared/domain/repair-options";

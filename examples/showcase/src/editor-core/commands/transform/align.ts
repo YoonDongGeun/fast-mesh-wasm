@@ -1,5 +1,5 @@
 // Rigid ICP, multistage coarse+ICP, and landmark alignment commands reading
-// `document.alignPair` directly through `CommandRunner` (`skipEmpty: true`).
+// `document.alignPair` directly, each through `CommandRunner`.
 import type { LandmarkAlignment, MeshHandle, RegisterResult } from "fast-mesh-wasm";
 import {
   type MultistageAlignResult,

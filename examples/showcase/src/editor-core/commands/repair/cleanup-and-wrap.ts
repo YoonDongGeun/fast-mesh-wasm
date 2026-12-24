@@ -1,5 +1,5 @@
 // Surface cleanup (`denoise`, `delaunayFlips`) and envelope `wrap` commands.
-// Relies on `CommandRunner` (`skipEmpty: true`) for Rust 0-change suppression.
+// An edit in which the engine changed nothing leaves no undo step (see `Edits`).
 import type { DelaunayFlipReport, DenoiseReport, WrapOptions, WrapPlan } from "fast-mesh-wasm";
 import {
   planWrap,

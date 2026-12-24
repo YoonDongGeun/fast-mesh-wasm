@@ -1,5 +1,5 @@
 // Placement commands (`moveToOriginCenter`, `moveToOriginBottom`, `applyTransform`).
-// Relies on `CommandRunner` (`skipEmpty: true`) and op-level identity checks for no-ops.
+// A placement that is the mesh's already is not set, which leaves no undo step (see `Edits`).
 import type { MeshHandle, PlacementInput } from "fast-mesh-wasm";
 import { applyTransform as applyTransformOp, placeMesh } from "../../../engine/ops/placement-ops";
 import { moveToOrigin, type UpAxis } from "../../../shared/domain/placement-math";

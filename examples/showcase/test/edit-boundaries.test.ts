@@ -46,11 +46,15 @@ const ENGINE_FUNCTIONS_ON_THE_SCENE = [
   ...["addMesh", "removeMesh", "drag", "register", "edit", "repair", "cut", "join", "wrap"],
   ...["denoise", "delaunayFlips", "fillHoles"],
 ];
-const SCENES = ["store", "scene", "rawScene", "scratch", "align", "bool", "booleanDomain", "repair", "s"];
+/** These are read off the scene before they are called: older engines do not have them. */
+const ENGINE_FUNCTIONS_READ_OFF_THE_SCENE = ["trimByCurve", "fillHoleContinuity", "bridgePartialArcs"];
+const SCENES = ["store", "scene", "rawScene", "scratch", "align", "bool", "booleanDomain", "domain", "repair", "s"];
 const CALL = String.raw`\s*!?\s*(?:\?\.)?\s*\(`;
+const ON_THE_SCENE = String.raw`\b(?:${SCENES.join("|")})\)?\s*[?!]?\.\s*`;
 const CHANGES_ENGINE = new RegExp(
   `\\.\\s*(?:${ENGINE_FUNCTIONS.join("|")})${CALL}|` +
-    `\\b(?:${SCENES.join("|")})\\)?\\s*[?!]?\\.\\s*(?:${ENGINE_FUNCTIONS_ON_THE_SCENE.join("|")})${CALL}`,
+    `${ON_THE_SCENE}(?:${ENGINE_FUNCTIONS_ON_THE_SCENE.join("|")})${CALL}|` +
+    `${ON_THE_SCENE}(?:${ENGINE_FUNCTIONS_READ_OFF_THE_SCENE.join("|")})\\b`,
 );
 
 /** The files that may add and remove the document's meshes, or edit its polylines: inside an edit, as above. */

@@ -1,4 +1,4 @@
-// Offset and shell modeling commands (0-change steps suppressed by Rust `end_step()` + `skipEmpty`).
+// Offset and shell modeling commands (one that changes nothing leaves no undo step: see `Edits`).
 import type { OffsetReport, ShellReport } from "fast-mesh-wasm";
 import { type OffsetModeAlgorithm, runOffset, runShell } from "../../../engine/workbench-ops";
 import { describeReport } from "../../../shared/domain/repair-metrics";
