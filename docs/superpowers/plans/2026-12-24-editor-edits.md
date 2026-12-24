@@ -186,7 +186,7 @@ class Edits { constructor(options: EditsOptions); /* 6.2절 */ dispose(): void }
 
 **Files:** `polyline-actions.ts`, `polyline-list.ts`, `shared/domain/polyline-history.ts`, `use-point-cloud-ops.ts`, `use-create-primitive.ts`, `use-text-tool.ts`, `use-relief-tool.ts`. Test: `test/edits/one-shot-add.test.tsx`.
 
-- [ ] Task 11과 같은 검사. 폴리라인만 바뀌면 `Edit Polylines`, 메시가 생기면 `Tube`, `Extrude`.
+- [x] Task 11과 같은 검사. 폴리라인만 바뀌면 `Edit Polylines`, 메시가 생기면 `Tube`, `Extrude`.
 
 ### Task 14: 그룹, 잠금, 프로젝트 열기, `engine/ops` (3단계 라)
 

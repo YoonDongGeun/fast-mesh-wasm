@@ -1,7 +1,7 @@
 import { createTestEditor } from "./helpers/editor-harness";
 // The Create dialog's behaviour (#259): shape specs and defaults, the engine
 // shape they map to, triangle estimates against the real generator, the
-// checks, naming, where generation runs, and adding as one undo step.
+// checks, naming, where generation runs, and adding.
 import { generatePrimitive, type PrimitiveShape, Scene, type SceneLike } from "fast-mesh-wasm";
 import { createSceneStore } from "fast-mesh-wasm/store";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -9,6 +9,7 @@ import { createPrimitiveCommands } from "../src/features/home/ux/create-commands
 import { createDialogOf } from "../src/features/home/ux/create-dialog-state";
 import {
   addPrimitive,
+  allLanded,
   CREATE_SHAPES,
   defaultBaseSize,
   defaultParams,
@@ -155,8 +156,8 @@ describe("addPrimitive", () => {
     const { scene, store, editor } = open();
     const mesh = generatePrimitive({ kind: "box", size: [2, 4, 6] });
     expect(scene.canUndo()).toBe(false);
-    const { item, done } = addPrimitive(store, editor.document, mesh, { name: "Box", centre: [10, 0, -5], rotationDeg: [0, 90, 0] });
-    await done;
+    const item = addPrimitive(store, editor.document, mesh, { name: "Box", centre: [10, 0, -5], rotationDeg: [0, 90, 0] });
+    await allLanded(store, editor.document, [item]);
     expect(editor.document.getSnapshot().items).toEqual([item]);
     expect(item).toMatchObject({ name: "Box", triangles: 12, center: [10, 0, -5] });
     expect(item.radius).toBeCloseTo(Math.hypot(2, 4, 6) / 2, 5);

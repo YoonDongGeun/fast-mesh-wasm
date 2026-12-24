@@ -134,7 +134,7 @@ function CreateForm(props: { initialKind: PrimitiveShapeKind }) {
           disabled={f.problem !== null || f.busy}
           onClick={() => void f.create()}
         >
-          {f.busy ? "Creating…" : "Create"}
+          {f.creating ? "Creating…" : "Create"}
         </button>
         <button type="button" data-action="create-primitive-reset" onClick={f.resetParams}>
           Reset values

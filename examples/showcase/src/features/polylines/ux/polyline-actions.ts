@@ -1,9 +1,9 @@
 // What the polyline tools do to the scene (#268): keep curves as objects,
-// edit, offset and remove them, and make meshes of them. Each is one undo
-// step. Simplify and resample change the polylines themselves; offset adds
-// new ones; a tube or an extrusion adds a mesh, as the Create dialog adds a
-// shape, and leaves the polyline. A tool that cannot do what it is asked
-// changes nothing and throws with the reason in words.
+// edit, offset and remove them, and make meshes of them, each inside the
+// caller's edit. Simplify and resample change the polylines themselves;
+// offset adds new ones; a tube or an extrusion adds a mesh, as the Create
+// dialog adds a shape, and leaves the polyline. A tool that cannot do what it
+// is asked changes nothing and throws with the reason in words.
 import type { MeshHandle, Scene } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
@@ -12,7 +12,7 @@ import type { Item } from "../../../editor-core/document/types";
 import type { InspectSection } from "../../../editor-core/state/types";
 import type { ContourLike } from "../../../io/report";
 import { formatLength, type LengthUnit } from "../../../shared/ux/units";
-import { addPrimitive, MAX_CREATE_TRIANGLES, readSectionContours } from "../../../engine/ops/create-mesh";
+import { addPrimitive, allLanded, MAX_CREATE_TRIANGLES, readSectionContours } from "../../../engine/ops/create-mesh";
 import { pathCurve, type SurfacePath } from "../../../shared/domain/section-math";
 import { selectMesh } from "../../../shared/domain/selection";
 import { extrudeGroup, type ExtrudeProblem, type ExtrudeSide, MAX_EXTRUDE_POINTS, planarGroups } from "./extrude-curves";
@@ -31,7 +31,7 @@ import type { SolidMesh } from "./solid";
 import { resampleCurve, type ResampleOptions } from "./spline";
 import { buildTube, tubeProblem, tubeTriangles } from "./tube";
 
-export { activePolylines, removePolylines } from "./polyline-list";
+export { activePolylines, EDIT_POLYLINES, removePolylines } from "./polyline-list";
 
 /** The palette colour fewest of `polylines` have (the first of equals). */
 export function nextColor(polylines: readonly Pick<Polyline, "color">[]): number {
@@ -56,7 +56,7 @@ export type PolylineKeepHost = {
 
 /**
  * Keeps `curves` as polylines named after `base`, in one colour, and selects
- * them: one undo step. Curves without two points apart are left out.
+ * them. Curves without two points apart are left out.
  */
 export function keepCurves(app: PolylineKeepHost, store: SceneStore, curves: readonly ContourLike[], base: string): Polyline[] {
   const made = curves.flatMap((c) => makeCurve(c.points, c.closed) ?? []);
@@ -103,20 +103,11 @@ export function keepSection(
   return keepCurves(app, store, read.contours, "Section");
 }
 
-/** {@link keepSection} with its report, or why there was nothing to keep. */
-export function keepSectionText(...args: Parameters<typeof keepSection>): { text: string; error: boolean } {
-  try {
-    return { text: describeKept(keepSection(...args)), error: false };
-  } catch (e) {
-    return { text: e instanceof Error ? e.message : String(e), error: true };
-  }
-}
-
 /** An edit's points before and after. */
 export interface EditCounts {
   before: number;
   after: number;
-  /** Nothing changed: no undo step was made. */
+  /** Nothing changed. */
   unchanged: boolean;
 }
 
@@ -133,7 +124,7 @@ export type PolylineSolidHost = Pick<
   getSnapshot(): { readonly items: readonly Item[]; readonly multi: readonly MeshHandle[] };
 };
 
-/** Replaces the curves of `targets` by `edit`, as one undo step (none when nothing changes). */
+/** Replaces the curves of `targets` by `edit`. */
 function editCurves(
   app: PolylineEditHost,
   store: SceneStore,
@@ -204,7 +195,7 @@ export function planarProblemText(problem: OffsetProblem | ExtrudeProblem, name:
 /**
  * Adds the curves at `distance` from each of `targets` as polylines of their
  * colour (outward, or to the left of an open one; negative: the other way),
- * and selects them: one undo step.
+ * and selects them.
  */
 export function offsetPolylines(
   app: PolylineOffsetHost,
@@ -240,47 +231,34 @@ export function offsetPolylines(
   return made;
 }
 
-/** Adds `solids` as meshes in one undo step, and selects the last. `done` settles once the engine has them. */
-function addSolids(
+/** Adds `solids` as meshes, and selects the last once the engine has them all. */
+async function addSolids(
   app: PolylineSolidHost,
   store: SceneStore,
   solids: readonly { mesh: SolidMesh; name: string }[],
-): { items: Item[]; done: Promise<void> } {
-  const items: Item[] = [];
-  const landings: Promise<void>[] = [];
-  store.beginStep();
-  try {
-    for (const { mesh, name } of solids) {
-      const added = addPrimitive(store, app, mesh, { name, centre: mesh.center, rotationDeg: [0, 0, 0] });
-      items.push(added.item);
-      landings.push(added.done);
-    }
-    store.endStep();
-  } catch (e) {
-    store.cancelStep();
-    app.syncMeshes(store);
-    throw e;
-  }
+): Promise<Item[]> {
+  const items = solids.map(({ mesh, name }) =>
+    addPrimitive(store, app, mesh, { name, centre: mesh.center, rotationDeg: [0, 0, 0] }),
+  );
+  await allLanded(store, app, items);
   selectMesh(app, (m) => store.select(m), store.getSnapshot().selection, items[items.length - 1].mesh, false);
-  return { items, done: Promise.all(landings).then(() => undefined) };
+  return items;
 }
 
 /** What a tube or an extrusion added. */
 export interface AddedSolids {
   items: Item[];
   triangles: number;
-  /** Settles once the engine has the meshes. */
-  done: Promise<void>;
 }
 
-/** Sweeps a circle along each of `targets`, as a closed mesh each: one undo step. */
-export function tubePolylines(
+/** Sweeps a circle along each of `targets`, as a closed mesh each. */
+export async function tubePolylines(
   app: PolylineSolidHost,
   store: SceneStore,
   targets: readonly Polyline[],
   radius: number,
   sides: number,
-): AddedSolids & { folds: number } {
+): Promise<AddedSolids & { folds: number }> {
   let left = MAX_CREATE_TRIANGLES;
   for (const p of targets) {
     const problem = tubeProblem(p, radius, sides, left);
@@ -297,21 +275,21 @@ export function tubePolylines(
     triangles += mesh.indices.length / 3;
     return { mesh, name: `${p.name} tube` };
   });
-  return { ...addSolids(app, store, named(app, solids)), triangles, folds };
+  return { items: await addSolids(app, store, named(app, solids)), triangles, folds };
 }
 
 /**
  * Extrudes the closed planar `targets` into solids, one per plane they lie
- * in (a curve inside another is a hole): one undo step.
+ * in (a curve inside another is a hole).
  */
-export function extrudePolylines(
+export async function extrudePolylines(
   app: PolylineSolidHost,
   store: SceneStore,
   targets: readonly Polyline[],
   depth: number,
   side: ExtrudeSide,
   unit: LengthUnit,
-): AddedSolids {
+): Promise<AddedSolids> {
   if (depth === 0 || !Number.isFinite(depth)) {
     throw new Error("The depth must not be zero.");
   }
@@ -336,7 +314,7 @@ export function extrudePolylines(
     triangles += mesh.indices.length / 3;
     return { mesh, name: `${name} extrusion` };
   });
-  return { ...addSolids(app, store, named(app, solids)), triangles };
+  return { items: await addSolids(app, store, named(app, solids)), triangles };
 }
 
 /** `solids` with names no mesh of the list (or one before) has. */

@@ -17,7 +17,7 @@ import { downloadReportText, reportFileName } from "../../../io/report";
 import { LengthInput } from "../../../shared/ui/LengthInput";
 import { formatArea, formatLength, type LengthUnit } from "../../../shared/ux/units";
 import { worldCenter } from "../../../shared/ux/mesh-center";
-import { describeKept, keepCurves } from "../../polylines/ux/polyline-actions";
+import { describeKept, EDIT_POLYLINES, keepCurves } from "../../polylines/ux/polyline-actions";
 import { AXIS_NORMAL } from "../ux/section-clip";
 
 function safeTriggerDownload(text: string, fileName: string, mime: string): void {
@@ -126,11 +126,11 @@ export function ContourSliceControls(props: {
     }
     setError(null);
     setKept(null);
-    try {
-      setKept(describeKept(keepCurves(editor.document, store, sliceCurves(slices), `${targetItem?.name ?? "Mesh"} contour`)));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    }
+    const name = `${targetItem?.name ?? "Mesh"} contour`;
+    const onError = (e: unknown) => setError(e instanceof Error ? e.message : String(e));
+    editor.runner.runSync({ label: EDIT_POLYLINES, detail: name, onError }, () =>
+      setKept(describeKept(keepCurves(editor.document, store, sliceCurves(slices), name))),
+    );
   };
 
   const onClear = () => {

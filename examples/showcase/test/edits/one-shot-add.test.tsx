@@ -1,0 +1,277 @@
+// @vitest-environment jsdom
+// What edits polylines, or adds a mesh, in one go: the polyline panel and its
+// rows, the Keep buttons of the Inspect panel, the points panel, and the
+// Create, Text and Relief dialogs, with the engine in a real Worker. Each is
+// one undo step and one History row, or none when nothing changed.
+import { File as NodeFile } from "node:buffer";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { act, type ReactNode } from "react";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { init } from "../../../../packages/fast-mesh-wasm/dist/web.js";
+import { CreatePrimitiveDialog } from "../../src/features/home/ui/CreatePrimitiveDialog";
+import { createDialogOf } from "../../src/features/home/ux/create-dialog-state";
+import { InspectPanel } from "../../src/features/inspect/ui/InspectPanel";
+import { extendPath, startPath, surfacePathOf, traceLeg } from "../../src/features/inspect/ux/surface-paths";
+import { ReliefDialog } from "../../src/features/mesh-edit/ui/ReliefDialog";
+import { TextDialog } from "../../src/features/mesh-edit/ui/TextDialog";
+import { reliefDialogOf } from "../../src/features/mesh-edit/ux/relief-dialog-state";
+import { textDialogOf } from "../../src/features/mesh-edit/ux/text-dialog-state";
+import { PointsPanel } from "../../src/features/points/ui/PointsPanel";
+import { createSyntheticSphereCloud } from "../../src/features/points/ux/point-cloud";
+import { PolylineList } from "../../src/features/polylines/ui/PolylineList";
+import { PolylinePanel } from "../../src/features/polylines/ui/PolylinePanel";
+import { makeCurve } from "../../src/features/polylines/ux/polyline";
+import { encodeHeightPng } from "../../src/io/height-image-client";
+import { expectOneEdit, expectOneEditPerClick, mountPanel, type OneEdit, stateOf } from "../helpers/one-edit";
+import { allDone, createWorkerEditor, type WorkerEditor } from "../helpers/worker-editor";
+
+// The page's own wasm, for the point cloud's normals: under jsdom the web build initialised below.
+vi.mock("../../src/engine/wave6-wasm-lazy", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../src/engine/wave6-wasm-lazy")>();
+  return { ...actual, ensureWave6Wasm: () => import("../../../../packages/fast-mesh-wasm/dist/web.js") };
+});
+
+beforeAll(() =>
+  init(readFileSync(resolve(__dirname, "../../../../packages/fast-mesh-wasm/dist/wasm/fast_mesh_wasm_bg.wasm"))),
+);
+
+let w: WorkerEditor;
+
+beforeEach(async () => {
+  w = await createWorkerEditor();
+});
+
+afterEach(() => w.dispose());
+
+const settle = () => act(async () => w.settle());
+const polylines = () => w.editor.document.getSnapshot().polylines;
+const names = () => w.editor.document.getSnapshot().items.map((i) => i.name);
+
+/** The scene refuses the next mesh that is added: it has a triangle on a vertex it has not. */
+function refuseNextAdd(): void {
+  const add = w.scene.addMesh;
+  w.scene.addMesh = (positions, _indices, options) => {
+    w.scene.addMesh = add;
+    return add.call(w.scene, positions, Uint32Array.of(0, 1, 999_999), options);
+  };
+}
+
+/** Clicks `button`, the engine refusing the mesh it adds: nothing may be left of it. */
+async function expectNothingLeft(node: ReactNode, button: string, label: string): Promise<void> {
+  await settle();
+  const before = stateOf(w);
+  const panel = await mountPanel(w, node);
+  refuseNextAdd();
+  await panel.click(button);
+  await settle();
+  expect(w.counts()).toEqual(allDone());
+  expect(stateOf(w)).toEqual(before);
+  expect(w.editor.view.getSnapshot().toast?.message).toMatch(new RegExp(`^${label} failed: `));
+  await panel.close();
+}
+
+describe("the polyline panel", () => {
+  /** A square with a point more than it needs, as a project brings one: not in the undo history. */
+  const addRim = () => {
+    const { document } = w.editor;
+    const curve = makeCurve([0, 0, 0, 5, 0, 0, 10, 0, 0, 10, 10, 0, 0, 10, 0], true)!;
+    act(() =>
+      document.resetPolylines([{ ...curve, id: document.newPolylineId(), name: "Rim", color: 0xffffff, visible: true }]),
+    );
+  };
+  const action = (name: string) => `[data-polyline-action="${name}"]`;
+
+  for (const name of ["simplify", "resample", "offset", "remove"]) {
+    it(`Edit Polylines: ${name}`, async () => {
+      addRim();
+      await expectOneEditPerClick(w, <PolylinePanel />, action(name), {
+        label: "Edit Polylines",
+        detail: "Rim",
+        failAt: [[w.editor.document, "editPolylines"]],
+      });
+    });
+  }
+
+  it("Edit Polylines: a row's Remove", async () => {
+    addRim();
+    await expectOneEditPerClick(w, <PolylineList />, '[data-polyline-remove="Rim"]', {
+      label: "Edit Polylines",
+      detail: "Rim",
+      failAt: [[w.editor.document, "editPolylines"]],
+    });
+  });
+
+  it("leaves no step when there is nothing to change, and says so", async () => {
+    addRim();
+    const panel = await mountPanel(w, <PolylinePanel />);
+    await panel.click(action("simplify"));
+    await settle();
+    expect(w.counts()).toEqual(allDone("Edit Polylines"));
+    await panel.click(action("simplify"));
+    await settle();
+    expect(w.counts()).toEqual(allDone("Edit Polylines"));
+    expect(panel.host.querySelector("[data-polyline-report]")?.textContent).toBe("Simplify: nothing to change.");
+    await panel.close();
+  });
+
+  for (const [name, label] of [
+    ["tube", "Tube"],
+    ["extrude", "Extrude"],
+  ]) {
+    it(label, async () => {
+      addRim();
+      await expectNothingLeft(<PolylinePanel />, action(name), label);
+      await expectOneEditPerClick(w, <PolylinePanel />, action(name), {
+        label,
+        detail: "Rim",
+        failAt: [[w.store, "addMesh"]],
+      });
+      expect(names()).toEqual([name === "tube" ? "Rim tube" : "Rim extrusion"]);
+    });
+  }
+});
+
+describe("keeping curves from the Inspect panel", () => {
+  /** Mounts the panel, has `setup` make the curves, and checks the Keep button. */
+  async function expectKept(button: string, detail: string, setup: (click: (s: string) => Promise<void>) => Promise<void>) {
+    w.store.select(w.addCube("Box").mesh);
+    await settle();
+    const panel = await mountPanel(w, <InspectPanel scene={w.scene} />);
+    await setup(panel.click);
+    await settle();
+    const edit: OneEdit = {
+      label: "Edit Polylines",
+      detail,
+      run: () => panel.click(button),
+      failAt: [[w.editor.document, "editPolylines"]],
+    };
+    await expectOneEdit(w, edit);
+    expect(polylines().map((p) => p.name)).toEqual([detail]);
+    await panel.close();
+  }
+
+  it("the contours of a slice", () =>
+    expectKept('[data-action="inspect-keep-contours"]', "Box contour", (click) =>
+      click('[data-action="inspect-slice-contours"]'),
+    ));
+
+  it("the contours of the section plane", () =>
+    expectKept('[data-action="section-keep"]', "Section", async (click) => {
+      await act(async () => w.editor.toolState.setInspectTool("section"));
+      await click('[data-action="section-enable"]');
+    }));
+
+  it("a path on the surface", () =>
+    expectKept('[data-action="path-keep"]', "Box path", async () => {
+      const { mesh } = w.editor.document.getSnapshot().items[0];
+      const [a, b] = [
+        { slot: 0, point: [-1, -1, -1] as [number, number, number] },
+        { slot: 1, point: [1, -1, -1] as [number, number, number] },
+      ];
+      const path = extendPath(startPath(a), b, await traceLeg(w.scene, mesh, a, b, "dijkstra"));
+      await act(async () => surfacePathOf(w.editor).set({ mesh, path }));
+    }));
+});
+
+describe("the points panel", () => {
+  beforeEach(() => w.editor.document.setMetrology({ pointCloud: createSyntheticSphereCloud(256, 1) }));
+
+  it("Reconstruct Surface", async () => {
+    await expectOneEditPerClick(w, <PointsPanel store={w.store} />, '[data-action="points-reconstruct"]', {
+      label: "Reconstruct Surface",
+      detail: "Reconstructed Surface",
+      failAt: [[w.scene.inspect, "reconstructPointCloud"]],
+    });
+  });
+
+  it("Point Cloud Hull", async () => {
+    await expectOneEditPerClick(w, <PointsPanel store={w.store} />, '[data-action="points-convex-hull"]', {
+      label: "Point Cloud Hull",
+      detail: "Point cloud hull",
+      failAt: [[w.scene, "convexHullOfPoints"]],
+    });
+  });
+});
+
+describe("the dialogs that add a mesh", () => {
+  /** Waits until the button of a dialog can be pressed: its font or its image is there. */
+  async function ready(host: HTMLElement, button: string): Promise<void> {
+    await vi.waitFor(
+      async () => {
+        await act(async () => new Promise((r) => setTimeout(r, 10)));
+        expect(host.querySelector<HTMLButtonElement>(button)?.disabled).toBe(false);
+      },
+      { timeout: 10_000 },
+    );
+  }
+
+  /**
+   * Presses `button` in the open dialog: refused by the engine and failing in
+   * `failAt`, where the dialog stays open with the reason; then for good,
+   * which closes it.
+   */
+  async function expectAdded(node: ReactNode, button: string, status: string, edit: Omit<OneEdit, "run">, open: () => boolean) {
+    await settle();
+    const panel = await mountPanel(w, node);
+    await ready(panel.host, button);
+    const reasons: (string | null | undefined)[] = [];
+    let selected: unknown = null;
+    await expectOneEdit(w, {
+      ...edit,
+      run: async () => {
+        expect(open()).toBe(true);
+        await panel.click(button);
+        await settle();
+        reasons.push(panel.host.querySelector(status)?.textContent);
+        selected = w.store.getSnapshot().selection;
+      },
+    });
+    expect(reasons).toEqual([...(edit.failAt ?? []).map(() => "no room"), undefined]);
+    expect(open()).toBe(false);
+    expect(selected).toBe(w.editor.document.getSnapshot().items[0].mesh);
+    await panel.close();
+  }
+
+  it("Create", async () => {
+    const dialog = createDialogOf(w.editor);
+    const button = '[data-action="create-primitive-confirm"]';
+    dialog.open("box");
+    await expectNothingLeft(<CreatePrimitiveDialog />, button, "Add Mesh");
+    expect(dialog.getSnapshot().open).toBe(true);
+    await expectAdded(
+      <CreatePrimitiveDialog />,
+      button,
+      "[data-create-status]",
+      { label: "Add Mesh", detail: "Box", failAt: [[w.store, "addMesh"]] },
+      () => dialog.getSnapshot().open,
+    );
+  });
+
+  it("Text", async () => {
+    const dialog = textDialogOf(w.editor);
+    dialog.open();
+    await expectAdded(
+      <TextDialog />,
+      '[data-action="text-create"]',
+      "[data-text-status]",
+      { label: "Add Mesh", detail: "Text", failAt: [[w.store, "addMesh"]] },
+      () => dialog.getSnapshot().open,
+    );
+  });
+
+  it("Image to Relief", async () => {
+    const heights = Float32Array.from({ length: 21 * 11 }, (_, i) => (i % 21) / 20);
+    const png = await encodeHeightPng(heights, 21, 11, 1);
+    const image = new NodeFile([png as never], "ramp.png", { type: "image/png" }) as unknown as File;
+    const dialog = reliefDialogOf(w.editor);
+    dialog.open({ image, json: null });
+    await expectAdded(
+      <ReliefDialog />,
+      '[data-action="relief-create"]',
+      "[data-relief-status]",
+      { label: "Add Mesh", detail: "ramp", failAt: [[w.scene, "addHeightfield"]] },
+      () => dialog.getSnapshot().open,
+    );
+  });
+});

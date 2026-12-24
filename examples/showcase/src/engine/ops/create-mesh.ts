@@ -160,29 +160,27 @@ export async function allLanded<T extends { readonly mesh: MeshHandle }>(
   }
 }
 
+/** The History name of adding a mesh made in a dialog: a shape, a text, a relief. */
+export const ADD_MESH = "Add Mesh";
+
 /**
- * Adds `mesh` to the scene and the list as one undo step, with its origin at `place.centre`.
- * The item lists at once; `done` settles when the mesh has landed, and on failure it is removed again.
+ * Adds `mesh` to the scene and the list, inside the caller's edit, with its origin at `place.centre`.
+ * The item lists at once: wait for the engine with {@link allLanded}.
  */
 export function addPrimitive<TApp extends MeshRegistrationPort>(
   store: SceneStore,
   app: TApp,
   mesh: PrimitiveMesh,
   place: CreatePlacement,
-): { item: ReturnType<TApp["listMesh"]>; done: Promise<void> } {
+): ReturnType<TApp["listMesh"]> {
   const world = placePositions(mesh.positions, place.centre, place.rotationDeg);
   const handle: MeshHandle = store.addMesh(world, mesh.indices, { origin: place.centre, undoable: true });
-  const item = app.listMesh(handle, {
+  return app.listMesh(handle, {
     name: place.name,
     triangles: mesh.indices.length / 3,
     center: [place.centre[0], place.centre[1], place.centre[2]],
     radius: bounds(world).radius,
   }) as ReturnType<TApp["listMesh"]>;
-  const done = landed(store, handle).catch((e: unknown) => {
-    app.removeMesh(store, item, { undoable: false });
-    throw e;
-  });
-  return { item, done };
 }
 
 /**

@@ -6,7 +6,7 @@ import { memo, useMemo } from "react";
 import { useDocument, useEditor, useView } from "../../../editor-core/react";
 import { formatLength, type LengthUnit } from "../../../shared/ux/units";
 import { curveLength, curveReadout, curvesSphere, type Polyline } from "../ux/polyline";
-import { clickPolyline, cssColor, removePolylines } from "../ux/polyline-list";
+import { clickPolyline, cssColor, EDIT_POLYLINES, removePolylines } from "../ux/polyline-list";
 import "./polylines.css";
 
 type FocusBox = (box: { center: readonly [number, number, number]; radius: number }) => void;
@@ -63,7 +63,7 @@ const PolylineRow = memo(function PolylineRow(props: {
   onFocusBox?: FocusBox;
 }) {
   const { polyline, selected, unit, onFocusBox } = props;
-  const { document } = useEditor();
+  const { document, runner } = useEditor();
   const store = useScene();
   const length = useMemo(() => curveLength(polyline), [polyline]);
   return (
@@ -112,7 +112,11 @@ const PolylineRow = memo(function PolylineRow(props: {
           className="danger"
           title={`Remove ${polyline.name}`}
           data-polyline-remove={polyline.name}
-          onClick={() => removePolylines(document, store, [polyline.id])}
+          onClick={() =>
+            runner.runSync({ label: EDIT_POLYLINES, detail: polyline.name }, () =>
+              removePolylines(document, store, [polyline.id]),
+            )
+          }
         >
           Remove
         </button>

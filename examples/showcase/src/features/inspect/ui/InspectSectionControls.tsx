@@ -7,7 +7,7 @@ import type { Item } from "../../../editor-core/document/editor-document";
 import { useEditor, useRegisterCommands } from "../../../editor-core/react";
 import type { InspectSection } from "../../../editor-core/state/types";
 import { formatCoordLength, formatPoint, type LengthUnit } from "../../../shared/ux/units";
-import { keepSectionText } from "../../polylines/ux/polyline-actions";
+import { describeKept, EDIT_POLYLINES, keepSection } from "../../polylines/ux/polyline-actions";
 import { formatCoord } from "../ux/inspect-tools";
 import {
   AXES,
@@ -31,13 +31,17 @@ export function SectionControls(props: {
   const { scene, store, items, item, section, active, unit } = props;
   const editor = useEditor();
   const [kept, setKept] = useState<{ text: string; error: boolean } | null>(null);
-  useRegisterCommands({
-    "polyline:section-keep": () => {
-      if (section !== null) {
-        setKept(keepSectionText(editor.document, store, scene, section as InspectSection));
-      }
-    },
-  });
+  /** Keeps the plane's contours as polylines: one edit. */
+  const keep = () => {
+    if (section === null) {
+      return;
+    }
+    const onError = (e: unknown) => setKept({ text: e instanceof Error ? e.message : String(e), error: true });
+    editor.runner.runSync({ label: EDIT_POLYLINES, detail: "Section", onError }, () =>
+      setKept({ text: describeKept(keepSection(editor.document, store, scene, section as InspectSection)), error: false }),
+    );
+  };
+  useRegisterCommands({ "polyline:section-keep": keep });
   if (!active && section === null) {
     return null;
   }
@@ -97,7 +101,7 @@ export function SectionControls(props: {
               type="button"
               data-action="section-keep"
               title="Keep the plane's contours as polyline objects of the scene"
-              onClick={() => setKept(keepSectionText(editor.document, store, scene, section as InspectSection))}
+              onClick={keep}
             >
               Keep contours
             </button>{" "}

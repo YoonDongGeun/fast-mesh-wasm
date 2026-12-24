@@ -129,7 +129,7 @@ function TextForm() {
       </p>
       <div className="op-row">
         <button type="button" className="primary" data-action="text-create" disabled={busy} onClick={() => void f.create()}>
-          {f.busy ? "Creating…" : "Create"}
+          {f.creating ? "Creating…" : "Create"}
         </button>
         <button
           type="button"

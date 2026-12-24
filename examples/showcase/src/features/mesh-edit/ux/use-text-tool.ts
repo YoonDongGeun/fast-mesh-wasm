@@ -2,15 +2,15 @@
 // spacing and curve detail (kept in the app's Place Mesh settings, so the
 // dialog, the Surface Stamp section and the viewport tool share one text),
 // the name, centre and rotation of a created mesh; the live preview, rebuilt
-// once edits settle; Create, which adds the text as a mesh in one undo step
-// (as the Create dialog adds a shape), selects it and closes the dialog; and
+// once edits settle; Create, which adds the text as a mesh in one edit (as
+// the Create dialog adds a shape), selects it and closes the dialog; and
 // Emboss or Engrave, which arm Place Mesh with the text as its stamp.
 import { useScene, useSelection } from "fast-mesh-wasm/react";
 import { useEffect, useState } from "react";
 import type { Vec3 } from "../../../io/mesh-data";
-import { useDocument, useEditor, useToolState, useView } from "../../../editor-core/react";
+import { useCommandRunner, useDocument, useEditor, useToolState, useView } from "../../../editor-core/react";
 import type { EditorTools } from "../../../editor-core/state/editor-tools";
-import { addPrimitive, PREVIEW_DEBOUNCE_MS, uniqueName } from "../../../engine/ops/create-mesh";
+import { ADD_MESH, addPrimitive, allLanded, PREVIEW_DEBOUNCE_MS, uniqueName } from "../../../engine/ops/create-mesh";
 import { useCreateDialog } from "../../home/ux/create-dialog-state";
 import { selectMesh } from "../../select/ux/selection";
 import { formatLength } from "../../../shared/ux/units";
@@ -74,6 +74,7 @@ export function updateText(tools: Pick<EditorTools, "updateWave6">, patch: Parti
 
 export function useTextTool() {
   const editor = useEditor();
+  const { busy, activeLabel } = useCommandRunner();
   const store = useScene();
   const [, select] = useSelection();
   const dialog = textDialogOf(editor);
@@ -90,7 +91,6 @@ export function useTextTool() {
   const key = JSON.stringify(text);
   const [built, setBuilt] = useState<{ key: string; mesh: TextMesh } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
 
   // The Create dialog floats in the same place: opening it closes this one.
   useEffect(() => {
@@ -148,27 +148,25 @@ export function useTextTool() {
   useEffect(() => () => dialog.setPreview(null), [dialog]);
 
   const create = async () => {
-    if (problem !== null || busy || font === null) {
+    if (problem !== null || font === null) {
       return;
     }
-    setBusy(true);
     setError(null);
-    try {
+    const { document, runner } = editor;
+    const place = { name: name.trim() === "" ? defaultTextName(text.text) : name.trim(), centre, rotationDeg };
+    const onError = (e: unknown) => setError(message(e));
+    const item = await runner.run({ label: ADD_MESH, detail: place.name, onError }, async () => {
       const mesh = built?.key === key ? built.mesh : buildTextMesh(font, text, { centreZ: true });
       if (mesh.indices.length === 0) {
         throw new Error("The text has no letters to build.");
       }
-      const { item, done } = addPrimitive(store, editor.document, mesh, {
-        name: name.trim() === "" ? defaultTextName(text.text) : name.trim(),
-        centre,
-        rotationDeg,
-      });
-      await done;
-      selectMesh(editor.document, select, store.getSnapshot().selection, item.mesh, false);
+      const added = addPrimitive(store, document, mesh, place);
+      await allLanded(store, document, [added]);
+      return added;
+    });
+    if (item !== undefined) {
+      selectMesh(document, select, store.getSnapshot().selection, item.mesh, false);
       dialog.close();
-    } catch (e) {
-      setError(message(e));
-      setBusy(false);
     }
   };
 
@@ -211,6 +209,7 @@ export function useTextTool() {
     ready: problem === null && font !== null,
     pending,
     busy,
+    creating: activeLabel === ADD_MESH,
     create,
     placeOnSurface,
     cancel: () => dialog.close(),

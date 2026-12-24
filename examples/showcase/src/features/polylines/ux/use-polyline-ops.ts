@@ -1,9 +1,9 @@
 // The polyline panel's behaviour (#268): the fields of each tool with
 // defaults that follow the size of what is selected, and running a tool on
-// the selected polylines (or the only one) with a one-line report.
+// the selected polylines (or the only one), as one edit, with a one-line report.
 import { useScene } from "fast-mesh-wasm/react";
 import { useMemo, useState } from "react";
-import { useDocument, useEditor, useView } from "../../../editor-core/react";
+import { useCommandRunner, useDocument, useEditor, useView } from "../../../editor-core/react";
 import { downloadReportText, reportFileName } from "../../../io/report";
 import { formatLength } from "../../../shared/ux/units";
 import { niceSize } from "../../../engine/ops/create-mesh";
@@ -13,6 +13,7 @@ import { planarFit } from "./planar";
 import { curveLength, curveReadout, curvesExtent, pointCount, type PolylineDisplay } from "./polyline";
 import {
   activePolylines,
+  EDIT_POLYLINES,
   type EditCounts,
   extrudePolylines,
   offsetPolylines,
@@ -61,7 +62,8 @@ export function describeEdit(label: string, c: EditCounts): string {
 const count = (n: number, one: string, more = `${one}s`) => `${n.toLocaleString("en")} ${n === 1 ? one : more}`;
 
 export function usePolylineOps() {
-  const { document } = useEditor();
+  const { document, runner } = useEditor();
+  const { busy } = useCommandRunner();
   const store = useScene();
   const polylines = useDocument((s) => s.polylines);
   const selection = useDocument((s) => s.polylineSelection);
@@ -105,62 +107,63 @@ export function usePolylineOps() {
             `${active.filter((p) => p.closed).length} closed`,
           ];
 
-  /** Runs a tool on the active polylines; its report, or why it did nothing, replaces the last one. */
-  const run = (tool: () => string) => {
+  const detail = active.length === 1 ? active[0].name : count(active.length, "polyline");
+  const onError = (e: unknown) => setReport({ text: e instanceof Error ? e.message : String(e), error: true });
+
+  /** Changes the polylines by `tool`; its report, or why it did nothing, replaces the last one. */
+  const edit = (tool: () => string) => {
+    if (active.length > 0) {
+      runner.runSync({ label: EDIT_POLYLINES, detail, onError }, () => setReport({ text: tool(), error: false }));
+    }
+  };
+
+  /** Makes meshes of the active polylines by `tool`, and reports as {@link edit}. */
+  const make = async (label: string, tool: () => Promise<string>) => {
     if (active.length === 0) {
       return;
     }
-    try {
-      setReport({ text: tool(), error: false });
-    } catch (e) {
-      setReport({ text: e instanceof Error ? e.message : String(e), error: true });
+    const text = await runner.run({ label, detail, onError }, tool);
+    if (text !== undefined) {
+      setReport({ text, error: false });
     }
   };
 
-  /** A mesh the engine refuses after all is reported when it does. */
-  const landing = (done: Promise<void>) => {
-    done.catch((e: unknown) => setReport({ text: e instanceof Error ? e.message : String(e), error: true }));
-  };
-
   const simplify = () =>
-    run(() => describeEdit("Simplify", simplifyPolylines(document, store, active, lengths.tolerance)));
+    edit(() => describeEdit("Simplify", simplifyPolylines(document, store, active, lengths.tolerance)));
 
   const resample = () =>
-    run(() =>
+    edit(() =>
       describeEdit("Resample", resamplePolylines(document, store, active, { spacing: lengths.spacing, smoothing: lengths.smoothing })),
     );
 
   const offset = () =>
-    run(() => {
+    edit(() => {
       const made = offsetPolylines(document, store, active, lengths.offset, corners, unit);
       return `Offset by ${formatLength(lengths.offset, unit)}: ${count(made.length, "polyline")}.`;
     });
 
   const tube = () =>
-    run(() => {
-      const r = tubePolylines(document, store, active, lengths.radius, sides);
-      landing(r.done);
+    make("Tube", async () => {
+      const r = await tubePolylines(document, store, active, lengths.radius, sides);
       const folds =
         r.folds === 0 ? "" : ` It overlaps itself where the curve bends tighter than the radius (${count(r.folds, "place")}).`;
       return `${count(r.items.length, "tube")}, ${count(r.triangles, "triangle")}.${folds}`;
     });
 
   const extrude = () =>
-    run(() => {
-      const r = extrudePolylines(document, store, active, lengths.depth, side, unit);
-      landing(r.done);
+    make("Extrude", async () => {
+      const r = await extrudePolylines(document, store, active, lengths.depth, side, unit);
       return `${count(r.items.length, "solid")}, ${count(r.triangles, "triangle")}.`;
     });
 
   const remove = () =>
-    run(() => {
-      const n = active.length;
+    edit(() => {
       removePolylines(
         document,
         store,
         active.map((p) => p.id),
       );
-      return `Removed ${count(n, "polyline")}.`;
+      return `Removed ${count(active.length, "polyline")}.`;
     });
 
   /** Downloads the active polylines, or with none active every visible one. */
@@ -181,6 +184,8 @@ export function usePolylineOps() {
   return {
     polylines,
     active,
+    /** A command is running: the tools wait. */
+    busy,
     unit,
     lengths,
     setLength: (key: keyof PolylineLengths, mm: number) => setTyped((prev) => ({ ...prev, [key]: mm })),

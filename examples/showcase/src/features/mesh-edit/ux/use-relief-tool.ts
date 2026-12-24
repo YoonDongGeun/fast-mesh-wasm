@@ -2,17 +2,16 @@
 // the page), read in the image Worker; the relief's settings, which a height
 // map's JSON fills in; the live preview, a coarse relief generated in the
 // scene's Worker once edits settle; and Create, which samples the image in
-// full and adds the relief as one undo step, selects it and closes the dialog.
-import { useScene, useSelection } from "fast-mesh-wasm/react";
+// full, adds the relief as one edit, selects it and closes the dialog.
+import { useScene } from "fast-mesh-wasm/react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useDocument, useEditor, useView } from "../../../editor-core/react";
+import { useCommandRunner, useDocument, useEditor, useView } from "../../../editor-core/react";
 import { generateRelief, runAddRelief } from "../../../engine/workbench-ops";
 import { type HeightImageInfo, parseHeightMapFile } from "../../../io/height-image";
 import { closeHeightImage, heightImageGrid, openHeightImage } from "../../../io/height-image-client";
 import type { Vec3 } from "../../../io/mesh-data";
 import { useCreateDialog } from "../../home/ux/create-dialog-state";
-import { defaultBaseSize, PREVIEW_DEBOUNCE_MS, uniqueName } from "../../../engine/ops/create-mesh";
-import { selectMesh } from "../../select/ux/selection";
+import { ADD_MESH, defaultBaseSize, PREVIEW_DEBOUNCE_MS, uniqueName } from "../../../engine/ops/create-mesh";
 import { eulerDegToMat3 } from "../../transform/ux/transform-math";
 import {
   defaultRelief,
@@ -52,8 +51,8 @@ function withComponent(v: Vec3, axis: number, value: number): Vec3 {
 
 export function useReliefTool() {
   const editor = useEditor();
+  const { busy, activeLabel } = useCommandRunner();
   const store = useScene();
-  const [, select] = useSelection();
   const dialog = reliefDialogOf(editor);
   const units = useView((s) => s.units);
   const items = useDocument((s) => s.items);
@@ -71,7 +70,6 @@ export function useReliefTool() {
   const [preview, setPreview] = useState<{ key: string; mesh: ReliefPreview["mesh"] } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reading, setReading] = useState(false);
-  const [busy, setBusy] = useState(false);
   /** Counts the images asked for: a later one drops an earlier one's result. */
   const asked = useRef(0);
   const open = useRef<OpenImage | null>(null);
@@ -208,26 +206,25 @@ export function useReliefTool() {
   const name = nameDraft ?? uniqueName(image === null ? "Relief" : reliefName(image.name), items.map((i) => i.name));
 
   const create = async () => {
-    if (image === null || params === null || problem !== null || busy || reading) {
+    if (image === null || params === null || problem !== null || reading) {
       return;
     }
-    setBusy(true);
     setError(null);
-    try {
+    const named = name.trim() === "" ? "Relief" : name.trim();
+    const onError = (e: unknown) => setError(message(e));
+    const added = await editor.runner.run({ label: ADD_MESH, detail: named, onError }, async () => {
       const { w, h, pixelSize } = reliefGrid(params, image);
       const heights = await heightImageGrid(image.id, w, h, { scale: params.maxHeight, invert: params.invert });
-      const { item } = await runAddRelief({
+      return runAddRelief({
         store,
         app: editor.document,
-        name: name.trim() === "" ? "Relief" : name.trim(),
+        name: named,
         field: { heights, width: w, height: h, pixelSize, base: params.base },
         placement: { rotation: eulerDegToMat3(rotationDeg), translation: centre },
       });
-      selectMesh(editor.document, select, store.getSnapshot().selection, item.mesh, false);
+    });
+    if (added !== undefined) {
       dialog.close();
-    } catch (e) {
-      setError(message(e));
-      setBusy(false);
     }
   };
 
@@ -264,6 +261,7 @@ export function useReliefTool() {
     status,
     ready: image !== null && params !== null && problem === null && !reading,
     busy,
+    creating: activeLabel === ADD_MESH,
     /** Takes the files of a file input: an image, and the JSON that may come with it. */
     pick: (picked: Iterable<File>) => {
       const { relief } = splitReliefFiles(picked);

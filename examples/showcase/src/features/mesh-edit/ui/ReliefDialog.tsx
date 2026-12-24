@@ -197,7 +197,7 @@ function ReliefForm() {
           disabled={!f.ready || f.busy}
           onClick={() => void f.create()}
         >
-          {f.busy ? "Creating…" : "Create"}
+          {f.creating ? "Creating…" : "Create"}
         </button>
         <button type="button" data-action="relief-cancel" onClick={f.cancel}>
           Cancel

@@ -5,6 +5,9 @@ import type { EditorDocument } from "../../../editor-core/document/editor-docume
 import type { EditorDocumentSnapshot } from "../../../editor-core/document/types";
 import type { Polyline } from "./polyline";
 
+/** The History name of a change of the polylines alone. */
+export const EDIT_POLYLINES = "Edit Polylines";
+
 export type PolylineSelectHost = Pick<EditorDocument, "selectPolylines"> & {
   getSnapshot(): { readonly polylineSelection: readonly number[] };
 };
@@ -43,7 +46,7 @@ export function activePolylines(s: Pick<EditorDocumentSnapshot, "polylines" | "p
   return s.polylines.length === 1 ? s.polylines : [];
 }
 
-/** Removes polylines, as one undo step. */
+/** Removes polylines, inside the caller's edit. */
 export function removePolylines(app: PolylineRemoveHost, store: SceneStore, ids: readonly number[]): void {
   const { polylines } = app.getSnapshot();
   const left = polylines.filter((p) => !ids.includes(p.id));

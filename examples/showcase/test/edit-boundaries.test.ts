@@ -101,7 +101,6 @@ const NOT_YET = {
   steps: [
     "engine/ops/mesh-snapshot.ts",
     "features/collision/ux/use-named-groups.ts",
-    "features/polylines/ux/polyline-actions.ts",
   ],
   labels: [],
   metadata: [

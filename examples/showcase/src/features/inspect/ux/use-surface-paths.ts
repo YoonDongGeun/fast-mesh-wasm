@@ -10,7 +10,7 @@ import { useScene } from "fast-mesh-wasm/react";
 import { useEffect, useRef, useState } from "react";
 import type { Item } from "../../../editor-core/document/editor-document";
 import { useCommandRunner, useEditor, useToolState } from "../../../editor-core/react";
-import { describeKept, keepPath } from "../../polylines/ux/polyline-actions";
+import { describeKept, EDIT_POLYLINES, keepPath } from "../../polylines/ux/polyline-actions";
 import {
   cancelSurfaceLeg,
   closeSurfaceLoop,
@@ -207,12 +207,11 @@ export function useSurfacePaths(items: readonly Item[], selection: MeshHandle | 
     if (item === null || s.mesh !== item.mesh) {
       return;
     }
-    try {
+    const onError = (e: unknown) => sp.set({ error: e instanceof Error ? e.message : String(e) });
+    editor.runner.runSync({ label: EDIT_POLYLINES, detail: `${item.name} path`, onError }, () => {
       setStatus(describeKept(keepPath(editor.document, store, s.path, item.name)));
       sp.set({ error: null });
-    } catch (e) {
-      sp.set({ error: e instanceof Error ? e.message : String(e) });
-    }
+    });
   };
 
   const path = onTarget ? tool.path : null;

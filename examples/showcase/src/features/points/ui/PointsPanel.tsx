@@ -29,7 +29,7 @@ export function PointsPanel({ store }: PointsPanelProps) {
   const cloud = metrology.pointCloud;
   const bounds = cloud === null ? null : computePointCloudBounds(cloud);
 
-  const ops = usePointCloudOps(document, store, activeItem, cloud);
+  const ops = usePointCloudOps(store, activeItem, cloud);
   const {
     sorK,
     sorStdRatio,
@@ -331,7 +331,7 @@ export function PointsPanel({ store }: PointsPanelProps) {
             disabled={busy || cloud === null || cloud.count < 4 || !canReconstruct}
             onClick={() => void ops.onReconstruct()}
           >
-            {busy ? "Working..." : "Reconstruct"}
+            {ops.reconstructing ? "Working..." : "Reconstruct"}
           </button>
         </div>
       </div>
@@ -347,7 +347,7 @@ export function PointsPanel({ store }: PointsPanelProps) {
           disabled={busy || cloud === null || cloud.count < 4 || !canHull}
           onClick={() => void ops.onConvexHull()}
         >
-          {busy ? "Working..." : "Convex Hull"}
+          {ops.hulling ? "Working..." : "Convex Hull"}
         </button>
       </div>
 

@@ -19,7 +19,6 @@ import {
   keepCurves,
   keepPath,
   keepSection,
-  keepSectionText,
   nextColor,
   offsetPolylines,
   planarProblemText,
@@ -34,7 +33,7 @@ import { curveLength, makeCurve, pointCount, type Polyline, POLYLINE_PALETTE } f
 import { defaultLengths, describeEdit } from "../src/features/polylines/ux/use-polyline-ops";
 import { blobbySphere } from "../src/io/demo";
 import { collectProject, parseProjectDoc, restoreProject } from "../src/io/project";
-import { createTestEditor } from "./helpers/editor-harness";
+import { asEdit, createTestEditor } from "./helpers/editor-harness";
 
 const cleanups: (() => void | Promise<void>)[] = [];
 afterEach(async () => {
@@ -72,8 +71,8 @@ interface Harness {
 async function local(): Promise<Harness> {
   const scene = new Scene();
   const store = createSceneStore(scene);
-  const { editor } = createTestEditor();
-  cleanups.push(editor.document.follow(store));
+  const { editor } = createTestEditor({ store });
+  cleanups.push(() => editor.dispose());
   cleanups.push(() => {
     store.dispose();
     scene.free();
@@ -91,8 +90,8 @@ async function local(): Promise<Harness> {
 async function worker(): Promise<Harness> {
   const scene = await createWorkerScene({ createWorker: () => new NodeWorker() });
   const store = createSceneStore(scene);
-  const { editor } = createTestEditor();
-  cleanups.push(editor.document.follow(store));
+  const { editor } = createTestEditor({ store });
+  cleanups.push(() => editor.dispose());
   cleanups.push(() => {
     store.dispose();
     scene.terminate();
@@ -189,7 +188,7 @@ describe("keeping curves", () => {
     // The plane stays, and so does what was kept, when the meshes change or go.
     h.editor.document.removeMesh(h.store, ball);
     expect(names(h)).toHaveLength(5);
-    expect(keepSectionText(h.editor.document, h.store, h.scene, { ...section, handle: {} as never })).toMatchObject({ error: true });
+    expect(() => keepSection(h.editor.document, h.store, h.scene, { ...section, handle: {} as never })).toThrow();
   });
 });
 
@@ -322,9 +321,7 @@ describe.each([
     const ball = addBall(h);
     await h.settle();
     const kept = keepCurves(h.editor.document, h.store, [SQUARE, LINE], "Cut");
-    const r = tubePolylines(h.editor.document, h.store, kept, 0.5, 12);
-    await h.settle();
-    await r.done;
+    const r = await asEdit(h.editor, () => tubePolylines(h.editor.document, h.store, kept, 0.5, 12));
     expect(r.items.map((i) => i.name)).toEqual(["Cut 1 tube", "Cut 2 tube"]);
     expect(r.triangles).toBe(2 * 12 * 4 + 2 * 12 * 2 + 2 * 12);
     expect(r.folds).toBe(0);
@@ -352,9 +349,7 @@ describe.each([
     const hole = { points: [3, 3, 0, 7, 3, 0, 7, 7, 0, 3, 7, 0], closed: true };
     const high = { points: SQUARE.points.map((v, i) => (i % 3 === 2 ? v + 20 : v)), closed: true };
     const kept = keepCurves(h.editor.document, h.store, [SQUARE, hole, high], "Cut");
-    const r = extrudePolylines(h.editor.document, h.store, kept, 2, "one", "mm");
-    await h.settle();
-    await r.done;
+    const r = await asEdit(h.editor, () => extrudePolylines(h.editor.document, h.store, kept, 2, "one", "mm"));
     expect(r.items.map((i) => i.name)).toEqual(["Cut 1 extrusion", "Cut 3 extrusion"]);
     const volumes: (number | null)[] = [];
     for (const item of r.items) {
@@ -601,11 +596,14 @@ describe("what cannot be a mesh", () => {
     const h = await local();
     const bent = { points: [0, 0, 0, 5, 0, 0, 5, 5, 2, 0, 5, 0], closed: true };
     const kept = keepCurves(h.editor.document, h.store, [SQUARE, LINE, bent], "Cut");
-    expect(() => extrudePolylines(h.editor.document, h.store, kept, 2, "one", "mm")).toThrow('"Cut 2" is open');
-    expect(() => extrudePolylines(h.editor.document, h.store, [kept[0], kept[2]], 2, "one", "mm")).toThrow('"Cut 3" is not planar');
-    expect(() => extrudePolylines(h.editor.document, h.store, [kept[0]], 0, "one", "mm")).toThrow("not be zero");
-    expect(() => tubePolylines(h.editor.document, h.store, kept, 0, 12)).toThrow("radius");
-    expect(() => tubePolylines(h.editor.document, h.store, kept, 1, 1000)).toThrow("sides");
+    const extrude = (of: Polyline[], depth: number) =>
+      extrudePolylines(h.editor.document, h.store, of, depth, "one", "mm");
+    const tube = (radius: number, sides: number) => tubePolylines(h.editor.document, h.store, kept, radius, sides);
+    await expect(extrude(kept, 2)).rejects.toThrow('"Cut 2" is open');
+    await expect(extrude([kept[0], kept[2]], 2)).rejects.toThrow('"Cut 3" is not planar');
+    await expect(extrude([kept[0]], 0)).rejects.toThrow("not be zero");
+    await expect(tube(0, 12)).rejects.toThrow("radius");
+    await expect(tube(1, 1000)).rejects.toThrow("sides");
     expect(items(h)).toEqual([]);
     h.store.undo();
     expect(names(h)).toEqual([]);
