@@ -8,7 +8,6 @@ import { volumeLandingBox } from "../src/app/ux/use-scene-loading";
 import { type HintState, viewportHint } from "../src/app/ux/viewport-hint";
 import type { CommandPaletteItem } from "../src/shell/ux/command-registry";
 import { filterCommands } from "../src/shell/ux/command-search";
-import { dyntopoDetailLabel } from "../src/shell/ux/use-sculpt-inspector";
 
 const IDLE: HintState = {
   sculpting: false,
@@ -122,18 +121,5 @@ describe("command ranking", () => {
     expect(filterCommands(list, "lattice").map((c) => c.id)).toEqual(["a"]);
     // The match nearer the start ranks first: "Beta Tool" before "Alpha Tool".
     expect(filterCommands(list, "tool").map((c) => c.id)).toEqual(["b", "a"]);
-  });
-});
-
-describe("dyntopo detail readout", () => {
-  it("is_a_percentage_when_brush_relative", () => {
-    expect(dyntopoDetailLabel("brush-relative", 0.25, 100, "mm")).toBe("25%");
-    expect(dyntopoDetailLabel("brush-relative", 0.044, 100, "in")).toBe("4%");
-  });
-
-  it("is_a_length_on_the_mesh_otherwise", () => {
-    // 0.5 of a 50.8 mm radius: 25.4 mm, or 1 in.
-    expect(dyntopoDetailLabel("constant-detail", 0.5, 50.8, "mm")).toBe("25.4 mm");
-    expect(dyntopoDetailLabel("split-only", 0.5, 50.8, "in")).toBe("1 in");
   });
 });

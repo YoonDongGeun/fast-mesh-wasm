@@ -2,9 +2,8 @@
 // Supports both Full Mode (7 MeshInspector-style categories + 1-click Repair actions) and
 // Simple Mode (single calm bar with the 7 essential everyday mesh tools).
 import { useScene, useSelection } from "fast-mesh-wasm/react";
-import { useState } from "react";
 import { preloadTab } from "../../app/ux/feature-chunks";
-import { useDocument, useEditor, useView } from "../../editor-core/react";
+import { useCommandRunner, useDocument, useEditor, useView } from "../../editor-core/react";
 import type { ActiveToolId, WorkbenchTab } from "../../editor-core/state/types";
 import { createDialogOf } from "../../features/home/ux/create-dialog-state";
 import { reliefDialogOf } from "../../features/mesh-edit/ux/relief-dialog-state";
@@ -181,24 +180,19 @@ export function MeshToolStrip() {
   const activeTab = useView((s) => s.activeTab);
   const activeTool = useView((s) => s.activeTool);
   const simpleMode = useView((s) => s.simpleMode);
-  const [repairBusy, setRepairBusy] = useState<string | null>(null);
+  const { busy, activeId } = useCommandRunner();
   const category = resolveCategory(activeTab, activeTool);
   const tools = simpleMode ? SIMPLE_TOOLS : CATEGORY_TOOLS[category];
   const targetMesh = selection ?? items[0]?.mesh ?? null;
+  const cannotRepair = targetMesh === null || busy;
 
-  const runQuickRepair = (
-    key: string,
-    label: string,
-    op: Parameters<typeof store.repair>[1],
-  ) => {
-    if (targetMesh === null || repairBusy !== null) return;
-    setRepairBusy(key);
-    void Promise.resolve(store.repair(targetMesh, op))
-      .then(() => editor.view.showToast(`${label} applied (Ctrl+Z to undo)`, "success"))
-      .catch((err: unknown) =>
-        editor.view.showToast(`${label} failed: ${err instanceof Error ? err.message : String(err)}`, "warn"),
-      )
-      .finally(() => setRepairBusy(null));
+  const runQuickRepair = async (id: string, label: string, op: Parameters<typeof store.repair>[1]) => {
+    if (targetMesh === null) return;
+    const detail = editor.document.itemOf(targetMesh)?.name;
+    const report = await editor.runner.run({ id, label, detail }, async () => store.repair(targetMesh, op));
+    if (report !== undefined) {
+      editor.view.showToast(`${label} applied (Ctrl+Z to undo)`, "success");
+    }
   };
 
   return (
@@ -257,10 +251,10 @@ export function MeshToolStrip() {
               type="button"
               className="mesh-tool-btn"
               data-action="quick-repair-auto"
-              disabled={targetMesh === null || repairBusy !== null}
+              disabled={cannotRepair}
               title="One-click Auto Heal (degenerate, orient, manifold & fill holes)"
               onClick={() =>
-                runQuickRepair("auto", "Auto Heal", [
+                void runQuickRepair("quick-repair-auto", "Auto Heal", [
                   { op: "removeDegenerate" },
                   { op: "orient" },
                   { op: "makeManifold" },
@@ -269,40 +263,42 @@ export function MeshToolStrip() {
               }
             >
               <Icon name="wand" size={18} />
-              <span>{repairBusy === "auto" ? "Healing…" : "Auto Heal"}</span>
+              <span>{activeId === "quick-repair-auto" ? "Healing…" : "Auto Heal"}</span>
             </button>
             <button
               type="button"
               className="mesh-tool-btn"
               data-action="quick-repair-holes"
-              disabled={targetMesh === null || repairBusy !== null}
+              disabled={cannotRepair}
               title="Fill all open boundary holes on the selected mesh"
-              onClick={() => runQuickRepair("holes", "Fill Holes", { op: "fillHoles", fair: true, maxEdges: 1000 })}
+              onClick={() =>
+                void runQuickRepair("quick-repair-holes", "Fill Holes", { op: "fillHoles", fair: true, maxEdges: 1000 })
+              }
             >
               <Icon name="sparkles" size={18} />
-              <span>{repairBusy === "holes" ? "Filling…" : "Fill Holes"}</span>
+              <span>{activeId === "quick-repair-holes" ? "Filling…" : "Fill Holes"}</span>
             </button>
             <button
               type="button"
               className="mesh-tool-btn"
               data-action="quick-repair-orient"
-              disabled={targetMesh === null || repairBusy !== null}
+              disabled={cannotRepair}
               title="Fix inverted face normals & consistent winding"
-              onClick={() => runQuickRepair("orient", "Fix Normals", { op: "orient" })}
+              onClick={() => void runQuickRepair("quick-repair-orient", "Fix Normals", { op: "orient" })}
             >
               <Icon name="reset" size={18} />
-              <span>{repairBusy === "orient" ? "Fixing…" : "Fix Normals"}</span>
+              <span>{activeId === "quick-repair-orient" ? "Fixing…" : "Fix Normals"}</span>
             </button>
             <button
               type="button"
               className="mesh-tool-btn"
               data-action="quick-repair-manifold"
-              disabled={targetMesh === null || repairBusy !== null}
+              disabled={cannotRepair}
               title="Remove non-manifold edges and vertices"
-              onClick={() => runQuickRepair("manifold", "Make Manifold", { op: "makeManifold" })}
+              onClick={() => void runQuickRepair("quick-repair-manifold", "Make Manifold", { op: "makeManifold" })}
             >
               <Icon name="check" size={18} />
-              <span>{repairBusy === "manifold" ? "Cleaning…" : "Make Manifold"}</span>
+              <span>{activeId === "quick-repair-manifold" ? "Cleaning…" : "Make Manifold"}</span>
             </button>
           </div>
         </>

@@ -117,7 +117,7 @@ export function armSculptBrush(
  * selection when given. `eligibleItems` is empty when nothing can be sculpted.
  */
 export function useSculptToolbox(selectionProp: MeshHandle | null | undefined) {
-  const { toolState } = useEditor();
+  const { runner, toolState } = useEditor();
   const store = useScene();
   const [storeSelection] = useSelection();
   const selection = selectionProp !== undefined ? selectionProp : storeSelection;
@@ -256,16 +256,17 @@ export function useSculptToolbox(selectionProp: MeshHandle | null | undefined) {
     if (targetItem === null) {
       return;
     }
-    void applyDyntopoRoi({
-      scene: store.scene,
-      store,
-      target: targetItem,
-      brushPick,
-      mask,
-      mode: dyntopoMode,
-      detail: dyntopoDetail,
-      brushRadius: radius,
-    });
+    void runner.run({ label: "Remesh ROI", detail: targetItem.name }, () =>
+      applyDyntopoRoi({
+        scene: store.scene,
+        target: targetItem,
+        brushPick,
+        mask,
+        mode: dyntopoMode,
+        detail: dyntopoDetail,
+        brushRadius: radius,
+      }),
+    );
   };
 
   return {

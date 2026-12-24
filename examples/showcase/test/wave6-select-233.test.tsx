@@ -82,7 +82,7 @@ function makeBoxGeometry(
 function createHarness(): { scene: Scene; store: SceneStore; editor: Editor } {
   const scene = new Scene();
   const store = createSceneStore(scene);
-  const { editor } = createTestEditor();
+  const { editor } = createTestEditor({ store });
   cleanups.push(() => {
     store.dispose();
     scene.free();

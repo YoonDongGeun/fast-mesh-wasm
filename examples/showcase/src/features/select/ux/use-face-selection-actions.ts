@@ -1,14 +1,16 @@
 // The select panel's behaviour (#233): the tool, combine and adjacency
 // options it offers, the active mesh's live and selected triangle counts,
 // and the selection modifiers (grow, shrink, invert, holes, boundary,
-// islands, mask conversion) and face-set mesh actions (extract, split,
-// delete, fill holes) through `store.scene.repair`. One action runs at a
-// time; each reports a line of text or its error.
+// islands, mask conversion) through `store.scene.repair` and the edits of the
+// mesh (extract, split, delete, fill holes) of `./face-edits`. Each is run by
+// `editor.runner`, one at a time, and reports a line of text or its error.
 import type { AdjacencyKind } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { useState, useSyncExternalStore } from "react";
-import { useDocument, useEditor, useToolState } from "../../../editor-core/react";
+import type { Item } from "../../../editor-core/document/types";
+import { useCommandRunner, useDocument, useEditor, useToolState } from "../../../editor-core/react";
 import type { Wave6SelectState } from "../../../editor-core/state/types";
+import { deleteFaces, detachFaces, extractFaces, fillMeshHoles, type FaceEditTarget } from "./face-edits";
 import { resolveActiveSelectItem, writeMeshFaceSelection } from "./face-selection-ops";
 import {
   combineFaceSelection,
@@ -58,13 +60,14 @@ export interface ReportState {
  * against the live index buffer, re-read on every scene change.
  */
 export function useFaceSelectionActions(store: SceneStore) {
-  const { document, toolState } = useEditor();
+  const editor = useEditor();
+  const { document, toolState } = editor;
+  const { busy } = useCommandRunner();
   const select = useToolState((s) => s.wave6.select);
   const items = useDocument((s) => s.items);
   const sculptMask = useToolState((s) => s.sculptMask);
   const storeSnap = useSyncExternalStore(store.subscribe, () => store.getSnapshot());
   const [revision, setRevision] = useSceneRevision(store);
-  const [busy, setBusy] = useState(false);
   const [report, setReport] = useState<ReportState | null>(null);
 
   // Trigger live triangle / index sync after selection edits or scene changes.
@@ -100,20 +103,27 @@ export function useFaceSelectionActions(store: SceneStore) {
     }));
   };
 
-  /** Runs one action at a time: reports its line, or its error under `label`. */
+  const reportError = (label: string) => (err: unknown) =>
+    setReport({ text: `${label} failed: ${err instanceof Error ? err.message : String(err)}`, error: true });
+
+  /** Runs an action that changes the selection, not the mesh: reports its line, or its error under `label`. */
   const runAction = async (label: string, fn: () => Promise<string> | string) => {
-    if (busy) {
-      return;
-    }
-    setBusy(true);
-    try {
-      const text = await fn();
-      setReport({ text, error: false });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      setReport({ text: `${label} failed: ${message}`, error: true });
-    } finally {
-      setBusy(false);
+    await editor.runner.run({ label, recordHistory: false, onError: reportError(label) }, async () => {
+      setReport({ text: await fn(), error: false });
+    });
+  };
+
+  /** Runs one of the edits of `./face-edits` on `item`: reports `line` of what it did, or its error under `label`. */
+  const runEdit = async <T,>(
+    label: string,
+    item: Item,
+    edit: (target: FaceEditTarget) => Promise<T | undefined>,
+    line: (result: T) => string,
+  ) => {
+    const result = await edit({ editor, item, onError: reportError(label) });
+    if (result !== undefined) {
+      setRevision((r) => r + 1);
+      setReport({ text: line(result), error: false });
     }
   };
 
@@ -250,60 +260,45 @@ export function useFaceSelectionActions(store: SceneStore) {
 
   const onExtract = () => {
     if (!activeItem || !hasSelection) return;
-    void runAction("Extract faces", async () => {
-      const repair = requireRepair();
-      const extracted = await Promise.resolve(
-        repair.extractSelectedFaces(activeItem.mesh, selectedTris),
-      );
-      const adopted = document.adoptSceneMesh(store, extracted, `${activeItem.name} (Extract)`);
-      store.commitFrame();
-      setRevision((r) => r + 1);
-      return `Extracted ${selectedCount} faces as "${adopted.name}".`;
-    });
+    void runEdit(
+      "Extract faces",
+      activeItem,
+      (target) => extractFaces(target, selectedTris, `${activeItem.name} (Extract)`),
+      (item) => `Extracted ${selectedCount} faces as "${item.name}".`,
+    );
   };
 
   const onSplit = () => {
     if (!activeItem || !hasSelection) return;
-    void runAction("Split faces", async () => {
-      const repair = requireRepair();
-      const result = await Promise.resolve(
-        repair.splitSelectedFaces(activeItem.mesh, selectedTris),
-      );
-      writeMeshFaceSelection(toolState, activeItem.id, EMPTY_U32);
-      const adopted = document.adoptSceneMesh(store, result.detached, `${activeItem.name} (Split)`);
-      store.commitFrame();
-      setRevision((r) => r + 1);
-      return `Split ${result.removedTriangles} faces into "${adopted.name}".`;
-    });
+    void runEdit(
+      "Split faces",
+      activeItem,
+      (target) => detachFaces(target, selectedTris, `${activeItem.name} (Split)`),
+      ({ item, removedTriangles }) => `Split ${removedTriangles} faces into "${item.name}".`,
+    );
   };
 
   const onDelete = () => {
     if (!activeItem || !hasSelection) return;
-    void runAction("Delete faces", async () => {
-      const repair = requireRepair();
-      const result = await Promise.resolve(
-        repair.deleteSelectedFaces(activeItem.mesh, selectedTris),
-      );
-      writeMeshFaceSelection(toolState, activeItem.id, EMPTY_U32);
-      store.commitFrame();
-      setRevision((r) => r + 1);
-      return `Deleted ${result.removedTriangles} faces (${result.removedVertices} vertices).`;
-    });
+    void runEdit(
+      "Delete faces",
+      activeItem,
+      (target) => deleteFaces(target, selectedTris),
+      (result) => `Deleted ${result.removedTriangles} faces (${result.removedVertices} vertices).`,
+    );
   };
 
   const onFillMeshHoles = () => {
     if (!activeItem) return;
-    void runAction("Fill holes", async () => {
-      const repair = requireRepair();
-      const maxEdges = Math.max(1024, Math.round(select.islandMaxFaces));
-      const result = await Promise.resolve(repair.fillHoles(activeItem.mesh, { maxEdges }));
-      store.commitFrame();
-      setRevision((r) => r + 1);
-      const skippedCount = result.skipped.length + result.failed.length;
-      return skippedCount > 0
-        ? `Filled ${result.filled.length} mesh hole(s) (${skippedCount} skipped/failed).`
-        : `Filled ${result.filled.length} mesh hole(s).`;
-    });
+    void runEdit(
+      "Fill holes",
+      activeItem,
+      (target) => fillMeshHoles(target, Math.max(1024, Math.round(select.islandMaxFaces))),
+      ({ filled, skipped, failed }) => {
+        const left = skipped.length + failed.length;
+        return `Filled ${filled.length} mesh hole(s)${left > 0 ? ` (${left} skipped/failed)` : ""}.`;
+      },
+    );
   };
 
   const canConvertFromMask = Boolean(

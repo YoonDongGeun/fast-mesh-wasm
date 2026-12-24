@@ -2,11 +2,11 @@
 // its input parsing, the per-solver parameters it keeps locally, and the
 // actions that build and edit the FFD lattice, pick ARAP anchors and handles,
 // and run FFD, ARAP, Kelvinlets and XPBD on the active mesh under the
-// panel's protection (sculpt mask and pin box).
+// panel's protection (sculpt mask and pin box), each as a command of its own.
 import type { FfdOutsideMode, FreeformProtection, MeshHandle } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { useEffect, useState } from "react";
-import { useEditor } from "../../../editor-core/react";
+import { useCommandRunner, useEditor } from "../../../editor-core/react";
 import type { Wave6DeformState } from "../../../editor-core/state/types";
 import { buildProtectionOption } from "./deform-protection";
 import {
@@ -60,11 +60,11 @@ export function parseFinite(raw: string, fallback: number): number {
 
 /** The deform panel's state, synced with `wave6.deform`, and its actions. */
 export function useDeformPanel(store: SceneStore) {
-  const { toolState } = useEditor();
+  const { runner, toolState } = useEditor();
+  const { busy } = useCommandRunner();
   const { deform, items, sculptMask, activeMesh } = useDeformState(store);
   const activeItem = items.find((i) => i.mesh === activeMesh) ?? null;
 
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // Protection: Pin Box filter (0 = frozen, 1 = full move)
@@ -126,20 +126,17 @@ export function useDeformPanel(store: SceneStore) {
     });
   };
 
-  const runOp = async (label: string, fn: (mesh: MeshHandle) => Promise<void>) => {
+  /** Runs `fn` on the active mesh as a command: one undo step, unless it only reads (`recordHistory: false`). */
+  const runOp = async (label: string, fn: (mesh: MeshHandle) => Promise<void>, recordHistory = true) => {
     if (activeMesh === null) {
       setError("Load or select a mesh before running deformation.");
       return;
     }
-    setBusy(true);
-    setError(null);
-    try {
-      await fn(activeMesh);
-    } catch (err) {
-      setError(`${label}: ${formatError(err)}`);
-    } finally {
-      setBusy(false);
-    }
+    const onError = (err: unknown) => setError(`${label}: ${formatError(err)}`);
+    await runner.run({ label, detail: activeItem?.name, recordHistory, onError }, () => {
+      setError(null);
+      return fn(activeMesh);
+    });
   };
 
   // ---- Method and viewport tool ----
@@ -150,14 +147,18 @@ export function useDeformPanel(store: SceneStore) {
 
   // ---- FFD handlers ----
   const handleBuildLattice = () =>
-    void runOp("Build FFD Lattice", async (mesh) => {
-      const domain = requireDeformDomain(store);
-      const lattice = await domain.buildFfdLattice(mesh, deform.ffdDims, deform.ffdBasis, ffdPadding);
-      patch({
-        ffdLattice: lattice,
-        lastReport: `Built ${lattice.dims.join("x")} ${lattice.basis} FFD lattice.`,
-      });
-    });
+    void runOp(
+      "Build FFD Lattice",
+      async (mesh) => {
+        const domain = requireDeformDomain(store);
+        const lattice = await domain.buildFfdLattice(mesh, deform.ffdDims, deform.ffdBasis, ffdPadding);
+        patch({
+          ffdLattice: lattice,
+          lastReport: `Built ${lattice.dims.join("x")} ${lattice.basis} FFD lattice.`,
+        });
+      },
+      false,
+    );
 
   const handleMoveCp = () => {
     if (!deform.ffdLattice) {

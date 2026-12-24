@@ -81,14 +81,13 @@ const ENGINE_CALLERS = [
   // Hooks and views that begin the edit, or run the command, themselves.
   "app/testing/test-hook.ts",
   "editors/mesh/MeshToolStrip.tsx",
-  "editors/mesh/ViewportSelectionBar.tsx",
   "features/collision/ux/use-collision-rules.ts",
   "features/mesh-repair/ux/use-repair-runner.ts",
   "features/points/ux/use-point-cloud-ops.ts",
   "features/sculpt/ux/use-deform-drags.ts",
   "features/sculpt/ux/use-deform-panel.ts",
   "features/sculpt/ux/use-sculpt-stroke.ts",
-  "features/select/ux/use-face-selection-actions.ts",
+  "features/select/ux/face-edits.ts",
   "features/transform/ux/use-transform-fields.ts",
   "viewport/ux/gizmo-edit.ts",
   // Not the user's undo history: adding files, opening a project, the parser Worker's own scene.
@@ -100,7 +99,6 @@ const ENGINE_CALLERS = [
 /** The files that still open steps, or change the document, by themselves. Each leaves the list as it moves to edits. */
 const NOT_YET = {
   steps: [
-    "editors/mesh/ViewportSelectionBar.tsx",
     "engine/ops/mesh-snapshot.ts",
     "features/build-plate/ux/arrange.ts",
     "features/build-plate/ux/multi-clone.ts",
@@ -108,10 +106,8 @@ const NOT_YET = {
     "features/inspect/ux/surface-path-actions.ts",
     "features/mesh-edit/ux/segment-cut.ts",
     "features/polylines/ux/polyline-actions.ts",
-    "features/sculpt/ux/sculpt-remesh.ts",
   ],
   labels: [
-    "editors/mesh/ViewportSelectionBar.tsx",
     "features/mesh-edit/ui/SegmentCutPanel.tsx",
     "features/mesh-edit/ux/segment-cut.ts",
   ],

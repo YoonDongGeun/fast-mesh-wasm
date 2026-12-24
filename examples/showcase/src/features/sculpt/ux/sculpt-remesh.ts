@@ -42,8 +42,11 @@ export function dyntopoCursorRatio(
   return (opts.detailSize ?? 0.25) / Math.max(brushRadius, 1e-6);
 }
 
-/** Runs localized one-click Dyntopo subdivision/cleanup around the brush pick or the mesh's middle (#212), both local points. */
-export function applyDyntopoRoi(params: {
+/**
+ * Localized Dyntopo subdivision/cleanup around the brush pick or the mesh's
+ * middle (#212), both local points. Runs inside the edit of whoever calls it.
+ */
+export async function applyDyntopoRoi(params: {
   scene: Pick<SceneLike, "bounds"> & {
     applyDyntopo?: (
       mesh: MeshHandle,
@@ -53,11 +56,6 @@ export function applyDyntopoRoi(params: {
       pinned?: ArrayLike<number>,
     ) => unknown;
   };
-  store?: {
-    beginStep(): void;
-    endStep(): void;
-    cancelStep(): void;
-  };
   target: { mesh: MeshHandle; radius: number };
   brushPick: { mesh: MeshHandle; point: readonly [number, number, number] | null } | null;
   mask: SculptMask | null;
@@ -65,10 +63,7 @@ export function applyDyntopoRoi(params: {
   detail: number;
   brushRadius: number;
 }): Promise<void> {
-  const { scene, store, target, brushPick, mask, mode, detail, brushRadius } = params;
-  if (typeof scene.applyDyntopo !== "function") {
-    return Promise.resolve();
-  }
+  const { scene, target, brushPick, mask, mode, detail, brushRadius } = params;
   const center =
     brushPick !== null && brushPick.mesh === target.mesh && brushPick.point !== null
       ? brushPick.point
@@ -76,15 +71,7 @@ export function applyDyntopoRoi(params: {
   const roiRadius = Math.max(brushRadius, target.radius * 0.5);
   const opts = buildDyntopoOptions(mode, detail, target.radius);
   const pinned = mask !== null && mask.mesh === target.mesh ? mask.vertices : [];
-  store?.beginStep();
-  return Promise.resolve(scene.applyDyntopo(target.mesh, center, roiRadius, opts, pinned)).then(
-    () => {
-      store?.endStep();
-    },
-    () => {
-      store?.cancelStep();
-    },
-  );
+  await scene.applyDyntopo?.(target.mesh, center, roiRadius, opts, pinned);
 }
 
 /**
@@ -138,14 +125,10 @@ export function liveRemeshDue(dabsSinceLive: number, msSinceLive: number, runnin
  * Undo semantics for sculpt remeshes (the #129 open question): SAME step.
  *
  * Both the live passes and the stroke-end evening-out land inside the
- * stroke's open undo step on the sync scene, so one Ctrl+Z takes the whole
- * gesture (dabs and density fixes) back. A separate remesh step would fight
- * the stroke: undoing the stroke would leave its splits behind, and undoing
- * the remesh first would strand the dabs on a density they never painted.
- * The live pass must therefore never open or close a step itself; it just
- * repairs while the stroke's step is open. (On the Worker there is no step
- * nesting — one step per batch of dabs — so the passes land as their own steps
- * there; that divergence is inherent to the Worker scene, not a choice.)
+ * stroke's edit, so one Ctrl+Z takes the whole gesture (dabs and density
+ * fixes) back. A separate remesh step would fight the stroke: undoing the
+ * stroke would leave its splits behind, and undoing the remesh first would
+ * strand the dabs on a density they never painted.
  */
 
 export interface RegionSphere {

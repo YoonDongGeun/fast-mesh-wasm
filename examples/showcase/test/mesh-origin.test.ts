@@ -500,7 +500,6 @@ for (const [mode, open] of [
       await h.settle(
         applyDyntopoRoi({
           scene: store.scene as Scene,
-          store,
           target: item,
           brushPick: null,
           mask: null,

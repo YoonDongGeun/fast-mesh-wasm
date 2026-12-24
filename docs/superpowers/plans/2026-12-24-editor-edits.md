@@ -174,7 +174,7 @@ class Edits { constructor(options: EditsOptions); /* 6.2절 */ dispose(): void }
 
 **Files:** 7절 3단계 표의 `use-face-selection-actions.ts`, `ViewportSelectionBar.tsx`, `use-deform-panel.ts`, `sculpt-remesh.ts`, `MeshToolStrip.tsx`, `test-hook.ts`의 `runRepair`. Test: `test/edits/one-shot-select-sculpt.test.tsx`.
 
-- [ ] 표의 줄마다: 실제 엔진에서 단계 1, 줄 1(표의 이름), 되돌리면 처음, 중간에 실패시키면 단계 0. FAIL → `runner.run`으로 묶기 → PASS → `NOT_YET`에서 빼기 → 커밋.
+- [x] 표의 줄마다: 실제 엔진에서 단계 1, 줄 1(표의 이름), 되돌리면 처음, 중간에 실패시키면 단계 0. FAIL → `runner.run`으로 묶기 → PASS → `NOT_YET`에서 빼기 → 커밋.
 
 ### Task 12: 프린트 준비, 격자, 배치 찍기, Nudge, 자르기, 배열 (3단계 나)
 
