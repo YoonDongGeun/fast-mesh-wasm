@@ -16,13 +16,14 @@ import { computeHitPointAndWorldNormal } from "../src/features/mesh-edit/ux/surf
 import { worldExtent } from "../src/features/mesh-repair/ux/wrap";
 import { keepSection } from "../src/features/polylines/ux/polyline-actions";
 import { grabLocalDelta } from "../src/features/sculpt/ux/sculpt";
-import { buildScreenSelectOptions } from "../src/features/select/ux/screen-select";
+import { screenSelectOptions } from "../src/features/select/ux/screen-select";
 import { landmarkPairs, landmarkResiduals, planeToLocal, planeToWorld } from "../src/features/transform/ux/align-tools";
 import { applyTransform, readPlacedMesh } from "../src/features/transform/ux/placement-helpers";
 import { keptTranslation, moveToOrigin, worldBounds, worldPoint } from "../src/features/transform/ux/placement-math";
 import { placementToValues, scaleFactor, valuesToPlacement } from "../src/features/transform/ux/transform-math";
 import { drawOrigin } from "../src/shared/ux/draw-origin";
 import { worldCenter } from "../src/shared/ux/mesh-center";
+import { poseOf } from "../src/viewport/ux/three-viewport-adapter";
 import { asEdit, createTestEditor } from "./helpers/editor-harness";
 
 const cleanups: (() => void)[] = [];
@@ -260,7 +261,7 @@ describe("one world, however it is stored (#289)", () => {
       const camera = new THREE.PerspectiveCamera(45, 1.3, 0.1, 50);
       camera.position.set(...add(put.at, [4, -3, 2.5]));
       camera.lookAt(...add(put.at, [0.1, 0, 0]));
-      const options = buildScreenSelectOptions(camera, true, true);
+      const options = screenSelectOptions(poseOf(camera), { visibleOnly: true, backfaceCull: true });
       const shape = { kind: "rect", minNdc: [-0.31, -0.27], maxNdc: [0.43, 0.39] } as const;
       const got = h.scene.selectFacesScreen(mesh, shape, options);
       expect(got.length).toBeGreaterThan(10);

@@ -63,10 +63,6 @@ describe("Showcase Wave 6 EditorDocument/EditorTools & adoptSceneMesh", () => {
 
     toolState.updateWave6((prev) => ({
       ...prev,
-      select: {
-        ...prev.select,
-        activeTool: "lasso",
-      },
       deform: { ...prev.deform, activeTool: "ffdCage" },
     }));
 
@@ -74,7 +70,6 @@ describe("Showcase Wave 6 EditorDocument/EditorTools & adoptSceneMesh", () => {
 
     toolState.disarmWave6Tools();
     const afterDisarm = toolState.getSnapshot().wave6;
-    expect(afterDisarm.select.activeTool).toBeNull();
     expect(afterDisarm.deform.activeTool).toBeNull();
     expect(doc.getSnapshot().selectedFaces).toEqual({ [adopted.id]: new Uint32Array([0, 1]) });
 

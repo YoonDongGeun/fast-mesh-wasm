@@ -22,7 +22,6 @@ export function ViewportQuickBar(props: {
   const sculpt = useToolState((s) => s.sculpt);
   const maskPaint = useToolState((s) => s.maskPaint);
   const { hidesGizmo } = useToolViewport();
-  const wave6Select = useToolState((s) => s.wave6.select.activeTool);
 
   const disarmInteractive = () => {
     toolState.setSculpt(null);
@@ -30,7 +29,7 @@ export function ViewportQuickBar(props: {
     toolState.disarmWave6Tools();
   };
 
-  const isSelectIdle = sculpt === null && !maskPaint && wave6Select === null && activeTool === null;
+  const isSelectIdle = sculpt === null && !maskPaint && activeTool === null;
 
   const activateSelect = () => {
     disarmInteractive();

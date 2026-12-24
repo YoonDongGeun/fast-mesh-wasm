@@ -1,30 +1,21 @@
 // The Modeling panel's extrude section (#262): Extrude Faces and Extrude Base
 // bound directly to `editor.commands.modeling.{extrudeFaces,extrudeBase}`.
-import type { SceneStore } from "fast-mesh-wasm/store";
 import { useState } from "react";
 import { extrudeFacesBlocked, type SignedAxis } from "../../../editor-core/commands";
-import { useCommandRunner, useDocument, useEditor, useEditorStore } from "../../../editor-core/react";
+import { useCommandRunner, useEditor, useEditorStore } from "../../../editor-core/react";
 import type { Item } from "../../../editor-core/state/types";
 import { LengthInput } from "../../../shared/ui/LengthInput";
 import type { LengthUnit } from "../../../shared/ux/units";
-import { EMPTY_U32, sanitizeSelectedTriangles } from "../../select/ux/face-sets";
-import { useSceneRevision } from "../../select/ux/use-scene-revision";
+import { selectedFacesOf } from "../../select/ux/face-selection-ops";
+import { useSelectedFaces } from "../../select/ux/use-selected-faces";
 import { BASE_DIRECTIONS, type BasePlaneMode, FACE_DIRECTIONS } from "../ux/extrude";
 
-function liveSelection(selected: Uint32Array | undefined, store: SceneStore, item: Item): Uint32Array {
-  if (selected === undefined || selected.length === 0) {
-    return EMPTY_U32;
-  }
-  return sanitizeSelectedTriangles(store.scene.views(item.mesh).indices(), selected);
-}
-
 export function ExtrudeSection(props: {
-  store: SceneStore;
   /** The selected mesh, else the first one. */
   activeItem: Item | null;
   units: LengthUnit;
 }) {
-  const { store, activeItem, units } = props;
+  const { activeItem, units } = props;
   const editor = useEditor();
   const cmd = editor.commands.modeling;
   const m = useEditorStore(cmd.state, (s) => s);
@@ -32,10 +23,7 @@ export function ExtrudeSection(props: {
   const [atState, setAtState] = useState(0);
   const [crossing, setCrossing] = useState<{ item: Item; faces: Uint32Array } | null>(null);
 
-  const selected = useDocument((s) => (activeItem === null ? undefined : s.selectedFaces[activeItem.id]));
-  useSceneRevision(store);
-  const selectedFaces = activeItem === null ? EMPTY_U32 : liveSelection(selected, store, activeItem);
-  const selectedCount = selectedFaces.length;
+  const selectedCount = useSelectedFaces(activeItem).length;
 
   const baseDirection = m.extrudeDirection;
   const plane: BasePlaneMode = m.extrudeTargetZ === null ? "below" : "at";
@@ -64,7 +52,7 @@ export function ExtrudeSection(props: {
     setCrossing(null);
     const r = await cmd.extrudeFaces.execute({
       mesh: item.mesh,
-      triangles: liveSelection(editor.document.getSnapshot().selectedFaces[item.id], store, item),
+      triangles: selectedFacesOf(editor, item),
       distance,
       direction: faceDirection,
     });

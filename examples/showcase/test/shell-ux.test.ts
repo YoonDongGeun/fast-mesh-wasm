@@ -12,7 +12,6 @@ import { filterCommands } from "../src/shell/ux/command-search";
 const IDLE: HintState = {
   sculpting: false,
   maskPaint: false,
-  selectTool: null,
   deformTool: null,
   selected: false,
   coarse: false,
@@ -41,15 +40,13 @@ describe("viewport hint", () => {
     const all: HintState = {
       sculpting: true,
       maskPaint: true,
-      selectTool: "lasso",
       deformTool: "ffdCage",
       selected: true,
       coarse: true,
     };
     expect(viewportHint(all)).toBe("Hover any visible mesh to see brush · drag to sculpt · Esc disarms");
     expect(viewportHint({ ...all, sculpting: false })).toBe("Hover any visible mesh · drag to paint mask · Esc disarms");
-    expect(viewportHint({ ...all, sculpting: false, maskPaint: false })).toBe("Use lasso selection on mesh · Esc disarms");
-    const deform = { ...all, sculpting: false, maskPaint: false, selectTool: null };
+    const deform = { ...all, sculpting: false, maskPaint: false };
     expect(viewportHint(deform)).toBe("Drag deformation handle in viewport · Esc disarms");
     expect(viewportHint({ ...deform, deformTool: null, tool: "Click Point A" })).toBe("Click Point A");
   });

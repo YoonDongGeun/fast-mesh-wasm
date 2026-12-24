@@ -1,123 +1,29 @@
-// Face selection's scene and app calls (#233): which mesh the tools act
-// on, how new faces join those selected (`EditorDocument.setSelectedFaces`),
-// raycasts that skip hidden meshes, and the screen-shape selection through
-// `store.scene.repair`.
-import type { MeshHandle, RayHit, ScreenSelectOptions, ScreenSelectionShape, Vec3 } from "fast-mesh-wasm";
+// Which mesh face selection is about when none is pointed at, and which of its
+// faces are selected.
+import type { MeshHandle } from "fast-mesh-wasm";
 import { meshState, type SceneStore } from "fast-mesh-wasm/store";
 import type { EditorDocument } from "../../../editor-core/document/editor-document";
 import type { Item } from "../../../editor-core/document/types";
-import type { Wave6SelectState } from "../../../editor-core/state/types";
-import { combineFaceSelection, EMPTY_U32, sanitizeSelectedTriangles } from "./face-sets";
+import type { Editor } from "../../../editor-core/editor";
+import { EMPTY_U32, sanitizeSelectedTriangles } from "./face-sets";
 
-const RAYCAST_HIDDEN_SKIP_LIMIT = 8;
-
-/** Whether the mesh is shown (an unknown mesh counts as shown). */
 export function isItemVisible(store: SceneStore, mesh: MeshHandle): boolean {
-  const st = meshState(store.getSnapshot(), mesh);
-  return st ? st.desired.visible : true;
+  return meshState(store.getSnapshot(), mesh).desired.visible;
 }
 
-/** Resolves the active item (primary selection when present, else first visible item). */
+/** The selected mesh, or else the first that shows. */
 export function resolveActiveSelectItem(
-  doc: Pick<EditorDocument, "getSnapshot">,
+  doc: Pick<EditorDocument, "getSnapshot" | "itemOf">,
   store: SceneStore,
 ): Item | null {
-  const items = doc.getSnapshot().items;
-  const primary = store.getSnapshot().selection;
-  if (primary !== null) {
-    const matched = items.find((it) => it.mesh === primary);
-    if (matched) {
-      return matched;
-    }
-  }
-  return items.find((it) => isItemVisible(store, it.mesh)) ?? items[0] ?? null;
+  const { selection } = store.getSnapshot();
+  const { items } = doc.getSnapshot();
+  const selected = selection === null ? undefined : doc.itemOf(selection);
+  return selected ?? items.find((i) => isItemVisible(store, i.mesh)) ?? items[0] ?? null;
 }
 
-/** Where the selected faces are kept. */
-type SelectedFaces = Pick<EditorDocument, "getSnapshot" | "setSelectedFaces">;
-
-/**
- * Combines `incoming` with the item's current selection (sanitized against
- * its live triangles now, so a selection made before an edit cannot bring
- * back dead slots) by `mode`, stores it and returns it.
- */
-export function commitFaceSelection(
-  doc: SelectedFaces,
-  store: SceneStore,
-  item: Item,
-  incoming: Uint32Array,
-  mode: Wave6SelectState["combineMode"],
-): Uint32Array {
-  const indices = store.scene.views(item.mesh).indices();
-  const current = sanitizeSelectedTriangles(
-    indices,
-    doc.getSnapshot().selectedFaces[item.id] ?? EMPTY_U32,
-  );
-  const combined = sanitizeSelectedTriangles(indices, combineFaceSelection(current, incoming, mode));
-  doc.setSelectedFaces(item.id, combined);
-  return combined;
-}
-
-/** Raycasts visible scene meshes through `store.scene.inspect.raycast`, skipping hidden meshes. */
-export async function raycastVisibleItem(
-  store: SceneStore,
-  items: readonly Item[],
-  origin: Readonly<Vec3>,
-  direction: Readonly<Vec3>,
-  backfaceCull: boolean,
-): Promise<{ item: Item; hit: RayHit } | null> {
-  const inspect = store.scene.inspect;
-  if (!inspect) {
-    return null;
-  }
-  const byMesh = new Map<MeshHandle, Item>();
-  for (const item of items) {
-    if (isItemVisible(store, item.mesh)) {
-      byMesh.set(item.mesh, item);
-    }
-  }
-  if (byMesh.size === 0) {
-    return null;
-  }
-
-  let minDistance = 0;
-  for (let step = 0; step < RAYCAST_HIDDEN_SKIP_LIMIT; step++) {
-    const hit = await Promise.resolve(
-      inspect.raycast(origin, direction, {
-        minDistance,
-        cull: backfaceCull ? "back" : "none",
-      }),
-    );
-    if (!hit) {
-      return null;
-    }
-    const item = byMesh.get(hit.mesh);
-    if (item) {
-      return { item, hit };
-    }
-    minDistance = hit.distance + 1e-4;
-  }
-  return null;
-}
-
-/** Runs `repair.selectFacesScreen`, combines with `combineMode`, and selects the result. */
-export async function applyScreenFaceSelection(params: {
-  document: SelectedFaces;
-  store: SceneStore;
-  item: Item;
-  shape: ScreenSelectionShape;
-  options: ScreenSelectOptions;
-  combineMode: Wave6SelectState["combineMode"];
-}): Promise<Uint32Array> {
-  const repair = params.store.scene.repair;
-  if (!repair) {
-    return EMPTY_U32;
-  }
-  const incoming = await Promise.resolve(
-    repair.selectFacesScreen(params.item.mesh, params.shape, params.options),
-  );
-  const current = params.document.getSnapshot().selectedFaces[params.item.id] ?? EMPTY_U32;
-  const combined = combineFaceSelection(current, incoming, params.combineMode);
-  params.document.setSelectedFaces(params.item.id, combined);
-  return combined;
+/** The faces selected on a mesh, without those that are no longer there. */
+export function selectedFacesOf({ document, store }: Pick<Editor, "document" | "store">, item: Item): Uint32Array {
+  const faces = document.getSnapshot().selectedFaces[item.id];
+  return faces === undefined ? EMPTY_U32 : sanitizeSelectedTriangles(store.scene.views(item.mesh).indices(), faces);
 }

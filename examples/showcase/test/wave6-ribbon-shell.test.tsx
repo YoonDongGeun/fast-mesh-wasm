@@ -26,7 +26,7 @@ import { PointsPanel } from "../src/features/points/ui/PointsPanel";
 import { DeformPanel } from "../src/features/sculpt/ui/DeformPanel";
 import { FaceSelectionMarquee } from "../src/features/select/ui/FaceSelectionLayer";
 import { SelectPanel } from "../src/features/select/ui/SelectPanel";
-import { setFaceSelectionMarquee } from "../src/features/select/ux/face-selection-marquee";
+import { FaceSelectTool } from "../src/features/select/tools/face-select-tool";
 import type { Loader } from "../src/io/loader";
 import type { EditorFileActions } from "../src/shell/editors/registry";
 import { buildCommandPaletteItems } from "../src/shell/ux/command-registry";
@@ -38,7 +38,6 @@ import { createTestEditor } from "./helpers/editor-harness";
 const cleanups: (() => Promise<void> | void)[] = [];
 
 afterEach(async () => {
-  setFaceSelectionMarquee(null);
   vi.restoreAllMocks();
   for (const fn of cleanups.splice(0).reverse()) {
     await fn();
@@ -51,6 +50,7 @@ function createMockScene(): Scene {
     addMesh: () => ({ __mesh: ++nextId }) as unknown as MeshHandle,
     removeMesh: () => {},
     onChanges: () => () => {},
+    onPermanent: () => () => {},
     canUndo: () => false,
     canRedo: () => false,
     views: () => ({
@@ -92,7 +92,7 @@ describe("Wave 6 Shell Slot Routing, CommandPalette & Lazy Wasm Safety", () => {
   it("mounts all Wave 6 panels and FaceSelectionMarquee in jsdom without Wasm init and handles ToolStrip + CommandPalette tools", async () => {
     const mockScene = createMockScene();
     const store = createSceneStore(mockScene);
-    const { editor } = createTestEditor();
+    const { editor } = createTestEditor({ store });
     const item = editor.document.addMesh(store, {
       name: "ShellPart",
       positions: Float64Array.from([0, 0, 0, 1, 0, 0, 0, 1, 0]),
@@ -138,7 +138,7 @@ describe("Wave 6 Shell Slot Routing, CommandPalette & Lazy Wasm Safety", () => {
                 onResetView: () => {},
               }),
               createElement(FaceSelectionMarquee),
-              createElement(SelectPanel, { store }),
+              createElement(SelectPanel),
               createElement(DeformPanel, { store }),
               createElement(PointsPanel, { store }),
               createElement(ModelingPanel),
@@ -174,29 +174,22 @@ describe("Wave 6 Shell Slot Routing, CommandPalette & Lazy Wasm Safety", () => {
     await act(async () => {
       lassoBtn.click();
     });
-    expect(editor.toolState.getSnapshot().wave6.select.activeTool).toBe("lasso");
+    expect(editor.toolbox.getSnapshot()).toEqual({ tool: "faceSelect", subTool: "lasso" });
 
-    // Marquee SVG renders when marquee state is active
-    await act(async () => {
-      setFaceSelectionMarquee({
-        kind: "box",
-        x0: 10,
-        y0: 20,
-        x1: 120,
-        y1: 90,
-        width: 400,
-        height: 300,
-      });
-    });
+    // The outline shows over the viewport while it is dragged.
+    const { marquee } = editor.toolbox.get(FaceSelectTool)!;
+    await act(async () => marquee.set({ kind: "lasso", points: [[10, 20], [120, 90]] }));
     expect(container.querySelector('[data-select-marquee-overlay="true"]')).not.toBeNull();
+    await act(async () => marquee.set(null));
+    expect(container.querySelector('[data-select-marquee-overlay="true"]')).toBeNull();
 
-    // Gizmo Scale button in ViewportQuickBar disarms active Wave 6 tools cleanly
+    // A gizmo mode turns off what hides the gizmo; the panel stays.
     const scaleBtn = container.querySelector<HTMLButtonElement>('[data-vqb-action="scale"]')!;
     await act(async () => {
       scaleBtn.click();
     });
     expect(onSetMode).toHaveBeenCalledWith("scale");
-    expect(editor.toolState.getSnapshot().wave6.select.activeTool).toBeNull();
+    expect(editor.toolbox.getSnapshot()).toEqual({ tool: "faceSelect", subTool: null });
 
     // Switch to Sculpt -> Deform tool button & DeformPanel ARAP algorithm
     const sculptTab = container.querySelector<HTMLButtonElement>('[data-ribbon-tab="sculpt"]')!;

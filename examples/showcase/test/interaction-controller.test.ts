@@ -43,9 +43,6 @@ function armKind(editor: Editor, kind: InteractionKind): void {
     case "maskPaint":
       toolState.setMaskPaint(true);
       break;
-    case "wave6Select":
-      toolState.updateWave6((w) => ({ ...w, select: { ...w.select, activeTool: "lasso" } }));
-      break;
     case "wave6Deform":
       toolState.updateWave6((w) => ({ ...w, deform: { ...w.deform, activeTool: "ffdCage" } }));
       break;
@@ -55,7 +52,6 @@ function armKind(editor: Editor, kind: InteractionKind): void {
 const ALL_KINDS_IN_PRIORITY_ORDER: readonly InteractionKind[] = [
   "sculpt",
   "maskPaint",
-  "wave6Select",
   "wave6Deform",
 ];
 
@@ -99,14 +95,6 @@ describe("InteractionController (#307)", () => {
         showsPickCursor: false,
         preservesSelectionOnClick: false,
       },
-      wave6Select: {
-        active: "wave6Select",
-        ownsPointer: true,
-        suppressesGizmo: true,
-        suppressesMeshClick: true,
-        showsPickCursor: true,
-        preservesSelectionOnClick: false,
-      },
       wave6Deform: {
         active: "wave6Deform",
         ownsPointer: true,
@@ -132,12 +120,12 @@ describe("InteractionController (#307)", () => {
 
   it("orders overlapping interactions by priority and ORs boolean capabilities", () => {
     const { editor, toolState } = createTestEditor();
-    // maskPaint (no pick cursor) + wave6Select (pick cursor)
-    armKind(editor, "wave6Select");
+    // sculpt (pick cursor) + maskPaint (no pick cursor)
     armKind(editor, "maskPaint");
-    expect(getActiveInteractions(toolState.getSnapshot())).toEqual(["maskPaint", "wave6Select"]);
+    armKind(editor, "sculpt");
+    expect(getActiveInteractions(toolState.getSnapshot())).toEqual(["sculpt", "maskPaint"]);
     expect(getInteractionCapabilities(toolState.getSnapshot())).toEqual({
-      active: "maskPaint",
+      active: "sculpt",
       ownsPointer: true,
       suppressesGizmo: true,
       suppressesMeshClick: true,
@@ -161,26 +149,19 @@ describe("InteractionController (#307)", () => {
     // 2. maskPaint
     expect(dismissActiveInteraction(toolState)).toBe(true);
     expect(toolState.getSnapshot().maskPaint).toBe(false);
-    expect(getActiveInteraction(toolState.getSnapshot())).toBe("wave6Select");
+    expect(getActiveInteraction(toolState.getSnapshot())).toBe("wave6Deform");
 
-    // 3. wave6 (disarms select and deform together)
+    // 3. deform
     expect(dismissActiveInteraction(toolState)).toBe(true);
-    expect(toolState.getSnapshot().wave6.select.activeTool).toBeNull();
     expect(toolState.getSnapshot().wave6.deform.activeTool).toBeNull();
     expect(getActiveInteraction(toolState.getSnapshot())).toBeNull();
     expect(dismissActiveInteraction(toolState)).toBe(false);
   });
 
-  it("disarms wave6Deform via dismissActiveInteraction, and wave6Select with it via disarmForGizmoMode", () => {
+  it("disarms wave6Deform for a gizmo mode", () => {
     const { editor, toolState } = createTestEditor();
     armKind(editor, "wave6Deform");
-    expect(dismissActiveInteraction(toolState)).toBe(true);
-    expect(toolState.getSnapshot().wave6.deform.activeTool).toBeNull();
-
-    armKind(editor, "wave6Select");
-    armKind(editor, "wave6Deform");
     disarmForGizmoMode(toolState);
-    expect(toolState.getSnapshot().wave6.select.activeTool).toBeNull();
     expect(toolState.getSnapshot().wave6.deform.activeTool).toBeNull();
   });
 
@@ -188,7 +169,6 @@ describe("InteractionController (#307)", () => {
     const { editor, toolState } = createTestEditor();
     armKind(editor, "sculpt");
     expect(getInteractionWorkspaceTarget(toolState.getSnapshot(), "sculpt")).toBe("sculpt");
-
-    expect(getInteractionWorkspaceTarget(toolState.getSnapshot(), "wave6Select")).toBeNull();
+    expect(getInteractionWorkspaceTarget(toolState.getSnapshot(), "maskPaint")).toBeNull();
   });
 });

@@ -78,16 +78,6 @@ export const INTERACTION_DESCRIPTORS: readonly InteractionDescriptor[] = [
     workspaceTarget: () => "sculpt",
   },
   {
-    kind: "wave6Select",
-    isActive: (snap) => snap.wave6.select.activeTool !== null,
-    ownsPointer: true,
-    suppressesGizmo: true,
-    suppressesMeshClick: true,
-    showsPickCursor: true,
-    preservesSelectionOnClick: false,
-    dismiss: (host) => host.disarmWave6Tools(),
-  },
-  {
     kind: "wave6Deform",
     isActive: (snap) => snap.wave6.deform.activeTool !== null,
     ownsPointer: true,

@@ -138,7 +138,7 @@ export function ModelingPanel(props: { tool?: ModelingToolId | null }) {
           ) : null}
 
           {/* ---- Extrude Faces & Base (#262) ---- */}
-          {show("extrude") ? <ExtrudeSection store={store} activeItem={activeItem} units={units} /> : null}
+          {show("extrude") ? <ExtrudeSection activeItem={activeItem} units={units} /> : null}
 
           {/* ---- Convex Hull ---- */}
           {show("convexHull") ? (

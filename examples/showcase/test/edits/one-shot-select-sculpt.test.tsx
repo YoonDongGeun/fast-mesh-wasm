@@ -49,14 +49,14 @@ describe("faces that are selected", () => {
       const box = add("Box", cube());
       const select = () => w.editor.document.setSelectedFaces(box.id, FACES);
       const edit = { label, detail: "Box", failAt: [[w.scene.repair, name] as const] };
-      await expectOneEditPerClick(w, <SelectPanel store={w.store} />, button, edit, select);
+      await expectOneEditPerClick(w, <SelectPanel />, button, edit, select);
     });
   }
 
   it("select panel: Fill Holes", async () => {
     const { positions, indices } = cube();
     add("Open box", { positions, indices: indices.slice(6) });
-    await expectOneEditPerClick(w, <SelectPanel store={w.store} />, '[data-select-action="fill-holes"]', {
+    await expectOneEditPerClick(w, <SelectPanel />, '[data-select-action="fill-holes"]', {
       label: "Fill Holes",
       detail: "Open box",
       failAt: [[w.scene.repair, "fillHoles"]],

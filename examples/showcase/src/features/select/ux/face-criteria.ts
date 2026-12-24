@@ -6,6 +6,7 @@
 // vertex fans in linear time. Results are ascending triangle slots. Pure,
 // for tests (the pause is injectable).
 import type { Vec3 } from "fast-mesh-wasm";
+import type { CameraPose } from "fast-mesh-wasm/editor";
 
 /** Waits for the event loop, between slices. */
 export type Pause = () => Promise<void>;
@@ -171,34 +172,25 @@ export async function selectByArea(
   return maskToSlots(mask);
 }
 
-/** Where the camera is and where it looks, in world coordinates. */
-export interface CameraPose {
-  eye: Vec3;
-  /** The view direction (need not be unit length). */
-  forward: Vec3;
-  /** An orthographic camera looks along `forward` everywhere; a perspective one from `eye`. */
-  orthographic: boolean;
-}
-
 /**
  * Faces turned towards the camera: the angle between the face's normal and
  * the direction to the camera is at most `maxAngleDeg` (from the face's
- * centroid to the eye for a perspective camera, against `forward` for an
- * orthographic one). Occlusion is not considered; zero-area faces have no
+ * centroid to the eye for a perspective camera, against the view direction for
+ * a parallel projection). Occlusion is not considered; zero-area faces have no
  * normal and never match.
  */
 export async function selectFacingCamera(
   geom: MeshGeometry,
-  camera: CameraPose,
+  camera: Pick<CameraPose, "position" | "direction" | "fov">,
   maxAngleDeg: number,
   pause: Pause = yieldToEventLoop,
 ): Promise<Uint32Array> {
   const mask = new Uint8Array(triangleSlots(geom));
   const n = new Float64Array(3);
   const cosLimit = Math.cos((Math.min(Math.max(maxAngleDeg, 0), 180) * Math.PI) / 180);
-  const look = unit(camera.forward);
-  const [ex, ey, ez] = camera.eye;
-  const ortho = camera.orthographic;
+  const look = unit(camera.direction);
+  const [ex, ey, ez] = camera.position;
+  const ortho = camera.fov === null;
   await forEachWorldTriangle(geom, pause, (t, c) => {
     const len = crossInto(c, n);
     if (!(len > 0)) {

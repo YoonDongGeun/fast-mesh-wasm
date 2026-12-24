@@ -103,21 +103,26 @@ export abstract class ShowcaseTool<TState extends object = object> extends Tool<
     if (ray === null) {
       return false;
     }
+    this.ask(() => this.meets(ray, options), (hit) => land(hit, ray));
+    return true;
+  }
+
+  /** Asks the engine, in turn, and hands the answer to `land`, unless the tool was left by then. */
+  protected ask<T>(question: () => T | Promise<T>, land: (answer: T) => void | Promise<void>): void {
     const life = this.#life;
     this.inTurn(async () => {
       if (life.aborted) {
         return;
       }
-      const [answer] = await Promise.allSettled([this.#meets(ray, options)]);
+      const [answer] = await Promise.allSettled([question()]);
       if (life.aborted) {
         return;
       }
       if (answer.status === "rejected") {
         throw answer.reason;
       }
-      await land(answer.value, ray);
+      await land(answer.value);
     });
-    return true;
   }
 
   /** Runs `run` after the clicks before it, and the clicks after it once it is done. */
@@ -157,7 +162,7 @@ export abstract class ShowcaseTool<TState extends object = object> extends Tool<
     while (!life.aborted && this.#over !== null && this.#over !== asked) {
       asked = this.#over;
       try {
-        const hit = await this.#meets(asked, options);
+        const hit = await this.meets(asked, options);
         if (!life.aborted && this.#over !== null) {
           show(hit);
         }
@@ -173,7 +178,8 @@ export abstract class ShowcaseTool<TState extends object = object> extends Tool<
     }
   }
 
-  #meets({ origin, direction }: PointerRay, { accept, ...options }: PickOptions = {}): Promise<RayHit | null> {
+  /** The first surface in the way of a ray, past hidden meshes and those not accepted. */
+  protected meets({ origin, direction }: PointerRay, { accept, ...options }: PickOptions = {}): Promise<RayHit | null> {
     const { store } = this.editor;
     const shows = (mesh: MeshHandle) =>
       meshState(store.getSnapshot(), mesh).desired.visible && (accept === undefined || accept(mesh));

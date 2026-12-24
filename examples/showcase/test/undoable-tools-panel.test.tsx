@@ -134,7 +134,7 @@ describe("the panels' mesh-making buttons", () => {
     const h = open();
     const box = addBox(h, "Box");
     h.store.select(box.mesh);
-    const host = mount(h, <SelectPanel store={h.store} />);
+    const host = mount(h, <SelectPanel />);
     for (const [action, name, left] of [
       ["extract", "Box (Extract)", 12],
       ["split", "Box (Split)", 10],

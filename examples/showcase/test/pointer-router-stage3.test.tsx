@@ -2,8 +2,8 @@
 // Stage 3 verification tests:
 // - 3D handle drags (`useSectionDrag`) capture via `PointerRouter` (`layer: "handle"`)
 //   and lock/unlock `orbit.enabled` exclusively through `NavigationLock`
-// - `useFaceSelectionTools` box marquee drag locks navigation on capture, updates marquee,
-//   and cleanly releases on pointerup or multi-touch interruption
+// - the drag of a tool (the box of `FaceSelectTool`) locks navigation on capture and
+//   releases it when a second finger lands
 // - `useHoverRay` passively observes moves via `PointerRouter` without blocking camera
 import type { MeshHandle, RayHit, Scene } from "fast-mesh-wasm";
 import { createSceneStore } from "fast-mesh-wasm/store";
@@ -14,12 +14,12 @@ import type { TrackballControls } from "three/addons/controls/TrackballControls.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Editor } from "../src/editor-core";
 import { EditorProvider } from "../src/editor-core/react";
-import { getFaceSelectionMarquee } from "../src/features/select/ux/face-selection-marquee";
-import { useFaceSelectionTools } from "../src/features/select/ux/use-face-selection-tools";
+import { FaceSelectTool } from "../src/features/select/tools/face-select-tool";
 import { useSectionDrag } from "../src/features/inspect/ux/use-section-drag";
 import { ThreeViewportAdapter } from "../src/viewport/ux/three-viewport-adapter";
 import { useHoverRay } from "../src/viewport/ux/use-hover-ray";
 import { ViewportRuntimeProvider } from "../src/viewport/ux/viewport-runtime";
+import { addTools } from "./helpers/tools";
 
 const mockThreeState = {
   camera: new THREE.PerspectiveCamera(45, 400 / 300, 0.1, 100),
@@ -193,53 +193,25 @@ describe("Stage 3 PointerRouter integration (handles, drags, and hover)", () => 
     expect(canvas.style.cursor).toBe("");
   });
 
-  it("useFaceSelectionTools captures box marquee via PointerRouter and cancels cleanly on multi-touch", async () => {
-    const { store, editor, canvas, camera, gl, fakeOrbit, adapter } = makeRig();
-
+  it("a tool that is dragged holds the camera still, and lets go of it when a second finger lands", () => {
+    const { store, editor, canvas, fakeOrbit } = makeRig();
+    addTools(editor, FaceSelectTool);
+    const { marquee } = editor.toolbox.get(FaceSelectTool)!;
     const m1 = store.addMesh(new Float64Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), new Uint32Array([0, 1, 2]));
     editor.document.listMesh(m1, { name: "BoxTarget", triangles: 1, center: [0, 0, 0], radius: 1 });
     store.select(m1);
-    editor.toolState.updateWave6((prev) => ({ ...prev, select: { ...prev.select, activeTool: "box" } }));
+    editor.openTool("faceSelect", "box");
 
-    function Harness() {
-      useFaceSelectionTools(store, camera, gl, "box");
-      return null;
-    }
-
-    const host = document.createElement("div");
-    const root = createRoot(host);
-    cleanups.push(() => act(() => root.unmount()));
-    await act(async () => {
-      root.render(
-        <EditorProvider editor={editor}>
-          <ViewportRuntimeProvider runtime={adapter.runtime}>
-            <Harness />
-          </ViewportRuntimeProvider>
-        </EditorProvider>,
-      );
-    });
-
-    canvas.dispatchEvent(
-      pointerEvent("pointerdown", { clientX: 50, clientY: 50, pointerId: 10, pointerType: "touch", isPrimary: true }),
-    );
+    const finger = { pointerId: 10, pointerType: "touch" };
+    canvas.dispatchEvent(pointerEvent("pointerdown", { ...finger, clientX: 50, clientY: 50 }));
     expect(fakeOrbit.enabled).toBe(false);
-    expect(getFaceSelectionMarquee()?.kind).toBe("box");
+    canvas.dispatchEvent(pointerEvent("pointermove", { ...finger, clientX: 150, clientY: 120 }));
+    expect(marquee.get()).toEqual({ kind: "box", points: [[50, 50], [150, 50], [150, 120], [50, 120]] });
 
-    canvas.dispatchEvent(
-      pointerEvent("pointermove", { clientX: 150, clientY: 120, pointerId: 10, pointerType: "touch", isPrimary: true }),
-    );
-    const mq = getFaceSelectionMarquee();
-    expect(mq?.kind).toBe("box");
-    if (mq?.kind === "box") {
-      expect(mq.x1).toBe(150);
-      expect(mq.y1).toBe(120);
-    }
-
-    // 2nd finger lands -> cancels capture via onCaptureLost, clears marquee, restores orbit
     canvas.dispatchEvent(
       pointerEvent("pointerdown", { clientX: 220, clientY: 120, pointerId: 11, pointerType: "touch", isPrimary: false }),
     );
-    expect(getFaceSelectionMarquee()).toBeNull();
+    expect(marquee.get()).toBeNull();
     expect(fakeOrbit.enabled).toBe(true);
   });
 

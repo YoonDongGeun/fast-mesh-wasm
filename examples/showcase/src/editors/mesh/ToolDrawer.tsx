@@ -41,7 +41,7 @@ interface PanelContext {
 const PANELS: Readonly<Record<PanelToolId, (c: PanelContext) => ReactNode>> = {
   transform: (c) => <TransformPanel mode={c.mode} onMode={c.onMode} />,
   placement: (c) => <TransformPanel mode={c.mode} onMode={c.onMode} />,
-  faceSelect: (c) => <SelectPanel store={c.store} inDrawer />,
+  faceSelect: () => <SelectPanel />,
   repair: (c) => <RepairPanel scene={c.scene} inDrawer />,
   segmentCut: () => <SegmentCutPanel />,
   planeCut: () => <ModelingPanel tool="planeCut" />,

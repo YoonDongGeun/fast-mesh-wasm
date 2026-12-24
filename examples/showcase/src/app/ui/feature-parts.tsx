@@ -22,7 +22,7 @@ export const BuildPlatePanel = lazyPanel(featureChunks.buildPlate, (m) => m.Buil
   className: "build-plate-panel",
 });
 export const ExportPanel = lazyPanel(featureChunks.home, (m) => m.ExportPanel, { title: "Export", height: 320 });
-export const SelectPanel = lazyPanel(featureChunks.select, (m) => m.SelectPanel, { title: "Select", height: 775 });
+export const SelectPanel = lazyPanel(featureChunks.select, (m) => m.SelectPanel, { title: "Select", height: 822 });
 export const DeformPanel = lazyPanel(featureChunks.sculpt, (m) => m.DeformPanel, {
   title: "Free-Form Deformation",
   height: 510,

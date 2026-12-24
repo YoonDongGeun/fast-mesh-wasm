@@ -1,208 +1,238 @@
-// Face Selection workbench panel (#233): interactive viewport tool selector,
-// combine modes, region/brush parameters, selection by criteria (#258),
-// selection modifiers (`grow`, `shrink`, `invert`, `fillSelectionHoles`,
-// `smoothSelectionBoundary`, `selectSmallFaceIslands`, expand to components,
-// mask conversion), and selection-driven mesh operations (`extract`, `split`, `delete`).
-import type { SceneStore } from "fast-mesh-wasm/store";
-import { useView } from "../../../editor-core/react";
-import { Icon, type IconName } from "../../../shared/ui/Icons";
+// The Face Selection panel (#233): the ways of picking faces, how they join
+// those already selected, and what can be done with these. Selecting by a
+// criterion (#258) is a part of it.
+import { useMemo, useRef } from "react";
 import {
-  ADJACENCY_OPTIONS,
-  COMBINE_OPTIONS,
-  TOOL_OPTIONS,
-  useFaceSelectionActions,
-} from "../ux/use-face-selection-actions";
+  useCommandRunner,
+  useDocument,
+  useEditor,
+  useRegisterCommands,
+  useStoreSlice,
+  useSubTool,
+  useTool,
+  useToolState,
+  useView,
+} from "../../../editor-core/react";
+import type { SubToolOf } from "../../../editor-core/tool-catalog";
+import { trianglesOf } from "../../../engine/ops/live-triangles";
+import { Icon, type IconName } from "../../../shared/ui/Icons";
+import { unfold } from "../../../shared/ux/unfold";
+import { FaceSelectTool } from "../tools/face-select-tool";
+import { useFaceSelectionActions } from "../ux/use-face-selection-actions";
+import { useSceneRevision } from "../ux/use-scene-revision";
 import { useSelectCriteria } from "../ux/use-select-criteria";
+import { useSelectedFaces, useSelectItem } from "../ux/use-selected-faces";
 import { SelectCriteriaSection } from "./SelectCriteriaSection";
 
-const TOOL_CARD_META: Record<string, { label: string; icon: IconName }> = {
-  brush: { label: "Brush", icon: "brush" },
-  box: { label: "Box", icon: "select" },
-  lasso: { label: "Lasso", icon: "pencil" },
-  shell: { label: "Shell", icon: "layers" },
-  crease: { label: "By Angle", icon: "sparkles" },
-};
+const WAYS: readonly { id: SubToolOf<"faceSelect">; label: string; icon: IconName }[] = [
+  { id: "box", label: "Box", icon: "select" },
+  { id: "lasso", label: "Lasso", icon: "pencil" },
+  { id: "brush", label: "Brush", icon: "brush" },
+  { id: "crease", label: "By Angle", icon: "sparkles" },
+  { id: "shell", label: "Shell", icon: "layers" },
+];
 
-export interface SelectPanelProps {
-  store: SceneStore;
-  inDrawer?: boolean;
+const COMBINE_MODES = [
+  ["replace", "Replace"],
+  ["add", "Add"],
+  ["subtract", "Subtract"],
+  ["intersect", "Intersect"],
+] as const;
+
+const ADJACENCIES = [
+  ["edge", "Edge"],
+  ["vertex", "Vertex"],
+] as const;
+
+function RangeField(props: {
+  /** The input's id, and with `data-` in front its mark. */
+  id: string;
+  label: string;
+  min: number;
+  max: number;
+  step: number;
+  value: number;
+  shown: string;
+  disabled: boolean;
+  onValue: (value: number) => void;
+}) {
+  const { id, label, shown, onValue, ...range } = props;
+  return (
+    <div className="slider select-slider">
+      <label htmlFor={id} className="select-slider-head">
+        <span>{label}</span>
+        <output className="select-slider-val">{shown}</output>
+      </label>
+      <input
+        id={id}
+        type="range"
+        {...range}
+        {...{ [`data-${id}`]: "" }}
+        onChange={(e) => onValue(Number(e.currentTarget.value))}
+      />
+    </div>
+  );
 }
 
-/** Control panel for Wave 6 interactive face selection and face-set mesh editing. */
-export function SelectPanel({ store, inDrawer = false }: SelectPanelProps) {
-  const {
-    select,
-    items,
-    busy,
-    report,
-    activeItem,
-    liveTriCount,
-    selectedCount,
-    hasSelection,
-    hasRepair,
-    canConvertFromMask,
-    patchSelect,
-    runAction,
-    onClear,
-    onInvert,
-    onGrow,
-    onShrink,
-    onFillSelectionHoles,
-    onSmoothBoundary,
-    onSelectIslands,
-    onToMask,
-    onFromMask,
-    onExtract,
-    onSplit,
-    onDelete,
-    onFillMeshHoles,
-  } = useFaceSelectionActions(store);
-  const criteria = useSelectCriteria(store, { activeItem, runAction });
+function ActionButton(props: {
+  id: string;
+  label: string;
+  disabled: boolean;
+  className?: string;
+  title?: string;
+  onClick: () => void;
+}) {
+  const { id, label, ...button } = props;
+  return (
+    <button type="button" data-select-action={id} {...button}>
+      {label}
+    </button>
+  );
+}
+
+export function SelectPanel() {
+  const editor = useEditor();
+  const tool = useTool(FaceSelectTool);
+  const settings = useStoreSlice(tool, (s) => s);
+  const { radius } = useStoreSlice(tool.brush, (s) => s);
+  const { angleDeg } = useStoreSlice(tool.crease, (s) => s);
+  const way = useSubTool("faceSelect");
+  const { busy } = useCommandRunner();
   const units = useView((s) => s.units);
+  const empty = useDocument((s) => s.items.length === 0);
+
+  const item = useSelectItem();
+  const revision = useSceneRevision(editor.store);
+  const total = useMemo(
+    () => (item === null ? 0 : trianglesOf(editor.store.scene, item.mesh)),
+    [editor, item, revision],
+  );
+  const count = useSelectedFaces(item).length;
+  const maskHere = useToolState(({ sculptMask: mask }) => mask !== null && mask.mesh === item?.mesh && mask.vertices.length > 0);
+
+  const actions = useFaceSelectionActions(item);
+  const { report } = actions;
+  const criteria = useSelectCriteria(actions.run);
+  const criteriaRef = useRef<HTMLDetailsElement>(null);
+  useRegisterCommands({ "select:criteria": () => unfold(criteriaRef.current) });
+
+  const noFaces = busy || count === 0;
+  const noMesh = busy || total === 0;
 
   return (
     <section className="panel select-panel select-panel-modern" aria-label="Face Selection" data-panel="select">
-      {!inDrawer ? (
-        <header className="panel-head">
-          <h2>Select</h2>
-        </header>
-      ) : null}
-
       <div
-        className={`readout select-readout-card${hasSelection ? " has-selection" : ""}`}
+        className={`readout select-readout-card${count > 0 ? " has-selection" : ""}`}
         data-select-readout
-        data-select-count={selectedCount}
-        data-select-total={liveTriCount}
+        data-select-count={count}
+        data-select-total={total}
       >
-        {activeItem
-          ? `${selectedCount.toLocaleString("en")} / ${liveTriCount.toLocaleString("en")} triangles — ${activeItem.name}`
-          : items.length === 0
+        {item !== null
+          ? `${count.toLocaleString("en")} / ${total.toLocaleString("en")} triangles — ${item.name}`
+          : empty
             ? "No mesh loaded"
             : "No active mesh"}
       </div>
 
-      {report && (
-        <p
-          className={report.error ? "report error" : "report"}
-          data-select-report
-          data-select-error={report.error ? "true" : "false"}
-        >
+      {report !== null ? (
+        <p className={report.error ? "report error" : "report"} data-select-report data-select-error={report.error}>
           {report.text}
         </p>
-      )}
+      ) : null}
 
-      {/* Primary Visual Icon Cards for Selection Tool & Combine Mode (#296) */}
       <div className="op select-card">
         <div className="select-section-head">
           <span>Selection Tool</span>
           <button
             type="button"
             className="select-off-btn"
-            disabled={busy || select.activeTool === null}
+            disabled={busy || way === null}
             data-select-tool="off"
             data-select-disarm="true"
-            aria-pressed={select.activeTool === null}
-            onClick={() => patchSelect({ activeTool: null })}
+            aria-pressed={way === null}
+            onClick={() => editor.openTool("faceSelect", null)}
           >
             Off
           </button>
         </div>
         <div className="modes select-tool-icon-grid" role="group" aria-label="Selection tool">
-          {TOOL_OPTIONS.map((opt) => {
-            const meta = TOOL_CARD_META[opt.id] ?? { label: opt.label, icon: "select" as IconName };
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                className="visual-action-card select-tool-card"
-                disabled={busy}
-                data-select-tool={opt.id}
-                aria-pressed={select.activeTool === opt.id}
-                onClick={() => patchSelect({ activeTool: opt.id })}
-              >
-                <Icon name={meta.icon} size={15} />
-                <span>{meta.label}</span>
-              </button>
-            );
-          })}
+          {WAYS.map(({ id, label, icon }) => (
+            <button
+              key={id}
+              type="button"
+              className="visual-action-card select-tool-card"
+              disabled={busy}
+              data-select-tool={id}
+              aria-pressed={way === id}
+              onClick={() => editor.openTool("faceSelect", id)}
+            >
+              <Icon name={icon} size={15} />
+              <span>{label}</span>
+            </button>
+          ))}
         </div>
 
         <div className="select-section-head">
           <span>Combine Mode</span>
         </div>
         <div className="modes select-combine-grid" role="group" aria-label="Combine mode">
-          {COMBINE_OPTIONS.map((opt) => (
+          {COMBINE_MODES.map(([combineMode, label]) => (
             <button
-              key={opt.id}
+              key={combineMode}
               type="button"
               disabled={busy}
-              data-select-combine={opt.id}
-              aria-pressed={select.combineMode === opt.id}
-              onClick={() => patchSelect({ combineMode: opt.id })}
+              data-select-combine={combineMode}
+              aria-pressed={settings.combineMode === combineMode}
+              onClick={() => tool.set({ combineMode })}
             >
-              {opt.label}
+              {label}
             </button>
           ))}
         </div>
       </div>
 
-      {/* Prominent Mesh Actions right above the fold */}
-      {activeItem ? (
+      {item !== null ? (
         <div className="op select-card">
           <div className="select-section-head">
             <span>Mesh Actions</span>
           </div>
           <div className="select-action-grid">
-            <button
-              type="button"
+            <ActionButton
+              id="extract"
+              label="Extract"
               className="primary"
-              disabled={busy || !hasRepair || !hasSelection}
-              data-select-action="extract"
-              onClick={onExtract}
-            >
-              Extract
-            </button>
-            <button
-              type="button"
-              disabled={busy || !hasRepair || !hasSelection}
-              data-select-action="split"
-              onClick={onSplit}
-            >
-              Split
-            </button>
-            <button
-              type="button"
+              disabled={noFaces}
+              onClick={() => void actions.extract()}
+            />
+            <ActionButton id="split" label="Split" disabled={noFaces} onClick={() => void actions.split()} />
+            <ActionButton
+              id="delete"
+              label="Delete"
               className="danger"
-              disabled={busy || !hasRepair || !hasSelection}
-              data-select-action="delete"
-              onClick={onDelete}
-            >
-              Delete
-            </button>
-            <button
-              type="button"
-              disabled={busy || !hasRepair || liveTriCount === 0}
-              data-select-action="fill-holes"
-              onClick={onFillMeshHoles}
-            >
-              Fill Mesh Holes
-            </button>
+              disabled={noFaces}
+              onClick={() => void actions.deleteFaces()}
+            />
+            <ActionButton
+              id="fill-holes"
+              label="Fill Mesh Holes"
+              disabled={noMesh}
+              onClick={() => void actions.fillMeshHoles()}
+            />
           </div>
         </div>
       ) : (
         <p className="muted">Load or select a mesh to edit its face selection.</p>
       )}
 
-      {/* Tool Options & Sliders */}
       <div className="op select-card">
         <div className="select-check-row">
           <label className="check">
             <input
               type="checkbox"
-              checked={select.visibleOnly}
+              checked={settings.visibleOnly}
               disabled={busy}
               data-select-visible-only
-              onChange={(e) => patchSelect({ visibleOnly: e.currentTarget.checked })}
+              onChange={(e) => tool.set({ visibleOnly: e.currentTarget.checked })}
             />
             <span>Visible only</span>
           </label>
@@ -210,184 +240,109 @@ export function SelectPanel({ store, inDrawer = false }: SelectPanelProps) {
           <label className="check">
             <input
               type="checkbox"
-              checked={select.backfaceCull}
+              checked={settings.backfaceCull}
               disabled={busy}
               data-select-backface-cull
-              onChange={(e) => patchSelect({ backfaceCull: e.currentTarget.checked })}
+              onChange={(e) => tool.set({ backfaceCull: e.currentTarget.checked })}
             />
             <span>Ignore backfaces</span>
           </label>
         </div>
 
-        <div className="slider select-slider">
-          <label htmlFor="select-brush-radius" className="select-slider-head">
-            <span>Brush radius</span>
-            <output className="select-slider-val">{select.brushRadius.toFixed(2)}</output>
-          </label>
-          <input
-            id="select-brush-radius"
-            type="range"
-            min={0.01}
-            max={5}
-            step={0.01}
-            value={select.brushRadius}
-            disabled={busy}
-            data-select-brush-radius
-            onChange={(e) => patchSelect({ brushRadius: Number(e.currentTarget.value) })}
-          />
-        </div>
-
-        <div className="slider select-slider">
-          <label htmlFor="select-crease-angle" className="select-slider-head">
-            <span>Crease angle</span>
-            <output className="select-slider-val">{Math.round(select.creaseAngleDeg)}°</output>
-          </label>
-          <input
-            id="select-crease-angle"
-            type="range"
-            min={1}
-            max={180}
-            step={1}
-            value={select.creaseAngleDeg}
-            disabled={busy}
-            data-select-crease-angle
-            onChange={(e) => patchSelect({ creaseAngleDeg: Number(e.currentTarget.value) })}
-          />
-        </div>
-
-        <div className="slider select-slider">
-          <label htmlFor="select-island-max-faces" className="select-slider-head">
-            <span>Max island / hole tris</span>
-            <output className="select-slider-val">{Math.round(select.islandMaxFaces)}</output>
-          </label>
-          <input
-            id="select-island-max-faces"
-            type="range"
-            min={1}
-            max={500}
-            step={1}
-            value={select.islandMaxFaces}
-            disabled={busy}
-            data-select-island-max-faces
-            onChange={(e) => patchSelect({ islandMaxFaces: Number(e.currentTarget.value) })}
-          />
-        </div>
+        <RangeField
+          id="select-brush-radius"
+          label="Brush radius"
+          min={0.01}
+          max={5}
+          step={0.01}
+          value={radius}
+          shown={radius.toFixed(2)}
+          disabled={busy}
+          onValue={(value) => tool.brush.setRadius(value)}
+        />
+        <RangeField
+          id="select-crease-angle"
+          label="Crease angle"
+          min={1}
+          max={180}
+          step={1}
+          value={angleDeg}
+          shown={`${angleDeg}°`}
+          disabled={busy}
+          onValue={(value) => tool.crease.setAngle(value)}
+        />
+        <RangeField
+          id="select-island-max-faces"
+          label="Max island / hole tris"
+          min={1}
+          max={500}
+          step={1}
+          value={settings.islandMaxFaces}
+          shown={String(settings.islandMaxFaces)}
+          disabled={busy}
+          onValue={(islandMaxFaces) => tool.set({ islandMaxFaces })}
+        />
 
         <div className="select-section-head">
           <span>Adjacency</span>
           <div className="modes select-adjacency-modes" role="group" aria-label="Grow/shrink adjacency">
-            {ADJACENCY_OPTIONS.map((opt) => (
+            {ADJACENCIES.map(([adjacency, label]) => (
               <button
-                key={opt.id}
+                key={adjacency}
                 type="button"
                 disabled={busy}
-                data-select-adjacency={opt.id}
-                aria-pressed={select.adjacency === opt.id}
-                onClick={() => patchSelect({ adjacency: opt.id })}
+                data-select-adjacency={adjacency}
+                aria-pressed={settings.adjacency === adjacency}
+                onClick={() => tool.set({ adjacency })}
               >
-                {opt.label}
+                {label}
               </button>
             ))}
           </div>
         </div>
       </div>
 
-      {activeItem ? (
+      {item !== null ? (
         <div className="inspect-accordions">
           <details className="inspect-accordion" open>
             <summary>Modify Selection</summary>
             <div className="select-modify-grid">
-              <button
-                type="button"
-                disabled={busy || !hasSelection}
-                data-select-action="clear"
-                onClick={onClear}
-              >
-                Clear
-              </button>
-              <button
-                type="button"
-                disabled={busy || liveTriCount === 0}
-                data-select-action="invert"
-                onClick={onInvert}
-              >
-                Invert
-              </button>
-              <button
-                type="button"
-                disabled={busy || !hasRepair || !hasSelection}
-                data-select-action="grow"
-                onClick={onGrow}
-              >
-                Grow
-              </button>
-              <button
-                type="button"
-                disabled={busy || !hasRepair || !hasSelection}
-                data-select-action="shrink"
-                onClick={onShrink}
-              >
-                Shrink
-              </button>
-              <button
-                type="button"
-                disabled={busy || !hasRepair || !hasSelection}
-                data-select-action="fill-selection-holes"
-                onClick={onFillSelectionHoles}
-              >
-                Fill Holes
-              </button>
-              <button
-                type="button"
-                disabled={busy || !hasRepair || !hasSelection}
-                data-select-action="smooth-boundary"
-                onClick={onSmoothBoundary}
-              >
-                Smooth
-              </button>
-              <button
-                type="button"
-                disabled={busy || !hasRepair || liveTriCount === 0}
-                data-select-action="select-islands"
-                onClick={onSelectIslands}
-              >
-                Small Islands
-              </button>
-              <button
-                type="button"
-                disabled={busy || !hasSelection}
-                data-select-action="expand-components"
+              <ActionButton id="clear" label="Clear" disabled={noFaces} onClick={actions.clear} />
+              <ActionButton id="invert" label="Invert" disabled={noMesh} onClick={actions.invert} />
+              <ActionButton id="grow" label="Grow" disabled={noFaces} onClick={actions.grow} />
+              <ActionButton id="shrink" label="Shrink" disabled={noFaces} onClick={actions.shrink} />
+              <ActionButton
+                id="fill-selection-holes"
+                label="Fill Holes"
+                disabled={noFaces}
+                onClick={actions.fillSelectionHoles}
+              />
+              <ActionButton id="smooth-boundary" label="Smooth" disabled={noFaces} onClick={actions.smoothBoundary} />
+              <ActionButton
+                id="select-islands"
+                label="Small Islands"
+                disabled={noMesh}
+                onClick={actions.selectIslands}
+              />
+              <ActionButton
+                id="expand-components"
+                label="Components"
                 title="Grow the selection to the whole components it touches"
+                disabled={noFaces}
                 onClick={criteria.onExpandToComponents}
-              >
-                Components
-              </button>
-              <button
-                type="button"
-                disabled={busy || !hasRepair || !hasSelection}
-                data-select-action="to-mask"
-                onClick={onToMask}
-              >
-                To Mask
-              </button>
-              <button
-                type="button"
-                disabled={busy || !hasRepair || !canConvertFromMask}
-                data-select-action="from-mask"
-                onClick={onFromMask}
-              >
-                From Mask
-              </button>
+              />
+              <ActionButton id="to-mask" label="To Mask" disabled={noFaces} onClick={actions.toMask} />
+              <ActionButton id="from-mask" label="From Mask" disabled={busy || !maskHere} onClick={actions.fromMask} />
             </div>
           </details>
 
-          <details className="inspect-accordion">
+          <details ref={criteriaRef} className="inspect-accordion">
             <summary>Select by Criteria</summary>
             <SelectCriteriaSection
               criterion={criteria.criterion}
               params={criteria.params}
               unit={units}
-              disabled={busy || liveTriCount === 0}
+              disabled={noMesh}
               onCriterion={criteria.setCriterion}
               onParams={criteria.patchParams}
               onSelect={criteria.onSelectByCriterion}

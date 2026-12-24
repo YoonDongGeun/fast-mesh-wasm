@@ -128,14 +128,7 @@ export function nextFocusDefectRequest(
 }
 
 export function disarmWave6ToolsInState(w: Wave6State): Wave6State | null {
-  if (w.select.activeTool === null && w.deform.activeTool === null) {
-    return null;
-  }
-  return {
-    ...w,
-    select: w.select.activeTool === null ? w.select : { ...w.select, activeTool: null },
-    deform: w.deform.activeTool === null ? w.deform : { ...w.deform, activeTool: null },
-  };
+  return w.deform.activeTool === null ? null : { ...w, deform: { ...w.deform, activeTool: null } };
 }
 
 export function createInitialEditorTools(initial: ShowcaseSettings = defaultSettings()): EditorToolsSnapshot {

@@ -34,7 +34,8 @@ export interface ViewportCanvasBinding {
   readonly orbit?: TrackballControls | null;
 }
 
-function poseOf(camera: THREE.Camera): CameraPose {
+/** Where a camera is and how it sees, in f64. */
+export function poseOf(camera: THREE.Camera): CameraPose {
   camera.updateMatrixWorld();
   const [right, up, back, position] = [0, 1, 2, 3].map(() => new THREE.Vector3());
   camera.matrixWorld.extractBasis(right, up, back);

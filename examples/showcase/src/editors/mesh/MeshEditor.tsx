@@ -165,7 +165,6 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
   const leftWidth = useView((s) => s.leftWidth);
   const sculpt = useToolState((s) => s.sculpt);
   const maskPaint = useToolState((s) => s.maskPaint);
-  const wave6SelectTool = useToolState((s) => s.wave6.select.activeTool);
   const wave6DeformTool = useToolState((s) => s.wave6.deform.activeTool);
   const toolHint = useToolHint(coarsePointer);
 
@@ -395,7 +394,6 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
             {viewportHint({
               sculpting: sculpt !== null,
               maskPaint,
-              selectTool: wave6SelectTool,
               deformTool: wave6DeformTool,
               tool: toolHint,
               selected: selection !== null,

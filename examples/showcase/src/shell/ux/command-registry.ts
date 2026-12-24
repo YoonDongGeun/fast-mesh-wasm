@@ -12,6 +12,7 @@ import type {
   Item,
   WorkbenchTab,
 } from "../../editor-core/state/types";
+import type { SubToolOf } from "../../editor-core/tool-catalog";
 import { buildPlateCommands } from "../../features/build-plate/ux/build-plate-commands";
 import { createPrimitiveCommands } from "../../features/home/ux/create-commands";
 import { reliefCommands } from "../../features/mesh-edit/ux/relief-commands";
@@ -116,6 +117,13 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       run: () => editor.scene.camera.requestPreset(c.preset),
     });
   }
+
+  const selectFaces = (way: SubToolOf<"faceSelect">) => {
+    toolState.setSculpt(null);
+    toolState.setMaskPaint(false);
+    toolState.disarmWave6Tools();
+    editor.openTool("faceSelect", way);
+  };
 
   const eligible = ctx.eligibleItems ?? items.filter((i) => !i.locked);
   const sculptTarget =
@@ -301,48 +309,21 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       title: "Select: Box Face Selection",
       category: "Tool",
       keywords: "select face marquee box frustum extract split delete",
-      run: () => {
-        toolState.setSculpt(null);
-        toolState.setMaskPaint(false);
-        toolState.updateWave6((prev) => ({
-          ...prev,
-          select: { ...prev.select, activeTool: "box" },
-          deform: { ...prev.deform, activeTool: null },
-        }));
-        view.setActiveTab("select");
-      },
+      run: () => selectFaces("box"),
     },
     {
       id: "tool:select-lasso",
       title: "Select: Lasso Face Selection",
       category: "Tool",
       keywords: "select face lasso freehand polygon extract split",
-      run: () => {
-        toolState.setSculpt(null);
-        toolState.setMaskPaint(false);
-        toolState.updateWave6((prev) => ({
-          ...prev,
-          select: { ...prev.select, activeTool: "lasso" },
-          deform: { ...prev.deform, activeTool: null },
-        }));
-        view.setActiveTab("select");
-      },
+      run: () => selectFaces("lasso"),
     },
     {
       id: "tool:select-brush",
       title: "Select: Brush Face Selection",
       category: "Tool",
       keywords: "select face brush paint sphere grow shrink",
-      run: () => {
-        toolState.setSculpt(null);
-        toolState.setMaskPaint(false);
-        toolState.updateWave6((prev) => ({
-          ...prev,
-          select: { ...prev.select, activeTool: "brush" },
-          deform: { ...prev.deform, activeTool: null },
-        }));
-        view.setActiveTab("select");
-      },
+      run: () => selectFaces("brush"),
     },
     {
       id: "tool:select-criteria",
@@ -350,9 +331,7 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       category: "Tool",
       keywords:
         "select face criteria area facing camera overhang self intersecting degenerate sliver orientation inverted boundary sharp dihedral contact touching components",
-      run: () => {
-        view.setActiveTab("select");
-      },
+      run: () => void editor.commandBus.dispatch("select:criteria", { openTool: "faceSelect" }),
     },
     {
       id: "tool:extrude-faces",

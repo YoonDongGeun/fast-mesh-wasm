@@ -2,7 +2,6 @@
 // Zero React, Three.js, or DOM imports: renderer resources (like THREE.Material) live
 // in `viewport/ux/mesh-material-cache.ts` keyed by `MeshHandle`.
 import type {
-  AdjacencyKind,
   Analysis,
   ArapWeights,
   BooleanMethod,
@@ -204,17 +203,6 @@ export interface FocusTargetRequest {
   n: number;
 }
 
-export interface Wave6SelectState {
-  activeTool: null | "lasso" | "box" | "brush" | "crease" | "shell";
-  combineMode: "replace" | "add" | "subtract" | "intersect";
-  visibleOnly: boolean;
-  backfaceCull: boolean;
-  brushRadius: number;
-  creaseAngleDeg: number;
-  islandMaxFaces: number;
-  adjacency: AdjacencyKind;
-}
-
 export interface Wave6DeformState {
   algorithm: "ffd" | "arap" | "kelvinlet" | "xpbd";
   activeTool: null | "ffdCage" | "arapPin" | "arapHandle" | "kelvinletDrag" | "xpbdPin";
@@ -266,7 +254,6 @@ export interface Wave6MetrologyState {
 }
 
 export interface Wave6State {
-  select: Wave6SelectState;
   deform: Wave6DeformState;
   collision: Wave6CollisionState;
   metrology: Wave6MetrologyState;
@@ -274,16 +261,6 @@ export interface Wave6State {
 
 export function createDefaultWave6State(): Wave6State {
   return {
-    select: {
-      activeTool: null,
-      combineMode: "replace",
-      visibleOnly: true,
-      backfaceCull: true,
-      brushRadius: 0.25,
-      creaseAngleDeg: 35,
-      islandMaxFaces: 24,
-      adjacency: "edge",
-    },
     deform: {
       algorithm: "ffd",
       activeTool: null,

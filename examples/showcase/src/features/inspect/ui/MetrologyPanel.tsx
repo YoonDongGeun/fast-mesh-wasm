@@ -3,6 +3,7 @@
 import { useScene, useSelection } from "fast-mesh-wasm/react";
 import { type ReactNode, useRef } from "react";
 import { useDocument, useRegisterCommands, useView } from "../../../editor-core/react";
+import { unfold } from "../../../shared/ux/unfold";
 import { ContourSliceControls } from "./ContourSliceControls";
 import { DistanceMapControls } from "./DistanceMapControls";
 import { PrimitiveFitControls } from "./PrimitiveFitControls";
@@ -11,16 +12,7 @@ import { SurfacePathControls } from "./SurfacePathControls";
 /** A part of the panel that folds. `command` unfolds it and leads there. */
 function Part(props: { command: string; title: string; open?: boolean; children: ReactNode }) {
   const ref = useRef<HTMLDetailsElement>(null);
-  useRegisterCommands({
-    [props.command]: () => {
-      const part = ref.current;
-      if (part !== null) {
-        part.open = true;
-        part.scrollIntoView({ block: "nearest" });
-        part.querySelector("summary")?.focus();
-      }
-    },
-  });
+  useRegisterCommands({ [props.command]: () => unfold(ref.current) });
   return (
     <details ref={ref} className="inspect-accordion" open={props.open}>
       <summary>{props.title}</summary>

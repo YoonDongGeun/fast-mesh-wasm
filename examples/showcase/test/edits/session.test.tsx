@@ -124,7 +124,7 @@ it("keeps History and the engine together through every kind of edit, and goes t
   });
 
   w.editor.document.setSelectedFaces(sphere.id, Uint32Array.of(0, 1));
-  await step("Delete Selected Faces", button(<SelectPanel store={w.store} />, '[data-select-action="delete"]'));
+  await step("Delete Selected Faces", button(<SelectPanel />, '[data-select-action="delete"]'));
 
   await nothing(async () => {
     const repair = vi.spyOn(w.scene, "repair").mockRejectedValue(new Error("no room"));

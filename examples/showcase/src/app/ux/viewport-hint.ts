@@ -11,7 +11,6 @@ type Wave6 = Wave6State;
 export interface HintState {
   sculpting: boolean;
   maskPaint: boolean;
-  selectTool: Wave6["select"]["activeTool"];
   deformTool: Wave6["deform"]["activeTool"];
   /** What the open tool says (`useToolHint`). */
   tool?: string | null;
@@ -25,9 +24,6 @@ export function viewportHint(s: HintState): string {
   }
   if (s.maskPaint) {
     return "Hover any visible mesh · drag to paint mask · Esc disarms";
-  }
-  if (s.selectTool !== null) {
-    return `Use ${s.selectTool} selection on mesh · Esc disarms`;
   }
   if (s.deformTool !== null) {
     return "Drag deformation handle in viewport · Esc disarms";
