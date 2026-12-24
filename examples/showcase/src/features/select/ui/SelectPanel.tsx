@@ -10,7 +10,6 @@ import {
   useStoreSlice,
   useSubTool,
   useTool,
-  useToolState,
   useView,
 } from "../../../editor-core/react";
 import type { SubToolOf } from "../../../editor-core/tool-catalog";
@@ -108,7 +107,7 @@ export function SelectPanel() {
     [editor, item, revision],
   );
   const count = useSelectedFaces(item).length;
-  const maskHere = useToolState(({ sculptMask: mask }) => mask !== null && mask.mesh === item?.mesh && mask.vertices.length > 0);
+  const maskHere = useDocument(({ sculptMask: mask }) => mask !== null && mask.mesh === item?.mesh && mask.vertices.length > 0);
 
   const actions = useFaceSelectionActions(item);
   const { report } = actions;

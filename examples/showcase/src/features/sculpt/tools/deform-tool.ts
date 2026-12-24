@@ -297,7 +297,7 @@ export class DeformTool extends ShowcaseTool<DeformState> {
 
   #protection(mesh: MeshHandle): FreeformProtection | undefined {
     const { mask, pinBox } = this.getSnapshot().protection;
-    const { sculptMask } = this.editor.toolState.getSnapshot();
+    const { sculptMask } = this.editor.document.getSnapshot();
     const masked = mask && sculptMask?.mesh === mesh ? sculptMask.vertices : [];
     return protectionOf(this.scene.views(mesh), masked, pinBox.on ? pinBox : null);
   }

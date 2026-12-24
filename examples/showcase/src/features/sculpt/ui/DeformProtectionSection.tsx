@@ -1,12 +1,12 @@
 // What stays where it is when a mesh is deformed, in the deform panel.
-import { useToolState } from "../../../editor-core/react";
+import { useDocument } from "../../../editor-core/react";
 import { useDeform } from "../ux/use-deform";
 import { VectorField } from "./DeformFields";
 
 export function DeformProtectionSection() {
   const { tool, settings, item } = useDeform();
   const { mask, pinBox } = settings.protection;
-  const sculptMask = useToolState((state) => state.sculptMask);
+  const sculptMask = useDocument((s) => s.sculptMask);
   const masked = sculptMask !== null && sculptMask.mesh === item?.mesh ? sculptMask.vertices.length : 0;
   const setBox = (change: Partial<typeof pinBox>) => tool.set("protection", { pinBox: { ...pinBox, ...change } });
   return (

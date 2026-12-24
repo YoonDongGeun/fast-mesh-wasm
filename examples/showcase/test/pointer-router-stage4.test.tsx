@@ -186,7 +186,7 @@ describe("Stage 4 PointerRouter integration (useMaskPaint & useSculptStroke)", (
     await flush();
     expect(fakeOrbit.enabled).toBe(false);
     expect(editor.pointer.activeCapture).toEqual({ pointerId: 2, handlerId: "mask-paint", deferred: true });
-    expect(editor.toolState.getSnapshot().sculptMask?.mesh).toBe(mesh);
+    expect(editor.document.getSnapshot().sculptMask?.mesh).toBe(mesh);
 
     // Release -> unlocks orbit cleanly
     canvas.dispatchEvent(pointerEvent("pointerup", { clientX: 200, clientY: 150, pointerId: 2 }));

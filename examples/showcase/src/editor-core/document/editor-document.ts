@@ -1,5 +1,5 @@
 // Single source of truth for document metadata and all per-mesh derived state:
-// items, mesh groups, multi-selection, check ticks, polylines, collision/group pairs,
+// items, mesh groups, multi-selection, check ticks, sculpt mask, polylines, collision/group pairs,
 // symmetry plane, surfaceField (+ overlay values, activeField, lastFieldSummary),
 // metrology (all 8 fields), boolPair, alignPair, ruler, section plane and clip box.
 // Removing a mesh clears every dependent handle atomically in ONE state notification.
@@ -10,6 +10,7 @@ import type { PermanentStep, SceneStore } from "fast-mesh-wasm/store";
 import type { LoadedMesh } from "../../io/protocol";
 import type { Polyline, PolylineDisplay } from "../../shared/domain/polyline";
 import { PolylineHistory } from "../../shared/domain/polyline-history";
+import type { SculptMask } from "../../shared/domain/sculpt-types";
 import { formatBytes } from "../../shared/ux/format";
 import { meshOrigin } from "../../shared/ux/mesh-center";
 import { NO_IMPORT_SCALE } from "../../shared/ux/units";
@@ -99,6 +100,9 @@ export function createInitialEditorDocument(): EditorDocumentSnapshot {
     meshGroups: [],
     multi: [],
     selectedFaces: {},
+    sculptMask: null,
+    sculptMaskShown: true,
+    sculptMaskNotice: null,
     polylines: [],
     polylineSelection: [],
     collision: { a: null, b: null },
@@ -185,7 +189,10 @@ function computeRemovedDependentsPatch(
         }
       : m;
 
+  const maskHit = snap.sculptMask?.mesh === mesh;
+
   return {
+    ...(maskHit ? { sculptMask: null, sculptMaskNotice: null } : {}),
     symmetry: snap.symmetry?.mesh === mesh ? null : snap.symmetry,
     surfaceField,
     surfaceFieldValues: fieldInvalidated || snap.surfaceFieldValues?.mesh === mesh ? null : snap.surfaceFieldValues,
@@ -519,6 +526,15 @@ export class EditorDocument extends ExternalStore<EditorDocumentSnapshot> {
   /** Chooses these triangles of an item's mesh, and no others. */
   setSelectedFaces(itemId: number, faces: Uint32Array): void {
     this.patch({ selectedFaces: { ...this.getSnapshot().selectedFaces, [itemId]: faces } });
+  }
+
+  /** Protects these vertices and no others, or none. `notice` says why, where nobody asked for that. */
+  setSculptMask(sculptMask: SculptMask | null, sculptMaskNotice: string | null = null): void {
+    this.patch({ sculptMask, sculptMaskNotice });
+  }
+
+  setSculptMaskShown(sculptMaskShown: boolean): void {
+    this.patch({ sculptMaskShown });
   }
 
   toggleCheck(mesh: MeshHandle, on: boolean): void {

@@ -9,7 +9,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import type * as THREE from "three";
 import { inspect } from "../../../editor-core/state/readouts";
 import type { Item } from "../../../editor-core/document/types";
-import { useToolState } from "../../../editor-core/react";
+import { useDocument, useToolState } from "../../../editor-core/react";
 import { useMaskPaint } from "../ux/use-mask-paint";
 import { useSculptStroke } from "../ux/use-sculpt-stroke";
 import type { MaskLiveTracker } from "../ux/mask-protect";
@@ -25,9 +25,9 @@ import { MaskOverlay } from "./mask-overlay";
  */
 export function SculptMaskOverlay(props: { item: Item; bound: MeshBinding | null }) {
   const { item, bound } = props;
-  const masked = useToolState((s) => (s.sculptMask?.mesh === item.mesh ? s.sculptMask.vertices : null));
+  const masked = useDocument((s) => (s.sculptMask?.mesh === item.mesh ? s.sculptMask.vertices : null));
   const armed = useToolState((s) => s.sculpt !== null || s.maskPaint);
-  const shown = useToolState((s) => s.sculptMaskShown);
+  const shown = useDocument((s) => s.sculptMaskShown);
   const on = armed && shown && masked !== null;
   const object = bound?.object ?? null;
   const overlayRef = useRef<MaskOverlay | null>(null);

@@ -24,6 +24,7 @@ import { faceNormal, interpolateHit, reflectCenters, toSymmetry } from "./sculpt
 import { easeNormal, placeBrushCursor } from "../ui/brush-cursor";
 import { applyMaskPaintStep, type MaskLiveTracker } from "./mask-protect";
 import { applyAltPinClick, shouldAllowStrokeHit } from "./brush-target";
+import { replaceStaleMask } from "./stale-mask";
 import { raycastVisibleSurface } from "../../../engine/ops/surface-raycast";
 import { HOVER_PERIOD_MS, STROKE_PERIOD_MS } from "../../../viewport/ux/surface-raycast";
 import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
@@ -147,18 +148,9 @@ export function useMaskPaint(params: {
         views: (m) => scene.views(m),
         tracker: maskTracker,
         isAlive: () => alive,
-        getPrevMask: () => toolState.getSnapshot().sculptMask,
-        setMask: (next) => toolState.setSculptMask(next),
-        onStale: () => {
-          toolState.setSculptMask(null);
-          toolState.setSculptMaskNotice("The mask went stale after a topology edit and was cleared — repaint it.");
-          inspect.sculpt.maskStale++;
-        },
-        clearNotice: () => {
-          if (toolState.getSnapshot().sculptMaskNotice !== null) {
-            toolState.setSculptMaskNotice(null);
-          }
-        },
+        getPrevMask: () => editor.document.getSnapshot().sculptMask,
+        setMask: (next, wentStale) =>
+          wentStale ? replaceStaleMask(editor.document, next) : editor.document.setSculptMask(next),
       });
     };
 

@@ -14,6 +14,7 @@ import type {
 import type { SymmetryPlaneShown } from "../../shared/domain/align-types";
 import type { NamedGroup } from "../../shared/domain/groups";
 import type { Polyline } from "../../shared/domain/polyline";
+import type { SculptMask } from "../../shared/domain/sculpt-types";
 import type { Vec3 } from "../../shared/domain/vec3";
 import type {
   CollisionPair,
@@ -98,6 +99,12 @@ export interface EditorDocumentSnapshot {
   readonly multi: readonly MeshHandle[];
   /** The triangles chosen on a mesh, by the id of its item: what the edits of faces work on. */
   readonly selectedFaces: Readonly<Record<number, Uint32Array>>;
+  /** The vertices that brushes and deformations leave where they are. */
+  readonly sculptMask: SculptMask | null;
+  /** Whether the mask is tinted on its mesh, while something that needs it is on. */
+  readonly sculptMaskShown: boolean;
+  /** Why there is no mask any more, if nobody took it away. */
+  readonly sculptMaskNotice: string | null;
   readonly polylines: readonly Polyline[];
   readonly polylineSelection: readonly number[];
   readonly collision: CollisionPair;

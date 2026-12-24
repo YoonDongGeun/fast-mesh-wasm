@@ -24,7 +24,7 @@ export interface ActionReport {
 /** `item` is the mesh the panel is about. */
 export function useFaceSelectionActions(item: Item | null) {
   const editor = useEditor();
-  const { store, toolState } = editor;
+  const { store } = editor;
   const tool = useTool(FaceSelectTool);
   const [report, setReport] = useState<ActionReport | null>(null);
   const { repair } = store.scene as Scene | WorkerScene;
@@ -122,13 +122,13 @@ export function useFaceSelectionActions(item: Item | null) {
             vertices.push(vertex);
           }
         });
-        toolState.setSculptMask({ mesh: item.mesh, vertices: Uint32Array.from(vertices), slots: weights.length });
+        editor.document.setSculptMask({ mesh: item.mesh, vertices: Uint32Array.from(vertices), slots: weights.length });
         return `Converted ${faces.length} faces to ${vertices.length} masked vertices.`;
       }),
     fromMask: () =>
       run("Mask to selection", async ({ mesh }) => {
         const weights = new Float32Array(store.scene.views(mesh).positions().length / 3);
-        for (const vertex of toolState.getSnapshot().sculptMask?.vertices ?? []) {
+        for (const vertex of editor.document.getSnapshot().sculptMask?.vertices ?? []) {
           weights[vertex] = 1;
         }
         const faces = await repair.vertexMaskToFaceSelection(mesh, weights, 0.5, true);

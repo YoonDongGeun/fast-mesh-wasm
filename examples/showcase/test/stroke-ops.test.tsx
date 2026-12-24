@@ -230,7 +230,7 @@ const SCRIPTS: Readonly<Record<string, { dabMs?: number; script: (r: StrokeRig) 
   "mask, then paint over it": {
     script: async (r) => {
       const mask = () => {
-        const m = r.editor.toolState.getSnapshot().sculptMask;
+        const m = r.editor.document.getSnapshot().sculptMask;
         r.note(m === null ? "no mask" : `mask of ${m.vertices.length} on ${m.mesh === r.a.mesh ? "A" : "B"}`);
       };
       const { toolState } = r.editor;
@@ -272,7 +272,7 @@ const SCRIPTS: Readonly<Record<string, { dabMs?: number; script: (r: StrokeRig) 
       await r.wait(5);
       await r.drag(line([130, 130], [140, 135], 3));
       await r.wait(60);
-      r.note(`mask of ${r.editor.toolState.getSnapshot().sculptMask?.vertices.length ?? 0}`);
+      r.note(`mask of ${r.editor.document.getSnapshot().sculptMask?.vertices.length ?? 0}`);
     },
   },
 };

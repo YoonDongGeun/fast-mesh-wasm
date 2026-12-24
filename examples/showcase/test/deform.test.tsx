@@ -355,7 +355,7 @@ describe("free-form deformation (#193)", () => {
     expect(press("Off").subTool).toBeNull();
 
     // Freeze vertex 0 via SculptMask (weight = 0 = frozen).
-    editor.toolState.setSculptMask({
+    editor.document.setSculptMask({
       mesh: item.mesh,
       vertices: Uint32Array.from([0]),
       slots: 25,

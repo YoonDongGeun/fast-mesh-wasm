@@ -55,6 +55,7 @@ import {
   protectMaskedDab,
 } from "./mask-protect";
 import { applyAltPinClick, scaleBrushRadiusForTarget, shouldAllowStrokeHit } from "./brush-target";
+import { replaceStaleMask } from "./stale-mask";
 import { raycastVisibleSurface } from "../../../engine/ops/surface-raycast";
 import { HOVER_PERIOD_MS, STROKE_PERIOD_MS } from "../../../viewport/ux/surface-raycast";
 import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
@@ -124,7 +125,7 @@ export function useSculptStroke(params: {
   selectRef.current = select;
   // The mask reads live (paint can accumulate between strokes); the layer
   // never re-renders for it.
-  const mask = useToolState((s) => s.sculptMask);
+  const mask = useDocument((s) => s.sculptMask);
   const maskRef = useRef<SculptMask | null>(mask);
   maskRef.current = mask;
   // The grab drag vector (local frame), refreshed per raycast while a grab
@@ -198,9 +199,7 @@ export function useSculptStroke(params: {
       const staleMesh = maskRef.current?.mesh;
       maskRef.current = null;
       maskTracker.invalidate(staleMesh);
-      toolState.setSculptMask(null);
-      toolState.setSculptMaskNotice("The mask went stale after a topology edit and was cleared — repaint it.");
-      inspect.sculpt.maskStale++;
+      replaceStaleMask(editor.document, null);
     };
 
     const adoptSplits = (mesh: MeshHandle, splits: ArrayLike<number> | undefined, slots?: number): void => {
@@ -222,7 +221,7 @@ export function useSculptStroke(params: {
         maskTracker.trustSplits(mesh, m.vertices, next.vertices, slots);
       }
       maskRef.current = next;
-      toolState.setSculptMask(next);
+      editor.document.setSculptMask(next);
     };
 
     /** The one place a dab meets the mask: `op` with engine-localized soft-band protection in O(|masked|). */

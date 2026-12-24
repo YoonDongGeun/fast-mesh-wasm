@@ -565,7 +565,7 @@ export function SculptPanel(props: { selection?: MeshHandle | null }) {
 }
 
 function MaskTools(props: { targetMesh: MeshHandle | null; radius: number }) {
-  const { toolState } = useEditor();
+  const { toolState, document } = useEditor();
   const { targetMesh, radius } = props;
   const { mask, painting, maskRadius, notice, shown, units, onInvert, togglePaint } = useMaskTools(
     targetMesh,
@@ -600,7 +600,7 @@ function MaskTools(props: { targetMesh: MeshHandle | null; radius: number }) {
           data-action="sculpt-mask-clear"
           title="Drop the protected region"
           disabled={mask === null}
-          onClick={() => toolState.setSculptMask(null)}
+          onClick={() => document.setSculptMask(null)}
         >
           Clear
         </button>
@@ -609,7 +609,7 @@ function MaskTools(props: { targetMesh: MeshHandle | null; radius: number }) {
           data-action="sculpt-mask-show"
           title="Show the mask's tint on the surface while a tool is armed"
           aria-pressed={shown}
-          onClick={() => toolState.setSculptMaskShown(!shown)}
+          onClick={() => document.setSculptMaskShown(!shown)}
         >
           Show
         </button>

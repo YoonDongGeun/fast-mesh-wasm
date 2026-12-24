@@ -3,7 +3,7 @@
 // Zero React, DOM, or Three.js imports.
 import type { DyntopoMode, MeshHandle } from "fast-mesh-wasm";
 import { ExternalStore } from "fast-mesh-wasm/editor";
-import type { SculptBrush, SculptMask } from "../../shared/domain/sculpt-types";
+import type { SculptBrush } from "../../shared/domain/sculpt-types";
 import type { Vec3 } from "../../shared/domain/vec3";
 import {
   defaultSettings,
@@ -27,11 +27,8 @@ import {
 export interface EditorToolsSnapshot {
   readonly collisionMode: CollisionMode;
   readonly sculpt: SculptBrush | null;
-  readonly sculptMask: SculptMask | null;
-  readonly sculptMaskShown: boolean;
   readonly maskPaint: boolean;
   readonly maskRadius: number;
-  readonly sculptMaskNotice: string | null;
   readonly sculptRemesh: boolean;
   readonly sculptLiveRemesh: boolean;
   readonly sculptDyntopo: boolean;
@@ -52,22 +49,11 @@ export interface EditorToolsSnapshot {
 
 /** Clears tool-slice references pointing to a removed `item`. */
 export function dropItemFromToolState(
-  slice: Pick<
-    EditorToolsSnapshot,
-    | "sculpt"
-    | "sculptMask"
-    | "maskPaint"
-    | "sculptMaskNotice"
-    | "repairAnalysis"
-    | "healerFocusRequest"
-  >,
+  slice: Pick<EditorToolsSnapshot, "sculpt" | "repairAnalysis" | "healerFocusRequest">,
   item: Item,
 ): Partial<EditorToolsSnapshot> {
   return {
     sculpt: slice.sculpt?.mesh === item.mesh ? null : slice.sculpt,
-    sculptMask: slice.sculptMask?.mesh === item.mesh ? null : slice.sculptMask,
-    maskPaint: slice.sculptMask?.mesh === item.mesh ? false : slice.maskPaint,
-    sculptMaskNotice: slice.sculptMask?.mesh === item.mesh ? null : slice.sculptMaskNotice,
     repairAnalysis: slice.repairAnalysis?.mesh === item.mesh ? null : slice.repairAnalysis,
     healerFocusRequest: slice.healerFocusRequest?.mesh === item.mesh ? null : slice.healerFocusRequest,
   };
@@ -131,11 +117,8 @@ export function createInitialEditorTools(initial: ShowcaseSettings = defaultSett
   return {
     collisionMode: initial.collisionMode,
     sculpt: null,
-    sculptMask: null,
-    sculptMaskShown: true,
     maskPaint: false,
     maskRadius: initial.maskRadius,
-    sculptMaskNotice: null,
     sculptRemesh: initial.sculptEvenOut,
     sculptLiveRemesh: initial.sculptLiveRemesh,
     sculptDyntopo: initial.sculptDyntopo,
@@ -200,16 +183,6 @@ export class EditorTools extends ExternalStore<EditorToolsSnapshot> {
     this.patch({ sculpt });
   }
 
-  /** Stores the painted mask (`null` clears it by hand, and clears its notice). */
-  setSculptMask(mask: SculptMask | null): void {
-    this.patch(mask === null ? { sculptMask: null, sculptMaskNotice: null } : { sculptMask: mask });
-  }
-
-  /** Shows (`true`) or hides the mask's tint; the mask itself stays. */
-  setSculptMaskShown(on: boolean): void {
-    this.patch({ sculptMaskShown: on });
-  }
-
   /** Arms (`true`) or disarms the mask paint. */
   setMaskPaint(on: boolean): void {
     this.patch({ maskPaint: on });
@@ -218,11 +191,6 @@ export class EditorTools extends ExternalStore<EditorToolsSnapshot> {
   /** Sets the mask paint radius, in mesh units. */
   setMaskRadius(radius: number): void {
     this.patch({ maskRadius: radius });
-  }
-
-  /** Reports a mask cleared against its will. */
-  setSculptMaskNotice(notice: string | null): void {
-    this.patch({ sculptMaskNotice: notice });
   }
 
   /** Whether a stroke's end remeshes its region. */

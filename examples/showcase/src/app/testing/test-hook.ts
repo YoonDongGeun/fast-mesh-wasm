@@ -176,13 +176,13 @@ export function installTestHook(
     },
     /** The painted mask's vertex slots, ascending; `null` without one. */
     sculptMask: () => {
-      const m = toolState.getSnapshot().sculptMask;
+      const m = doc.getSnapshot().sculptMask;
       return m === null ? null : Array.from(m.vertices);
     },
     /** The mask's slots added by splits, not painted. */
-    sculptMaskInherited: () => Array.from(toolState.getSnapshot().sculptMask?.inherited ?? []),
+    sculptMaskInherited: () => Array.from(doc.getSnapshot().sculptMask?.inherited ?? []),
     /** Why the mask was last cleared against its will, if it was. */
-    sculptMaskNotice: () => toolState.getSnapshot().sculptMaskNotice,
+    sculptMaskNotice: () => doc.getSnapshot().sculptMaskNotice,
     /** Sets the mesh's base colour (`null` restores the one it had), like a project load does. */
     meshColor: (name: string, hex: number | null) => {
       const item = find(name);

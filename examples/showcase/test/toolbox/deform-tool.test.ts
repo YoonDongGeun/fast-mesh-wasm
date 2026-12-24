@@ -501,7 +501,7 @@ describe("what is protected", () => {
     ["a drag", byDrag],
   ])("stays where it is, for %s", async (_, how) => {
     expect(await solve(how)).toBeNull();
-    w.editor.toolState.setSculptMask({ mesh: box.mesh, vertices: Uint32Array.of(1, 7), slots: 8 });
+    w.editor.document.setSculptMask({ mesh: box.mesh, vertices: Uint32Array.of(1, 7), slots: 8 });
     expect(await solve(how)).toEqual({ vertices: [1, 7], weights: [0, 0] });
     tool.set("protection", { pinBox: { on: true, min: [-5, -5, -5], max: [5, -0.5, 5] } });
     expect(await solve(how)).toEqual({ vertices: [0, 1, 4, 5, 7], weights: [0, 0, 0, 0, 0] });

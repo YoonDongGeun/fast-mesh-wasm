@@ -7,7 +7,6 @@ import type { GrabMethod, InflateMethod, MeshHandle, SmoothMethod, TwistMethod }
 import { useScene, useSelection, useStoreSelector } from "fast-mesh-wasm/react";
 import { meshState } from "fast-mesh-wasm/store";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { inspect } from "../../../editor-core/state/readouts";
 import { useCommandRunner, useDocument, useEditor, useToolState, useView } from "../../../editor-core/react";
 import type { EditorTools } from "../../../editor-core/state/editor-tools";
 import type { SculptFilterSettings, SculptMethods, SculptSymmetrySettings } from "../../../shared/ux/settings";
@@ -24,6 +23,7 @@ import {
   TWIST_METHOD_OPTIONS,
 } from "./sculpt";
 import { resolveTargetFromEligible } from "./sculpt-target";
+import { replaceStaleMask } from "./stale-mask";
 
 /** The brush picker's buttons, in toolbox order. */
 export const SCULPT_TOOLS: { tool: BrushId; label: string; title: string }[] = [
@@ -124,7 +124,7 @@ export function useSculptToolbox(selectionProp: MeshHandle | null | undefined) {
   const selection = selectionProp !== undefined ? selectionProp : storeSelection;
   const items = useDocument((s) => s.items);
   const sculpt = useToolState((s) => s.sculpt);
-  const mask = useToolState((s) => s.sculptMask);
+  const mask = useDocument((s) => s.sculptMask);
   const pinToActive = useToolState((s) => s.sculptPinToActive);
   const remesh = useToolState((s) => s.sculptRemesh);
   const liveRemesh = useToolState((s) => s.sculptLiveRemesh);
@@ -303,25 +303,18 @@ export function useSculptToolbox(selectionProp: MeshHandle | null | undefined) {
  * follows `radius`, the target mesh's, like the sculpt radius.
  */
 export function useMaskTools(targetMesh: MeshHandle | null, radius: number) {
-  const { toolState } = useEditor();
+  const { toolState, document } = useEditor();
   const store = useScene();
-  const mask = useToolState((s) => s.sculptMask);
+  const mask = useDocument((s) => s.sculptMask);
   const painting = useToolState((s) => s.maskPaint);
   const maskRadius = useToolState((s) => s.maskRadius);
-  const notice = useToolState((s) => s.sculptMaskNotice);
-  const shown = useToolState((s) => s.sculptMaskShown);
+  const notice = useDocument((s) => s.sculptMaskNotice);
+  const shown = useDocument((s) => s.sculptMaskShown);
   const units = useView((s) => s.units);
   // The paint radius follows the mesh, like the sculpt radius.
   useEffect(() => {
     toolState.setMaskRadius(radius / 4);
   }, [toolState, radius]);
-
-  /** Clears a mask its mesh outlived: loud, with the notice, never silent. */
-  const staleClear = () => {
-    toolState.setSculptMask(null);
-    toolState.setSculptMaskNotice("The mask went stale after a topology edit and was cleared — repaint it.");
-    inspect.sculpt.maskStale++;
-  };
 
   /** Protects everything outside the mask instead, in place over the mirrored views. */
   const onInvert = () => {
@@ -332,10 +325,10 @@ export function useMaskTools(targetMesh: MeshHandle | null, radius: number) {
       const v = store.scene.views(targetMesh);
       const slots = v.positions().length / 3;
       checkMask(mask, targetMesh, v.indices(), slots);
-      toolState.setSculptMask({ mesh: targetMesh, vertices: invertMaskIds(mask.vertices, v.indices(), slots), slots });
+      document.setSculptMask({ mesh: targetMesh, vertices: invertMaskIds(mask.vertices, v.indices(), slots), slots });
     } catch {
       // Removed meanwhile, or stale: a stale mask never silently reinterprets.
-      staleClear();
+      replaceStaleMask(document, null);
     }
   };
 

@@ -93,7 +93,7 @@ afterEach(() => {
 });
 
 describe("EditorDocument atomic cleanup & Editor disposal", () => {
-  it("clears symmetry, surfaceField, metrology, boolPair.target, and alignPair.moving in a single notification on mesh removal", () => {
+  it("clears the sculpt mask, symmetry, surfaceField, metrology, boolPair.target, and alignPair.moving in a single notification on mesh removal", () => {
     const { scene, removeField } = createInspectSpyScene();
     const store = createSceneStore(scene);
     const editor = new Editor({ store });
@@ -141,6 +141,7 @@ describe("EditorDocument atomic cleanup & Editor disposal", () => {
     });
     editor.document.setBoolPair({ target: itemA.mesh, source: itemB.mesh });
     editor.document.setAlignPair({ moving: itemA.mesh, fixed: itemB.mesh });
+    editor.document.setSculptMask({ mesh: itemA.mesh, vertices: Uint32Array.of(1), slots: 8 }, "Painted again");
 
     const notifications = vi.fn();
     const unsub = editor.document.subscribe(notifications);
@@ -163,6 +164,7 @@ describe("EditorDocument atomic cleanup & Editor disposal", () => {
     expect(snap.metrology.measure).toBeNull();
     expect(snap.boolPair).toEqual({ target: null, source: itemB.mesh });
     expect(snap.alignPair).toEqual({ moving: null, fixed: itemB.mesh });
+    expect(snap).toMatchObject({ sculptMask: null, sculptMaskNotice: null });
     expect(removeField).toHaveBeenCalledWith(fieldHandle);
   });
 

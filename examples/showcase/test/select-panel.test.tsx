@@ -292,7 +292,7 @@ describe("the panel", () => {
     // To the mask of the sculpting tools, and back.
     select(2, 3);
     await press("to-mask");
-    const mask = editor.toolState.getSnapshot().sculptMask;
+    const mask = editor.document.getSnapshot().sculptMask;
     expect(mask).toMatchObject({ mesh: box.mesh, vertices: Uint32Array.of(4, 5, 6, 7), slots: 8 });
     expect(report()).toBe("Converted 2 faces to 4 masked vertices.");
     await press("clear");

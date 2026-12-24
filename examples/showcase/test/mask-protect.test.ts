@@ -937,7 +937,6 @@ describe("engine-localized protectMaskedDab and incremental maskCache (#197)", (
       setMask: () => {
         setMaskCalled++;
       },
-      onStale: () => {},
     });
 
     // Undo runs BEFORE commitFrame(), keeping vertexCount === 6 and slots === 6 identical while killing vertex 5.
@@ -974,7 +973,6 @@ describe("engine-localized protectMaskedDab and incremental maskCache (#197)", (
       setMask: () => {
         setMaskCalled++;
       },
-      onStale: () => {},
     });
     scene.beginStep();
     scene.edit(mesh, [{ op: "removeTriangles", triangles: [0] }]);
@@ -999,7 +997,6 @@ describe("engine-localized protectMaskedDab and incremental maskCache (#197)", (
       setMask: () => {
         setMaskCalled++;
       },
-      onStale: () => {},
     });
     await store.repair(mesh, { op: "removeDegenerate" });
     resolveRepair(new Uint32Array([5]));
@@ -1039,7 +1036,6 @@ describe("engine-localized protectMaskedDab and incremental maskCache (#197)", (
       setMask: () => {
         asyncSetMask++;
       },
-      onStale: () => {},
     });
     // Worker reply lands in microtask before rAF commitFrame(), flipping status computing -> idle and notifying subscribers.
     asyncStatus = "idle";
@@ -1084,7 +1080,6 @@ describe("engine-localized protectMaskedDab and incremental maskCache (#197)", (
         setMask: () => {
           errSetMask++;
         },
-        onStale: () => {},
       });
       historyStatus = "idle";
       for (const fn of [...errSubs]) fn();
@@ -1134,7 +1129,6 @@ describe("engine-localized protectMaskedDab and incremental maskCache (#197)", (
         setMask: () => {
           workerErrSetMask++;
         },
-        onStale: () => {},
       });
       workerHistoryStatus = "idle";
       for (const fn of [...workerStatusListeners]) fn();

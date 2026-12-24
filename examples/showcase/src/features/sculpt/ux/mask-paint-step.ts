@@ -13,12 +13,10 @@ export async function applyMaskPaintStep(params: {
   tracker: MaskLiveTracker;
   isAlive: () => boolean;
   getPrevMask: () => MaskPaintState | null;
-  setMask: (next: MaskPaintState | null) => void;
-  onStale: () => void;
-  clearNotice?: () => void;
+  /** `wentStale`: what was painted before is gone, because the mesh changed under it. */
+  setMask: (next: MaskPaintState, wentStale: boolean) => void;
 }): Promise<boolean> {
-  const { mesh, centers, radius, verticesInSphere, views, tracker, isAlive, getPrevMask, setMask, onStale, clearNotice } =
-    params;
+  const { mesh, centers, radius, verticesInSphere, views, tracker, isAlive, getPrevMask, setMask } = params;
   const epochBefore = tracker.topologyVersion(mesh);
   let picked: Uint32Array[];
   try {
@@ -50,20 +48,18 @@ export async function applyMaskPaintStep(params: {
     }
     if (!check.ok) {
       tracker.invalidate(mesh);
-      onStale();
       if (epochBefore === tracker.topologyVersion(mesh)) {
         tracker.trust(mesh, fresh, slots);
       }
-      setMask({ mesh, vertices: fresh, slots });
+      setMask({ mesh, vertices: fresh, slots }, true);
       return true;
     }
     const nextVertices = unionMaskIds(prev.vertices, fresh);
     tracker.trust(mesh, nextVertices, slots, prev.inherited === undefined || prev.inherited.size === 0);
-    setMask({ mesh, vertices: nextVertices, slots, inherited: prev.inherited });
+    setMask({ mesh, vertices: nextVertices, slots, inherited: prev.inherited }, false);
   } else {
     tracker.trust(mesh, fresh, slots);
-    setMask({ mesh, vertices: fresh, slots });
+    setMask({ mesh, vertices: fresh, slots }, false);
   }
-  clearNotice?.();
   return true;
 }
