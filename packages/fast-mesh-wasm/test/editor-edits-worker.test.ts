@@ -47,20 +47,28 @@ async function start() {
   const list = followHistory(store);
   const frames = setInterval(() => store.commitFrame(), 8);
   cleanup.unshift(() => clearInterval(frames));
+  const x = () => store.scene.placement(mesh).translation[0];
+  /** Moves the mesh on from where it is, as most edits do: each test edit by the number that is its name. */
+  const move = (by: number) => store.setPlacement(mesh, { rotation: IDENTITY, translation: [x() + by, 0, 0] });
+  const begin = (label: string): Edit => {
+    const edit = edits.begin({ label });
+    if (edit === null) {
+      throw new Error(`${label} could not begin`);
+    }
+    return edit;
+  };
   return {
     store,
     edits,
     mesh,
     list,
-    /** Where the engine has the mesh; each test edit puts it at the number that is its name. */
-    x: () => store.scene.placement(mesh).translation[0],
-    put: (x: number) => store.setPlacement(mesh, { rotation: IDENTITY, translation: [x, 0, 0] }),
-    begin: (label: string): Edit => {
-      const edit = edits.begin({ label });
-      if (edit === null) {
-        throw new Error(`${label} could not begin`);
-      }
-      return edit;
+    x,
+    move,
+    begin,
+    /** A whole edit, asked for at once: it moves the mesh when it opens. */
+    ask: (by: number): Promise<void> => {
+      const edit = begin(`${by}`);
+      return edit.commit(Promise.resolve(edit.ready).then(() => move(by)));
     },
     undo: () => edits.whenIdle(() => store.undo()),
     redo: () => edits.whenIdle(() => store.redo()),
@@ -78,14 +86,14 @@ async function start() {
   };
 }
 
-/** The engine's steps are the list's rows, one for one, and the mesh is where the last done row put it. */
+/** The engine's steps are the list's rows, one for one, and the mesh is where the done rows moved it together. */
 function expectInStep(s: Awaited<ReturnType<typeof start>>, name = ""): void {
   const { undoCount, redoCount } = s.store.getSnapshot();
   const { rows, done } = s.list;
   expect({ undoCount, redoCount, x: s.x(), rows }, name).toEqual({
     undoCount: done,
     redoCount: rows.length - done,
-    x: done === 0 ? 0 : Number(rows[done - 1]),
+    x: rows.slice(0, done).reduce((sum, name) => sum + Number(name), 0),
     rows,
   });
 }
@@ -94,17 +102,17 @@ describe("Edits on the Worker engine", () => {
   it("makes one step of each of three edits begun while the ones before land", async () => {
     const s = await start();
     const first = s.begin("1");
-    s.put(1);
+    s.move(1);
     void first.commit(wait(30));
     const second = s.begin("2");
     void second.commit(
       second.ready?.then(() => {
-        s.put(2);
+        s.move(2);
         return wait(10);
       }),
     );
     const third = s.begin("3");
-    await third.commit(third.ready?.then(() => s.put(3)));
+    await third.commit(third.ready?.then(() => s.move(3)));
     await s.idle();
     expect(s.list).toEqual({ rows: ["1", "2", "3"], done: 3 });
     expectInStep(s);
@@ -118,23 +126,51 @@ describe("Edits on the Worker engine", () => {
   it("undoes the edit that lands, then opens the one begun after the undo was asked for", async () => {
     const s = await start();
     const first = s.begin("1");
-    s.put(1);
+    s.move(1);
     void first.commit(wait(20));
     expect(s.undo()).toBe(true);
     const second = s.begin("2");
     expect(s.undo()).toBe(false);
-    await second.commit(second.ready?.then(() => s.put(2)));
+    await second.commit(second.ready?.then(() => s.move(2)));
     await s.idle();
     expect(s.list).toEqual({ rows: ["2"], done: 1 });
     expectInStep(s);
   });
 
+  it("starts from what an undo or a cancel left, however late the engine answers it", async () => {
+    const s = await start();
+    await s.ask(10);
+    s.undo();
+    await s.ask(3);
+    expect(s.x()).toBe(3);
+    expectInStep(s);
+
+    const dropped = s.begin("20");
+    s.move(20);
+    dropped.cancel();
+    await s.ask(4);
+    expect(s.x()).toBe(7);
+    expectInStep(s);
+  });
+
+  it("adds up moves asked for at once, one of them undone in between", async () => {
+    const s = await start();
+    void s.ask(1);
+    void s.ask(2);
+    void s.ask(4);
+    s.undo();
+    void s.ask(8);
+    await s.ask(16);
+    await s.idle();
+    expect(s.list).toEqual({ rows: ["1", "2", "8", "16"], done: 4 });
+    expect(s.x()).toBe(27);
+    expectInStep(s);
+  });
+
   it("takes every one of three undos and two redos asked for in a row", async () => {
     const s = await start();
-    for (const x of [1, 2, 3]) {
-      const edit = s.begin(`${x}`);
-      s.put(x);
-      void edit.commit();
+    for (const by of [1, 2, 3]) {
+      void s.ask(by);
     }
     s.undo();
     s.undo();
@@ -148,11 +184,8 @@ describe("Edits on the Worker engine", () => {
 
   it("leaves nothing to redo after a cancelled edit that changed something, and all of it after one that did not", async () => {
     const s = await start();
-    for (const x of [1, 2]) {
-      const edit = s.begin(`${x}`);
-      s.put(x);
-      void edit.commit();
-    }
+    void s.ask(1);
+    void s.ask(2);
     s.undo();
     await s.idle();
     s.begin("looked").cancel();
@@ -160,7 +193,7 @@ describe("Edits on the Worker engine", () => {
     expect(s.list).toEqual({ rows: ["1", "2"], done: 1 });
     expectInStep(s);
     const edit = s.begin("tried");
-    s.put(5);
+    s.move(5);
     edit.cancel();
     await s.idle();
     expect(s.list).toEqual({ rows: ["1"], done: 1 });
@@ -178,25 +211,28 @@ describe("Edits on the Worker engine", () => {
   it("goes on after a restart of the Worker, which cancels the open edit", async () => {
     const s = await start();
     const lost = s.begin("1");
-    s.put(1);
+    s.move(1);
     const restarted = s.store.restart();
     expect(lost.signal.aborted).toBe(true);
     expect(s.edits.current).toBeNull();
     await restarted;
+    // The mesh stays where it was put, and there is no step to take it back.
+    expect(s.x()).toBe(1);
     const after = s.begin("2");
-    s.put(2);
+    s.move(2);
     await after.commit();
     await s.idle();
     expect(s.list).toEqual({ rows: ["2"], done: 1 });
-    expectInStep(s);
+    expect(s.store.getSnapshot()).toMatchObject({ undoCount: 1, redoCount: 0 });
+    expect(s.x()).toBe(3);
   });
 
   it("goes on after the mesh it changes was removed for good", async () => {
     const s = await start();
     const edit = s.begin("1");
-    s.put(1);
+    s.move(1);
     s.store.removeMesh(s.mesh);
-    expect(() => s.put(2)).toThrow();
+    expect(() => s.move(2)).toThrow();
     edit.cancel();
     await s.idle();
     expect(s.list.rows).toEqual([]);
@@ -227,7 +263,7 @@ describe("Edits on the Worker engine", () => {
               await edit.ready;
               if (!edit.signal.aborted) {
                 if (rnd() < 0.9) {
-                  s.put(k);
+                  s.move(k);
                 }
                 await wait(rnd() * 6);
                 if (rnd() < 0.1) {

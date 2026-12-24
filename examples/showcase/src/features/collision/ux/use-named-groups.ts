@@ -213,7 +213,7 @@ export function useNamedGroups(): {
   /** Every member, a locked one too. */
   const removeGroupMeshes = (group: NamedGroup<MeshHandle>) => {
     editor.runner.runSync({ label: "Remove Group Meshes", detail: group.name }, () => {
-      for (const item of items.filter((i) => group.members.includes(i.mesh))) {
+      for (const item of editor.document.getSnapshot().items.filter((i) => group.members.includes(i.mesh))) {
         editor.document.removeMesh(store, item);
       }
     });

@@ -34,11 +34,12 @@ export function createSceneLifecycleCommands(deps: SceneLifecycleDeps): SceneLif
       execute: (mesh) => {
         const target = resolveItem(mesh);
         return host.runner.runSync({ id: "scene:duplicate", label: "Duplicate Mesh", detail: target?.name }, (ctx) => {
-          if (target === null) {
+          const item = target === null ? undefined : host.document.itemOf(target.mesh);
+          if (item === undefined) {
             ctx.markNoOp();
             return undefined;
           }
-          return duplicateMesh(host.store, host.document, target) as Item;
+          return duplicateMesh(host.store, host.document, item) as Item;
         });
       },
     }),
@@ -79,8 +80,11 @@ export function createSceneLifecycleCommands(deps: SceneLifecycleDeps): SceneLif
         const label = unlocked.length === 1 ? "Remove Mesh" : `Remove ${unlocked.length} Meshes`;
         const detail = unlocked.length === 1 ? unlocked[0].name : `${unlocked.length} items`;
         host.runner.runSync({ id: "scene:remove", label, detail }, () => {
-          for (const item of unlocked) {
-            host.document.removeMesh(host.store, item, { undoable: true });
+          for (const { mesh } of unlocked) {
+            const item = host.document.itemOf(mesh);
+            if (item !== undefined && !item.locked) {
+              host.document.removeMesh(host.store, item, { undoable: true });
+            }
           }
         });
       },

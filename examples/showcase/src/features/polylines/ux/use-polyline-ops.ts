@@ -10,7 +10,7 @@ import { niceSize } from "../../../engine/ops/create-mesh";
 import type { ExtrudeSide } from "./extrude-curves";
 import type { OffsetCorners } from "./offset";
 import { planarFit } from "./planar";
-import { curveLength, curveReadout, curvesExtent, pointCount, type PolylineDisplay } from "./polyline";
+import { curveLength, curveReadout, curvesExtent, pointCount, type Polyline, type PolylineDisplay } from "./polyline";
 import {
   activePolylines,
   EDIT_POLYLINES,
@@ -110,60 +110,75 @@ export function usePolylineOps() {
   const detail = active.length === 1 ? active[0].name : count(active.length, "polyline");
   const onError = (e: unknown) => setReport({ text: e instanceof Error ? e.message : String(e), error: true });
 
-  /** Changes the polylines by `tool`; its report, or why it did nothing, replaces the last one. */
-  const edit = (tool: () => string) => {
-    if (active.length > 0) {
-      runner.runSync({ label: EDIT_POLYLINES, detail, onError }, () => setReport({ text: tool(), error: false }));
-    }
+  /** The active polylines as they are when a tool's turn comes: what came before it may have changed or removed them. */
+  const targets = () => {
+    const ids = new Set(active.map((p) => p.id));
+    return document.getSnapshot().polylines.filter((p) => ids.has(p.id));
   };
 
-  /** Makes meshes of the active polylines by `tool`, and reports as {@link edit}. */
-  const make = async (label: string, tool: () => Promise<string>) => {
+  /** Changes the polylines by `tool`; its report, or why it did nothing, replaces the last one. */
+  const edit = (tool: (curves: readonly Polyline[]) => string) => {
     if (active.length === 0) {
       return;
     }
-    const text = await runner.run({ label, detail, onError }, tool);
+    runner.runSync({ label: EDIT_POLYLINES, detail, onError }, () => {
+      const curves = targets();
+      if (curves.length > 0) {
+        setReport({ text: tool(curves), error: false });
+      }
+    });
+  };
+
+  /** Makes meshes of the active polylines by `tool`, and reports as {@link edit}. */
+  const make = async (label: string, tool: (curves: readonly Polyline[]) => Promise<string>) => {
+    if (active.length === 0) {
+      return;
+    }
+    const text = await runner.run({ label, detail, onError }, async () => {
+      const curves = targets();
+      return curves.length === 0 ? undefined : tool(curves);
+    });
     if (text !== undefined) {
       setReport({ text, error: false });
     }
   };
 
   const simplify = () =>
-    edit(() => describeEdit("Simplify", simplifyPolylines(document, store, active, lengths.tolerance)));
+    edit((curves) => describeEdit("Simplify", simplifyPolylines(document, store, curves, lengths.tolerance)));
 
   const resample = () =>
-    edit(() =>
-      describeEdit("Resample", resamplePolylines(document, store, active, { spacing: lengths.spacing, smoothing: lengths.smoothing })),
+    edit((curves) =>
+      describeEdit("Resample", resamplePolylines(document, store, curves, { spacing: lengths.spacing, smoothing: lengths.smoothing })),
     );
 
   const offset = () =>
-    edit(() => {
-      const made = offsetPolylines(document, store, active, lengths.offset, corners, unit);
+    edit((curves) => {
+      const made = offsetPolylines(document, store, curves, lengths.offset, corners, unit);
       return `Offset by ${formatLength(lengths.offset, unit)}: ${count(made.length, "polyline")}.`;
     });
 
   const tube = () =>
-    make("Tube", async () => {
-      const r = await tubePolylines(document, store, active, lengths.radius, sides);
+    make("Tube", async (curves) => {
+      const r = await tubePolylines(document, store, curves, lengths.radius, sides);
       const folds =
         r.folds === 0 ? "" : ` It overlaps itself where the curve bends tighter than the radius (${count(r.folds, "place")}).`;
       return `${count(r.items.length, "tube")}, ${count(r.triangles, "triangle")}.${folds}`;
     });
 
   const extrude = () =>
-    make("Extrude", async () => {
-      const r = await extrudePolylines(document, store, active, lengths.depth, side, unit);
+    make("Extrude", async (curves) => {
+      const r = await extrudePolylines(document, store, curves, lengths.depth, side, unit);
       return `${count(r.items.length, "solid")}, ${count(r.triangles, "triangle")}.`;
     });
 
   const remove = () =>
-    edit(() => {
+    edit((curves) => {
       removePolylines(
         document,
         store,
-        active.map((p) => p.id),
+        curves.map((p) => p.id),
       );
-      return `Removed ${count(active.length, "polyline")}.`;
+      return `Removed ${count(curves.length, "polyline")}.`;
     });
 
   /** Downloads the active polylines, or with none active every visible one. */

@@ -1,5 +1,6 @@
-// `SceneStore.stepPending` and what `settleStep()` waits for: the Worker's
-// answer to the end or cancel of a step, an undo and a redo.
+// `SceneStore.stepPending`, `changePending` and what `settleStep()` waits for: the
+// Worker's answer to the end or cancel of a step, an undo and a redo, and to a
+// change the scene shows only then.
 import { afterEach, describe, expect, it } from "vitest";
 import { type MeshHandle, Scene } from "../src/node.js";
 import { createSceneStore, type SceneStore } from "../src/store/index.js";
@@ -166,6 +167,62 @@ describe("SceneStore.restart() while one is under way", () => {
   });
 });
 
+describe("SceneStore.changePending on a Worker scene", () => {
+  const xOf = (store: SceneStore, mesh: MeshHandle) => store.scene.placement(mesh).translation[0];
+
+  it("is true while the scene reads as before a move, an undo, a redo or a cancel", async () => {
+    const { store, mesh } = await startWorker();
+    expect(store.changePending).toBe(false);
+    const changes: [run: () => void, before: number, after: number][] = [
+      [() => step(store, mesh, 1), 0, 1],
+      [() => store.undo(), 1, 0],
+      [() => store.redo(), 0, 1],
+      // Also a move outside any step, which settleStep() waits for all the same.
+      [() => move(store, mesh, 2), 1, 2],
+      [
+        () => {
+          store.beginStep();
+          move(store, mesh, 3);
+        },
+        2,
+        3,
+      ],
+      [() => store.cancelStep(), 3, 2],
+    ];
+    for (const [run, before, after] of changes) {
+      run();
+      expect([store.changePending, xOf(store, mesh)]).toEqual([true, before]);
+      await store.settleStep();
+      expect([store.changePending, xOf(store, mesh)]).toEqual([false, after]);
+    }
+  });
+
+  it("is false for what the scene shows at once: a drag, a removal, an entry of the application, an empty step", async () => {
+    const { store, mesh } = await startWorker();
+    const drag = store.drag(mesh);
+    drag.move({ rotation: IDENTITY, translation: [5, 0, 0] });
+    drag.end();
+    expect([store.changePending, xOf(store, mesh)]).toEqual([false, 5]);
+    store.beginStep({ label: "Rename", skipEmpty: true });
+    store.recordEntry({ undo: () => {}, redo: () => {} });
+    store.endStep();
+    expect([store.changePending, store.stepPending]).toEqual([false, true]);
+    store.removeMesh(mesh);
+    expect(store.changePending).toBe(false);
+    await store.settleStep();
+  });
+
+  it("ends with the store", async () => {
+    const { store, mesh, worker } = await startWorker();
+    worker().hold();
+    move(store, mesh, 1);
+    expect(store.changePending).toBe(true);
+    store.dispose();
+    expect(store.changePending).toBe(false);
+    worker().release();
+  });
+});
+
 describe("SceneStore.stepPending on a local scene", () => {
   it("is never true: every call is answered as it is made", async () => {
     const scene = new Scene();
@@ -173,15 +230,16 @@ describe("SceneStore.stepPending on a local scene", () => {
     const store = createSceneStore(scene);
     cleanup.unshift(() => store.dispose());
     const mesh = store.addMesh(tetra().positions, tetra().indices);
+    const pending = () => [store.stepPending, store.changePending];
     step(store, mesh, 1);
-    expect(store.stepPending).toBe(false);
+    expect(pending()).toEqual([false, false]);
     store.undo();
-    expect(store.stepPending).toBe(false);
+    expect(pending()).toEqual([false, false]);
     store.redo();
-    expect(store.stepPending).toBe(false);
+    expect(pending()).toEqual([false, false]);
     store.beginStep();
     store.cancelStep();
-    expect(store.stepPending).toBe(false);
+    expect(pending()).toEqual([false, false]);
     await store.settleStep();
   });
 });

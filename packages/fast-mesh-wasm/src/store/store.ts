@@ -127,6 +127,8 @@ export class SceneStore {
   readonly #stepWaiters = new Set<() => void>();
   /** The latest step end, step cancel, undo or redo, by request revision: what {@link settleStep} waits for (0: none). */
   #historyRev = 0;
+  /** The latest change, undo, redo or step cancel the scene shows only with the answer, by request revision (0: none). */
+  #changeRev = 0;
   #historyWasNonEmpty = false;
   #inHistoryJump = false;
   #clearInFlight = false;
@@ -794,7 +796,7 @@ export class SceneStore {
     this.#inHistoryJump = true;
     try {
       this.#host.undo();
-      this.#historyRev = this.#host.latestRev();
+      this.#historyRev = this.#changeRev = this.#host.latestRev();
       this.#followHistory();
       this.#update();
     } finally {
@@ -813,7 +815,7 @@ export class SceneStore {
     this.#inHistoryJump = true;
     try {
       this.#host.redo();
-      this.#historyRev = this.#host.latestRev();
+      this.#historyRev = this.#changeRev = this.#host.latestRev();
       this.#followHistory();
       this.#update();
     } finally {
@@ -889,18 +891,31 @@ export class SceneStore {
   }
 
   /**
+   * Whether the scene has yet to show the latest change, undo, redo or step
+   * cancel. Until the Worker answers, its `placement()`, `matrix4()` and views
+   * are those from before it, and what is worked out from them would undo it.
+   * Always `false` on a local scene. A drag and a removal show at once, and the
+   * promise of an edit or a repair resolves when it shows. {@link settleStep}
+   * waits for the answer.
+   */
+  get changePending(): boolean {
+    return !this.#disposed && !this.#host.isAnswered(this.#changeRev);
+  }
+
+  /**
    * Resolves once the scene has answered the latest step end, step cancel, undo
    * and redo: the commit of a `skipEmpty` step was sent (or dropped, when the
-   * step changed nothing), and the snapshot's `undoCount` and `redoCount` are
-   * the new ones. Resolves immediately when nothing is awaited (always, on a
-   * local scene: see {@link stepPending}), and also resolves cleanly if
-   * `clearHistory()`, `restart()`, or `dispose()` runs while awaiting.
+   * step changed nothing), the snapshot's `undoCount` and `redoCount` are the
+   * new ones, and the scene shows every change made before. Resolves immediately
+   * when nothing is awaited (always, on a local scene: see {@link stepPending}
+   * and {@link changePending}), and also resolves cleanly if `clearHistory()`,
+   * `restart()`, or `dispose()` runs while awaiting.
    */
   settleStep(): Promise<void> {
-    if (!this.stepPending) {
+    if (!this.stepPending && !this.changePending) {
       return Promise.resolve();
     }
-    const targetRev = this.#historyRev;
+    const targetRev = Math.max(this.#historyRev, this.#changeRev);
     return new Promise<void>((resolve) => {
       const done = (): void => {
         this.#stepWaiters.delete(done);
@@ -915,7 +930,7 @@ export class SceneStore {
   cancelStep(): void {
     this.#alive();
     this.#host.cancelStep();
-    this.#historyRev = this.#host.latestRev();
+    this.#historyRev = this.#changeRev = this.#host.latestRev();
     this.#forgetStep();
     this.#followHistory();
     this.#update();
@@ -1078,6 +1093,9 @@ export class SceneStore {
 
   #recordHistoryOp(op: HistoryOperation): void {
     this.#clearInFlight = false;
+    if (op.kind !== "entry" && op.kind !== "drag" && op.kind !== "removeMesh") {
+      this.#changeRev = this.#host.latestRev();
+    }
     const frozenOp = Object.freeze(op);
     if (this.#stepDepth > 0) {
       this.#stepOps.push(frozenOp);

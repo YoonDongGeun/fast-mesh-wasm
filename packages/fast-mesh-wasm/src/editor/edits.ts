@@ -17,7 +17,9 @@ export interface StepHost {
   onHistory?(listener: (event: { readonly type: string }) => void): () => void;
   /** Whether the latest step end, step cancel, undo or redo has yet to be answered (never, when absent). */
   readonly stepPending?: boolean;
-  /** Resolves once it is answered. */
+  /** Whether the scene still reads as before the latest change, undo, redo or step cancel (never, when absent). */
+  readonly changePending?: boolean;
+  /** Resolves once neither is so. */
   settleStep?(): Promise<void> | void;
 }
 
@@ -45,9 +47,10 @@ export interface EditOptions {
 export interface Edit {
   readonly label: string;
   /**
-   * `null` when the edit is open. While it waits for the one before it, a
-   * promise that ends when it opens or is cancelled (see {@link signal}): send
-   * nothing to the engine before then.
+   * `null` when the edit is open. While it waits for what was asked for before
+   * it, a promise that ends when it opens or is cancelled (see {@link signal}):
+   * send nothing to the engine before then, and read only then what the change
+   * starts from.
    */
   readonly ready: Promise<void> | null;
   /** Aborted when the edit is cancelled: check it after waiting for a result. */
@@ -80,7 +83,7 @@ export interface EditsOptions {
 }
 
 /**
- * - `waiting`: another edit is landing; nothing was sent to the engine.
+ * - `waiting`: what came before it is not done; nothing was sent to the engine.
  * - `open`: its step is open.
  * - `landing`: committed, its step open until what was sent is done.
  */
@@ -180,7 +183,7 @@ export class Edits {
   #head: EditRecord | null = null;
   /** The edit begun and not yet committed: open or waiting. */
   #current: EditRecord | null = null;
-  /** The next in line is a job, and the engine has yet to answer. */
+  /** The next in line waits for the engine's answer. */
   #settling = false;
   #inJob = false;
   /** `Edits` itself is calling the host: the history events of that call are its own. */
@@ -214,14 +217,22 @@ export class Edits {
     return this.#current;
   }
 
-  /** Whether an edit begun now would have to wait: one is landing, or something else waits already. */
+  /**
+   * Whether an edit begun now would have to wait: one is landing, something
+   * else waits already, or the scene has yet to show what was done before it (an
+   * undo, a move), from which the edit starts.
+   */
   get pending(): boolean {
-    return this.#settling || this.#line.length > 0 || (this.#head !== null && this.#head !== this.#current);
+    return (
+      this.#line.length > 0 ||
+      (this.#head !== null && this.#head !== this.#current) ||
+      this.#host.changePending === true
+    );
   }
 
   /**
-   * Begins an edit: open at once, or waiting (see {@link Edit.ready}) while an
-   * earlier one lands. Returns `null` when none can begin now: another is
+   * Begins an edit: open at once, or waiting (see {@link Edit.ready}) while it
+   * is {@link pending}. Returns `null` when none can begin now: another is
    * {@link current}, or `signal` is aborted.
    */
   begin(options: EditOptions): Edit | null {
@@ -231,10 +242,11 @@ export class Edits {
     }
     const edit = new EditRecord(options, this.#actions);
     // A job goes before what came after it, so its own edit never waits for that.
-    const waits = this.#head !== null || (!this.#inJob && (this.#settling || this.#line.length > 0));
+    const waits = this.#head !== null || (!this.#inJob && this.pending);
     this.#current = edit;
     if (waits) {
       this.#line.push(edit);
+      this.#advance();
     } else {
       try {
         this.#open(edit);
@@ -246,6 +258,10 @@ export class Edits {
     if (signal !== undefined) {
       signal.addEventListener("abort", edit.cancel, { once: true });
       edit.onEnd(() => signal.removeEventListener("abort", edit.cancel));
+      if (signal.aborted) {
+        // By what the opening set off.
+        edit.cancel();
+      }
     }
     return edit;
   }
@@ -253,7 +269,7 @@ export class Edits {
   /**
    * Calls `run` when nothing is left to do before it: at once if that is now,
    * otherwise after the edits and jobs before it, and after the engine answered
-   * them. Returns `false`, and never calls it, while an edit is {@link current}.
+   * them all. Returns `false`, and never calls it, while an edit is {@link current}.
    * `run` must be done when it returns: it may begin an edit and commit it, not
    * leave one open.
    */
@@ -315,6 +331,8 @@ export class Edits {
     }
     edit.committed = true;
     edit.after = after;
+    // One that waits looks at it only when it opens.
+    after?.catch(() => {});
     if (this.#current === edit) {
       this.#current = null;
     }
@@ -409,18 +427,21 @@ export class Edits {
   #advance(): void {
     while (!this.#disposed && !this.#inJob && !this.#settling && this.#head === null && this.#line.length > 0) {
       const next = this.#line[0];
-      if (next instanceof EditRecord) {
-        this.#line.shift();
-        this.#openWaiting(next);
-      } else if (this.#host.stepPending === true) {
+      const isEdit = next instanceof EditRecord;
+      // A job may be an undo: that needs to know which steps there are, too.
+      if (this.#host.changePending === true || (!isEdit && this.#host.stepPending === true)) {
         this.#settling = true;
         const settled = () => {
           this.#settling = false;
           this.#advance();
         };
         void Promise.resolve(this.#host.settleStep?.()).then(settled, settled);
+        return;
+      }
+      this.#line.shift();
+      if (isEdit) {
+        this.#openWaiting(next);
       } else {
-        this.#line.shift();
         callSafely(() => this.#runJob(next));
       }
     }

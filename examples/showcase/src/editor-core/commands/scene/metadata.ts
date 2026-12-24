@@ -30,22 +30,16 @@ export function createSceneMetadataCommands(deps: SceneMetadataDeps): SceneMetad
     write: (mesh: MeshHandle, value: T) => void,
   ): void => {
     host.runner.runSync({ id, label, detail: target?.name }, (ctx) => {
-      if (target === null || read(target) === value) {
+      // As it is now: what was asked for before this command may have changed it.
+      const item = target === null ? undefined : host.document.itemOf(target.mesh);
+      if (item === undefined || read(item) === value) {
         ctx.markNoOp();
         return;
       }
-      const { mesh } = target;
-      let before = read(target);
+      const { mesh } = item;
+      const before = read(item);
       write(mesh, value);
-      ctx.recordEntry({
-        undo: () => write(mesh, before),
-        // Read again: an undo asked for before this edit may have been answered only now.
-        redo: () => {
-          before = read(host.document.itemOf(mesh) ?? target);
-          write(mesh, value);
-        },
-        bytes,
-      });
+      ctx.recordEntry({ undo: () => write(mesh, before), redo: () => write(mesh, value), bytes });
     });
   };
 
@@ -76,34 +70,28 @@ export function createSceneMetadataCommands(deps: SceneMetadataDeps): SceneMetad
       label: "Lock/Unlock Mesh",
       canExecute: (_locked, meshes) => !host.runner.busy && resolveItems(meshes).length > 0,
       execute: (locked, meshes) => {
-        const targets = resolveItems(meshes).map((item) => item.mesh);
+        const targets = resolveItems(meshes);
         const unlike = () =>
-          host.document.getSnapshot().items.filter((i) => targets.includes(i.mesh) && i.locked !== locked);
-        let changed = unlike();
-        if (changed.length === 0) {
-          return;
-        }
+          targets.flatMap(({ mesh }) => host.document.itemOf(mesh) ?? []).filter((item) => item.locked !== locked);
+        const named = unlike().length > 0 ? unlike() : targets;
         const verb = locked ? "Lock" : "Unlock";
         const [label, detail] =
-          changed.length === 1
-            ? [`${verb} Mesh`, changed[0].name]
-            : [`${verb} ${changed.length} Meshes`, `${changed.length} items`];
-        const set = (on: boolean) => {
-          for (const { mesh } of changed) {
-            host.document.setMeshLocked(mesh, on);
-          }
-        };
+          named.length === 1
+            ? [`${verb} Mesh`, named[0].name]
+            : [`${verb} ${named.length} Meshes`, `${named.length} items`];
         host.runner.runSync({ id: "scene:set-locked", label, detail }, (ctx) => {
+          const changed = unlike();
+          if (changed.length === 0) {
+            ctx.markNoOp();
+            return;
+          }
+          const set = (on: boolean) => {
+            for (const { mesh } of changed) {
+              host.document.setMeshLocked(mesh, on);
+            }
+          };
           set(locked);
-          ctx.recordEntry({
-            undo: () => set(!locked),
-            // Which to lock is read again, as in `setValue`.
-            redo: () => {
-              changed = unlike();
-              set(locked);
-            },
-            bytes: 16 * changed.length,
-          });
+          ctx.recordEntry({ undo: () => set(!locked), redo: () => set(locked), bytes: 16 * changed.length });
         });
       },
     }),

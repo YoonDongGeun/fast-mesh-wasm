@@ -63,7 +63,7 @@ interface ActiveRun {
   /** `null` with `recordHistory: false`, and before the edit began. */
   edit: Edit | null;
   noOp: boolean;
-  /** The run was asked for while an earlier edit landed: the scene may have changed since. */
+  /** The run was asked for before it could start: the scene may have changed since. */
   waited: boolean;
   /** The run that waits while this one, asked for before it, goes first. */
   readonly outer: ActiveRun | null;
@@ -125,8 +125,9 @@ export class CommandRunner {
   }
 
   /**
-   * Runs a synchronous command and returns its result. While an earlier edit
-   * lands, it runs after that one instead, and the call returns `undefined`.
+   * Runs a synchronous command and returns its result. While something is to be
+   * done before it (see {@link Edits.pending}), it runs after that instead, and
+   * the call returns `undefined`: read what it changes in `body`, not before.
    */
   runSync<T>(options: CommandRunOptions, body: (ctx: CommandRunContext) => T): T | undefined {
     if (!this.#mayStart(options)) {
@@ -145,7 +146,8 @@ export class CommandRunner {
 
   /**
    * Runs an asynchronous command, `busy` until its edit is in the history.
-   * While an earlier edit lands, it is busy at once and starts after that one.
+   * While something is to be done before it (see {@link Edits.pending}), it is
+   * busy at once and starts after that.
    */
   async run<T>(options: CommandRunOptions, body: (ctx: CommandRunContext) => Promise<T>): Promise<T | undefined> {
     if (!this.#mayStart(options)) {

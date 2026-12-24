@@ -16,8 +16,11 @@ function fakeHost(options: { answers?: "now" | "later" } = {}) {
     }
   };
   let waiting: { promise: Promise<void>; resolve: () => void } | null = null;
-  const ask = () => {
+  let changed = false;
+  /** With `change`, one that shows only with the answer. */
+  const ask = (change = false) => {
     if (options.answers === "later") {
+      changed ||= change;
       let resolve!: () => void;
       const promise = new Promise<void>((r) => {
         resolve = r;
@@ -37,7 +40,7 @@ function fakeHost(options: { answers?: "now" | "later" } = {}) {
     },
     cancelStep: () => {
       calls.push("cancel");
-      ask();
+      ask(true);
       tell("cancel");
     },
     recordEntry: () => {
@@ -50,6 +53,9 @@ function fakeHost(options: { answers?: "now" | "later" } = {}) {
     get stepPending() {
       return waiting !== null;
     },
+    get changePending() {
+      return changed;
+    },
     settleStep: () => waiting?.promise ?? Promise.resolve(),
   };
   return {
@@ -57,9 +63,20 @@ function fakeHost(options: { answers?: "now" | "later" } = {}) {
     calls,
     listeners,
     tell,
+    /** What an edit does: here, move a mesh. */
+    move: () => {
+      calls.push("move");
+      ask(true);
+    },
+    undo: () => {
+      calls.push("undo");
+      ask(true);
+      tell("undo");
+    },
     answer: async () => {
       const was = waiting;
       waiting = null;
+      changed = false;
       was?.resolve();
       await tick();
     },
@@ -192,6 +209,19 @@ describe("Edits: one edit", () => {
     expect(edits.begin({ label: "Too late", signal: owner.signal })).toBeNull();
   });
 
+  it("is cancelled by its signal also when the opening itself aborts that", () => {
+    const { edits, host, calls } = setup();
+    const owner = new AbortController();
+    const { beginStep } = host;
+    host.beginStep = (meta) => {
+      beginStep(meta);
+      owner.abort();
+    };
+    expect(edits.begin({ label: "Drag", signal: owner.signal })?.signal.aborted).toBe(true);
+    expect(calls).toEqual(["begin Drag", "cancel"]);
+    expect(edits.current).toBeNull();
+  });
+
   it("resolves commit() only when the engine answered", async () => {
     const { begin, answer } = setup("later");
     let done = false;
@@ -312,11 +342,79 @@ describe("Edits: what begins while another edit is there", () => {
     expect(onAfterCancel).not.toHaveBeenCalled();
   });
 
-  it("opens at once although the engine has yet to answer the one before", () => {
-    const { begin, calls } = setup("later");
+  it("opens at once although the engine has yet to answer the end of the one before", () => {
+    const { edits, begin, calls } = setup("later");
     void begin("First").commit();
+    expect(edits.pending).toBe(false);
     expect(begin("Second").ready).toBeNull();
     expect(calls).toEqual(["begin First", "end", "begin Second"]);
+  });
+
+  it("waits for the answer to an undo, whose changes show only then", async () => {
+    const { edits, begin, calls, undo, answer } = setup("later");
+    edits.whenIdle(undo);
+    expect(edits.pending).toBe(true);
+    const next = begin("Next");
+    expect(next.ready).not.toBeNull();
+    await tick();
+    expect(calls).toEqual(["undo"]);
+    await answer();
+    expect(calls).toEqual(["undo", "begin Next"]);
+  });
+
+  it("waits until the scene shows what the one before changed", async () => {
+    const { edits, begin, calls, move, answer } = setup("later");
+    const first = begin("First");
+    move();
+    void first.commit();
+    expect(edits.pending).toBe(true);
+    const second = begin("Second");
+    expect(second.ready).not.toBeNull();
+    await tick();
+    expect(calls).toEqual(["begin First", "move", "end"]);
+    await answer();
+    expect(second.ready).toBeNull();
+    expect(calls.at(-1)).toBe("begin Second");
+  });
+
+  it("waits for the answer to a cancel, its own or that of the edit which landed", async () => {
+    const { begin, calls, answer } = setup("later");
+    begin("First").cancel();
+    const second = begin("Second");
+    expect(second.ready).not.toBeNull();
+    await answer();
+    expect(second.ready).toBeNull();
+    const work = deferred();
+    void second.commit(work.promise);
+    const third = begin("Third");
+    work.reject(new Error("no"));
+    await tick();
+    expect(calls).toEqual(["begin First", "cancel", "begin Second", "cancel"]);
+    await answer();
+    expect(third.ready).toBeNull();
+    expect(calls.at(-1)).toBe("begin Third");
+  });
+
+  it("opens the next one after the answer when the one that waited for it was cancelled", async () => {
+    const { edits, begin, calls, undo, answer } = setup("later");
+    undo();
+    begin("Changed my mind").cancel();
+    const next = begin("Next");
+    expect(next.ready).not.toBeNull();
+    await answer();
+    expect(calls).toEqual(["undo", "begin Next"]);
+    expect(edits.current).toBe(next);
+  });
+
+  it("reports nothing when what a waiting one commits fails before it opens", async () => {
+    const { begin, calls } = setup();
+    const work = deferred();
+    void begin("First").commit(work.promise);
+    const second = begin("Second").commit(Promise.reject(new Error("solve failed")));
+    await tick();
+    work.resolve();
+    await second;
+    expect(calls).toEqual(["begin First", "end", "begin Second", "cancel"]);
   });
 
   it("cancels a waiting one whose step cannot be opened, reports it, and goes on", async () => {

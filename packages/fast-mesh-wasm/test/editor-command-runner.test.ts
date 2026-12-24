@@ -482,6 +482,41 @@ describe("CommandRunner beside the other edits", () => {
     expect(runner.busy).toBe(false);
   });
 
+  it("starts from what an undo leaves, once the engine has answered it", async () => {
+    let answer!: () => void;
+    let answered: Promise<void> | null = null;
+    let x = 10;
+    const { host } = mockHost();
+    const edits = new Edits({
+      host: {
+        ...host,
+        get changePending() {
+          return answered !== null;
+        },
+        settleStep: () => answered ?? undefined,
+      },
+    });
+    const runner = new CommandRunner({ edits });
+    const undo = () => {
+      answered = new Promise((resolve) => {
+        answer = () => {
+          x = 0;
+          answered = null;
+          resolve();
+        };
+      });
+    };
+    edits.whenIdle(undo);
+    const seen: number[] = [];
+    expect(runner.runSync({ label: "Nudge" }, () => seen.push(x))).toBeUndefined();
+    const done = runner.run({ label: "Fill Holes" }, async () => seen.push(x));
+    await tick();
+    expect(seen).toEqual([]);
+    answer();
+    await done;
+    expect(seen).toEqual([0, 0]);
+  });
+
   it("says nothing when the mesh went with the edit it waited for; reports that error otherwise", async () => {
     const unknownMesh = () => Object.assign(new Error("unknown mesh"), { code: "UNKNOWN_MESH" });
     const { runner, calls, onError, landingEdit, land } = setup();

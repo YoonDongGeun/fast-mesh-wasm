@@ -1,11 +1,15 @@
 // @vitest-environment jsdom
-// The engine answers an undo a little later, and as late as it is busy. What
-// the user changes meanwhile comes after that undo: names, colours, locks and
-// groups end as if they had waited for it, and so do their undo and redo.
-// The History bar goes to the row clicked last, however fast the clicks come.
+// The engine answers an undo a little later, and as late as it is busy, and a
+// stroke goes on landing after its release. What the user asks for meanwhile
+// waits its turn and starts from what was there by then: names, colours, locks,
+// groups, moves, and their undo and redo. The History bar goes to the row
+// clicked last, however fast the clicks come.
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Item } from "../../src/editor-core/document/editor-document";
+import { useNamedGroups } from "../../src/features/collision/ux/use-named-groups";
+import { PolylinePanel } from "../../src/features/polylines/ui/PolylinePanel";
+import { makeCurve } from "../../src/features/polylines/ux/polyline";
 import { HistoryBar } from "../../src/shell/ui/HistoryBar";
 import { mountPanel, type Panel } from "../helpers/one-edit";
 import { createWorkerEditor, placementX, type WorkerEditor } from "../helpers/worker-editor";
@@ -114,6 +118,134 @@ describe("right after an undo, before the engine has answered it", () => {
       () => scene().removeGroup.execute(id),
     );
     expect(await undoRedo(groups)).toEqual([[], [["G", "A"]], []]);
+  });
+});
+
+describe("while an edit lands, whose turn comes first", () => {
+  /** Asks for everything at once, before what is in hand has landed. */
+  async function asked(...commands: (() => unknown)[]): Promise<readonly string[]> {
+    let land!: () => void;
+    void w.editor.edits.begin({ label: "Stroke" })?.commit(
+      new Promise<void>((resolve) => {
+        land = resolve;
+      }),
+    );
+    for (const command of commands) {
+      command();
+    }
+    expect(w.counts().rows).toEqual([]);
+    land();
+    await w.settle();
+    return w.counts().rows;
+  }
+
+  it("two names: each is undone to the one before it", async () => {
+    const rows = await asked(
+      () => scene().rename.execute("B2", a.mesh),
+      () => scene().rename.execute("C2", a.mesh),
+    );
+    expect(rows).toEqual(["Rename Mesh", "Rename Mesh"]);
+    expect(item(a).name).toBe("C2");
+    expect(await undoRedo(() => item(a).name)).toEqual(["C2", "B2", "C2"]);
+  });
+
+  it("two colours, and back to the first one", async () => {
+    const start = item(a).color;
+    const rows = await asked(
+      () => scene().setColor.execute(0x111111, a.mesh),
+      () => scene().setColor.execute(start, a.mesh),
+    );
+    expect(rows).toHaveLength(2);
+    expect(await undoRedo(() => item(a).color)).toEqual([start, 0x111111, start]);
+  });
+
+  it("a lock clicked twice is one step; locked, then unlocked, is two", async () => {
+    expect(
+      await asked(
+        () => scene().setLocked.execute(true, [a.mesh]),
+        () => scene().setLocked.execute(true, [a.mesh]),
+      ),
+    ).toEqual(["Lock Mesh"]);
+    w.editor.undo();
+    await w.settle();
+    expect(item(a).locked ?? false).toBe(false);
+  });
+
+  it("a lock taken back at once", async () => {
+    const rows = await asked(
+      () => scene().setLocked.execute(true, [a.mesh]),
+      () => scene().setLocked.execute(false, [a.mesh]),
+    );
+    expect(rows).toEqual(["Lock Mesh", "Unlock Mesh"]);
+    expect(await undoRedo(() => item(a).locked ?? false)).toEqual([false, true, false]);
+  });
+
+  it("two groups to compare, shown and named as when nothing waits", async () => {
+    w.store.setDisplay(b.mesh, { visible: false });
+    await asked(() => scene().createAnalyzeGroup.execute([a.mesh, b.mesh]));
+    expect(groups()).toEqual([["A ↔ B", "A", "B"]]);
+    expect(w.store.getSnapshot().meshes.get(b.mesh)?.desired.visible).toBe(true);
+  });
+
+  it("a copy is named as its mesh is by then, and a mesh locked by then stays", async () => {
+    const rows = await asked(
+      () => scene().rename.execute("A2", a.mesh),
+      () => scene().duplicate.execute(a.mesh),
+      () => scene().setLocked.execute(true, [b.mesh]),
+      () => scene().remove.execute([b.mesh, c.mesh]),
+      () => scene().remove.execute([b.mesh]),
+    );
+    expect(rows).toEqual(["Rename Mesh", "Duplicate Mesh", "Lock Mesh", "Remove 2 Meshes"]);
+    expect(w.editor.document.getSnapshot().items.map((i) => i.name)).toEqual(["A2", "B", "D", "A2 copy"]);
+  });
+
+  it("the meshes of a group, one of which has gone by then", async () => {
+    w.editor.document.createGroup("G", [a.mesh, b.mesh]);
+    let remove = () => {};
+    const Remove = () => {
+      const { groups: of, removeGroupMeshes } = useNamedGroups();
+      remove = () => removeGroupMeshes(of[0]);
+      return null;
+    };
+    const panel = await mountPanel(w, <Remove />);
+    await act(async () => {
+      const rows = await asked(() => scene().remove.execute([a.mesh]), remove);
+      expect(rows).toEqual(["Remove Mesh", "Remove Group Meshes"]);
+    });
+    expect(w.editor.document.getSnapshot().items.map((i) => i.name)).toEqual(["C", "D"]);
+    await panel.close();
+  });
+
+  it("the polylines, as they are by then", async () => {
+    const { document } = w.editor;
+    const curve = makeCurve([0, 0, 0, 5, 0, 0, 10, 0, 0, 10, 10, 0, 0, 10, 0], true)!;
+    const rim = () => ({ ...curve, id: document.newPolylineId(), name: "Rim", color: 0xffffff, visible: true });
+    document.resetPolylines([rim()]);
+    const panel = await mountPanel(w, <PolylinePanel />);
+    const press = (name: string) => () => panel.button(`[data-polyline-action="${name}"]`)!.click();
+    const points = () => document.getSnapshot().polylines.map((p) => [p.name, p.points.length / 3]);
+    await act(async () => {
+      expect(await asked(press("simplify"), press("offset"))).toEqual(["Edit Polylines", "Edit Polylines"]);
+    });
+    // The offset of the four corners, not of the five points there were at the click.
+    expect(points()[0]).toEqual(["Rim", 4]);
+    const offset = document.getSnapshot().polylines[1];
+    w.editor.undo();
+    await act(async () => w.settle());
+    await panel.click('[data-polyline-action="offset"]');
+    await act(async () => w.settle());
+    expect(points()[1][1]).toBe(offset.points.length / 3);
+
+    // What has gone by then is left alone, and not told of.
+    act(() => document.resetPolylines([rim()]));
+    w.store.clearHistory();
+    await act(async () => {
+      expect(await asked(press("remove"), press("resample"), press("tube"))).toEqual(["Edit Polylines"]);
+    });
+    expect(points()).toEqual([]);
+    expect(panel.host.querySelector("[data-polyline-report]")?.textContent).toBe("Removed 1 polyline.");
+    expect(w.editor.view.getSnapshot().toast).toBeNull();
+    await panel.close();
   });
 });
 

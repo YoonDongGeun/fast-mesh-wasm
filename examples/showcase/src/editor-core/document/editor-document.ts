@@ -507,25 +507,23 @@ export class EditorDocument extends ExternalStore<EditorDocumentSnapshot> {
     this.patch({ checks: toggleCheckInMeta(snap.checks, snap.items, mesh, on) });
   }
 
-  newGroupId(): number {
-    return this.#nextGroup++;
-  }
-
-  createGroup(name: string, members?: readonly MeshHandle[], id = this.newGroupId()): void {
+  createGroup(name: string, members?: readonly MeshHandle[]): void {
     const snap = this.getSnapshot();
     const targets = members ?? snap.checks;
     if (targets.length > 0) {
-      this.patch({ meshGroups: createGroupInMeta(snap.meshGroups, id, name, targets) });
+      this.patch({ meshGroups: createGroupInMeta(snap.meshGroups, this.#nextGroup++, name, targets) });
     }
   }
 
   /** Returns the group's id, or `null` when fewer than two of `members` are listed. */
-  createAnalyzeGroup(members: readonly MeshHandle[], name?: string, id = this.newGroupId()): number | null {
+  createAnalyzeGroup(members: readonly MeshHandle[], name?: string): number | null {
     const snap = this.getSnapshot();
+    const id = this.#nextGroup;
     const nextGroups = createAnalyzeGroupInMeta(snap.items, snap.meshGroups, id, members, name);
     if (nextGroups === null) {
       return null;
     }
+    this.#nextGroup++;
     this.patch({ meshGroups: nextGroups });
     return id;
   }
