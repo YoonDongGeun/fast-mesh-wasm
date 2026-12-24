@@ -458,6 +458,11 @@ export class EditorView extends ExternalStore<EditorViewSnapshot> {
     this.patch({ toast: { id, message, kind } });
   }
 
+  /** The toast of an action that failed. */
+  showFailure(label: string, error: unknown): void {
+    this.showToast(`${label} failed: ${error instanceof Error ? error.message : String(error)}`, "warn");
+  }
+
   /** Dismisses the active action toast (optionally only if its id matches). */
   clearToast(id?: number): void {
     const cur = this.getSnapshot().toast;

@@ -48,8 +48,7 @@ export class Editor extends BaseEditorCore<EditorDocument, ActiveToolId, Interac
       pointer: new ShowcasePointerRouter(toolState, view),
       onAfterCancel: () => doc.syncMeshes(options.store),
       runnerOptions: {
-        onError: (err, opts) =>
-          view.showToast(`${opts.label} failed: ${err instanceof Error ? err.message : String(err)}`, "warn"),
+        onError: (err, opts) => view.showFailure(opts.label, err),
       },
     });
     this.view = view;

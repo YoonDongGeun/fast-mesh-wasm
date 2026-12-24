@@ -1,5 +1,6 @@
 // An editor over the real engine in a real Worker, for tests that count undo
 // steps and History rows: a fake store would agree with whatever the code does.
+import { resolve } from "node:path";
 import { Worker } from "node:worker_threads";
 import type { MeshHandle } from "fast-mesh-wasm";
 import { createSceneStore, type SceneStore } from "fast-mesh-wasm/store";
@@ -9,8 +10,9 @@ import type { Item } from "../../src/editor-core/document/editor-document";
 
 /** The engine Worker of the SDK's own tests, on `worker_threads`. */
 export class NodeWorker implements WorkerLike {
+  // A path, not a URL: that of jsdom is none for Node.
   readonly worker = new Worker(
-    new URL("../../../../packages/fast-mesh-wasm/test/harness/node-worker.mjs", import.meta.url),
+    resolve(__dirname, "../../../../packages/fast-mesh-wasm/test/harness/node-worker.mjs"),
     { workerData: { serve: true } },
   );
   readonly #message: ((e: { data: unknown }) => void)[] = [];

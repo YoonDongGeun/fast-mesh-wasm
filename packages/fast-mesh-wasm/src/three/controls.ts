@@ -19,6 +19,12 @@ export interface TransformControlsLike extends THREE.EventDispatcher<any> {
   dragging: boolean;
 }
 
+/**
+ * What {@link attachTransformControls} needs of a scene. Besides a scene, an
+ * object of these four will do, to do more when a drag starts and ends.
+ */
+export type TransformControlsScene = Pick<SceneLike, "placement" | "matrix4" | "drag" | "onChanges">;
+
 /** Options of {@link attachTransformControls}. */
 export interface AttachTransformControlsOptions {
   /**
@@ -94,7 +100,7 @@ function rotate(q: Quat, v: Readonly<Vec3>): Vec3 {
  */
 export function attachTransformControls(
   controls: TransformControlsLike,
-  scene: SceneLike,
+  scene: TransformControlsScene,
   bound: MeshBinding,
   options: AttachTransformControlsOptions = {},
 ): () => void {

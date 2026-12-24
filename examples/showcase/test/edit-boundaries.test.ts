@@ -90,6 +90,7 @@ const ENGINE_CALLERS = [
   "features/sculpt/ux/use-sculpt-stroke.ts",
   "features/select/ux/use-face-selection-actions.ts",
   "features/transform/ux/use-transform-fields.ts",
+  "viewport/ux/gizmo-edit.ts",
   // Not the user's undo history: adding files, opening a project, the parser Worker's own scene.
   "editor-core/document/editor-document.ts",
   "io/parser.worker.ts",

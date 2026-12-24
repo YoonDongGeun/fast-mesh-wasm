@@ -149,10 +149,10 @@ class Edits { constructor(options: EditsOptions); /* 6.2절 */ dispose(): void }
 
 **Files:** Create `viewport/ux/gizmo-edit.ts`. Modify `viewport/ux/use-gizmo.ts`. Test: `test/edits/gizmo.test.tsx`.
 
-**Interfaces — Produces:** `editedDrags(editor: Editor, label: () => string): Pick<SceneLike, "placement" | "matrix4" | "drag" | "onChanges">`. 편집을 열 수 없으면 `drag()`는 `active: false`인 것을 돌려준다. 기다려야 하면 마지막 자세만 들고 있다가 `ready` 뒤에 보낸다.
+**Interfaces — Produces:** `editedDrags(scene: TransformControlsScene, begin: (mesh) => Edit | null): TransformControlsScene`. SDK의 `attachTransformControls`가 실제로 쓰는 네 함수(`placement`, `matrix4`, `drag`, `onChanges`)만 있으면 되도록 인자 타입을 넓히고 `TransformControlsScene`으로 이름 붙인다. 편집을 열 수 없으면 `drag()`는 `active: false`인 것을 돌려준다. 기다려야 하면 마지막 자세만 들고 있다가 `ready` 뒤에 보낸다. 손을 뗀 뒤 실패한 일은 `editor.view.showFailure(label, error)`로 알린다.
 
-- [ ] **Step 1:** 실패하는 테스트. 이동 → 줄 `Move` 1개, 회전 → `Rotate`, 크기 → `Scale`, 각각 단계 1개. 명령이 도는 동안 끌면 메시도 물체도 제자리. 크기를 끌다가 모드가 바뀌면 줄 0개. 누르고 그냥 떼면 줄 0개. 끄는 중 `editor.undo()`는 무시되고 드래그는 이어진다.
-- [ ] **Step 2~4:** FAIL → 구현 → PASS. 커밋 `refactor(viewport): gizmo drags are edits`.
+- [x] **Step 1:** 실패하는 테스트. 이동 → 줄 `Move` 1개, 회전 → `Rotate`, 크기 → `Scale`, 각각 단계 1개. 명령이 도는 동안 끌면 메시도 물체도 제자리. 크기를 끌다가 모드가 바뀌면 줄 0개. 누르고 그냥 떼면 줄 0개. 끄는 중 `editor.undo()`는 무시되고 드래그는 이어진다.
+- [x] **Step 2~4:** FAIL → 구현 → PASS. 커밋 `refactor(viewport): gizmo drags are edits`.
 
 ### Task 9: Transform 숫자 칸
 

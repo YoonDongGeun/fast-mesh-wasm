@@ -377,6 +377,28 @@ describe("attachTransformControls", () => {
     expect(codeOf(() => s.endStep())).toBe("STEP_NOT_OPEN");
   });
 
+  it("an object of four methods will do for the scene, and can refuse a drag", () => {
+    const { s, m, bound, controls, detach } = setup();
+    detach();
+    const drag = vi.fn(() => ({ active: false, move() {}, end() {}, cancel() {} }));
+    const off = attachTransformControls(
+      controls,
+      { placement: (x) => s.placement(x), matrix4: (x) => s.matrix4(x), onChanges: (l) => s.onChanges(l), drag },
+      bound,
+      { schedule: (f) => f() },
+    );
+    const start = s.matrix4(m);
+    controls.setDragging(true);
+    controls.moveObject([4, 5, 6]);
+    controls.moveObject([7, 8, 9]);
+    expect(drag).toHaveBeenCalledExactlyOnceWith(m);
+    expectClose(bound.object.matrix.elements, start);
+    controls.setDragging(false);
+    expectPoseMatchesScene(s, m, bound);
+    expect(s.canUndo()).toBe(false);
+    off();
+  });
+
   it("real_transform_controls_fire_dragging_changed", () => {
     // Three's TransformControls reports `dragging` through the same event.
     const { s, bound } = setup();
