@@ -2,8 +2,11 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   CommandRunner,
+  type CommandRunnerOptions,
   type EditorCommand,
   type EditorCore,
+  Edits,
+  type EditsOptions,
   type StepHost,
 } from "../src/editor/index.js";
 
@@ -22,10 +25,19 @@ function mockHost() {
   return { host, calls, entries };
 }
 
+/** A runner over edits of its own, as `BaseEditorCore` makes them. */
+function runnerOver(
+  host: StepHost,
+  options: Omit<CommandRunnerOptions, "edits"> & Pick<EditsOptions, "onAfterCancel"> = {},
+): CommandRunner {
+  const { onAfterCancel, ...rest } = options;
+  return new CommandRunner({ edits: new Edits({ host, onAfterCancel }), ...rest });
+}
+
 describe("CommandRunner", () => {
   it("completes consecutive runSync calls synchronously with recordEntry and immediate busy reset", () => {
     const { host, calls } = mockHost();
-    const runner = new CommandRunner({ host });
+    const runner = runnerOver(host);
     const r1 = runner.runSync({ id: "a", label: "Rename" }, (ctx) => {
       ctx.recordEntry({ undo: () => {}, redo: () => {} });
       return "ok1";
@@ -43,7 +55,7 @@ describe("CommandRunner", () => {
   it("cancels empty step on markNoOp and invokes onAfterCancel without setting lastError", () => {
     const { host, calls } = mockHost();
     const onAfterCancel = vi.fn();
-    const runner = new CommandRunner({ host, onAfterCancel });
+    const runner = runnerOver(host, { onAfterCancel });
     runner.runSync({ label: "Rename" }, (ctx) => ctx.markNoOp());
     expect(calls).toEqual(["begin:Rename", "cancel"]);
     expect(onAfterCancel).toHaveBeenCalledTimes(1);
@@ -54,7 +66,7 @@ describe("CommandRunner", () => {
     const { host, calls } = mockHost();
     const onAfterCancel = vi.fn();
     const onError = vi.fn();
-    const runner = new CommandRunner({ host, onAfterCancel, onError });
+    const runner = runnerOver(host, { onAfterCancel, onError });
     let rejectJob!: (e: Error) => void;
     const pending = runner.run({ id: "bool", label: "Boolean" }, () => new Promise((_, rej) => { rejectJob = rej; }));
     expect(runner.busy).toBe(true);
@@ -71,7 +83,7 @@ describe("CommandRunner", () => {
 
   it("aborts in-flight async run and cancels open step when disposed", async () => {
     const { host, calls } = mockHost();
-    const runner = new CommandRunner({ host });
+    const runner = runnerOver(host);
     let resolveJob!: () => void;
     let observedAbort = false;
     const p = runner.run({ label: "Remesh" }, (ctx) => {
@@ -88,7 +100,7 @@ describe("CommandRunner", () => {
 
   it("skips beginStep/endStep/cancelStep when recordHistory is false", async () => {
     const { host, calls } = mockHost();
-    const runner = new CommandRunner({ host });
+    const runner = runnerOver(host);
 
     const syncRes = runner.runSync({ label: "Inspect", recordHistory: false }, (ctx) => {
       ctx.recordEntry({ undo: () => {}, redo: () => {} });
@@ -106,7 +118,7 @@ describe("CommandRunner", () => {
   it("handles reentrant === 'throw' in async run and rethrow === true on errors", async () => {
     const { host, calls } = mockHost();
     const onRunError = vi.fn();
-    const runner = new CommandRunner({ host });
+    const runner = runnerOver(host);
 
     let resolveFirst!: () => void;
     const first = runner.run({ id: "op1", label: "First", busyLabel: "Working..." }, () =>
@@ -140,7 +152,7 @@ describe("CommandRunner", () => {
 
   it("returns stable snapshot references when unchanged and notifies subscribers on transitions", () => {
     const { host } = mockHost();
-    const runner = new CommandRunner({ host });
+    const runner = runnerOver(host);
     const listener = vi.fn();
     const unsub = runner.subscribe(listener);
 
@@ -167,7 +179,7 @@ describe("CommandRunner", () => {
   it("aborts and ignores new runs when lifetime signal aborts, and types EditorCommand / EditorCore.runner", async () => {
     const { host, calls } = mockHost();
     const lifetime = new AbortController();
-    const runner = new CommandRunner({ host, lifetime: lifetime.signal });
+    const runner = runnerOver(host, { lifetime: lifetime.signal });
 
     let aborted = false;
     let resolveJob!: () => void;
@@ -200,7 +212,7 @@ describe("CommandRunner", () => {
 
   it("aborts cleanly when a subscriber disposes or aborts lifetime during the busy transition", async () => {
     const { host, calls } = mockHost();
-    const runner = new CommandRunner({ host });
+    const runner = runnerOver(host);
     const body = vi.fn(() => "should-not-run");
 
     runner.subscribe(() => {
@@ -217,7 +229,7 @@ describe("CommandRunner", () => {
 
     const host2 = mockHost();
     const lifetime = new AbortController();
-    const runner2 = new CommandRunner({ host: host2.host, lifetime: lifetime.signal });
+    const runner2 = runnerOver(host2.host, { lifetime: lifetime.signal });
     const asyncBody = vi.fn(async () => "should-not-run");
     runner2.subscribe(() => {
       if (runner2.busy) {
@@ -237,7 +249,7 @@ describe("CommandRunner", () => {
     const { host: h1, calls: c1 } = mockHost();
     const runnerError1 = vi.fn();
     const runError1 = vi.fn();
-    const runner1 = new CommandRunner({ host: h1, onError: runnerError1 });
+    const runner1 = runnerOver(h1, { onError: runnerError1 });
     let reject1!: (err: unknown) => void;
 
     const p1 = runner1.run(
@@ -257,7 +269,7 @@ describe("CommandRunner", () => {
     const lifetime = new AbortController();
     const runnerError2 = vi.fn();
     const runError2 = vi.fn();
-    const runner2 = new CommandRunner({ host: h2, lifetime: lifetime.signal, onError: runnerError2 });
+    const runner2 = runnerOver(h2, { lifetime: lifetime.signal, onError: runnerError2 });
     let reject2!: (err: unknown) => void;
 
     const p2 = runner2.run(
@@ -273,10 +285,9 @@ describe("CommandRunner", () => {
     expect(runnerError2).not.toHaveBeenCalled();
   });
 
-  it("does not double-call cancelStep when nested onHistory('cancel') fires, and unsubscribes even when beginStep throws", async () => {
+  it("does not cancel again a step something else cancelled, and reports a step that cannot be opened", async () => {
     const calls: string[] = [];
     const listeners = new Set<(event: { readonly type: string }) => void>();
-    const unsubSpy = vi.fn();
     const host: StepHost = {
       beginStep: (meta) => calls.push(`begin:${meta?.label ?? ""}`),
       endStep: () => { calls.push("end"); },
@@ -289,13 +300,10 @@ describe("CommandRunner", () => {
       recordEntry: () => calls.push("entry"),
       onHistory: (listener) => {
         listeners.add(listener);
-        return () => {
-          unsubSpy();
-          listeners.delete(listener);
-        };
+        return () => listeners.delete(listener);
       },
     };
-    const runner = new CommandRunner({ host });
+    const runner = runnerOver(host);
 
     // Nested cancel followed by throw: cancelStep is NOT called a second time
     await runner.run({ id: "nested", label: "Nested" }, async () => {
@@ -305,8 +313,6 @@ describe("CommandRunner", () => {
       throw new Error("nested rollback");
     });
     expect(calls).toEqual(["begin:Nested"]);
-    expect(unsubSpy).toHaveBeenCalledTimes(1);
-    expect(listeners.size).toBe(0);
 
     // Nested cancel followed by normal return: endStep is NOT called either
     calls.length = 0;
@@ -316,10 +322,8 @@ describe("CommandRunner", () => {
       }
     });
     expect(calls).toEqual(["begin:NestedOk"]);
-    expect(unsubSpy).toHaveBeenCalledTimes(2);
-    expect(listeners.size).toBe(0);
 
-    // Throwing beginStep still unsubscribes onHistory and never calls cancelStep
+    // A step that never opened is not cancelled either
     const failingHost: StepHost = {
       beginStep: () => {
         throw new Error("begin boom");
@@ -329,17 +333,12 @@ describe("CommandRunner", () => {
       recordEntry: () => calls.push("entry"),
       onHistory: (listener) => {
         listeners.add(listener);
-        return () => {
-          unsubSpy();
-          listeners.delete(listener);
-        };
+        return () => listeners.delete(listener);
       },
     };
-    const runner2 = new CommandRunner({ host: failingHost });
+    const runner2 = runnerOver(failingHost);
     await runner2.run({ id: "fail-begin", label: "FailBegin" }, async () => "never");
     expect(calls).toEqual(["begin:NestedOk"]);
-    expect(unsubSpy).toHaveBeenCalledTimes(3);
-    expect(listeners.size).toBe(0);
     expect(runner2.getSnapshot().lastError?.message).toBe("begin boom");
   });
 
@@ -365,7 +364,7 @@ describe("CommandRunner", () => {
         });
       },
     };
-    const runner = new CommandRunner({ host });
+    const runner = runnerOver(host);
     const p = runner.run({ id: "s", label: "Simplify", detail: "50%" }, async () => "ok");
 
     // Allow body promise to resolve and enter endStep + settleStep
@@ -388,5 +387,149 @@ describe("CommandRunner", () => {
     });
     expect(calls).toEqual(["begin", "cancel"]);
     expect(receivedMeta[1]).toEqual({ label: "NoOp", skipEmpty: true });
+  });
+});
+
+describe("CommandRunner beside the other edits", () => {
+  const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+  function setup() {
+    const { host, calls } = mockHost();
+    const listeners = new Set<(event: { readonly type: string }) => void>();
+    const edits = new Edits({
+      host: {
+        ...host,
+        onHistory: (listener) => {
+          listeners.add(listener);
+          return () => listeners.delete(listener);
+        },
+      },
+    });
+    const onError = vi.fn();
+    const runner = new CommandRunner({ edits, onError });
+    let land!: () => void;
+    const work = new Promise<void>((resolve) => {
+      land = resolve;
+    });
+    return {
+      edits,
+      runner,
+      calls,
+      onError,
+      land,
+      /** An edit of a tool: open. */
+      openEdit: () => edits.begin({ label: "Stroke" }),
+      /** One that lands until `land()`. */
+      landingEdit: () => void edits.begin({ label: "Stroke" })?.commit(work),
+      lose: () => {
+        for (const listener of [...listeners]) {
+          listener({ type: "clear" });
+        }
+      },
+    };
+  }
+
+  it("ignores a command while an edit is open, or throws; one that only reads runs", async () => {
+    const { runner, calls, openEdit } = setup();
+    const stroke = openEdit();
+    const body = vi.fn(async () => "ran");
+    await expect(runner.run({ label: "Fill Holes" }, body)).resolves.toBeUndefined();
+    expect(runner.runSync({ label: "Rename" }, body)).toBeUndefined();
+    expect(body).not.toHaveBeenCalled();
+    expect(runner.busy).toBe(false);
+    expect(() => runner.runSync({ label: "Rename", reentrant: "throw" }, body)).toThrow(
+      '"Rename" cannot run: "Stroke" is open',
+    );
+    expect(runner.runSync({ label: "Measure", recordHistory: false }, () => 42)).toBe(42);
+    await expect(runner.run({ label: "Analyze", recordHistory: false }, async () => 43)).resolves.toBe(43);
+    void stroke?.commit();
+    expect(calls).toEqual(["begin:Stroke", "end"]);
+  });
+
+  it("is busy at once while an edit lands, and starts after it", async () => {
+    const { edits, runner, calls, landingEdit, land } = setup();
+    landingEdit();
+    const done = runner.run({ label: "Fill Holes", busyLabel: "Filling" }, async () => {
+      calls.push("body");
+      return "filled";
+    });
+    expect(runner.getSnapshot()).toMatchObject({ busy: true, activeLabel: "Filling" });
+    expect(edits.begin({ label: "Another stroke" })).toBeNull();
+    await expect(runner.run({ label: "Second" }, async () => "no")).resolves.toBeUndefined();
+    await tick();
+    expect(calls).toEqual(["begin:Stroke"]);
+    land();
+    await expect(done).resolves.toBe("filled");
+    expect(calls).toEqual(["begin:Stroke", "end", "begin:Fill Holes", "body", "end"]);
+    expect(runner.busy).toBe(false);
+  });
+
+  it("puts a synchronous command off while an edit lands, and keeps the order of what was asked for", async () => {
+    const { runner, calls, landingEdit, land } = setup();
+    landingEdit();
+    const rename = () => calls.push("rename");
+    expect(runner.runSync({ label: "Rename" }, rename)).toBeUndefined();
+    expect(runner.busy).toBe(false);
+    const filled = runner.run({ label: "Fill Holes" }, async () => calls.push("fill"));
+    expect(runner.runSync({ label: "Ignored: busy" }, rename)).toBeUndefined();
+    land();
+    await filled;
+    expect(calls).toEqual([
+      ...["begin:Stroke", "end"],
+      ...["begin:Rename", "rename", "end"],
+      ...["begin:Fill Holes", "fill", "end"],
+    ]);
+    expect(runner.busy).toBe(false);
+  });
+
+  it("says nothing when the mesh went with the edit it waited for; reports that error otherwise", async () => {
+    const unknownMesh = () => Object.assign(new Error("unknown mesh"), { code: "UNKNOWN_MESH" });
+    const { runner, calls, onError, landingEdit, land } = setup();
+    landingEdit();
+    runner.runSync({ label: "Rename" }, () => {
+      throw unknownMesh();
+    });
+    const filled = runner.run({ label: "Fill Holes" }, () => Promise.reject(unknownMesh()));
+    land();
+    await expect(filled).resolves.toBeUndefined();
+    expect(calls).toEqual(["begin:Stroke", "end", "begin:Rename", "cancel", "begin:Fill Holes", "cancel"]);
+    expect(onError).not.toHaveBeenCalled();
+    expect(runner.getSnapshot().lastError).toBeNull();
+
+    await runner.run({ label: "Fill Holes" }, () => Promise.reject(unknownMesh()));
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(runner.getSnapshot().lastError?.message).toBe("unknown mesh");
+  });
+
+  it("drops a command that still waits when disposed", async () => {
+    const { edits, runner, calls, landingEdit, land } = setup();
+    landingEdit();
+    const body = vi.fn(async () => "ran");
+    runner.runSync({ label: "Rename" }, body);
+    const filled = runner.run({ label: "Fill Holes" }, body);
+    runner.dispose();
+    edits.dispose();
+    land();
+    await expect(filled).resolves.toBeUndefined();
+    expect(body).not.toHaveBeenCalled();
+    expect(calls).toEqual(["begin:Stroke", "cancel"]);
+  });
+
+  it("aborts the signal of a command whose edit the engine lost, and still reports its error", async () => {
+    const { runner, calls, onError, lose } = setup();
+    let fail!: (error: Error) => void;
+    let signal: AbortSignal | undefined;
+    const done = runner.run({ label: "Remesh" }, (ctx) => {
+      signal = ctx.signal;
+      return new Promise((_, reject) => {
+        fail = reject;
+      });
+    });
+    lose();
+    expect(signal?.aborted).toBe(true);
+    fail(new Error("the Worker was restarted"));
+    await expect(done).resolves.toBeUndefined();
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(calls).toEqual(["begin:Remesh"]);
   });
 });

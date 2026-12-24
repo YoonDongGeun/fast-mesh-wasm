@@ -16,6 +16,7 @@ import {
   type EditorCommand,
   type EditorCore,
   EditorScene,
+  Edits,
   InputGroup,
   NavigationLock,
   type PointerCaptureInfo,
@@ -582,6 +583,7 @@ describe("ToolManager & EditorCore", () => {
     type MyOwner = "measure";
     class MinimalEditor implements EditorCore<{ activeTool: MyTool | null }, MyTool, MyOwner> {
       readonly store = {} as SceneStore;
+      readonly edits = new Edits({ host: this.store });
       readonly state: { activeTool: MyTool | null } = { activeTool: null };
       readonly pointer = new PointerRouter<MyOwner>(() => (this.state.activeTool === "measure" ? "measure" : null));
       readonly scene = new EditorScene();
@@ -1002,7 +1004,50 @@ describe("ToolManager & EditorCore", () => {
     ed.dispose();
   });
 
-  it("ignores forged host and lifetime keys in untyped runnerOptions", () => {
+  it("undoes and redoes in turn with the edits, and cancels them on dispose", async () => {
+    const calls: string[] = [];
+    const store = {
+      getSnapshot: () => ({ selection: null }),
+      beginStep: (meta?: { label?: string }) => calls.push(`begin ${meta?.label}`),
+      endStep: () => calls.push("end"),
+      cancelStep: () => calls.push("cancel"),
+      undo: () => calls.push("undo"),
+      redo: () => calls.push("redo"),
+    } as unknown as SceneStore;
+    class TestEditor extends BaseEditorCore<null, string, string> {
+      readonly state = null;
+      select(): void {}
+      clearSelection(): void {}
+      openTool(): void {}
+      closeTool(): void {}
+      cancelTool(): void {}
+    }
+    const onAfterCancel = vi.fn();
+    const ed = new TestEditor({ store, onAfterCancel });
+
+    const stroke = ed.edits.begin({ label: "Stroke" });
+    ed.undo();
+    expect(calls).toEqual(["begin Stroke"]);
+    let land!: () => void;
+    void stroke?.commit(new Promise<void>((resolve) => {
+      land = resolve;
+    }));
+    ed.undo();
+    ed.redo();
+    const next = ed.edits.begin({ label: "Next" });
+    expect(calls).toEqual(["begin Stroke"]);
+    land();
+    await next?.ready;
+    expect(calls).toEqual(["begin Stroke", "end", "undo", "redo", "begin Next"]);
+
+    ed.dispose();
+    expect(calls.at(-1)).toBe("cancel");
+    expect(onAfterCancel).toHaveBeenCalledTimes(1);
+    ed.undo();
+    expect(calls.at(-1)).toBe("cancel");
+  });
+
+  it("ignores forged edits and lifetime keys in untyped runnerOptions", () => {
     const storeCalls: string[] = [];
     const mockStore = {
       getSnapshot: () => ({ selection: null }),
@@ -1039,9 +1084,9 @@ describe("ToolManager & EditorCore", () => {
     const fakeAc = new AbortController();
     const forgedEd = new TestEditor({
       store: mockStore,
-      runnerOptions: { host: fakeHost, lifetime: fakeAc.signal } as unknown as Omit<
+      runnerOptions: { edits: new Edits({ host: fakeHost }), lifetime: fakeAc.signal } as unknown as Omit<
         CommandRunnerOptions,
-        "host" | "lifetime"
+        "edits" | "lifetime"
       >,
     });
 

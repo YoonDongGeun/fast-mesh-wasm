@@ -1,5 +1,6 @@
 // `fast-mesh-wasm/editor`: headless editor orchestration primitives
-// (CleanupRegistry, NavigationLock, EditorScene, CameraBridge, PointerRouter, ToolManager, EditorCore).
+// (Edits, CommandRunner, CleanupRegistry, NavigationLock, EditorScene, CameraBridge, PointerRouter, ToolManager,
+// EditorCore).
 // Free of React, DOM, three.js, and the WebAssembly glue.
 export { type CleanupFn, CleanupRegistry, type TrackOverlayOptions } from "./cleanup-registry.js";
 export {
@@ -9,8 +10,8 @@ export {
   type CommandRunnerSnapshot,
   type CommandRunOptions,
   type EditorCommand,
-  type StepHost,
 } from "./command-runner.js";
+export { type Edit, type EditOptions, type EditOutcome, Edits, type EditsOptions, type StepHost } from "./edits.js";
 export { BaseEditorCore, type BaseEditorCoreOptions, type EditorCore } from "./editor-core.js";
 export {
   CameraBridge,
