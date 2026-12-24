@@ -189,6 +189,33 @@ describe("worker-side decimate-on-load (#198)", () => {
     expect(editor.view.getSnapshot().jobs[0]?.summary).toContain("decimated 1.00 M → 100,000");
   });
 
+  it("does not hand out a mesh that was removed before the scene had it", async () => {
+    const { editor, loader, store, posted, emit, confirmAdded } = setupHarness(false);
+    const pending = loader.loadFiles([named("scan.stl")]);
+    await vi.waitFor(() => expect(posted.length).toBe(1));
+    emit({
+      kind: "meshes",
+      id: (posted[0] as { id: number }).id,
+      meshes: [
+        {
+          name: "scan",
+          positions: new Float64Array([0, 0, 0, 1, 0, 0, 0, 1, 0]),
+          indices: new Uint32Array([0, 1, 2]),
+          center: [0.5, 0.5, 0],
+          radius: 1,
+          volumeId: null,
+          preset: null,
+        },
+      ],
+    });
+    const [item] = editor.document.getSnapshot().items;
+    createLoaderPort(editor).removeMesh(store, item);
+    confirmAdded();
+    // What came in is selected and framed next: neither works on a mesh that has left.
+    expect(await pending).toEqual([]);
+    expect(editor.view.getSnapshot().jobs[0]).toMatchObject({ phase: "done" });
+  });
+
   it("cancels cleanly mid-decimating without adding a mesh", async () => {
     const { editor, loader, store, posted, emit } = setupHarness(true);
     const pending = loader.loadFiles([named("huge.stl")]);
