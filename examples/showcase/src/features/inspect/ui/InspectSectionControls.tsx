@@ -4,7 +4,7 @@ import type { useScene } from "fast-mesh-wasm/react";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useState } from "react";
 import type { Item } from "../../../editor-core/document/editor-document";
-import { useEditor, useRegisterCommands } from "../../../editor-core/react";
+import { useCommandRunner, useEditor, useRegisterCommands } from "../../../editor-core/react";
 import type { InspectSection } from "../../../editor-core/state/types";
 import { formatCoordLength, formatPoint, type LengthUnit } from "../../../shared/ux/units";
 import { describeKept, EDIT_POLYLINES, keepSection } from "../../polylines/ux/polyline-actions";
@@ -30,6 +30,7 @@ export function SectionControls(props: {
 }) {
   const { scene, store, items, item, section, active, unit } = props;
   const editor = useEditor();
+  const { busy } = useCommandRunner();
   const [kept, setKept] = useState<{ text: string; error: boolean } | null>(null);
   /** Keeps the plane's contours as polylines: one edit. */
   const keep = () => {
@@ -100,6 +101,7 @@ export function SectionControls(props: {
             <button
               type="button"
               data-action="section-keep"
+              disabled={busy}
               title="Keep the plane's contours as polyline objects of the scene"
               onClick={keep}
             >

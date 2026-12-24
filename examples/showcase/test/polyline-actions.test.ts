@@ -28,7 +28,8 @@ import {
   tubePolylines,
 } from "../src/features/polylines/ux/polyline-actions";
 import { polylinesFile } from "../src/features/polylines/ux/polyline-export";
-import { applyEdit, editBytes } from "../src/features/polylines/ux/polyline-history";
+import { applyEdit } from "../src/shared/domain/list-edit";
+import { editBytes } from "../src/shared/domain/polyline-history";
 import { curveLength, makeCurve, pointCount, type Polyline, POLYLINE_PALETTE } from "../src/features/polylines/ux/polyline";
 import { defaultLengths, describeEdit } from "../src/features/polylines/ux/use-polyline-ops";
 import { blobbySphere } from "../src/io/demo";

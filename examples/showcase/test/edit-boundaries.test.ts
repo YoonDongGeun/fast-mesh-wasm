@@ -53,6 +53,27 @@ const CHANGES_ENGINE = new RegExp(
     `\\b(?:${SCENES.join("|")})\\)?\\s*[?!]?\\.\\s*(?:${ENGINE_FUNCTIONS_ON_THE_SCENE.join("|")})${CALL}`,
 );
 
+/** The files that may add and remove the document's meshes, or edit its polylines: inside an edit, as above. */
+const MESH_AND_POLYLINE_CALLERS = [
+  "editor-core/commands/scene/lifecycle.ts",
+  "engine/ops/boolean-ops.ts",
+  "engine/ops/create-mesh.ts",
+  "engine/ops/mesh-snapshot.ts",
+  "features/build-plate/ux/multi-clone.ts",
+  "features/collision/ux/use-named-groups.ts",
+  "features/inspect/ux/surface-path-actions.ts",
+  "features/mesh-edit/ux/segment-cut.ts",
+  "features/polylines/ux/polyline-actions.ts",
+  "features/polylines/ux/polyline-list.ts",
+  // Not the user's undo history: adding files and opening a project.
+  "editor-core/io-adapters.ts",
+  "io/loader.ts",
+  "io/project.ts",
+];
+
+/** The files that name or colour a mesh they have just added. */
+const NAMERS_OF_NEW_MESHES = ["editor-core/io-adapters.ts", "features/mesh-edit/ux/segment-cut.ts", "io/project.ts"];
+
 /**
  * The files that may change the engine. A new one comes with a test that its
  * change is one undo step and one History row, and that undoing it gives back
@@ -106,11 +127,21 @@ describe("undoable changes go through editor.edits", () => {
     expect(filesWith(/\bpushHistoryStep\b/)).toEqual(own);
   });
 
-  it("changes names, locks and groups of the document only in commands", () => {
-    const changers = ["createGroup", "createAnalyzeGroup", "addMembersToGroup", "renameGroup", "removeGroup"];
-    const pattern = new RegExp(`\\b(?:doc|document)\\.(?:${[...changers, "renameMesh", "setMeshLocked"].join("|")})\\b`);
+  it("changes names, colours, locks and groups of the document only in commands", () => {
+    const changers = [
+      ...["createGroup", "createAnalyzeGroup", "addMembersToGroup", "renameGroup", "removeGroup"],
+      ...["renameMesh", "setItemColor", "setMeshLocked", "setMeshShadingOverride"],
+    ];
+    const pattern = new RegExp(
+      `\\b(?:doc|document|app)\\s*\\??\\.\\s*(?:${changers.join("|")})\\b|\\bapplyPatch\\(\\{[^}]*\\bmeshGroups\\b`,
+    );
     const found = filesWith(pattern).filter((file) => !file.startsWith("editor-core/commands/"));
-    expect(found).toEqual([]);
+    expect(found).toEqual(NAMERS_OF_NEW_MESHES);
+  });
+
+  it("adds and removes meshes, and edits polylines, of the document only from the files listed here", () => {
+    const pattern = /\b(?:doc|document|app)\s*\??\.\s*(?:addMesh|listMesh|removeMesh|editPolylines)\b/;
+    expect(filesWith(pattern).sort()).toEqual([...MESH_AND_POLYLINE_CALLERS].sort());
   });
 
   it("changes the engine only from the files listed here", () => {

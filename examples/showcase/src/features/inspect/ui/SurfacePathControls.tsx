@@ -31,7 +31,7 @@ export function SurfacePathControls(props: {
 
   useRegisterCommands({
     "polyline:path-keep": () => {
-      if (path !== null && path.legs.length > 0) {
+      if (paths.canKeep) {
         paths.keep();
       }
     },
@@ -249,7 +249,7 @@ export function SurfacePathControls(props: {
           <button
             type="button"
             data-action="path-keep"
-            disabled={path === null || path.legs.length === 0}
+            disabled={!paths.canKeep}
             title="Keep the path, open or closed, as a polyline object of the scene"
             onClick={paths.keep}
           >

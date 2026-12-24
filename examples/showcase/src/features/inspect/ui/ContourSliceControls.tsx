@@ -290,7 +290,7 @@ export function ContourSliceControls(props: {
             <button
               type="button"
               data-action="inspect-keep-contours"
-              disabled={totals.loops === 0}
+              disabled={anyBusy || totals.loops === 0}
               title="Keep every loop as a polyline object of the scene"
               onClick={onKeep}
             >

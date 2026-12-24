@@ -236,6 +236,7 @@ export function useSurfacePaths(items: readonly Item[], selection: MeshHandle | 
     locked,
     canClose: canClose(path),
     canCut: closed && !busy && !locked && tool.tracing === 0,
+    canKeep: !busy && path !== null && path.legs.length > 0,
     arm,
     setMethod,
     undoSource,

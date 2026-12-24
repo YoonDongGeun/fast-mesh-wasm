@@ -11,7 +11,9 @@ import { allDone, type WorkerEditor } from "./worker-editor";
 
 export interface Panel {
   readonly host: HTMLElement;
-  /** Clicks the element of `selector`; or the button that reads `selector`, when it is no selector. */
+  /** The element of `selector`; or the button that reads `selector`, when it is no selector. */
+  button(selector: string): HTMLElement | null;
+  /** Clicks what {@link button} finds. */
   click(selector: string): Promise<void>;
   close(): Promise<void>;
 }
@@ -29,15 +31,18 @@ export async function mountPanel(w: WorkerEditor, node: ReactNode): Promise<Pane
       </SceneProvider>,
     ),
   );
+  const button = (selector: string): HTMLElement | null =>
+    selector.startsWith("[")
+      ? host.querySelector<HTMLElement>(selector)
+      : ([...host.querySelectorAll("button")].find((b) => b.textContent?.trim() === selector) ?? null);
   return {
     host,
+    button,
     click: async (selector) => {
-      const button = selector.startsWith("[")
-        ? host.querySelector<HTMLElement>(selector)
-        : [...host.querySelectorAll("button")].find((b) => b.textContent?.trim() === selector);
-      expect(button, `no button ${selector}`).toBeTruthy();
-      expect(button!.matches(":disabled"), `${selector} is disabled`).toBe(false);
-      await act(async () => button!.click());
+      const found = button(selector);
+      expect(found, `no button ${selector}`).not.toBeNull();
+      expect(found!.matches(":disabled"), `${selector} is disabled`).toBe(false);
+      await act(async () => found!.click());
     },
     close: async () => {
       await act(async () => root.unmount());
@@ -63,14 +68,16 @@ export function trianglesOf(w: WorkerEditor, mesh: MeshHandle): string[] {
   return out.sort();
 }
 
-/** What an undo must give back: every mesh with its name, lock, place and shape, the groups and the polylines. */
+/** What an undo must give back: every mesh with its name, look, lock, place and shape, the groups and the polylines. */
 export function stateOf(w: WorkerEditor) {
   const { items, meshGroups, polylines } = w.editor.document.getSnapshot();
   return {
     meshes: items.map((i) => ({
       mesh: i.mesh,
       name: i.name,
-      locked: i.locked ?? false,
+      color: i.color,
+      shading: i.shadingOverride,
+      locked: i.locked,
       placement: w.store.scene.placement(i.mesh),
       triangles: trianglesOf(w, i.mesh),
     })),
@@ -122,6 +129,23 @@ function failAfterWork(on: object, name: string, call: number): () => void {
   };
 }
 
+/** What `button` does would be ignored while another command runs, so it cannot be pressed then. */
+export async function expectToWaitItsTurn(w: WorkerEditor, panel: Panel, button: string): Promise<void> {
+  let finish = () => {};
+  await act(async () => {
+    void w.editor.runner.run(
+      { label: "Another", recordHistory: false },
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+    );
+  });
+  expect(panel.button(button)?.matches(":disabled") ?? true, `${button} can be pressed while a command runs`).toBe(true);
+  await act(async () => finish());
+  await act(async () => w.settle());
+}
+
 /** Shows `node`, clicks `button` once per run (after `before`), and checks the edit. */
 export async function expectOneEditPerClick(
   w: WorkerEditor,
@@ -133,6 +157,8 @@ export async function expectOneEditPerClick(
   await act(async () => w.settle());
   const panel = await mountPanel(w, node);
   try {
+    await act(async () => before?.());
+    await expectToWaitItsTurn(w, panel, button);
     await expectOneEdit(w, {
       ...edit,
       run: async () => {

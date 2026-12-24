@@ -107,6 +107,7 @@ export function SculptPanel(props: { selection?: MeshHandle | null }) {
     units,
     pickTool,
     resetDefaults,
+    canRemeshRoi,
     remeshRoi,
   } = useSculptToolbox(props.selection);
 
@@ -538,7 +539,7 @@ export function SculptPanel(props: { selection?: MeshHandle | null }) {
                 <button
                   type="button"
                   data-action="sculpt-dyntopo-apply"
-                  disabled={targetItem === null}
+                  disabled={!canRemeshRoi}
                   title="Clean/subdivide local Dyntopo ROI around brush center or mesh center"
                   onClick={remeshRoi}
                 >

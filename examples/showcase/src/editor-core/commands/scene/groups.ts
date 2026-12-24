@@ -2,6 +2,7 @@
 // add to it, rename it, dissolve it.
 import type { MeshHandle } from "fast-mesh-wasm";
 import type { NamedGroup } from "../../../shared/domain/groups";
+import { applyEdit } from "../../../shared/domain/list-edit";
 import type { Item } from "../../document/editor-document";
 import { type CommandContext, defineSyncCommand, type SyncEditorCommand } from "../define-command";
 
@@ -44,16 +45,21 @@ export function createSceneGroupCommands(deps: SceneGroupDeps): SceneGroupComman
   /** Runs `change` of the group list as one edit; it leaves no step when the list stays as it was. */
   const edit = (id: string, label: string, detail: string | undefined, change: () => void): void => {
     host.runner.runSync({ id, label, detail }, (ctx) => {
-      const before = groups();
+      let before = groups();
       change();
-      const after = groups();
+      let after = groups();
       if (after.length === before.length && after.every((g, k) => g === before[k])) {
         ctx.markNoOp();
         return;
       }
       ctx.recordEntry({
-        undo: () => host.document.applyPatch({ meshGroups: before }),
-        redo: () => host.document.applyPatch({ meshGroups: after }),
+        undo: () => host.document.applyPatch({ meshGroups: applyEdit(groups(), after, before) }),
+        // What it changes is read again: an undo asked for before this edit may have been answered only now.
+        redo: () => {
+          before = groups();
+          change();
+          after = groups();
+        },
         bytes: estimateGroupListBytes(before) + estimateGroupListBytes(after),
       });
     });
@@ -65,10 +71,12 @@ export function createSceneGroupCommands(deps: SceneGroupDeps): SceneGroupComman
       label: "Create Group",
       canExecute: (_name, members) =>
         !host.runner.busy && (members ?? host.document.getSnapshot().checks).length > 0,
-      execute: (name, members) =>
+      execute: (name, members = host.document.getSnapshot().checks) => {
+        const id = host.document.newGroupId();
         edit("scene:create-group", "Create Group", name.trim() || undefined, () =>
-          host.document.createGroup(name, members),
-        ),
+          host.document.createGroup(name, members, id),
+        );
+      },
     }),
 
     createAnalyzeGroup: defineSyncCommand({
@@ -82,17 +90,17 @@ export function createSceneGroupCommands(deps: SceneGroupDeps): SceneGroupComman
           items.length === 2
             ? items.map((i) => withoutExtension(i.name)).join(" ↔ ")
             : `Analyze (${items.length})`;
-        let made: string | undefined;
+        const id = host.document.newGroupId();
         edit("scene:create-analyze-group", "Create Group", name, () => {
-          if (host.document.createAnalyzeGroup(meshes, name) === null) {
-            return;
-          }
-          made = name;
-          for (const mesh of meshes) {
-            host.store.setDisplay(mesh, { visible: true });
-          }
+          host.document.createAnalyzeGroup(meshes, name, id);
         });
-        return made;
+        if (groupOf(id) === undefined) {
+          return undefined;
+        }
+        for (const mesh of meshes) {
+          host.store.setDisplay(mesh, { visible: true });
+        }
+        return name;
       },
     }),
 

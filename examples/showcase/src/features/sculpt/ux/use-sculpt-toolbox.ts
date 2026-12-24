@@ -8,7 +8,7 @@ import { useScene, useSelection, useStoreSelector } from "fast-mesh-wasm/react";
 import { meshState } from "fast-mesh-wasm/store";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { inspect } from "../../../editor-core/state/readouts";
-import { useDocument, useEditor, useToolState, useView } from "../../../editor-core/react";
+import { useCommandRunner, useDocument, useEditor, useToolState, useView } from "../../../editor-core/react";
 import type { EditorTools } from "../../../editor-core/state/editor-tools";
 import type { SculptFilterSettings, SculptMethods, SculptSymmetrySettings } from "../../../shared/ux/settings";
 import {
@@ -118,6 +118,7 @@ export function armSculptBrush(
  */
 export function useSculptToolbox(selectionProp: MeshHandle | null | undefined) {
   const { runner, toolState } = useEditor();
+  const { busy } = useCommandRunner();
   const store = useScene();
   const [storeSelection] = useSelection();
   const selection = selectionProp !== undefined ? selectionProp : storeSelection;
@@ -294,6 +295,7 @@ export function useSculptToolbox(selectionProp: MeshHandle | null | undefined) {
     units,
     pickTool,
     resetDefaults,
+    canRemeshRoi: targetItem !== null && !busy,
     remeshRoi,
   };
 }

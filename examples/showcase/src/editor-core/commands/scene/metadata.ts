@@ -21,23 +21,31 @@ export interface SceneMetadataCommands {
 export function createSceneMetadataCommands(deps: SceneMetadataDeps): SceneMetadataCommands {
   const { host, resolveItem, resolveItems } = deps;
 
-  const recordItemChange = <T>(
-    id: string,
-    label: string,
+  /** Sets one value of a mesh as one edit; it leaves no step when the mesh has that value already. */
+  const setValue = <T>(
+    { id, label, bytes = 16 }: { id: string; label: string; bytes?: number },
     target: Item | null,
-    unchanged: boolean,
-    bytes: number,
-    apply: () => void,
-    undo: () => void,
-    redo: () => void,
+    value: T,
+    read: (item: Item) => T,
+    write: (mesh: MeshHandle, value: T) => void,
   ): void => {
     host.runner.runSync({ id, label, detail: target?.name }, (ctx) => {
-      if (target === null || unchanged) {
+      if (target === null || read(target) === value) {
         ctx.markNoOp();
         return;
       }
-      apply();
-      ctx.recordEntry({ undo, redo, bytes });
+      const { mesh } = target;
+      let before = read(target);
+      write(mesh, value);
+      ctx.recordEntry({
+        undo: () => write(mesh, before),
+        // Read again: an undo asked for before this edit may have been answered only now.
+        redo: () => {
+          before = read(host.document.itemOf(mesh) ?? target);
+          write(mesh, value);
+        },
+        bytes,
+      });
     });
   };
 
@@ -46,30 +54,19 @@ export function createSceneMetadataCommands(deps: SceneMetadataDeps): SceneMetad
       id: "scene:rename",
       label: "Rename Mesh",
       canExecute: (name, mesh) => {
-        if (host.runner.busy) {
-          return false;
-        }
         const target = resolveItem(mesh);
         const trimmed = name.trim();
-        return target !== null && trimmed.length > 0 && trimmed !== target.name;
+        return !host.runner.busy && target !== null && trimmed !== "" && trimmed !== target.name;
       },
       execute: (name, mesh) => {
         const target = resolveItem(mesh);
-        const trimmed = name.trim();
-        if (target === null) {
-          recordItemChange("scene:rename", "Rename Mesh", null, true, 0, () => {}, () => {}, () => {});
-          return;
-        }
-        const prev = target.name;
-        recordItemChange(
-          "scene:rename",
-          "Rename Mesh",
+        const value = name.trim() || (target?.name ?? "");
+        setValue(
+          { id: "scene:rename", label: "Rename Mesh", bytes: ((target?.name.length ?? 0) + value.length) * 2 + 16 },
           target,
-          trimmed.length === 0 || trimmed === prev,
-          (prev.length + trimmed.length) * 2 + 16,
-          () => host.document.renameMesh(target.mesh, trimmed),
-          () => host.document.renameMesh(target.mesh, prev),
-          () => host.document.renameMesh(target.mesh, trimmed),
+          value,
+          (item) => item.name,
+          (m, v) => host.document.renameMesh(m, v),
         );
       },
     }),
@@ -79,23 +76,34 @@ export function createSceneMetadataCommands(deps: SceneMetadataDeps): SceneMetad
       label: "Lock/Unlock Mesh",
       canExecute: (_locked, meshes) => !host.runner.busy && resolveItems(meshes).length > 0,
       execute: (locked, meshes) => {
-        const changing = resolveItems(meshes).filter((item) => item.locked !== locked);
-        if (changing.length === 0) {
+        const targets = resolveItems(meshes).map((item) => item.mesh);
+        const unlike = () =>
+          host.document.getSnapshot().items.filter((i) => targets.includes(i.mesh) && i.locked !== locked);
+        let changed = unlike();
+        if (changed.length === 0) {
           return;
         }
         const verb = locked ? "Lock" : "Unlock";
         const [label, detail] =
-          changing.length === 1
-            ? [`${verb} Mesh`, changing[0].name]
-            : [`${verb} ${changing.length} Meshes`, `${changing.length} items`];
+          changed.length === 1
+            ? [`${verb} Mesh`, changed[0].name]
+            : [`${verb} ${changed.length} Meshes`, `${changed.length} items`];
         const set = (on: boolean) => {
-          for (const { mesh } of changing) {
+          for (const { mesh } of changed) {
             host.document.setMeshLocked(mesh, on);
           }
         };
         host.runner.runSync({ id: "scene:set-locked", label, detail }, (ctx) => {
           set(locked);
-          ctx.recordEntry({ undo: () => set(!locked), redo: () => set(locked), bytes: 16 * changing.length });
+          ctx.recordEntry({
+            undo: () => set(!locked),
+            // Which to lock is read again, as in `setValue`.
+            redo: () => {
+              changed = unlike();
+              set(locked);
+            },
+            bytes: 16 * changed.length,
+          });
         });
       },
     }),
@@ -104,57 +112,28 @@ export function createSceneMetadataCommands(deps: SceneMetadataDeps): SceneMetad
       id: "scene:set-color",
       label: "Change Mesh Color",
       canExecute: (_color, mesh) => !host.runner.busy && resolveItem(mesh) !== null,
-      execute: (color, mesh) => {
-        const target = resolveItem(mesh);
-        if (target === null) {
-          recordItemChange("scene:set-color", "Change Mesh Color", null, true, 0, () => {}, () => {}, () => {});
-          return;
-        }
-        const prev = target.color;
-        recordItemChange(
-          "scene:set-color",
-          "Change Mesh Color",
-          target,
-          prev === color,
-          16,
-          () => host.document.setItemColor(target.mesh, color),
-          () => host.document.setItemColor(target.mesh, prev),
-          () => host.document.setItemColor(target.mesh, color),
-        );
-      },
+      execute: (color, mesh) =>
+        setValue(
+          { id: "scene:set-color", label: "Change Mesh Color" },
+          resolveItem(mesh),
+          color,
+          (item) => item.color,
+          (m, value) => host.document.setItemColor(m, value),
+        ),
     }),
 
     setShadingOverride: defineSyncCommand({
       id: "scene:set-shading-override",
       label: "Change Mesh Shading",
       canExecute: (_mode, mesh) => !host.runner.busy && resolveItem(mesh) !== null,
-      execute: (mode, mesh) => {
-        const target = resolveItem(mesh);
-        if (target === null) {
-          recordItemChange(
-            "scene:set-shading-override",
-            "Change Mesh Shading",
-            null,
-            true,
-            0,
-            () => {},
-            () => {},
-            () => {},
-          );
-          return;
-        }
-        const prev = target.shadingOverride;
-        recordItemChange(
-          "scene:set-shading-override",
-          "Change Mesh Shading",
-          target,
-          prev === mode,
-          16,
-          () => host.document.setMeshShadingOverride(target.mesh, mode),
-          () => host.document.setMeshShadingOverride(target.mesh, prev),
-          () => host.document.setMeshShadingOverride(target.mesh, mode),
-        );
-      },
+      execute: (mode, mesh) =>
+        setValue(
+          { id: "scene:set-shading-override", label: "Change Mesh Shading" },
+          resolveItem(mesh),
+          mode,
+          (item) => item.shadingOverride,
+          (m, value) => host.document.setMeshShadingOverride(m, value),
+        ),
     }),
   };
 }

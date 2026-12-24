@@ -23,7 +23,14 @@ import { PolylineList } from "../../src/features/polylines/ui/PolylineList";
 import { PolylinePanel } from "../../src/features/polylines/ui/PolylinePanel";
 import { makeCurve } from "../../src/features/polylines/ux/polyline";
 import { encodeHeightPng } from "../../src/io/height-image-client";
-import { expectOneEdit, expectOneEditPerClick, mountPanel, type OneEdit, stateOf } from "../helpers/one-edit";
+import {
+  expectOneEdit,
+  expectOneEditPerClick,
+  expectToWaitItsTurn,
+  mountPanel,
+  type OneEdit,
+  stateOf,
+} from "../helpers/one-edit";
 import { WhileOpen } from "../helpers/tools";
 import { allDone, createWorkerEditor, type WorkerEditor } from "../helpers/worker-editor";
 
@@ -142,6 +149,7 @@ describe("keeping curves from the Inspect panel", () => {
     const panel = await mountPanel(w, <InspectPanel scene={w.scene} />);
     await setup(panel.click);
     await settle();
+    await expectToWaitItsTurn(w, panel, button);
     const edit: OneEdit = {
       label: "Edit Polylines",
       detail,
