@@ -974,15 +974,15 @@ impl WasmScene {
         Ok(self.scene.cancel_step()?)
     }
 
-    /// How many changes the open step holds; 0 when none is open.
-    pub fn step_len(&self) -> u32 {
-        len(self.scene.step_len())
+    /// Marks where the open step stands (`Scene::mark_step`).
+    pub fn mark_step(&mut self) {
+        self.scene.mark_step();
     }
 
-    /// Reverts the edits the open step got after its first `len` changes and
-    /// keeps it open with the rest (`Scene::cancel_step_from`).
-    pub fn cancel_step_from(&mut self, len: u32) -> Result<(), Error> {
-        Ok(self.scene.cancel_step_from(len as usize)?)
+    /// Reverts the edits the open step got since it was marked, and keeps it
+    /// open with the rest (`Scene::cancel_step_to_mark`).
+    pub fn cancel_step_to_mark(&mut self) -> Result<(), Error> {
+        Ok(self.scene.cancel_step_to_mark()?)
     }
 
     // ---- Geometry edits and repair ----

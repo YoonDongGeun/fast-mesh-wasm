@@ -19,6 +19,8 @@
 //! and releases them as its own history rules say, and so knows each patch's
 //! size. The shadow's free slots must equal the scene mesh's after every
 //! action, which checks slot release on eviction, redo drops and removal.
+//! Edits of one mesh in a row in a step are folded into one patch, in the
+//! model as in the Scene and at the same moments.
 //!
 //! After most actions `take_changes` is checked against the data the model
 //! had at the previous call: added and removed ids exactly, every slot whose
@@ -104,6 +106,8 @@ enum Action {
     Begin,
     End,
     Cancel,
+    Mark,
+    CancelToMark,
     Undo,
     Redo,
     SetMode(u8, UpdateMode),
@@ -158,6 +162,8 @@ fn action() -> impl Strategy<Value = Action> {
         2 => Just(Action::Begin),
         2 => Just(Action::End),
         1 => Just(Action::Cancel),
+        1 => Just(Action::Mark),
+        1 => Just(Action::CancelToMark),
         3 => Just(Action::Undo),
         2 => Just(Action::Redo),
         2 => (any::<u8>(), mode()).prop_map(|(m, mode)| Action::SetMode(m, mode)),
@@ -540,6 +546,28 @@ impl Entry {
 
 type Step = Vec<Entry>;
 
+/// Folds `later` into `first` when both are edits of one mesh.
+fn fold(first: &mut Entry, later: &mut Entry, meshes: &mut [ModelMesh]) -> bool {
+    match (first, later) {
+        (
+            Entry::Edit {
+                mesh, after, patch, ..
+            },
+            Entry::Edit {
+                mesh: other,
+                after: last,
+                patch: later,
+                ..
+            },
+        ) if mesh == other => {
+            patch.merge(later, &mut meshes[*mesh].shadow).unwrap();
+            *after = last.clone();
+            true
+        }
+        _ => false,
+    }
+}
+
 struct ModelMesh {
     id: MeshId,
     live: bool,
@@ -590,6 +618,8 @@ struct Model {
     undo: Vec<Step>,
     redo: Vec<Step>,
     open: Step,
+    /// How many entries the open step had when it was marked last.
+    mark: usize,
     depth: u32,
     budget: usize,
 }
@@ -668,6 +698,7 @@ impl Model {
         }
         self.drop_redo();
         self.open.push(e);
+        self.fold_last(true);
         if self.depth == 0 {
             self.close();
         } else {
@@ -675,11 +706,53 @@ impl Model {
         }
     }
 
+    /// Folds the open step's last entry into the one before, and again, while
+    /// both came after the mark; with `pays`, while the earlier holds at most
+    /// twice what the later does.
+    fn fold_last(&mut self, pays: bool) {
+        while self.open.len() >= self.mark + 2 {
+            let [.., first, later] = &mut self.open[..] else {
+                return;
+            };
+            if pays && first.bytes() > 2 * later.bytes() || !fold(first, later, &mut self.meshes) {
+                return;
+            }
+            self.open.pop();
+        }
+    }
+
+    /// Marks the open step; what came before is folded as if it had no mark.
+    fn set_mark(&mut self) {
+        self.fold_last(false);
+        self.mark = 0;
+        self.fold_last(true);
+        self.mark = self.open.len();
+    }
+
+    /// Reverts and discards what the open step got since its mark.
+    fn cancel_to_mark(&mut self) {
+        let tail = self.open.split_off(self.mark);
+        self.run_step(&tail, true);
+        self.release(&tail, PatchSide::Redoable);
+    }
+
+    /// Takes the open step, whatever its depth.
+    fn take_open(&mut self) -> Step {
+        self.depth = 0;
+        self.mark = 0;
+        std::mem::take(&mut self.open)
+    }
+
     /// Closes the open step, whatever its depth; an empty one is dropped.
     fn close(&mut self) {
-        self.depth = 0;
-        if !self.open.is_empty() {
-            let step = std::mem::take(&mut self.open);
+        let mut step = self.take_open();
+        for k in (1..step.len()).rev() {
+            let (head, tail) = step.split_at_mut(k);
+            if fold(&mut head[k - 1], &mut tail[0], &mut self.meshes) {
+                step.remove(k);
+            }
+        }
+        if !step.is_empty() {
             self.undo.push(step);
             self.evict();
         }
@@ -690,15 +763,14 @@ impl Model {
     /// stack. False when there is nothing to undo.
     fn undo(&mut self) -> bool {
         if !self.open.is_empty() {
-            let step = std::mem::take(&mut self.open);
-            self.depth = 0;
+            let step = self.take_open();
             self.run_step(&step, true);
             self.redo.push(step);
             self.evict();
             self.evict_redo();
             return true;
         }
-        self.depth = 0;
+        self.take_open();
         let Some(step) = self.undo.pop() else {
             return false;
         };
@@ -713,7 +785,7 @@ impl Model {
             self.close();
             return false;
         };
-        self.depth = 0;
+        self.take_open();
         self.run_step(&step, false);
         self.undo.push(step);
         true
@@ -721,8 +793,7 @@ impl Model {
 
     /// Reverts and discards the open step.
     fn cancel(&mut self) {
-        let step = std::mem::take(&mut self.open);
-        self.depth = 0;
+        let step = self.take_open();
         self.run_step(&step, true);
         self.release(&step, PatchSide::Redoable);
     }
@@ -794,6 +865,8 @@ impl Model {
         let mut undo = std::mem::take(&mut self.undo);
         let mut redo = std::mem::take(&mut self.redo);
         let mut open = std::mem::take(&mut self.open);
+        let stays = |e: &&Entry| e.mesh() != mesh || edits_only && matches!(e, Entry::Place { .. });
+        self.mark = open[..self.mark].iter().filter(stays).count();
         let shadow = &mut self.meshes[mesh].shadow;
         let mut drop_from = |step: &mut Step, side: PatchSide| {
             step.retain(|e| {
@@ -1685,6 +1758,19 @@ fn apply(scene: &mut Scene, model: &mut Model, action: &Action) -> Result<(), Te
                 model.cancel();
             }
         }
+        Action::Mark => {
+            scene.mark_step();
+            model.set_mark();
+        }
+        Action::CancelToMark => {
+            let r = scene.cancel_step_to_mark();
+            if model.depth == 0 {
+                prop_assert!(matches!(r, Err(SceneError::StepNotOpen)), "{r:?}");
+            } else {
+                prop_assert!(r.is_ok(), "{r:?}");
+                model.cancel_to_mark();
+            }
+        }
         Action::Undo => {
             // With eviction on, this is where a wrong step count shows: the
             // scene undoes when the model has nothing left, or the other way.
@@ -1810,6 +1896,7 @@ proptest! {
             undo: Vec::new(),
             redo: Vec::new(),
             open: Vec::new(),
+            mark: 0,
             depth: 0,
             budget,
         };

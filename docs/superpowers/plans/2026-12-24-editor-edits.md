@@ -115,7 +115,7 @@ class Edits { constructor(options: EditsOptions); /* 6.2절 */ dispose(): void }
 
 ### Task 5: 열린 단계 안에서도 점을 나눠 처리한다 (`#inSteps`, 따로 떼어 낼 수 있는 커밋)
 
-**Files:** Modify `packages/fast-mesh-wasm/src/worker/engine.ts`. Test: `packages/fast-mesh-wasm/test/worker-stroke-chunks.test.ts`. 측정은 새 스크립트를 만들지 않고 `scripts/sculpt-frames.mjs`를 새 화면에서 돌게 고쳐서 한다. 실패한 목록만 되돌리려면 엔진에 열린 단계의 일부만 되돌리는 함수가 필요하다: `Scene::step_len`, `Scene::cancel_step_from`(Rust), `openStep(scene)`(TS, 엔진 전용).
+**Files:** Modify `packages/fast-mesh-wasm/src/worker/engine.ts`. Test: `packages/fast-mesh-wasm/test/worker-stroke-chunks.test.ts`. 측정은 새 스크립트를 만들지 않고 `scripts/sculpt-frames.mjs`를 새 화면에서 돌게 고쳐서 한다. 실패한 목록만 되돌리려면 엔진에 열린 단계의 일부만 되돌리는 함수가 필요하다: `Scene::mark_step`, `Scene::cancel_step_to_mark`(Rust), `openStep(scene)`(TS, 엔진 전용).
 
 - [x] **Step 1:** 실패하는 테스트. 단계를 연 채 연산 8개짜리 `repair` 목록을 보내면 `onChunk`의 `repairOp`가 8번 온다. 그 목록의 5번째가 실패하면 약속은 거절되고, 앞서 보낸 목록에서 칠한 것은 남으며, 이어서 `endStep()`하면 한 단계로 확정된다. 실패한 목록 자신이 바꾼 것은 남지 않는다(목록 호출과 같은 뜻).
 - [x] **Step 2:** 실행 → FAIL(1번).

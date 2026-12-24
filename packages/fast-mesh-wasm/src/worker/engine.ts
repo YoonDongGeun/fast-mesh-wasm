@@ -1598,8 +1598,10 @@ class Engine {
     const reports: unknown[] = [];
     // A step the caller holds open also has what came before this list, such
     // as the earlier dabs of a stroke: only the list itself is ever reverted.
-    const held = this.#stepDepth > 0 ? openStep(s).length() : undefined;
-    if (held === undefined) {
+    const held = this.#stepDepth > 0;
+    if (held) {
+      openStep(s).mark();
+    } else {
       s.beginStep();
     }
     try {
@@ -1613,15 +1615,15 @@ class Engine {
       }
     } catch (e) {
       if (!isPoison(e)) {
-        if (held === undefined) {
-          s.cancelStep();
+        if (held) {
+          openStep(s).revertToMark();
         } else {
-          openStep(s).revertFrom(held);
+          s.cancelStep();
         }
       }
       throw e;
     }
-    if (held === undefined) {
+    if (!held) {
       s.endStep();
     }
     if (req.qid !== undefined) {

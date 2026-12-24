@@ -662,14 +662,15 @@ export function geodesicSteps(scene: Scene): GeodesicSteps {
  * Taking back the last edits of the open history step, for the Worker engine
  * only: not part of the public API.
  *
- * - `length()`: how many changes the open step holds; 0 when none is open.
- * - `revertFrom(length)`: reverts what it got since it held `length`, latest
- *   first; the step stays open with the rest. Only edits may have been made
- *   since. Throws `STEP_NOT_OPEN` when none is open.
+ * - `mark()`: remembers where the open step stands, instead of where it was
+ *   marked before.
+ * - `revertToMark()`: reverts what it got since, latest first; the step stays
+ *   open with the rest. Only edits may have been made since. Throws
+ *   `STEP_NOT_OPEN` when none is open.
  */
 interface OpenStep {
-  length(): number;
-  revertFrom(length: number): void;
+  mark(): void;
+  revertToMark(): void;
 }
 
 /** Set by `Scene`'s static block. */
@@ -3337,13 +3338,13 @@ export class Scene implements SceneLike {
 
   static {
     openStepOf = (scene) => ({
-      length: () => {
+      mark: () => {
         const s = scene.#scene();
-        return call(() => s.step_len());
+        call(() => s.mark_step());
       },
-      revertFrom: (length) => {
+      revertToMark: () => {
         const s = scene.#scene();
-        call(() => s.cancel_step_from(length));
+        call(() => s.cancel_step_to_mark());
         scene.#settleHistory();
       },
     });

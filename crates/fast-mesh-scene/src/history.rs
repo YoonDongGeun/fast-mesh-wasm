@@ -218,9 +218,68 @@ pub(crate) struct Step {
     changes: Vec<Change>,
     /// What the changes hold on the stack the step is on.
     bytes: u64,
+    /// Of the open step: how many changes it had at the latest
+    /// [`History::mark`]. Those before it and those after are never folded
+    /// into each other.
+    mark: usize,
+}
+
+/// Folds `later` into `first`, the change recorded right before it, when both
+/// are edits of one mesh: the patch then holds each value once, however often
+/// the two wrote it. `later` is left empty, to be dropped. `false`, with both
+/// as they were, for other changes and when memory for it runs out.
+fn fold(first: &mut Change, later: &mut Change, entries: &mut SlotMap<Entry>) -> bool {
+    match (first, later) {
+        (Change::Edit(a, first), Change::Edit(b, later)) if a == b => entries
+            .get_any_mut(*a)
+            .is_some_and(|e| first.merge(later, &mut e.mesh).is_ok()),
+        _ => false,
+    }
 }
 
 impl Step {
+    /// Folds the last change into the one before it (see [`fold`]), unless a
+    /// mark stands between them. With `pays`, only if that one holds at most
+    /// twice as much: a patch then takes part in few folds, however many
+    /// edits the step gets, and the patches left are each less than half the
+    /// one before, so the step holds little more than one of them all.
+    fn fold_last(&mut self, entries: &mut SlotMap<Entry>, pays: bool) -> bool {
+        if self.changes.len() < self.mark + 2 {
+            return false;
+        }
+        let [.., first, later] = &mut self.changes[..] else {
+            return false;
+        };
+        let side = PatchSide::Undoable;
+        let (a, b) = (first.bytes(side), later.bytes(side));
+        if pays && a > 2 * b || !fold(first, later, entries) {
+            return false;
+        }
+        self.bytes = self.bytes - a - b + first.bytes(side);
+        self.changes.pop();
+        true
+    }
+
+    /// Folds every run of edits of one mesh, for a step that is complete. The
+    /// smallest first: that is the end of the step.
+    fn fold_all(&mut self, entries: &mut SlotMap<Entry>) {
+        self.mark = 0;
+        let mut folded = false;
+        for k in (1..self.changes.len()).rev() {
+            let (head, tail) = self.changes.split_at_mut(k);
+            folded |= fold(&mut head[k - 1], &mut tail[0], entries);
+        }
+        if folded {
+            let spent = |c: &Change| matches!(c, Change::Edit(_, p) if p.is_empty());
+            self.changes.retain(|c| !spent(c));
+            self.bytes = self
+                .changes
+                .iter()
+                .map(|c| c.bytes(PatchSide::Undoable))
+                .sum();
+        }
+    }
+
     /// Counts what the step holds now that it is on `side`'s stack: the
     /// meshes it just parked are measured.
     fn recount(&mut self, entries: &SlotMap<Entry>, side: PatchSide) {
@@ -275,6 +334,10 @@ pub(crate) enum Done {
 }
 
 /// Undo and redo stacks of steps, plus the step being recorded.
+///
+/// Edits of one mesh in a row are folded into one patch, most of them while
+/// the step is open and the rest as it closes: a stroke of many dabs holds
+/// what one edit of the same vertices would.
 ///
 /// `bytes` counts every step held (undo, redo and the open one). Eviction
 /// drops the oldest undo steps; it runs whenever a change is recorded, at
@@ -390,6 +453,9 @@ impl History {
         if self.open.changes.is_empty() {
             return false;
         }
+        self.bytes -= self.open.bytes;
+        self.open.fold_all(entries);
+        self.bytes += self.open.bytes;
         // `reserve` made room for this push when the first change was recorded.
         self.undo.push_back(std::mem::take(&mut self.open));
         let dropped = self.evict(entries);
@@ -421,8 +487,10 @@ impl History {
         self.drop_redo(entries);
         let bytes = change.bytes(PatchSide::Undoable);
         self.open.changes.push(change);
+        self.bytes -= self.open.bytes;
         self.open.bytes += bytes;
-        self.bytes += bytes;
+        while self.open.fold_last(entries, true) {}
+        self.bytes += self.open.bytes;
         if self.depth == 0 {
             self.close(entries);
         } else {
@@ -739,23 +807,28 @@ impl History {
         Ok((done, step))
     }
 
-    /// Changes in the open step; 0 when none is open.
-    pub(crate) fn open_len(&self) -> usize {
-        self.open.changes.len()
+    /// Marks where the open step stands, for `cancel_to_mark`. The mark made
+    /// before is gone: what was recorded since goes on as one with the rest.
+    pub(crate) fn mark(&mut self, entries: &mut SlotMap<Entry>) {
+        self.bytes -= self.open.bytes;
+        while self.open.fold_last(entries, false) {}
+        self.open.mark = 0;
+        while self.open.fold_last(entries, true) {}
+        self.open.mark = self.open.changes.len();
+        self.bytes += self.open.bytes;
     }
 
-    /// Like `cancel` for the open step's changes after its first `len`: they
-    /// are taken out as a step of their own, and the step stays open with the
-    /// ones before.
-    pub(crate) fn cancel_from(
+    /// Like `cancel` for what the open step recorded since `mark` (or since
+    /// it was opened): that is taken out as a step of its own, and the step
+    /// stays open with what was there before.
+    pub(crate) fn cancel_to_mark(
         &mut self,
         entries: &mut SlotMap<Entry>,
-        len: usize,
     ) -> Result<(Vec<Done>, Step)> {
         if self.depth == 0 {
             return Err(SceneError::StepNotOpen);
         }
-        let len = len.min(self.open.changes.len());
+        let len = self.open.mark;
         let mut tail = Step::default();
         tail.changes
             .try_reserve_exact(self.open.changes.len() - len)
@@ -813,7 +886,7 @@ impl History {
     ///   changes stay valid and are kept.
     pub(crate) fn forget(&mut self, id: MeshId, mut mesh: Option<&mut Mesh>) {
         let mut drop_from = |step: &mut Step, side: PatchSide| {
-            step.changes.retain(|c| {
+            let mut stays = |c: &Change| {
                 if c.mesh() != Some(id) {
                     return true;
                 }
@@ -827,7 +900,15 @@ impl History {
                     // Compaction: only patches go stale with the epoch.
                     None => !matches!(c, Change::Edit(..)),
                 }
+            };
+            let (mut at, mut before_mark) = (0, 0);
+            step.changes.retain(|c| {
+                let stays = stays(c);
+                before_mark += usize::from(stays && at < step.mark);
+                at += 1;
+                stays
             });
+            step.mark = before_mark;
             step.bytes = step.changes.iter().map(|c| c.bytes(side)).sum();
         };
         for step in &mut self.undo {
