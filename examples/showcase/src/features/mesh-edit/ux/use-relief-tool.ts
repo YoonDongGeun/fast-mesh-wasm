@@ -206,20 +206,23 @@ export function useReliefTool() {
       return;
     }
     setError(null);
+    const { life } = tool;
     const named = name.trim() === "" ? "Relief" : name.trim();
     const onError = (e: unknown) => setError(message(e));
-    const added = await editor.runner.run({ label: ADD_MESH, detail: named, onError }, async () => {
-      const { w, h, pixelSize } = reliefGrid(params, image);
-      const heights = await heightImageGrid(image.id, w, h, { scale: params.maxHeight, invert: params.invert });
-      return runAddRelief({
+    const { w, h, pixelSize } = reliefGrid(params, image);
+    // Asked for at once: the image goes with the dialog, which may be closed while the command waits.
+    const sampled = heightImageGrid(image.id, w, h, { scale: params.maxHeight, invert: params.invert });
+    sampled.catch(() => {});
+    const added = await editor.runner.run({ label: ADD_MESH, detail: named, onError }, async () =>
+      runAddRelief({
         store,
         app: editor.document,
         name: named,
-        field: { heights, width: w, height: h, pixelSize, base: params.base },
+        field: { heights: await sampled, width: w, height: h, pixelSize, base: params.base },
         placement: { rotation: eulerDegToMat3(rotationDeg), translation: centre },
-      });
-    });
-    if (added !== undefined) {
+      }),
+    );
+    if (added !== undefined && !life.aborted) {
       editor.closeTool();
     }
   };

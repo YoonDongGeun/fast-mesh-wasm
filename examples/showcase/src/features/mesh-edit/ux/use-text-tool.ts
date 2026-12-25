@@ -132,6 +132,7 @@ export function useTextTool() {
     }
     setError(null);
     const { document, runner } = editor;
+    const { life } = tool;
     const place = { name: name.trim() === "" ? defaultTextName(text.text) : name.trim(), centre, rotationDeg };
     const onError = (e: unknown) => setError(message(e));
     const item = await runner.run({ label: ADD_MESH, detail: place.name, onError }, async () => {
@@ -145,7 +146,9 @@ export function useTextTool() {
     });
     if (item !== undefined) {
       selectMesh(document, select, store.getSnapshot().selection, item.mesh, false);
-      editor.closeTool();
+      if (!life.aborted) {
+        editor.closeTool();
+      }
     }
   };
 

@@ -65,6 +65,11 @@ export abstract class ShowcaseTool<TState extends object = object> extends Tool<
     this.#life = signal;
   }
 
+  /** The opening it is in, or was in last: aborted once it is left. */
+  get life(): AbortSignal {
+    return this.#life;
+  }
+
   get isOn(): boolean {
     return !this.#life.aborted;
   }

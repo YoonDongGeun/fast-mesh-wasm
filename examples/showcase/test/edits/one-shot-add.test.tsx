@@ -262,6 +262,46 @@ describe("the dialogs that add a mesh", () => {
     await panel.close();
   }
 
+  /** Presses `button` while an earlier change has yet to show; does `meanwhile`, and then lets it show. */
+  async function addSlowly(node: ReactNode, button: string, meanwhile: () => void) {
+    await settle();
+    const panel = await mountPanel(w, node);
+    await ready(panel.host, button);
+    const had = names().length;
+    let land = () => {};
+    w.editor.edits.begin({ label: "Before" })?.commit(new Promise<void>((resolve) => (land = resolve)));
+    await panel.click(button);
+    await act(async () => meanwhile());
+    land();
+    await settle();
+    expect(names()).toHaveLength(had + 1);
+    await panel.close();
+  }
+
+  it.each([
+    ["create", '[data-action="create-primitive-confirm"]', <CreatePrimitiveDialog key="create" />],
+    ["text", '[data-action="text-create"]', <TextDialog key="text" />],
+    ["relief", '[data-action="relief-create"]', <ReliefDialog key="relief" />],
+  ] as const)("%s closes nothing but the dialog it was pressed in", async (tool, button, dialog) => {
+    const heights = Float32Array.from({ length: 21 * 11 }, (_, i) => (i % 21) / 20);
+    const png = await encodeHeightPng(heights, 21, 11, 1);
+    const image = new NodeFile([png as never], "ramp.png", { type: "image/png" }) as unknown as File;
+    const open = () =>
+      tool === "relief"
+        ? openToolWith<ReliefTool>(w.editor, tool, (relief) => relief.take({ image, json: null }))
+        : w.editor.openTool(tool);
+    const node = <WhileOpen tool={tool}>{dialog}</WhileOpen>;
+    open();
+    await addSlowly(node, button, () => w.editor.openTool("offset"));
+    expect(w.editor.toolbox.getSnapshot().tool).toBe("offset");
+    open();
+    await addSlowly(node, button, () => {
+      w.editor.closeTool();
+      open();
+    });
+    expect(isOpen(tool)).toBe(true);
+  });
+
   it("Create", async () => {
     const button = '[data-action="create-primitive-confirm"]';
     const createDialog = (

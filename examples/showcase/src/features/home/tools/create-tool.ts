@@ -28,7 +28,8 @@ export class CreateTool extends ShowcaseTool<CreateState> {
     super(editor, { kind: "box", session: 0, preview: null });
   }
 
-  override onOpen(): void {
+  override onOpen(signal: AbortSignal): void {
+    super.onOpen(signal);
     this.startWith(this.getSnapshot().kind);
   }
 
