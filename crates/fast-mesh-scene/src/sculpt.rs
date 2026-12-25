@@ -722,6 +722,8 @@ impl Scene {
         let (masks, mask_count) = dab.symmetry().active_masks();
 
         self.begin_step();
+        // An id in the lists of `agg` is to stand for one vertex.
+        self.history.hold();
         let res = (|| -> Result<(DyntopoPatch, DabReport)> {
             for &bits in &masks[..mask_count] {
                 let c = reflect_vec(bits, base_center);
@@ -741,6 +743,7 @@ impl Scene {
 
             Ok((agg, dab_report))
         })();
+        self.history.fold_held(&mut self.entries);
         let end_res = self.end_step();
         let report = res?;
         end_res?;
@@ -1767,6 +1770,57 @@ mod tests {
             })
             .fold(0.0, f32::max);
         assert!(sideways < 0.1, "a vertex went {sideways} sideways");
+    }
+
+    /// One dab refines, moves and refines again, and tells of all of it in one
+    /// list each: an id in them is one vertex or triangle.
+    #[test]
+    fn the_lists_of_a_dyntopo_dab_name_nothing_twice() {
+        use fast_mesh_ops::sculpt::DyntopoMode;
+
+        let once = |ids: &[u32]| {
+            let mut ids = ids.to_vec();
+            ids.sort_unstable();
+            ids.windows(2).all(|w| w[0] != w[1])
+        };
+        let options = DyntopoOptions {
+            mode: DyntopoMode::SplitCollapse,
+            detail_size: 0.25,
+            min_detail_ratio: 0.6,
+            max_detail_ratio: 1.33,
+            equalize_valence: true,
+            smooth_tangent: false,
+        };
+        let mut s = Scene::new(SceneOptions::default());
+        let id = s
+            .add_mesh(symmetric_terrain(8), MeshOptions::default())
+            .unwrap();
+        s.begin_step();
+        for k in 0..40 {
+            let dab = Dab::Inflate(InflateOptions {
+                brush: Brush {
+                    center: [(k % 7) as f32 * 0.4 - 1.2, (k % 5) as f32 * 0.5 - 1.0, 0.0],
+                    radius: 1.0,
+                    falloff: Falloff::Smooth,
+                    strength: 0.3,
+                },
+                ..Default::default()
+            });
+            let (told, _) = s.dyntopo_dab(id, &dab, &options).unwrap();
+            let mesh = s.mesh(id).unwrap();
+            assert!(once(&told.new_vertices), "{k}");
+            assert!(once(&told.removed_vertices), "{k}");
+            assert!(once(&told.created_triangles), "{k}");
+            assert!(once(&told.removed_triangles), "{k}");
+            let there = |v: &&u32| mesh.is_vertex_alive(**v);
+            assert_eq!(told.removed_vertices.iter().find(there), None, "{k}");
+            let there = |t: &&u32| mesh.is_triangle_alive(**t);
+            assert_eq!(told.removed_triangles.iter().find(there), None, "{k}");
+        }
+        // Between two dabs the slots are given back all the same.
+        let mesh = s.mesh(id).unwrap();
+        assert!(mesh.vertex_slots() < 2 * mesh.vertex_count());
+        s.end_step().unwrap();
     }
 
     const ALL_MODES: [UpdateMode; 3] = [UpdateMode::Eager, UpdateMode::Lazy, UpdateMode::Manual];
