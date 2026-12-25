@@ -1298,7 +1298,14 @@ fn check_queries(scene: &mut Scene, model: &mut Model, seed: u64) -> Result<(), 
     let unit = dir.map(|c| c / n);
 
     for (min_t, max_t) in [(0.0, f64::INFINITY), (0.5, 6.0)] {
-        let mut want: Option<(MeshId, u32, f64, [f64; 3])> = None;
+        // Where the ray meets each mesh, and the nearest of some of them.
+        let mut met: Vec<Option<(MeshId, u32, f64, [f64; 3])>> = Vec::new();
+        let nearest = |met: &[Option<(MeshId, u32, f64, [f64; 3])>]| {
+            let by_t = |a: &(MeshId, u32, f64, [f64; 3]), b: &(MeshId, u32, f64, [f64; 3])| {
+                a.2.total_cmp(&b.2).then(a.0.cmp(&b.0))
+            };
+            met.iter().flatten().copied().min_by(by_t)
+        };
         for (k, f) in fresh.iter().enumerate() {
             let mesh = scene.mesh(f.id).unwrap();
             let o = mesh.origin();
@@ -1313,13 +1320,13 @@ fn check_queries(scene: &mut Scene, model: &mut Model, seed: u64) -> Result<(), 
                 max_t: max_t as f32,
                 cull: Cull::None,
             };
-            if let Some(h) = raycast(mesh, &f.bvh, &ray, &opts).unwrap() {
+            let hit = raycast(mesh, &f.bvh, &ray, &opts).unwrap();
+            met.push(hit.map(|h| {
                 let t = f64::from(h.t);
-                if want.is_none_or(|w| t < w.2) {
-                    want = Some((f.id, h.triangle, t, to_world(&placements[k], o, h.point)));
-                }
-            }
+                (f.id, h.triangle, t, to_world(&placements[k], o, h.point))
+            }));
         }
+        let want = nearest(&met);
         let opts = SceneRayOptions {
             min_t,
             max_t,
@@ -1331,6 +1338,21 @@ fn check_queries(scene: &mut Scene, model: &mut Model, seed: u64) -> Result<(), 
         } else {
             let got = got.unwrap().map(|h| (h.mesh, h.hit.triangle, h.t, h.point));
             prop_assert_eq!(got, want, "ray {:?} {:?}", origin, dir);
+        }
+        // What is behind that, by the names of the other meshes: only their
+        // BVHs have to be current.
+        let others: Vec<usize> = (0..ids.len())
+            .rev()
+            .filter(|&k| want.is_none_or(|w| w.0 != ids[k]))
+            .collect();
+        let named: Vec<MeshId> = others.iter().map(|&k| ids[k]).collect();
+        let got = scene.raycast_on(&named, origin, dir, &opts);
+        if others.iter().any(|&k| stale(model, live[k])) {
+            prop_assert!(matches!(got, Err(SceneError::StaleBvh(_))), "{got:?}");
+        } else {
+            let got = got.unwrap().map(|h| (h.mesh, h.hit.triangle, h.t, h.point));
+            let want = nearest(&others.iter().map(|&k| met[k]).collect::<Vec<_>>());
+            prop_assert_eq!(got, want, "raycast_on {:?}", named);
         }
     }
 

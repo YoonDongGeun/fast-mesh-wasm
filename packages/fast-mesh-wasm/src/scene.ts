@@ -2687,12 +2687,15 @@ export class Scene implements SceneLike {
   // ---- Queries (world space) ----
 
   /**
-   * The nearest hit of a world ray over every mesh, or `null`. `direction`
-   * need not be unit length; `distance` is in world units. Lazy meshes are
-   * brought up to date first.
+   * The nearest hit of a world ray over every mesh, or over
+   * {@link RaycastOptions.meshes}, or `null`. `direction` need not be unit
+   * length; `distance` is in world units. The Lazy ones among those meshes
+   * are brought up to date first.
    *
    * @deprecated Use `scene.inspect.raycast()` instead.
-   * @throws `INVALID_ARGUMENT` for a non-finite origin or a zero direction; `STALE_BVH` for a stale `"manual"` mesh.
+   * @throws `INVALID_ARGUMENT` for a non-finite origin or a zero direction;
+   *   `UNKNOWN_MESH` for a removed mesh in `meshes`; `STALE_BVH` for a stale
+   *   `"manual"` mesh among those it looks at.
    */
   raycast(origin: Readonly<Vec3>, direction: Readonly<Vec3>, options: RaycastOptions = {}): RayHit | null {
     const s = this.#scene();
@@ -2701,7 +2704,10 @@ export class Scene implements SceneLike {
     const cull = codeIn(CULLS, options.cull ?? "none", "cull");
     const min = options.minDistance ?? 0;
     const max = options.maxDistance ?? Number.POSITIVE_INFINITY;
-    const h = call(() => s.raycast(o, d, min, max, cull));
+    const only = options.meshes === undefined ? null : this.#flatIds(options.meshes);
+    const h = call(() =>
+      only === null ? s.raycast(o, d, min, max, cull) : s.raycast_on(only, o, d, min, max, cull),
+    );
     if (h.length === 0) {
       return null;
     }

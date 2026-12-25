@@ -872,8 +872,8 @@ class Engine {
    * Whether `req` must see the background adds landed first: it names one
    * of their meshes, or a deferred field measured on or to one (building
    * it needs the mesh), adds or removes a mesh (slots are allocated in
-   * arrival order), or queries every mesh (`raycast`, `closestPoint`
-   * without a mesh, `findContacts` without pairs).
+   * arrival order), or queries every mesh (`raycast` and `closestPoint`
+   * without theirs, `findContacts` without pairs).
    */
   #dependsOnAdds(req: Request): boolean {
     switch (req.kind) {
@@ -947,12 +947,12 @@ class Engine {
           source?: ClientId;
           target?: ClientId;
           field?: ClientId;
-          options?: { mesh?: ClientId };
+          options?: { mesh?: ClientId; meshes?: ClientId[] };
           pairs?: [ClientId, ClientId][];
         };
         switch (req.name) {
           case "raycast":
-            return true;
+            return a.options?.meshes === undefined || this.#pending(...a.options.meshes);
           case "fieldStatus":
           case "fieldNearest":
           case "fieldTargetStatus":
@@ -2586,7 +2586,9 @@ class Engine {
     switch (name) {
       case "raycast": {
         const a = args as QueryMap["raycast"]["args"];
-        const hit = s.raycast(a.origin, a.direction, a.options);
+        // An undo before it may have taken some of its meshes: they are not in the way any more.
+        const there = a.options?.meshes?.filter((id) => this.#meshes.has(id) && !this.#parked.has(id));
+        const hit = s.raycast(a.origin, a.direction, { ...a.options, meshes: there && this.#meshList(there) });
         return hit === null ? null : { ...hit, mesh: this.#meshId(hit.mesh) };
       }
       case "closestPoint": {

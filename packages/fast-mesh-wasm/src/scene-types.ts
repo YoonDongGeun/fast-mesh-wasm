@@ -229,6 +229,17 @@ export interface RaycastOptions {
   maxDistance?: number;
   /** Faces to ignore, by the triangle winding. Defaults to `"none"`. */
   cull?: "none" | "back" | "front";
+  /**
+   * Look at these meshes only: the others are neither hit nor in the way.
+   * Defaults to every mesh; an empty list hits nothing.
+   *
+   * @example
+   * ```ts
+   * // What is under the pointer, past the hidden meshes in front of it.
+   * const hit = scene.inspect.raycast(origin, direction, { meshes: all.filter(isShown) });
+   * ```
+   */
+  meshes?: readonly MeshHandle[];
 }
 
 /** The nearest surface point from {@link Scene.closestPoint}, in world coordinates. */

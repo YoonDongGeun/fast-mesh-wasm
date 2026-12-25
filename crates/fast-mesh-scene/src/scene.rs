@@ -2007,16 +2007,28 @@ impl Scene {
     /// The first BVH or memory error from an update, then
     /// [`SceneError::StaleBvh`].
     pub(crate) fn prepare(&mut self, only: Option<&[MeshId]>) -> Result<()> {
-        let wanted = |id: MeshId| only.is_none_or(|ids| ids.contains(&id));
-        let mut stale = None;
-        for (id, entry) in self.entries.iter_mut() {
-            if !wanted(id) {
-                continue;
-            }
+        let mut stale: Option<MeshId> = None;
+        let mut bring = |id: MeshId, entry: &mut Entry| {
             if entry.mode != UpdateMode::Manual {
                 entry.update_bvh()?;
-            } else if stale.is_none() && !entry.is_current() {
+            } else if !entry.is_current() && stale.is_none_or(|s| id < s) {
                 stale = Some(id);
+            }
+            Ok::<(), SceneError>(())
+        };
+        match only {
+            None => {
+                for (id, entry) in self.entries.iter_mut() {
+                    bring(id, entry)?;
+                }
+            }
+            // By id, not by a search of `only` for every mesh of the scene.
+            Some(ids) => {
+                for &id in ids {
+                    if let Some(entry) = self.entries.get_mut(id) {
+                        bring(id, entry)?;
+                    }
+                }
             }
         }
         match stale {

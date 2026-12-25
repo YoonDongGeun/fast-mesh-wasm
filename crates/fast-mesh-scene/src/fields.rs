@@ -6987,7 +6987,7 @@ mod tests {
         type Call = fn(&mut Scene, &Ctx);
         // Every public `&mut self` method of `Scene` but the three step
         // calls.
-        let calls: [(&str, Call); 61] = [
+        let calls: [(&str, Call); 62] = [
             ("add_mesh", |s, _| {
                 s.add_mesh(sheet(1, 1.0), MeshOptions::default()).unwrap();
             }),
@@ -7080,6 +7080,11 @@ mod tests {
             ("raycast", |s, _| {
                 let opts = SceneRayOptions::default();
                 s.raycast([0.5, 0.5, 1.0], [0.0, 0.0, -1.0], &opts).unwrap();
+            }),
+            ("raycast_on", |s, x| {
+                let opts = SceneRayOptions::default();
+                s.raycast_on(&[x.c], [0.5, 0.5, 1.0], [0.0, 0.0, -1.0], &opts)
+                    .unwrap();
             }),
             ("closest_point", |s, _| {
                 let opts = SceneClosestOptions::default();

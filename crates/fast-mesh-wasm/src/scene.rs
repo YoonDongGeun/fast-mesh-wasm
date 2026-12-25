@@ -1952,35 +1952,27 @@ impl WasmScene {
     ) -> Result<Vec<f64>, Error> {
         let origin = vec3(origin, "origin must have 3 values")?;
         let dir = vec3(direction, "direction must have 3 values")?;
-        let cull = match cull {
-            0 => Cull::None,
-            1 => Cull::Back,
-            2 => Cull::Front,
-            _ => {
-                return Err(Error::invalid(
-                    "cull must be 0 (none), 1 (back) or 2 (front)",
-                ));
-            }
-        };
-        let opts = SceneRayOptions {
-            min_t: min_distance,
-            max_t: max_distance,
-            cull,
-        };
-        Ok(match self.scene.raycast(origin, dir, &opts)? {
-            None => Vec::new(),
-            Some(h) => {
-                let mut out = vec![
-                    f64::from(h.mesh.index()),
-                    f64::from(h.mesh.generation()),
-                    f64::from(h.hit.triangle),
-                ];
-                out.extend_from_slice(&h.point);
-                out.push(h.t);
-                out.extend(h.hit.barycentric.map(f64::from));
-                out
-            }
-        })
+        let opts = ray_options(min_distance, max_distance, cull)?;
+        let hit = self.scene.raycast(origin, dir, &opts)?;
+        Ok(hit.map_or_else(Vec::new, ray_record))
+    }
+
+    /// [`WasmScene::raycast`] over `meshes` (flat pairs) alone.
+    pub fn raycast_on(
+        &mut self,
+        meshes: &[u32],
+        origin: &[f64],
+        direction: &[f64],
+        min_distance: f64,
+        max_distance: f64,
+        cull: u8,
+    ) -> Result<Vec<f64>, Error> {
+        let ids = self.ids(meshes)?;
+        let origin = vec3(origin, "origin must have 3 values")?;
+        let dir = vec3(direction, "direction must have 3 values")?;
+        let opts = ray_options(min_distance, max_distance, cull)?;
+        let hit = self.scene.raycast_on(&ids, origin, dir, &opts)?;
+        Ok(hit.map_or_else(Vec::new, ray_record))
     }
 
     /// The point of the scene nearest to world point `p` within
@@ -3282,6 +3274,34 @@ impl WasmScene {
     }
 }
 
+/// A raycast's options: `cull` is 0 (none), 1 (back faces) or 2 (front faces).
+fn ray_options(min_t: f64, max_t: f64, cull: u8) -> Result<SceneRayOptions, Error> {
+    let cull = match cull {
+        0 => Cull::None,
+        1 => Cull::Back,
+        2 => Cull::Front,
+        _ => {
+            return Err(Error::invalid(
+                "cull must be 0 (none), 1 (back) or 2 (front)",
+            ));
+        }
+    };
+    Ok(SceneRayOptions { min_t, max_t, cull })
+}
+
+/// `[index, generation, triangle, point xyz, distance, barycentric uvw]` of a ray's hit.
+fn ray_record(h: fast_mesh_scene::SceneRayHit) -> Vec<f64> {
+    let mut out = vec![
+        f64::from(h.mesh.index()),
+        f64::from(h.mesh.generation()),
+        f64::from(h.hit.triangle),
+    ];
+    out.extend_from_slice(&h.point);
+    out.push(h.t);
+    out.extend(h.hit.barycentric.map(f64::from));
+    out
+}
+
 /// `[index, generation, triangle, point xyz, distance]` of a closest hit.
 fn closest_record(h: fast_mesh_scene::SceneClosestHit) -> Vec<f64> {
     let mut out = vec![
@@ -4129,6 +4149,17 @@ mod tests {
             s.raycast(&[-5., 0., 0.], &[1., 0., 0.], 0., 3., 0).unwrap(),
             []
         );
+        // Over B alone, A is not in the way.
+        let h = s
+            .raycast_on(&[bi, bg], &[-5., 0., 0.], &[2., 0., 0.], 0., inf, 0)
+            .unwrap();
+        assert_eq!(&h[..2], &[f64::from(bi), f64::from(bg)]);
+        assert!(h.len() == 10 && (h[6] - 7.).abs() < 1e-6);
+        assert_eq!(
+            s.raycast_on(&[], &[-5., 0., 0.], &[2., 0., 0.], 0., inf, 0)
+                .unwrap(),
+            []
+        );
         // Placements move meshes in the world.
         s.set_placement(bi, bg, &IDENTITY, &[0., 0., 10.], None)
             .unwrap();
@@ -4172,6 +4203,14 @@ mod tests {
         assert_eq!(
             code(s.raycast(&[0.; 3], &[1., 0., 0.], 0., inf, 3)),
             codes::INVALID_ARGUMENT
+        );
+        assert_eq!(
+            code(s.raycast_on(&[ai], &[0.; 3], &[1., 0., 0.], 0., inf, 0)),
+            codes::INVALID_ARGUMENT
+        );
+        assert_eq!(
+            code(s.raycast_on(&[9, 9], &[0.; 3], &[1., 0., 0.], 0., inf, 0)),
+            codes::UNKNOWN_MESH
         );
         assert_eq!(
             code(s.find_contacts(1., Some(vec![ai, ag, bi]))),

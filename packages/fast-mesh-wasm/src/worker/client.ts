@@ -4126,14 +4126,23 @@ export class WorkerScene implements SceneLike {
   // ---- Queries ----
 
   /**
-   * The nearest hit of a world ray over every mesh, or `null`; see `Scene.raycast`.
+   * The nearest hit of a world ray over every mesh, or over `options.meshes`,
+   * or `null`; see `Scene.raycast`. Of those meshes, one that an undo on its
+   * way takes out of the scene is passed over.
    *
    * @deprecated Use `workerScene.inspect.raycast()` instead.
    */
-  raycast(origin: Readonly<Vec3>, direction: Readonly<Vec3>, options?: RaycastOptions): Promise<RayHit | null> {
+  raycast(origin: Readonly<Vec3>, direction: Readonly<Vec3>, options: RaycastOptions = {}): Promise<RayHit | null> {
     return this.#query(
       "raycast",
-      () => ({ origin: [...origin] as Vec3, direction: [...direction] as Vec3, options }),
+      () => {
+        const { meshes, ...rest } = options;
+        return {
+          origin: [...origin] as Vec3,
+          direction: [...direction] as Vec3,
+          options: meshes === undefined ? rest : { ...rest, meshes: this.#meshList(meshes).map((st) => st.id) },
+        };
+      },
       (v) => (v === null ? null : { ...v, mesh: this.#handleOf(v.mesh) }),
     );
   }

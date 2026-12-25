@@ -408,7 +408,7 @@ export type Request =
 /** The queries of `{ kind: "query" }`: their `args` and reply `value`, by name. */
 export interface QueryMap {
   raycast: {
-    args: { origin: Vec3; direction: Vec3; options?: RaycastOptions };
+    args: { origin: Vec3; direction: Vec3; options?: Omit<RaycastOptions, "meshes"> & { meshes?: ClientId[] } };
     value: { mesh: ClientId; triangle: number; point: Vec3; distance: number; barycentric: Vec3 } | null;
   };
   closestPoint: {
