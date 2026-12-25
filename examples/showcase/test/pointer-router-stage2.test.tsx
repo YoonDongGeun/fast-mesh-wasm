@@ -320,13 +320,5 @@ describe("Stage 2 PointerRouter integration (selection tap & context menu)", () 
     adapter.runtime.setDragging(true);
     canvas.dispatchEvent(pointerEvent("pointermove", { clientX: 110, clientY: 100, pointerId: 1 }));
     expect(events).toEqual(["hoverRay"]);
-
-    // Multi-touch: even ignoreDragGuard slot is suppressed.
-    events.length = 0;
-    adapter.runtime.setDragging(false);
-    adapter.runtime.multiTouch = true;
-    canvas.dispatchEvent(pointerEvent("pointermove", { clientX: 120, clientY: 100, pointerId: 1 }));
-    expect(events).toEqual([]);
-    adapter.runtime.multiTouch = false;
   });
 });

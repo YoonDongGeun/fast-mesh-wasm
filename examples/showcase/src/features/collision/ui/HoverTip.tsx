@@ -5,25 +5,24 @@ import type { MeshHandle, Scene } from "fast-mesh-wasm";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import type { Item } from "../../../editor-core/document/types";
 import { useView } from "../../../editor-core/react";
-import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 import { formatLength } from "../../../shared/ux/units";
 import { useHoverPartner } from "../ux/use-hover-partner";
 
 export function HoverTip(props: { scene: Scene | WorkerScene; items: readonly Item[]; members: readonly MeshHandle[] }) {
   const { scene, items, members } = props;
-  const runtime = useViewportRuntime();
   const units = useView((s) => s.units);
   const { hover, member, data, hit } = useHoverPartner(scene, members);
   if (hover === null || member === null) {
     return null;
   }
   const nameOf = (m: MeshHandle) => items.find((i) => i.mesh === m)?.name ?? "a mesh";
+  const left = hover.x + 14;
   return (
     <div
       className="hover-tip"
       data-hover-tip
       // A tap lands anywhere on a phone: the tip stays on screen (its max-width in styles.css).
-      style={{ left: runtime.pointerType === "touch" ? `min(${hover.x + 14}px, calc(100vw - 236px))` : hover.x + 14, top: hover.y + 14 }}
+      style={{ left: hover.isTap ? `min(${left}px, calc(100vw - 236px))` : left, top: hover.y + 14 }}
     >
       <strong>{nameOf(member)}</strong>
       <br />

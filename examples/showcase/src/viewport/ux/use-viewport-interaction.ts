@@ -42,7 +42,7 @@ export function useInputSlot<TSlot extends string>(
       ...(handler.id !== undefined ? { id: handler.id } : {}),
       ...(handler.locksNavigation !== undefined ? { locksNavigation: handler.locksNavigation } : {}),
       enabled: () => {
-        if ((!ignoreDragGuard && runtime.dragging) || runtime.multiTouch) {
+        if (!ignoreDragGuard && runtime.dragging) {
           return false;
         }
         return handlerRef.current.enabled?.() ?? true;

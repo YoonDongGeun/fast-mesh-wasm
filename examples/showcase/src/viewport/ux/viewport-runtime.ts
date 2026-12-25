@@ -14,6 +14,8 @@ export interface Hover {
   slot: number;
   x: number;
   y: number;
+  /** A finger tapped there. */
+  isTap: boolean;
 }
 
 export class ViewportRuntime {
@@ -27,8 +29,6 @@ export class ViewportRuntime {
   hover: Hover | null = null;
   readonly hoverListeners = new Set<() => void>();
   sectionHandle: THREE.Object3D | null = null;
-  pointerType = "mouse";
-  multiTouch = false;
   private readonly extensions = new Map<symbol, unknown>();
 
   /** Attaches or detaches a typed feature extension slot isolated to this viewport runtime. */
@@ -80,7 +80,6 @@ export class ViewportRuntime {
     this.hoverListeners.clear();
     this.extensions.clear();
     this.sectionHandle = null;
-    this.multiTouch = false;
   }
 }
 

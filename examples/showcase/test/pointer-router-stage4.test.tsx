@@ -272,6 +272,6 @@ describe("Stage 4 PointerRouter integration (the mask, a brush and hovering)", (
     expect(adapter.runtime.dragging).toBe(false);
     await flush();
 
-    expect(adapter.runtime.hover).toEqual({ mesh, slot: 0, x: 200, y: 150 });
+    expect(adapter.runtime.hover).toEqual({ mesh, slot: 0, x: 200, y: 150, isTap: true });
   });
 });

@@ -65,7 +65,6 @@ export function useViewportSelectionTap(params: {
         if (
           cur.ownsPointer ||
           runtime.dragging ||
-          runtime.multiTouch ||
           (runtime.gizmo !== null && runtime.gizmo.axis !== null) ||
           Date.now() - lastDragEndRef.current < 350
         ) {

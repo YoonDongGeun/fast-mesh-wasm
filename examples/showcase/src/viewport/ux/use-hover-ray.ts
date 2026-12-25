@@ -25,7 +25,7 @@ export function useHoverRay(scene: Scene | WorkerScene): void {
   const runtime = useViewportRuntime();
   const stateRef = useRef<{
     alive: boolean;
-    pending: { x: number; y: number; ray: PointerRay } | null;
+    pending: { x: number; y: number; ray: PointerRay; isTap: boolean } | null;
     running: boolean;
     last: number;
     timer: ReturnType<typeof setTimeout> | undefined;
@@ -83,7 +83,8 @@ export function useHoverRay(scene: Scene | WorkerScene): void {
             runtime.setHover(null);
             return;
           }
-          runtime.setHover({ mesh: hit.mesh, slot: nearestCorner(scene, hit), x: at.x, y: at.y });
+          const { x, y, isTap } = at;
+          runtime.setHover({ mesh: hit.mesh, slot: nearestCorner(scene, hit), x, y, isTap });
         },
         () => {
           // A mesh removed (or the scene restarted) meanwhile: the next move asks again.
@@ -110,7 +111,7 @@ export function useHoverRay(scene: Scene | WorkerScene): void {
         if (ray === null || ray === undefined) {
           return "pass";
         }
-        st.pending = { x: sample.clientX, y: sample.clientY, ray };
+        st.pending = { x: sample.clientX, y: sample.clientY, ray, isTap: false };
         scheduleRun();
         return "pass";
       }
@@ -143,7 +144,7 @@ export function useHoverRay(scene: Scene | WorkerScene): void {
           at !== null &&
           Math.hypot(sample.clientX - at.x, sample.clientY - at.y) <= tapSlop("touch", 0)
         ) {
-          st.pending = at;
+          st.pending = { ...at, isTap: true };
           scheduleRun();
         }
       }

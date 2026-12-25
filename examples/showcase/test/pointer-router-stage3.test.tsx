@@ -252,7 +252,7 @@ describe("Stage 3 PointerRouter integration (handles, drags, and hover)", () => 
     await act(async () => {
       await new Promise((r) => setTimeout(r, 10));
     });
-    expect(adapter.runtime.hover).toEqual({ mesh: m1, slot: 0, x: 200, y: 150 });
+    expect(adapter.runtime.hover).toEqual({ mesh: m1, slot: 0, x: 200, y: 150, isTap: false });
 
     canvas.dispatchEvent(pointerEvent("pointerleave", { clientX: 200, clientY: 150 }));
     expect(adapter.runtime.hover).toBeNull();
