@@ -1,10 +1,11 @@
 // Architecture boundary regression tests (import graph & layer isolation).
 // Prevents accidental leakage of Three.js/R3F into headless or shell layers,
-// legacy `view.ts` singleton re-introduction, and direct canvas pointer / orbit
-// mutations bypassing PointerRouter & NavigationLock.
+// direct canvas pointer / orbit mutations bypassing PointerRouter &
+// NavigationLock, and files that no screen uses.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { filesWith, reachedFrom, SOURCES } from "./helpers/sources";
 
 const SHOWCASE_SRC = new URL("../src/", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
 const SHOWCASE_TEST = new URL("./", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
@@ -241,26 +242,6 @@ describe("showcase architecture boundaries", () => {
       for (const spec of collectImports(src)) {
         if (/^(three|@react-three\/)/.test(spec)) {
           violations.push(`${rel}: forbidden 3D renderer import "${spec}"`);
-        }
-      }
-    }
-    expect(violations).toEqual([]);
-  });
-
-  it("forbids importing the legacy global viewport/ux/view singleton anywhere in src/", () => {
-    const violations: string[] = [];
-    for (const file of allFiles) {
-      const rel = relPath(file);
-      if (rel === "viewport/ux/view.ts") {
-        continue;
-      }
-      const src = readFileSync(file, "utf8");
-      for (const spec of collectImports(src)) {
-        if (/(?:^|\/)view(?:\.js|\.ts)?$/.test(spec) && spec.includes("viewport")) {
-          violations.push(`${rel}: legacy view singleton import "${spec}"`);
-        }
-        if (rel.startsWith("viewport/") && (spec === "./view" || spec === "../ux/view")) {
-          violations.push(`${rel}: legacy view singleton import "${spec}"`);
         }
       }
     }
@@ -770,6 +751,18 @@ describe("showcase architecture boundaries", () => {
       }
     }
     expect(violations).toEqual([]);
+  });
+
+  it("has the editor's state in the document, the view and the tools: the store and the flags of old are not back", () => {
+    const old = /\bEditorTools\b|\b(?:useT|t)oolState\b|\bInteraction(?:Controller|Kind)\b|wave[- ]?6/i;
+    expect(filesWith(old)).toEqual([]);
+  });
+
+  it("has no file that the page does not lead to", () => {
+    const reached = reachedFrom("main.tsx");
+    // On no screen since #292, but nothing shows its numbers instead.
+    const waiting = ["features/inspect/ui/ObjectInfoBox.tsx"];
+    expect([...SOURCES.keys()].filter((file) => !reached.has(file) && !file.endsWith(".d.ts"))).toEqual(waiting);
   });
 
   it("keeps the SDK editor (its core, input groups, tools and stores) free of React, DOM, Three.js, R3F, and WASM imports", () => {

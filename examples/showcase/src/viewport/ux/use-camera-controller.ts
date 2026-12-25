@@ -3,7 +3,7 @@
 // the pose and framing, and the requests that move it: reset view, presets,
 // ViewCube directions and arrow steps, Mesh Healer hotspots and the focus on
 // a mesh or box. Presets, cube directions and arrow steps ease into place
-// (see features/view/ux/camera-tween.ts); the rest jump.
+// (see camera-tween.ts); the rest jump.
 import { useFrame, useThree } from "@react-three/fiber";
 import type { MeshHandle } from "fast-mesh-wasm";
 import { useScene } from "fast-mesh-wasm/react";

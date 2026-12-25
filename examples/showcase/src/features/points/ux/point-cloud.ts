@@ -3,7 +3,8 @@
 // sampling a scene mesh's world-space surface with outward normals.
 import type { MeshHandle, PackedPointCloud, Vec3 } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
-import { ensureWave6Wasm, packPointCloudLocal, unpackPointCloudLocal } from "../../../engine/wave6-wasm-lazy";
+import { localWasm } from "../../../engine/local-wasm";
+import { packPointCloudLocal, unpackPointCloudLocal } from "../../../engine/packed-point-cloud";
 
 /** Computes the world's axis-aligned bounds of a packed point cloud, or `null` when empty. */
 export function computePointCloudBounds(cloud: PackedPointCloud): { min: Vec3; max: Vec3 } | null {
@@ -88,7 +89,7 @@ export function normalizePtsText(raw: string): string {
 /** Parses `.xyz`, `.ply`, `.pts`, or `.pcd` file bytes using SDK parsers, around the points' centre. */
 export async function parsePointCloudFileContent(fileName: string, bytes: Uint8Array): Promise<PackedPointCloud> {
   const options = { center: true };
-  const { parsePointCloudBytes, parsePointCloudText } = await ensureWave6Wasm();
+  const { parsePointCloudBytes, parsePointCloudText } = await localWasm();
   const lower = fileName.toLowerCase();
   if (lower.endsWith(".ply")) {
     return parsePointCloudBytes(bytes, options);

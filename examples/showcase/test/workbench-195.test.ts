@@ -2,7 +2,7 @@ import type { Editor } from "../src/editor-core";
 // @vitest-environment jsdom
 // React + JSDOM component and workflow tests for Issue #195:
 // ModelingPanel, AlignPanel, ColorMapsPanel surface fields, TransformPanel,
-// Duplicate & Mirror commands, WorkbenchDomains, Help, and Camera state.
+// Duplicate & Mirror commands, Help, and Camera state.
 import type {
   Analysis,
   CutReport,
@@ -37,8 +37,6 @@ import { EditorProvider } from "../src/editor-core/react";
 import { ModelingPanel } from "../src/features/mesh-edit/ui/ModelingPanel";
 import { createTestEditor } from "./helpers/editor-harness";
 import { TransformPanel } from "../src/features/transform/ui/TransformPanel";
-import { WorkbenchDomains } from "../src/shell/ui/WorkbenchDomains";
-import { domainMatchesPanel } from "../src/shell/ux/workbench-domains";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -711,7 +709,7 @@ describe("Issue #195 Panel UI & Component Tests (JSDOM)", () => {
     expect(firstTriAfter).toEqual([firstTriBefore[0], firstTriBefore[2], firstTriBefore[1]]);
   });
 
-  it("updates Camera projection/presets state, WorkbenchDomains mapping, and Help shortcut table", async () => {
+  it("updates Camera projection/presets state, and Help shortcut table", async () => {
     const { editor, dispose } = createTestEditor();
     cleanups.push(dispose);
     expect(editor.view.getSnapshot().cameraProjection).toBe("perspective");
@@ -722,24 +720,9 @@ describe("Issue #195 Panel UI & Component Tests (JSDOM)", () => {
       expect(editor.view.getSnapshot().cameraPresetRequest?.preset).toBe(preset);
     }
 
-    expect(domainMatchesPanel("boolean", "modeling")).toBe(true);
-    expect(domainMatchesPanel("remesh", "modeling")).toBe(true);
-    expect(domainMatchesPanel("align", "align")).toBe(true);
-
-    let active = "mesh" as Parameters<typeof WorkbenchDomains>[0]["activeDomain"];
     const { scene } = createFakeSyncScene();
     const store = createSceneStore(scene);
     cleanups.push(() => store.dispose());
-    const domContainer = await mountComponent(
-      store,
-      createElement(WorkbenchDomains, { activeDomain: active, onSelectDomain: (d) => (active = d) }),
-    );
-    const booleanBtn = Array.from(domContainer.querySelectorAll<HTMLButtonElement>("button")).find((btn) =>
-      /boolean/i.test(btn.textContent ?? ""),
-    )!;
-    await clickElement(booleanBtn);
-    expect(active).toBe("boolean");
-
     const helpContainer = await mountComponent(
       store,
       createElement(HelpOverlay, { onClose: () => {}, onStartTour: () => {} }),

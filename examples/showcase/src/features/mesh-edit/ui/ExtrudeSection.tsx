@@ -2,7 +2,7 @@
 // bound directly to `editor.commands.modeling.{extrudeFaces,extrudeBase}`.
 import { useState } from "react";
 import { extrudeFacesBlocked, type SignedAxis } from "../../../editor-core/commands";
-import { useCommandRunner, useEditor, useEditorStore } from "../../../editor-core/react";
+import { useCommandRunner, useEditor, useStoreSlice } from "../../../editor-core/react";
 import type { Item } from "../../../editor-core/state/types";
 import { LengthInput } from "../../../shared/ui/LengthInput";
 import type { LengthUnit } from "../../../shared/ux/units";
@@ -18,7 +18,7 @@ export function ExtrudeSection(props: {
   const { activeItem, units } = props;
   const editor = useEditor();
   const cmd = editor.commands.modeling;
-  const m = useEditorStore(cmd.state, (s) => s);
+  const m = useStoreSlice(cmd.state, (s) => s);
   const runner = useCommandRunner(editor);
   const [atState, setAtState] = useState(0);
   const [crossing, setCrossing] = useState<{ item: Item; faces: Uint32Array } | null>(null);

@@ -1,6 +1,5 @@
-// Pure-TS point-cloud buffer pack/unpack helpers + lazy Wasm loader for Showcase.
-// Keeping this wrapper free of top-level `"fast-mesh-wasm"` value imports prevents
-// eager Wasm instantiation on boot in Worker mode and in jsdom component tests.
+// Packs and unpacks a point cloud's buffer as the SDK does, without loading the
+// engine for it.
 import type { PackedPointCloud, Positions, Vec3 } from "fast-mesh-wasm";
 
 function toF32(src: Positions, label: string, origin?: Readonly<Vec3>): Float32Array {
@@ -81,18 +80,4 @@ export function unpackPointCloudLocal(cloud: PackedPointCloud): {
   }
   const colors = hasColors ? Float32Array.from(buf.subarray(at, at + count * 3)) : null;
   return { count, positions, normals, colors, origin: cloud.origin ?? [0, 0, 0] };
-}
-
-type FastMeshModule = typeof import("fast-mesh-wasm");
-let wasmPromise: Promise<FastMeshModule> | null = null;
-
-/** Lazily loads and initializes the standalone `fast-mesh-wasm` module when invoked by user actions. */
-export function ensureWave6Wasm(): Promise<FastMeshModule> {
-  if (wasmPromise === null) {
-    wasmPromise = import("fast-mesh-wasm").then(async (mod) => {
-      await mod.init();
-      return mod;
-    });
-  }
-  return wasmPromise;
 }

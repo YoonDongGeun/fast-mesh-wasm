@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-// Wave 6 Showcase shell wiring verification:
-// - MeshTopTools / MeshToolStrip / ViewportQuickBar Wave 6 quick tools & disarming
-// - CommandPalette Wave 6 tool commands
-// - Clean jsdom rendering of all Wave 6 panels & FaceSelectionMarquee without eager Wasm loading
+// Showcase shell wiring verification:
+// - MeshTopTools / MeshToolStrip / ViewportQuickBar quick tools & disarming
+// - CommandPalette tool commands
+// - Clean jsdom rendering of the tools' panels & FaceSelectionMarquee without eager Wasm loading
 import type { MeshHandle, Scene } from "fast-mesh-wasm";
 import { SceneProvider } from "fast-mesh-wasm/react";
 import { createSceneStore } from "fast-mesh-wasm/store";
@@ -61,8 +61,8 @@ function createMockScene(): Scene {
   } as unknown as Scene;
 }
 
-describe("Wave 6 Shell, CommandPalette & Lazy Wasm Safety", () => {
-  it("mounts all Wave 6 panels and FaceSelectionMarquee in jsdom without Wasm init and handles ToolStrip + CommandPalette tools", async () => {
+describe("Shell, CommandPalette & Lazy Wasm Safety", () => {
+  it("mounts the panels and FaceSelectionMarquee in jsdom without Wasm init and handles ToolStrip + CommandPalette tools", async () => {
     const mockScene = createMockScene();
     const store = createSceneStore(mockScene);
     const { editor } = createTestEditor({ store });
@@ -175,7 +175,7 @@ describe("Wave 6 Shell, CommandPalette & Lazy Wasm Safety", () => {
     });
     expect(editor.toolbox.get(DeformTool)!.getSnapshot().method).toBe("arap");
 
-    // Print, Align, and Inspect category Wave 6 tool buttons exist
+    // Print, Align, and Inspect category tool buttons exist
     await act(async () => {
       editor.openTool("faceSelect");
     });
@@ -200,7 +200,7 @@ describe("Wave 6 Shell, CommandPalette & Lazy Wasm Safety", () => {
     expect(container.querySelector('[data-tool-btn="inspectMetrology"]')).not.toBeNull();
     expect(container.querySelector("[data-inspect-maps]")).not.toBeNull();
 
-    // CommandPalette Wave 6 items
+    // CommandPalette items
     const cmds = buildCommandPaletteItems({ editor,
       items: editor.document.getSnapshot().items,
       selection: item.mesh,

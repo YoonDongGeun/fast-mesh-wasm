@@ -16,7 +16,7 @@ import {
   VIEW_TWEEN_MS,
   viewFromCamera,
   widenClipRange,
-} from "../src/features/view/ux/camera-tween";
+} from "../src/viewport/ux/camera-tween";
 import { orbitStep, rollStep, type Vec3, type ViewFrame } from "../src/features/view/ux/view-steps";
 
 const BOUNDS = { center: [0.35, -1.2, 2.75] as [number, number, number], radius: 3.1 };

@@ -5,7 +5,7 @@
 import { useScene, useSelection } from "fast-mesh-wasm/react";
 import { useEffect, useState } from "react";
 import { cutRangeAlong, hullMeshName, simplifyTargetFor } from "../../../editor-core/commands";
-import { useCommandRunner, useDocument, useEditor, useEditorStore, useView } from "../../../editor-core/react";
+import { useCommandRunner, useDocument, useEditor, useStoreSlice, useView } from "../../../editor-core/react";
 import { extractLiveMeshData } from "../../../engine/workbench-ops";
 import { hullSources } from "../../../shared/domain/repair-metrics";
 import { computeLocalExtents } from "../../transform/ux/transform-math";
@@ -41,7 +41,7 @@ export function ModelingPanel(props: { tool?: ModelingToolId | null }) {
   const { tool = null } = props;
   const editor = useEditor();
   const cmd = editor.commands.modeling;
-  const m = useEditorStore(cmd.state, (s) => s);
+  const m = useStoreSlice(cmd.state, (s) => s);
   const runner = useCommandRunner(editor);
   const store = useScene();
   const [selection] = useSelection();

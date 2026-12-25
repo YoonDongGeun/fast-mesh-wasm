@@ -1,7 +1,7 @@
 // Surface Offset and Solidify Shell section of the Modeling & Resampling panel,
 // bound directly to `editor.commands.modeling.{offset,shell}`.
 import { isVoxelOffset } from "../../../editor-core/commands";
-import { useEditor, useEditorStore } from "../../../editor-core/react";
+import { useEditor, useStoreSlice } from "../../../editor-core/react";
 import type { Item } from "../../../editor-core/state/types";
 import type { OffsetModeAlgorithm } from "../../../engine/workbench-ops";
 import { LengthInput } from "../../../shared/ui/LengthInput";
@@ -16,7 +16,7 @@ export function ModelingOffsetSection(props: {
   const { activeItem, units, disabled, showHeading } = props;
   const editor = useEditor();
   const cmd = editor.commands.modeling;
-  const m = useEditorStore(cmd.state, (s) => s);
+  const m = useStoreSlice(cmd.state, (s) => s);
   const canOffset = activeItem !== null && cmd.offset.canExecute({ mesh: activeItem.mesh });
   const canShell = activeItem !== null && cmd.shell.canExecute({ mesh: activeItem.mesh });
 

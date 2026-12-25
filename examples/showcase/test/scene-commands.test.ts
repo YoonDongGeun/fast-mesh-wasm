@@ -261,11 +261,8 @@ describe("SceneCommands", () => {
     const b = addTet(editor, "B");
     const c = addTet(editor, "C");
 
-    // createGroup with explicit members
     editor.commands.scene.createGroup.execute("Upper", [a.mesh, b.mesh]);
-    // createGroup defaulting to checks
-    editor.document.toggleCheck(c.mesh, true);
-    editor.commands.scene.createGroup.execute("Lower");
+    editor.commands.scene.createGroup.execute("Lower", [c.mesh]);
 
     const groupsAfterCreate = editor.document.getSnapshot().meshGroups;
     expect(groupsAfterCreate).toHaveLength(2);

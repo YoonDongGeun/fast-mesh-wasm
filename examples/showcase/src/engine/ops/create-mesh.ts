@@ -7,7 +7,7 @@ import { bounds } from "../../io/mesh-data";
 import { type ContourLike, toContourLikes } from "../../io/report";
 import type { Vec3 } from "../../shared/domain/vec3";
 import type { MeshItemPort, MeshRegistrationPort } from "../ports";
-import { ensureWave6Wasm } from "../wave6-wasm-lazy";
+import { localWasm } from "../local-wasm";
 import { isWorkerScene } from "../workbench-ops";
 
 /** The most triangles the create dialog builds at once, to keep the page responsive. */
@@ -58,7 +58,7 @@ export function generateShape(scene: SceneLike, shape: PrimitiveShape): Promise<
   if (isWorkerScene(scene)) {
     return scene.generatePrimitive(shape);
   }
-  return ensureWave6Wasm().then((m) => m.generatePrimitive(shape));
+  return localWasm().then((m) => m.generatePrimitive(shape));
 }
 
 function eulerXyzMat3(deg: readonly [number, number, number]): [number, number, number, number, number, number, number, number, number] {

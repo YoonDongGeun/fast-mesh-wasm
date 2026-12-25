@@ -7,13 +7,7 @@ import type { Scene } from "fast-mesh-wasm";
 import { useScene, useSelection } from "fast-mesh-wasm/react";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useRef } from "react";
-import {
-  useDocument,
-  useEditor,
-  useEditorStore,
-  useRegisterCommands,
-  useView,
-} from "../../../editor-core/react";
+import { useDocument, useEditor, useRegisterCommands, useStoreSlice, useView } from "../../../editor-core/react";
 import { unfold } from "../../../shared/ux/unfold";
 import { useRepairAnalysis } from "../ux/use-repair-analysis";
 import { holeTargetsOf, useRepairLoopPicks } from "../ux/use-repair-loop-picks";
@@ -42,7 +36,7 @@ export function RepairPanel(props: { scene: Scene | WorkerScene; inDrawer?: bool
   const mesh = item?.mesh ?? null;
   const units = useView((s) => s.units);
   const repairAnalysis = useDocument((s) => s.repairAnalysis);
-  const weldTolerance = useEditorStore(editor.commands.repair.state, (s) => s.weldTolerance);
+  const weldTolerance = useStoreSlice(editor.commands.repair.state, (s) => s.weldTolerance);
 
   const runner = useRepairRunner(mesh);
   const live = useRepairAnalysis({

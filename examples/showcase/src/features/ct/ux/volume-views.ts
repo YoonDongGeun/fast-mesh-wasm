@@ -1,16 +1,10 @@
-// The volume panel's behaviour around the linked state: fetching the
-// retained volume of the selected mesh (the loader keeps each series'
-// volume), bringing the tabs into view, picking another loaded volume, the
-// slice views' readiness for the test hook, and click/drag navigation on a
-// slice view.
-import { useSelection } from "fast-mesh-wasm/react";
+// The Voxel editor's behaviour around the linked state: fetching the retained
+// volume it shows (the loader keeps each series' volume), the slice views'
+// readiness for the test hook, and click/drag navigation on a slice view.
 import { type PointerEvent, type RefObject, useEffect, useState } from "react";
 import type { Loader } from "../../../io/loader";
 import type { VolumePayload } from "../../../io/protocol";
-import type { Item } from "../../../editor-core/document/types";
-import { useDocument, useEditor } from "../../../editor-core/react";
 import { inspect } from "../../../editor-core/state/readouts";
-import { selectMesh } from "../../../shared/domain/selection";
 import { VOLUME_PRESETS, WINDOW_PRESETS } from "./volume-presets";
 import { pointerSlice, type SliceAxis, type VolumeDims } from "./volume-slice";
 
@@ -19,7 +13,7 @@ import { pointerSlice, type SliceAxis, type VolumeDims } from "./volume-slice";
  * `failed` once the loader no longer has it. Resets the test hook's volume
  * and slice probes to this volume, and clears them on leaving.
  */
-export function usePanelVolume(loader: Loader, volumeId: string): { payload: VolumePayload | null; failed: boolean } {
+export function useRetainedVolume(loader: Loader, volumeId: string): { payload: VolumePayload | null; failed: boolean } {
   const [payload, setPayload] = useState<VolumePayload | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -51,47 +45,6 @@ export function usePanelVolume(loader: Loader, volumeId: string): { payload: Vol
   }, [loader, volumeId]);
 
   return { payload, failed };
-}
-
-/**
- * Selecting a volume mesh brings its tab buttons into view at once,
- * retried briefly: the panels above can still grow (repair analysis).
- */
-export function useRevealTabs(tabsRef: RefObject<HTMLElement | null>, volumeId: string): void {
-  useEffect(() => {
-    let ticks = 0;
-    const timer = setInterval(() => {
-      ticks += 1;
-      const tabs = tabsRef.current;
-      const pane = tabs?.closest(".sidebar") ?? null;
-      if (tabs === null || pane === null || ticks > 8) {
-        clearInterval(timer);
-        return;
-      }
-      const r = tabs.getBoundingClientRect();
-      const p = pane.getBoundingClientRect();
-      if (r.top < p.top || r.bottom > p.bottom) {
-        tabs.scrollIntoView({ block: "nearest" });
-      } else {
-        clearInterval(timer);
-      }
-    }, 250);
-    return () => clearInterval(timer);
-  }, [volumeId]);
-}
-
-/** The loaded meshes with a volume, and choosing one (selects its mesh, alone). */
-export function useVolumeSources(): { sources: Item[]; chooseSource: (volumeId: string) => void } {
-  const { document } = useEditor();
-  const [selection, select] = useSelection();
-  const sources = useDocument((s) => s.items).filter((i) => i.volumeId !== null);
-  const chooseSource = (volumeId: string): void => {
-    const item = sources.find((i) => i.volumeId === volumeId);
-    if (item !== undefined) {
-      selectMesh(document, select, selection, item.mesh, false);
-    }
-  };
-  return { sources, chooseSource };
 }
 
 /**

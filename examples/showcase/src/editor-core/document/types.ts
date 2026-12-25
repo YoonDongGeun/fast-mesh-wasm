@@ -97,7 +97,6 @@ export interface DocumentMetrologyState {
 
 export interface EditorDocumentSnapshot {
   readonly items: readonly Item[];
-  readonly checks: readonly MeshHandle[];
   readonly meshGroups: readonly NamedGroup<MeshHandle>[];
   readonly multi: readonly MeshHandle[];
   /** The triangles chosen on a mesh, by the id of its item: what the edits of faces work on. */

@@ -1,5 +1,5 @@
 // Single source of truth for document metadata and all per-mesh derived state:
-// items, mesh groups, multi-selection, check ticks, sculpt mask, polylines, collision/group pairs
+// items, mesh groups, multi-selection, sculpt mask, polylines, collision/group pairs
 // and rule, repair analysis, symmetry plane, surfaceField (+ overlay values, activeField, lastFieldSummary),
 // metrology (all 8 fields), boolPair, alignPair, ruler, section plane and clip box.
 // Removing a mesh clears every dependent handle atomically in ONE state notification.
@@ -40,7 +40,6 @@ import {
   setGroupColoredInMeta,
   setPolylineDisplayInMeta,
   setPolylinesInMeta,
-  toggleCheckInMeta,
   updateGroupMemberInMeta,
 } from "./mesh-parking";
 import type {
@@ -96,7 +95,6 @@ export function createInitialMetrologyState(): DocumentMetrologyState {
 export function createInitialEditorDocument(): EditorDocumentSnapshot {
   return {
     items: [],
-    checks: [],
     meshGroups: [],
     multi: [],
     selectedFaces: {},
@@ -525,16 +523,10 @@ export class EditorDocument extends ExternalStore<EditorDocumentSnapshot> {
     this.patch({ sculptMaskShown });
   }
 
-  toggleCheck(mesh: MeshHandle, on: boolean): void {
-    const snap = this.getSnapshot();
-    this.patch({ checks: toggleCheckInMeta(snap.checks, snap.items, mesh, on) });
-  }
-
-  createGroup(name: string, members?: readonly MeshHandle[]): void {
-    const snap = this.getSnapshot();
-    const targets = members ?? snap.checks;
-    if (targets.length > 0) {
-      this.patch({ meshGroups: createGroupInMeta(snap.meshGroups, this.#nextGroup++, name, targets) });
+  createGroup(name: string, members: readonly MeshHandle[]): void {
+    if (members.length > 0) {
+      const { meshGroups } = this.getSnapshot();
+      this.patch({ meshGroups: createGroupInMeta(meshGroups, this.#nextGroup++, name, members) });
     }
   }
 

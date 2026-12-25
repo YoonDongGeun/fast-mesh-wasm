@@ -20,7 +20,7 @@ import type { Editor } from "../src/editor-core";
 import type { Item } from "../src/editor-core/state/types";
 import { EditorProvider } from "../src/editor-core/react";
 import { TransformPanel } from "../src/features/transform/ui/TransformPanel";
-import { readPlacedMesh } from "../src/features/transform/ux/placement-helpers";
+import { readPlacedMesh } from "../src/engine/ops/placement-ops";
 import { worldBounds } from "../src/features/transform/ux/placement-math";
 import { buildCommandPaletteItems } from "../src/shell/ux/command-registry";
 import { createTestEditor } from "./helpers/editor-harness";

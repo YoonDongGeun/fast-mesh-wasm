@@ -1,6 +1,6 @@
 // The showcase's source, for the tests that look for code that goes past a rule.
 import { readdirSync, readFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join, posix, relative } from "node:path";
 
 const SRC = new URL("../../src/", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
 
@@ -27,4 +27,25 @@ export const SOURCES: ReadonlyMap<string, string> = new Map(
 /** The files that have `pattern` somewhere. */
 export function filesWith(pattern: RegExp): string[] {
   return [...SOURCES].flatMap(([file, text]) => (pattern.test(text) ? [file] : []));
+}
+
+/** The files that `entry` leads to, by any kind of import: static, on demand, of types only, of a worker. */
+export function reachedFrom(entry: string): Set<string> {
+  const seen = new Set<string>();
+  const queue = [entry];
+  for (let file = queue.pop(); file !== undefined; file = queue.pop()) {
+    if (seen.has(file)) {
+      continue;
+    }
+    seen.add(file);
+    const imports = SOURCES.get(file)!.matchAll(/(?:\bfrom|\bimport|\bimport\s*\(|\bnew URL\()\s*"(\.[^"]+)"/g);
+    for (const [, spec] of imports) {
+      const base = posix.join(posix.dirname(file), spec);
+      const found = [base, `${base}.ts`, `${base}.tsx`, `${base}/index.ts`].find((path) => SOURCES.has(path));
+      if (found !== undefined) {
+        queue.push(found);
+      }
+    }
+  }
+  return seen;
 }

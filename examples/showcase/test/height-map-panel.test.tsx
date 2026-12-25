@@ -32,9 +32,9 @@ import { ALL_TOOLS, addTools, WhileOpen } from "./helpers/tools";
 
 // The lazily loaded module is the web build initialised below (the Node entry
 // reads its wasm from disk, which jsdom's URLs do not name).
-vi.mock("../src/engine/wave6-wasm-lazy", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../src/engine/wave6-wasm-lazy")>();
-  return { ...actual, ensureWave6Wasm: () => import("../../../packages/fast-mesh-wasm/dist/web.js") };
+vi.mock("../src/engine/local-wasm", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/engine/local-wasm")>();
+  return { ...actual, localWasm: () => import("../../../packages/fast-mesh-wasm/dist/web.js") };
 });
 
 beforeAll(() =>

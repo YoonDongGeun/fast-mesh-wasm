@@ -24,7 +24,7 @@ export class SceneCommands {
   readonly duplicate: SyncEditorCommand<[mesh?: MeshHandle], Item | undefined>;
   readonly mirror: AsyncEditorCommand<[across: MirrorAxis | MirrorPlane, mesh?: MeshHandle], boolean | undefined>;
   readonly remove: SyncEditorCommand<[meshes?: readonly MeshHandle[]], void>;
-  readonly createGroup: SyncEditorCommand<[name: string, members?: readonly MeshHandle[]], void>;
+  readonly createGroup: SyncEditorCommand<[name: string, members: readonly MeshHandle[]], void>;
   readonly createAnalyzeGroup: SyncEditorCommand<[members: readonly MeshHandle[]], string | undefined>;
   readonly addToGroup: SyncEditorCommand<[id: number, members: readonly MeshHandle[]], void>;
   readonly renameGroup: SyncEditorCommand<[id: number, name: string], void>;

@@ -13,7 +13,7 @@ import type { SceneStore } from "fast-mesh-wasm/store";
 import { useEffect, useLayoutEffect, useMemo } from "react";
 import * as THREE from "three";
 import { useDocument } from "../../../editor-core/react";
-import { unpackPointCloudLocal } from "../../../engine/wave6-wasm-lazy";
+import { unpackPointCloudLocal } from "../../../engine/packed-point-cloud";
 import { drawOrigin } from "../../../shared/ux/draw-origin";
 
 export interface MetrologyOverlaysLayerProps {
@@ -242,7 +242,7 @@ export function buildPrimitiveGuideSegments(
   return geo;
 }
 
-/** R3F viewport overlay layer for Wave 6 point clouds, contour slices, and fitted datum guides. */
+/** R3F viewport overlay layer for point clouds, contour slices, and fitted datum guides. */
 export function MetrologyOverlaysLayer({ store }: MetrologyOverlaysLayerProps) {
   void store;
   const metrology = useDocument((s) => s.metrology);

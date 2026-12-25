@@ -39,7 +39,7 @@ import type { SceneStore } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { selectMesh } from "../../shared/domain/selection";
 import type { MeshItemPort, MeshRegistrationPort } from "../ports";
-import { ensureWave6Wasm } from "../wave6-wasm-lazy";
+import { localWasm } from "../local-wasm";
 import {
   asSyncScene,
   isWorkerScene,
@@ -349,7 +349,7 @@ export function generateRelief(scene: SceneLike, field: Heightfield): Promise<Pr
   if (isWorkerScene(scene)) {
     return scene.generateHeightfield(field);
   }
-  return ensureWave6Wasm().then((m) => m.generateHeightfield(field));
+  return localWasm().then((m) => m.generateHeightfield(field));
 }
 
 /**

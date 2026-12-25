@@ -19,7 +19,6 @@ import type { Item } from "../src/editor-core/state/types";
 import { EditorProvider } from "../src/editor-core/react";
 import { CollisionPanel } from "../src/features/collision/ui/CollisionPanel";
 import { createTestEditor } from "./helpers/editor-harness";
-import { GroupsBar } from "../src/features/collision/ui/GroupsBar";
 import { RepairPanel } from "../src/features/mesh-repair/ui/RepairPanel";
 import { PointsPanel } from "../src/features/points/ui/PointsPanel";
 import { createSyntheticSphereCloud } from "../src/features/points/ux/point-cloud";
@@ -240,43 +239,5 @@ describe("collision rules of a mesh that leaves and comes back", () => {
     await act(async () => h.editor.document.removeMesh(h.store, b, { undoable: false }));
     await frame(h);
     expect(h.store.isRestorable(b.mesh)).toBe(false);
-  });
-
-  it("a group's rule comes back with its meshes, removed one by one or with the group's button", async () => {
-    const h = open();
-    const [a, b] = [addBox(h, "A"), addBox(h, "B", 3)];
-    const host = mount(h, <GroupsBar />);
-    act(() => {
-      h.editor.document.toggleCheck(a.mesh, true);
-      h.editor.document.toggleCheck(b.mesh, true);
-    });
-    await click(h, host.querySelector('[data-action="group-checked"]'));
-    const select = () => host.querySelector<HTMLSelectElement>('[data-group-collision="Group 1"]');
-    await pick(h, select(), "rigid");
-    expect(mode(h, a, b)).toBe("rigid");
-
-    await act(async () => h.editor.document.removeMesh(h.store, b));
-    await frame(h);
-    expect(h.editor.document.getSnapshot().meshGroups[0].members).toEqual([a.mesh]);
-    await act(async () =>
-      h.editor.document.setCollisionRule({ rigidSlide: false }),
-    );
-    await frame(h);
-    await history(h, "undo");
-    expect(h.scene.collisionRule(a.mesh, b.mesh)).toMatchObject({ mode: "rigid", rigidSlide: false });
-    expect(select()?.value).toBe("rigid");
-
-    const remove = [...host.querySelectorAll("button")].find((el) => el.textContent?.trim() === "Remove meshes");
-    await click(h, remove ?? null);
-    expect(h.editor.document.getSnapshot().items).toEqual([]);
-    await history(h, "undo");
-    expect(h.editor.document.getSnapshot().items).toEqual([a, b]);
-    // The making of the group is what is left to undo.
-    expect(h.scene.undoCount()).toBe(1);
-    expect(mode(h, a, b)).toBe("rigid");
-    expect(select()?.value).toBe("rigid");
-    // A mesh in another's place in the group is another pair.
-    await act(async () => h.editor.document.removeMesh(h.store, b, { undoable: false }));
-    expect(h.editor.document.getSnapshot().meshGroups[0].members).toEqual([a.mesh]);
   });
 });

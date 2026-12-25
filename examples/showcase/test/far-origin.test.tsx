@@ -42,7 +42,7 @@ import {
 } from "../src/features/points/ui/MetrologyOverlaysLayer";
 import { computePointCloudBounds, parsePointCloudFileContent, sampleMeshToPointCloud } from "../src/features/points/ux/point-cloud";
 import { runConvexHull } from "../src/engine/workbench-ops";
-import { unpackPointCloudLocal } from "../src/engine/wave6-wasm-lazy";
+import { unpackPointCloudLocal } from "../src/engine/packed-point-cloud";
 import { blobbySphere, roundedBox } from "../src/io/demo";
 import { bounds } from "../src/io/mesh-data";
 import { drawOrigin } from "../src/shared/ux/draw-origin";

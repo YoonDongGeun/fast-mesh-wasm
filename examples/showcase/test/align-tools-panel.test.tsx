@@ -24,7 +24,7 @@ import { mirrorMesh } from "../src/engine/workbench-ops";
 import { AlignTool } from "../src/features/transform/tools/align-tool";
 import { AlignPanel } from "../src/features/transform/ui/AlignPanel";
 import { planeToWorld } from "../src/features/transform/ux/align-tools";
-import { readPlacedMesh } from "../src/features/transform/ux/placement-helpers";
+import { readPlacedMesh } from "../src/engine/ops/placement-ops";
 import { forEachWorldVertex, worldPoint } from "../src/features/transform/ux/placement-math";
 import { buildCommandPaletteItems } from "../src/shell/ux/command-registry";
 import { EditorProvider } from "../src/editor-core/react";

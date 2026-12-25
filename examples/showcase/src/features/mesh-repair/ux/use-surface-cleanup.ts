@@ -5,7 +5,7 @@
 import type { DelaunayFlipReport, DenoiseReport, MeshHandle } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useDocument, useEditor, useEditorStore } from "../../../editor-core/react";
+import { useDocument, useEditor, useStoreSlice } from "../../../editor-core/react";
 import type { Item } from "../../../editor-core/state/types";
 import type { LengthUnit } from "../../../shared/ux/units";
 import {
@@ -31,7 +31,7 @@ export function useSurfaceCleanup(args: {
   const mesh = item?.mesh ?? null;
   const editor = useEditor();
   const cmd = editor.commands.repair;
-  const rState = useEditorStore(cmd.state, (s) => s);
+  const rState = useStoreSlice(cmd.state, (s) => s);
 
   const [selectedOnly, setSelectedOnly] = useState(false);
   const [readouts, setReadouts] = useState<{ mesh: MeshHandle; label: string; rows: SurfaceReadout[] } | null>(null);

@@ -2,7 +2,7 @@
 // pickers, visual Venn operation cards, Keep originals toggle, and direct
 // binding to `editor.commands.modeling.boolean`.
 import { BOOLEAN_OPERATIONS, pickOtherMesh } from "../../../editor-core/commands";
-import { useCommandRunner, useDocument, useEditor, useEditorStore } from "../../../editor-core/react";
+import { useCommandRunner, useDocument, useEditor, useStoreSlice } from "../../../editor-core/react";
 import type { Item } from "../../../editor-core/state/types";
 
 export function ModelingBooleanSection(props: {
@@ -13,7 +13,7 @@ export function ModelingBooleanSection(props: {
   const { items, activeItem, showHeading } = props;
   const editor = useEditor();
   const cmd = editor.commands.modeling;
-  const m = useEditorStore(cmd.state, (s) => s);
+  const m = useStoreSlice(cmd.state, (s) => s);
   const boolPair = useDocument((s) => s.boolPair);
   const runner = useCommandRunner(editor);
   const busy = runner.busy;

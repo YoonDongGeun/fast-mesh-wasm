@@ -162,9 +162,7 @@ describe("the app state", () => {
       [a.mesh, b.mesh],
       [b.mesh, c.mesh],
     ]);
-    editor.document.toggleCheck(a.mesh, true);
-    editor.document.toggleCheck(b.mesh, true);
-    editor.document.createGroup("Pair");
+    editor.document.createGroup("Pair", [a.mesh, b.mesh]);
     const before = editor.document.getSnapshot();
     expect(before.meshGroups[0].members).toEqual([a.mesh, b.mesh]);
     editor.document.removeMesh(store, b);

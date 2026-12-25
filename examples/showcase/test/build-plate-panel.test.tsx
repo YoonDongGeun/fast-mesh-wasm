@@ -23,7 +23,7 @@ import type { Item } from "../src/editor-core/state/types";
 import { buildPlateObject } from "../src/features/build-plate/ui/BuildPlateLayer";
 import { BuildPlatePanel } from "../src/features/build-plate/ui/BuildPlatePanel";
 import { DEFAULT_BUILD_PLATE } from "../src/features/build-plate/ux/plate";
-import { readPlacedMesh } from "../src/features/transform/ux/placement-helpers";
+import { readPlacedMesh } from "../src/engine/ops/placement-ops";
 import { worldBounds } from "../src/features/transform/ux/placement-math";
 import { selectMesh } from "../src/features/select/ux/selection";
 import {

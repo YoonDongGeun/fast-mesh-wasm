@@ -209,7 +209,6 @@ describe("the page's static imports", () => {
       "app/testing/test-hook.ts",
       "features/build-plate/ui/BuildPlatePanel.tsx",
       "features/collision/ui/CollisionPanel.tsx",
-      "features/ct/ui/VolumePanel.tsx",
       "features/home/ui/CreatePrimitiveDialog.tsx",
       "features/home/ui/ExportPanel.tsx",
       "features/home/ux/create-primitive.ts",

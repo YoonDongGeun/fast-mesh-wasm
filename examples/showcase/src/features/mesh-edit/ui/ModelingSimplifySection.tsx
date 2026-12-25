@@ -1,7 +1,7 @@
 // Quadric Simplify and Loop Subdivide section of the Modeling & Resampling panel,
 // bound directly to `editor.commands.modeling.{simplify,subdivide}`.
 import { simplifyPercentInput, simplifyTargetFor } from "../../../editor-core/commands";
-import { useEditor, useEditorStore } from "../../../editor-core/react";
+import { useEditor, useStoreSlice } from "../../../editor-core/react";
 import type { Item } from "../../../editor-core/state/types";
 import { ScrubInput } from "../../../shared/ui/ScrubInput";
 
@@ -14,7 +14,7 @@ export function ModelingSimplifySection(props: {
   const { activeItem, liveTris, disabled, showHeading } = props;
   const editor = useEditor();
   const cmd = editor.commands.modeling;
-  const m = useEditorStore(cmd.state, (s) => s);
+  const m = useStoreSlice(cmd.state, (s) => s);
 
   const simplifyUseRatio = m.simplifyMode === "percent";
   const simplifyCount = simplifyUseRatio ? simplifyTargetFor(liveTris, m.simplifyPercent) : m.simplifyTarget;

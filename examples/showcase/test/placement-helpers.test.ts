@@ -6,7 +6,7 @@ import { type MeshHandle, Scene, type Vec3 } from "fast-mesh-wasm";
 import { createSceneStore, type SceneStore } from "fast-mesh-wasm/store";
 import { afterEach, describe, expect, it } from "vitest";
 import { localHitNormal } from "../src/engine/ops/surface-raycast";
-import { applyTransform, placeMesh, readPlacedMesh } from "../src/features/transform/ux/placement-helpers";
+import { applyTransform, placeMesh, readPlacedMesh } from "../src/engine/ops/placement-ops";
 import {
   alignToAxis,
   axisVector,

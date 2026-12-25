@@ -10,7 +10,7 @@ import type { Item } from "../../editor-core/state/types";
 import { dataRange } from "../../features/ct/ux/volume-lut";
 import { patchVolumeMpr, useVolumeMpr } from "../../features/ct/ux/volume-mpr";
 import { VOLUME_PRESETS } from "../../features/ct/ux/volume-presets";
-import { usePanelVolume, useSliceViewsProbe } from "../../features/ct/ux/use-volume-panel";
+import { useRetainedVolume, useSliceViewsProbe } from "../../features/ct/ux/volume-views";
 import { selectMesh } from "../../features/select/ux/selection";
 import { type PhantomKind } from "../../io/phantom";
 import type { VolumePayload } from "../../io/protocol";
@@ -235,7 +235,7 @@ function VoxelActiveSession(props: {
 }) {
   const { loader, item, volumeId, onFocus } = props;
   const [, select] = useSelection();
-  const { payload, failed } = usePanelVolume(loader, volumeId);
+  const { payload, failed } = useRetainedVolume(loader, volumeId);
 
   if (failed) {
     return (
@@ -306,7 +306,7 @@ function VoxelLoadedWorkspace(props: {
     setPreset,
     setWindow,
     setSlices,
-  } = useVolumeMpr(view, payload, volumeId, initialPreset, true);
+  } = useVolumeMpr(view, payload, volumeId, initialPreset);
 
   const [mip, setMip] = useState(false);
   const [planesOn, setPlanesOn] = useState(true);

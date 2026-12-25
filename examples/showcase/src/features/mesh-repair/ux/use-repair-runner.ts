@@ -6,7 +6,7 @@ import type { SceneStore } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useCallback, useEffect, useRef } from "react";
 import type { HealerDeltaLine, RepairReportLine } from "../../../editor-core/commands";
-import { useCommandRunner, useEditor, useEditorStore } from "../../../editor-core/react";
+import { useCommandRunner, useEditor, useStoreSlice } from "../../../editor-core/react";
 import { inspect } from "../../../editor-core/state/readouts";
 import type { Item } from "../../../editor-core/state/types";
 import { AUTO_REPAIR_ANY_SIZE } from "../../../shared/domain/repair-options";
@@ -26,7 +26,7 @@ export function useRepairRunner(mesh: MeshHandle | null) {
   const editor = useEditor();
   const cmd = editor.commands.repair;
   const runnerSnap = useCommandRunner(editor);
-  const repairSnap = useEditorStore(cmd.state, (s) => s);
+  const repairSnap = useStoreSlice(cmd.state, (s) => s);
   const own = useRef<{ pending: boolean; active: boolean; timer?: ReturnType<typeof setTimeout> }>({
     pending: false,
     active: false,

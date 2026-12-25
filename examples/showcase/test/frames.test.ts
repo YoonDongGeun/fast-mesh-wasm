@@ -18,7 +18,7 @@ import { keepSection } from "../src/features/polylines/ux/polyline-actions";
 import { grabLocalDelta } from "../src/features/sculpt/ux/sculpt-math";
 import { screenSelectOptions } from "../src/features/select/ux/screen-select";
 import { landmarkPairs, landmarkResiduals, planeToLocal, planeToWorld } from "../src/features/transform/ux/align-tools";
-import { applyTransform, readPlacedMesh } from "../src/features/transform/ux/placement-helpers";
+import { applyTransform, readPlacedMesh } from "../src/engine/ops/placement-ops";
 import { keptTranslation, moveToOrigin, worldBounds, worldPoint } from "../src/features/transform/ux/placement-math";
 import { placementToValues, scaleFactor, valuesToPlacement } from "../src/features/transform/ux/transform-math";
 import { drawOrigin } from "../src/shared/ux/draw-origin";

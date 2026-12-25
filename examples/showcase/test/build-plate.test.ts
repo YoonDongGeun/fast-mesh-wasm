@@ -29,7 +29,7 @@ import {
 } from "../src/features/build-plate/ux/multi-clone";
 import { type BuildPlate, DEFAULT_BUILD_PLATE, parseBuildPlate, plateAxes, plateProblem } from "../src/features/build-plate/ux/plate";
 import { plateGrid } from "../src/features/build-plate/ux/plate-grid";
-import { readPlacedMesh } from "../src/features/transform/ux/placement-helpers";
+import { readPlacedMesh } from "../src/engine/ops/placement-ops";
 import { mulMat3Vec, worldBounds, type WorldBounds } from "../src/features/transform/ux/placement-math";
 import { eulerDegToMat3 } from "../src/features/transform/ux/transform-math";
 import { blobbySphere, openShellWithPiece, roundedBox } from "../src/io/demo";

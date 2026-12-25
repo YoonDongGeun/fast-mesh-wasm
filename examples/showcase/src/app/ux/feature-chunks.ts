@@ -16,7 +16,6 @@ import { LazyChunk } from "../../shared/ux/lazy-chunk";
 export const featureChunks = {
   buildPlate: new LazyChunk("build plate", () => import("../../features/build-plate/ui/build-plate-chunk")),
   home: new LazyChunk("home", () => import("../../features/home/ui/home-chunk")),
-  ct: new LazyChunk("volume", () => import("../../features/ct/ui/ct-chunk")),
   select: new LazyChunk("select", () => import("../../features/select/ui/select-chunk")),
   transform: new LazyChunk("transform", () => import("../../features/transform/ui/transform-chunk")),
   meshRepair: new LazyChunk("mesh repair", () => import("../../features/mesh-repair/ui/mesh-repair-chunk")),

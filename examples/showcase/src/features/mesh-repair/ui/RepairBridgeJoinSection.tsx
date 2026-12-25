@@ -1,6 +1,6 @@
 // Bridge loops, partial arc bridge, and multi-mesh Join controls for the
 // Repair panel, bound directly to `editor.commands.repair`.
-import { useEditor, useEditorStore } from "../../../editor-core/react";
+import { useEditor, useStoreSlice } from "../../../editor-core/react";
 import type { Item } from "../../../editor-core/state/types";
 import { wholeAtLeast, wholeNumber } from "../../../shared/domain/repair-options";
 import type { AnalysisSummary } from "../ux/repair-summary";
@@ -19,7 +19,7 @@ export function RepairBridgeJoinSection(props: {
   const { item, items, summary: s, holeTargets, picks, onAfterBridgePartialArcs, onJoin, disabled } = props;
   const editor = useEditor();
   const cmd = editor.commands.repair;
-  const options = useEditorStore(cmd.state, (snap) => snap);
+  const options = useStoreSlice(cmd.state, (snap) => snap);
 
   const bridgeLoops = () => {
     const a = s?.holes[Number(picks.bridgeA)] ?? null;

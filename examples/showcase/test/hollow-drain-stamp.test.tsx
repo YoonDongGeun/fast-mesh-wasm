@@ -81,7 +81,7 @@ afterEach(() => {
 });
 
 describe("Issue #236 Hollowing, Drain Holes & Place Mesh UI + Tools", () => {
-  it("preserves all data-modeling-* selectors and renders Wave 6 Print Prep controls & state bindings", () => {
+  it("preserves all data-modeling-* selectors and renders Print Prep controls & state bindings", () => {
     const { store, editor, stampItem, targetItem } = createHarness();
     cleanups.push(() => {
       editor.dispose();
@@ -151,7 +151,7 @@ describe("Issue #236 Hollowing, Drain Holes & Place Mesh UI + Tools", () => {
       "data-modeling-place-tool",
     ];
     for (const attr of printPrepAttrs) {
-      expect(html, `Expected Wave 6 Print Prep attribute ${attr}`).toContain(attr);
+      expect(html, `Expected Print Prep attribute ${attr}`).toContain(attr);
     }
 
     // Verify upAxis select options strictly omit "posX" and keep only negZ | posZ | posY | negY

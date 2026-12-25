@@ -3,7 +3,7 @@
 // the backend, Keep inputs, and direct binding to `editor.commands.modeling.batchBoolean`.
 import type { BooleanMethod } from "fast-mesh-wasm";
 import { useSelection } from "fast-mesh-wasm/react";
-import { useCommandRunner, useDocument, useEditor, useEditorStore } from "../../../editor-core/react";
+import { useCommandRunner, useDocument, useEditor, useStoreSlice } from "../../../editor-core/react";
 import type { Item } from "../../../editor-core/state/types";
 import { BATCH_BOOLEAN_METHODS, BATCH_BOOLEAN_OPERATIONS, batchBlocked, batchInputs } from "../ux/batch-boolean";
 
@@ -11,7 +11,7 @@ export function BatchBooleanSection(props: { items: readonly Item[] }) {
   const { items } = props;
   const editor = useEditor();
   const cmd = editor.commands.modeling;
-  const m = useEditorStore(cmd.state, (s) => s);
+  const m = useStoreSlice(cmd.state, (s) => s);
   const runner = useCommandRunner(editor);
   const multi = useDocument((s) => s.multi);
   const [primary] = useSelection();

@@ -1,4 +1,4 @@
-// Large-file UX (issue #113): weight thresholds, memory estimates, URL
+// Large-file UX (issue #113): weight thresholds, URL
 // overrides for testing, and the post-load summary line.
 //
 // Pure (no scene, no DOM) and unit-tested: the loader, the worker and the
@@ -116,16 +116,6 @@ export function decimateStepTargets(from: number, target: number, maxSteps = 5):
   return out;
 }
 
-/**
- * Rough in-memory bytes for a mesh: positions as f64 (24 B/vertex) plus
- * indices as u32 (12 B/triangle). Unknown vertex counts assume a closed
- * mesh (`tris / 2 + 2` vertices).
- */
-export function estimateMeshBytes(triangles: number, vertices?: number): number {
-  const v = vertices ?? Math.ceil(Math.max(0, triangles) / 2) + 2;
-  return Math.max(0, v) * 24 + Math.max(0, triangles) * 12;
-}
-
 /** "12,288" or "1.05 M". */
 export function formatTriangles(n: number): string {
   return n >= 1_000_000 ? `${(n / 1_000_000).toFixed(2)} M` : Math.round(n).toLocaleString("en");
@@ -134,14 +124,6 @@ export function formatTriangles(n: number): string {
 /** "850 ms" or "2.3 s". */
 export function formatLoadMs(ms: number): string {
   return ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`;
-}
-
-/** "≈ 24.0 MB". */
-export function formatMeshBytes(bytes: number): string {
-  if (bytes >= 1_000_000) {
-    return `≈ ${(bytes / 1_000_000).toFixed(1)} MB`;
-  }
-  return `≈ ${Math.max(1, Math.round(bytes / 1000))} KB`;
 }
 
 /** What a finished load reports: its weight, time, and what decimation did. */

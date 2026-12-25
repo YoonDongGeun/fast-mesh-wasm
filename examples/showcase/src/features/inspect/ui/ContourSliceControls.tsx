@@ -12,7 +12,7 @@ import {
 } from "../../../editor-core/commands/inspect";
 import type { Item } from "../../../editor-core/document/editor-document";
 import { useCommandRunner, useDocument, useEditor, useRegisterCommands } from "../../../editor-core/react";
-import { ensureWave6Wasm } from "../../../engine/wave6-wasm-lazy";
+import { localWasm } from "../../../engine/local-wasm";
 import { downloadReportText, reportFileName } from "../../../io/report";
 import { LengthInput } from "../../../shared/ui/LengthInput";
 import { formatArea, formatLength, type LengthUnit } from "../../../shared/ux/units";
@@ -109,7 +109,7 @@ export function ContourSliceControls(props: {
     setError(null);
     try {
       const text =
-        format === "svg" ? (await ensureWave6Wasm()).sliceContoursExport(slices, "svg") : exportContourSlicesDxf(slices);
+        format === "svg" ? (await localWasm()).sliceContoursExport(slices, "svg") : exportContourSlicesDxf(slices);
       const stem = `${targetItem?.name ?? "contours"}-section`;
       const fileName = reportFileName(stem, format);
       const mime = format === "svg" ? "image/svg+xml" : "application/dxf";

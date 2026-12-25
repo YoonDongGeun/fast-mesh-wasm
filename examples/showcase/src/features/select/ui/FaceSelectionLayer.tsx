@@ -174,7 +174,7 @@ export function FaceSelectionLayer() {
   const revision = useSceneRevision(store);
 
   return (
-    <group name="wave6-face-selection-layer">
+    <group name="face-selection-layer">
       {items.map((item) => {
         const selected = selectedFaces[item.id];
         return selected === undefined ||

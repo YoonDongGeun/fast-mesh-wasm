@@ -26,10 +26,10 @@ import { CreateTool } from "../src/features/home/tools/create-tool";
 // module; under jsdom it is the web build initialised below (the bare
 // package name would resolve to the Node build, which reads its .wasm by a
 // file: URL jsdom does not give it).
-vi.mock("../src/engine/wave6-wasm-lazy", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../src/engine/wave6-wasm-lazy")>();
+vi.mock("../src/engine/local-wasm", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/engine/local-wasm")>();
   const web = await import("../../../packages/fast-mesh-wasm/dist/web.js");
-  return { ...actual, ensureWave6Wasm: async () => web };
+  return { ...actual, localWasm: async () => web };
 });
 
 beforeAll(() =>

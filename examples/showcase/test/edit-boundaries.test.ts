@@ -39,7 +39,6 @@ const MESH_AND_POLYLINE_CALLERS = [
   "engine/ops/create-mesh.ts",
   "engine/ops/mesh-snapshot.ts",
   "features/build-plate/ux/multi-clone.ts",
-  "features/collision/ux/use-named-groups.ts",
   "features/inspect/ux/surface-path-actions.ts",
   "features/mesh-edit/ux/segment-cut.ts",
   "features/polylines/ux/polyline-actions.ts",

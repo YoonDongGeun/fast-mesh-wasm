@@ -1,6 +1,6 @@
 import { createTestEditor } from "./helpers/editor-harness";
 // The pure large-file UX core (issue #113): URL thresholds, weight plans,
-// memory estimates and the post-load summary.
+// and the post-load summary.
 import { describe, expect, it } from "vitest";
 import {
   BIG_DECIMATE_TARGET,
@@ -10,9 +10,7 @@ import {
   bigFilePlan,
   decimateStepTargets,
   decimateTargetFor,
-  estimateMeshBytes,
   formatLoadMs,
-  formatMeshBytes,
   formatTriangles,
   parseBigFileParams,
   summarizeLoad,
@@ -73,26 +71,12 @@ describe("big-file plan", () => {
   });
 });
 
-describe("big-file estimates", () => {
-  it("memory_grows_with_triangles", () => {
-    const small = estimateMeshBytes(1_000);
-    const big = estimateMeshBytes(1_000_000);
-    expect(big).toBeGreaterThan(small);
-    // ~24 B per triangle (12 B indices + ~12 B positions for a closed mesh).
-    expect(big).toBeGreaterThan(20_000_000);
-    expect(big).toBeLessThan(30_000_000);
-  });
-
-  it("explicit_vertices", () => {
-    expect(estimateMeshBytes(2, 4)).toBe(4 * 24 + 2 * 12);
-  });
-
+describe("big-file numbers", () => {
   it("formats", () => {
     expect(formatTriangles(12_288)).toBe("12,288");
     expect(formatTriangles(1_000_000)).toBe("1.00 M");
     expect(formatLoadMs(850)).toBe("850 ms");
     expect(formatLoadMs(2300)).toBe("2.3 s");
-    expect(formatMeshBytes(24_000_000)).toBe("≈ 24.0 MB");
   });
 });
 

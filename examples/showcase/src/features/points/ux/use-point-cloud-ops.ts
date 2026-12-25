@@ -9,7 +9,7 @@ import type { SceneStore } from "fast-mesh-wasm/store";
 import { useState } from "react";
 import type { Item } from "../../../editor-core/document/types";
 import { useCommandRunner, useEditor } from "../../../editor-core/react";
-import { ensureWave6Wasm } from "../../../engine/wave6-wasm-lazy";
+import { localWasm } from "../../../engine/local-wasm";
 import { runConvexHull } from "../../../engine/workbench-ops";
 import { describeHull } from "../../../editor-core/commands";
 import { selectMesh } from "../../../shared/domain/selection";
@@ -111,7 +111,7 @@ export function usePointCloudOps(store: SceneStore, activeItem: Item | null, clo
     setBusy(true);
     setError(null);
     try {
-      const { pointCloudSor } = await ensureWave6Wasm();
+      const { pointCloudSor } = await localWasm();
       const k = Math.max(1, Math.min(cloud.count - 1, Math.round(sorK)));
       const res = pointCloudSor(cloud, k, Math.max(0.01, sorStdRatio));
       commitCloud(
@@ -132,7 +132,7 @@ export function usePointCloudOps(store: SceneStore, activeItem: Item | null, clo
     setBusy(true);
     setError(null);
     try {
-      const { pointCloudRor } = await ensureWave6Wasm();
+      const { pointCloudRor } = await localWasm();
       const res = pointCloudRor(cloud, Math.max(1e-4, rorRadius), Math.max(0, Math.round(rorMinNeighbors)));
       commitCloud(
         res.cloud,
@@ -152,7 +152,7 @@ export function usePointCloudOps(store: SceneStore, activeItem: Item | null, clo
     setBusy(true);
     setError(null);
     try {
-      const { pointCloudVoxelDownsample } = await ensureWave6Wasm();
+      const { pointCloudVoxelDownsample } = await localWasm();
       const next = pointCloudVoxelDownsample(cloud, Math.max(1e-4, voxelSize));
       commitCloud(next, `Voxel downsampled ${cloud.count} -> ${next.count} points`);
     } catch (e) {
@@ -169,7 +169,7 @@ export function usePointCloudOps(store: SceneStore, activeItem: Item | null, clo
     setBusy(true);
     setError(null);
     try {
-      const { pointCloudEstimateNormals } = await ensureWave6Wasm();
+      const { pointCloudEstimateNormals } = await localWasm();
       const k = Math.max(3, Math.min(cloud.count - 1, Math.round(normalsK)));
       const next = pointCloudEstimateNormals(cloud, k);
       commitCloud(next, `Estimated normals (k=${k}) on ${next.count} points`);
@@ -192,7 +192,7 @@ export function usePointCloudOps(store: SceneStore, activeItem: Item | null, clo
     const name = reconstructName.trim() || `Reconstructed (${reconstructMethod})`;
     await runner.run({ label: RECONSTRUCT, detail: name, onError }, async () => {
       const k = Math.max(3, Math.min(Math.max(3, cloud.count - 1), Math.round(reconstructK)));
-      const workingCloud = cloud.hasNormals ? cloud : (await ensureWave6Wasm()).pointCloudEstimateNormals(cloud, k);
+      const workingCloud = cloud.hasNormals ? cloud : (await localWasm()).pointCloudEstimateNormals(cloud, k);
       const mesh = await inspect.reconstructPointCloud(workingCloud, {
         method: RECONSTRUCT_METHOD_MAP[reconstructMethod],
         voxelSize: Math.max(1e-4, reconstructVoxelSize),

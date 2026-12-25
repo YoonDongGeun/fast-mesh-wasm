@@ -129,11 +129,6 @@ export function useCommandRunner(editor?: Editor | null): CommandRunnerSnapshot 
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }
 
-/** Subscribes a React component to a selected slice of any `ReadableStore`. */
-export function useEditorStore<T, S>(store: ReadableStore<T>, select: (snap: T) => S): S {
-  return useStoreSlice(store, select);
-}
-
 /**
  * Registers command handlers onto `editor.commandBus` for the lifetime of this
  * component while keeping the latest closures via ref (no re-registration churn).

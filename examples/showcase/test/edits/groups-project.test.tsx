@@ -9,7 +9,6 @@ import type { Item } from "../../src/editor-core/document/editor-document";
 import { createProjectPort } from "../../src/editor-core/io-adapters";
 import { AddMenuPopover } from "../../src/editors/mesh/AddMenuPopover";
 import { SceneTreePanel } from "../../src/editors/mesh/SceneTreePanel";
-import { GroupsBar } from "../../src/features/collision/ui/GroupsBar";
 import { collectProject } from "../../src/io/project";
 import { expectOneEdit, expectOneEditPerClick, mountPanel, type Panel, stateOf } from "../helpers/one-edit";
 import { allDone, createWorkerEditor, placementX, type WorkerEditor } from "../helpers/worker-editor";
@@ -83,12 +82,6 @@ async function setRule(panel: Panel, group: string, mode: string): Promise<void>
 }
 
 describe("a group", () => {
-  it("is made from the ticked meshes", async () => {
-    act(() => [a, b].forEach((i) => w.editor.document.toggleCheck(i.mesh, true)));
-    await expectOneEditPerClick(w, <GroupsBar />, '[data-action="group-checked"]', { label: "Create Group" });
-    expect(groups().map((g) => [g.name, g.members])).toEqual([["Group 1", [a.mesh, b.mesh]]]);
-  });
-
   it("is made to compare the picked meshes: coloured instead of the one it overlaps, all shown", async () => {
     addGroup("Old", [b, c], true);
     act(() => w.store.setDisplay(b.mesh, { visible: false }));
@@ -175,15 +168,23 @@ describe("a group", () => {
     await panel.close();
   });
 
-  it("loses its meshes in one go, a locked one too", async () => {
+  it("loses its meshes in one go, and has them and its rule back with one undo", async () => {
     addGroup("Arch", [a, b]);
-    act(() => w.editor.document.setMeshLocked(b.mesh, true));
-    await expectOneEditPerClick(w, <GroupsBar />, "Remove meshes", {
-      label: "Remove Group Meshes",
-      detail: "Arch",
-      failAt: [[w.store, "removeMesh", 2]],
+    const panel = await mountPanel(w, tree());
+    await setRule(panel, "Arch", "rigid");
+    pick(a, b);
+    await expectOneEdit(w, {
+      label: "Remove 2 Meshes",
+      detail: "2 items",
+      run: () => chooseFor(panel, b, "ctx-remove"),
     });
-    expect(w.editor.document.getSnapshot().items.map((i) => i.name)).toEqual(["C.stl"]);
+    expect(groups()[0].members).toEqual([]);
+    act(() => w.editor.undo());
+    await settle();
+    expect(groups()[0].members).toEqual([a.mesh, b.mesh]);
+    expect(ruleOf(a, b)).toBe("rigid");
+    expect(panel.host.querySelector<HTMLSelectElement>('[data-group-collision="Arch"]')!.value).toBe("rigid");
+    await panel.close();
   });
 });
 

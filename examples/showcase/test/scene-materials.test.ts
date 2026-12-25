@@ -176,9 +176,7 @@ describe("Editor domain slices (#308)", () => {
       shadingOverride: "matcap",
     });
 
-    doc.toggleCheck(m1, true);
-    doc.toggleCheck(m2, true);
-    doc.createGroup("Pair");
+    doc.createGroup("Pair", [m1, m2]);
     expect(doc.getSnapshot().meshGroups).toHaveLength(1);
     expect(doc.getSnapshot().meshGroups[0].name).toBe("Pair");
 

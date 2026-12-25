@@ -17,7 +17,7 @@ import {
   applyTransform as legacyApplyTransform,
   placeMesh as legacyPlaceMesh,
   readPlacedMesh as legacyReadPlacedMesh,
-} from "../src/features/transform/ux/placement-helpers";
+} from "../src/engine/ops/placement-ops";
 import {
   moveToOrigin as legacyMoveToOrigin,
   planeToLocal as legacyPlaneToLocal,

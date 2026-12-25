@@ -1,8 +1,7 @@
 // Named mesh groups in the scene: each coloured group as a contact group of
 // its live members (`store.setContactGroup`, one id per group, released when
-// no longer wanted), the mode each group has of its own (`collision-rules`),
-// and the group actions (show or hide all its members, ungroup, remove its
-// meshes).
+// no longer wanted), their live gaps and overlaps, and the mode each group has
+// of its own (`collision-rules`).
 import type { CollisionMode, MeshHandle } from "fast-mesh-wasm";
 import { useScene } from "fast-mesh-wasm/react";
 import { contactHeatmap } from "fast-mesh-wasm/store";
@@ -40,15 +39,12 @@ export interface AnalyzeGroupMetrics {
  * of their own, `defaultMode` the one of the others.
  */
 export function useNamedGroups(): {
-  items: readonly Item[];
   groups: readonly NamedGroup<MeshHandle>[];
   defaultMode: CollisionMode;
   groupRules: Readonly<Record<number, CollisionMode>>;
   groupMetrics: Record<number, AnalyzeGroupMetrics>;
   setGroupCollisionMode: (groupId: number, mode: CollisionMode | "default") => void;
-  setVisible: (members: readonly MeshHandle[], visible: boolean) => void;
   ungroup: (groupId: number) => void;
-  removeGroupMeshes: (group: NamedGroup<MeshHandle>) => void;
 } {
   const editor = useEditor();
   const store = useScene();
@@ -203,30 +199,13 @@ export function useNamedGroups(): {
     };
   }, [groups, items, sceneTick, store.scene]);
 
-  const setVisible = (members: readonly MeshHandle[], visible: boolean) => {
-    for (const m of members) {
-      store.setDisplay(m, { visible });
-    }
-  };
-  /** Every member, a locked one too. */
-  const removeGroupMeshes = (group: NamedGroup<MeshHandle>) => {
-    editor.runner.runSync({ label: "Remove Group Meshes", detail: group.name }, () => {
-      for (const item of editor.document.getSnapshot().items.filter((i) => group.members.includes(i.mesh))) {
-        editor.document.removeMesh(store, item);
-      }
-    });
-  };
-
   return {
-    items,
     groups,
     defaultMode,
     groupRules,
     groupMetrics,
     setGroupCollisionMode: (groupId, mode) =>
       collisionRulesOf(editor).setGroupMode(groupId, mode === "default" ? null : mode),
-    setVisible,
     ungroup: (groupId) => editor.commands.scene.removeGroup.execute(groupId),
-    removeGroupMeshes,
   };
 }

@@ -1,19 +1,15 @@
-// The one-click auto-repair button: the library's auto request with the
-// panel's live settings, a per-stage report plus a before/after summary, one
-// repair call (one grouped undo step), and an analyse-after that feeds the
-// #124 overlay refresh.
-import { type Analysis, type AutoRepairReport, type AutoRepairRequest, type RepairOp, Scene } from "fast-mesh-wasm";
-import { describe, expect, it, vi } from "vitest";
-import {
-  buildAutoRepairRequest,
-  describeAutoRepairStage,
-  describeAutoRepairSummary,
-  formatAutoRepairReport,
-  runAutoRepairPipeline,
-} from "../src/features/mesh-repair/ux/auto-repair";
-import { summarize, type AnalysisSummary } from "../src/features/mesh-repair/ux/repair-summary";
-import { openShellWithPiece } from "../src/io/demo";
+// The one-click auto-repair: the library's auto request with the panel's live
+// settings, a report of the stages after what changed, in one undo step, and
+// the marks on the mesh that follow.
+import { type Analysis, type AutoRepairReport, type RepairOp, Scene } from "fast-mesh-wasm";
+import { createSceneStore } from "fast-mesh-wasm/store";
+import { describe, expect, it } from "vitest";
+import { describeAutoRepairSummary } from "../src/editor-core/commands/repair/format";
 import { countRepairOverlays } from "../src/features/mesh-repair/ux/repair-overlay-data";
+import { openShellWithPiece } from "../src/io/demo";
+import { describeReport, summarize } from "../src/shared/domain/repair-metrics";
+import { buildAutoRepairRequest } from "../src/shared/domain/repair-options";
+import { createTestEditor } from "./helpers/editor-harness";
 
 /** An analysis with nothing to report, then the given fields. */
 function analysis(patch: Partial<Analysis>): Analysis {
@@ -97,7 +93,7 @@ describe("buildAutoRepairRequest", () => {
 
 describe("auto-repair report", () => {
   it("describes_each_stage", () => {
-    const lines = Object.entries(stageReports()).map(([op, r]) => describeAutoRepairStage(op as RepairOp["op"], r));
+    const lines = Object.entries(stageReports()).map(([op, r]) => describeReport(op as RepairOp["op"], r));
     expect(lines[0]).toBe("Weld: merged 3 vertices, removed 1 triangle");
     expect(lines[1]).toBe("Remove degenerate: removed 2 triangles, 4 vertices");
     expect(lines[2]).toBe("Orient: flipped 10 triangles in 2 patches (1 component turned outward)");
@@ -129,55 +125,6 @@ describe("auto-repair report", () => {
       "0 holes → none, 1 component → 1 component, 0 degenerate triangles → none, 0 orientation conflicts → none",
     );
   });
-
-  it("formats_the_button_report", () => {
-    expect(formatAutoRepairReport(["Weld: merged 3 vertices, removed 1 triangle"], "2 holes → none")).toBe(
-      "Auto repair (one undo step): 2 holes → none. Weld: merged 3 vertices, removed 1 triangle",
-    );
-  });
-});
-
-describe("runAutoRepairPipeline", () => {
-  const beforeSummary: AnalysisSummary = summarize(
-    analysis({
-      loops: [loop(4, 0.4)],
-      components: [
-        { triangles: new Uint32Array(224), area: 0.5, closed: true, cavity: false },
-        { triangles: new Uint32Array(3836), area: 7, closed: false, cavity: false },
-      ],
-      degenerate: 5,
-    }),
-  );
-  const afterSummary: AnalysisSummary = summarize(analysis({}));
-
-  it("is_one_repair_call_between_two_analyses", async () => {
-    const repair = vi.fn(async (_request: AutoRepairRequest) => stageReports());
-    let analyses = 0;
-    const analyze = vi.fn(async () => (analyses++ === 0 ? beforeSummary : afterSummary));
-    const result = await runAutoRepairPipeline({ repair, analyze }, settings);
-    // Grouped undo: exactly one repair call with the auto request.
-    expect(repair).toHaveBeenCalledTimes(1);
-    expect(repair.mock.calls[0][0]).toEqual(buildAutoRepairRequest(settings));
-    // Before and after: the second analysis feeds the overlay refresh.
-    expect(analyze).toHaveBeenCalledTimes(2);
-    expect(result.before).toBe(beforeSummary);
-    expect(result.after).toBe(afterSummary);
-    expect(result.stageLines).toHaveLength(5);
-    expect(result.line).toContain("Auto repair (one undo step): 1 hole → none");
-    expect(result.line).toContain("Weld: merged 3 vertices, removed 1 triangle");
-  });
-
-  it("a_failure_leaves_one_call_and_no_report", async () => {
-    const repair = vi.fn(async (_request: AutoRepairRequest): Promise<AutoRepairReport> => {
-      throw new Error("STALE_LOOPS");
-    });
-    const analyze = vi.fn(async () => beforeSummary);
-    await expect(runAutoRepairPipeline({ repair, analyze }, settings)).rejects.toThrow("STALE_LOOPS");
-    // Still one call (the engine runs the request all-or-nothing): nothing half-repaired.
-    expect(repair).toHaveBeenCalledTimes(1);
-    // Only the before analysis ran: no after-analysis on failure.
-    expect(analyze).toHaveBeenCalledTimes(1);
-  });
 });
 
 describe("auto-repair on demo mesh C", () => {
@@ -195,26 +142,26 @@ describe("auto-repair on demo mesh C", () => {
     ["any_size_unfaired", { ...settings, maxEdges: 0, fair: false }],
   ])("reports_the_same_as_the_op_list_with_%s", async (_name, panel) => {
     const data = openShellWithPiece([-2.8, 1, 0], 0.8);
-    const scene = new Scene();
-    try {
-      const mesh = scene.addMesh(data.positions, data.indices);
-      const triangles = scene.triangleCount(mesh);
-      const result = await runAutoRepairPipeline(
-        {
-          analyze: async () => summarize(scene.analyze(mesh, { weldTolerance: panel.weldTolerance, maxListed: 64 })),
-          repair: async (request) => scene.repair(mesh, request),
-        },
-        panel,
-      );
-      expect(result.line).toBe(BEFORE_140);
-      expect(scene.triangleCount(mesh)).toBe(3960);
-      // One undo step back to the loaded mesh.
-      expect(scene.undo()).toBe(true);
-      expect(scene.canUndo()).toBe(false);
-      expect(scene.triangleCount(mesh)).toBe(triangles);
-    } finally {
-      scene.free();
-    }
+    const store = createSceneStore(new Scene());
+    const { editor, scene, dispose } = createTestEditor({ store });
+    const { mesh } = editor.document.addMesh(store, {
+      ...data,
+      name: "C",
+      center: [-2.8, 1, 0],
+      radius: 1,
+      volumeId: null,
+      preset: null,
+    });
+    const triangles = scene.triangleCount(mesh);
+    const { repair } = editor.commands;
+    await repair.autoRepair.execute({ mesh, ...panel });
+    expect(repair.state.getSnapshot().report?.line).toBe(BEFORE_140);
+    expect(scene.triangleCount(mesh)).toBe(3960);
+    // One undo step back to the loaded mesh.
+    expect(scene.undoCount()).toBe(1);
+    editor.undo();
+    expect(scene.triangleCount(mesh)).toBe(triangles);
+    dispose();
   });
 });
 

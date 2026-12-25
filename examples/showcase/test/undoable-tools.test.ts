@@ -376,9 +376,7 @@ for (const [mode, open] of [
       editor.document.setCollisionMode("pair");
       expect(editor.document.getSnapshot().collision).toEqual({ a: a.mesh, b: source.mesh });
       store.setDisplay(a.mesh, { coloring: { distanceTo: source.mesh, maxDistance: 5, range: [0, 1], map: "turbo" } });
-      editor.document.toggleCheck(a.mesh, true);
-      editor.document.toggleCheck(source.mesh, true);
-      editor.document.createGroup("Both");
+      editor.document.createGroup("Both", [a.mesh, source.mesh]);
       (h.scene as Scene).setCollisionRule(a.mesh, source.mesh, { mode: "rigid", contactMargin: 0.25 });
       await h.settle();
       const materials = getMeshMaterialCache(editor);

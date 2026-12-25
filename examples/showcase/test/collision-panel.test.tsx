@@ -14,7 +14,6 @@ import { createSceneStore, type SceneStore } from "fast-mesh-wasm/store";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { CollisionPanel } from "../src/features/collision/ui/CollisionPanel";
-import { GroupsBar } from "../src/features/collision/ui/GroupsBar";
 import type { Item } from "../src/editor-core/state/types";
 import { EditorProvider } from "../src/editor-core/react";
 import { roundedBox } from "../src/io/demo";
@@ -43,7 +42,7 @@ function setInputValue(el: HTMLInputElement, value: string): void {
   el.dispatchEvent(new Event("change", { bubbles: true }));
 }
 
-describe("Wave 6 Inter-Object Collision UI & Group Controls (#194)", () => {
+describe("Inter-Object Collision UI (#194)", () => {
   const cleanups: (() => void)[] = [];
 
   beforeAll(async () => {
@@ -125,28 +124,6 @@ describe("Wave 6 Inter-Object Collision UI & Group Controls (#194)", () => {
     return host;
   }
 
-  function mountGroupsBar(editor: Editor, store: SceneStore) {
-    const host = document.createElement("div");
-    document.body.appendChild(host);
-    const root: Root = createRoot(host);
-    act(() => {
-      root.render(
-        <SceneProvider store={store}>
-          <EditorProvider editor={editor}>
-            <GroupsBar />
-          </EditorProvider>
-        </SceneProvider>,
-      );
-    });
-    cleanups.push(() => {
-      act(() => {
-        root.unmount();
-      });
-      host.remove();
-    });
-    return host;
-  }
-
   async function pickPair(host: HTMLElement, a: Item, b: Item) {
     const pickA = host.querySelector<HTMLSelectElement>('[data-pick="a"]');
     const pickB = host.querySelector<HTMLSelectElement>('[data-pick="b"]');
@@ -159,12 +136,11 @@ describe("Wave 6 Inter-Object Collision UI & Group Controls (#194)", () => {
     });
   }
 
-  it("preserves existing CollisionPanel and GroupsBar selectors and defaults to passThrough", async () => {
+  it("preserves existing CollisionPanel selectors and defaults to passThrough", async () => {
     const { scene, store, editor, itemA, itemB } = setupScene();
     const defaultRuleSpy = vi.spyOn(scene, "setDefaultCollisionRule");
 
     const collisionHost = mountCollisionPanel(editor, store, scene);
-    const groupsHost = mountGroupsBar(editor, store);
 
     expect(scene.defaultCollisionRule().mode).toBe("passThrough");
     expect(defaultRuleSpy).not.toHaveBeenCalled();
@@ -186,19 +162,6 @@ describe("Wave 6 Inter-Object Collision UI & Group Controls (#194)", () => {
       await new Promise((r) => setTimeout(r, 0));
     });
     expect(collisionHost.querySelector('[data-control="all-pairs"]')).not.toBeNull();
-
-    act(() => {
-      editor.document.toggleCheck(itemA.mesh, true);
-      editor.document.toggleCheck(itemB.mesh, true);
-    });
-    const groupBtn = groupsHost.querySelector<HTMLButtonElement>('[data-action="group-checked"]');
-    expect(groupBtn).not.toBeNull();
-    expect(groupBtn!.disabled).toBe(false);
-    await act(async () => {
-      groupBtn!.click();
-      await new Promise((r) => setTimeout(r, 0));
-    });
-    expect(groupsHost.querySelector('[data-group-color="Group 1"]')).not.toBeNull();
   });
 
   it("pushes rigid rule to store.scene and clamps drag penetration between two boxes", async () => {
@@ -350,58 +313,5 @@ describe("Wave 6 Inter-Object Collision UI & Group Controls (#194)", () => {
     const reportEl = host.querySelector("[data-collision-report]");
     expect(reportEl).not.toBeNull();
     expect(reportEl!.textContent).toContain("active pair");
-  });
-
-  it("exposes per-group collision response badge and quick override selector in GroupsBar", () => {
-    const { scene, store, editor, itemA, itemB } = setupScene();
-    const groupsHost = mountGroupsBar(editor, store);
-
-    act(() => {
-      editor.document.toggleCheck(itemA.mesh, true);
-      editor.document.toggleCheck(itemB.mesh, true);
-    });
-    const groupBtn = groupsHost.querySelector<HTMLButtonElement>('[data-action="group-checked"]')!;
-    act(() => {
-      groupBtn.click();
-    });
-
-    const badge = groupsHost.querySelector('[data-group-collision-badge="Group 1"]')!;
-    const select = groupsHost.querySelector<HTMLSelectElement>('[data-group-collision="Group 1"]')!;
-    expect(badge.textContent).toBe("passThrough");
-    expect(select.value).toBe("default");
-    expect(select.disabled).toBe(false);
-
-    act(() => {
-      setSelectValue(select, "rigid");
-    });
-
-    expect(badge.textContent).toBe("rigid");
-    expect(scene.collisionRule(itemA.mesh, itemB.mesh).mode).toBe("rigid");
-    expect(scene.defaultCollisionRule().mode).toBe("passThrough");
-
-    act(() => {
-      setSelectValue(select, "cut");
-    });
-    expect(badge.textContent).toBe("cut");
-    expect(scene.collisionRule(itemA.mesh, itemB.mesh).mode).toBe("cut");
-
-    act(() => {
-      setSelectValue(select, "default");
-    });
-    expect(badge.textContent).toBe("passThrough");
-    expect(scene.collisionRule(itemA.mesh, itemB.mesh).mode).toBe("passThrough");
-
-    act(() => {
-      setSelectValue(select, "softDeform");
-    });
-    expect(scene.collisionRule(itemA.mesh, itemB.mesh).mode).toBe("softDeform");
-
-    const ungroupBtn = Array.from(groupsHost.querySelectorAll("button")).find(
-      (b) => b.textContent?.trim() === "Ungroup",
-    )!;
-    act(() => {
-      ungroupBtn.click();
-    });
-    expect(scene.collisionRule(itemA.mesh, itemB.mesh).mode).toBe("passThrough");
   });
 });

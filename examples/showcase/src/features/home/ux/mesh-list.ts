@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import { BIG_FILE_DEFAULTS, parseBigFileParams } from "../../../io/big-file";
 import type { EditorDocument } from "../../../editor-core/document/editor-document";
 import type { Item } from "../../../editor-core/document/types";
-import { useEditorStore } from "../../../editor-core/react";
+import { useStoreSlice } from "../../../editor-core/react";
 import type { EditorView } from "../../../editor-core/state/editor-view";
 import type { Job } from "../../../editor-core/state/types";
 import { selectMesh } from "../../../shared/domain/selection";
@@ -108,7 +108,7 @@ export function useImportScaleDraft(view: ImportScaleViewPort): {
   typeFactor: (text: string) => void;
   endEdit: () => void;
 } {
-  const scale = useEditorStore(view, (s) => s.importScale);
+  const scale = useStoreSlice(view, (s) => s.importScale);
   // The factor as typed: an unusable one shows as invalid and is not applied.
   const [draft, setDraft] = useState<string | null>(null);
   return {

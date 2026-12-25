@@ -2,8 +2,7 @@
 // they have in their features: the shell uses them as if it had imported them.
 // Their stylesheets are small and come with the page's, so that their order in
 // the cascade stays and no part shows unstyled.
-import { useSelection } from "fast-mesh-wasm/react";
-import { useDocument, useEditor, useStoreSlice } from "../../editor-core/react";
+import { useEditor, useStoreSlice } from "../../editor-core/react";
 import type { DialogToolId } from "../../editor-core/tool-catalog";
 import { lazyDialog, lazyPanel, lazyPart } from "../../shared/ui/LazyPart";
 import { featureChunks } from "../ux/feature-chunks";
@@ -69,14 +68,6 @@ export const MetrologyPanel = lazyPanel(featureChunks.inspect, (m) => m.Metrolog
 export const PolylinePanel = lazyPanel(featureChunks.polylines, (m) => m.PolylinePanel, {
   title: "Polylines",
   height: 89,
-});
-export const VolumePanel = lazyPanel(featureChunks.ct, (m) => m.VolumePanel, {
-  title: "Volume",
-  height: 514,
-  useShown: () => {
-    const [selection] = useSelection();
-    return useDocument((s) => s.items.some((i) => i.mesh === selection && i.volumeId !== null));
-  },
 });
 
 // ---- Over the viewport ----

@@ -7,7 +7,6 @@
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Item } from "../../src/editor-core/document/editor-document";
-import { useNamedGroups } from "../../src/features/collision/ux/use-named-groups";
 import { PolylinePanel } from "../../src/features/polylines/ui/PolylinePanel";
 import { makeCurve } from "../../src/features/polylines/ux/polyline";
 import { HistoryBar } from "../../src/shell/ui/HistoryBar";
@@ -197,23 +196,6 @@ describe("while an edit lands, whose turn comes first", () => {
     );
     expect(rows).toEqual(["Rename Mesh", "Duplicate Mesh", "Lock Mesh", "Remove 2 Meshes"]);
     expect(w.editor.document.getSnapshot().items.map((i) => i.name)).toEqual(["A2", "B", "D", "A2 copy"]);
-  });
-
-  it("the meshes of a group, one of which has gone by then", async () => {
-    w.editor.document.createGroup("G", [a.mesh, b.mesh]);
-    let remove = () => {};
-    const Remove = () => {
-      const { groups: of, removeGroupMeshes } = useNamedGroups();
-      remove = () => removeGroupMeshes(of[0]);
-      return null;
-    };
-    const panel = await mountPanel(w, <Remove />);
-    await act(async () => {
-      const rows = await asked(() => scene().remove.execute([a.mesh]), remove);
-      expect(rows).toEqual(["Remove Mesh", "Remove Group Meshes"]);
-    });
-    expect(w.editor.document.getSnapshot().items.map((i) => i.name)).toEqual(["C", "D"]);
-    await panel.close();
   });
 
   it("the polylines, as they are by then", async () => {

@@ -98,7 +98,7 @@ export function sliceCurves(slices: readonly ContourSlice[]): ContourLike[] {
   );
 }
 
-/** Converts multi-slice Wave 6 contours into minimal R12 DXF entities. */
+/** Converts multi-slice contours into minimal R12 DXF entities. */
 export function exportContourSlicesDxf(slices: readonly ContourSlice[]): string {
   const origin: Vec3 = slices[0]?.planeOrigin ?? [0, 0, 0];
   const normal: Vec3 = slices[0]?.planeNormal ?? [0, 0, 1];

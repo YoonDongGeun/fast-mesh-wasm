@@ -8,14 +8,6 @@ export interface NamedGroup<M> {
   colored: boolean;
 }
 
-/** Ticks (`on`) or unticks `m` in `checks`, kept in `order`. */
-export function toggleCheck<M>(checks: readonly M[], order: readonly M[], m: M, on: boolean): readonly M[] {
-  if (on) {
-    return order.filter((o) => o === m || checks.includes(o));
-  }
-  return checks.filter((c) => c !== m);
-}
-
 /** Appends a group; a blank `name` falls back to `fallback`. Members deduped, order kept. */
 export function createGroup<M>(
   groups: readonly NamedGroup<M>[],

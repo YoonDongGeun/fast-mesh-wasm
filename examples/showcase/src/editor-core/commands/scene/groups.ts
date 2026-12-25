@@ -13,7 +13,7 @@ interface SceneGroupDeps {
 
 export interface SceneGroupCommands {
   /** Groups `members` (default: the ticked meshes); a blank name becomes "Group n". */
-  readonly createGroup: SyncEditorCommand<[name: string, members?: readonly MeshHandle[]], void>;
+  readonly createGroup: SyncEditorCommand<[name: string, members: readonly MeshHandle[]], void>;
   /**
    * Groups two meshes or more to compare them: named after them, coloured by
    * their distance and all shown. Returns the name, once the group is made.
@@ -67,9 +67,8 @@ export function createSceneGroupCommands(deps: SceneGroupDeps): SceneGroupComman
     createGroup: defineSyncCommand({
       id: "scene:create-group",
       label: "Create Group",
-      canExecute: (_name, members) =>
-        !host.runner.busy && (members ?? host.document.getSnapshot().checks).length > 0,
-      execute: (name, members = host.document.getSnapshot().checks) =>
+      canExecute: (_name, members) => !host.runner.busy && members.length > 0,
+      execute: (name, members) =>
         edit("scene:create-group", "Create Group", name.trim() || undefined, () =>
           host.document.createGroup(name, members),
         ),
