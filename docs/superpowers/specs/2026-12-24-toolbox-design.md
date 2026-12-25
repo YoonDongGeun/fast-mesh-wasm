@@ -412,7 +412,7 @@ function BrushGrid() {
 }
 ```
 
-- 새로 만드는 훅은 `useTool(클래스)` 하나다. 값은 지금 있는 `useStoreSlice`로 읽는다.
+- 새로 만드는 훅은 `useTool(클래스)` 하나다. 값은 지금 있는 `useStoreSlice`로 읽는다. (만들면서 넷을 더했다. 여러 화면이 같은 것을 물어서다: `useSubTool(도구)`, `useToolViewport()`, `useToolHint(coarse)`, `useToolTarget()`.)
 - 하위 도구 이름은 도구마다 겹칠 수 있다(`crease`는 Sculpt에도 면 선택에도 있다). 하위 도구를 확인할 때는 도구 이름도 함께 본다.
 - 지금 패널의 effect가 하는 뒷정리(선택이 바뀌면 찍은 점 비우기, 조각할 메시가 없으면 브러시 끄기 등)는 도구가 `onOpen`에서 저장소를 구독해 직접 한다.
 - 3D 레이어는 도구의 상태를 그리기만 한다. 브러시 커서처럼 자주 바뀌는 것은 도구가 레이어에 직접 알려 준다(제약 4).
@@ -425,7 +425,7 @@ function BrushGrid() {
 - 같은 함수가 도구의 설정값을 저장 파일에서 읽어 주고, 바뀌면 저장한다. 각 도구는 자기 키만 저장한다. 지금처럼 모든 값을 모아 통째로 저장하면 아직 도착하지 않은 도구의 값이 기본값으로 덮인다. `saveSettings`는 이미 일부 키만 받을 수 있다.
 - 지금 첫 화면에 정적으로 들어 있는 것 중 도구 클래스를 쓰게 되는 부분은 각자의 묶음으로 옮긴다. `SculptToolbox` 패널, 우클릭 메뉴의 Sculpt 부분, `TransformPanel`의 배치 도우미, `PlaneCutPreviewLayer`, `SegmentCutLayer`, 마스크 추적 훅이 해당한다. 팔레트가 읽는 명령 목록(`PLACEMENT_COMMANDS`, `ALIGN_COMMANDS`)은 도구 클래스와 다른 파일에 둔다.
 - 첫 화면이나 다른 기능이 "브러시가 켜져 있는지"만 알고 싶을 때는 클래스를 import하지 않고 `ToolBoxState`의 이름으로 확인한다.
-- 값을 넣어서 여는 경우(팔레트의 텍스트 스탬프, 모양을 골라 여는 Create, 그림 파일을 끌어다 놓아 여는 Relief)는 묶음을 먼저 불러온 뒤 도구에 값을 넣고 연다.
+- 값을 넣어서 여는 경우(팔레트의 텍스트 스탬프, 모양을 골라 여는 Create, 그림 파일을 끌어다 놓아 여는 Relief)는 묶음을 먼저 불러온 뒤 도구에 값을 넣고 연다. (만든 것은 순서가 반대다. `openToolWith`가 도구를 먼저 열고, 묶음이 도착하면 값을 넘긴다. 누르자마자 패널이 열리고, 그 사이에 다른 도구를 열면 값을 버린다.)
 - "Reset settings"는 저장 파일도 기본값으로 쓴다. 그러지 않으면 나중에 도착한 도구가 옛 값을 읽는다.
 
 도구 파일은 React, R3F, DOM을 쓰지 않는다. three는 계산용 클래스(`Vector3`, `Matrix4`, `Quaternion`, `Ray`, `Plane` 등)만 쓴다. 경계 테스트로 지킨다.
