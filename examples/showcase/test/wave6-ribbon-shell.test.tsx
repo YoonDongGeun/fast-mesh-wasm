@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 // Wave 6 Showcase shell wiring verification:
-// - 8 WORKBENCH_TABS preserved + extended InspectorSlot routing (`select`, `deform`, `points`)
 // - MeshTopTools / MeshToolStrip / ViewportQuickBar Wave 6 quick tools & disarming
 // - CommandPalette Wave 6 tool commands
 // - Clean jsdom rendering of all Wave 6 panels & FaceSelectionMarquee without eager Wasm loading
@@ -31,7 +30,6 @@ import { FaceSelectTool } from "../src/features/select/tools/face-select-tool";
 import type { Loader } from "../src/io/loader";
 import type { EditorFileActions } from "../src/shell/editors/registry";
 import { buildCommandPaletteItems } from "../src/shell/ux/command-registry";
-import { tabMatchesSlot, WORKBENCH_TABS } from "../src/shell/ux/workbench-tabs";
 import { createTestEditor } from "./helpers/editor-harness";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -63,33 +61,7 @@ function createMockScene(): Scene {
   } as unknown as Scene;
 }
 
-describe("Wave 6 Shell Slot Routing, CommandPalette & Lazy Wasm Safety", () => {
-  it("preserves the 8 WORKBENCH_TABS IDs and routes select/deform/points slots cleanly", () => {
-    expect(WORKBENCH_TABS.map((t) => t.id)).toEqual([
-      "home",
-      "select",
-      "repair",
-      "edit",
-      "sculpt",
-      "align",
-      "volume",
-      "inspect",
-    ]);
-
-    expect(tabMatchesSlot("select", "transform")).toBe(true);
-    expect(tabMatchesSlot("select", "select")).toBe(true);
-    expect(tabMatchesSlot("select", "deform")).toBe(false);
-
-    expect(tabMatchesSlot("sculpt", "sculpt")).toBe(true);
-    expect(tabMatchesSlot("sculpt", "deform")).toBe(true);
-    expect(tabMatchesSlot("sculpt", "select")).toBe(false);
-
-    expect(tabMatchesSlot("align", "points")).toBe(true);
-    expect(tabMatchesSlot("align", "align")).toBe(true);
-    expect(tabMatchesSlot("align", "collision")).toBe(true);
-    expect(tabMatchesSlot("align", "inspect")).toBe(false);
-  });
-
+describe("Wave 6 Shell, CommandPalette & Lazy Wasm Safety", () => {
   it("mounts all Wave 6 panels and FaceSelectionMarquee in jsdom without Wasm init and handles ToolStrip + CommandPalette tools", async () => {
     const mockScene = createMockScene();
     const store = createSceneStore(mockScene);

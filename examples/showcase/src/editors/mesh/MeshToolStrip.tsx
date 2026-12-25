@@ -4,7 +4,6 @@
 import { useScene, useSelection } from "fast-mesh-wasm/react";
 import { preloadTab } from "../../app/ux/feature-chunks";
 import { useCommandRunner, useDocument, useEditor, useStoreSlice, useView } from "../../editor-core/react";
-import type { WorkbenchTab } from "../../editor-core/state/types";
 import {
   isPanelTool,
   type PanelToolId,
@@ -27,11 +26,8 @@ const MESH_CATEGORIES: readonly { id: ToolTab; label: string; icon: IconName }[]
   { id: "print", label: "Print", icon: "grid" },
 ];
 
-/** The category to show: the tabs of the whole workspace have no tools of their own. */
-const categoryOf = (tab: WorkbenchTab): ToolTab => (tab === "home" || tab === "volume" ? "select" : tab);
-
 export function MeshTopTools({ editor }: EditorContextProps) {
-  const current = useView((s) => categoryOf(s.activeTab));
+  const current = useView((s) => s.activeTab);
   const simpleMode = useView((s) => s.simpleMode);
 
   if (simpleMode) {
@@ -87,7 +83,7 @@ export function MeshToolStrip() {
   const store = useScene();
   const [selection] = useSelection();
   const items = useDocument((s) => s.items);
-  const category = useView((s) => categoryOf(s.activeTab));
+  const category = useView((s) => s.activeTab);
   const openTool = useStoreSlice(editor.toolbox, (s) => s.tool);
   const simpleMode = useView((s) => s.simpleMode);
   const { busy, activeId } = useCommandRunner();

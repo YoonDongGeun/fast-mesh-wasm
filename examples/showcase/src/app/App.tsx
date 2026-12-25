@@ -26,7 +26,6 @@ import { useFileDrop } from "./ux/use-file-drop";
 import { useKeyboardShortcuts } from "./ux/use-keyboard-shortcuts";
 import { useSceneLoading } from "./ux/use-scene-loading";
 import { useUndoRedo } from "./ux/use-undo-redo";
-import { useWorkspaceAutoSwitch } from "./ux/use-workspace-auto-switch";
 
 export type { Engine, FocusRequest };
 
@@ -73,8 +72,6 @@ function AppShellContent(props: { engine: Engine; loader: Loader; editorCore: Ed
   const requestResetView = useCallback(() => editorCore.scene.camera.resetView(), [editorCore]);
   const ortho = useView((s) => s.cameraProjection === "orthographic");
   const units = useView((s) => s.units);
-  const selectedItem = selection === null ? null : (items.find((i) => i.mesh === selection) ?? null);
-  const selectedIsVolume = selectedItem !== null && selectedItem.volumeId !== null;
   const { shellRef, shellStyle } = useDisplaySettings();
 
   const { load, cancelLoad, loadPhantom, loadSample, loadDemo } = useSceneLoading({
@@ -98,7 +95,6 @@ function AppShellContent(props: { engine: Engine; loader: Loader; editorCore: Ed
     store.setDisplay(selection, { visible: !vis });
   }, [store, selection]);
 
-  useWorkspaceAutoSwitch({ selection, selectedIsVolume });
   useFeatureChunks();
   useKeyboardShortcuts({
     selection,

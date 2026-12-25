@@ -16,7 +16,7 @@ import { registerBuiltinEditors } from "./editors/register-builtin";
 import type { Engine } from "./engine/types";
 import { Loader } from "./io/loader";
 import { loadSettings, saveSettings, settingsFromSnapshot } from "./shared/ux/settings";
-import { preloadTab } from "./app/ux/feature-chunks";
+import { preloadFirstScreen } from "./app/ux/feature-chunks";
 import { installFeatureTools } from "./app/ux/feature-tools";
 import { historyBudgetParam } from "./app/ux/history-notice";
 import { createLoaderPort, Editor, EditorTools, EditorView } from "./editor-core";
@@ -53,10 +53,8 @@ async function start(): Promise<void> {
   try {
     registerBuiltinEditors();
     const starting = createEngine();
-    // The first screen's panels, and the volume panel of the mesh it boots
-    // onto, arrive while the engine starts.
-    preloadTab("home");
-    preloadTab("volume");
+    // What the first screen needs arrives while the engine starts.
+    preloadFirstScreen();
     const { store, engine } = await starting;
     const initialSettings = loadSettings();
     const view = new EditorView(initialSettings);

@@ -14,6 +14,7 @@ import {
   type ShowcaseTheme,
 } from "../../shared/ux/settings";
 import { type ImportScale, type LengthUnit, NO_IMPORT_SCALE } from "../../shared/ux/units";
+import type { ToolTab } from "../tool-catalog";
 import type {
   CameraDirectionRequest,
   CameraPreset,
@@ -29,13 +30,12 @@ import type {
   HistoryStackStep,
   Job,
   ViewPrefsSlice,
-  WorkbenchTab,
 } from "./types";
 
 export interface EditorViewSnapshot extends ViewPrefsSlice {
   readonly buildPlate: BuildPlate;
   readonly activeEditor: string;
-  readonly activeTab: WorkbenchTab;
+  readonly activeTab: ToolTab;
   readonly toast: { id: number; message: string; kind: "info" | "success" | "warn" } | null;
   readonly commandPaletteOpen: boolean;
   readonly jobs: readonly Job[];
@@ -160,7 +160,7 @@ export function createInitialEditorView(initial: ShowcaseSettings = defaultSetti
     ...createInitialViewPrefsSlice(initial),
     buildPlate: { ...DEFAULT_BUILD_PLATE, ...initial.buildPlate },
     activeEditor: "mesh",
-    activeTab: "home",
+    activeTab: "select",
     toast: null,
     commandPaletteOpen: false,
     jobs: [],
@@ -375,15 +375,15 @@ export class EditorView extends ExternalStore<EditorViewSnapshot> {
     }
   }
 
-  /** Sets the active workspace ribbon tab (#228). */
-  setActiveTab(activeTab: WorkbenchTab): void {
+  /** Shows a category of tools. */
+  setActiveTab(activeTab: ToolTab): void {
     if (this.getSnapshot().activeTab !== activeTab) {
       this.patch({ activeTab });
     }
   }
 
   /** Shows the mesh editor, and `tab` with the panel on the right; `null` leaves those two as they are. */
-  showTool(tab: WorkbenchTab | null): void {
+  showTool(tab: ToolTab | null): void {
     const { activeEditor, activeTab, rightVisible } = this.getSnapshot();
     if (activeEditor !== "mesh" || (tab !== null && (activeTab !== tab || !rightVisible))) {
       this.patch(tab === null ? { activeEditor: "mesh" } : { activeEditor: "mesh", activeTab: tab, rightVisible: true });

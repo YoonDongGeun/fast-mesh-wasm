@@ -176,18 +176,6 @@ export type CameraStep =
 /** The latest arrow step; `n` makes a repeated press new. */
 export type CameraStepRequest = CameraStep & { n: number };
 
-/** A workspace ribbon tab (#228). */
-export type WorkbenchTab =
-  | "home"
-  | "select"
-  | "repair"
-  | "edit"
-  | "sculpt"
-  | "align"
-  | "volume"
-  | "inspect"
-  | "print";
-
 /** Extended Mesh Healer defect overlay toggles (#235). */
 export type HealerOverlayKind = "selfIntersections" | "inverted" | "slivers";
 

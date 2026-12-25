@@ -243,7 +243,7 @@ describe("Editor runner, selection getters, undo guard, and command registry", (
 
     expect(latestBusy).toBe(false);
     expect(latestLabel).toBeNull();
-    expect(latestTab).toBe("home:false");
+    expect(latestTab).toBe("select:false");
 
     let resolveRun!: () => void;
     let runPromise!: Promise<void | undefined>;

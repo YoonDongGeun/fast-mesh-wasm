@@ -353,7 +353,7 @@ describe("the polyline panel", () => {
     expect(command("tube").disabled).toBe(true);
     await act(async () => void keepCurves(editor.document, store, [SQUARE], "Cut"));
     expect(command("tube").disabled).toBe(false);
-    await act(async () => editor.view.setActiveTab("home"));
+    await act(async () => editor.view.setActiveTab("repair"));
     await act(async () => command("offset").run());
     expect(shows()).toEqual(["polylines", "edit"]);
     expect(names()).toHaveLength(2);

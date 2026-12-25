@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-// Workspace tabs, single active right inspector slot matching,
 // EditorTopBar + MeshToolStrip + ViewportQuickBar + SculptPanel DOM preservation tests (#228).
 import type { MeshHandle, Scene } from "fast-mesh-wasm";
 import { SceneProvider } from "fast-mesh-wasm/react";
@@ -17,7 +16,6 @@ import { SculptPanel } from "../src/features/sculpt/ui/SculptPanel";
 import type { Loader } from "../src/io/loader";
 import type { EditorFileActions } from "../src/shell/editors/registry";
 import { EditorTopBar } from "../src/shell/ui/EditorTopBar";
-import { tabMatchesSlot, WORKBENCH_TABS } from "../src/shell/ux/workbench-tabs";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -41,34 +39,7 @@ function createMockScene(): Scene {
   } as unknown as Scene;
 }
 
-describe("Workbench Tabs & Shell Slot Routing (#228)", () => {
-  it("maps each workspace tab to a focused active inspector slot without stacking all domains", () => {
-    expect(WORKBENCH_TABS.map((t) => t.id)).toEqual([
-      "home",
-      "select",
-      "repair",
-      "edit",
-      "sculpt",
-      "align",
-      "volume",
-      "inspect",
-    ]);
-
-    expect(tabMatchesSlot("repair", "repair")).toBe(true);
-    expect(tabMatchesSlot("repair", "modeling")).toBe(false);
-    expect(tabMatchesSlot("repair", "volume")).toBe(false);
-
-    expect(tabMatchesSlot("sculpt", "sculpt")).toBe(true);
-    expect(tabMatchesSlot("sculpt", "repair")).toBe(false);
-
-    expect(tabMatchesSlot("align", "align")).toBe(true);
-    expect(tabMatchesSlot("align", "collision")).toBe(true);
-    expect(tabMatchesSlot("align", "inspect")).toBe(false);
-
-    expect(tabMatchesSlot("volume", "volume")).toBe(true);
-    expect(tabMatchesSlot("inspect", "inspect")).toBe(true);
-  });
-
+describe("the mesh editor's shell (#228)", () => {
   it("renders EditorTopBar, MeshToolStrip, ViewportQuickBar, and SculptPanel cleanly", async () => {
     registerBuiltinEditors();
     const scene = createMockScene();

@@ -4,10 +4,9 @@
 // has a class as well, in `features/<area>/tools/`.
 import type { ToolBoxState } from "fast-mesh-wasm/editor";
 import type { IconName } from "../shared/ui/Icons";
-import type { WorkbenchTab } from "./state/types";
 
 /** A category of tools, with a tab of its own. */
-export type ToolTab = Exclude<WorkbenchTab, "home" | "volume">;
+export type ToolTab = "select" | "repair" | "edit" | "sculpt" | "align" | "inspect" | "print";
 
 interface ToolWords {
   /** The heading of its panel. */

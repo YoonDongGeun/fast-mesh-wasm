@@ -34,7 +34,6 @@ import {
   settingsFromSnapshot,
 } from "../src/shared/ux/settings";
 import { buildCommandPaletteItems } from "../src/shell/ux/command-registry";
-import { tabMatchesSlot } from "../src/shell/ux/workbench-tabs";
 import { EditorProvider } from "../src/editor-core/react";
 import { EditorView } from "../src/editor-core/state/editor-view";
 import { createTestEditor } from "./helpers/editor-harness";
@@ -244,10 +243,8 @@ describe("Build Plate panel (#266)", () => {
     expect(editor.document.getSnapshot().items).toEqual(items);
   });
 
-  it("is on the Home tab, and in the command palette", async () => {
+  it("is in the command palette", async () => {
     const { scene, editor, items, host, select } = setup();
-    expect(tabMatchesSlot("home", "buildPlate")).toBe(true);
-    expect(tabMatchesSlot("select", "buildPlate")).toBe(false);
     await select(items[0]);
     const ctx = { editor,
       items: editor.document.getSnapshot().items,
@@ -268,9 +265,7 @@ describe("Build Plate panel (#266)", () => {
     await act(async () => command("action:build-plate-toggle").run());
     expect(editor.view.getSnapshot().buildPlate.visible).toBe(true);
     expect(command("action:build-plate-toggle").title).toBe("Build Plate: Hide");
-    await act(async () => editor.view.setActiveTab("repair"));
     await act(async () => command("action:build-plate-arrange").run());
-    expect(editor.view.getSnapshot().activeTab).toBe("home");
     await vi.waitFor(() => expect(q(host, "[data-build-plate-report]").textContent).toBe("Arranged 1 mesh"));
     expect(bounds(scene, items[0]).min[2]).toBe(0);
     // jsdom has no layout to scroll.

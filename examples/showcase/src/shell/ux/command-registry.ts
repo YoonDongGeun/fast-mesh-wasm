@@ -5,14 +5,8 @@
 // object.
 import type { MeshHandle } from "fast-mesh-wasm";
 import type { CommandPaletteItem, Editor } from "../../editor-core";
-import type {
-  CameraPreset,
-  DiagnosticShadingMode,
-  GizmoMode,
-  Item,
-  WorkbenchTab,
-} from "../../editor-core/state/types";
-import type { SubToolOf } from "../../editor-core/tool-catalog";
+import type { CameraPreset, DiagnosticShadingMode, GizmoMode, Item } from "../../editor-core/state/types";
+import type { SubToolOf, ToolTab } from "../../editor-core/tool-catalog";
 import { buildPlateCommands } from "../../features/build-plate/ux/build-plate-commands";
 import { createPrimitiveCommands } from "../../features/home/ux/create-commands";
 import { reliefCommands } from "../../features/mesh-edit/ux/relief-commands";
@@ -43,16 +37,33 @@ export interface CommandPaletteContext {
   onOpenHelp: () => void;
 }
 
-export const TAB_LABELS: readonly { tab: WorkbenchTab; label: string; keywords: string }[] = [
-  { tab: "home", label: "Home Workspace", keywords: "tab home open recent project overview" },
-  { tab: "select", label: "Select & Transform", keywords: "tab select gizmo move rotate scale groups face lasso box brush shell split extract" },
-  { tab: "repair", label: "Mesh Repair & Healer", keywords: "tab heal repair holes manifold slivers intersections" },
-  { tab: "edit", label: "Mesh Edit & Modeling", keywords: "tab modeling offset shell decimate boolean remesh hollow drain hole place stamp" },
-  { tab: "sculpt", label: "Sculpt & Deform", keywords: "tab sculpt inflate smooth flatten crease grab clay twist mask deform ffd arap kelvinlet xpbd self collision" },
-  { tab: "align", label: "Points & Align", keywords: "tab align register point cloud sor ror poisson bpa reconstruct collision rule rigid cut soft distance gap pick" },
-  { tab: "volume", label: "Voxel / CT Volume", keywords: "tab volume dicom mpr hu window slice" },
-  { tab: "inspect", label: "Inspect & Measure", keywords: "tab inspect ruler measure section clip curvature thickness primitive fit plane sphere cylinder cone datum contour svg dxf" },
-];
+/** The tool strip's tabs. */
+const TABS: Readonly<Record<ToolTab, { title: string; keywords: string }>> = {
+  select: {
+    title: "Select & Transform",
+    keywords: "tab select gizmo move rotate scale groups face lasso box brush shell split extract",
+  },
+  repair: { title: "Mesh Repair & Healer", keywords: "tab heal repair holes manifold slivers intersections" },
+  edit: { title: "Mesh Edit & Modeling", keywords: "tab modeling segment cut offset shell decimate boolean remesh" },
+  sculpt: {
+    title: "Sculpt & Deform",
+    keywords: "tab sculpt inflate smooth flatten crease grab clay twist mask deform ffd arap kelvinlet xpbd self collision",
+  },
+  align: {
+    title: "Points & Align",
+    keywords:
+      "tab align register point cloud sor ror poisson bpa reconstruct collision rule rigid cut soft distance gap pick",
+  },
+  inspect: {
+    title: "Inspect & Measure",
+    keywords:
+      "tab inspect ruler measure section clip curvature thickness primitive fit plane sphere cylinder cone datum contour svg dxf",
+  },
+  print: {
+    title: "Print Prep & Export",
+    keywords: "tab print hollow lattice infill drain hole place stamp build plate arrange clone export save",
+  },
+};
 
 const SHADING_COMMANDS: readonly { mode: DiagnosticShadingMode; label: string; keywords: string }[] = [
   { mode: "smooth", label: "Shading: Smooth", keywords: "shading smooth phong normal" },
@@ -88,14 +99,8 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
   const { view } = editor;
   const cmds: CommandPaletteItem[] = [];
 
-  for (const t of TAB_LABELS) {
-    cmds.push({
-      id: `tab:${t.tab}`,
-      title: t.label,
-      category: "Tab",
-      keywords: t.keywords,
-      run: () => view.setActiveTab(t.tab),
-    });
+  for (const [tab, { title, keywords }] of Object.entries(TABS) as [ToolTab, (typeof TABS)[ToolTab]][]) {
+    cmds.push({ id: `tab:${tab}`, title, category: "Tab", keywords, run: () => view.setActiveTab(tab) });
   }
 
   for (const s of SHADING_COMMANDS) {
@@ -211,7 +216,7 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       id: "editor:voxel",
       title: "Workspace: Voxel / DICOM CT Editor",
       category: "Tab",
-      keywords: "voxel dicom ct mpr slice hu preset isosurface volume",
+      keywords: "voxel dicom ct mpr slice hu window preset isosurface volume",
       run: () => view.setActiveEditor("voxel"),
     },
     {
@@ -225,7 +230,7 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
 
   cmds.push(...createPrimitiveCommands(editor));
   cmds.push(...textCommands(editor));
-  cmds.push(...buildPlateCommands({ view }, items.length > 0, selection !== null, editor));
+  cmds.push(...buildPlateCommands(editor, items.length > 0, selection !== null));
   cmds.push(...polylineCommands(editor));
   cmds.push(...reliefCommands(editor));
   cmds.push(...deformCommands(editor));
@@ -520,12 +525,7 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       title: `Select Object: ${item.name}`,
       category: "Object",
       keywords: `object mesh ${item.name} ${item.volumeId !== null ? "ct volume" : ""} ${item.locked ? "locked" : ""}`,
-      run: () => {
-        ctx.onSelectItem(item.mesh);
-        if (item.volumeId !== null) {
-          view.setActiveTab("volume");
-        }
-      },
+      run: () => ctx.onSelectItem(item.mesh),
     });
     cmds.push({
       id: `lock:${item.id}`,

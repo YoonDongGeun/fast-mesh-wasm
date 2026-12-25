@@ -57,6 +57,8 @@ describe("CommandPalette & hierarchical scene tree state (#235)", () => {
       onOpenHelp: vi.fn(),
     });
 
+    const tabs = cmds.filter((c) => c.id.startsWith("tab:")).map((c) => c.id.slice("tab:".length));
+    expect(tabs).toEqual(["select", "repair", "edit", "sculpt", "align", "inspect", "print"]);
     const repairTab = cmds.find((c) => c.id === "tab:repair");
     expect(repairTab).toBeDefined();
     repairTab!.run();
