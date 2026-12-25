@@ -18,6 +18,8 @@
 //   MPR state and the scene overlay, its surface hidden for the volume.
 // - demo: the demo button loads A, B and C, listed and drawn; the scene is
 //   idle. (The boot head is removed after, for a pristine A/B/C stage.)
+// - idle: with nothing done to it, React changes nothing on the page, however
+//   many frames the canvas draws (a listener of the scene runs on every frame).
 // - glsl: bindMesh's fragment shading run on the GPU (a float render target,
 //   read back) for constant quads at a contact heatmap's knots, range ends,
 //   +-tolerance, far, -far, NaN and random values, and for built-in maps with
@@ -87,6 +89,7 @@
 // - volume-preset: the Vessels preset plus MIP switch the rendering.
 // - volume-planes: the Planes checkbox hides and shows the slice planes.
 // - volume-slices: the Slices tab renders axial/coronal/sagittal views.
+// - volume-idle: with nothing done to it, the Voxel editor draws nothing again.
 // - volume-overlay: the floating viewport toolbar steers the same preset,
 //   tab and Scene switch (the main scene's volume follows the preset),
 //   and hides for a mesh without a volume.
@@ -498,6 +501,30 @@ try {
     await waitFor(`__showcase.selected() === ${q(name)}`, 10_000);
   };
 
+  // Counts what React changes on the page: it calls this hook in its release build too.
+  await browser.send("Page.addScriptToEvaluateOnNewDocument", {
+    source: `
+      window.__commits = 0;
+      window.__REACT_DEVTOOLS_GLOBAL_HOOK__ = {
+        supportsFiber: true, renderers: new Map(), inject: () => 1, checkDCE() {}, setStrictMode() {},
+        onScheduleFiberRoot() {}, onCommitFiberUnmount() {}, onPostCommitFiberRoot() {},
+        onCommitFiberRoot() { window.__commits++; },
+      };`,
+  });
+  /** Waits for half a second without a change by React; the changes in the last one looked at. */
+  const idleCommits = async () => {
+    let commits = 0;
+    for (const t = Date.now(); Date.now() - t < 10_000; ) {
+      await page("window.__commits = 0");
+      await sleep(500);
+      commits = await page("window.__commits");
+      if (commits === 0) {
+        break;
+      }
+    }
+    return commits;
+  };
+
   const query = threads === undefined ? "" : `?threads=${threads}`;
   await browser.goto(`http://127.0.0.1:${port}/${query}`, SHOWCASE_READY);
 
@@ -541,6 +568,10 @@ try {
   await selectRow(A);
   await clickOn("[data-action=view-reset]");
   await sleep(300);
+
+  // ---- idle: a frame that changes nothing makes React do nothing ----
+  const idle = await idleCommits();
+  verdict("idle", idle === 0, `${idle} change(s) by React in half a second`);
 
   // ---- glsl: the fragment shading on the GPU against its reference ----
   {
@@ -1185,6 +1216,10 @@ try {
       ? JSON.stringify(await hook("slices()"))
       : `axial=${nav.axial} sagittal=${nav.sagittal} coronal=${nav.coronal}`,
   );
+
+  // ---- volume-idle: the slice views are drawn once for what they show ----
+  const volumeIdle = await idleCommits();
+  verdict("volume-idle", volumeIdle === 0, `${volumeIdle} change(s) by React in half a second`);
 
   // ---- volume-overlay: switch to Mesh Editor and steer shared MPR via floating overlay ----
   await ensureEditor("mesh");

@@ -55,9 +55,12 @@ function Rig() {
     const life = new AbortController();
     const redraw = () => invalidate();
     watch(life.signal, [tool, tool.cage, tool.dragged, toolbox, document, store], redraw);
-    const off = store.scene.onChanges(() => {
-      revision.current++;
-      redraw();
+    // Listeners run on every frame, changed or not.
+    const off = store.scene.onChanges((changes) => {
+      if (changes.length > 0) {
+        revision.current++;
+        redraw();
+      }
     });
     life.signal.addEventListener("abort", off);
     redraw();

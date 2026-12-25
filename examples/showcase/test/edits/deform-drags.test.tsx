@@ -271,6 +271,17 @@ describe("what is drawn of it", () => {
     expect(show("moved")[0].at.x).toBeCloseTo(1.5, 4);
   });
 
+  it("is made again when something has changed, not on every frame", async () => {
+    await DRAGS[1].arm();
+    await settle();
+    await v.frame();
+    expect(show("anchor")).toHaveLength(1);
+    const read = vi.spyOn(w.scene, "views");
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 50))); // The engine has frames too.
+    await v.frame();
+    expect(read).not.toHaveBeenCalled();
+  });
+
   it("goes where its mesh goes, and is gone with the tool, the mesh or its being shown", async () => {
     await DRAGS[0].arm();
     const edit = w.editor.edits.begin({ label: "Move" })!;

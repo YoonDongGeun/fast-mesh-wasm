@@ -34,6 +34,9 @@ export interface AnalyzeGroupMetrics {
   readonly intersecting: boolean;
 }
 
+/** One object, so that setting it again draws nothing. */
+const NO_METRICS: Record<number, AnalyzeGroupMetrics> = {};
+
 /**
  * The named groups' scene wiring. `groupRules` holds the modes that groups have
  * of their own, `defaultMode` the one of the others.
@@ -59,13 +62,22 @@ export function useNamedGroups(): {
     : activeTool === "collision" && collisionMode === "group";
   const panelGroupMembers = useDocument((s) => s.group.members);
   const groupRules = useStoreSlice(collisionRulesOf(editor), (s) => s.groups);
-  const [groupMetrics, setGroupMetrics] = useState<Record<number, AnalyzeGroupMetrics>>({});
-  const [sceneTick, setSceneTick] = useState(0);
+  const [groupMetrics, setGroupMetrics] = useState(NO_METRICS);
+  const [memberTick, setMemberTick] = useState(0);
 
+  // Listeners run on every frame, changed or not: only a change of a group's own
+  // mesh is one for the readouts below.
   useEffect(() => {
-    const unsub = store.scene.onChanges(() => setSceneTick((t) => t + 1));
-    return unsub;
-  }, [store.scene]);
+    const members = new Set(groups.flatMap((g) => g.members));
+    if (members.size === 0) {
+      return;
+    }
+    return store.scene.onChanges((changes) => {
+      if (changes.some((c) => members.has(c.mesh))) {
+        setMemberTick((t) => t + 1);
+      }
+    });
+  }, [store.scene, groups]);
 
   // The contact-group ids currently applied: released before any newly wanted
   // group claims an overlapping mesh so SceneStore never rejects duplicate claims.
@@ -128,7 +140,7 @@ export function useNamedGroups(): {
   // Compute live inline Min Gap / Max Overlap readouts for each Analyze Group (#299).
   useEffect(() => {
     if (groups.length === 0) {
-      setGroupMetrics({});
+      setGroupMetrics(NO_METRICS);
       return;
     }
     let cancelled = false;
@@ -197,7 +209,7 @@ export function useNamedGroups(): {
     return () => {
       cancelled = true;
     };
-  }, [groups, items, sceneTick, store.scene]);
+  }, [groups, items, memberTick, store.scene]);
 
   return {
     groups,

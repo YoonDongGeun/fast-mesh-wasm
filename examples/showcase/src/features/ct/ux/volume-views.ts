@@ -1,7 +1,7 @@
 // The Voxel editor's behaviour around the linked state: fetching the retained
 // volume it shows (the loader keeps each series' volume), the slice views'
 // readiness for the test hook, and click/drag navigation on a slice view.
-import { type PointerEvent, type RefObject, useEffect, useState } from "react";
+import { type PointerEvent, type RefObject, useCallback, useEffect, useState } from "react";
 import type { Loader } from "../../../io/loader";
 import type { VolumePayload } from "../../../io/protocol";
 import { inspect } from "../../../editor-core/state/readouts";
@@ -49,8 +49,8 @@ export function useRetainedVolume(loader: Loader, volumeId: string): { payload: 
 
 /**
  * Mirrors the slice views to the test hook's `inspect.slices`: their window,
- * positions and whether all three have drawn. `markReady` records a view's
- * first drawing.
+ * positions and whether all three have drawn. Returns what records a view's
+ * first drawing: always the same function, since a view draws again for another.
  */
 export function useSliceViewsProbe(
   volumeId: string,
@@ -70,7 +70,7 @@ export function useSliceViewsProbe(
     };
   }, [volumeId, windowName, slices, ready]);
 
-  return (axis) => setReady((r) => ({ ...r, [axis]: true }));
+  return useCallback((axis) => setReady((r) => (r[axis] ? r : { ...r, [axis]: true })), []);
 }
 
 /**
