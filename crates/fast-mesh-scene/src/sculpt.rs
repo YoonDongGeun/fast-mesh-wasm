@@ -1769,6 +1769,181 @@ mod tests {
         assert!(sideways < 0.1, "a vertex went {sideways} sideways");
     }
 
+    const ALL_MODES: [UpdateMode; 3] = [UpdateMode::Eager, UpdateMode::Lazy, UpdateMode::Manual];
+
+    /// Pulls the middle of [`symmetric_terrain`] to `z` above where the stroke
+    /// began.
+    fn pull_to(z: f32) -> Dab {
+        Dab::Grab(GrabOptions {
+            brush: Brush {
+                center: [0.0; 3],
+                radius: 2.0,
+                falloff: Falloff::Smooth,
+                strength: 1.0,
+            },
+            direction: [0.0, 0.0, z],
+            from_stroke: true,
+            ..Default::default()
+        })
+    }
+
+    /// Edits of a stroke that came to nothing leave it as it was at the mark:
+    /// it goes on from where it began.
+    #[test]
+    fn a_stroke_goes_on_after_a_cancel_to_the_mark() {
+        type Edits<'a> = &'a dyn Fn(&mut Scene, MeshId);
+        let stroke = |mode, taken_back: Option<Edits>| {
+            let mut s = Scene::new(SceneOptions::default());
+            let options = MeshOptions {
+                mode,
+                ..Default::default()
+            };
+            let id = s.add_mesh(symmetric_terrain(8), options).unwrap();
+            let slots = s.mesh(id).unwrap().vertex_slots();
+            s.capture_stroke_state(id, false).unwrap();
+            s.begin_step();
+            for z in [1.0, 3.0] {
+                s.dab(id, &pull_to(z)).unwrap();
+            }
+            if let Some(edits) = taken_back {
+                s.mark_step();
+                edits(&mut s, id);
+                s.cancel_step_to_mark().unwrap();
+            }
+            s.dab(id, &pull_to(1.0)).unwrap();
+            s.end_step().unwrap();
+            bits(&s, id)[..slots].to_vec()
+        };
+        let refine = DyntopoOptions {
+            detail_size: 0.2,
+            ..Default::default()
+        };
+        let edits: [(&str, Edits); 7] = [
+            ("none", &|_, _| {}),
+            ("a move", &|s, id| {
+                s.edit(id, |tx| tx.set_positions(&[0], &[[0.0, 0.0, 9.0]]))
+                    .unwrap()
+            }),
+            ("a removal", &|s, id| {
+                s.edit(id, |tx| tx.remove_triangles(&[0])).unwrap()
+            }),
+            ("a dab", &|s, id| {
+                assert!(s.dab(id, &pull_to(5.0)).unwrap().moved > 0);
+            }),
+            ("a dab beside it", &|s, id| {
+                let dab = Dab::Inflate(InflateOptions {
+                    brush: Brush {
+                        center: [2.0, 2.0, 0.0],
+                        radius: 1.5,
+                        falloff: Falloff::Smooth,
+                        strength: 0.5,
+                    },
+                    ..Default::default()
+                });
+                assert!(s.dab(id, &dab).unwrap().moved > 0);
+            }),
+            ("a refinement", &|s, id| {
+                let report = s.apply_dyntopo(id, [0.0; 3], 1.5, &refine).unwrap();
+                assert!(report.splits > 0);
+            }),
+            ("all of them", &|s, id| {
+                s.dab(id, &pull_to(5.0)).unwrap();
+                s.apply_dyntopo(id, [0.0; 3], 1.5, &refine).unwrap();
+                s.edit(id, |tx| tx.remove_triangles(&[0])).unwrap();
+                s.dab(id, &pull_to(2.0)).unwrap();
+            }),
+        ];
+        for mode in ALL_MODES {
+            let plain = stroke(mode, None);
+            for (name, edits) in edits {
+                let same = stroke(mode, Some(edits)) == plain;
+                assert!(same, "{mode:?}: the stroke after {name}");
+            }
+        }
+    }
+
+    /// Without a mark in the step, or with another stroke begun since, there
+    /// is no stroke to go back to.
+    #[test]
+    fn a_cancel_to_the_mark_brings_no_other_stroke_back() {
+        for mode in ALL_MODES {
+            let mut s = Scene::new(SceneOptions::default());
+            let options = MeshOptions {
+                mode,
+                ..Default::default()
+            };
+            let id = s.add_mesh(symmetric_terrain(8), options).unwrap();
+            let lift = |s: &mut Scene| {
+                s.edit(id, |tx| {
+                    let up = |p: &[f32; 3]| [p[0], p[1], p[2] + 1.0];
+                    let to: Vec<_> = tx.mesh().positions().iter().map(up).collect();
+                    let ids: Vec<_> = (0..to.len() as VertexId).collect();
+                    tx.set_positions(&ids, &to)
+                })
+                .unwrap();
+            };
+            // What a stroke that is still on would snap back.
+            let left = |s: &mut Scene| s.dab(id, &pull_to(0.0)).unwrap().moved;
+
+            // A stroke of the same step, and no mark but one of the step before.
+            s.begin_step();
+            s.capture_stroke_state(id, false).unwrap();
+            s.dab(id, &pull_to(1.0)).unwrap();
+            s.mark_step();
+            s.end_step().unwrap();
+            s.begin_step();
+            lift(&mut s);
+            s.cancel_step_to_mark().unwrap();
+            assert_eq!(left(&mut s), 0, "{mode:?}: a mark of another step");
+            s.end_step().unwrap();
+
+            // Another stroke since the mark, from where the edits had brought it.
+            s.capture_stroke_state(id, false).unwrap();
+            s.begin_step();
+            s.dab(id, &pull_to(1.0)).unwrap();
+            s.mark_step();
+            lift(&mut s);
+            s.capture_stroke_state(id, false).unwrap();
+            s.dab(id, &pull_to(1.0)).unwrap();
+            s.cancel_step_to_mark().unwrap();
+            assert_eq!(left(&mut s), 0, "{mode:?}: a stroke begun since the mark");
+            s.end_step().unwrap();
+
+            // A stroke that had ended before the mark.
+            s.capture_stroke_state(id, false).unwrap();
+            s.begin_step();
+            s.dab(id, &pull_to(1.0)).unwrap();
+            lift(&mut s);
+            s.mark_step();
+            lift(&mut s);
+            s.cancel_step_to_mark().unwrap();
+            assert_eq!(left(&mut s), 0, "{mode:?}: a stroke that had ended");
+            s.end_step().unwrap();
+        }
+    }
+
+    /// The undo of a topology edit brings back the channels that the edit
+    /// dropped, but not a stroke.
+    #[test]
+    fn an_undo_brings_no_stroke_back_in_any_mode() {
+        for mode in ALL_MODES {
+            let mut s = Scene::new(SceneOptions::default());
+            let options = MeshOptions {
+                mode,
+                ..Default::default()
+            };
+            let id = s.add_mesh(symmetric_terrain(8), options).unwrap();
+            s.capture_stroke_state(id, false).unwrap();
+            for z in [1.0, 3.0] {
+                s.dab(id, &pull_to(z)).unwrap();
+            }
+            s.edit(id, |tx| tx.remove_triangles(&[0])).unwrap();
+            s.undo().unwrap();
+            let left = s.dab(id, &pull_to(0.0)).unwrap().moved;
+            assert_eq!(left, 0, "{mode:?}");
+        }
+    }
+
     #[test]
     fn external_position_only_edit_mid_stroke_invalidates_stroke_for_grab_and_inflate() {
         use fast_mesh_ops::sculpt::InflateMethod;

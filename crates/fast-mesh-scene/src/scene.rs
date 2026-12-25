@@ -163,6 +163,18 @@ pub(crate) struct StrokeSnapshot {
     /// Whether `STROKE_POS_CHANNEL` and `STROKE_NORMAL_CHANNEL` were materialized
     /// onto `Entry::mesh` for a stale-Manual fallback.
     channels_materialized: bool,
+    /// `epoch` at the latest [`Scene::mark_step`]; `0` once what that stroke
+    /// captured is gone.
+    marked: u32,
+}
+
+/// Removes the channels of [`StrokeSnapshot::materialize_channels_for_fallback`].
+fn remove_stroke_channels(mesh: &mut Mesh) {
+    for name in [STROKE_POS_CHANNEL, STROKE_NORMAL_CHANNEL] {
+        if mesh.channel(name).is_some() {
+            let _ = mesh.remove_channel(name);
+        }
+    }
 }
 
 impl StrokeSnapshot {
@@ -175,20 +187,38 @@ impl StrokeSnapshot {
             }
         }
         self.touched.clear();
+        self.marked = 0;
     }
 
-    pub(crate) fn is_active_or_materialized(&self) -> bool {
-        self.epoch != 0 || self.channels_materialized
-    }
-
+    /// Ends the stroke for good.
     pub(crate) fn invalidate_on_mesh(&mut self, mesh: &mut Mesh) {
         self.clear_captured_slots();
-        self.epoch = 0;
-        if self.channels_materialized {
-            let _ = mesh.remove_channel(STROKE_POS_CHANNEL);
-            let _ = mesh.remove_channel(STROKE_NORMAL_CHANNEL);
-            self.channels_materialized = false;
+        self.pause(mesh);
+    }
+
+    /// Ends the stroke, unless [`Self::back_to_mark`] takes back the edit that
+    /// ended it: what it captured stays until the next one begins.
+    pub(crate) fn pause(&mut self, mesh: &mut Mesh) {
+        // Before the first stroke here, such channels are the caller's own.
+        if self.next_epoch != 0 {
+            // Also those that an undo brought back.
+            remove_stroke_channels(mesh);
         }
+        self.channels_materialized = false;
+        self.epoch = 0;
+    }
+
+    /// Notes the stroke that is on, for [`Self::back_to_mark`].
+    pub(crate) fn mark(&mut self) {
+        self.marked = self.epoch;
+    }
+
+    /// The edits since the mark are undone: the stroke that was on then goes
+    /// on, unless another one has begun since. What it captured holds, since
+    /// every dab captures the vertices it is the first to move.
+    pub(crate) fn back_to_mark(&mut self, mesh: &mut Mesh) {
+        self.pause(mesh);
+        self.epoch = self.marked;
     }
 
     pub(crate) fn begin(&mut self, mesh: &mut Mesh, only_if_missing: bool) {
@@ -203,12 +233,7 @@ impl StrokeSnapshot {
             }
         }
         self.clear_captured_slots();
-        if self.channels_materialized || mesh.channel(STROKE_POS_CHANNEL).is_some() {
-            let _ = mesh.remove_channel(STROKE_POS_CHANNEL);
-        }
-        if self.channels_materialized || mesh.channel(STROKE_NORMAL_CHANNEL).is_some() {
-            let _ = mesh.remove_channel(STROKE_NORMAL_CHANNEL);
-        }
+        remove_stroke_channels(mesh);
         self.channels_materialized = false;
         if self.next_epoch == u32::MAX {
             self.slot_epoch.fill(0);
@@ -684,18 +709,18 @@ impl Entry {
     /// Folds a commit's (or undo's or redo's) changes into the BVH's pending
     /// changes, into every subscriber's report, into every field and
     /// section hook and into the normals' pending changes. Any topology or
-    /// vertex-slot change invalidates the lazy stroke snapshot.
+    /// vertex-slot change ends the stroke.
     pub(crate) fn record_changes(&mut self, changes: &ChangeSet) {
         if changes.topology_changed()
             || !changes.vertices_added.is_empty()
             || !changes.vertices_removed.is_empty()
         {
-            self.stroke.invalidate_on_mesh(&mut self.mesh);
+            self.stroke.pause(&mut self.mesh);
         }
         self.record_changes_keeping_stroke(changes);
     }
 
-    /// Like [`Entry::record_changes`], without invalidating `self.stroke`
+    /// Like [`Entry::record_changes`], without ending the stroke
     /// (used by [`Scene::split_stretched`] after updating `self.stroke`
     /// across the new midpoint vertices).
     pub(crate) fn record_changes_keeping_stroke(&mut self, changes: &ChangeSet) {
@@ -1139,7 +1164,7 @@ impl Scene {
         }
         entry.record_changes(patch.changes());
         if !patch.changes().vertices_moved.is_empty() {
-            entry.stroke.invalidate_on_mesh(&mut entry.mesh);
+            entry.stroke.pause(&mut entry.mesh);
         }
         self.history
             .record(&mut self.entries, Change::Edit(id, patch));
@@ -1186,6 +1211,7 @@ impl Scene {
         self.drop_field_unit();
         let reverted = self.history.cancel(&mut self.entries);
         let (done, step) = self.after_corrupted(reverted)?;
+        self.invalidate_all_strokes();
         self.absorb(done);
         self.history.discard(&step, &mut self.entries);
         Ok(())
@@ -1196,7 +1222,11 @@ impl Scene {
     /// outlives its step. Does nothing when no step is open.
     pub fn mark_step(&mut self) {
         self.drop_field_unit();
-        self.history.mark(&mut self.entries);
+        if self.history.mark(&mut self.entries) {
+            for (_, e) in self.entries.iter_mut() {
+                e.stroke.mark();
+            }
+        }
     }
 
     /// Reverts what the open step recorded since [`Scene::mark_step`] (all of
@@ -1206,13 +1236,24 @@ impl Scene {
     /// a placement or an entry of the application may have merged into one
     /// before the mark, which stays.
     ///
+    /// A stroke ([`Scene::capture_stroke_state`]) that was on at the mark goes
+    /// on, unless another one has begun on the mesh since.
+    ///
     /// # Errors
     /// As for [`Scene::cancel_step`].
     pub fn cancel_step_to_mark(&mut self) -> Result<()> {
         self.drop_field_unit();
+        let marked = self.history.is_marked();
         let reverted = self.history.cancel_to_mark(&mut self.entries);
         let (done, tail) = self.after_corrupted(reverted)?;
         self.absorb(done);
+        for (_, e) in self.entries.iter_mut() {
+            if marked {
+                e.stroke.back_to_mark(&mut e.mesh);
+            } else {
+                e.stroke.invalidate_on_mesh(&mut e.mesh);
+            }
+        }
         self.history.discard(&tail, &mut self.entries);
         Ok(())
     }
@@ -1420,9 +1461,7 @@ impl Scene {
 
     fn invalidate_all_strokes(&mut self) {
         for (_, e) in self.entries.iter_mut() {
-            if e.stroke.is_active_or_materialized() {
-                e.stroke.invalidate_on_mesh(&mut e.mesh);
-            }
+            e.stroke.invalidate_on_mesh(&mut e.mesh);
         }
     }
 
@@ -1434,7 +1473,6 @@ impl Scene {
     /// fill") still reaches its BVH's pending changes and its normals, so
     /// that they match the mesh when it is restored.
     fn absorb(&mut self, done: Vec<Done>) {
-        self.invalidate_all_strokes();
         for d in &done {
             match d {
                 Done::Edit(id, c) => {
@@ -1697,7 +1735,8 @@ impl Scene {
     /// `only_if_missing`, an already-active stroke snapshot stays as it is.
     /// Non-[`Scene::split_stretched`] topology edits, [`Scene::undo`],
     /// [`Scene::redo`], [`Scene::cancel_step`], and [`Scene::compact`]
-    /// invalidate the snapshot cleanly.
+    /// invalidate the snapshot cleanly; [`Scene::cancel_step_to_mark`] brings
+    /// back the one of the mark.
     ///
     /// # Errors
     /// [`SceneError::UnknownMesh`] for a stale id.

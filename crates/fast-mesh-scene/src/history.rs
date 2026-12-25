@@ -219,9 +219,9 @@ pub(crate) struct Step {
     /// What the changes hold on the stack the step is on.
     bytes: u64,
     /// Of the open step: how many changes it had at the latest
-    /// [`History::mark`]. Those before it and those after are never folded
-    /// into each other.
-    mark: usize,
+    /// [`History::mark`], if there was one. Those before it and those after
+    /// are never folded into each other.
+    mark: Option<usize>,
 }
 
 /// Folds `later` into `first`, the change recorded right before it, when both
@@ -244,7 +244,7 @@ impl Step {
     /// edits the step gets, and the patches left are each less than half the
     /// one before, so the step holds little more than one of them all.
     fn fold_last(&mut self, entries: &mut SlotMap<Entry>, pays: bool) -> bool {
-        if self.changes.len() < self.mark + 2 {
+        if self.changes.len() < self.mark.unwrap_or(0) + 2 {
             return false;
         }
         let [.., first, later] = &mut self.changes[..] else {
@@ -263,7 +263,7 @@ impl Step {
     /// Folds every run of edits of one mesh, for a step that is complete. The
     /// smallest first: that is the end of the step.
     fn fold_all(&mut self, entries: &mut SlotMap<Entry>) {
-        self.mark = 0;
+        self.mark = None;
         let mut folded = false;
         for k in (1..self.changes.len()).rev() {
             let (head, tail) = self.changes.split_at_mut(k);
@@ -429,6 +429,10 @@ impl History {
     }
 
     pub(crate) fn begin(&mut self) {
+        if self.depth == 0 {
+            // An empty step that closed may have left one.
+            self.open.mark = None;
+        }
         self.depth = self.depth.saturating_add(1);
     }
 
@@ -809,13 +813,23 @@ impl History {
 
     /// Marks where the open step stands, for `cancel_to_mark`. The mark made
     /// before is gone: what was recorded since goes on as one with the rest.
-    pub(crate) fn mark(&mut self, entries: &mut SlotMap<Entry>) {
+    /// `false` when no step is open.
+    pub(crate) fn mark(&mut self, entries: &mut SlotMap<Entry>) -> bool {
+        if self.depth == 0 {
+            return false;
+        }
         self.bytes -= self.open.bytes;
         while self.open.fold_last(entries, false) {}
-        self.open.mark = 0;
+        self.open.mark = None;
         while self.open.fold_last(entries, true) {}
-        self.open.mark = self.open.changes.len();
+        self.open.mark = Some(self.open.changes.len());
         self.bytes += self.open.bytes;
+        true
+    }
+
+    /// Whether a step is open and has a mark.
+    pub(crate) fn is_marked(&self) -> bool {
+        self.depth > 0 && self.open.mark.is_some()
     }
 
     /// Like `cancel` for what the open step recorded since `mark` (or since
@@ -828,7 +842,7 @@ impl History {
         if self.depth == 0 {
             return Err(SceneError::StepNotOpen);
         }
-        let len = self.open.mark;
+        let len = self.open.mark.unwrap_or(0);
         let mut tail = Step::default();
         tail.changes
             .try_reserve_exact(self.open.changes.len() - len)
@@ -901,14 +915,15 @@ impl History {
                     None => !matches!(c, Change::Edit(..)),
                 }
             };
+            let mark = step.mark.unwrap_or(0);
             let (mut at, mut before_mark) = (0, 0);
             step.changes.retain(|c| {
                 let stays = stays(c);
-                before_mark += usize::from(stays && at < step.mark);
+                before_mark += usize::from(stays && at < mark);
                 at += 1;
                 stays
             });
-            step.mark = before_mark;
+            step.mark = step.mark.map(|_| before_mark);
             step.bytes = step.changes.iter().map(|c| c.bytes(side)).sum();
         };
         for step in &mut self.undo {
