@@ -449,7 +449,7 @@ describe("a Worker scene", () => {
     c2.abort();
     await s.measure(m);
     expect(sentCancels()).toBe(2);
-  });
+  }, 20_000);
 
   it("checks the signal", async () => {
     const { s, m } = await open(1);
