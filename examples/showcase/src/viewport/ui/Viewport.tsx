@@ -4,7 +4,7 @@
 // the store's frames. Colourings are drawn with fragment shading, so the
 // heatmap's boundaries are crisp, softened by the collision panel's slider.
 // With `hoverable` (Group mode) the vertex under the pointer is tracked in
-// `view.hover`, for the hover tip: through the engine's BVH raycast
+// `runtime.hover`, for the hover tip: through the engine's BVH raycast
 // (`scene.raycast`, async on the Worker), one at a time and at most every
 // HOVER_PERIOD_MS, never three's per-triangle `Mesh.raycast`. This file
 // composes the generic 3D scene; how it behaves (clicks, gizmo, camera,
@@ -370,7 +370,7 @@ function SurfaceFieldOverlay(props: { item: Item; bound: MeshBinding | null }) {
   return null;
 }
 
-/** The vertex under the pointer, into `view.hover` (`useHoverRay`), while Group mode hovers. */
+/** The vertex under the pointer, into `runtime.hover` (`useHoverRay`), while Group mode hovers. */
 function HoverRay(props: { scene: Scene | WorkerScene }) {
   useHoverRay(props.scene);
   return null;

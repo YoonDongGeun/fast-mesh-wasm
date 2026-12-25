@@ -4,7 +4,7 @@
 // from zero at the sources to the farthest vertex reached, with optional
 // iso-lines at a fixed spacing. Vertices no source reaches (another part of
 // the mesh) have no finite distance and show grey. No React and no three, so
-// vitest covers it; `use-geodesic-map.ts` wires it to the panel.
+// vitest covers it; `tools/distance-map-tool.ts` asks for it.
 import type { GeodesicMethod, MeshHandle, SceneLike, Vec3 } from "fast-mesh-wasm";
 import type { SurfaceColormap, SurfaceFieldOverlayData } from "../../../editor-core/state/types";
 import { formatLength, type LengthUnit } from "../../../shared/ux/units";

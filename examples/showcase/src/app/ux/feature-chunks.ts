@@ -3,9 +3,8 @@
 // The panels and layers they bring are in app/ui/feature-parts.tsx.
 //
 // Once the page is up and idle, and the mesh it boots onto is here, every chunk
-// loads, one after another: a tab opens with its panel in place, and every panel
-// is mounted as before (hidden ones too). A tab's chunks load at once when it is
-// hovered, focused or opened.
+// loads, one after another: a tool opens with its panel in place. A tab's chunks
+// load at once when it is hovered, focused or opened.
 import { useEffect } from "react";
 import { useEditor, useView } from "../../editor-core/react";
 import type { EditorView } from "../../editor-core/state/editor-view";

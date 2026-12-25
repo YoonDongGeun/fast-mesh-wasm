@@ -1,7 +1,7 @@
 // The viewport's camera: a trackball (free flipping in every direction, no
 // poles) over a perspective or orthographic camera, switched in place keeping
 // the pose and framing, and the requests that move it: reset view, presets,
-// ViewCube directions and arrow steps, Mesh Healer hotspots and the focus on
+// ViewCube directions and arrow steps, and the focus on
 // a mesh or box. Presets, cube directions and arrow steps ease into place
 // (see camera-tween.ts); the rest jump.
 import { useFrame, useThree } from "@react-three/fiber";

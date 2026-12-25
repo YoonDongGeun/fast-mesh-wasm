@@ -12,7 +12,7 @@ interface SceneGroupDeps {
 }
 
 export interface SceneGroupCommands {
-  /** Groups `members` (default: the ticked meshes); a blank name becomes "Group n". */
+  /** Groups `members`; a blank name becomes "Group n". */
   readonly createGroup: SyncEditorCommand<[name: string, members: readonly MeshHandle[]], void>;
   /**
    * Groups two meshes or more to compare them: named after them, coloured by
