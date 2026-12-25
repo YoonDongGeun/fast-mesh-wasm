@@ -176,7 +176,6 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
 
   // Delegate 3D right-click raycasting to the viewport adapter hook (zero Three.js in UI shell).
   useContextMenuRaycast({
-    scene: engine.scene,
     itemCount: items.length,
     selection,
     select,

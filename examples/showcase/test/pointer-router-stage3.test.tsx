@@ -5,7 +5,7 @@
 // - the drag of a tool (the box of `FaceSelectTool`) locks navigation on capture and
 //   releases it when a second finger lands
 // - `useHoverRay` passively observes moves via `PointerRouter` without blocking camera
-import type { MeshHandle, RayHit, Scene } from "fast-mesh-wasm";
+import type { MeshHandle, RaycastOptions, RayHit, Scene } from "fast-mesh-wasm";
 import { createSceneStore } from "fast-mesh-wasm/store";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
@@ -16,6 +16,7 @@ import { Editor } from "../src/editor-core";
 import { EditorProvider } from "../src/editor-core/react";
 import { FaceSelectTool } from "../src/features/select/tools/face-select-tool";
 import { useSectionDrag } from "../src/features/inspect/ux/use-section-drag";
+import { HOVER_PERIOD_MS } from "../src/viewport/ux/surface-raycast";
 import { ThreeViewportAdapter } from "../src/viewport/ux/three-viewport-adapter";
 import { useHoverRay } from "../src/viewport/ux/use-hover-ray";
 import { ViewportRuntimeProvider } from "../src/viewport/ux/viewport-runtime";
@@ -87,7 +88,7 @@ function pointerEvent(
   return ev;
 }
 
-function createMockScene(onRaycast?: () => RayHit | null): Scene {
+function createMockScene(onRaycast?: (meshes: readonly MeshHandle[]) => RayHit | null): Scene {
   let nextId = 0;
   const positions = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]);
   const indices = new Uint32Array([0, 1, 2]);
@@ -99,7 +100,7 @@ function createMockScene(onRaycast?: () => RayHit | null): Scene {
     canUndo: () => false,
     canRedo: () => false,
     setSection: vi.fn(),
-    raycast: () => onRaycast?.() ?? null,
+    raycast: (_origin: unknown, _direction: unknown, options: RaycastOptions) => onRaycast?.(options.meshes!) ?? null,
     views: () => ({
       positions: () => positions,
       indices: () => indices,
@@ -107,7 +108,7 @@ function createMockScene(onRaycast?: () => RayHit | null): Scene {
   } as unknown as Scene;
 }
 
-function makeRig(onRaycast?: () => RayHit | null) {
+function makeRig(onRaycast?: (meshes: readonly MeshHandle[]) => RayHit | null) {
   const scene = createMockScene(onRaycast);
   const store = createSceneStore(scene);
   const editor = new Editor({ store  });
@@ -221,14 +222,12 @@ describe("Stage 3 PointerRouter integration (handles, drags, and hover)", () => 
   });
 
   it("useHoverRay passively updates runtime.hover on move and clears on pointerleave", async () => {
-    const m1 = 1 as unknown as MeshHandle;
-    const { scene, editor, canvas, adapter } = makeRig(() => ({
-      mesh: m1,
-      triangle: 0,
-      distance: 5,
-      point: [0, 0, 0],
-      barycentric: [0.8, 0.1, 0.1],
-    }));
+    const { scene, store, editor, canvas, adapter } = makeRig(([mesh]) =>
+      mesh === undefined
+        ? null
+        : { mesh, triangle: 0, distance: 5, point: [0, 0, 0], barycentric: [0.8, 0.1, 0.1] },
+    );
+    const m1 = store.addMesh(new Float64Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), new Uint32Array([0, 1, 2]));
 
     function Harness() {
       useHoverRay(scene);
@@ -248,13 +247,21 @@ describe("Stage 3 PointerRouter integration (handles, drags, and hover)", () => 
       );
     });
 
-    canvas.dispatchEvent(pointerEvent("pointermove", { clientX: 200, clientY: 150, buttons: 0 }));
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 10));
-    });
+    const move = async () => {
+      canvas.dispatchEvent(pointerEvent("pointermove", { clientX: 200, clientY: 150, buttons: 0 }));
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 2 * HOVER_PERIOD_MS));
+      });
+    };
+    await move();
     expect(adapter.runtime.hover).toEqual({ mesh: m1, slot: 0, x: 200, y: 150, isTap: false });
 
     canvas.dispatchEvent(pointerEvent("pointerleave", { clientX: 200, clientY: 150 }));
+    expect(adapter.runtime.hover).toBeNull();
+
+    // Nothing that is hidden is under the pointer.
+    store.setDisplay(m1, { visible: false });
+    await move();
     expect(adapter.runtime.hover).toBeNull();
   });
 });

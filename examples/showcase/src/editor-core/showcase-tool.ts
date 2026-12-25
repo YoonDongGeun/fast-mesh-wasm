@@ -10,7 +10,6 @@ import {
   Tool,
   type ToolBox,
 } from "fast-mesh-wasm/editor";
-import { meshState } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { raycastVisibleSurface } from "../engine/ops/surface-raycast";
 import type { ShowcaseSettings } from "../shared/ux/settings";
@@ -207,10 +206,7 @@ export abstract class ShowcaseTool<TState extends object = object> extends Tool<
 
   /** The first surface in the way of a ray, past hidden meshes and those not accepted. */
   protected meets({ origin, direction }: PointerRay, { accept, ...options }: PickOptions = {}): Promise<RayHit | null> {
-    const { store } = this.editor;
-    const shows = (mesh: MeshHandle) =>
-      meshState(store.getSnapshot(), mesh).desired.visible && (accept === undefined || accept(mesh));
-    return raycastVisibleSurface(this.scene, origin, direction, shows, options);
+    return raycastVisibleSurface(this.editor.store, origin, direction, accept, options);
   }
 
   /** Those of the saved settings that are this tool's. */

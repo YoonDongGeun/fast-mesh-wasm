@@ -105,7 +105,6 @@ export function Viewport(props: {
   const volumeMesh = resolveVolumeDisplayMesh(items, selection, mpr, toolTarget);
   useViewportSelectionTap({
     store,
-    scene,
     select,
     volumeMesh,
     ownsPointer: tool.takesClicks,

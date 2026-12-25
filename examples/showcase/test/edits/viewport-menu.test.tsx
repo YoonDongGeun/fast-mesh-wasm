@@ -67,6 +67,19 @@ describe("the viewport's context menu", () => {
   });
 });
 
+describe("a right click", () => {
+  it("is about the mesh that is seen there, not about hidden ones in front of it or on it", async () => {
+    const hidden = [w.addCube("Lid.stl", 1, [0, 0, 2.5]), w.addCube("Twin.stl")];
+    act(() => hidden.forEach(({ mesh }) => w.store.setDisplay(mesh, { visible: false })));
+    act(() => w.store.setDisplay(a.mesh, { visible: false }));
+    act(() => w.store.setDisplay(hidden[1].mesh, { visible: true }));
+    await act(async () => w.settle());
+    await choose("vp-ctx-duplicate");
+    await act(async () => w.settle());
+    expect(toast()).toBe('Duplicated "Twin.stl"');
+  });
+});
+
 describe("the quick bar's Brush", () => {
   const press = () => workspace.click('[data-vqb-action="brush"]');
   const isOn = () => w.editor.toolbox.getSnapshot();

@@ -2,26 +2,25 @@
 // a raycast that looks past hidden meshes, and what a hit means in its mesh's
 // own coordinates.
 import type { MeshHandle, RayHit, RaycastOptions, Scene, Vec3 } from "fast-mesh-wasm";
+import type { SceneStore } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { triangleNormal } from "../../shared/domain/placement-math";
 
-/** The nearest hit on a mesh that `accept` takes: the others never hide it (#229). `null` for none. */
+/**
+ * The nearest hit on a mesh that is shown and that `accept` takes; `null` for
+ * none. The others are not in the way, not even where one lies on it (#229).
+ */
 export async function raycastVisibleSurface(
-  scene: Scene | WorkerScene,
+  store: Pick<SceneStore, "getSnapshot" | "scene">,
   origin: Readonly<Vec3>,
   direction: Readonly<Vec3>,
-  accept: (mesh: MeshHandle) => boolean,
+  accept: (mesh: MeshHandle) => boolean = () => true,
   options: Pick<RaycastOptions, "cull"> = {},
 ): Promise<RayHit | null> {
-  let minDistance = 0;
-  for (let attempt = 0; attempt < 6; attempt++) {
-    const hit = await scene.raycast(origin, direction, minDistance > 0 ? { ...options, minDistance } : options);
-    if (hit === null || accept(hit.mesh)) {
-      return hit;
-    }
-    minDistance = hit.distance + 1e-4;
-  }
-  return null;
+  const meshes = [...store.getSnapshot().meshes]
+    .filter(([mesh, state]) => state.desired.visible && accept(mesh))
+    .map(([mesh]) => mesh);
+  return (store.scene as Scene | WorkerScene).raycast(origin, direction, { ...options, meshes });
 }
 
 /** The vertex slot nearest to a hit, of the triangle that was hit. */

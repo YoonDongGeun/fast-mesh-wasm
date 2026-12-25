@@ -6,7 +6,7 @@ import type { PointerRay } from "fast-mesh-wasm/editor";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useEffect, useRef } from "react";
 import { useEditor } from "../../editor-core/react";
-import { nearestCorner } from "../../engine/ops/surface-raycast";
+import { nearestCorner, raycastVisibleSurface } from "../../engine/ops/surface-raycast";
 import { HOVER_PERIOD_MS } from "./surface-raycast";
 import { tapSlop } from "./touch";
 import { useInputSlot } from "./use-viewport-interaction";
@@ -72,8 +72,7 @@ export function useHoverRay(scene: Scene | WorkerScene): void {
     st.pending = null;
     st.running = true;
     st.last = performance.now();
-    Promise.resolve()
-      .then(() => scene.raycast(at.ray.origin, at.ray.direction))
+    raycastVisibleSurface(editor.store, at.ray.origin, at.ray.direction)
       .then(
         (hit) => {
           if (!st.alive || st.fingerDown) {

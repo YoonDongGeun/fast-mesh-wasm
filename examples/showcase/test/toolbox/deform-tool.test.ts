@@ -83,6 +83,19 @@ describe("the deform tool", () => {
     },
   );
 
+  it("takes hold of a copy that lies on its original, shown or hidden", async () => {
+    const copy = w.editor.commands.scene.duplicate.execute(box.mesh)!;
+    await w.settle();
+    expect(w.editor.selectedMesh).toBe(copy.mesh);
+    w.editor.openTool("deform", "arapPin");
+    click([0.9, 0.9, 1]);
+    await vi.waitFor(() => expect(rig(copy.mesh).anchors).toHaveLength(1));
+    w.store.setDisplay(box.mesh, { visible: false });
+    click([0.9, -0.9, 1]);
+    await vi.waitFor(() => expect(rig(copy.mesh).anchors).toHaveLength(2));
+    expect(rig(box.mesh).anchors).toHaveLength(0);
+  });
+
   it("says that the cage has to be built first", async () => {
     w.editor.openTool("deform", "ffdCage");
     expect(toolHint(w.editor.toolbox, false)).toContain("Build Lattice");

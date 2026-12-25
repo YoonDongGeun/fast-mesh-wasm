@@ -6,7 +6,6 @@ import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { Matrix4, Vector3 } from "three";
 import type { EditorDocument } from "../../../editor-core/document/editor-document";
 import { trianglesOf } from "../../../engine/ops/live-triangles";
-import { raycastVisibleSurface } from "../../../engine/ops/surface-raycast";
 import { computeHitPointAndWorldNormal, type SurfacePoint } from "./surface-orientation";
 
 /** Lengths in millimetres. */
@@ -93,7 +92,7 @@ export async function findCenterSurfaceHit(scene: Scene | WorkerScene, mesh: Mes
   }
   const [x, y] = [(min.x + max.x) / 2, (min.y + max.y) / 2];
   const above: Vec3 = [x, y, max.z + Math.max(1, max.z - min.z)];
-  const hit = await raycastVisibleSurface(scene, above, [0, 0, -1], (candidate) => candidate === mesh);
+  const hit = await scene.raycast(above, [0, 0, -1], { meshes: [mesh] });
   const met = hit === null ? null : computeHitPointAndWorldNormal(scene, hit);
   return met ?? { point: [x, y, max.z], normal: [0, 0, 1] };
 }

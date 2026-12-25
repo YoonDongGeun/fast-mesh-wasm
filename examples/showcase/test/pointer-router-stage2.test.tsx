@@ -4,7 +4,7 @@
 //   empty-space clear, inspect preservesSelectionOnClick, and modal brushPick/tool priority
 // - `useContextMenuRaycast`: routed via `editor.pointer` (`onContextMenu`) on stationary right-click,
 //   suppressed on right-drag camera pan
-import type { MeshHandle, RayHit, Scene } from "fast-mesh-wasm";
+import type { MeshHandle, RaycastOptions, RayHit, Scene } from "fast-mesh-wasm";
 import { createSceneStore } from "fast-mesh-wasm/store";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
@@ -84,7 +84,10 @@ function createMockSceneWithRaycast(onRaycast: (origin: readonly number[], dir: 
     onPermanent: () => () => {},
     canUndo: () => false,
     canRedo: () => false,
-    raycast: (origin: readonly number[], dir: readonly number[]) => onRaycast(origin, dir),
+    raycast: (origin: readonly number[], dir: readonly number[], { meshes }: RaycastOptions) => {
+      const hit = onRaycast(origin, dir);
+      return hit !== null && meshes!.includes(hit.mesh) ? hit : null;
+    },
     views: () => ({
       positions: () => positions,
       indices: () => indices,
@@ -128,7 +131,6 @@ describe("Stage 2 PointerRouter integration (selection tap & context menu)", () 
     function Harness() {
       useViewportSelectionTap({
         store,
-        scene,
         select: (m) => store.select(m),
         volumeMesh: null,
         ownsPointer: false,
@@ -184,6 +186,14 @@ describe("Stage 2 PointerRouter integration (selection tap & context menu)", () 
     canvas.dispatchEvent(pointerEvent("pointerup", { clientX: 10, clientY: 10, pointerId: 4 }));
     await flushMicrotasks();
     expect(store.getSnapshot().selection).toBeNull();
+
+    // 5. What is hidden is not clicked
+    nextHit = { mesh: m1, triangle: 0, distance: 5, point: [0.2, 0.3, 0], barycentric: [0.5, 0.2, 0.3] };
+    store.setDisplay(m1, { visible: false });
+    canvas.dispatchEvent(pointerEvent("pointerdown", { clientX: 200, clientY: 150, pointerId: 5 }));
+    canvas.dispatchEvent(pointerEvent("pointerup", { clientX: 200, clientY: 150, pointerId: 5 }));
+    await flushMicrotasks();
+    expect(store.getSnapshot().selection).toBeNull();
   });
 
   it("routes viewport right-click context menu via PointerRouter and suppresses right-drag pan", async () => {
@@ -212,7 +222,6 @@ describe("Stage 2 PointerRouter integration (selection tap & context menu)", () 
     const opened: ContextMenuHit[] = [];
     function MenuHarness() {
       useContextMenuRaycast({
-        scene,
         itemCount: 1,
         selection: store.getSnapshot().selection,
         select: (m) => store.select(m),
