@@ -1,5 +1,6 @@
-// Composes headless transform and alignment commands backed by `EditorDocument`
-// (`symmetry`, `alignPair`) and `TransformStateStore` (zero `#reconcileHandles`).
+// The commands that place, align and mirror meshes. The symmetry plane and the
+// pair to align are in `EditorDocument`, the numbers of the panels and their last
+// reports in `TransformStateStore`.
 import type { LandmarkAlignment, MeshHandle, PlacementInput, RegisterResult } from "fast-mesh-wasm";
 import type { ExternalStore } from "fast-mesh-wasm/editor";
 import type { MultistageAlignResult } from "../../../engine/workbench-ops";

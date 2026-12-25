@@ -3,7 +3,7 @@
 // that goes past them. Whether a call is made while an edit is open they cannot
 // see: `editor-core/history-watch.ts` watches that while the app runs.
 import { describe, expect, it } from "vitest";
-import { filesWith } from "./helpers/sources";
+import { filesWith, SOURCES } from "./helpers/sources";
 
 /**
  * Functions that change the engine's scene and that nothing else is called.
@@ -101,6 +101,14 @@ const ENGINE_CALLERS = [
 describe("undoable changes go through editor.edits", () => {
   it("opens and closes no history step in the showcase: `Edits` does", () => {
     expect(filesWith(/\b(?:beginStep|endStep|cancelStep)\s*(?:\?\.)?\s*\(/)).toEqual([]);
+  });
+
+  it("begins none that could stay open behind the tool or the view it belongs to: each has its life", () => {
+    const begun = [...SOURCES].flatMap(([file, text]) =>
+      [...text.matchAll(/\bedits\s*\.\s*begin\(\{([\s\S]*?)\}\)/g)].map(([, options]) => ({ file, options })),
+    );
+    expect(begun.length).toBeGreaterThan(3);
+    expect(begun.filter(({ options }) => !/\bsignal\b/.test(options)).map(({ file }) => file)).toEqual([]);
   });
 
   it("adds History rows only as steps are committed", () => {

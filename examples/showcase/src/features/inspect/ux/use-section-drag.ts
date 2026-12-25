@@ -9,7 +9,7 @@ import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { useEditor } from "../../../editor-core/react";
 import { toolViewport } from "../../../editor-core/showcase-tool";
-import { useInputSlot } from "../../../viewport/ux/use-viewport-interaction";
+import { useInputSlot } from "../../../viewport/ux/use-input-slot";
 import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 import { dragPlaneNormal, planeHit } from "../../ct/ux/slice-drag";
 import { normalTravel } from "./inspect-tools";

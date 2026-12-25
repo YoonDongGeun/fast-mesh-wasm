@@ -158,6 +158,19 @@ function findTarjanSccs(adj: ReadonlyMap<string, ReadonlySet<string>>, minSize =
   return sccs;
 }
 
+/** Above each layer: what it does not import. (`editors` imports `app`, and `io` one file of `engine`.) */
+const ABOVE: Readonly<Record<string, readonly string[]>> = {
+  shared: ["io", "engine", "editor-core", "viewport", "features", "shell", "editors", "app"],
+  io: ["editor-core", "viewport", "features", "shell", "editors", "app"],
+  engine: ["editor-core", "viewport", "features", "shell", "editors", "app"],
+  "editor-core": ["viewport", "features", "shell", "editors", "app"],
+  viewport: ["features", "shell", "editors", "app"],
+  features: ["shell", "editors", "app"],
+  shell: ["viewport", "editors"],
+  app: ["editors"],
+  "app/ux": ["viewport"],
+};
+
 const FORBIDDEN_DOM_GLOBAL =
   /\b(?:globalThis\s*(?:\?\.|\.)\s*(?:window|document)|HTMLElement|HTMLCanvasElement|HTMLInputElement|SVGElement|Element|Document|Window|MouseEvent|PointerEvent|KeyboardEvent|WheelEvent|TouchEvent|ResizeObserver|MutationObserver|IntersectionObserver|requestAnimationFrame|cancelAnimationFrame|getComputedStyle|localStorage|sessionStorage|navigator|DOMParser|CanvasRenderingContext2D|WebGLRenderingContext|WebGL2RenderingContext|FileReader|CustomEvent)\b|(?<!\.)\b(?:window|document)\b/;
 
@@ -267,93 +280,24 @@ describe("showcase architecture boundaries", () => {
     expect(violations).toEqual([]);
   });
 
-  it("keeps shared/ free of Three.js, R3F, and any upward layer imports", () => {
-    const forbiddenLayers = new Set([
-      "app",
-      "shell",
-      "editors",
-      "features",
-      "viewport",
-      "editor-core",
-      "engine",
-      "io",
-    ]);
-    const violations: string[] = [];
-    for (const file of allFiles) {
+  it("has its layers one above the other: none imports from those above it, not even a type", () => {
+    const violations = allFiles.flatMap((file) => {
       const rel = relPath(file);
-      if (!rel.startsWith("shared/")) {
-        continue;
-      }
-      const src = readFileSync(file, "utf8");
-      for (const spec of collectImports(src)) {
-        if (/^(three|@react-three\/)/.test(spec)) {
-          violations.push(`${rel}: forbidden 3D renderer import "${spec}"`);
-          continue;
-        }
-        const resolved = resolveShowcaseImport(file, spec);
-        if (resolved !== null && forbiddenLayers.has(topLayerOf(resolved))) {
-          violations.push(`${rel}: forbidden upward import "${spec}" (-> ${resolved})`);
-        }
-      }
-    }
+      const above = Object.entries(ABOVE).flatMap(([layer, layers]) => (rel.startsWith(`${layer}/`) ? layers : []));
+      return collectImports(readFileSync(file, "utf8")).flatMap((spec) => {
+        const target = resolveShowcaseImport(file, spec);
+        return target !== null && above.includes(topLayerOf(target)) ? [`${rel} -> ${target}`] : [];
+      });
+    });
     expect(violations).toEqual([]);
   });
 
-  it("keeps engine/ free of features/, editors/, shell/, viewport/, and app/ imports", () => {
-    const forbiddenLayers = new Set(["features", "editors", "shell", "viewport", "app"]);
-    const violations: string[] = [];
-    for (const file of allFiles) {
-      const rel = relPath(file);
-      if (!rel.startsWith("engine/")) {
-        continue;
-      }
-      const src = readFileSync(file, "utf8");
-      for (const spec of collectImports(src)) {
-        const resolved = resolveShowcaseImport(file, spec);
-        if (resolved !== null && forbiddenLayers.has(topLayerOf(resolved))) {
-          violations.push(`${rel}: forbidden upward import "${spec}" (-> ${resolved})`);
-        }
-      }
-    }
-    expect(violations).toEqual([]);
-  });
-
-  it("keeps io/ free of features/, editors/, shell/, viewport/, and app/ imports", () => {
-    const forbiddenLayers = new Set(["features", "editors", "shell", "viewport", "app"]);
-    const violations: string[] = [];
-    for (const file of allFiles) {
-      const rel = relPath(file);
-      if (!rel.startsWith("io/")) {
-        continue;
-      }
-      const src = readFileSync(file, "utf8");
-      for (const spec of collectImports(src)) {
-        const resolved = resolveShowcaseImport(file, spec);
-        if (resolved !== null && forbiddenLayers.has(topLayerOf(resolved))) {
-          violations.push(`${rel}: forbidden upward import "${spec}" (-> ${resolved})`);
-        }
-      }
-    }
-    expect(violations).toEqual([]);
-  });
-
-  it("keeps editor-core/ free of features/, editors/, shell/, and viewport/ imports", () => {
-    const forbiddenLayers = new Set(["features", "editors", "shell", "viewport"]);
-    const violations: string[] = [];
-    for (const file of allFiles) {
-      const rel = relPath(file);
-      if (!rel.startsWith("editor-core/")) {
-        continue;
-      }
-      const src = readFileSync(file, "utf8");
-      for (const spec of collectImports(src)) {
-        const resolved = resolveShowcaseImport(file, spec);
-        if (resolved !== null && forbiddenLayers.has(topLayerOf(resolved))) {
-          violations.push(`${rel}: forbidden upward import "${spec}" (-> ${resolved})`);
-        }
-      }
-    }
-    expect(violations).toEqual([]);
+  it("keeps shared/ free of Three.js and R3F", () => {
+    const shared = allFiles.filter((file) => relPath(file).startsWith("shared/"));
+    const drawing = shared.filter((file) =>
+      collectImports(readFileSync(file, "utf8")).some((spec) => /^(three|@react-three\/)/.test(spec)),
+    );
+    expect(drawing.map(relPath)).toEqual([]);
   });
 
   it("forbids legacy shell/ui/Ribbon and shell/ux/use-ribbon files and imports", () => {
@@ -376,51 +320,6 @@ describe("showcase architecture boundaries", () => {
           /(?:^|\/)ui\/Ribbon(?:\.tsx)?$/.test(spec)
         ) {
           violations.push(`${relative(SHOWCASE_SRC, file).replace(/\\/g, "/")}: forbidden legacy ribbon import "${spec}"`);
-        }
-      }
-    }
-    expect(violations).toEqual([]);
-  });
-
-  it("keeps app/ free of editors/, shell/ free of viewport/, and viewport/ free of app/App imports", () => {
-    const violations: string[] = [];
-    for (const file of allFiles) {
-      const rel = relPath(file);
-      const src = readFileSync(file, "utf8");
-      for (const spec of collectImports(src)) {
-        const resolved = resolveShowcaseImport(file, spec);
-        if (resolved === null) {
-          continue;
-        }
-        if (rel.startsWith("app/") && topLayerOf(resolved) === "editors") {
-          violations.push(`${rel}: forbidden app -> editors import "${spec}" (-> ${resolved})`);
-        }
-        if (rel.startsWith("shell/") && topLayerOf(resolved) === "viewport") {
-          violations.push(`${rel}: forbidden shell -> viewport import "${spec}" (-> ${resolved})`);
-        }
-        if (rel.startsWith("viewport/") && resolved === "app/App") {
-          violations.push(`${rel}: forbidden viewport -> app/App import "${spec}" (-> ${resolved})`);
-        }
-      }
-    }
-    expect(violations).toEqual([]);
-  });
-
-  it("keeps viewport/ free of features/ and app/ui/feature-parts imports", () => {
-    const violations: string[] = [];
-    for (const file of allFiles) {
-      const rel = relPath(file);
-      if (!rel.startsWith("viewport/")) {
-        continue;
-      }
-      const src = readFileSync(file, "utf8");
-      for (const spec of collectImports(src)) {
-        const resolved = resolveShowcaseImport(file, spec);
-        if (
-          resolved !== null &&
-          (topLayerOf(resolved) === "features" || resolved === "app/ui/feature-parts")
-        ) {
-          violations.push(`${rel}: forbidden viewport -> ${resolved} import "${spec}"`);
         }
       }
     }
@@ -469,57 +368,6 @@ describe("showcase architecture boundaries", () => {
       return { scc, edges };
     });
     expect(details).toEqual([]);
-  });
-
-  it("keeps editor-core/{document,state}/ free of app/, editor-core/ free of app/ux/, and app/ux/ free of viewport/", () => {
-    const violations: string[] = [];
-    for (const file of allFiles) {
-      const rel = relPath(file);
-      const src = readFileSync(file, "utf8");
-      for (const spec of collectImports(src)) {
-        const resolved = resolveShowcaseImport(file, spec);
-        if (resolved === null) continue;
-        // editor-core/document/* and editor-core/state/* must never import from app/.
-        if (
-          (rel.startsWith("editor-core/document/") || rel.startsWith("editor-core/state/")) &&
-          topLayerOf(resolved) === "app"
-        ) {
-          violations.push(`${rel}: forbidden editor-core -> app import "${spec}" (-> ${resolved})`);
-        }
-        if (rel.startsWith("editor-core/") && resolved.startsWith("app/ux/")) {
-          violations.push(`${rel}: forbidden editor-core -> app/ux import "${spec}" (-> ${resolved})`);
-        }
-        if (rel.startsWith("app/ux/") && topLayerOf(resolved) === "viewport") {
-          violations.push(`${rel}: forbidden app/ux -> viewport import "${spec}" (-> ${resolved})`);
-        }
-      }
-      if (rel.startsWith("editor-core/commands/")) {
-        for (const edge of collectImportEdges(file, src)) {
-          if (!edge.runtime) continue;
-          const resolved = resolveShowcaseImport(file, edge.spec);
-          if (resolved !== null && topLayerOf(resolved) === "app") {
-            violations.push(`${rel}: forbidden runtime command -> app import "${edge.spec}" (-> ${resolved})`);
-          }
-        }
-      }
-    }
-    expect(violations).toEqual([]);
-  });
-
-  it("keeps features/ free of shell/ imports", () => {
-    const violations: string[] = [];
-    for (const file of allFiles) {
-      const rel = relPath(file);
-      if (!rel.startsWith("features/")) continue;
-      const src = readFileSync(file, "utf8");
-      for (const spec of collectImports(src)) {
-        const resolved = resolveShowcaseImport(file, spec);
-        if (resolved !== null && topLayerOf(resolved) === "shell") {
-          violations.push(`${rel}: forbidden features -> shell import "${spec}" (-> ${resolved})`);
-        }
-      }
-    }
-    expect(violations).toEqual([]);
   });
 
   it("forbids AppState, app/state, app-state, useApp, and useOptionalEditor across showcase src and test", () => {
@@ -704,7 +552,7 @@ describe("showcase architecture boundaries", () => {
     expect(violations).toEqual([]);
   });
 
-  it("forbids direct editor.pointer.register() calls in features/ and viewport/ (use editor.pointer.{modal,handles,scene} slots)", () => {
+  it("forbids direct editor.pointer.register() calls in features/ and viewport/: input is a tool's, or in a slot of editor.pointer.{handles,scene}", () => {
     const violations: string[] = [];
     for (const file of allFiles) {
       const rel = relPath(file);
@@ -713,7 +561,7 @@ describe("showcase architecture boundaries", () => {
       }
       const clean = stripComments(readFileSync(file, "utf8"));
       if (/\beditor\s*\??\.\s*pointer\s*\??\.\s*register\s*\(/.test(clean)) {
-        violations.push(`${rel}: direct editor.pointer.register() bypasses declarative editor.pointer.{modal,handles,scene} InputGroup slots`);
+        violations.push(`${rel}: direct editor.pointer.register() bypasses the tools' input and the slots of editor.pointer.{handles,scene}`);
       }
     }
     expect(violations).toEqual([]);
@@ -765,17 +613,16 @@ describe("showcase architecture boundaries", () => {
     expect([...SOURCES.keys()].filter((file) => !reached.has(file) && !file.endsWith(".d.ts"))).toEqual(waiting);
   });
 
-  it("keeps the SDK editor (its core, input groups, tools and stores) free of React, DOM, Three.js, R3F, and WASM imports", () => {
+  it("keeps the SDK editor free of React, DOM, Three.js, R3F, and WASM imports", () => {
     const sdkEditorDir = resolve(SHOWCASE_SRC, "../../../packages/fast-mesh-wasm/src/editor");
-    const sdkFiles = ["input-group.ts", "editor-core.ts", "tool.ts", "toolbox.ts", "external-store.ts"] as const;
+    const sdkFiles = readdirSync(sdkEditorDir);
+    expect(sdkFiles).toContain("editor-core.ts");
     const forbiddenSdkImport =
       /^(react|react-dom|three|@react-three\/|fast-mesh-wasm\/(react|r3f|three))|(?:^|\/)(?:react|r3f|three|wasm|wasm-threads|web|node|worker)(?:\/|$)|-wasm(?:\.[jt]s)?$|\.wasm(?:\?.*)?$/;
 
     const violations: string[] = [];
     for (const fileName of sdkFiles) {
-      const fullPath = join(sdkEditorDir, fileName);
-      expect(existsSync(fullPath)).toBe(true);
-      const src = readFileSync(fullPath, "utf8");
+      const src = readFileSync(join(sdkEditorDir, fileName), "utf8");
       const clean = stripComments(src);
       for (const spec of collectImports(clean)) {
         if (forbiddenSdkImport.test(spec)) {

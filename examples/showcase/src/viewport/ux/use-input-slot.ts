@@ -7,8 +7,6 @@ import { useViewportRuntime } from "./viewport-runtime";
 export interface UseInputSlotOptions {
   /** Only bind while active (default: `true`). */
   readonly active?: boolean;
-  /** Mouse tap slop override (retained for API compatibility). */
-  readonly tapSlopPx?: number;
   /**
    * When `true`, do not suppress dispatch while `runtime.dragging` is `true`
    * (used by passive observers like `useHoverRay` that guard `move` themselves

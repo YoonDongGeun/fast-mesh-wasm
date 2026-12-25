@@ -5,7 +5,7 @@
 // they take contours already read from `scene.section(handle, mesh)` and
 // readout rows already named through the app's items, and return file text.
 // The `download*` helpers wrap the File System Access picker fallback pattern
-// from `load/project.ts` (anchor download); they run only from click handlers.
+// from `io/project.ts` (anchor download); they run only from click handlers.
 import type { SectionContour } from "fast-mesh-wasm";
 import { type LengthUnit, toDisplayLength } from "../shared/ux/units";
 

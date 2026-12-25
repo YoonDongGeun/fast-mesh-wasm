@@ -1,5 +1,5 @@
-// Composes headless scene metadata, lifecycle, group, and visibility commands
-// backed by `EditorDocument` and `CommandRunner`.
+// The commands on the meshes as objects: their names, colours, locks and
+// groups, whether they show, copying and removing them.
 import type { MeshHandle } from "fast-mesh-wasm";
 import type { MirrorAxis, MirrorPlane } from "../../../engine/workbench-ops";
 import type { Item } from "../../document/editor-document";

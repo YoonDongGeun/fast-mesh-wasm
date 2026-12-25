@@ -36,6 +36,8 @@ import { type StrokeBrush, SculptStroke } from "../ux/sculpt-stroke";
  */
 export interface StrokeTool {
   readonly editor: Editor;
+  /** Aborted once the tool is left. */
+  readonly life: AbortSignal;
   readonly mask: LiveMask;
   getSnapshot(): SculptSettings;
   radiusOn(mesh: MeshHandle): number;
@@ -84,7 +86,7 @@ export class StrokeSession {
   /** `null` while a command runs or another edit is open. */
   static begin(tool: StrokeTool, item: Item, kind: StrokeKind): StrokeSession | null {
     const label = `Sculpt · ${kind.label} (${MESH_MODE_NAMES[meshModeOf(tool.getSnapshot())]})`;
-    const edit = tool.editor.edits.begin({ label, detail: item.name });
+    const edit = tool.editor.edits.begin({ label, detail: item.name, signal: tool.life });
     return edit === null ? null : new StrokeSession(tool, item, kind, edit);
   }
 

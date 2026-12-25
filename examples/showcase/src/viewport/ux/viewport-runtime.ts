@@ -1,6 +1,6 @@
-// Per-viewport 60Hz mutable runtime state (camera, canvas, bindings, gizmo,
-// orbit, the drag flag, hover). Instantiated per `ThreeViewportAdapter` so
-// multiple viewports can coexist in the same page with zero shared global state.
+// What a viewport has that changes with every frame, outside of React: camera,
+// canvas, bindings, gizmo, orbit, the drag flag, hover. Each
+// `ThreeViewportAdapter` has its own, so that a page can have several viewports.
 import type { MeshHandle } from "fast-mesh-wasm";
 import type { MeshBinding } from "fast-mesh-wasm/three";
 import { createContext, createElement, type ReactNode, useContext } from "react";
@@ -83,7 +83,7 @@ export class ViewportRuntime {
   }
 }
 
-/** Default singleton runtime kept for backward compatibility with legacy layers and tests. */
+/** What there is without a viewport: nothing is in it, unless a test puts it there. */
 export const defaultViewportRuntime = new ViewportRuntime();
 
 const ViewportRuntimeContext = createContext<ViewportRuntime>(defaultViewportRuntime);

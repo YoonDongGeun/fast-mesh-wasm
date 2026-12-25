@@ -3,8 +3,8 @@
 // section's contours out to DXF/SVG and the collision summary out to CSV,
 // each failure kept as the panel's message.
 //
-// Mesh encoding reuses `load/export`'s `exportMeshBytes`/`downloadMesh` (the
-// #104 encoders); contours and the report reuse `load/report`'s pure builders
+// Mesh encoding reuses `io/export`'s `exportMeshBytes`/`downloadMesh` (the
+// #104 encoders); contours and the report reuse `io/report`'s pure builders
 // (unit-tested, no `document`). The row and contour builders here are shared
 // with the test hook's headless exports.
 import type { MeshHandle, Scene } from "fast-mesh-wasm";

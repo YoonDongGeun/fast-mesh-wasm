@@ -49,7 +49,7 @@ const toast = () => w.editor.view.getSnapshot().toast?.message ?? null;
 describe("the viewport's context menu", () => {
   it.each([
     ["vp-ctx-duplicate", 'Duplicated "A.stl"', "Duplicate Mesh"],
-    ["vp-ctx-analyze-group", 'Created analyze group "A ↔ B"', "Create Group"],
+    ["vp-ctx-analyze-group", 'Created analyze group "A ↔ B"', "Create Analyze Group"],
   ])("tells of %s once it is done", async (action, message, row) => {
     act(() => w.editor.document.setMulti(action === "vp-ctx-duplicate" ? [] : [a.mesh, b.mesh]));
     let land = () => {};

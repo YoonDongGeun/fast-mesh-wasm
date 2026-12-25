@@ -1,5 +1,5 @@
-// Composes headless inspect & metrology commands directly over `EditorDocument`
-// (zero duplicate `ExternalStore`, zero `#reconcileHandles`).
+// The commands that inspect a mesh: surface fields, contours, measuring, fitted
+// primitives. What they find is kept in `EditorDocument`.
 import type { ContourSlice, FittedPrimitiveReport, MeasureResult, MeshHandle, Placement } from "fast-mesh-wasm";
 import type { AppliedSurfaceField } from "../../../engine/workbench-ops";
 import type { FieldSummary, Item } from "../../document/editor-document";

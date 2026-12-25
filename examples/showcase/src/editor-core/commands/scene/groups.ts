@@ -86,7 +86,7 @@ export function createSceneGroupCommands(deps: SceneGroupDeps): SceneGroupComman
             ? items.map((i) => withoutExtension(i.name)).join(" ↔ ")
             : `Analyze (${items.length})`;
         let made: string | undefined;
-        edit("scene:create-analyze-group", "Create Group", name, () => {
+        edit("scene:create-analyze-group", "Create Analyze Group", name, () => {
           if (host.document.createAnalyzeGroup(meshes, name) === null) {
             return;
           }

@@ -56,7 +56,7 @@ async function start(): Promise<void> {
     // What the first screen needs arrives while the engine starts.
     preloadFirstScreen();
     const { store, engine } = await starting;
-    // `?decimate=0` opts out of decimate-on-load (for testing; see load/big-file.ts).
+    // `?decimate=0` opts out of decimate-on-load (for testing; see io/big-file.ts).
     // An explicit param wins over the stored prefs; otherwise they stand.
     const decimate = params.get("decimate");
     const editor = createEditor(store, decimate === null ? {} : { decimateOnLoad: decimate !== "0" });

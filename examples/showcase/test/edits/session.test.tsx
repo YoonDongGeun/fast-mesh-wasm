@@ -145,7 +145,7 @@ it("keeps History and the engine together through every kind of edit, and goes t
     />
   );
   act(() => [sphere, box].forEach(({ mesh }, k) => w.editor.select(mesh, k > 0)));
-  await step("Create Group", button(tree, '[data-action="multi-create-analyze-group"]'));
+  await step("Create Analyze Group", button(tree, '[data-action="multi-create-analyze-group"]'));
   await step("Remove Mesh", async () => w.editor.commands.scene.remove.execute([box.mesh]));
 
   act(() => w.editor.view.setHistoryOpen(true));

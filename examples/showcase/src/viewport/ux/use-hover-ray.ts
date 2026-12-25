@@ -9,7 +9,7 @@ import { useEditor } from "../../editor-core/react";
 import { nearestCorner, raycastVisibleSurface } from "../../engine/ops/surface-raycast";
 import { HOVER_PERIOD_MS } from "./surface-raycast";
 import { tapSlop } from "./touch";
-import { useInputSlot } from "./use-viewport-interaction";
+import { useInputSlot } from "./use-input-slot";
 import { useViewportRuntime } from "./viewport-runtime";
 
 /**

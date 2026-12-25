@@ -1,5 +1,6 @@
-// Headless drawer-backed deferred CommandBus replacing DOM selector scraping.
-// Zero React, Three.js, or DOM globals (`document`/`window` never touched).
+// How the palette, a menu or a key asks something of a panel: by the name the
+// panel gave it. If the panel is not there yet, its tool is opened, and the
+// panel does it once it is. No React, Three.js, or DOM.
 import type { ToolId } from "./tool-catalog";
 
 /** Shared palette command item descriptor consumable by features without importing shell/. */

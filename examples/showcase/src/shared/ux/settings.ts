@@ -3,7 +3,7 @@
 // boundary softness, repair overlays, collision mode, decimate-on-load,
 // sculpt remesh, the navigation cube's projection, scale indicator and axis
 // basis, the build plate) and the last-used heatmap sliders (the collision colour
-// scale). Meshes and projects stay file-based (see load/project.ts), and
+// scale). Meshes and projects stay file-based (see io/project.ts), and
 // volume views keep their suggested-or-Bone preset: this is prefs only,
 // so a fresh profile gets the defaults and the scripted session
 // (scripts/showcase-check.mjs) never sees stored state.

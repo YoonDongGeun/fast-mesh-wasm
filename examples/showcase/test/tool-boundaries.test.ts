@@ -14,6 +14,15 @@ describe("the open tool", () => {
     expect(found).toEqual([]);
   });
 
+  it("is left step by step by Esc, by the gizmo, and by a button that puts down what is held", () => {
+    expect(filesWith(/\btoolbox\s*\.\s*back\s*\(/).filter((file) => !isTool(file))).toEqual([
+      "app/ux/use-keyboard-shortcuts.ts",
+      "editor-core/editor.ts",
+      "features/sculpt/ui/SculptMenu.tsx",
+      "features/transform/ui/PlacementHelpers.tsx",
+    ]);
+  });
+
   it("brings its tab and its panel: nothing else changes the tab", () => {
     expect(filesWith(/\b(?:setActiveTab|showTool)\s*\(/)).toEqual([
       "editor-core/editor.ts",

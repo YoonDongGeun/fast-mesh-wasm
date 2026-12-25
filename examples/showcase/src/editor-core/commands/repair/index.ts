@@ -1,5 +1,5 @@
-// Composes headless repair commands backed by `EditorDocument`, `RepairStateStore`,
-// and `CommandRunner` (zero manual Rust 0-change `markNoOp()` guards).
+// The commands that repair meshes. The numbers they go by and their last reports
+// are in `RepairStateStore`, the analysis they start from in `EditorDocument`.
 import type {
   AutoRepairReport,
   BridgeStats,

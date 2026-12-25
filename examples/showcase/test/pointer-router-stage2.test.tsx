@@ -16,7 +16,7 @@ import { EditorProvider } from "../src/editor-core/react";
 import { ThreeViewportAdapter } from "../src/viewport/ux/three-viewport-adapter";
 import { type ContextMenuHit, useContextMenuRaycast } from "../src/viewport/ux/use-context-menu-raycast";
 import { useViewportSelectionTap } from "../src/viewport/ux/use-selection-clicks";
-import { useInputSlot } from "../src/viewport/ux/use-viewport-interaction";
+import { useInputSlot } from "../src/viewport/ux/use-input-slot";
 import { ViewportRuntimeProvider } from "../src/viewport/ux/viewport-runtime";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

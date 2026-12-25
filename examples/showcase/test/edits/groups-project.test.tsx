@@ -87,7 +87,7 @@ describe("a group", () => {
     act(() => w.store.setDisplay(b.mesh, { visible: false }));
     pick(a, b);
     await expectOneEditPerClick(w, tree(), '[data-action="multi-create-analyze-group"]', {
-      label: "Create Group",
+      label: "Create Analyze Group",
       detail: "A ↔ B",
     });
     expect(groups().map((g) => [g.name, g.colored])).toEqual([
@@ -101,7 +101,7 @@ describe("a group", () => {
     pick(a, b, c);
     const panel = await mountPanel(w, tree());
     await expectOneEdit(w, {
-      label: "Create Group",
+      label: "Create Analyze Group",
       detail: "Analyze (3)",
       run: () => chooseFor(panel, b, "ctx-create-analyze-group"),
     });

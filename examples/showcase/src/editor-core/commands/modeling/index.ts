@@ -1,5 +1,5 @@
-// Composes headless modeling commands backed by `EditorDocument`, `ModelingStateStore`,
-// and `CommandRunner` (zero `#reconcileHandles`, zero `runInOneStep`).
+// The commands that make new shapes of meshes. The numbers they go by and their
+// last reports are in `ModelingStateStore`.
 import type {
   CutReport,
   ExtrudeBaseResult,

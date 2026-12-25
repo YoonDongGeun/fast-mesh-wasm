@@ -215,7 +215,7 @@ export class DeformTool extends ShowcaseTool<DeformState> {
       return null;
     }
     const pulled = pointerPull(this.scene.matrix4(mesh), at, camera.direction, ray);
-    const edit = this.editor.edits.begin({ label, detail: name });
+    const edit = this.editor.edits.begin({ label, detail: name, signal: this.life });
     if (edit === null) {
       return null;
     }

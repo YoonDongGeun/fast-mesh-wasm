@@ -9,7 +9,7 @@ import * as THREE from "three";
 import { useEditor } from "../../../editor-core/react";
 import { toolViewport } from "../../../editor-core/showcase-tool";
 import type { VolumePayload } from "../../../io/protocol";
-import { useInputSlot } from "../../../viewport/ux/use-viewport-interaction";
+import { useInputSlot } from "../../../viewport/ux/use-input-slot";
 import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 import type { SceneSliceQuads } from "../ui/SceneSlices";
 import { clampSlice, dragPlaneNormal, planeHit, sliceSteps } from "./slice-drag";

@@ -1,6 +1,6 @@
-// Headless showcase Editor extending `BaseEditorCore` from `fast-mesh-wasm/editor`.
-// Its state is `document` (the scene), `view` (the screen) and `toolbox` (the tools);
-// it changes through `commands` and `edits`. `pointer` owns the declarative `InputGroup`s.
+// The showcase's editor, without a page: `BaseEditorCore` of `fast-mesh-wasm/editor` with
+// what all parts of it share, `document` (the scene), `view` (the screen) and `toolbox` (the
+// tools). It changes through `commands` and `edits`; `pointer` hands out the input.
 import type { MeshHandle } from "fast-mesh-wasm";
 import { BaseEditorCore } from "fast-mesh-wasm/editor";
 import type { SceneStore } from "fast-mesh-wasm/store";
