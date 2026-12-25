@@ -195,6 +195,8 @@ describe("Stage 3 PointerRouter integration (handles, drags, and hover)", () => 
 
   it("a tool that is dragged holds the camera still, and lets go of it when a second finger lands", () => {
     const { store, editor, canvas, fakeOrbit } = makeRig();
+    const pressed = vi.fn<(finger: PointerEvent) => void>();
+    Object.assign(fakeOrbit, { _onPointerDown: pressed });
     addTools(editor, FaceSelectTool);
     const { marquee } = editor.toolbox.get(FaceSelectTool)!;
     const m1 = store.addMesh(new Float64Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), new Uint32Array([0, 1, 2]));
@@ -207,12 +209,15 @@ describe("Stage 3 PointerRouter integration (handles, drags, and hover)", () => 
     expect(fakeOrbit.enabled).toBe(false);
     canvas.dispatchEvent(pointerEvent("pointermove", { ...finger, clientX: 150, clientY: 120 }));
     expect(marquee.get()).toEqual({ kind: "box", points: [[50, 50], [150, 50], [150, 120], [50, 120]] });
+    expect(pressed).not.toHaveBeenCalled();
 
     canvas.dispatchEvent(
       pointerEvent("pointerdown", { clientX: 220, clientY: 120, pointerId: 11, pointerType: "touch", isPrimary: false }),
     );
     expect(marquee.get()).toBeNull();
     expect(fakeOrbit.enabled).toBe(true);
+    // The camera now has the first finger, where it is: the two pinch.
+    expect(pressed.mock.calls.map(([e]) => [e.pointerId, e.clientX, e.clientY])).toEqual([[10, 150, 120]]);
   });
 
   it("useHoverRay passively updates runtime.hover on move and clears on pointerleave", async () => {

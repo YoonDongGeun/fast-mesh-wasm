@@ -29,6 +29,8 @@ interface TrackedPress {
   readonly button: number;
   readonly pointerType: string;
   moved: boolean;
+  /** The last event of a finger whose press a handler has kept from the camera controls. */
+  kept: PointerEvent | null;
 }
 
 export interface CanvasInputAdapterOptions {
@@ -39,6 +41,8 @@ export interface CanvasInputAdapterOptions {
   readonly tapSlopPx?: number;
   /** Invoked when a deferred async `claimCapture()` acquires control mid-press. */
   readonly onDeferredCapture?: (info: PointerCaptureInfo) => void;
+  /** Hears of the finger the camera controls do not know of, when a second one is about to make it a pinch. */
+  readonly onFingerFreed?: (finger: PointerEvent) => void;
 }
 
 function safeSetPointerCapture(el: HTMLCanvasElement, pointerId: number): void {
@@ -66,6 +70,7 @@ export class CanvasInputAdapter {
   readonly #router: PointerRouter;
   readonly #tapSlopPx: number;
   readonly #onDeferredCapture?: (info: PointerCaptureInfo) => void;
+  readonly #onFingerFreed?: (finger: PointerEvent) => void;
   readonly #fingers = new FingerTracker();
   readonly #raycaster = new THREE.Raycaster();
   readonly #downMap = new Map<number, TrackedPress>();
@@ -82,6 +87,7 @@ export class CanvasInputAdapter {
     this.#router = options.router;
     this.#tapSlopPx = options.tapSlopPx ?? DEFAULT_TAP_SLOP_PX;
     this.#onDeferredCapture = options.onDeferredCapture;
+    this.#onFingerFreed = options.onFingerFreed;
 
     this.#offCapture = this.#router.onCaptureChange((info) => {
       if (info !== null) {
@@ -243,6 +249,12 @@ export class CanvasInputAdapter {
       }
       this.#pendingTap = null;
       this.#router.cancelActiveCapture("multitouch");
+      for (const press of this.#downMap.values()) {
+        if (press.kept !== null) {
+          this.#onFingerFreed?.(press.kept);
+          press.kept = null;
+        }
+      }
       this.#router.dispatchPointer(this.#buildPointerSample("down", e, true));
       return;
     }
@@ -254,20 +266,23 @@ export class CanvasInputAdapter {
     }
     this.#pendingTap = null;
 
-    this.#downMap.set(e.pointerId, {
+    const press: TrackedPress = {
       x: e.clientX,
       y: e.clientY,
       button: e.button,
       pointerType,
       moved: false,
-    });
+      kept: null,
+    };
+    this.#downMap.set(e.pointerId, press);
 
     const decision = this.#router.dispatchPointer(this.#buildPointerSample("down", e, false));
     if (decision === "capture") {
       safeSetPointerCapture(this.#canvas, e.pointerId);
+    }
+    if (decision !== "pass") {
       e.stopImmediatePropagation();
-    } else if (decision === "consume") {
-      e.stopImmediatePropagation();
+      press.kept = pointerType === "touch" ? e : null;
     }
   };
 
@@ -278,6 +293,9 @@ export class CanvasInputAdapter {
     const pointerType = e.pointerType || "mouse";
     const isExtra = this.isExtraFinger(pointerType, e.pointerId);
     const down = this.#downMap.get(e.pointerId);
+    if (down !== undefined && down.kept !== null) {
+      down.kept = e;
+    }
     if (down !== undefined && !down.moved) {
       const limit = tapSlop(down.pointerType, this.#tapSlopPx);
       if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > limit) {

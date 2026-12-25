@@ -16,6 +16,7 @@ import {
 } from "../../editor-core";
 import { CanvasInputAdapter } from "./canvas-input-adapter";
 import { getMeshMaterialCache, type MeshMaterialCache } from "./mesh-material-cache";
+import { giveToCamera } from "./touch";
 import { defaultViewportRuntime, ViewportRuntime } from "./viewport-runtime";
 
 export interface ThreeViewportAdapterOptions {
@@ -178,6 +179,12 @@ export class ThreeViewportAdapter implements ViewportRenderer<CameraPreset, Came
       router: this.#editor.pointer,
       onDeferredCapture: () => {
         this.#syncOrbitEnabled();
+      },
+      onFingerFreed: (finger) => {
+        const orbit = this.#viewport?.orbit ?? this.runtime.orbit;
+        if (orbit !== null && orbit !== undefined) {
+          giveToCamera(orbit, finger);
+        }
       },
     });
   }

@@ -1,6 +1,7 @@
 // What touch changes for the canvas's pointer listeners: only the first finger
 // on the canvas may start a tool, whatever is touching the rest of the page,
 // and a tap's finger jitters further than a mouse.
+import type { TrackballControls } from "three/addons/controls/TrackballControls.js";
 
 /** How far (CSS px) a finger may wander during a tap. Chrome's own click slop is 15. */
 const TOUCH_TAP_SLOP = 16;
@@ -128,6 +129,16 @@ export function watchFingers(canvas: HTMLElement): () => void {
  */
 export function isExtraFinger(e: { pointerType: string; pointerId: number }): boolean {
   return e.pointerType === "touch" && fingers.isExtra(e.pointerId);
+}
+
+/**
+ * Gives the camera a finger whose press a tool had for itself. The next finger
+ * then pinches with it; alone in TrackballControls's hands, that one would turn
+ * the view, and by the way of both.
+ */
+export function giveToCamera(controls: TrackballControls, finger: PointerEvent): void {
+  // Its listener for presses: the event itself is not to go round the page again.
+  (controls as unknown as { _onPointerDown(e: PointerEvent): void })._onPointerDown(finger);
 }
 
 /** How far a press may travel and still be a tap: `mouseSlop` unless the press was a finger. */

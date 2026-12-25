@@ -9,7 +9,7 @@
 import type { MeshHandle, Scene } from "fast-mesh-wasm";
 import { createSceneStore } from "fast-mesh-wasm/store";
 import * as THREE from "three";
-import type { TrackballControls } from "three/addons/controls/TrackballControls.js";
+import { TrackballControls } from "three/addons/controls/TrackballControls.js";
 import { describe, expect, it, vi } from "vitest";
 import { Editor, type PointerDispatchContext, type PointerRay } from "../src/editor-core";
 import { CanvasInputAdapter } from "../src/viewport/ux/canvas-input-adapter";
@@ -214,6 +214,60 @@ describe("CanvasInputAdapter & ThreeViewportAdapter", () => {
 
     unbind();
     detach();
+    editor.dispose();
+    canvas.remove();
+  });
+
+  it("lets a second finger pinch at once where a tool has taken the first at its press", () => {
+    const { editor, canvas, camera, adapter } = makeSetup();
+    canvas.setPointerCapture = () => {};
+    canvas.releasePointerCapture = () => {};
+    const orbit = new TrackballControls(camera, canvas);
+    orbit.staticMoving = true;
+    orbit.handleResize();
+    const detach = editor.scene.attach(adapter);
+    const unbind = adapter.bindViewport({ canvas, getCamera: () => camera, orbit });
+    editor.pointer.register({
+      id: "drag-tool",
+      layer: "modal",
+      onPointer: (s, { isCaptured }) => {
+        if (isCaptured) {
+          return "consume";
+        }
+        return s.phase === "down" && !s.isExtraFinger ? "capture" : "pass";
+      },
+    });
+    const finger = (type: string, pointerId: number, clientX: number, clientY: number) => {
+      const touch = { clientX, clientY, pointerId, pointerType: "touch", isPrimary: pointerId === 1 };
+      canvas.dispatchEvent(pointerEvent(type, touch));
+      orbit.update();
+    };
+    const seen = () => camera.position.clone().sub(orbit.target);
+
+    finger("pointerdown", 1, 100, 100);
+    finger("pointermove", 1, 160, 100);
+    expect(camera.position.toArray()).toEqual([0, 0, 5]);
+
+    // From 100 apart to 200: nearer, and not turned.
+    finger("pointerdown", 2, 260, 100);
+    expect(camera.position.toArray()).toEqual([0, 0, 5]);
+    finger("pointermove", 1, 110, 100);
+    finger("pointermove", 2, 310, 100);
+    const pinched = seen();
+    expect(pinched.length()).toBeLessThan(4);
+    expect(pinched.angleTo(new THREE.Vector3(0, 0, 1))).toBeCloseTo(0, 6);
+
+    // The finger that stays turns the camera on from there.
+    finger("pointerup", 1, 110, 100);
+    finger("pointermove", 2, 312, 100);
+    expect(seen().length()).toBeCloseTo(pinched.length(), 6);
+    expect(seen().angleTo(pinched)).toBeGreaterThan(0);
+    expect(seen().angleTo(pinched)).toBeLessThan(0.1);
+    finger("pointerup", 2, 312, 100);
+
+    unbind();
+    detach();
+    orbit.dispose();
     editor.dispose();
     canvas.remove();
   });
