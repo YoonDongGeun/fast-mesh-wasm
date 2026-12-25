@@ -1,8 +1,9 @@
 // The panel of free-form deformation (#193): the method and its numbers, what a
 // drag in the viewport does, and what stays where it is.
 import type { ComponentType } from "react";
-import { useEditor, useSubTool } from "../../../editor-core/react";
+import { useEditor, useSubTool, useUnlock } from "../../../editor-core/react";
 import type { SubToolOf } from "../../../editor-core/tool-catalog";
+import { LockedNote } from "../../../shared/ui/LockedNote";
 import type { DeformMethod } from "../ux/deform-settings";
 import { useDeform } from "../ux/use-deform";
 import { DeformArapSection } from "./DeformArapSection";
@@ -29,12 +30,14 @@ const VIEWPORT_TOOLS: readonly { id: SubToolOf<"deform"> | null; label: string }
 
 export function DeformPanel() {
   const editor = useEditor();
+  const unlock = useUnlock();
   const on = useSubTool("deform");
   const { tool, settings, item } = useDeform();
   const { method, report } = settings;
   const Section = METHODS.find(({ id }) => id === method)!.Section;
   return (
     <div className="panel">
+      <LockedNote item={item} onUnlock={unlock} />
       <div className="op">
         <div className="op-head">
           <h4>Free-Form Deformation</h4>

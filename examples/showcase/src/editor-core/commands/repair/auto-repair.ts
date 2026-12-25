@@ -14,6 +14,7 @@ import {
   formatRepairOpReport,
   voxelSizeField,
 } from "../../../shared/domain/repair-options";
+import { mayChange } from "../../lock-guard";
 import { type AsyncEditorCommand, defineAsyncCommand } from "../define-command";
 import { describeAutoRepairSummary } from "./format";
 import type { AutoRepairCommandOptions, RepairCommandDeps } from "./state";
@@ -26,7 +27,7 @@ export function createAutoRepairCommand(
   return defineAsyncCommand({
     id: "repair:auto",
     label: "Auto repair",
-    canExecute: (options) => resolveTarget(options?.mesh) !== null,
+    canExecute: (options) => mayChange(resolveTarget(options?.mesh)),
     execute: async (options) => {
       const target = resolveTarget(options?.mesh);
       if (target === null) {
@@ -48,7 +49,8 @@ export function createAutoRepairCommand(
       const scene = host.store.scene as Scene | WorkerScene;
       const settings = { weldTolerance, minTriangles, maxEdges, fair };
 
-      return run("repair:auto", "Auto repair", target, async () => {
+      const step = { id: "repair:auto", label: "Auto repair", target, changes: [target.mesh] };
+      return run(step, async () => {
         if (preset === "general" && siOverride === "auto") {
           const inspectSi = options?.checkSelfIntersections === true;
           const analyzeOpts = inspectSi

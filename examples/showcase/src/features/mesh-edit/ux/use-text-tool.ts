@@ -135,7 +135,7 @@ export function useTextTool() {
     const { life } = tool;
     const place = { name: name.trim() === "" ? defaultTextName(text.text) : name.trim(), centre, rotationDeg };
     const onError = (e: unknown) => setError(message(e));
-    const item = await runner.run({ label: ADD_MESH, detail: place.name, onError }, async () => {
+    const item = await runner.run({ label: ADD_MESH, detail: place.name, changes: [], onError }, async () => {
       const mesh = built?.key === key ? built.mesh : buildTextMesh(font, text, { centreZ: true });
       if (mesh.indices.length === 0) {
         throw new Error("The text has no letters to build.");

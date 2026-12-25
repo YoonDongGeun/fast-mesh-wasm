@@ -1,8 +1,9 @@
 // Destructive plane cut modeling command routed directly through `CommandRunner`.
 import type { CutReport } from "fast-mesh-wasm";
 import { runPlaneCut } from "../../../engine/workbench-ops";
+import { mayChange } from "../../lock-guard";
 import { type AsyncEditorCommand, defineAsyncCommand } from "../define-command";
-import { resolveMutableTarget } from "./format";
+import { resolveTarget } from "./format";
 import type { ModelingCommandDeps, PlaneCutCommandOptions } from "./state";
 
 export function createPlaneCutCommand(
@@ -13,14 +14,15 @@ export function createPlaneCutCommand(
   return defineAsyncCommand({
     id: "modeling:plane-cut",
     label: "Plane cut",
-    canExecute: (options) => resolveMutableTarget(host, options?.mesh) !== null,
+    canExecute: (options) => mayChange(resolveTarget(host, options?.mesh)),
     execute: async (options) => {
-      const target = resolveMutableTarget(host, options?.mesh);
+      const target = resolveTarget(host, options?.mesh);
       if (target === null) {
         return undefined;
       }
       const snap = state.getSnapshot();
-      return runStep("modeling:plane-cut", "Plane cut", target.name, async () => {
+      const step = { id: "modeling:plane-cut", label: "Plane cut", detail: target.name, changes: [target.mesh] };
+      return runStep(step, async () => {
         const r = await runPlaneCut({
           store: host.store,
           mesh: target.mesh,

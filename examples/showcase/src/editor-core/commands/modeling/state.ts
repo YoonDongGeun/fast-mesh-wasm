@@ -1,7 +1,7 @@
 // Parameter state, option contracts, defaults, and pure validators for `ModelingCommands`.
 // Zero React, Three.js, DOM, or `features/` imports.
 import type { BooleanMethod, BooleanOp, MeshHandle } from "fast-mesh-wasm";
-import { ExternalStore } from "fast-mesh-wasm/editor";
+import { type CommandRunOptions, ExternalStore } from "fast-mesh-wasm/editor";
 import type { BooleanOperation, CutAxis, CutKeepSide, OffsetModeAlgorithm } from "../../../engine/workbench-ops";
 import type { Item } from "../../document/editor-document";
 import type { CommandContext } from "../define-command";
@@ -192,10 +192,9 @@ export interface ModelingCommandDeps {
   readonly host: ModelingCommandHost;
   readonly state: ModelingStateStore;
   isDisposed(): boolean;
+  /** Runs `fn` as one edit, and reports what came of it. */
   runStep<T>(
-    id: string,
-    label: string,
-    detail: string,
+    step: Required<Pick<CommandRunOptions, "id" | "label" | "detail" | "changes">>,
     fn: () => Promise<{ value: T; text: string }>,
   ): Promise<T | undefined>;
 }

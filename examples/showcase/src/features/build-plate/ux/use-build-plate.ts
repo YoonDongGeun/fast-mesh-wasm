@@ -47,9 +47,11 @@ export function useBuildPlate(store: SceneStore) {
     view.setBuildPlate({ visible: true });
     const targets = arrangeTargets(scope, items, multi, selection, (m) => meshVisible(store, m));
     const detail = targets.length === 1 ? targets[0].name : `${targets.length} items`;
+    // It leaves the locked ones where they are, and its report names them.
+    const changes = targets.filter((item) => !item.locked).map((item) => item.mesh);
     const onError = (e: unknown) =>
       setReport({ text: e instanceof Error ? e.message : String(e), left: [], error: true });
-    const done = await runner.run({ label: ARRANGE, detail, onError }, () =>
+    const done = await runner.run({ label: ARRANGE, detail, changes, onError }, () =>
       arrangeMeshes({ store, app: document, items: targets, plate: view.getSnapshot().buildPlate }),
     );
     if (done !== undefined) {

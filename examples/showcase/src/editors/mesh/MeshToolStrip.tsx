@@ -81,7 +81,10 @@ export function MeshToolStrip() {
   const runQuickRepair = async (id: string, label: string, op: Parameters<typeof store.repair>[1]) => {
     if (targetMesh === null) return;
     const detail = editor.document.itemOf(targetMesh)?.name;
-    const report = await editor.runner.run({ id, label, detail }, async () => store.repair(targetMesh, op));
+    const step = { id, label, detail };
+    const report = await editor.runner.run({ ...step, changes: [targetMesh] }, async () =>
+      store.repair(targetMesh, op),
+    );
     if (report !== undefined) {
       editor.view.showToast(`${label} applied (Ctrl+Z to undo)`, "success");
     }

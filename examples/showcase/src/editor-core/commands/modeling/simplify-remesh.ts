@@ -4,13 +4,14 @@ import { hasLiveTriangles, trianglesOf } from "../../../engine/ops/live-triangle
 import { runIsotropicRemesh, runSimplify, runSubdivide } from "../../../engine/workbench-ops";
 import { describeReport } from "../../../shared/domain/repair-metrics";
 import type { Item } from "../../document/editor-document";
+import { mayChange } from "../../lock-guard";
 import { type AsyncEditorCommand, defineAsyncCommand } from "../define-command";
 import {
   clampRemeshIterations,
   defaultTargetEdge,
   describeIsotropicRemesh,
   meanEdgeStats,
-  resolveMutableTarget,
+  resolveTarget,
 } from "./format";
 import {
   DEFAULT_CREASE_ANGLE_DEG,
@@ -63,7 +64,7 @@ export function createSimplifyRemeshCommands(deps: ModelingCommandDeps): Modelin
   };
 
   const resolveRemeshTarget = (options?: RemeshCommandOptions): Item | null => {
-    const target = resolveMutableTarget(host, options?.mesh);
+    const target = resolveTarget(host, options?.mesh);
     const asked = options?.targetEdge ?? state.getSnapshot().remeshTargetEdge;
     return target === null || edgeToAimAt(target, asked) === null ? null : target;
   };
@@ -72,15 +73,16 @@ export function createSimplifyRemeshCommands(deps: ModelingCommandDeps): Modelin
     simplify: defineAsyncCommand({
       id: "modeling:simplify",
       label: "Simplify",
-      canExecute: (options) => resolveMutableTarget(host, options?.mesh) !== null,
+      canExecute: (options) => mayChange(resolveTarget(host, options?.mesh)),
       execute: async (options) => {
-        const target = resolveMutableTarget(host, options?.mesh);
+        const target = resolveTarget(host, options?.mesh);
         if (target === null) {
           return undefined;
         }
         const snap = state.getSnapshot();
         const preserveBoundary = options?.preserveBoundary ?? snap.simplifyPreserveBoundary;
-        return runStep("modeling:simplify", "Simplify", target.name, async () => {
+        const step = { id: "modeling:simplify", label: "Simplify", detail: target.name, changes: [target.mesh] };
+        return runStep(step, async () => {
           const targetTriangles = trianglesToLeave(target, options ?? {}, snap);
           const r = await runSimplify({ store: host.store, mesh: target.mesh, targetTriangles, preserveBoundary });
           return { value: r, text: describeReport("simplify", r, host.view.getSnapshot().units) };
@@ -91,14 +93,15 @@ export function createSimplifyRemeshCommands(deps: ModelingCommandDeps): Modelin
     subdivide: defineAsyncCommand({
       id: "modeling:subdivide",
       label: "Subdivide",
-      canExecute: (options) => resolveMutableTarget(host, options?.mesh) !== null,
+      canExecute: (options) => mayChange(resolveTarget(host, options?.mesh)),
       execute: async (options) => {
-        const target = resolveMutableTarget(host, options?.mesh);
+        const target = resolveTarget(host, options?.mesh);
         if (target === null) {
           return undefined;
         }
         const levels = options?.iterations ?? state.getSnapshot().subdivideIterations;
-        return runStep("modeling:subdivide", "Subdivide", target.name, async () => {
+        const step = { id: "modeling:subdivide", label: "Subdivide", detail: target.name, changes: [target.mesh] };
+        return runStep(step, async () => {
           const r = await runSubdivide({ store: host.store, mesh: target.mesh, levels });
           return { value: r, text: describeReport("subdivide", r, host.view.getSnapshot().units) };
         });
@@ -108,7 +111,7 @@ export function createSimplifyRemeshCommands(deps: ModelingCommandDeps): Modelin
     remesh: defineAsyncCommand({
       id: "modeling:remesh",
       label: "Isotropic remesh",
-      canExecute: (options) => resolveRemeshTarget(options) !== null,
+      canExecute: (options) => mayChange(resolveRemeshTarget(options)),
       execute: async (options) => {
         const target = resolveRemeshTarget(options);
         if (target === null) {
@@ -119,7 +122,8 @@ export function createSimplifyRemeshCommands(deps: ModelingCommandDeps): Modelin
         const iterations = clampRemeshIterations(options?.iterations ?? snap.remeshIterations);
         const { lockBoundaries = true, preserveCreases: lockCreases = true } = options ?? {};
         const creases = lockCreases ? { creaseAngleDeg: options?.creaseAngleDeg ?? DEFAULT_CREASE_ANGLE_DEG } : {};
-        return runStep("modeling:remesh", "Isotropic remesh", target.name, async () => {
+        const step = { id: "modeling:remesh", label: "Isotropic remesh", detail: target.name, changes: [target.mesh] };
+        return runStep(step, async () => {
           const targetEdgeLength = edgeToAimAt(target, asked);
           if (targetEdgeLength === null) {
             throw new Error("There are no triangles left to remesh.");

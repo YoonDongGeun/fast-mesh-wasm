@@ -3,7 +3,8 @@
 import { useSelection } from "fast-mesh-wasm/react";
 import { useCallback, useRef, useState } from "react";
 import { alignMeshes } from "../../../editor-core/commands/transform";
-import { useCommandRunner, useDocument, useEditor, useView } from "../../../editor-core/react";
+import { useCommandRunner, useDocument, useEditor, useUnlock, useView } from "../../../editor-core/react";
+import { LockedNote } from "../../../shared/ui/LockedNote";
 import { IcpAlignSection } from "./IcpAlignSection";
 import { LandmarkAlignSection } from "./LandmarkAlignSection";
 import { MultistageAlignSection } from "./MultistageAlignSection";
@@ -13,6 +14,7 @@ type AlignBusyKey = "icp" | "multi" | "sym";
 
 export function AlignPanel() {
   const editor = useEditor();
+  const unlock = useUnlock();
   const runner = useCommandRunner(editor);
   const [selection] = useSelection();
   const items = useDocument((s) => s.items);
@@ -36,7 +38,8 @@ export function AlignPanel() {
 
   const meshes = alignMeshes({ items, alignPair }, selection);
   const [resolvedMoving, resolvedFixed] = [meshes?.moving ?? null, meshes?.fixed ?? null];
-  const movingLocked = items.some((i) => i.mesh === resolvedMoving && i.locked);
+  const moving = items.find((i) => i.mesh === resolvedMoving);
+  const movingLocked = moving?.locked === true;
   const anyBusy = runner.busy || busyBy.icp || busyBy.multi || busyBy.sym;
   const canMulti =
     !anyBusy &&
@@ -53,6 +56,7 @@ export function AlignPanel() {
         <p className="muted">Load at least two meshes to run rigid ICP registration.</p>
       ) : (
         <>
+          <LockedNote item={moving} onUnlock={unlock} />
           <IcpAlignSection
             items={items}
             units={units}

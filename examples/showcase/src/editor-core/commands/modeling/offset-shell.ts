@@ -3,8 +3,9 @@ import type { OffsetReport, ShellReport } from "fast-mesh-wasm";
 import { type OffsetModeAlgorithm, runOffset, runShell } from "../../../engine/workbench-ops";
 import { describeReport } from "../../../shared/domain/repair-metrics";
 import type { Item } from "../../document/editor-document";
+import { mayChange } from "../../lock-guard";
 import { type AsyncEditorCommand, defineAsyncCommand } from "../define-command";
-import { resolveMutableTarget } from "./format";
+import { resolveTarget } from "./format";
 import {
   type ModelingCommandDeps,
   offsetBlocked,
@@ -23,7 +24,7 @@ export function createOffsetShellCommands(deps: ModelingCommandDeps): ModelingOf
   const resolveOffsetArgs = (
     options?: OffsetCommandOptions,
   ): { target: Item; distance: number; algorithm: OffsetModeAlgorithm; voxelSize: number | undefined } | null => {
-    const target = resolveMutableTarget(host, options?.mesh);
+    const target = resolveTarget(host, options?.mesh);
     if (target === null) {
       return null;
     }
@@ -51,20 +52,16 @@ export function createOffsetShellCommands(deps: ModelingCommandDeps): ModelingOf
     offset: defineAsyncCommand({
       id: "modeling:offset",
       label: "Offset",
-      canExecute: (options) => resolveOffsetArgs(options) !== null,
+      canExecute: (options) => mayChange(resolveOffsetArgs(options)?.target),
       execute: async (options) => {
         const resolved = resolveOffsetArgs(options);
         if (resolved === null) {
           return undefined;
         }
-        return runStep("modeling:offset", "Offset", resolved.target.name, async () => {
-          const r = await runOffset({
-            store: host.store,
-            mesh: resolved.target.mesh,
-            distance: resolved.distance,
-            algorithm: resolved.algorithm,
-            voxelSize: resolved.voxelSize,
-          });
+        const { target, distance, algorithm, voxelSize } = resolved;
+        const step = { id: "modeling:offset", label: "Offset", detail: target.name, changes: [target.mesh] };
+        return runStep(step, async () => {
+          const r = await runOffset({ store: host.store, mesh: target.mesh, distance, algorithm, voxelSize });
           return { value: r, text: describeReport("offset", r, host.view.getSnapshot().units) };
         });
       },
@@ -75,15 +72,16 @@ export function createOffsetShellCommands(deps: ModelingCommandDeps): ModelingOf
       label: "Shell",
       canExecute: (options) => {
         const thickness = options?.thickness ?? state.getSnapshot().shellThickness;
-        return resolveMutableTarget(host, options?.mesh) !== null && Number.isFinite(thickness) && thickness > 0;
+        return mayChange(resolveTarget(host, options?.mesh)) && Number.isFinite(thickness) && thickness > 0;
       },
       execute: async (options) => {
-        const target = resolveMutableTarget(host, options?.mesh);
+        const target = resolveTarget(host, options?.mesh);
         const thickness = options?.thickness ?? state.getSnapshot().shellThickness;
         if (target === null || !Number.isFinite(thickness) || !(thickness > 0)) {
           return undefined;
         }
-        return runStep("modeling:shell", "Shell", target.name, async () => {
+        const step = { id: "modeling:shell", label: "Shell", detail: target.name, changes: [target.mesh] };
+        return runStep(step, async () => {
           const r = await runShell({ store: host.store, mesh: target.mesh, thickness });
           return { value: r, text: describeReport("shell", r, host.view.getSnapshot().units) };
         });

@@ -71,7 +71,7 @@ describe("faces that are selected", () => {
       const box = add("Box", cube());
       const select = () => w.editor.document.setSelectedFaces(box.id, FACES);
       const failAt = [[on === "repair" ? w.scene.repair : w.scene, name] as const];
-      const edit = { label, detail: "Box", failAt };
+      const edit = { label, detail: "Box", failAt, staysOn: true };
       await expectOneEditPerClick(w, <ViewportSelectionBar />, `[data-vsb-action="${action}"]`, edit, select);
     });
   }
@@ -151,6 +151,7 @@ describe("the repair strip", () => {
         label,
         detail: "Box",
         failAt: [[w.scene, "repair"]],
+        staysOn: true,
       });
     });
   }

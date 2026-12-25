@@ -10,6 +10,7 @@ import {
 } from "../../../engine/workbench-ops";
 import { worldExtent } from "../../../shared/domain/repair-metrics";
 import { facesToChange } from "../../document/selected-faces";
+import { mayChange } from "../../lock-guard";
 import { type AsyncEditorCommand, defineAsyncCommand } from "../define-command";
 import {
   defaultWrapGap,
@@ -40,7 +41,7 @@ export function createRepairCleanupAndWrapCommands(deps: RepairCommandDeps): Rep
     denoise: defineAsyncCommand({
       id: "repair:denoise",
       label: "Denoise",
-      canExecute: (options) => resolveTarget(options?.mesh) !== null,
+      canExecute: (options) => mayChange(resolveTarget(options?.mesh)),
       execute: async (options) => {
         const target = resolveTarget(options?.mesh);
         if (target === null) {
@@ -50,7 +51,7 @@ export function createRepairCleanupAndWrapCommands(deps: RepairCommandDeps): Rep
         const iterations = options?.iterations ?? snap.denoiseIterations;
         const strength = options?.strength ?? snap.denoiseStrength;
         const featureAngle = options?.featureAngle ?? snap.denoiseFeatureAngle;
-        return run("repair:denoise", "Denoise", target, async () => {
+        return run({ id: "repair:denoise", label: "Denoise", target, changes: [target.mesh] }, async () => {
           const report = await runDenoise({
             store: host.store,
             mesh: target.mesh,
@@ -74,7 +75,7 @@ export function createRepairCleanupAndWrapCommands(deps: RepairCommandDeps): Rep
     delaunayFlips: defineAsyncCommand({
       id: "repair:delaunay-flips",
       label: "Delaunay flips",
-      canExecute: (options) => resolveTarget(options?.mesh) !== null,
+      canExecute: (options) => mayChange(resolveTarget(options?.mesh)),
       execute: async (options) => {
         const target = resolveTarget(options?.mesh);
         if (target === null) {
@@ -82,7 +83,8 @@ export function createRepairCleanupAndWrapCommands(deps: RepairCommandDeps): Rep
         }
         const snap = state.getSnapshot();
         const dihedralLimit = options?.dihedralLimit ?? snap.delaunayDihedralLimit;
-        return run("repair:delaunay-flips", "Delaunay flips", target, async () => {
+        const step = { id: "repair:delaunay-flips", label: "Delaunay flips", target, changes: [target.mesh] };
+        return run(step, async () => {
           const report = await runDelaunayFlips({
             store: host.store,
             mesh: target.mesh,
@@ -118,7 +120,7 @@ export function createRepairCleanupAndWrapCommands(deps: RepairCommandDeps): Rep
         const project = options?.project ?? snap.wrapProject;
         const gapInput = options?.gap !== undefined ? options.gap : snap.wrapGap;
 
-        return run("repair:wrap", "Wrap", sources[0], async () => {
+        return run({ id: "repair:wrap", label: "Wrap", target: sources[0], changes: [] }, async () => {
           const gap = Math.max(0, gapInput ?? defaultWrapGap(worldExtent(host.store.scene, sources)));
           const wrapOptions: WrapOptions = { gap, project };
           if (sizing === "voxel" && voxelSize !== null && voxelSize > 0) {

@@ -142,17 +142,25 @@ export class RepairStateStore extends ExternalStore<RepairCommandState> {
   }
 }
 
+export interface RepairStep {
+  readonly id: string;
+  readonly label: string;
+  readonly target: Item;
+  /** The meshes it repairs, `[]` when it only makes a new one. */
+  readonly changes: readonly MeshHandle[];
+}
+
 /** Internal shared context passed to each repair command submodule. */
 export interface RepairCommandDeps {
   readonly host: RepairCommandHost;
   readonly state: RepairStateStore;
   units(): LengthUnit;
+  /** The mesh a command is to repair: the one given, or else the selected one. None while another command runs. */
   resolveTarget(mesh?: MeshHandle): Item | null;
   resolveWrapSources(handles?: readonly MeshHandle[]): Item[] | null;
+  /** Runs `fn` as one edit named after `target`, and reports what came of it. */
   run<T>(
-    id: string,
-    label: string,
-    detailTarget: Item,
+    step: RepairStep,
     fn: () => Promise<{
       value: T;
       reportMesh: MeshHandle;

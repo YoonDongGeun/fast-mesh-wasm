@@ -5,7 +5,7 @@ import { useDeform } from "../ux/use-deform";
 import { NumberField, VectorField } from "./DeformFields";
 
 export function DeformFfdSection() {
-  const { tool, settings, item, rig, busy } = useDeform();
+  const { tool, settings, item, rig, busy, canApply } = useDeform();
   const { dims, basis, padding, outsideMode, step } = settings.ffd;
   const { lattice } = rig;
   return (
@@ -108,7 +108,7 @@ export function DeformFfdSection() {
             <button type="button" disabled={busy} onClick={() => tool.moveControlPoint()}>
               Move Control Point
             </button>
-            <button type="button" className="primary" disabled={busy} onClick={() => void tool.apply("ffd")}>
+            <button type="button" className="primary" disabled={!canApply} onClick={() => void tool.apply("ffd")}>
               Apply FFD
             </button>
           </div>

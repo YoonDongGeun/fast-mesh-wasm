@@ -106,7 +106,7 @@ export function SceneTreeRow(props: SceneTreeRowProps) {
               disabled={runner.busy}
               onChange={(e) => editor.commands.scene.setLocked.execute(e.currentTarget.checked, [item.mesh])}
             />
-            Lock Transform
+            Lock
           </label>
           <label className="field">
             Shading

@@ -323,7 +323,7 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
                   locked,
                   targets.map((t) => t.mesh),
                 );
-                view.showToast(locked ? "Transform locked" : "Transform unlocked", "info");
+                view.showToast(locked ? "Locked" : "Unlocked", "info");
               }}
               onDuplicate={(item) =>
                 editor.edits.whenIdle(() => {
@@ -333,9 +333,6 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
                 })
               }
               onMirror={(item) => {
-                if (!editor.commands.scene.mirror.canExecute("x", item.mesh)) {
-                  return;
-                }
                 const prevError = editor.runner.getSnapshot().lastError;
                 void editor.commands.scene.mirror.execute("x", item.mesh).then((ok) => {
                   if (ok === true) {
@@ -348,15 +345,15 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
                   }
                 });
               }}
-              onRemove={(targets) => {
-                editor.commands.scene.remove.execute(targets.map((t) => t.mesh));
-                view.showToast(
-                  targets.length === 1
-                    ? `Removed "${targets[0].name}" (Ctrl+Z to undo)`
-                    : `Removed ${targets.length} meshes (Ctrl+Z to undo)`,
-                  "info",
-                );
-              }}
+              onRemove={(targets) =>
+                editor.edits.whenIdle(() => {
+                  const removed = editor.commands.scene.remove.execute(targets.map((t) => t.mesh));
+                  if (removed !== undefined && removed.length > 0) {
+                    const what = removed.length === 1 ? `"${removed[0].name}"` : `${removed.length} meshes`;
+                    view.showToast(`Removed ${what} (Ctrl+Z to undo)`, "info");
+                  }
+                })
+              }
               onResetView={onResetView}
               onClose={() => setVpMenu(null)}
             />

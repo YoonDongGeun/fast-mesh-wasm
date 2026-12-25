@@ -98,7 +98,7 @@ export function ModelingDrainSection(props: {
         </button>
         <button
           type="button"
-          disabled={disabled}
+          disabled={disabled || activeItem?.locked}
           data-modeling-drain-center
           onClick={() => {
             if (activeItem !== null) {

@@ -3,6 +3,7 @@
 import type { MeshHandle, PlacementInput } from "fast-mesh-wasm";
 import { applyTransform as applyTransformOp, placeMesh } from "../../../engine/ops/placement-ops";
 import { moveToOrigin, type UpAxis } from "../../../shared/domain/placement-math";
+import { mayChange } from "../../lock-guard";
 import {
   type AsyncEditorCommand,
   defineAsyncCommand,
@@ -18,7 +19,7 @@ export interface TransformPlacementCommands {
 }
 
 export function createTransformPlacementCommands(deps: TransformCommandDeps): TransformPlacementCommands {
-  const { host, state, isDisposed, resolveMutableTarget } = deps;
+  const { host, state, isDisposed, resolveTarget } = deps;
 
   const onError = (err: unknown) => {
     if (!isDisposed()) {
@@ -30,9 +31,9 @@ export function createTransformPlacementCommands(deps: TransformCommandDeps): Tr
     moveToOriginCenter: defineSyncCommand({
       id: "transform:move-to-origin-center",
       label: "Move to Origin (Center)",
-      canExecute: (mesh) => resolveMutableTarget(mesh) !== null,
+      canExecute: (mesh) => mayChange(resolveTarget(mesh)),
       execute: (mesh) => {
-        const target = resolveMutableTarget(mesh);
+        const target = resolveTarget(mesh);
         if (target === null) {
           return undefined;
         }
@@ -41,6 +42,7 @@ export function createTransformPlacementCommands(deps: TransformCommandDeps): Tr
             id: "transform:move-to-origin-center",
             label: "Move to Origin (Center)",
             detail: target.name,
+            changes: [target.mesh],
             onError,
           },
           () => {
@@ -56,9 +58,9 @@ export function createTransformPlacementCommands(deps: TransformCommandDeps): Tr
     moveToOriginBottom: defineSyncCommand({
       id: "transform:move-to-origin-bottom",
       label: "Move to Origin (Bottom)",
-      canExecute: (mesh) => resolveMutableTarget(mesh) !== null,
+      canExecute: (mesh) => mayChange(resolveTarget(mesh)),
       execute: (mesh, upAxis) => {
-        const target = resolveMutableTarget(mesh);
+        const target = resolveTarget(mesh);
         if (target === null) {
           return undefined;
         }
@@ -68,6 +70,7 @@ export function createTransformPlacementCommands(deps: TransformCommandDeps): Tr
             id: "transform:move-to-origin-bottom",
             label: "Move to Origin (Bottom)",
             detail: target.name,
+            changes: [target.mesh],
             onError,
           },
           () => {
@@ -81,9 +84,9 @@ export function createTransformPlacementCommands(deps: TransformCommandDeps): Tr
     applyTransform: defineAsyncCommand({
       id: "transform:apply-transform",
       label: "Apply Transform",
-      canExecute: (mesh) => resolveMutableTarget(mesh) !== null,
+      canExecute: (mesh) => mayChange(resolveTarget(mesh)),
       execute: async (mesh) => {
-        const target = resolveMutableTarget(mesh);
+        const target = resolveTarget(mesh);
         if (target === null) {
           return undefined;
         }
@@ -92,6 +95,7 @@ export function createTransformPlacementCommands(deps: TransformCommandDeps): Tr
             id: "transform:apply-transform",
             label: "Apply Transform",
             detail: target.name,
+            changes: [target.mesh],
             onError,
           },
           async (ctx) => {

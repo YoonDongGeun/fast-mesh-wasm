@@ -201,7 +201,8 @@ export function useLattice(args: {
     // The walls it previews are about to be real.
     setPreviewing(false);
     const onError = (e: unknown) => setReport({ text: `Lattice failed: ${message(e)}`, error: true });
-    const text = await editor.runner.run({ label: FILL, detail: item.name, onError }, async () => {
+    const step = { label: FILL, detail: item.name, onError };
+    const text = await editor.runner.run({ ...step, changes: [item.mesh] }, async () => {
       // Lengths by default go by the size that the mesh has now.
       const { lengths, options } = optionsFor(item);
       const r = await fillLattice({ store, mesh: item.mesh, options });

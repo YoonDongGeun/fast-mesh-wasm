@@ -435,6 +435,22 @@ input[type="range"] {
 .report.error {
   color: var(--error);
 }
+/* A mesh is locked, and the buttons that would change it are off. */
+.locked-note {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 8px;
+  padding: 6px 8px;
+  border-radius: var(--radius);
+  border-left: 3px solid var(--warn);
+  background: var(--panel-2);
+}
+.locked-note > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .busy .progress {
   display: inline-block;
   vertical-align: middle;

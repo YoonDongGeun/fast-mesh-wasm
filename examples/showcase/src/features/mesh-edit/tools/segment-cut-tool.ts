@@ -20,6 +20,14 @@ export interface SegmentCutState {
   readonly report: { readonly text: string; readonly error: boolean } | null;
 }
 
+export interface CutStep {
+  readonly label: string;
+  /** What the report starts with when it fails. */
+  readonly failed: string;
+  /** Whether the mesh stays as it is, next to what is cut out of it. */
+  readonly keepsMesh?: boolean;
+}
+
 export class SegmentCutTool extends ShowcaseTool<SegmentCutState> {
   readonly id = "segmentCut";
   readonly line = new LineCutTool(this);
@@ -60,8 +68,8 @@ export class SegmentCutTool extends ShowcaseTool<SegmentCutState> {
     this.seeds.refresh();
   }
 
-  /** Runs a cut as one edit. `undefined` if it failed, and the report says why, or if another command runs. */
-  async cut<T>(label: string, failed: string, run: (item: Item) => Promise<T>): Promise<T | undefined> {
+  /** Runs a cut as one edit. `undefined` if it failed, and the report says why, or if it could not start. */
+  async cut<T>({ label, failed, keepsMesh = false }: CutStep, run: (item: Item) => Promise<T>): Promise<T | undefined> {
     const { document, runner } = this.editor;
     const { mesh } = this.getSnapshot();
     const item = mesh === null ? undefined : document.itemOf(mesh);
@@ -69,7 +77,8 @@ export class SegmentCutTool extends ShowcaseTool<SegmentCutState> {
       return undefined;
     }
     const onError = (err: unknown) => this.fail(failed, err);
-    return runner.run({ label, detail: item.name, onError }, () => {
+    const changes = keepsMesh ? [] : [item.mesh];
+    return runner.run({ label, detail: item.name, changes, onError }, () => {
       this.patch({ report: null });
       return run(document.itemOf(item.mesh) ?? item);
     });

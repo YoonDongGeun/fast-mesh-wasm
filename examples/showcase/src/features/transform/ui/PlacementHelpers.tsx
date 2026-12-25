@@ -104,7 +104,6 @@ export function PlacementHelpers(props: { selectedItem: Item; onBaked?: () => vo
       >
         {busy ? "Applying..." : "Apply Transform"}
       </button>
-      {selectedItem.locked ? <p className="muted">Unlock the mesh to place it.</p> : null}
       {pick !== null ? <PickPrompt tool={placement.picks[pick]} /> : null}
       {report?.mesh === selectedItem.mesh ? (
         <p className={report.error ? "report error" : "report"} data-placement-report>

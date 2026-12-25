@@ -126,7 +126,9 @@ function RemoveButton(props: { polyline: Polyline }) {
       data-polyline-remove={name}
       disabled={busy}
       onClick={() =>
-        runner.runSync({ label: EDIT_POLYLINES, detail: name }, () => removePolylines(document, store, [id]))
+        runner.runSync({ label: EDIT_POLYLINES, detail: name, changes: [] }, () =>
+          removePolylines(document, store, [id]),
+        )
       }
     >
       Remove

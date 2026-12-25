@@ -105,6 +105,21 @@ const by = ([x, y]: PagePoint, dx: number, dy = 0): PagePoint => [x + dx, y + dy
 
 for (const drag of DRAGS) {
   describe(`a ${drag.label} is an edit`, () => {
+    it("does not start on a locked mesh, and says why", async () => {
+      await drag.arm();
+      act(() => w.editor.document.setMeshLocked(item.mesh, true));
+      const [before, handles, at] = [positions(), drag.handles(), drag.at()];
+      await v.press(at);
+      await answered();
+      await v.move(by(at, 20));
+      await v.release(by(at, 20));
+      await settle();
+      expect(positions()).toEqual(before);
+      expect(drag.handles()).toEqual(handles);
+      expect(w.counts()).toEqual(allDone());
+      expect(w.editor.view.getSnapshot().toast?.message).toContain('"Ball" is locked');
+    });
+
     it("is one step and one row, however often it moves", async () => {
       await drag.arm();
       const before = positions();

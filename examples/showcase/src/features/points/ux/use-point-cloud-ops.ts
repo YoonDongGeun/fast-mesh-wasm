@@ -190,7 +190,7 @@ export function usePointCloudOps(store: SceneStore, activeItem: Item | null, clo
     }
     setError(null);
     const name = reconstructName.trim() || `Reconstructed (${reconstructMethod})`;
-    await runner.run({ label: RECONSTRUCT, detail: name, onError }, async () => {
+    await runner.run({ label: RECONSTRUCT, detail: name, changes: [], onError }, async () => {
       const k = Math.max(3, Math.min(Math.max(3, cloud.count - 1), Math.round(reconstructK)));
       const workingCloud = cloud.hasNormals ? cloud : (await localWasm()).pointCloudEstimateNormals(cloud, k);
       const mesh = await inspect.reconstructPointCloud(workingCloud, {
@@ -217,7 +217,7 @@ export function usePointCloudOps(store: SceneStore, activeItem: Item | null, clo
     }
     setError(null);
     const name = "Point cloud hull";
-    await runner.run({ label: HULL, detail: name, onError }, async () => {
+    await runner.run({ label: HULL, detail: name, changes: [], onError }, async () => {
       const r = await runConvexHull({ store, app: document, name, points: cloud });
       commitCloud(cloud, `Convex hull ${describeHull({ ...r, name: r.item.name })}`);
     });

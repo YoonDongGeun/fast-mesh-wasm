@@ -3,6 +3,7 @@
 // when it was clicked: it goes when the mesh changes, and with the selection.
 import type { GeodesicMethod, MeshHandle } from "fast-mesh-wasm";
 import type { CommandRunOptions } from "fast-mesh-wasm/editor";
+import type { Item } from "../../../editor-core/document/types";
 import type { Editor } from "../../../editor-core/editor";
 import { ShowcaseTool, watch } from "../../../editor-core/showcase-tool";
 import { surfacePicksChanged } from "../ux/surface-paths";
@@ -65,10 +66,14 @@ export class InspectMetrologyTool extends ShowcaseTool<{ readonly method: Geodes
    * Cuts the mesh along the path, as one edit. That uses up all that was
    * clicked; if it fails, the mesh is as it was, and so is what was clicked.
    */
-  async cut(options: CommandRunOptions, run: () => Promise<string>): Promise<string | undefined> {
+  async cut(
+    { mesh, name }: Item,
+    step: Pick<CommandRunOptions, "label" | "onError">,
+    run: () => Promise<string>,
+  ): Promise<string | undefined> {
     const { runner, store } = this.editor;
     let began = false;
-    const done = await runner.run(options, () => {
+    const done = await runner.run({ ...step, detail: name, changes: [mesh] }, () => {
       store.commitFrame(); // What was done to the mesh before is not the cut's.
       began = this.#cutting = true;
       return run();

@@ -171,8 +171,10 @@ export function installTestHook(
     /** Runs a repair on the named mesh, as a panel would. */
     runRepair: (name: string, op: RepairOp) => {
       const { mesh } = find(name);
-      const options = { label: "Repair", detail: name, reentrant: "throw", rethrow: true } as const;
-      return editor.runner.run(options, async () => store.repair(mesh, op));
+      return editor.runner.run(
+        { label: "Repair", detail: name, changes: [mesh], reentrant: "throw", rethrow: true },
+        async () => store.repair(mesh, op),
+      );
     },
     /** The painted mask's vertex slots, ascending; `null` without one. */
     sculptMask: () => {

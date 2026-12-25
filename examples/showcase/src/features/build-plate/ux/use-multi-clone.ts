@@ -25,7 +25,7 @@ export function useMultiClone(store: SceneStore, selectedItem: Item | null) {
     if (!ready || selectedItem === null) return;
     setReport(null);
     const onError = (e: unknown) => setReport({ text: e instanceof Error ? e.message : String(e), error: true });
-    const copies = await runner.run({ label: CLONE, detail: selectedItem.name, onError }, () =>
+    const copies = await runner.run({ label: CLONE, detail: selectedItem.name, changes: [], onError }, () =>
       cloneMesh({ store, app: document, item: selectedItem, layout, up }),
     );
     if (copies !== undefined) {

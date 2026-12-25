@@ -91,11 +91,6 @@ export function LandmarkAlignSection(props: LandmarkAlignSectionProps) {
           {problem}
         </p>
       ) : null}
-      {movingLocked ? (
-        <p className="muted" data-align-locked>
-          Unlock the moving mesh to align it by landmarks or coarse + ICP.
-        </p>
-      ) : null}
       {error !== null ? (
         <p className="report error" data-align-landmark-error>
           {error}

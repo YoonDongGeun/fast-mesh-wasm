@@ -56,7 +56,7 @@ export class PlacementTool extends ShowcaseTool<PlacementState> {
     const { document, runner, store } = this.editor;
     const { axes } = this;
     const onError = (err: unknown) => this.#report(mesh, err instanceof Error ? err.message : String(err), true);
-    runner.runSync({ label: way.label, detail: document.itemOf(mesh)?.name, onError }, () => {
+    runner.runSync({ label: way.label, detail: document.itemOf(mesh)?.name, changes: [mesh], onError }, () => {
       const placed = placeMesh(store, mesh, (it) => {
         const inWorld = spots.map(({ point, normal }) => planeToWorld(it.matrix, point, normal));
         return way.place(it, inWorld, axes);

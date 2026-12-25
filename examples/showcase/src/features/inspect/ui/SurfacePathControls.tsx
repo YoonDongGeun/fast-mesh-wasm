@@ -9,7 +9,9 @@ import {
   useStoreSlice,
   useSubTool,
   useTool,
+  useUnlock,
 } from "../../../editor-core/react";
+import { LockedNote } from "../../../shared/ui/LockedNote";
 import type { LengthUnit } from "../../../shared/ux/units";
 import { InspectMetrologyTool } from "../tools/inspect-metrology-tool";
 import { PATH_CUTS } from "../tools/surface-path-tool";
@@ -22,6 +24,7 @@ export function SurfacePathControls(props: {
 }) {
   const { item, unit } = props;
   const editor = useEditor();
+  const unlock = useUnlock();
   const tool = useTool(InspectMetrologyTool).path;
   const { path, tracing, error, status } = useStoreSlice(tool, (s) => s);
   const { busy, activeLabel } = useCommandRunner();
@@ -146,7 +149,7 @@ export function SurfacePathControls(props: {
             : "Close the loop to trim or split along it."}
         </p>
       )}
-      {locked && closed ? <p className="muted small">The mesh is locked: unlock it to cut.</p> : null}
+      <LockedNote item={closed ? item : null} onUnlock={unlock} />
       {cutting ? <p className="muted busy">Cutting along the loop...</p> : null}
       {status === null ? null : (
         <p className="report" data-path-status>

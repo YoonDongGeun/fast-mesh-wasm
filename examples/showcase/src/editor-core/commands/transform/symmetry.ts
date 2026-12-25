@@ -7,6 +7,7 @@ import type { SymmetryPlaneShown } from "../../../shared/domain/align-types";
 import { liveVertexIds } from "../../../shared/domain/mesh-verts";
 import { planeToLocal, planeToWorld } from "../../../shared/domain/placement-math";
 import type { Item } from "../../document/editor-document";
+import { mayChange } from "../../lock-guard";
 import { type AsyncEditorCommand, defineAsyncCommand } from "../define-command";
 import { errorMessage, type MirrorAcrossSymmetryCommandOptions, type TransformCommandDeps } from "./state";
 
@@ -29,10 +30,7 @@ export function createTransformSymmetryCommands(deps: TransformCommandDeps): Tra
       return null;
     }
     const target = resolveLiveItem(options?.mesh ?? plane.mesh);
-    if (target === null || target.locked) {
-      return null;
-    }
-    return { target, plane };
+    return target === null ? null : { target, plane };
   };
 
   const onError = (err: unknown) => {
@@ -87,7 +85,7 @@ export function createTransformSymmetryCommands(deps: TransformCommandDeps): Tra
     mirrorAcrossSymmetry: defineAsyncCommand({
       id: "transform:mirror-across-symmetry",
       label: "Mirror Across Symmetry",
-      canExecute: (options) => resolveSymmetryMirror(options) !== null,
+      canExecute: (options) => mayChange(resolveSymmetryMirror(options)?.target),
       execute: async (options) => {
         const resolved = resolveSymmetryMirror(options);
         if (resolved === null) {
@@ -98,6 +96,7 @@ export function createTransformSymmetryCommands(deps: TransformCommandDeps): Tra
             id: "transform:mirror-across-symmetry",
             label: "Mirror Across Symmetry",
             detail: resolved.target.name,
+            changes: [resolved.target.mesh],
             onError,
           },
           async (ctx) => {

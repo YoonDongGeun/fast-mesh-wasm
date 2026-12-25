@@ -113,7 +113,7 @@ export function useCreatePrimitive(initialKind: PrimitiveShapeKind) {
     const { life } = tool;
     const place = { name: name.trim() === "" ? spec.label : name.trim(), centre, rotationDeg };
     const onError = (e: unknown) => setError(message(e));
-    const item = await runner.run({ label: ADD_MESH, detail: place.name, onError }, async () => {
+    const item = await runner.run({ label: ADD_MESH, detail: place.name, changes: [], onError }, async () => {
       const mesh = generated?.key === shapeKey ? generated.mesh : await generateShape(store.scene, shape);
       const added = addPrimitive(store, document, mesh, place);
       await allLanded(store, document, [added]);

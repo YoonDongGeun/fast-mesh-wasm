@@ -135,7 +135,8 @@ export class SeedSplitTool extends ShowcaseTool<SeedSplitState> {
       return;
     }
     const { seeds, labels } = parts;
-    const made = await this.#tool.cut(seedSplitLabel(partCount(parts)), "Segment split failed", async (item) => {
+    const step = { label: seedSplitLabel(partCount(parts)), failed: "Segment split failed", keepsMesh: keepOriginal };
+    const made = await this.#tool.cut(step, async (item) => {
       if (shape !== this.#shape) {
         throw new Error("the mesh has changed since its segments were worked out");
       }

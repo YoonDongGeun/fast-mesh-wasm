@@ -11,7 +11,7 @@ import {
   useRef,
   useSyncExternalStore,
 } from "react";
-import type { EditorDocumentSnapshot } from "./document/types";
+import type { EditorDocumentSnapshot, Item } from "./document/types";
 import type { Editor } from "./editor";
 import {
   type ShowcaseTool,
@@ -112,6 +112,12 @@ function usePresentTool<S>(read: (toolbox: ShowcaseToolBox) => S): S {
   );
   const getSaid = () => read(toolbox);
   return useSyncExternalStore(subscribe, getSaid, getSaid);
+}
+
+/** Unlocks a mesh: what a `LockedNote` offers. */
+export function useUnlock(): (item: Item) => void {
+  const { setLocked } = useEditor().commands.scene;
+  return (item) => setLocked.execute(false, [item.mesh]);
 }
 
 /** Subscribes to `editor.runner` state (falling back to idle when `editor` is absent). */

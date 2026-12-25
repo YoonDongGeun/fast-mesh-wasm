@@ -80,12 +80,13 @@ export class ModelingCommands {
       host,
       state: this.#state,
       isDisposed: () => this.#disposed,
-      runStep: (id, label, detail, fn) =>
+      runStep: ({ id, label, detail, changes }, fn) =>
         host.runner.run(
           {
             id,
             label,
             detail,
+            changes,
             onError: (err) => {
               if (!this.#disposed) {
                 this.#state.update({ report: { label, text: errorMessage(err), error: true } });

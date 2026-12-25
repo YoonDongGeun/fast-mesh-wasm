@@ -94,7 +94,7 @@ export function ModelingHollowSection(props: {
       <button
         type="button"
         className="primary modeling-primary-cta"
-        disabled={disabled}
+        disabled={disabled || activeItem?.locked}
         data-modeling-hollow-run
         onClick={() => {
           if (activeItem !== null) {

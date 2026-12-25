@@ -66,7 +66,8 @@ export class StampTool extends ShowcaseTool<StampParams> {
   async #press({ mesh, name }: Item, where: () => SurfacePoint): Promise<void> {
     const { document, runner, store } = this.editor;
     const params = this.getSnapshot();
-    await runner.run({ label: "Surface Stamp", detail: name }, async () => {
+    const changes = params.mode === "keepSeparate" ? [] : [mesh];
+    await runner.run({ label: "Surface Stamp", detail: name, changes }, async () => {
       const { point, normal } = where();
       const targetName = document.itemOf(mesh)?.name ?? name;
       const at = { target: mesh, targetName, hitPoint: point, hitNormal: normal };

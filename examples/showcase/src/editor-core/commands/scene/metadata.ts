@@ -21,7 +21,10 @@ export interface SceneMetadataCommands {
 export function createSceneMetadataCommands(deps: SceneMetadataDeps): SceneMetadataCommands {
   const { host, resolveItem, resolveItems } = deps;
 
-  /** Sets one value of a mesh as one edit; it leaves no step when the mesh has that value already. */
+  /**
+   * Sets one value of a mesh as one edit; it leaves no step when the mesh has
+   * that value already. None of these is held by a lock: they reshape nothing.
+   */
   const setValue = <T>(
     { id, label, bytes = 16 }: { id: string; label: string; bytes?: number },
     target: Item | null,
@@ -29,7 +32,7 @@ export function createSceneMetadataCommands(deps: SceneMetadataDeps): SceneMetad
     read: (item: Item) => T,
     write: (mesh: MeshHandle, value: T) => void,
   ): void => {
-    host.runner.runSync({ id, label, detail: target?.name }, (ctx) => {
+    host.runner.runSync({ id, label, detail: target?.name, changes: [] }, (ctx) => {
       // As it is now: what was asked for before this command may have changed it.
       const item = target === null ? undefined : host.document.itemOf(target.mesh);
       if (item === undefined || read(item) === value) {
@@ -79,7 +82,7 @@ export function createSceneMetadataCommands(deps: SceneMetadataDeps): SceneMetad
           named.length === 1
             ? [`${verb} Mesh`, named[0].name]
             : [`${verb} ${named.length} Meshes`, `${named.length} items`];
-        host.runner.runSync({ id: "scene:set-locked", label, detail }, (ctx) => {
+        host.runner.runSync({ id: "scene:set-locked", label, detail, changes: [] }, (ctx) => {
           const changed = unlike();
           if (changed.length === 0) {
             ctx.markNoOp();

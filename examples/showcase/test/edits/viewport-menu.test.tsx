@@ -33,15 +33,20 @@ afterEach(async () => {
   w.dispose();
 });
 
-/** Right-clicks A, and chooses `action` in what opens. */
-async function choose(action: string): Promise<void> {
+/** Right-clicks A: the row `action` of what opens. */
+async function rowOf(action: string): Promise<HTMLButtonElement> {
   const ray = () => ({ origin: [0, 0, 5], direction: [0, 0, -1] }) as const;
   await act(async () => {
     w.editor.pointer.dispatchContextMenu({ clientX: 40, clientY: 40, shiftKey: false, ray: ray as never });
   });
-  const button = () => document.querySelector<HTMLButtonElement>(`[data-action="${action}"]`);
-  await untilDrawn(() => expect(button()).not.toBeNull());
-  await act(async () => button()!.click());
+  const row = () => document.querySelector<HTMLButtonElement>(`[data-action="${action}"]`);
+  await untilDrawn(() => expect(row()).not.toBeNull());
+  return row()!;
+}
+/** Right-clicks A, and chooses `action` in what opens. */
+async function choose(action: string): Promise<void> {
+  const row = await rowOf(action);
+  await act(async () => row.click());
 }
 
 const toast = () => w.editor.view.getSnapshot().toast?.message ?? null;
@@ -64,6 +69,29 @@ describe("the viewport's context menu", () => {
     });
     expect(toast()).toBe(message);
     expect(w.counts()).toEqual(allDone("Before", row));
+  });
+});
+
+describe("the viewport's context menu on a locked mesh", () => {
+  it("removes those that are not locked, and tells of these only", async () => {
+    act(() => {
+      w.editor.document.setMulti([a.mesh, b.mesh]);
+      w.editor.document.setMeshLocked(b.mesh, true);
+    });
+    expect((await rowOf("vp-ctx-remove")).textContent).toBe("Remove 1 Mesh");
+    await choose("vp-ctx-remove");
+    await act(async () => w.settle());
+    expect(w.editor.document.getSnapshot().items.map((i) => i.name)).toEqual(["B.stl"]);
+    expect(toast()).toBe('Removed "A.stl" (Ctrl+Z to undo)');
+  });
+
+  it("offers to unlock it, and nothing that would be refused", async () => {
+    act(() => w.editor.document.setMeshLocked(a.mesh, true));
+    expect((await rowOf("vp-ctx-mirror")).disabled).toBe(true);
+    expect((await rowOf("vp-ctx-remove")).disabled).toBe(true);
+    await choose("vp-ctx-lock");
+    expect(w.editor.document.itemOf(a.mesh)?.locked).toBe(false);
+    expect(toast()).toBe("Unlocked");
   });
 });
 

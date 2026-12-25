@@ -214,7 +214,7 @@ export function useReliefTool() {
     // Asked for at once: the image goes with the dialog, which may be closed while the command waits.
     const sampled = heightImageGrid(image.id, w, h, { scale: params.maxHeight, invert: params.invert });
     sampled.catch(() => {});
-    const added = await editor.runner.run({ label: ADD_MESH, detail: named, onError }, async () =>
+    const added = await editor.runner.run({ label: ADD_MESH, detail: named, changes: [], onError }, async () =>
       runAddRelief({
         store,
         app: editor.document,

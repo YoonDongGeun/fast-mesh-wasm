@@ -11,13 +11,15 @@ import type {
 import { askInPlace } from "../../../engine/ops/ask-in-place";
 import { fitAt } from "../../../shared/domain/primitive-fit";
 import type { Item } from "../../document/editor-document";
+import { mayChange } from "../../lock-guard";
 import { type AsyncEditorCommand, type CommandContext, defineAsyncCommand } from "../define-command";
 
 export interface PrimitiveFitCommandDeps {
   readonly host: Pick<CommandContext, "store" | "document" | "runner">;
   isDisposed(): boolean;
   resolveLiveTarget(mesh?: MeshHandle): Item | null;
-  resolveMutableTarget(mesh?: MeshHandle): Item | null;
+  /** The mesh a command is to change: {@link resolveLiveTarget}, but none while another command runs. */
+  resolveTarget(mesh?: MeshHandle): Item | null;
 }
 
 export interface FitPrimitiveCommandOptions {
@@ -44,7 +46,7 @@ export interface InspectPrimitiveFitCommands {
 }
 
 export function createPrimitiveFitCommands(deps: PrimitiveFitCommandDeps): InspectPrimitiveFitCommands {
-  const { host, isDisposed, resolveLiveTarget, resolveMutableTarget } = deps;
+  const { host, isDisposed, resolveLiveTarget, resolveTarget } = deps;
 
   /** The primitive that was fitted to a mesh, where the mesh lies now. */
   const fittedTo = (mesh: MeshHandle): FittedPrimitive | null => {
@@ -53,7 +55,7 @@ export function createPrimitiveFitCommands(deps: PrimitiveFitCommandDeps): Inspe
   };
 
   const resolveAlign = (options?: AlignToFittedPrimitiveCommandOptions): Item | null => {
-    const target = resolveMutableTarget(options?.mesh);
+    const target = resolveTarget(options?.mesh);
     if (target === null || typeof host.store.scene.inspect?.alignToFittedPrimitive !== "function") {
       return null;
     }
@@ -96,7 +98,7 @@ export function createPrimitiveFitCommands(deps: PrimitiveFitCommandDeps): Inspe
     alignToFittedPrimitive: defineAsyncCommand({
       id: "inspect:align-to-fitted-primitive",
       label: "Align to Fitted Primitive",
-      canExecute: (options) => resolveAlign(options) !== null,
+      canExecute: (options) => mayChange(resolveAlign(options)),
       execute: async (options) => {
         const target = resolveAlign(options);
         if (target === null) {
@@ -107,7 +109,7 @@ export function createPrimitiveFitCommands(deps: PrimitiveFitCommandDeps): Inspe
             id: "inspect:align-to-fitted-primitive",
             label: "Align to Fitted Primitive",
             detail: target.name,
-            recordHistory: true,
+            changes: [target.mesh],
           },
           async (ctx) => {
             const primitive = options?.primitive ?? fittedTo(target.mesh);

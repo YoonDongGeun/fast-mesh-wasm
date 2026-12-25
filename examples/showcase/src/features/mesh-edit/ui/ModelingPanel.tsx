@@ -5,9 +5,17 @@
 import { useScene, useSelection } from "fast-mesh-wasm/react";
 import { useEffect, useState } from "react";
 import { cutRangeAlong, hullMeshName, simplifyTargetFor } from "../../../editor-core/commands";
-import { useCommandRunner, useDocument, useEditor, useStoreSlice, useView } from "../../../editor-core/react";
+import {
+  useCommandRunner,
+  useDocument,
+  useEditor,
+  useStoreSlice,
+  useUnlock,
+  useView,
+} from "../../../editor-core/react";
 import { extractLiveMeshData } from "../../../engine/workbench-ops";
 import { hullSources } from "../../../shared/domain/repair-metrics";
+import { LockedNote } from "../../../shared/ui/LockedNote";
 import { computeLocalExtents } from "../../transform/ux/transform-math";
 import { localToWorld } from "../ux/batch-boolean";
 import { useHollow } from "../ux/use-hollow";
@@ -37,9 +45,13 @@ export type ModelingToolId =
   | "drain"
   | "stamp";
 
+/** What makes a new mesh, or says itself which of its meshes is locked. */
+const LEAVES_ACTIVE: ReadonlySet<ModelingToolId | null> = new Set(["boolean", "batchBoolean", "convexHull"]);
+
 export function ModelingPanel(props: { tool?: ModelingToolId | null }) {
   const { tool = null } = props;
   const editor = useEditor();
+  const unlock = useUnlock();
   const cmd = editor.commands.modeling;
   const m = useStoreSlice(cmd.state, (s) => s);
   const runner = useCommandRunner(editor);
@@ -113,6 +125,7 @@ export function ModelingPanel(props: { tool?: ModelingToolId | null }) {
         <p className="muted">Load or duplicate a mesh to enable CSG, plane cut, offset, shell, and resampling.</p>
       ) : (
         <>
+          <LockedNote item={LEAVES_ACTIVE.has(tool) ? null : activeItem} onUnlock={unlock} />
           {/* ---- 1. Boolean CSG ---- */}
           {show("boolean") ? (
             <ModelingBooleanSection items={items} activeItem={activeItem} showHeading={showHeading} />

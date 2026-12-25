@@ -10,6 +10,7 @@ import { CommandBus } from "./command-bus";
 import { createShowcaseCommands, type ShowcaseCommands } from "./commands";
 import { EditorDocument, type Item } from "./document/editor-document";
 import { installHistoryTracker } from "./history-stack";
+import { lockGuard } from "./lock-guard";
 import { ShowcasePointerRouter } from "./pointer-router";
 import { allTools, type ShowcaseTool, type ShowcaseToolBox, toolViewport } from "./showcase-tool";
 import { createViewCameraPort, EditorView } from "./state/editor-view";
@@ -45,6 +46,7 @@ export class Editor extends BaseEditorCore<EditorState, ToolMap, CameraPreset, C
     super({
       store: options.store,
       pointer: new ShowcasePointerRouter(),
+      mayEdit: lockGuard(doc, view),
       onAfterCancel: () => doc.syncMeshes(options.store),
       runnerOptions: { onError: (err, opts) => view.showFailure(opts.label, err) },
     });

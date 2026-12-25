@@ -63,13 +63,7 @@ export class InspectCommands {
       isDisposed: () => this.#disposed,
       resolveLiveItem,
       resolveLiveTarget,
-      resolveMutableTarget: (mesh?: MeshHandle): Item | null => {
-        if (host.runner.busy) {
-          return null;
-        }
-        const target = resolveLiveTarget(mesh);
-        return target === null || target.locked ? null : target;
-      },
+      resolveTarget: (mesh?: MeshHandle) => (host.runner.busy ? null : resolveLiveTarget(mesh)),
     };
 
     this.#surfaceField = createSurfaceFieldCommands(deps);

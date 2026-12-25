@@ -1,7 +1,8 @@
 // How meshes answer when one is moved into another. The document has the rule
 // for all of them; a group or a pair can have a mode of its own, kept here. The
 // scene's rules follow from the three, whether or not a panel shows them: a mode
-// leaves the scene with its group or its meshes, and is back when they are.
+// leaves the scene with its group or its meshes, and is back when they are. A
+// locked mesh is neither cut nor pressed, whatever the mode.
 import type { CollisionMode, CollisionRule } from "fast-mesh-wasm";
 import { ExternalStore } from "fast-mesh-wasm/editor";
 import type { CommandContext } from "../../../editor-core/commands/define-command";
@@ -24,13 +25,28 @@ export interface CollisionRulesState {
 /** The label of a nudge, in History and while it runs. */
 export const NUDGE = "Nudge B toward A";
 
-interface PairMode {
+interface PairRule {
   readonly a: Item;
   readonly b: Item;
-  readonly mode: CollisionMode;
+  readonly rule: Readonly<CollisionRule>;
 }
 
 const pairKey = (a: Item, b: Item): string => (a.id < b.id ? `${a.id},${b.id}` : `${b.id},${a.id}`);
+
+/**
+ * `rule` for two meshes of which one is locked, and so is not the one that
+ * moves: as far as it would cut or press that one, the other goes through it.
+ * The rule itself if it leaves the mesh that stays in place alone anyway.
+ */
+function sparingLocked(rule: Readonly<CollisionRule>): Readonly<CollisionRule> {
+  const { mode, role } = rule;
+  if (role === "movingIsTarget" || (mode !== "cut" && mode !== "softDeform")) {
+    return rule;
+  }
+  return mode === "softDeform" && role === "symmetric"
+    ? { ...rule, role: "movingIsTarget" }
+    : { ...rule, mode: "passThrough" };
+}
 
 function withMode<K extends PropertyKey>(modes: Readonly<Record<K, CollisionMode>>, key: K, mode: CollisionMode | null) {
   const { [key]: _was, ...others } = modes;
@@ -42,7 +58,7 @@ export class CollisionRules extends ExternalStore<CollisionRulesState> {
   /** What the last {@link #sync} went by, and what the scene has from it. */
   #from: readonly unknown[] = [];
   #rule: Readonly<CollisionRule> = DEFAULT_COLLISION_RULE;
-  #modes = new Map<string, PairMode>();
+  #pairs = new Map<string, PairRule>();
 
   constructor(host: CollisionRulesHost) {
     super({ groups: {}, pairs: {}, nudged: null });
@@ -67,13 +83,13 @@ export class CollisionRules extends ExternalStore<CollisionRulesState> {
     return this.getSnapshot().pairs[pairKey(a, b)];
   }
 
-  /** Moves B one step toward A, as far as the rules let it: one edit. */
+  /** Moves B one step toward A, as far as the rules let it: one edit. They hold what is locked and in its way. */
   async nudge(a: Item, b: Item): Promise<void> {
     const { store, runner } = this.#host;
     this.patch({ nudged: null });
     const onError = (error: unknown) =>
       this.patch({ nudged: { text: error instanceof Error ? error.message : String(error), failed: true } });
-    const report = await runner.run({ label: NUDGE, detail: b.name, onError }, async () => {
+    const report = await runner.run({ label: NUDGE, detail: b.name, changes: [b.mesh], onError }, async () => {
       const { scene } = store;
       if (scene.bounds?.(a.mesh) === null || scene.bounds?.(b.mesh) === null) {
         throw new Error("Empty mesh cannot be nudged.");
@@ -99,8 +115,15 @@ export class CollisionRules extends ExternalStore<CollisionRulesState> {
     this.#from = from;
     const { scene } = this.#host.store;
     const byId = new Map(items.map((item) => [String(item.id), item]));
-    const modes = new Map<string, PairMode>();
-    const add = (a: Item, b: Item, mode: CollisionMode) => modes.set(pairKey(a, b), { a, b, mode });
+    const rules = new Map<string, PairRule>();
+    const add = (a: Item, b: Item, mode: CollisionMode) => {
+      const rule = { ...collisionRule, mode };
+      rules.set(pairKey(a, b), { a, b, rule: a.locked === b.locked ? rule : sparingLocked(rule) });
+    };
+    if (sparingLocked(collisionRule) !== collisionRule) {
+      const free = items.filter((i) => !i.locked);
+      items.filter((i) => i.locked).forEach((a) => free.forEach((b) => add(a, b, collisionRule.mode)));
+    }
     // The later group rules where two share a pair, and a pair's own mode over both.
     for (const { id, members } of meshGroups) {
       if (groups[id] !== undefined) {
@@ -118,19 +141,20 @@ export class CollisionRules extends ExternalStore<CollisionRulesState> {
     if (newRule) {
       scene.setDefaultCollisionRule?.(collisionRule);
     }
-    for (const [key, { a, b }] of this.#modes) {
+    for (const [key, { a, b }] of this.#pairs) {
       // The rules of a removed mesh went with it.
-      if (!modes.has(key) && byId.has(String(a.id)) && byId.has(String(b.id))) {
+      if (!rules.has(key) && byId.has(String(a.id)) && byId.has(String(b.id))) {
         void scene.clearCollisionRule?.(a.mesh, b.mesh);
       }
     }
-    for (const [key, { a, b, mode }] of modes) {
-      if (newRule || this.#modes.get(key)?.mode !== mode) {
-        scene.setCollisionRule?.(a.mesh, b.mesh, { ...collisionRule, mode });
+    for (const [key, { a, b, rule }] of rules) {
+      const was = this.#pairs.get(key)?.rule;
+      if (newRule || was?.mode !== rule.mode || was.role !== rule.role) {
+        scene.setCollisionRule?.(a.mesh, b.mesh, rule);
       }
     }
     this.#rule = collisionRule;
-    this.#modes = modes;
+    this.#pairs = rules;
   };
 }
 

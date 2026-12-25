@@ -15,6 +15,7 @@ import type {
   Item,
 } from "../../editor-core/state/types";
 import { isBrushOn, type ToolId } from "../../editor-core/tool-catalog";
+import { plural } from "../../shared/domain/repair-metrics";
 import { Icon } from "../../shared/ui/Icons";
 
 export interface ViewportContextMenuProps {
@@ -117,7 +118,8 @@ export function ViewportContextMenu(props: ViewportContextMenuProps) {
   const hasTargets = targets.length > 0;
   const isMulti = targets.length >= 2;
   const primary = targets[0] ?? null;
-  const anyUnlocked = targets.some((t) => !t.locked);
+  const unlocked = targets.filter((t) => !t.locked);
+  const anyUnlocked = unlocked.length > 0;
 
   const pickPreset = (preset: CameraPreset) => {
     editor.scene.camera.requestPreset(preset);
@@ -351,7 +353,7 @@ export function ViewportContextMenu(props: ViewportContextMenuProps) {
             }}
           >
             <Icon name={anyUnlocked ? "lock" : "unlock"} size={13} />
-            <span>{anyUnlocked ? "Lock Transform" : "Unlock Transform"}</span>
+            <span>{anyUnlocked ? "Lock" : "Unlock"}</span>
           </button>
 
           {!isMulti && primary ? (
@@ -414,7 +416,7 @@ export function ViewportContextMenu(props: ViewportContextMenuProps) {
             }}
           >
             <Icon name="trash" size={13} />
-            <span>{isMulti ? `Remove ${targets.length} Meshes` : "Remove"}</span>
+            <span>{isMulti && anyUnlocked ? `Remove ${plural(unlocked.length, "Mesh", "Meshes")}` : "Remove"}</span>
           </button>
         </>
       ) : (

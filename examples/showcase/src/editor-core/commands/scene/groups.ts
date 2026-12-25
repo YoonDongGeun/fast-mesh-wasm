@@ -44,7 +44,7 @@ export function createSceneGroupCommands(deps: SceneGroupDeps): SceneGroupComman
 
   /** Runs `change` of the group list as one edit; it leaves no step when the list stays as it was. */
   const edit = (id: string, label: string, detail: string | undefined, change: () => void): void => {
-    host.runner.runSync({ id, label, detail }, (ctx) => {
+    host.runner.runSync({ id, label, detail, changes: [] }, (ctx) => {
       const before = groups();
       change();
       const after = groups();

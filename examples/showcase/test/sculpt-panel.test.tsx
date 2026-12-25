@@ -266,12 +266,19 @@ describe("the triangles", () => {
 });
 
 describe("the mesh to work on", () => {
-  it("the panel is about: with none, there is no panel", async () => {
-    expect(panel.host.textContent).not.toBe("");
-    await act(async () => w.editor.document.setMeshLocked(box.mesh, true));
+  it("the panel is about: with none there are no brushes, and it says so when that is for a lock", async () => {
+    const hasBrushes = () => panel.button('[data-action="sculpt-tool-inflate"]') !== null;
+    expect(hasBrushes()).toBe(true);
+    await act(async () => w.store.setDisplay(box.mesh, { visible: false }));
     expect(panel.host.textContent).toBe("");
+    await act(async () => w.store.setDisplay(box.mesh, { visible: true }));
+    expect(hasBrushes()).toBe(true);
+    await act(async () => w.editor.document.setMeshLocked(box.mesh, true));
+    expect(hasBrushes()).toBe(false);
+    expect(panel.host.textContent).toContain("is locked");
     await act(async () => w.editor.document.setMeshLocked(box.mesh, false));
-    expect(panel.host.textContent).not.toBe("");
+    expect(hasBrushes()).toBe(true);
+    expect(panel.host.textContent).not.toContain("is locked");
   });
 
   it("can be held to the selected one, and then there is a way back when that is none", async () => {

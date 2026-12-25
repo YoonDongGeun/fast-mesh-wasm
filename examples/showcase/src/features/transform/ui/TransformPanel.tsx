@@ -5,9 +5,18 @@
 import { useScene, useSelection } from "fast-mesh-wasm/react";
 import { useState } from "react";
 import type { GizmoMode } from "../../../viewport/ui/Viewport";
-import { useCommandRunner, useDocument, useEditor, useSubTool, useTool, useView } from "../../../editor-core/react";
+import {
+  useCommandRunner,
+  useDocument,
+  useEditor,
+  useSubTool,
+  useTool,
+  useUnlock,
+  useView,
+} from "../../../editor-core/react";
 import { Icon } from "../../../shared/ui/Icons";
 import { LengthInput } from "../../../shared/ui/LengthInput";
+import { LockedNote } from "../../../shared/ui/LockedNote";
 import { ScrubInput } from "../../../shared/ui/ScrubInput";
 import { PlacementTool } from "../tools/placement-tool";
 import { useTransformFields } from "../ux/use-transform-fields";
@@ -25,6 +34,7 @@ export function TransformPanel(props: {
 }) {
   const { mode, onMode } = props;
   const editor = useEditor();
+  const unlock = useUnlock();
   const runner = useCommandRunner(editor);
   const store = useScene();
   const [selection] = useSelection();
@@ -80,6 +90,7 @@ export function TransformPanel(props: {
         <p className="muted">Select a mesh to inspect or edit position, rotation, and scale.</p>
       ) : (
         <>
+          <LockedNote item={selectedItem} onUnlock={unlock} />
           {/* Visual Quick Action Cards (#297) */}
           <div className="op modeling-card" data-transform-quick-cards>
             <span className="modeling-subhead">Quick Actions</span>
@@ -147,6 +158,7 @@ export function TransformPanel(props: {
                       data-transform-pos={axis}
                       mm={position.value[idx]}
                       unit={units}
+                      disabled={selectedItem.locked}
                       gesture={position.gesture}
                       onMm={(mm) => position.set(idx, mm)}
                     />
@@ -169,6 +181,7 @@ export function TransformPanel(props: {
                       aria-label={`Rotation ${axis.toUpperCase()} degrees`}
                       data-transform-rot={axis}
                       value={rotation.value[idx]}
+                      disabled={selectedItem.locked}
                       gesture={rotation.gesture}
                       onChange={(v) => rotation.set(idx, v)}
                     />
@@ -180,6 +193,7 @@ export function TransformPanel(props: {
                       key={deg}
                       type="button"
                       className="scrub-preset-btn"
+                      disabled={selectedItem.locked}
                       onClick={() => fields.turnZ(deg)}
                     >
                       Z {deg > 0 ? `+${deg}°` : `${deg}°`}
@@ -215,7 +229,7 @@ export function TransformPanel(props: {
                       aria-label={`Scale ${axis.toUpperCase()}`}
                       data-transform-scale={axis}
                       value={scale.value[idx]}
-                      disabled={busy}
+                      disabled={busy || selectedItem.locked}
                       gesture={scale.gesture}
                       onChange={(v) => scale.set(idx, v)}
                     />
@@ -227,7 +241,7 @@ export function TransformPanel(props: {
                       key={factor}
                       type="button"
                       className="scrub-preset-btn"
-                      disabled={busy}
+                      disabled={busy || selectedItem.locked}
                       onClick={() => fields.scaleTo(factor)}
                     >
                       {factor}×
@@ -239,7 +253,7 @@ export function TransformPanel(props: {
                   <button
                     type="button"
                     data-transform-scale-apply
-                    disabled={busy}
+                    disabled={busy || selectedItem.locked}
                     onClick={(e) => e.currentTarget.focus()}
                   >
                     {busy ? "Scaling..." : "Apply Scale"}
@@ -247,7 +261,7 @@ export function TransformPanel(props: {
                   <button
                     type="button"
                     data-transform-scale-reset
-                    disabled={busy}
+                    disabled={busy || selectedItem.locked}
                     onClick={() => fields.scaleTo(1)}
                   >
                     Reset 1×

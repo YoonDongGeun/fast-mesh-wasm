@@ -1,6 +1,7 @@
 // The check every place that changes the scene must pass, over a `WorkerEditor`:
 // what the user does once is one undo step and one History row, undoing it
-// gives back the start, and a failure on the way leaves nothing behind.
+// gives back the start, a failure on the way leaves nothing behind, and the edit
+// names the meshes it changes, by which a locked one is held (`mayEdit`).
 import type { MeshHandle } from "fast-mesh-wasm";
 import { SceneProvider } from "fast-mesh-wasm/react";
 import { act, type ReactNode } from "react";
@@ -100,6 +101,27 @@ export function stateOf(w: WorkerEditor) {
   };
 }
 
+type State = ReturnType<typeof stateOf>;
+
+/** The names of the meshes of `before` that have another shape or place in `after`, or are gone. */
+function changedBetween(before: State, after: State): string[] {
+  const look = (m: State["meshes"][number] | undefined) => JSON.stringify([m?.placement, m?.triangles]);
+  return before.meshes
+    .filter((m) => look(m) !== look(after.meshes.find(({ mesh }) => mesh === m.mesh)))
+    .map((m) => m.name);
+}
+
+/** Does `run`, and gives the meshes that the edits begun meanwhile say they change. */
+export async function meshesNamedBy(w: WorkerEditor, run: () => Promise<unknown>): Promise<MeshHandle[]> {
+  const begin = vi.spyOn(w.editor.edits, "begin");
+  try {
+    await run();
+    return begin.mock.calls.flatMap(([{ changes }]) => changes ?? []);
+  } finally {
+    begin.mockRestore();
+  }
+}
+
 export interface OneEdit {
   /** Its History row, and the row's second line. */
   readonly label: string;
@@ -159,12 +181,49 @@ export async function expectToWaitItsTurn(w: WorkerEditor, panel: Panel, button:
   await act(async () => w.settle());
 }
 
-/** Shows `node`, clicks `button` once per run (after `before`), and checks the edit. */
+/**
+ * With the meshes it changes locked, `button` is off; one that `staysOn` changes
+ * nothing and says why. One that changes none of those there works all the same.
+ */
+async function expectHeldByLocks(
+  w: WorkerEditor,
+  panel: Panel,
+  button: string,
+  changed: readonly MeshHandle[],
+  staysOn: boolean,
+  before?: () => void | Promise<void>,
+): Promise<void> {
+  const { document, view } = w.editor;
+  const meshes = changed.length > 0 ? changed : document.getSnapshot().items.map((i) => i.mesh);
+  const lock = (locked: boolean) => act(async () => meshes.forEach((mesh) => document.setMeshLocked(mesh, locked)));
+  await act(async () => before?.());
+  await lock(true);
+  const off = panel.button(button)?.matches(":disabled") ?? true;
+  if (changed.length === 0) {
+    expect(off, `${button} is off, though it changes none of the locked meshes`).toBe(false);
+  } else {
+    expect(off, `${button} is ${off ? "off" : "on"} for a locked mesh`).toBe(!staysOn);
+  }
+  if (changed.length > 0 && !off) {
+    const start = { state: stateOf(w), counts: w.counts() };
+    act(() => view.clearToast());
+    await panel.click(button);
+    await act(async () => w.settle());
+    expect({ state: stateOf(w), counts: w.counts() }).toEqual(start);
+    expect(`${view.getSnapshot().toast?.message} ${panel.host.textContent}`).toMatch(/locked/i);
+  }
+  await lock(false);
+}
+
+/** Shows `node`, clicks `button` once per run (after `before`), and checks the edit, and that a lock holds it. */
 export async function expectOneEditPerClick(
   w: WorkerEditor,
   node: ReactNode,
   button: string,
-  edit: Omit<OneEdit, "run">,
+  { staysOn = false, ...edit }: Omit<OneEdit, "run"> & {
+    /** For a locked mesh too: a click says why it does nothing. */
+    staysOn?: boolean;
+  },
   before?: () => void | Promise<void>,
 ): Promise<void> {
   await act(async () => w.settle());
@@ -172,19 +231,25 @@ export async function expectOneEditPerClick(
   try {
     await act(async () => before?.());
     await expectToWaitItsTurn(w, panel, button);
-    await expectOneEdit(w, {
+    const changed = await expectOneEdit(w, {
       ...edit,
       run: async () => {
         await act(async () => before?.());
         await panel.click(button);
       },
     });
+    act(() => w.editor.undo());
+    await act(async () => w.settle());
+    await expectHeldByLocks(w, panel, button, changed, staysOn, before);
+    act(() => w.editor.redo());
+    await act(async () => w.settle());
   } finally {
     await panel.close();
   }
 }
 
-export async function expectOneEdit(w: WorkerEditor, edit: OneEdit): Promise<void> {
+/** Checks the edit, and leaves it done. Returns the meshes it changed of those there before. */
+export async function expectOneEdit(w: WorkerEditor, edit: OneEdit): Promise<readonly MeshHandle[]> {
   const settle = () => act(async () => w.settle());
   await settle();
   const before = stateOf(w);
@@ -199,16 +264,21 @@ export async function expectOneEdit(w: WorkerEditor, edit: OneEdit): Promise<voi
     expect(stateOf(w)).toEqual(before);
     expect(w.editor.view.getSnapshot().toast?.message).toBe(`${edit.label} failed: no room`);
   }
-  await edit.run();
-  await settle();
+  const named = await meshesNamedBy(w, async () => {
+    await edit.run();
+    await settle();
+  });
   expect(w.counts()).toEqual(allDone(edit.label));
   expect(w.editor.view.getSnapshot().historyStack.steps[0].detail).toBe(edit.detail);
   const after = stateOf(w);
   expect(after).not.toEqual(before);
+  const nameOf = (mesh: MeshHandle) => before.meshes.find((m) => m.mesh === mesh)?.name;
+  expect(named.map(nameOf), "the meshes it says it changes").toEqual(changedBetween(before, after));
   act(() => w.editor.undo());
   await settle();
   expect(stateOf(w)).toEqual(before);
   act(() => w.editor.redo());
   await settle();
   expect(stateOf(w)).toEqual(after);
+  return named;
 }

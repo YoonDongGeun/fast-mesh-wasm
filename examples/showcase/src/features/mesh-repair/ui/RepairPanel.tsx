@@ -7,8 +7,16 @@ import type { Scene } from "fast-mesh-wasm";
 import { useScene, useSelection } from "fast-mesh-wasm/react";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useRef } from "react";
-import { useDocument, useEditor, useRegisterCommands, useStoreSlice, useView } from "../../../editor-core/react";
+import {
+  useDocument,
+  useEditor,
+  useRegisterCommands,
+  useStoreSlice,
+  useUnlock,
+  useView,
+} from "../../../editor-core/react";
 import { unfold } from "../../../shared/ux/unfold";
+import { LockedNote } from "../../../shared/ui/LockedNote";
 import { useRepairAnalysis } from "../ux/use-repair-analysis";
 import { holeTargetsOf, useRepairLoopPicks } from "../ux/use-repair-loop-picks";
 import { useRepairRunner } from "../ux/use-repair-runner";
@@ -29,6 +37,7 @@ import { WrapSection } from "./WrapSection";
 export function RepairPanel(props: { scene: Scene | WorkerScene; inDrawer?: boolean }) {
   const { scene, inDrawer = false } = props;
   const editor = useEditor();
+  const unlock = useUnlock();
   const store = useScene();
   const [selection] = useSelection();
   const items = useDocument((s) => s.items);
@@ -64,7 +73,7 @@ export function RepairPanel(props: { scene: Scene | WorkerScene; inDrawer?: bool
     );
   }
 
-  const disabled = runner.busy !== null;
+  const disabled = runner.busy !== null || item.locked;
   const issueTags = collectHealthIssues(s, live.selfIntersects);
   const hasIssues = issueTags.length > 0;
   const refreshAnalysis = () => {
@@ -79,6 +88,7 @@ export function RepairPanel(props: { scene: Scene | WorkerScene; inDrawer?: bool
         </header>
       ) : null}
 
+      <LockedNote item={item} onUnlock={unlock} />
       <RepairHealthBanner
         item={item}
         summary={s}
@@ -171,7 +181,14 @@ export function RepairPanel(props: { scene: Scene | WorkerScene; inDrawer?: bool
         <details ref={wrapRef} className="inspect-accordion">
           <summary>Wrap Envelope</summary>
           <div className="ops">
-            <WrapSection store={store} items={items} activeItem={item} units={units} disabled={disabled} />
+            {/* The envelope is a mesh of its own. */}
+            <WrapSection
+              store={store}
+              items={items}
+              activeItem={item}
+              units={units}
+              disabled={runner.busy !== null}
+            />
           </div>
         </details>
       </div>

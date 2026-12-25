@@ -10,6 +10,7 @@ import { sanitizeSelectedTriangles } from "../../../shared/domain/face-sets";
 import { hullSources } from "../../../shared/domain/repair-metrics";
 import type { Item } from "../../document/editor-document";
 import { facesToChange, selectedFacesOf } from "../../document/selected-faces";
+import { mayChange } from "../../lock-guard";
 import { type AsyncEditorCommand, defineAsyncCommand } from "../define-command";
 import {
   describeExtrudeBase,
@@ -19,7 +20,7 @@ import {
   liveItems,
   resolveLiveItem,
   resolveLiveItems,
-  resolveMutableTarget,
+  resolveTarget,
   signedAxisVector,
 } from "./format";
 import {
@@ -68,7 +69,7 @@ export function createHullExtrudeCommands(deps: ModelingCommandDeps): ModelingHu
   const resolveExtrudeFacesArgs = (
     options?: ExtrudeFacesCommandOptions,
   ): { target: Item; distance: number; direction: FaceDirection } | null => {
-    const target = resolveMutableTarget(host, options?.mesh);
+    const target = resolveTarget(host, options?.mesh);
     if (target === null) {
       return null;
     }
@@ -91,7 +92,7 @@ export function createHullExtrudeCommands(deps: ModelingCommandDeps): ModelingHu
           return undefined;
         }
         const name = options?.name ?? hullMeshName(sources);
-        return runStep("modeling:convex-hull", "Convex hull", name, async () => {
+        return runStep({ id: "modeling:convex-hull", label: "Convex hull", detail: name, changes: [] }, async () => {
           const r = await runConvexHull({ store: host.store, app: host.document, name, sources });
           return { value: r, text: describeHull({ ...r, name: r.item.name }) };
         });
@@ -101,9 +102,9 @@ export function createHullExtrudeCommands(deps: ModelingCommandDeps): ModelingHu
     extrudeBase: defineAsyncCommand({
       id: "modeling:extrude-base",
       label: "Extrude base",
-      canExecute: (options) => resolveMutableTarget(host, options?.mesh) !== null,
+      canExecute: (options) => mayChange(resolveTarget(host, options?.mesh)),
       execute: async (options) => {
-        const target = resolveMutableTarget(host, options?.mesh);
+        const target = resolveTarget(host, options?.mesh);
         if (target === null) {
           return undefined;
         }
@@ -117,7 +118,13 @@ export function createHullExtrudeCommands(deps: ModelingCommandDeps): ModelingHu
           loops: (options?.allLoops ?? snap.extrudeAllLoops) ? "all" : "largest",
           refine: options?.refine ?? snap.extrudeRefine,
         };
-        return runStep("modeling:extrude-base", "Extrude base", target.name, async () => {
+        const step = {
+          id: "modeling:extrude-base",
+          label: "Extrude base",
+          detail: target.name,
+          changes: [target.mesh],
+        };
+        return runStep(step, async () => {
           const r = await runExtrudeBase({ store: host.store, mesh: target.mesh, options: extrudeOptions });
           return { value: r, text: describeExtrudeBase(r, direction, host.view.getSnapshot().units) };
         });
@@ -127,14 +134,20 @@ export function createHullExtrudeCommands(deps: ModelingCommandDeps): ModelingHu
     extrudeFaces: defineAsyncCommand({
       id: "modeling:extrude-faces",
       label: "Extrude faces",
-      canExecute: (options) => resolveExtrudeFacesArgs(options) !== null,
+      canExecute: (options) => mayChange(resolveExtrudeFacesArgs(options)?.target),
       execute: async (options) => {
         const resolved = resolveExtrudeFacesArgs(options);
         if (resolved === null) {
           return undefined;
         }
         const { target, distance, direction } = resolved;
-        return runStep("modeling:extrude-faces", "Extrude faces", target.name, async () => {
+        const step = {
+          id: "modeling:extrude-faces",
+          label: "Extrude faces",
+          detail: target.name,
+          changes: [target.mesh],
+        };
+        return runStep(step, async () => {
           const given = options?.triangles;
           const r = await runExtrudeFaces({
             store: host.store,

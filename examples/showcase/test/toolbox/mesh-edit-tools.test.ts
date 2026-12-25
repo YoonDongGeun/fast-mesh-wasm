@@ -157,7 +157,7 @@ describe("Segment & Cut", () => {
 
     // Refused while something is dragged: how the last one went still stands.
     const drag = w.editor.edits.begin({ label: "Drag" });
-    expect(await tool.cut("Refused", "Refused", async () => "done")).toBeUndefined();
+    expect(await tool.cut({ label: "Refused", failed: "Refused" }, async () => "done")).toBeUndefined();
     expect(tool.getSnapshot().report).toBe(report);
     drag!.cancel();
 

@@ -121,7 +121,7 @@ export function usePolylineOps() {
     if (active.length === 0) {
       return;
     }
-    runner.runSync({ label: EDIT_POLYLINES, detail, onError }, () => {
+    runner.runSync({ label: EDIT_POLYLINES, detail, changes: [], onError }, () => {
       const curves = targets();
       if (curves.length > 0) {
         setReport({ text: tool(curves), error: false });
@@ -134,7 +134,7 @@ export function usePolylineOps() {
     if (active.length === 0) {
       return;
     }
-    const text = await runner.run({ label, detail, onError }, async () => {
+    const text = await runner.run({ label, detail, changes: [], onError }, async () => {
       const curves = targets();
       return curves.length === 0 ? undefined : tool(curves);
     });

@@ -309,6 +309,7 @@ describe("the build plate panel", () => {
       label: "Arrange on Plate",
       detail: "3 items",
       failAt: [[w.store, "setPlacement", 2]],
+      staysOn: true,
     });
   });
 

@@ -100,7 +100,8 @@ export interface TransformCommandDeps {
   liveItems(): Item[];
   resolveLiveItem(mesh: MeshHandle | null | undefined): Item | null;
   resolveLiveTarget(mesh?: MeshHandle): Item | null;
-  resolveMutableTarget(mesh?: MeshHandle): Item | null;
+  /** The mesh a command is to change: {@link resolveLiveTarget}, but none while another command runs. */
+  resolveTarget(mesh?: MeshHandle): Item | null;
 }
 
 export function errorMessage(error: unknown): string {

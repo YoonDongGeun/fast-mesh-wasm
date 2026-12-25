@@ -75,7 +75,7 @@ export class LineCutTool extends ShowcaseTool<LineCutState> {
     if (plane === null) {
       return;
     }
-    const done = await this.#tool.cut(LINE_CUT_LABELS[mode], "Cut failed", (item) =>
+    const done = await this.#tool.cut({ label: LINE_CUT_LABELS[mode], failed: "Cut failed" }, (item) =>
       executeLineCut({ store, app, item, plane, mode, cap }),
     );
     if (done === undefined) {

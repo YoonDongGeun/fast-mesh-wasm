@@ -296,7 +296,7 @@ describe("the panel", () => {
     expect(works("path-close", ...CUTS)).toEqual([false, true, true, true]);
     await act(async () => w.editor.document.setMeshLocked(ball.mesh, true));
     expect(works(...CUTS)).toEqual([false, false, false]);
-    expect(panel.host.textContent).toContain("The mesh is locked: unlock it to cut.");
+    expect(panel.host.querySelector("[data-locked-note]")).not.toBeNull();
     await act(async () => w.editor.document.setMeshLocked(ball.mesh, false));
 
     await press("path-trim-inside");

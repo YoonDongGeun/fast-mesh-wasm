@@ -29,12 +29,9 @@ export function resolveLiveItem(host: ModelingCommandHost, mesh: MeshHandle | nu
   return host.document.getSnapshot().items.find((item) => item.mesh === mesh) ?? null;
 }
 
-export function resolveMutableTarget(host: ModelingCommandHost, mesh?: MeshHandle): Item | null {
-  if (host.runner.busy) {
-    return null;
-  }
-  const target = mesh !== undefined ? resolveLiveItem(host, mesh) : resolveLiveItem(host, host.selectedItem?.mesh);
-  return target === null || target.locked ? null : target;
+/** The mesh a command is to change: the one given, or else the selected one. None while another command runs. */
+export function resolveTarget(host: ModelingCommandHost, mesh?: MeshHandle): Item | null {
+  return host.runner.busy ? null : resolveLiveItem(host, mesh !== undefined ? mesh : host.selectedItem?.mesh);
 }
 
 export function resolveLiveItems(host: ModelingCommandHost, handles: readonly MeshHandle[]): Item[] {

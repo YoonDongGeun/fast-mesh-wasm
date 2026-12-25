@@ -208,14 +208,14 @@ export class DeformTool extends ShowcaseTool<DeformState> {
     );
   }
 
-  /** A drag in the viewport; `null` while a command runs: the camera keeps the pointer. */
+  /** A drag in the viewport; `null` while a command runs or on a locked mesh: the camera keeps the pointer. */
   drag({ label, item: { mesh, name }, ray, at, show, solve }: DeformGrip): Drag | null {
     const camera = this.editor.scene.camera.pose();
     if (camera === null) {
       return null;
     }
     const pulled = pointerPull(this.scene.matrix4(mesh), at, camera.direction, ray);
-    const edit = this.editor.edits.begin({ label, detail: name, signal: this.life });
+    const edit = this.editor.edits.begin({ label, detail: name, changes: [mesh], signal: this.life });
     if (edit === null) {
       return null;
     }
@@ -312,7 +312,8 @@ export class DeformTool extends ShowcaseTool<DeformState> {
       return;
     }
     const onError = (err: unknown) => this.#say(`${label} failed: ${formatError(err)}`, true);
-    await this.editor.runner.run({ label, detail: item.name, recordHistory, onError }, () => run(item.mesh));
+    const step = { label, detail: item.name, recordHistory, onError };
+    await this.editor.runner.run({ ...step, changes: [item.mesh] }, () => run(item.mesh));
   }
 
   /** Changes what is set up on the mesh to work on, or says why not. */

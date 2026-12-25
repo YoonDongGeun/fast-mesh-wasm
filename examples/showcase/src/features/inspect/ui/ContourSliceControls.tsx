@@ -128,7 +128,7 @@ export function ContourSliceControls(props: {
     setKept(null);
     const name = `${targetItem?.name ?? "Mesh"} contour`;
     const onError = (e: unknown) => setError(e instanceof Error ? e.message : String(e));
-    editor.runner.runSync({ label: EDIT_POLYLINES, detail: name, onError }, () =>
+    editor.runner.runSync({ label: EDIT_POLYLINES, detail: name, changes: [], onError }, () =>
       setKept(describeKept(keepCurves(editor.document, store, sliceCurves(slices), name))),
     );
   };

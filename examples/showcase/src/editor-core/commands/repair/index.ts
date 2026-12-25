@@ -34,6 +34,7 @@ import {
   type RepairCommandState,
   type RepairReportLine,
   RepairStateStore,
+  type RepairStep,
   type WrapCommandOptions,
   type WrapSizing,
 } from "./state";
@@ -81,7 +82,7 @@ export class RepairCommands {
       units: () => host.view.getSnapshot().units,
       resolveTarget: (mesh) => this.#resolveTarget(mesh),
       resolveWrapSources: (handles) => this.#resolveWrapSources(handles),
-      run: (id, label, detailTarget, fn) => this.#run(id, label, detailTarget, fn),
+      run: (step, fn) => this.#run(step, fn),
     };
 
     const opsAndHoles = createRepairOpsAndHolesCommands(deps);
@@ -139,8 +140,7 @@ export class RepairCommands {
 
   #resolveTarget(mesh?: MeshHandle): Item | null {
     if (this.#host.runner.busy) return null;
-    const target = mesh !== undefined ? this.#resolveLiveItem(mesh) : this.#resolveLiveItem(this.#host.selectedItem?.mesh);
-    return target === null || target.locked ? null : target;
+    return this.#resolveLiveItem(mesh !== undefined ? mesh : this.#host.selectedItem?.mesh);
   }
 
   #resolveWrapSources(handles?: readonly MeshHandle[]): Item[] | null {
@@ -185,20 +185,19 @@ export class RepairCommands {
   }
 
   #run<T>(
-    id: string,
-    label: string,
-    detailTarget: Item,
+    { id, label, target, changes }: RepairStep,
     fn: () => Promise<{ value: T; reportMesh: MeshHandle; line: string; healerDelta?: HealerDeltaLine }>,
   ): Promise<T | undefined> {
     return this.#host.runner.run(
       {
         id,
         label,
-        detail: detailTarget.name,
+        detail: target.name,
+        changes,
         onError: (err) => {
           if (!this.#disposed) {
             const line = `${label} failed: ${errorMessage(err)}`;
-            this.#state.update({ report: { mesh: detailTarget.mesh, line, failed: true }, healerDelta: null });
+            this.#state.update({ report: { mesh: target.mesh, line, failed: true }, healerDelta: null });
             inspect.repair.report = line;
           }
         },

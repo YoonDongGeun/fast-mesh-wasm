@@ -134,7 +134,7 @@ export class SurfacePathTool extends SelectedMeshClicks<SurfacePathState> {
       return;
     }
     const onError = (err: unknown) => this.#failed(err);
-    runner.runSync({ label: EDIT_POLYLINES, detail: `${item.name} path`, onError }, () => {
+    runner.runSync({ label: EDIT_POLYLINES, detail: `${item.name} path`, changes: [], onError }, () => {
       this.patch({ status: describeKept(keepPath(document, store, path, item.name)), error: null });
     });
   }
@@ -175,7 +175,7 @@ export class SurfacePathTool extends SelectedMeshClicks<SurfacePathState> {
     }
     this.patch({ error: null, status: null });
     const onError = (err: unknown) => this.#failed(err);
-    const status = await this.metrology.cut({ label, detail: item.name, onError }, () => {
+    const status = await this.metrology.cut(item, { label, onError }, () => {
       const { path } = this.getSnapshot();
       if (path === null) {
         throw new Error("The mesh has changed: draw the loop again.");

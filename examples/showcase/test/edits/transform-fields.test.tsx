@@ -175,6 +175,25 @@ describe("a number of the Transform panel is an edit", () => {
     expect(at().translation[0]).toBe(1.23456789);
   });
 
+  it("stays as it is while the mesh is locked", async () => {
+    await open([1.5, 0, 0]);
+    act(() => w.editor.document.setMeshLocked(item.mesh, true));
+    for (const [kind, shown] of [["pos", "1.5"], ["rot", "0"], ["scale", "1"]] as const) {
+      const f = field(kind, "x");
+      expect(f.input.disabled, kind).toBe(true);
+      await f.press();
+      await f.to(80);
+      await f.release();
+      expect(f.input.value, kind).toBe(shown);
+    }
+    for (const label of ["Z +90°", "2×"]) {
+      await press(label);
+    }
+    await settle();
+    expect([at().translation, width()]).toEqual([[1.5, 0, 0], 2]);
+    expect(w.counts()).toEqual(allDone());
+  });
+
   it("scales on release, once", async () => {
     await open();
     const f = field("scale", "x");

@@ -169,7 +169,7 @@ export function LatticeSection(props: {
           type="button"
           className="primary"
           data-lattice-run
-          disabled={disabled || l.blocked}
+          disabled={disabled || l.blocked || activeItem?.locked}
           title="Fill the mesh with the lattice (one undo step)"
           onClick={() => void l.run()}
         >

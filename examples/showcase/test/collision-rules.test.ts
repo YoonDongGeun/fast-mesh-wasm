@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Item } from "../src/editor-core/document/types";
 import { type CollisionRules, collisionRulesOf } from "../src/features/collision/ux/collision-rules";
 import { DEFAULT_COLLISION_RULE } from "../src/shared/domain/collision-rule";
+import { trianglesOf } from "./helpers/one-edit";
 import { allDone, createWorkerEditor, placementX, type WorkerEditor } from "./helpers/worker-editor";
 
 let w: WorkerEditor;
@@ -81,6 +82,76 @@ describe("collision rules", () => {
     await w.settle();
     expect(ruleOf(a, b)).toMatchObject({ mode: "rigid", rigidSlide: false });
     expect(rules.pairMode(b, a)).toBe("rigid");
+  });
+});
+
+describe("with one of two meshes locked, the rule of the pair", () => {
+  const lock = (item: Item, locked = true) => w.editor.document.setMeshLocked(item.mesh, locked);
+  /** What the pairs a–b, a–c and b–c do. */
+  const rulesNow = () => [ruleOf(a, b), ruleOf(a, c), ruleOf(b, c)].map(({ mode, role }) => [mode, role]);
+
+  it("cuts and deforms only the other one, which is the one that moves", () => {
+    const { document } = w.editor;
+    lock(a);
+    for (const [mode, role, held] of [
+      ["cut", "symmetric", ["passThrough", "symmetric"]],
+      ["cut", "movingIsCutter", ["passThrough", "movingIsCutter"]],
+      ["cut", "movingIsTarget", ["cut", "movingIsTarget"]],
+      ["softDeform", "symmetric", ["softDeform", "movingIsTarget"]],
+      ["softDeform", "movingIsCutter", ["passThrough", "movingIsCutter"]],
+      ["softDeform", "movingIsTarget", ["softDeform", "movingIsTarget"]],
+      ["rigid", "symmetric", ["rigid", "symmetric"]],
+    ] as const) {
+      document.setCollisionRule({ mode, role });
+      expect(rulesNow(), `${mode}, ${role}`).toEqual([held, held, [mode, role]]);
+    }
+  });
+
+  it("goes for the modes of groups and pairs too, which stay the user's own", () => {
+    const id = group(a, b, c);
+    rules.setGroupMode(id, "cut");
+    rules.setPairMode(a, b, "softDeform");
+    lock(b);
+    expect(rulesNow()).toEqual([
+      ["softDeform", "movingIsTarget"],
+      ["cut", "symmetric"],
+      ["passThrough", "symmetric"],
+    ]);
+    expect([rules.pairMode(a, b), rules.getSnapshot().groups[id]]).toEqual(["softDeform", "cut"]);
+    lock(b, false);
+    expect(rulesNow()).toEqual([
+      ["softDeform", "symmetric"],
+      ["cut", "symmetric"],
+      ["cut", "symmetric"],
+    ]);
+  });
+
+  it("is that of all again once it is unlocked, or both are locked", () => {
+    w.editor.document.setCollisionRule({ mode: "cut" });
+    lock(a);
+    expect(modes()).toEqual(["passThrough", "passThrough", "cut"]);
+    lock(b);
+    // Neither of the two moves.
+    expect(modes()).toEqual(["cut", "passThrough", "passThrough"]);
+    lock(a, false);
+    lock(b, false);
+    expect(modes()).toEqual(["cut", "cut", "cut"]);
+    w.editor.document.setCollisionRule({ mode: "rigid" });
+    expect(modes()).toEqual(["rigid", "rigid", "rigid"]);
+  });
+
+  it("leaves the locked mesh whole when another is moved into it", async () => {
+    w.editor.document.setCollisionRule({ mode: "cut" });
+    lock(a);
+    const [whole, moving] = [trianglesOf(w, a.mesh), trianglesOf(w, b.mesh)];
+    await rules.nudge(a, b);
+    await w.settle();
+    // From x = 4 to -2, and once more to the middle of A.
+    await rules.nudge(a, b);
+    await w.settle();
+    expect(trianglesOf(w, a.mesh)).toEqual(whole);
+    expect(trianglesOf(w, b.mesh)).toEqual(moving);
+    expect(rules.getSnapshot().nudged?.failed).toBe(false);
   });
 });
 

@@ -130,6 +130,24 @@ describe("a gizmo drag is an edit", () => {
     expect(w.counts()).toMatchObject({ undo: 0, redo: 1, cursor: 0 });
   });
 
+  it("does not start on a locked mesh, and says why", async () => {
+    w.editor.document.setMeshLocked(item.mesh, true);
+    for (const mode of ["translate", "scale"] as const) {
+      w.editor.view.clearToast();
+      await show({ mode });
+      const h = hand("X");
+      h.press();
+      await h.move(0.4);
+      expect(w.editor.edits.current).toBeNull();
+      h.release();
+      await w.settle();
+      expect([placementX(w.store, item.mesh), objectX(), width()], mode).toEqual([0, 0, 2]);
+      expect(bound.object.scale.x).toBe(1);
+      expect(w.editor.view.getSnapshot().toast?.message, mode).toContain('"Cube" is locked');
+    }
+    expect(w.counts()).toEqual(allDone());
+  });
+
   it("is named after the gizmo's mode", async () => {
     for (const [mode, axis] of [["rotate", "E"], ["scale", "X"], ["translate", "Y"]] as const) {
       await show({ mode });

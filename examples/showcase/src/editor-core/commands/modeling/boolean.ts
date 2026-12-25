@@ -9,6 +9,7 @@ import {
   runBooleanCsg,
 } from "../../../engine/workbench-ops";
 import type { Item } from "../../document/editor-document";
+import { mayChange } from "../../lock-guard";
 import { type AsyncEditorCommand, defineAsyncCommand } from "../define-command";
 import { liveItems, resolveLiveItem, resolveLiveItems } from "./format";
 import {
@@ -44,7 +45,7 @@ export function createBooleanCommands(deps: ModelingCommandDeps): ModelingBoolea
       options?.source !== undefined ? options.source : pickOtherMesh(items, target.mesh, boolPair.source);
     const source = resolveLiveItem(host, sourceHandle);
     const keepOriginals = options?.keepOriginals ?? snap.keepOriginals;
-    if (source === null || source.mesh === target.mesh || (!keepOriginals && (target.locked || source.locked))) {
+    if (source === null || source.mesh === target.mesh) {
       return null;
     }
     return { target, source, op: options?.op ?? snap.boolOp, keepOriginals };
@@ -63,7 +64,7 @@ export function createBooleanCommands(deps: ModelingCommandDeps): ModelingBoolea
         ? resolveLiveItems(host, options.inputs)
         : batchInputs(host.document.getSnapshot().multi, host.selectedMesh, items);
     const keepInputs = options?.keepInputs ?? snap.batchKeepInputs;
-    if (batchBlocked(inputs.length) !== null || (!keepInputs && inputs.some((i) => i.locked))) {
+    if (batchBlocked(inputs.length) !== null) {
       return null;
     }
     return {
@@ -78,57 +79,58 @@ export function createBooleanCommands(deps: ModelingCommandDeps): ModelingBoolea
     boolean: defineAsyncCommand({
       id: "modeling:boolean",
       label: "Boolean",
-      canExecute: (options) => resolveBooleanArgs(options) !== null,
+      canExecute: (options) => {
+        const resolved = resolveBooleanArgs(options);
+        return resolved !== null && (resolved.keepOriginals || mayChange(resolved.target, resolved.source));
+      },
       execute: async (options) => {
         const resolved = resolveBooleanArgs(options);
         if (resolved === null) {
           return undefined;
         }
-        return runStep(
-          "modeling:boolean",
-          "Boolean",
-          `${resolved.target.name} ${resolved.op} ${resolved.source.name}`,
-          async () => {
-            const res = await runBooleanCsg({
-              store: host.store,
-              app: host.document,
-              target: resolved.target,
-              source: resolved.source,
-              op: resolved.op,
-              keepOriginals: resolved.keepOriginals,
-            });
-            return { value: res, text: `${res.name}: ${res.triangles.toLocaleString()} triangles` };
-          },
-        );
+        const { target, source, op, keepOriginals } = resolved;
+        const step = {
+          id: "modeling:boolean",
+          label: "Boolean",
+          detail: `${target.name} ${op} ${source.name}`,
+          changes: keepOriginals ? [] : [target.mesh, source.mesh],
+        };
+        return runStep(step, async () => {
+          const res = await runBooleanCsg({ store: host.store, app: host.document, target, source, op, keepOriginals });
+          return { value: res, text: `${res.name}: ${res.triangles.toLocaleString()} triangles` };
+        });
       },
     }),
 
     batchBoolean: defineAsyncCommand({
       id: "modeling:batch-boolean",
       label: "Multi-mesh boolean",
-      canExecute: (options) => resolveBatchBooleanArgs(options) !== null,
+      canExecute: (options) => {
+        const resolved = resolveBatchBooleanArgs(options);
+        return resolved !== null && (resolved.keepInputs || mayChange(...resolved.inputs));
+      },
       execute: async (options) => {
         const resolved = resolveBatchBooleanArgs(options);
         if (resolved === null) {
           return undefined;
         }
-        return runStep("modeling:batch-boolean", "Multi-mesh boolean", `${resolved.inputs.length} meshes`, async () => {
-          const res = await runBatchBoolean({
-            store: host.store,
-            app: host.document,
-            inputs: resolved.inputs,
-            op: resolved.op,
-            keepInputs: resolved.keepInputs,
-            method: resolved.method,
-          });
+        const { inputs, op, keepInputs, method } = resolved;
+        const step = {
+          id: "modeling:batch-boolean",
+          label: "Multi-mesh boolean",
+          detail: `${inputs.length} meshes`,
+          changes: keepInputs ? [] : inputs.map((i) => i.mesh),
+        };
+        return runStep(step, async () => {
+          const res = await runBatchBoolean({ store: host.store, app: host.document, inputs, op, keepInputs, method });
           return {
             value: res,
             text: describeBatchBoolean({
-              op: resolved.op,
-              inputs: resolved.inputs.length,
+              op,
+              inputs: inputs.length,
               name: res.name,
               triangles: res.triangles,
-              keptInputs: resolved.keepInputs,
+              keptInputs: keepInputs,
             }),
           };
         });

@@ -72,7 +72,7 @@ export interface Item {
   preset: string | null;
   /** How its numbers became millimetres on load: already applied, provenance only. */
   importScale: ImportScale;
-  /** Whether object transforms, sculpting, and masking are locked on this mesh (#235). */
+  /** Whether the mesh stays as it is: nothing moves, reshapes or removes it (#235, see `lock-guard.ts`). */
   locked: boolean;
   /** Per-mesh diagnostic shading override, or `null` to follow scene shading (#235). */
   shadingOverride: DiagnosticShadingMode | null;

@@ -86,7 +86,7 @@ export class StrokeSession {
   /** `null` while a command runs or another edit is open. */
   static begin(tool: StrokeTool, item: Item, kind: StrokeKind): StrokeSession | null {
     const label = `Sculpt · ${kind.label} (${MESH_MODE_NAMES[meshModeOf(tool.getSnapshot())]})`;
-    const edit = tool.editor.edits.begin({ label, detail: item.name, signal: tool.life });
+    const edit = tool.editor.edits.begin({ label, detail: item.name, changes: [item.mesh], signal: tool.life });
     return edit === null ? null : new StrokeSession(tool, item, kind, edit);
   }
 

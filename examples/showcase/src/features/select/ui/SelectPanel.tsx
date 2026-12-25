@@ -10,12 +10,14 @@ import {
   useStoreSlice,
   useSubTool,
   useTool,
+  useUnlock,
   useView,
 } from "../../../editor-core/react";
 import type { SubToolOf } from "../../../editor-core/tool-catalog";
 import { trianglesOf } from "../../../engine/ops/live-triangles";
 import { Icon, type IconName } from "../../../shared/ui/Icons";
 import { unfold } from "../../../shared/ux/unfold";
+import { LockedNote } from "../../../shared/ui/LockedNote";
 import { FaceSelectTool } from "../tools/face-select-tool";
 import { useFaceSelectionActions } from "../ux/use-face-selection-actions";
 import { useSceneRevision } from "../ux/use-scene-revision";
@@ -91,6 +93,7 @@ function ActionButton(props: {
 
 export function SelectPanel() {
   const editor = useEditor();
+  const unlock = useUnlock();
   const tool = useTool(FaceSelectTool);
   const settings = useStoreSlice(tool, (s) => s);
   const { radius } = useStoreSlice(tool.brush, (s) => s);
@@ -117,6 +120,7 @@ export function SelectPanel() {
 
   const noFaces = busy || count === 0;
   const noMesh = busy || total === 0;
+  const locked = item?.locked === true;
 
   return (
     <section className="panel select-panel select-panel-modern" aria-label="Face Selection" data-panel="select">
@@ -133,6 +137,7 @@ export function SelectPanel() {
             : "No active mesh"}
       </div>
 
+      <LockedNote item={item} onUnlock={unlock} />
       {report !== null ? (
         <p className={report.error ? "report error" : "report"} data-select-report data-select-error={report.error}>
           {report.text}
@@ -203,18 +208,23 @@ export function SelectPanel() {
               disabled={noFaces}
               onClick={() => void actions.extract()}
             />
-            <ActionButton id="split" label="Split" disabled={noFaces} onClick={() => void actions.split()} />
+            <ActionButton
+              id="split"
+              label="Split"
+              disabled={noFaces || locked}
+              onClick={() => void actions.split()}
+            />
             <ActionButton
               id="delete"
               label="Delete"
               className="danger"
-              disabled={noFaces}
+              disabled={noFaces || locked}
               onClick={() => void actions.deleteFaces()}
             />
             <ActionButton
               id="fill-holes"
               label="Fill Mesh Holes"
-              disabled={noMesh}
+              disabled={noMesh || locked}
               onClick={() => void actions.fillMeshHoles()}
             />
           </div>

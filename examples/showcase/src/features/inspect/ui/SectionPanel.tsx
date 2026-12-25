@@ -82,7 +82,7 @@ function SectionControls({ scene, item, unit }: PartProps) {
     }
     const { document, runner, store } = editor;
     const onError = (e: unknown) => setKept({ text: e instanceof Error ? e.message : String(e), error: true });
-    runner.runSync({ label: EDIT_POLYLINES, detail: "Section", onError }, () =>
+    runner.runSync({ label: EDIT_POLYLINES, detail: "Section", changes: [], onError }, () =>
       setKept({ text: describeKept(keepSection(document, store, scene, section)), error: false }),
     );
   };

@@ -8,6 +8,7 @@ import type { MeshHandle } from "fast-mesh-wasm";
 import type { DiagnosticShadingMode, Item } from "../../editor-core/state/types";
 import type { ToolId } from "../../editor-core/tool-catalog";
 import type { NamedGroup } from "../../features/collision/ux/groups";
+import { plural } from "../../shared/domain/repair-metrics";
 import { Icon } from "../../shared/ui/Icons";
 
 export interface SceneContextMenuProps {
@@ -101,7 +102,8 @@ export function SceneContextMenu(props: SceneContextMenuProps) {
 
   const isMulti = targets.length >= 2;
   const single = !isMulti ? targets[0] : null;
-  const anyUnlocked = targets.some((t) => !t.locked);
+  const unlocked = targets.filter((t) => !t.locked);
+  const anyUnlocked = unlocked.length > 0;
   const targetMeshes = new Set(targets.map((t) => t.mesh));
   const joinableGroups = groups.filter((g) => targets.some((t) => !g.members.includes(t.mesh)));
 
@@ -431,7 +433,7 @@ export function SceneContextMenu(props: SceneContextMenuProps) {
         }}
       >
         <Icon name="trash" size={13} />
-        <span>{isMulti ? `Remove ${targets.length} Meshes` : "Remove"}</span>
+        <span>{isMulti && anyUnlocked ? `Remove ${plural(unlocked.length, "Mesh", "Meshes")}` : "Remove"}</span>
       </button>
     </div>
   );

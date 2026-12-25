@@ -288,7 +288,7 @@ describe("while an edit lands, whose turn comes first", () => {
     expect(w.store.getSnapshot().meshes.get(b.mesh)?.desired.visible).toBe(true);
   });
 
-  it("a copy is named as its mesh is by then, and a mesh locked by then stays", async () => {
+  it("a copy is named as its mesh is by then, and a mesh locked by then stays with what goes along", async () => {
     const rows = await asked(
       () => scene().rename.execute("A2", a.mesh),
       () => scene().duplicate.execute(a.mesh),
@@ -296,8 +296,8 @@ describe("while an edit lands, whose turn comes first", () => {
       () => scene().remove.execute([b.mesh, c.mesh]),
       () => scene().remove.execute([b.mesh]),
     );
-    expect(rows).toEqual(["Rename Mesh", "Duplicate Mesh", "Lock Mesh", "Remove 2 Meshes"]);
-    expect(w.editor.document.getSnapshot().items.map((i) => i.name)).toEqual(["A2", "B", "D", "A2 copy"]);
+    expect(rows).toEqual(["Rename Mesh", "Duplicate Mesh", "Lock Mesh"]);
+    expect(w.editor.document.getSnapshot().items.map((i) => i.name)).toEqual(["A2", "B", "C", "D", "A2 copy"]);
   });
 
   it("the polylines, as they are by then", async () => {

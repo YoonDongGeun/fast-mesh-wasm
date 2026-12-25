@@ -359,12 +359,12 @@ describe("alignment guards (#253)", () => {
   it("leaves a locked moving mesh alone", async () => {
     const { editor, moving, host } = setup(MOVED);
     await act(async () => editor.document.setMeshLocked(moving.mesh, true));
-    expect(host.querySelector("[data-align-locked]")).not.toBeNull();
+    expect(host.querySelector("[data-locked-note]")).not.toBeNull();
     for (const action of ["landmarks-pick", "landmarks-run", "multistage-run"]) {
       expect(host.querySelector<HTMLButtonElement>(`[data-align-action="${action}"]`)?.disabled).toBe(true);
     }
     await act(async () => editor.document.setMeshLocked(moving.mesh, false));
-    expect(host.querySelector("[data-align-locked]")).toBeNull();
+    expect(host.querySelector("[data-locked-note]")).toBeNull();
     expect(host.querySelector<HTMLButtonElement>('[data-align-action="multistage-run"]')?.disabled).toBe(false);
   });
 });

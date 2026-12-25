@@ -85,12 +85,16 @@ export function useRepairRunner(mesh: MeshHandle | null) {
     [cmd],
   );
 
-  /** Runs `body` on the panel's mesh through `editor.runner` (one busy op at a time). */
+  /**
+   * Runs `body` on the panel's mesh through `editor.runner` (one busy op at a
+   * time). `more`: the meshes it changes besides.
+   */
   const runGuarded = async (
     label: string,
     body: (target: MeshHandle) => Promise<void>,
     failure: (message: string) => string,
     id = "repair:panel",
+    more: readonly MeshHandle[] = [],
   ) => {
     if (mesh === null || editor.runner.busy) {
       return;
@@ -100,6 +104,7 @@ export function useRepairRunner(mesh: MeshHandle | null) {
       {
         id,
         label,
+        changes: [target, ...more],
         onError: (err) => {
           showReport(target, failure(err instanceof Error ? err.message : String(err)), true);
         },
@@ -205,6 +210,7 @@ export function useRepairRunner(mesh: MeshHandle | null) {
       },
       (message) => `Join ${source.name} into ${targetName} failed: ${message}`,
       "repair:join",
+      [source.mesh],
     );
   };
 

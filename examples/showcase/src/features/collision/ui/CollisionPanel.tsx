@@ -16,7 +16,9 @@ import {
   useEditor,
   useRegisterCommands,
   useStoreSlice,
+  useUnlock,
 } from "../../../editor-core/react";
+import { LockedNote } from "../../../shared/ui/LockedNote";
 import { formatLength, formatLengthValue, fromDisplayLength, type LengthUnit, rangeToDisplay, toDisplayLength } from "../../../shared/ux/units";
 import {
   type CollisionControllerState,
@@ -209,11 +211,14 @@ function RuleRange(props: {
 function InterObjectRulesSection(props: { items: readonly Item[]; pair: CollisionPair; unit: LengthUnit }) {
   const { items, pair, unit } = props;
   const editor = useEditor();
+  const unlock = useUnlock();
   const { document } = editor;
   const { busy, activeLabel } = useCommandRunner();
   const rule = useDocument((s) => s.collisionRule);
   const rules = collisionRulesOf(editor);
-  const { nudged } = useStoreSlice(rules, (s) => s);
+  const { nudged, groups, pairs } = useStoreSlice(rules, (s) => s);
+  const modes = [rule.mode, ...Object.values(groups), ...Object.values(pairs)];
+  const spares = items.some((i) => i.locked) && modes.some((mode) => mode === "cut" || mode === "softDeform");
   const a = items.find((i) => i.mesh === pair.a);
   const b = items.find((i) => i.mesh === pair.b);
   const picked = a !== undefined && b !== undefined && a !== b ? ([a, b] as const) : null;
@@ -235,6 +240,11 @@ function InterObjectRulesSection(props: { items: readonly Item[]; pair: Collisio
         options={MODE_OPTIONS}
         onChange={(mode) => document.setCollisionRule({ mode })}
       />
+      {spares ? (
+        <p className="muted small" data-collision-locked>
+          Locked meshes stay whole: they are neither cut nor pressed.
+        </p>
+      ) : null}
 
       {picked !== null ? (
         <div className="ops">
@@ -367,7 +377,13 @@ function InterObjectRulesSection(props: { items: readonly Item[]; pair: Collisio
 
       {picked !== null ? (
         <div className="ops">
-          <button type="button" data-collision-nudge disabled={busy} onClick={() => void rules.nudge(...picked)}>
+          <LockedNote item={picked[1]} onUnlock={unlock} />
+          <button
+            type="button"
+            data-collision-nudge
+            disabled={busy || picked[1].locked}
+            onClick={() => void rules.nudge(...picked)}
+          >
             {activeLabel === NUDGE ? "Nudging..." : NUDGE}
           </button>
         </div>

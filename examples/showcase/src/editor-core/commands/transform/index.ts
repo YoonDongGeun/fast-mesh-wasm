@@ -73,13 +73,7 @@ export class TransformCommands {
       },
       resolveLiveItem,
       resolveLiveTarget,
-      resolveMutableTarget: (mesh?: MeshHandle): Item | null => {
-        if (host.runner.busy) {
-          return null;
-        }
-        const target = resolveLiveTarget(mesh);
-        return target === null || target.locked ? null : target;
-      },
+      resolveTarget: (mesh) => (host.runner.busy ? null : resolveLiveTarget(mesh)),
     };
 
     const align = createTransformAlignCommands(deps);

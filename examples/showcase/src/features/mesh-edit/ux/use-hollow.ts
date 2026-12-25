@@ -20,7 +20,7 @@ export function useHollow() {
   const run = async ({ mesh, name }: Item) => {
     const options = hollowOptionsFrom({ wallMm, backend, voxelSizeText, maxVoxels, capInnerShell });
     const onError = (err: unknown) => setReport({ text: err instanceof Error ? err.message : String(err), error: true });
-    const text = await runner.run({ label: "Hollow Mesh", detail: name, onError }, async () =>
+    const text = await runner.run({ label: "Hollow Mesh", detail: name, changes: [mesh], onError }, async () =>
       describeHollowResult(await runHollowMeshOp({ store, mesh, options })),
     );
     if (text !== undefined) {

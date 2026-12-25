@@ -145,11 +145,12 @@ export function useTransformFields(store: SceneStore, selectedItem: Item | null)
     if (selectedItem === null) {
       return false;
     }
-    const edit = editor.edits.begin({ label, detail: selectedItem.name, signal: lifetime.current });
+    const { mesh, name } = selectedItem;
+    const edit = editor.edits.begin({ label, detail: name, changes: [mesh], signal: lifetime.current });
     if (edit === null) {
-      return false; // A command runs.
+      return false; // A command runs, or the mesh is locked.
     }
-    const h: Hand = { edit, mesh: selectedItem.mesh, from: numbers, next: () => ({}) };
+    const h: Hand = { edit, mesh, from: numbers, next: () => ({}) };
     hand.current = h;
     void edit.ready?.then(() => {
       if (!edit.signal.aborted && store.getSnapshot().meshes.has(h.mesh)) {

@@ -1,8 +1,17 @@
 // The Segment & Cut panel (#294): how to cut, what has been clicked so far, and
 // the buttons that cut. `SegmentCutTool` and its two sub-tools do the work.
-import { useCommandRunner, useDocument, useEditor, useStoreSlice, useSubTool, useTool } from "../../../editor-core/react";
+import {
+  useCommandRunner,
+  useDocument,
+  useEditor,
+  useStoreSlice,
+  useSubTool,
+  useTool,
+  useUnlock,
+} from "../../../editor-core/react";
 import type { Item } from "../../../editor-core/state/types";
 import { Icon, type IconName } from "../../../shared/ui/Icons";
+import { LockedNote } from "../../../shared/ui/LockedNote";
 import { partCount } from "../tools/seed-split-tool";
 import { type SegmentCutMode, SegmentCutTool } from "../tools/segment-cut-tool";
 import {
@@ -20,6 +29,7 @@ const MODES: readonly { mode: SegmentCutMode; icon: IconName; label: string }[] 
 
 export function SegmentCutPanel() {
   const editor = useEditor();
+  const unlock = useUnlock();
   const { mode, mesh, report } = useStoreSlice(useTool(SegmentCutTool), (s) => s);
   const item = useDocument((s) => s.items.find((i) => i.mesh === mesh));
   const picking = useSubTool("segmentCut") !== null;
@@ -29,6 +39,7 @@ export function SegmentCutPanel() {
         <p className="muted">Load or select a mesh to use 2-Point Line Cut or Smart Seed Segmentation.</p>
       ) : (
         <>
+          <LockedNote item={item} onUnlock={unlock} />
           <div className="op modeling-card">
             <div className="modes segment-mode-tabs" role="group" aria-label="Segment and Cut mode">
               {MODES.map(({ mode: id, icon, label }) => (
@@ -84,6 +95,7 @@ function LineCutSection({ item }: { item: Item }) {
   const { line } = useTool(SegmentCutTool);
   const { points, plane, cap } = useStoreSlice(line, (s) => s);
   const { busy, activeLabel } = useCommandRunner();
+  const cannotCut = busy || plane === null || item.locked;
   return (
     <div className="op modeling-card" data-segment-line-section>
       <p className="muted small">
@@ -119,7 +131,7 @@ function LineCutSection({ item }: { item: Item }) {
         type="button"
         className="primary modeling-primary-cta"
         data-segment-line-action="split"
-        disabled={busy || plane === null}
+        disabled={cannotCut}
         onClick={() => void line.cut("split")}
       >
         {activeLabel === LINE_CUT_LABELS.split ? "Splitting…" : "Split into 2 Meshes"}
@@ -129,7 +141,7 @@ function LineCutSection({ item }: { item: Item }) {
         <button
           type="button"
           data-segment-line-action="keepA"
-          disabled={busy || plane === null}
+          disabled={cannotCut}
           onClick={() => void line.cut("keepA")}
         >
           Keep Side A
@@ -137,7 +149,7 @@ function LineCutSection({ item }: { item: Item }) {
         <button
           type="button"
           data-segment-line-action="keepB"
-          disabled={busy || plane === null}
+          disabled={cannotCut}
           onClick={() => void line.cut("keepB")}
         >
           Keep Side B
@@ -276,7 +288,7 @@ function SeedSplitSection({ item }: { item: Item }) {
           type="button"
           className="primary modeling-primary-cta"
           data-segment-seeds-split
-          disabled={busy || count < 2}
+          disabled={busy || count < 2 || (item.locked && !state.keepOriginal)}
           onClick={() => void tool.split()}
         >
           {activeLabel === seedSplitLabel(count)

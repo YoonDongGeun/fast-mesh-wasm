@@ -245,7 +245,7 @@ export class SculptTool extends ShowcaseTool<SculptState> implements StrokeTool 
     if (item === null) {
       return;
     }
-    await this.editor.runner.run({ label: "Remesh ROI", detail: item.name }, () => {
+    await this.editor.runner.run({ label: "Remesh ROI", detail: item.name, changes: [item.mesh] }, () => {
       const { dyntopoMode: mode, dyntopoDetail: detail } = this.getSnapshot();
       const brushRadius = this.radiusOn(item.mesh);
       return applyDyntopoRoi({ scene: this.scene, target: item, mask: this.mask.current, mode, detail, brushRadius });

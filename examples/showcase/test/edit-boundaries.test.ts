@@ -98,6 +98,18 @@ const ENGINE_CALLERS = [
   "io/project.ts",
 ];
 
+/** The object literal that begins at `from`; nothing when something else does. */
+function literalAt(text: string, from: number): string {
+  let open = 0;
+  for (let k = from; k < text.length; k++) {
+    open += text[k] === "{" ? 1 : text[k] === "}" ? -1 : 0;
+    if (open === 0) {
+      return text[from] === "{" ? text.slice(from, k + 1) : "";
+    }
+  }
+  return "";
+}
+
 describe("undoable changes go through editor.edits", () => {
   it("opens and closes no history step in the showcase: `Edits` does", () => {
     expect(filesWith(/\b(?:beginStep|endStep|cancelStep)\s*(?:\?\.)?\s*\(/)).toEqual([]);
@@ -109,6 +121,18 @@ describe("undoable changes go through editor.edits", () => {
     );
     expect(begun.length).toBeGreaterThan(3);
     expect(begun.filter(({ options }) => !/\bsignal\b/.test(options)).map(({ file }) => file)).toEqual([]);
+  });
+
+  it("says of each one which meshes it changes, `[]` for none of those there: a locked mesh is held by that", () => {
+    const opened = [...SOURCES].flatMap(([file, text]) =>
+      [...text.matchAll(/\b(?:edits\s*\.\s*begin|runner\s*\.\s*run(?:Sync)?)\s*(?:<[^()]*>)?\(\s*/g)].map((call) => ({
+        file,
+        options: literalAt(text, call.index + call[0].length),
+      })),
+    );
+    expect(opened.length).toBeGreaterThan(50);
+    const silent = opened.filter(({ options }) => !/\bchanges\b|\brecordHistory: false\b/.test(options));
+    expect(silent.map(({ file, options }) => `${file}: ${options.replace(/\s+/g, " ").slice(0, 60)}`)).toEqual([]);
   });
 
   it("adds History rows only as steps are committed", () => {

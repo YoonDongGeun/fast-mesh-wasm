@@ -5,7 +5,7 @@ import { useDeform } from "../ux/use-deform";
 import { NumberField, VectorField } from "./DeformFields";
 
 export function DeformKelvinletSection() {
-  const { tool, settings, item, busy } = useDeform();
+  const { tool, settings, item, canApply } = useDeform();
   const { kind, scale, epsilon, nu, center, force, magnitude, symmetry } = settings.kelvinlet;
   return (
     <div className="op">
@@ -108,7 +108,7 @@ export function DeformKelvinletSection() {
         <button
           type="button"
           className="primary"
-          disabled={busy || item === null}
+          disabled={!canApply}
           onClick={() => void tool.apply("kelvinlet")}
         >
           Apply Kelvinlet

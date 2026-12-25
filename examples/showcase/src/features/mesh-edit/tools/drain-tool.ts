@@ -68,7 +68,7 @@ export class DrainTool extends ShowcaseTool<DrainState> {
     const params = this.getSnapshot();
     const onError = (err: unknown) =>
       this.patch({ report: { text: err instanceof Error ? err.message : String(err), error: true } });
-    const text = await runner.run({ label: "Drain Hole", detail: name, onError }, async () => {
+    const text = await runner.run({ label: "Drain Hole", detail: name, changes: [mesh], onError }, async () => {
       const { point, normal } = await where();
       const targetName = document.itemOf(mesh)?.name ?? name;
       const at = { target: mesh, targetName, hitPoint: point, hitNormal: normal };
