@@ -34,7 +34,7 @@ interface TrackedPress {
 export interface CanvasInputAdapterOptions {
   readonly canvas: HTMLCanvasElement;
   readonly getCamera: () => THREE.Camera | null;
-  readonly router: PointerRouter<string>;
+  readonly router: PointerRouter;
   /** Mouse tap slop in CSS pixels (touch always uses `tapSlop`'s touch threshold). */
   readonly tapSlopPx?: number;
   /** Invoked when a deferred async `claimCapture()` acquires control mid-press. */
@@ -63,7 +63,7 @@ function safeReleasePointerCapture(el: HTMLCanvasElement, pointerId: number): vo
 export class CanvasInputAdapter {
   readonly #canvas: HTMLCanvasElement;
   readonly #getCamera: () => THREE.Camera | null;
-  readonly #router: PointerRouter<string>;
+  readonly #router: PointerRouter;
   readonly #tapSlopPx: number;
   readonly #onDeferredCapture?: (info: PointerCaptureInfo) => void;
   readonly #fingers = new FingerTracker();

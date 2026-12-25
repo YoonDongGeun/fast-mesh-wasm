@@ -18,14 +18,13 @@ import { ToolBox } from "./toolbox.js";
 export interface EditorCore<
   TState = unknown,
   TTools extends object = Record<string, string>,
-  TPointerOwner extends string = string,
   TPreset = string,
   TStep = unknown,
   TTool extends Tool = Tool,
 > {
   readonly store: SceneStore;
   readonly state: TState;
-  readonly pointer: PointerRouter<TPointerOwner>;
+  readonly pointer: PointerRouter;
   readonly scene: EditorScene<TPreset, TStep>;
   /** Which tool is open. */
   readonly toolbox: ToolBox<TTools, TTool>;
@@ -46,13 +45,9 @@ export interface EditorCore<
 }
 
 /** Constructor options for {@link BaseEditorCore}. */
-export interface BaseEditorCoreOptions<
-  TPointerOwner extends string = string,
-  TPreset = string,
-  TStep = unknown,
-> {
+export interface BaseEditorCoreOptions<TPreset = string, TStep = unknown> {
   readonly store: SceneStore;
-  readonly pointer?: PointerRouter<TPointerOwner>;
+  readonly pointer?: PointerRouter;
   readonly scene?: EditorScene<TPreset, TStep>;
   readonly runnerOptions?: Omit<CommandRunnerOptions, "edits" | "lifetime">;
   /** Called after the engine took an edit back: bring what follows the scene (a mesh list) in line with it. */
@@ -68,14 +63,13 @@ export interface BaseEditorCoreOptions<
 export abstract class BaseEditorCore<
   TState = unknown,
   TTools extends object = Record<string, string>,
-  TPointerOwner extends string = string,
   TPreset = string,
   TStep = unknown,
   TTool extends Tool = Tool,
-> implements EditorCore<TState, TTools, TPointerOwner, TPreset, TStep, TTool> {
+> implements EditorCore<TState, TTools, TPreset, TStep, TTool> {
   readonly store: SceneStore;
   abstract readonly state: TState;
-  readonly pointer: PointerRouter<TPointerOwner>;
+  readonly pointer: PointerRouter;
   readonly scene: EditorScene<TPreset, TStep>;
   readonly toolbox: ToolBox<TTools, TTool>;
   readonly edits: Edits;
@@ -87,10 +81,10 @@ export abstract class BaseEditorCore<
   readonly #cleanups: (() => void)[] = [];
   #disposed = false;
 
-  constructor(options: BaseEditorCoreOptions<TPointerOwner, TPreset, TStep>) {
+  constructor(options: BaseEditorCoreOptions<TPreset, TStep>) {
     this.store = options.store;
     this.scene = options.scene ?? new EditorScene<TPreset, TStep>();
-    this.pointer = options.pointer ?? new PointerRouter<TPointerOwner>();
+    this.pointer = options.pointer ?? new PointerRouter();
     this.pointer.attachNavigationLock(this.scene.camera.navigationLock);
     this.toolbox = new ToolBox<TTools, TTool>({ pointer: this.pointer });
     this.edits = new Edits({ host: this.store, onAfterCancel: options.onAfterCancel });

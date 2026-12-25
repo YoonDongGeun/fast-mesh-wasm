@@ -1,7 +1,7 @@
 // Unit tests for the headless `fast-mesh-wasm/editor` subpath:
 // - CleanupRegistry reverse-order overlay-before-mesh disposal & error isolation
 // - CameraBridge & EditorScene renderer/camera attachment, stacking, and teardown
-// - PointerRouter exclusive owner dispatch and drag listeners
+// - PointerRouter dispatch order, capture, and drag listeners
 // - EditorCore interface conformance
 // - Package export layout (React-free, DOM-free, Three.js-free, WASM-glue-free)
 import { existsSync, readFileSync } from "node:fs";
@@ -261,32 +261,31 @@ describe("CameraBridge & EditorScene", () => {
 });
 
 describe("PointerRouter", () => {
-  it("dispatches exclusively to activeOwner, supports AbortSignal and drag listeners", () => {
-    type Owner = "sculpt" | "cut";
-    let currentOwner: Owner | null = null;
-    const router = new PointerRouter<Owner>(() => currentOwner);
+  it("asks the first enabled handler that takes a sample, supports AbortSignal and drag listeners", () => {
+    const router = new PointerRouter();
+    let cutting = false;
 
-    const idleHandler = vi.fn(() => true);
-    const cutHandler = vi.fn(() => true);
+    const below = vi.fn(() => true);
+    const cut = vi.fn(() => true);
     const ac = new AbortController();
 
-    router.bind(null, idleHandler);
-    router.bind("cut", cutHandler, ac.signal);
+    router.register({ id: "below", layer: "default", onPointer: below });
+    router.register({ id: "cut", layer: "modal", enabled: () => cutting, onPointer: cut }, ac.signal);
 
-    expect(router.activeOwner).toBeNull();
     expect(router.dispatch(SAMPLE)).toBe(true);
-    expect(idleHandler).toHaveBeenCalledTimes(1);
-    expect(cutHandler).toHaveBeenCalledTimes(0);
+    expect(below).toHaveBeenCalledTimes(1);
+    expect(cut).toHaveBeenCalledTimes(0);
 
-    currentOwner = "cut";
-    expect(router.activeOwner).toBe("cut");
+    cutting = true;
     expect(router.dispatch(SAMPLE)).toBe(true);
-    expect(idleHandler).toHaveBeenCalledTimes(1);
-    expect(cutHandler).toHaveBeenCalledTimes(1);
+    expect(below).toHaveBeenCalledTimes(1);
+    expect(cut).toHaveBeenCalledTimes(1);
 
-    // Aborting unbinds the handler.
+    // Aborting takes the handler away.
     ac.abort();
-    expect(router.dispatch(SAMPLE)).toBe(false);
+    expect(router.dispatch(SAMPLE)).toBe(true);
+    expect(below).toHaveBeenCalledTimes(2);
+    expect(cut).toHaveBeenCalledTimes(1);
 
     // Drag notifications
     const drags: boolean[] = [];
@@ -304,10 +303,9 @@ describe("PointerRouter", () => {
   });
 
   it("supports layered priority dispatch, sync/async capture with NavigationLock, and tap/wheel/contextmenu", () => {
-    type Owner = "sculpt" | "pick";
-    let currentOwner: Owner | null = null;
+    let active: "sculpt" | "pick" | null = null;
     const lock = new NavigationLock();
-    const router = new PointerRouter<Owner>(() => currentOwner, lock);
+    const router = new PointerRouter(lock);
 
     const log: string[] = [];
     const captures: (PointerCaptureInfo | null)[] = [];
@@ -347,11 +345,11 @@ describe("PointerRouter", () => {
       },
     });
 
-    // Modal layer (only active when owner === "pick")
+    // Modal layer (only while picking)
     router.register({
       id: "pick-tool",
       layer: "modal",
-      owner: "pick",
+      enabled: () => active === "pick",
       onTap: () => {
         log.push("modal:pick-tap");
         return true;
@@ -372,12 +370,12 @@ describe("PointerRouter", () => {
     // Suppressed tap does not fire default tap.
     expect(router.dispatchTap({ clientX: 80, clientY: 34, downX: 20, downY: 34, button: 0, shiftKey: false, pointerType: "mouse", pointerId: 1 })).toBe(false);
 
-    // 2. Miss on handle (clientX >= 50) passes down and fires default tap when idle, modal tap when owner === "pick".
+    // 2. Miss on handle (clientX >= 50) passes down and fires default tap when idle, modal tap while picking.
     expect(router.dispatchPointer({ ...SAMPLE, phase: "down", pointerId: 2, clientX: 100 })).toBe("pass");
     expect(router.dispatchPointer({ ...SAMPLE, phase: "up", pointerId: 2, clientX: 100 })).toBe("pass");
     expect(router.dispatchTap({ clientX: 100, clientY: 34, downX: 100, downY: 34, button: 0, shiftKey: false, pointerType: "mouse", pointerId: 2 })).toBe(true);
 
-    currentOwner = "pick";
+    active = "pick";
     expect(router.dispatchTap({ clientX: 100, clientY: 34, downX: 100, downY: 34, button: 0, shiftKey: false, pointerType: "mouse", pointerId: 3 })).toBe(true);
     expect(router.dispatchContextMenu({ clientX: 100, clientY: 34, shiftKey: false })).toBe(true);
 
@@ -391,7 +389,7 @@ describe("PointerRouter", () => {
     ]);
 
     // 3. Deferred async claimCapture (simulating Worker BVH raycast for Sculpt).
-    currentOwner = "sculpt";
+    active = "sculpt";
     let savedClaim: (() => boolean) | null = null;
     let savedActive: (() => boolean) | null = null;
     const sculptLog: string[] = [];
@@ -400,7 +398,7 @@ describe("PointerRouter", () => {
       {
         id: "sculpt",
         layer: "modal",
-        owner: "sculpt",
+        enabled: () => active === "sculpt",
         onWheel: (w) => {
           if (!w.ctrlKey) return false;
           sculptLog.push(`wheel:${w.deltaY}`);
@@ -496,13 +494,13 @@ describe("NavigationLock", () => {
 });
 
 describe("EditorCore", () => {
-  it("allows implementing EditorCore with custom state, tools, pointer owners, and camera types", () => {
+  it("allows implementing EditorCore with custom state, tools, and camera types", () => {
     type MyTools = { measure: "ruler" | "angle" };
-    class MinimalEditor implements EditorCore<{ unit: string }, MyTools, "measure"> {
+    class MinimalEditor implements EditorCore<{ unit: string }, MyTools> {
       readonly store = {} as SceneStore;
       readonly edits = new Edits({ host: this.store });
       readonly state = { unit: "mm" };
-      readonly pointer = new PointerRouter<"measure">();
+      readonly pointer = new PointerRouter();
       readonly scene = new EditorScene();
       readonly toolbox = new ToolBox<MyTools>({ pointer: this.pointer });
       readonly #ac = new AbortController();
@@ -535,7 +533,7 @@ describe("EditorCore", () => {
     }
 
     const ed = new MinimalEditor();
-    const core: EditorCore<{ unit: string }, MyTools, "measure"> = ed;
+    const core: EditorCore<{ unit: string }, MyTools> = ed;
     core.openTool("measure", "ruler");
     expect(core.toolbox.getSnapshot()).toEqual({ tool: "measure", subTool: "ruler" });
     core.dispose();

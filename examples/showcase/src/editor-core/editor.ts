@@ -33,9 +33,7 @@ export interface EditorOptions {
   readonly trackHistory?: boolean;
 }
 
-export class Editor
-  extends BaseEditorCore<EditorState, ToolMap, string, CameraPreset, CameraStep, ShowcaseTool>
-{
+export class Editor extends BaseEditorCore<EditorState, ToolMap, CameraPreset, CameraStep, ShowcaseTool> {
   readonly document: EditorDocument;
   readonly state: EditorState;
   readonly view: EditorView;

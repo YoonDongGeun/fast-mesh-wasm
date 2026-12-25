@@ -4,47 +4,31 @@
 import type { InteractionHandler, InteractionLayer, PointerRouter } from "./pointer-router.js";
 
 /** Configuration for {@link InputGroup}. */
-export interface InputGroupOptions<
-  TSlot extends string = string,
-  TOwner extends string = string,
-> {
+export interface InputGroupOptions<TSlot extends string = string> {
   readonly id: string;
   readonly layer: InteractionLayer;
   /** Slots ordered highest-priority first (`slots[0]` runs before `slots[1]`). */
   readonly slots: readonly TSlot[];
   /** Base numeric priority within `layer` (default `0`). Slot `i` receives `basePriority + (slots.length - i)`. */
   readonly basePriority?: number;
-  /** Default owner filter applied to slots that do not explicitly override `owner`. */
-  readonly owner?: TOwner | null;
 }
 
 /** Handler bound to a named slot inside an {@link InputGroup}. */
-export type SlotInteractionHandler<TOwner extends string = string> = Omit<
-  InteractionHandler<TOwner>,
-  "id" | "layer" | "priority"
-> & {
+export type SlotInteractionHandler = Omit<InteractionHandler, "id" | "layer" | "priority"> & {
   /** Optional explicit handler id (defaults to `${group.id}:${slot}`). */
   readonly id?: string;
-  /**
-   * Controls fallback when `owner` is omitted (default `true`):
-   * - `true`: inherits `group.owner` (which itself is owner-independent if omitted, or idle-only if `null`)
-   * - `false`: explicitly registers as owner-independent (omits `owner` on `PointerRouter`) even when `group.owner` is set.
-   * When `owner` is explicitly provided on the slot handler (`owner: "sculpt"` or `owner: null` for idle-only),
-   * it matches `PointerRouter` semantics 1:1.
-   */
-  readonly inheritOwner?: boolean;
 };
 
-interface AttachedRouter<TOwner extends string> {
-  readonly router: PointerRouter<TOwner>;
+interface AttachedRouter {
+  readonly router: PointerRouter;
   refCount: number;
   readonly cleanups: Set<() => void>;
 }
 
-interface SlotBinding<TSlot extends string, TOwner extends string> {
+interface SlotBinding<TSlot extends string> {
   readonly slot: TSlot;
-  readonly handler: InteractionHandler<TOwner>;
-  readonly routerCleanups: Map<AttachedRouter<TOwner>, () => void>;
+  readonly handler: InteractionHandler;
+  readonly routerCleanups: Map<AttachedRouter, () => void>;
   readonly unbind: () => void;
   readonly cleanupSignal?: () => void;
 }
@@ -53,26 +37,21 @@ interface SlotBinding<TSlot extends string, TOwner extends string> {
  * Declares a fixed, priority-ordered list of named input slots within a
  * `PointerRouter` layer so dispatch priority depends solely on declaration order.
  */
-export class InputGroup<
-  TSlot extends string = string,
-  TOwner extends string = string,
-> {
+export class InputGroup<TSlot extends string = string> {
   readonly id: string;
   readonly layer: InteractionLayer;
   readonly basePriority: number;
-  readonly owner?: TOwner | null;
 
   readonly #slots: readonly TSlot[];
   readonly #priorities = new Map<TSlot, number>();
-  readonly #bindings = new Map<TSlot, SlotBinding<TSlot, TOwner>>();
-  readonly #routers = new Map<PointerRouter<TOwner>, AttachedRouter<TOwner>>();
+  readonly #bindings = new Map<TSlot, SlotBinding<TSlot>>();
+  readonly #routers = new Map<PointerRouter, AttachedRouter>();
   #disposed = false;
 
-  constructor(options: InputGroupOptions<TSlot, TOwner>) {
+  constructor(options: InputGroupOptions<TSlot>) {
     this.id = options.id;
     this.layer = options.layer;
     this.basePriority = options.basePriority ?? 0;
-    this.owner = options.owner;
 
     const seen = new Set<TSlot>();
     for (const slot of options.slots) {
@@ -115,11 +94,7 @@ export class InputGroup<
    * If this group is already attached to one or more `PointerRouter`s, registers immediately.
    * Returns an idempotent unbind function; also auto-unbinds when `signal` aborts.
    */
-  bindSlot(
-    slot: TSlot,
-    handler: SlotInteractionHandler<TOwner>,
-    signal?: AbortSignal,
-  ): () => void {
+  bindSlot(slot: TSlot, handler: SlotInteractionHandler, signal?: AbortSignal): () => void {
     const priority = this.priorityOf(slot);
     if (this.#disposed || signal?.aborted) {
       return () => {};
@@ -132,8 +107,13 @@ export class InputGroup<
       return () => {};
     }
 
-    const resolved = this.#resolveHandler(slot, priority, handler);
-    const routerCleanups = new Map<AttachedRouter<TOwner>, () => void>();
+    const resolved: InteractionHandler = {
+      ...handler,
+      id: handler.id ?? `${this.id}:${slot}`,
+      layer: this.layer,
+      priority,
+    };
+    const routerCleanups = new Map<AttachedRouter, () => void>();
     const unbind = () => {
       if (this.#bindings.get(slot) !== binding) {
         return;
@@ -145,7 +125,7 @@ export class InputGroup<
       }
       routerCleanups.clear();
     };
-    const binding: SlotBinding<TSlot, TOwner> = {
+    const binding: SlotBinding<TSlot> = {
       slot,
       handler: resolved,
       routerCleanups,
@@ -165,7 +145,7 @@ export class InputGroup<
    * Attaches this group to `router` so all currently bound and future late-bound slots
    * stay registered on `router` until detach, `signal` abort, or `dispose()`.
    */
-  attach(router: PointerRouter<TOwner>, signal?: AbortSignal): () => void {
+  attach(router: PointerRouter, signal?: AbortSignal): () => void {
     if (this.#disposed || signal?.aborted) {
       return () => {};
     }
@@ -177,7 +157,7 @@ export class InputGroup<
         cleanups: new Set(),
       };
       this.#routers.set(router, attached);
-      const registered: SlotBinding<TSlot, TOwner>[] = [];
+      const registered: SlotBinding<TSlot>[] = [];
       try {
         for (const slot of this.#slots) {
           const binding = this.#bindings.get(slot);
@@ -257,25 +237,5 @@ export class InputGroup<
       attached.refCount = 0;
     }
     this.#routers.clear();
-  }
-
-  #resolveHandler(
-    slot: TSlot,
-    priority: number,
-    handler: SlotInteractionHandler<TOwner>,
-  ): InteractionHandler<TOwner> {
-    const resolvedId = handler.id ?? `${this.id}:${slot}`;
-    let resolvedOwner: TOwner | null | undefined;
-    if ("owner" in handler && handler.owner !== undefined) {
-      resolvedOwner = handler.owner;
-    } else if (handler.inheritOwner === false) {
-      resolvedOwner = undefined;
-    } else {
-      resolvedOwner = this.owner;
-    }
-    const { inheritOwner: _inheritOwner, owner: _owner, id: _id, ...rest } = handler;
-    return resolvedOwner === undefined
-      ? { ...rest, id: resolvedId, layer: this.layer, priority }
-      : { ...rest, id: resolvedId, layer: this.layer, priority, owner: resolvedOwner };
   }
 }

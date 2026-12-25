@@ -115,7 +115,7 @@ describe("CameraBridge", () => {
 describe("Editor lifecycle, ToolBox, PointerRouter, and EditorScene", () => {
   it("satisfies the official EditorCore interface from fast-mesh-wasm/editor", () => {
     const { editor } = makeEditor();
-    const core: EditorCore<EditorState, ToolMap, string, CameraPreset, CameraStep, ShowcaseTool> = editor;
+    const core: EditorCore<EditorState, ToolMap, CameraPreset, CameraStep, ShowcaseTool> = editor;
     expect(core.store).toBe(editor.store);
     expect(core.state).toBe(editor.state);
     expect(core.scene).toBe(editor.scene);

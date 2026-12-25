@@ -70,7 +70,7 @@ class Probe extends Tool<{ size: number }> {
 function setup() {
   const log: string[] = [];
   const lock = new NavigationLock();
-  const pointer = new PointerRouter(() => null, lock);
+  const pointer = new PointerRouter(lock);
   const box = new ToolBox<Tools, Probe>({ pointer });
   const told = vi.fn(() => log.push(`told:${box.getSnapshot().tool ?? "-"}/${box.getSnapshot().subTool ?? "-"}`));
   box.subscribe(told);

@@ -32,7 +32,6 @@ export {
   type PointerCaptureInfo,
   type PointerDecision,
   type PointerDispatchContext,
-  type PointerHandler,
   type PointerPhase,
   type PointerRay,
   PointerRouter,
