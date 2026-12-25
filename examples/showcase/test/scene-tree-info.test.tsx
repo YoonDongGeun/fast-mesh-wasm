@@ -65,6 +65,16 @@ it("unfolds to the numbers of the mesh that is selected, and folds again", async
   expect(panel.host.textContent).not.toContain("Select a mesh to see its numbers.");
 });
 
+it("has as many triangles as the line under it, after an edit too", async () => {
+  const line = () => panel.host.querySelector(".scene-footer-meta")!.textContent;
+  await panel.click(TOGGLE);
+  await act(async () => void (await w.editor.commands.modeling.subdivide.execute()));
+  await untilDrawn(() => expect(shown("triangles")).toBe("48"));
+  expect(line()).toContain("48 tris");
+  await act(async () => w.store.select(small.mesh));
+  expect(line()).toContain("12 tris");
+});
+
 it("unfolds when the command search turns the bounding box on", async () => {
   const none = () => {};
   const { editor } = w;

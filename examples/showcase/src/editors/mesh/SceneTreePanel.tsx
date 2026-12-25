@@ -15,7 +15,7 @@ import { useCommandRunner, useDocument, useEditor, useView } from "../../editor-
 import type { Item } from "../../editor-core/state/types";
 import type { ToolId } from "../../editor-core/tool-catalog";
 import { useNamedGroups } from "../../features/collision/ux/use-named-groups";
-import { formatCount, LOAD_PHASE } from "../../features/home/ux/mesh-list";
+import { formatCount, LOAD_PHASE, useTriangleCount } from "../../features/home/ux/mesh-list";
 import { PolylineList } from "../../features/polylines/ui/PolylineList";
 import { MESH_EXTENSIONS } from "../../io/mesh-extensions";
 import type { PhantomKind } from "../../io/phantom";
@@ -437,7 +437,7 @@ export function SceneTreePanel(props: {
             </span>
             {selectedItem ? (
               <span className="scene-footer-meta">
-                {formatCount(selectedItem.triangles)} tris · Right-click for menu
+                <TriangleCount key={selectedItem.id} item={selectedItem} /> tris · Right-click for menu
               </span>
             ) : (
               <span className="scene-footer-meta">Right-click mesh or viewport</span>
@@ -557,4 +557,8 @@ export function SceneTreePanel(props: {
       ) : null}
     </aside>
   );
+}
+
+function TriangleCount({ item }: { item: Item }) {
+  return <>{formatCount(useTriangleCount(useScene(), item))}</>;
 }

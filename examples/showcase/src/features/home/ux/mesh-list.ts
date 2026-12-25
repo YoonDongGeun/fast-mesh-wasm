@@ -56,12 +56,23 @@ export function countTriangles(idx: ArrayLike<number>): number {
   return n;
 }
 
+/** The mesh's triangles as the scene has them, or as many as were loaded while it has none (they are on their way). */
+function trianglesNow(store: SceneStore, item: Item): number {
+  try {
+    const indices = store.scene.views(item.mesh).indices();
+    return indices.length === 0 ? item.triangles : countTriangles(indices);
+  } catch {
+    return item.triangles; // Removed meanwhile: its row goes too.
+  }
+}
+
 /**
- * The mesh's live triangle count: as loaded, then recounted from the scene's
- * index view whenever its triangles change (repairs, their undo).
+ * How many triangles the mesh has: counted as it is first shown (about 2 ms a
+ * million), and again whenever they change (repairs, their undo). Another mesh
+ * takes another component, or another `key`.
  */
 export function useTriangleCount(store: SceneStore, item: Item): number {
-  const [count, setCount] = useState(item.triangles);
+  const [count, setCount] = useState(() => trianglesNow(store, item));
   useEffect(
     () =>
       store.scene.onChanges((changes) => {
