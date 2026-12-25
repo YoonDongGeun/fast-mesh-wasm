@@ -1,6 +1,6 @@
 // Simplify, subdivide, and isotropic remesh commands (0-change steps suppressed by Rust `end_step()`).
-import type { IsotropicRemeshOptions, SimplifyReport, SubdivideReport, SurfaceRemeshReport } from "fast-mesh-wasm";
-import { trianglesOf } from "../../../engine/ops/live-triangles";
+import type { SimplifyReport, SubdivideReport, SurfaceRemeshReport } from "fast-mesh-wasm";
+import { hasLiveTriangles, trianglesOf } from "../../../engine/ops/live-triangles";
 import { runIsotropicRemesh, runSimplify, runSubdivide } from "../../../engine/workbench-ops";
 import { describeReport } from "../../../shared/domain/repair-metrics";
 import type { Item } from "../../document/editor-document";
@@ -15,6 +15,7 @@ import {
 import {
   DEFAULT_CREASE_ANGLE_DEG,
   type ModelingCommandDeps,
+  type ModelingCommandState,
   type RemeshCommandOptions,
   type SimplifyCommandOptions,
   simplifyTargetFor,
@@ -38,44 +39,33 @@ export function createSimplifyRemeshCommands(deps: ModelingCommandDeps): Modelin
     }
   };
 
-  const resolveRemeshArgs = (
-    options?: RemeshCommandOptions,
-  ): { target: Item; remeshOptions: IsotropicRemeshOptions } | null => {
+  /** The triangles to leave: a share is one of those that the mesh has now. */
+  const trianglesToLeave = (
+    target: Item,
+    { targetTriangles, percent, mode }: SimplifyCommandOptions,
+    set: ModelingCommandState,
+  ): number => {
+    const share = percent ?? ((mode ?? set.simplifyMode) === "percent" ? set.simplifyPercent : undefined);
+    return targetTriangles === undefined && share !== undefined
+      ? simplifyTargetFor(liveTriangleCount(target), share)
+      : Math.max(1, Math.round(targetTriangles ?? set.simplifyTarget));
+  };
+
+  /** The edge length to remesh to: the one asked for, or else the mean one that the mesh has now. */
+  const edgeToAimAt = (target: Item, asked: number | null): number | null => {
+    const views = host.store.scene.views(target.mesh);
+    const indices = views.indices();
+    if (!hasLiveTriangles(indices)) {
+      return null;
+    }
+    const edge = asked ?? defaultTargetEdge(meanEdgeStats(views.positions(), indices).meanEdge);
+    return edge > 0 && Number.isFinite(edge) ? edge : null;
+  };
+
+  const resolveRemeshTarget = (options?: RemeshCommandOptions): Item | null => {
     const target = resolveMutableTarget(host, options?.mesh);
-    if (target === null) {
-      return null;
-    }
-    const snap = state.getSnapshot();
-    let stats: { triangles: number; meanEdge: number };
-    try {
-      const views = host.store.scene.views(target.mesh);
-      stats = meanEdgeStats(views.positions(), views.indices());
-    } catch {
-      return null;
-    }
-    if (stats.triangles === 0) {
-      return null;
-    }
-    const targetEdge =
-      options?.targetEdge !== undefined
-        ? options.targetEdge
-        : snap.remeshTargetEdge !== null
-          ? snap.remeshTargetEdge
-          : defaultTargetEdge(stats.meanEdge);
-    if (!(targetEdge > 0) || !Number.isFinite(targetEdge)) {
-      return null;
-    }
-    const preserveCreases = options?.preserveCreases ?? true;
-    return {
-      target,
-      remeshOptions: {
-        targetEdgeLength: targetEdge,
-        iterations: clampRemeshIterations(options?.iterations ?? snap.remeshIterations),
-        lockBoundaries: options?.lockBoundaries ?? true,
-        lockCreases: preserveCreases,
-        ...(preserveCreases ? { creaseAngleDeg: options?.creaseAngleDeg ?? DEFAULT_CREASE_ANGLE_DEG } : {}),
-      },
-    };
+    const asked = options?.targetEdge ?? state.getSnapshot().remeshTargetEdge;
+    return target === null || edgeToAimAt(target, asked) === null ? null : target;
   };
 
   return {
@@ -89,17 +79,9 @@ export function createSimplifyRemeshCommands(deps: ModelingCommandDeps): Modelin
           return undefined;
         }
         const snap = state.getSnapshot();
-        const liveTris = liveTriangleCount(target);
-        const targetTriangles =
-          options?.targetTriangles !== undefined
-            ? Math.max(1, Math.round(options.targetTriangles))
-            : options?.percent !== undefined
-              ? simplifyTargetFor(liveTris, options.percent)
-              : (options?.mode ?? snap.simplifyMode) === "percent"
-                ? simplifyTargetFor(liveTris, snap.simplifyPercent)
-                : Math.max(1, Math.round(snap.simplifyTarget));
         const preserveBoundary = options?.preserveBoundary ?? snap.simplifyPreserveBoundary;
         return runStep("modeling:simplify", "Simplify", target.name, async () => {
+          const targetTriangles = trianglesToLeave(target, options ?? {}, snap);
           const r = await runSimplify({ store: host.store, mesh: target.mesh, targetTriangles, preserveBoundary });
           return { value: r, text: describeReport("simplify", r, host.view.getSnapshot().units) };
         });
@@ -126,17 +108,26 @@ export function createSimplifyRemeshCommands(deps: ModelingCommandDeps): Modelin
     remesh: defineAsyncCommand({
       id: "modeling:remesh",
       label: "Isotropic remesh",
-      canExecute: (options) => resolveRemeshArgs(options) !== null,
+      canExecute: (options) => resolveRemeshTarget(options) !== null,
       execute: async (options) => {
-        const resolved = resolveRemeshArgs(options);
-        if (resolved === null) {
+        const target = resolveRemeshTarget(options);
+        if (target === null) {
           return undefined;
         }
-        return runStep("modeling:remesh", "Isotropic remesh", resolved.target.name, async () => {
+        const snap = state.getSnapshot();
+        const asked = options?.targetEdge ?? snap.remeshTargetEdge;
+        const iterations = clampRemeshIterations(options?.iterations ?? snap.remeshIterations);
+        const { lockBoundaries = true, preserveCreases: lockCreases = true } = options ?? {};
+        const creases = lockCreases ? { creaseAngleDeg: options?.creaseAngleDeg ?? DEFAULT_CREASE_ANGLE_DEG } : {};
+        return runStep("modeling:remesh", "Isotropic remesh", target.name, async () => {
+          const targetEdgeLength = edgeToAimAt(target, asked);
+          if (targetEdgeLength === null) {
+            throw new Error("There are no triangles left to remesh.");
+          }
           const r = await runIsotropicRemesh({
             store: host.store,
-            mesh: resolved.target.mesh,
-            options: resolved.remeshOptions,
+            mesh: target.mesh,
+            options: { targetEdgeLength, iterations, lockBoundaries, lockCreases, ...creases },
           });
           return { value: r, text: describeIsotropicRemesh(r) };
         });

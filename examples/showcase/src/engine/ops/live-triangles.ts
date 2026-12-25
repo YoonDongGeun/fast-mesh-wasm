@@ -13,6 +13,11 @@ export function countLiveTriangles(indices: ArrayLike<number>): number {
   return live;
 }
 
+/** Whether there is any at all: usually the first one tells. */
+export function hasLiveTriangles(indices: ArrayLike<number>): boolean {
+  return indices.length > 0 && Array.prototype.some.call(indices, (vertex: number) => vertex !== 0);
+}
+
 export function trianglesOf(scene: Pick<SceneLike, "views">, mesh: MeshHandle): number {
   return countLiveTriangles(scene.views(mesh).indices());
 }

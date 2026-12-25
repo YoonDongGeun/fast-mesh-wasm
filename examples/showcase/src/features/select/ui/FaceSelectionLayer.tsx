@@ -7,9 +7,9 @@ import * as THREE from "three";
 import type { Item } from "../../../editor-core/document/types";
 import type { LiveValue } from "../../../editor-core/live-value";
 import { useDocument, useEditor, useStoreSlice, useTool } from "../../../editor-core/react";
+import { isLiveTriangleSlot } from "../../../shared/domain/face-sets";
 import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 import { FaceSelectTool } from "../tools/face-select-tool";
-import { isLiveTriangleSlot } from "../ux/face-sets";
 import type { Marquee } from "../ux/screen-select";
 import { useSceneRevision } from "../ux/use-scene-revision";
 

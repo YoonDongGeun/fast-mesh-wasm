@@ -3,10 +3,11 @@
 // about; "Expand to components" grows the selection to the whole components it
 // touches.
 import { useState } from "react";
+import { selectedFacesOf } from "../../../editor-core/document/selected-faces";
 import type { Item } from "../../../editor-core/document/types";
 import { useEditor, useTool } from "../../../editor-core/react";
 import { FaceSelectTool } from "../tools/face-select-tool";
-import { isItemVisible, selectedFacesOf } from "./face-selection-ops";
+import { isItemVisible } from "./face-selection-ops";
 import {
   type CriteriaParams,
   criterionLabel,

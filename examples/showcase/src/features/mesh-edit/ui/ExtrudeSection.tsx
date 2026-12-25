@@ -6,7 +6,6 @@ import { useCommandRunner, useEditor, useStoreSlice } from "../../../editor-core
 import type { Item } from "../../../editor-core/state/types";
 import { LengthInput } from "../../../shared/ui/LengthInput";
 import type { LengthUnit } from "../../../shared/ux/units";
-import { selectedFacesOf } from "../../select/ux/face-selection-ops";
 import { useSelectedFaces } from "../../select/ux/use-selected-faces";
 import { BASE_DIRECTIONS, type BasePlaneMode, FACE_DIRECTIONS } from "../ux/extrude";
 
@@ -50,12 +49,7 @@ export function ExtrudeSection(props: {
     }
     const item = activeItem;
     setCrossing(null);
-    const r = await cmd.extrudeFaces.execute({
-      mesh: item.mesh,
-      triangles: selectedFacesOf(editor, item),
-      distance,
-      direction: faceDirection,
-    });
+    const r = await cmd.extrudeFaces.execute({ mesh: item.mesh, distance, direction: faceDirection });
     if (r !== undefined && r.selfIntersections !== null && r.selfIntersections.length > 0) {
       setCrossing({ item, faces: r.selfIntersections });
     }

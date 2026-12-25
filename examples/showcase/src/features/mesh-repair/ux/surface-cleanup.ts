@@ -3,7 +3,6 @@
 // and the before/after readouts. No React, no engine calls.
 import type { DelaunayFlipReport, DenoiseReport, Placement, SurfaceStats } from "fast-mesh-wasm";
 import { formatLength, type LengthUnit } from "../../../shared/ux/units";
-import { sanitizeSelectedTriangles } from "../../select/ux/face-sets";
 import { plural } from "./repair-summary";
 
 export { SURFACE_CLEANUP_COMMANDS } from "./surface-cleanup-commands";
@@ -43,18 +42,6 @@ export function featureAngleInput(text: string): number {
 /** The dihedral limit field, in degrees `0 ..= 90`. */
 export function dihedralLimitInput(text: string): number {
   return clampedInput(text, 0, 90, DEFAULT_DIHEDRAL_LIMIT_DEG);
-}
-
-/**
- * The triangles to run on: the mesh's live selected faces while the section
- * is limited to them, else `undefined` for the whole mesh.
- */
-export function cleanupRegion(
-  indices: ArrayLike<number>,
-  selected: Uint32Array | undefined,
-  selectedOnly: boolean,
-): Uint32Array | undefined {
-  return selectedOnly ? sanitizeSelectedTriangles(indices, selected ?? []) : undefined;
 }
 
 /** The largest per-axis scale of a placement (1 without one): how much longer a local length can be in the world. */

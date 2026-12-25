@@ -4,12 +4,12 @@
 // before/after readout rows.
 import type { DelaunayFlipReport, DenoiseReport, MeshHandle } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { useDocument, useEditor, useStoreSlice } from "../../../editor-core/react";
+import { useEffect, useRef, useState } from "react";
+import { useEditor, useStoreSlice } from "../../../editor-core/react";
 import type { Item } from "../../../editor-core/state/types";
 import type { LengthUnit } from "../../../shared/ux/units";
+import { useSelectedFaces } from "../../select/ux/use-selected-faces";
 import {
-  cleanupRegion,
   denoiseIterationsInput,
   denoiseStrengthInput,
   dihedralLimitInput,
@@ -38,17 +38,7 @@ export function useSurfaceCleanup(args: {
   /** The mesh of the last run while its readouts stand, and whether its own change is still to come. */
   const last = useRef<{ mesh: MeshHandle; own: boolean } | null>(null);
 
-  const selected = useDocument((s) => (item === null ? undefined : s.selectedFaces[item.id]));
-  const selectedCount = useMemo(() => {
-    if (mesh === null || selected === undefined || selected.length === 0) {
-      return 0;
-    }
-    try {
-      return cleanupRegion(store.scene.views(mesh).indices(), selected, true)?.length ?? 0;
-    } catch {
-      return 0; // Removed meanwhile: the selection follows.
-    }
-  }, [store, mesh, selected]);
+  const selectedCount = useSelectedFaces(item).length;
 
   const { noteTriangleChange } = runner;
   useEffect(() => {
@@ -88,16 +78,15 @@ export function useSurfaceCleanup(args: {
   const run = async <R extends Parameters<typeof surfaceReadouts>[0]>(
     label: string,
     changed: (r: R) => boolean,
-    exec: (target: MeshHandle, region: Uint32Array | undefined) => Promise<R | undefined>,
+    exec: (options: { mesh: MeshHandle; selectedOnly: boolean }) => Promise<R | undefined>,
   ) => {
     if (mesh === null || blocked) {
       return;
     }
-    const region = cleanupRegion(store.scene.views(mesh).indices(), selected, selectedOnly);
     const watched = { mesh, own: true };
     last.current = watched;
     setReadouts(null);
-    const result = await exec(mesh, region);
+    const result = await exec({ mesh, selectedOnly });
     if (result === undefined) {
       last.current = null;
       return;
@@ -131,13 +120,13 @@ export function useSurfaceCleanup(args: {
       run<DenoiseReport>(
         "Denoise",
         (r) => r.moved > 0,
-        (target, region) => cmd.denoise.execute({ mesh: target, region }),
+        (options) => cmd.denoise.execute(options),
       ),
     delaunayFlips: () =>
       run<DelaunayFlipReport>(
         "Delaunay flips",
         (r) => r.flips > 0,
-        (target, region) => cmd.delaunayFlips.execute({ mesh: target, region }),
+        (options) => cmd.delaunayFlips.execute(options),
       ),
   };
 }

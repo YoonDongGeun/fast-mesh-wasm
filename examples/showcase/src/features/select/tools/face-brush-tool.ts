@@ -2,10 +2,10 @@
 // the surface. A stroke is combined with what was selected before it as a whole.
 import type { MeshHandle } from "fast-mesh-wasm";
 import type { PointerRay, PointerSample } from "fast-mesh-wasm/editor";
+import { selectedFacesOf } from "../../../editor-core/document/selected-faces";
 import { type Drag, dragInput } from "../../../editor-core/drag-input";
 import { ShowcaseTool } from "../../../editor-core/showcase-tool";
-import { selectedFacesOf } from "../ux/face-selection-ops";
-import { combineFaceSelection, EMPTY_U32 } from "../ux/face-sets";
+import { combineFaceSelection, EMPTY_U32 } from "../../../shared/domain/face-sets";
 import type { FaceSelectTool } from "./face-select-tool";
 
 /** What a stroke has to do with one mesh. */

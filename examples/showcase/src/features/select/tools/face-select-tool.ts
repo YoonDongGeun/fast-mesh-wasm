@@ -2,12 +2,13 @@
 // with the pointer. What is picked is in the document, where the panel, the bar
 // over the viewport and other tools find it.
 import type { AdjacencyKind, MeshHandle } from "fast-mesh-wasm";
+import { selectedFacesOf } from "../../../editor-core/document/selected-faces";
 import type { Item } from "../../../editor-core/document/types";
 import type { Editor } from "../../../editor-core/editor";
 import { LiveValue } from "../../../editor-core/live-value";
 import { type PickOptions, ShowcaseTool } from "../../../editor-core/showcase-tool";
-import { resolveActiveSelectItem, selectedFacesOf } from "../ux/face-selection-ops";
-import { type CombineMode, combineFaceSelection, EMPTY_U32 } from "../ux/face-sets";
+import { type CombineMode, combineFaceSelection, EMPTY_U32 } from "../../../shared/domain/face-sets";
+import { resolveActiveSelectItem } from "../ux/face-selection-ops";
 import type { Marquee } from "../ux/screen-select";
 import { FaceBrushTool } from "./face-brush-tool";
 import { MarqueeTool } from "./marquee-tool";

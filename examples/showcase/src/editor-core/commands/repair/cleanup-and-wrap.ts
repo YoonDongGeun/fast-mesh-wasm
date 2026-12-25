@@ -9,6 +9,7 @@ import {
   type WrapRunResult,
 } from "../../../engine/workbench-ops";
 import { worldExtent } from "../../../shared/domain/repair-metrics";
+import { facesToChange } from "../../document/selected-faces";
 import { type AsyncEditorCommand, defineAsyncCommand } from "../define-command";
 import {
   defaultWrapGap,
@@ -57,7 +58,7 @@ export function createRepairCleanupAndWrapCommands(deps: RepairCommandDeps): Rep
               iterations,
               strength,
               featureAngle,
-              ...(options?.region !== undefined ? { region: options.region } : {}),
+              ...(options?.selectedOnly ? { region: facesToChange(host, target) } : {}),
             },
           });
           const scale = largestScale(host.store.scene.placement(target.mesh).scale);
@@ -87,7 +88,7 @@ export function createRepairCleanupAndWrapCommands(deps: RepairCommandDeps): Rep
             mesh: target.mesh,
             options: {
               dihedralLimit,
-              ...(options?.region !== undefined ? { region: options.region } : {}),
+              ...(options?.selectedOnly ? { region: facesToChange(host, target) } : {}),
             },
           });
           return {

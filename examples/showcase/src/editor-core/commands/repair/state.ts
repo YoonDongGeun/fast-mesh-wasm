@@ -90,13 +90,15 @@ export interface DenoiseCommandOptions {
   readonly iterations?: number;
   readonly strength?: number;
   readonly featureAngle?: number;
-  readonly region?: Uint32Array;
+  /** Only the selected faces, of which there must be some. */
+  readonly selectedOnly?: boolean;
 }
 
 export interface DelaunayFlipsCommandOptions {
   readonly mesh?: MeshHandle;
   readonly dihedralLimit?: number;
-  readonly region?: Uint32Array;
+  /** Only the selected faces, of which there must be some. */
+  readonly selectedOnly?: boolean;
 }
 
 export interface WrapCommandOptions {

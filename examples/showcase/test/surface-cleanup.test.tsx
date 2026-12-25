@@ -16,7 +16,6 @@ import { generatePrimitive, init, Scene } from "../../../packages/fast-mesh-wasm
 import type { Item } from "../src/editor-core/state/types";
 import { RepairPanel } from "../src/features/mesh-repair/ui/RepairPanel";
 import {
-  cleanupRegion,
   denoiseIterationsInput,
   denoiseStrengthInput,
   describeDelaunayFlips,
@@ -54,15 +53,6 @@ describe("surface cleanup fields and text", () => {
     expect(["", "0", "0.35", "7"].map(denoiseStrengthInput)).toEqual([0.5, 0.05, 0.35, 1]);
     expect(["", "0", "60.5", "900"].map(featureAngleInput)).toEqual([45, 1, 60.5, 180]);
     expect(["", "-3", "0", "12", "120"].map(dihedralLimitInput)).toEqual([10, 0, 0, 12, 90]);
-  });
-
-  it("limits the region to live selected faces, only when asked", () => {
-    const indices = Uint32Array.from([0, 1, 2, 0, 0, 0, 2, 1, 3]);
-    const selected = Uint32Array.from([0, 1, 2, 7]);
-    expect(cleanupRegion(indices, selected, false)).toBeUndefined();
-    expect(Array.from(cleanupRegion(indices, selected, true) ?? [])).toEqual([0, 2]);
-    // Asked for, with nothing selected: nothing, not the whole mesh.
-    expect(cleanupRegion(indices, undefined, true)).toHaveLength(0);
   });
 
   it("reports what each run did, in the display unit and world lengths", () => {

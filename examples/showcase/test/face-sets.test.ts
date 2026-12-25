@@ -1,7 +1,7 @@
 // Face selections as triangle index sets: live slots (a `[0, 0, 0]`
 // triangle is dead) and sanitizing a selection against the index buffer.
 import { describe, expect, it } from "vitest";
-import { isLiveTriangleSlot, sanitizeSelectedTriangles } from "../src/features/select/ux/face-sets";
+import { isLiveTriangleSlot, sanitizeSelectedTriangles } from "../src/shared/domain/face-sets";
 
 // Three triangles, the middle one dead.
 const indices = new Uint32Array([0, 1, 2, 0, 0, 0, 2, 3, 0]);

@@ -18,7 +18,7 @@ import { createTestEditor } from "./helpers/editor-harness";
 import { buildSelectedFacesGeometry, FaceSelectionMarquee } from "../src/features/select/ui/FaceSelectionLayer";
 import { FaceSelectTool } from "../src/features/select/tools/face-select-tool";
 import { countLiveTriangles } from "../src/engine/ops/live-triangles";
-import { combineFaceSelection, invertFaceSelection } from "../src/features/select/ux/face-sets";
+import { combineFaceSelection, invertFaceSelection } from "../src/shared/domain/face-sets";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

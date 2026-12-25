@@ -97,33 +97,6 @@ export function signedAxisVector(axis: SignedAxis): [number, number, number] {
   return v;
 }
 
-export function sanitizeLiveTriangles(indices: ArrayLike<number>, selected: ArrayLike<number>): Uint32Array {
-  const clean: number[] = [];
-  for (let i = 0; i < selected.length; i++) {
-    const tri = selected[i];
-    const base = tri * 3;
-    if (
-      Number.isInteger(tri) &&
-      tri >= 0 &&
-      base + 2 < indices.length &&
-      !(indices[base] === 0 && indices[base + 1] === 0 && indices[base + 2] === 0)
-    ) {
-      clean.push(tri);
-    }
-  }
-  if (clean.length === 0) {
-    return new Uint32Array(0);
-  }
-  clean.sort((a, b) => a - b);
-  let unique = 1;
-  for (let i = 1; i < clean.length; i++) {
-    if (clean[i] !== clean[unique - 1]) {
-      clean[unique++] = clean[i];
-    }
-  }
-  return Uint32Array.from(clean.slice(0, unique));
-}
-
 const fmtNum = (count: number) => count.toLocaleString("en");
 const plural = (count: number, one: string, many = `${one}s`) => `${fmtNum(count)} ${count === 1 ? one : many}`;
 

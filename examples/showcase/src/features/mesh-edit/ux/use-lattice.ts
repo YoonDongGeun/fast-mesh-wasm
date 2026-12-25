@@ -192,7 +192,7 @@ export function useLattice(args: {
     if (item === null) {
       return;
     }
-    const { lengths, problem, options } = optionsFor(item);
+    const { problem } = optionsFor(item);
     if (problem !== null) {
       setReport({ text: problem, error: true });
       return;
@@ -201,11 +201,14 @@ export function useLattice(args: {
     // The walls it previews are about to be real.
     setPreviewing(false);
     const onError = (e: unknown) => setReport({ text: `Lattice failed: ${message(e)}`, error: true });
-    const r = await editor.runner.run({ label: FILL, detail: item.name, onError }, () =>
-      fillLattice({ store, mesh: item.mesh, options }),
-    );
-    if (r !== undefined) {
-      setReport({ text: describeLattice(item.name, settings.kind, r, lengths.shell, units), error: false });
+    const text = await editor.runner.run({ label: FILL, detail: item.name, onError }, async () => {
+      // Lengths by default go by the size that the mesh has now.
+      const { lengths, options } = optionsFor(item);
+      const r = await fillLattice({ store, mesh: item.mesh, options });
+      return describeLattice(item.name, settings.kind, r, lengths.shell, units);
+    });
+    if (text !== undefined) {
+      setReport({ text, error: false });
     }
   };
 

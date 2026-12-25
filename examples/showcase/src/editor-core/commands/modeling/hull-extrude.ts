@@ -6,8 +6,10 @@ import {
   runExtrudeBase,
   runExtrudeFaces,
 } from "../../../engine/workbench-ops";
+import { sanitizeSelectedTriangles } from "../../../shared/domain/face-sets";
 import { hullSources } from "../../../shared/domain/repair-metrics";
 import type { Item } from "../../document/editor-document";
+import { facesToChange, selectedFacesOf } from "../../document/selected-faces";
 import { type AsyncEditorCommand, defineAsyncCommand } from "../define-command";
 import {
   describeExtrudeBase,
@@ -18,7 +20,6 @@ import {
   resolveLiveItem,
   resolveLiveItems,
   resolveMutableTarget,
-  sanitizeLiveTriangles,
   signedAxisVector,
 } from "./format";
 import {
@@ -58,9 +59,15 @@ export function createHullExtrudeCommands(deps: ModelingCommandDeps): ModelingHu
     return sources.length === 0 ? null : sources;
   };
 
+  /** The faces given, or else those selected, that the mesh has now. */
+  const facesOf = (target: Item, given: ExtrudeFacesCommandOptions["triangles"]): Uint32Array =>
+    given === undefined
+      ? selectedFacesOf(host, target)
+      : sanitizeSelectedTriangles(host.store.scene.views(target.mesh).indices(), given);
+
   const resolveExtrudeFacesArgs = (
     options?: ExtrudeFacesCommandOptions,
-  ): { target: Item; triangles: Uint32Array; distance: number; direction: FaceDirection } | null => {
+  ): { target: Item; distance: number; direction: FaceDirection } | null => {
     const target = resolveMutableTarget(host, options?.mesh);
     if (target === null) {
       return null;
@@ -68,20 +75,9 @@ export function createHullExtrudeCommands(deps: ModelingCommandDeps): ModelingHu
     const snap = state.getSnapshot();
     const distance = options?.distance ?? snap.extrudeFacesDistance;
     const direction = options?.direction ?? snap.extrudeFacesDirection;
-    const raw = options?.triangles ?? host.document.getSnapshot().selectedFaces[target.id];
-    if (raw === undefined || raw.length === 0) {
-      return null;
-    }
-    let triangles: Uint32Array;
-    try {
-      triangles = sanitizeLiveTriangles(host.store.scene.views(target.mesh).indices(), raw);
-    } catch {
-      return null;
-    }
-    if (extrudeFacesBlocked(triangles.length, distance)) {
-      return null;
-    }
-    return { target, triangles, distance, direction };
+    return extrudeFacesBlocked(facesOf(target, options?.triangles).length, distance)
+      ? null
+      : { target, distance, direction };
   };
 
   return {
@@ -137,14 +133,16 @@ export function createHullExtrudeCommands(deps: ModelingCommandDeps): ModelingHu
         if (resolved === null) {
           return undefined;
         }
-        return runStep("modeling:extrude-faces", "Extrude faces", resolved.target.name, async () => {
+        const { target, distance, direction } = resolved;
+        return runStep("modeling:extrude-faces", "Extrude faces", target.name, async () => {
+          const given = options?.triangles;
           const r = await runExtrudeFaces({
             store: host.store,
-            mesh: resolved.target.mesh,
-            triangles: resolved.triangles,
-            options: buildExtrudeFacesOptions(resolved.distance, resolved.direction),
+            mesh: target.mesh,
+            triangles: given === undefined ? facesToChange(host, target) : facesOf(target, given),
+            options: buildExtrudeFacesOptions(distance, direction),
           });
-          return { value: r, text: describeExtrudeFaces(r, resolved.distance, host.view.getSnapshot().units) };
+          return { value: r, text: describeExtrudeFaces(r, distance, host.view.getSnapshot().units) };
         });
       },
     }),

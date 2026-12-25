@@ -5,12 +5,12 @@
 import type { MeshHandle, Scene } from "fast-mesh-wasm";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useState } from "react";
+import { selectedFacesOf } from "../../../editor-core/document/selected-faces";
 import type { Item } from "../../../editor-core/document/types";
 import { useEditor, useTool } from "../../../editor-core/react";
+import { EMPTY_U32, invertFaceSelection } from "../../../shared/domain/face-sets";
 import { FaceSelectTool } from "../tools/face-select-tool";
 import { deleteFaces, detachFaces, extractFaces, type FaceEditTarget, fillMeshHoles } from "./face-edits";
-import { selectedFacesOf } from "./face-selection-ops";
-import { EMPTY_U32, invertFaceSelection } from "./face-sets";
 
 type Repair = (Scene | WorkerScene)["repair"];
 type Faces = Uint32Array | Promise<Uint32Array>;

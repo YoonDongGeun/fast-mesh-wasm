@@ -4,11 +4,11 @@
 // and Clear Selection without switching panels.
 import type { Scene } from "fast-mesh-wasm";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
+import { selectedFacesOf } from "../../editor-core/document/selected-faces";
 import { useCommandRunner, useEditor } from "../../editor-core/react";
 import { deleteFaces, detachFaces, extrudeFaces } from "../../features/select/ux/face-edits";
-import { selectedFacesOf } from "../../features/select/ux/face-selection-ops";
-import { EMPTY_U32 } from "../../features/select/ux/face-sets";
 import { useSelectedFaces, useSelectItem } from "../../features/select/ux/use-selected-faces";
+import { EMPTY_U32 } from "../../shared/domain/face-sets";
 import { Icon } from "../../shared/ui/Icons";
 
 export function ViewportSelectionBar() {

@@ -5,12 +5,14 @@
 // groups, moves, and their undo and redo. The History bar goes to the row
 // clicked last, however fast the clicks come.
 import { act } from "react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Item } from "../../src/editor-core/document/editor-document";
+import { ModelingPanel } from "../../src/features/mesh-edit/ui/ModelingPanel";
+import { defaultTargetEdge, meanEdgeStats } from "../../src/editor-core/commands/modeling/format";
 import { PolylinePanel } from "../../src/features/polylines/ui/PolylinePanel";
 import { makeCurve } from "../../src/features/polylines/ux/polyline";
 import { HistoryBar } from "../../src/shell/ui/HistoryBar";
-import { mountPanel, type Panel } from "../helpers/one-edit";
+import { mountPanel, type Panel, trianglesOf } from "../helpers/one-edit";
 import { createWorkerEditor, placementX, type WorkerEditor } from "../helpers/worker-editor";
 
 let w: WorkerEditor;
@@ -117,6 +119,106 @@ describe("right after an undo, before the engine has answered it", () => {
       () => scene().removeGroup.execute(id),
     );
     expect(await undoRedo(groups)).toEqual([[], [["G", "A"]], []]);
+  });
+});
+
+describe("a tool right after an undo works on the triangles there are by then", () => {
+  const modeling = () => w.editor.commands.modeling;
+  const live = () => trianglesOf(w, a.mesh).length;
+  const why = () => modeling().state.getSnapshot().report?.text;
+
+  /** The mesh as `first` leaves it, on its way back: what is asked for now waits for the undo. */
+  async function takenBack(first: () => Promise<unknown>): Promise<void> {
+    await first();
+    await w.settle();
+    w.editor.undo();
+    expect(w.store.stepPending).toBe(true);
+  }
+
+  /** Takes faces out of the mesh, and leaves the selection alone. */
+  const remove = (faces: number[]) =>
+    w.editor.runner.run({ label: "Remove" }, async () => {
+      await w.scene.repair.deleteSelectedFaces(a.mesh, Uint32Array.from(faces));
+    });
+
+  it("a share of them", async () => {
+    await modeling().subdivide.execute({ mesh: a.mesh, iterations: 2 });
+    await w.settle();
+    w.store.clearHistory();
+    expect(live()).toBe(192);
+    await takenBack(() => modeling().simplify.execute({ mesh: a.mesh, percent: 25 }));
+    await modeling().simplify.execute({ mesh: a.mesh, percent: 50 });
+    await w.settle();
+    expect(live()).toBe(96);
+    expect(w.counts()).toMatchObject({ undo: 1, redo: 0, cursor: 1 });
+  });
+
+  it("their mean edge", async () => {
+    const views = w.scene.views(a.mesh);
+    const edge = defaultTargetEdge(meanEdgeStats(views.positions(), views.indices()).meanEdge);
+    await takenBack(() => modeling().subdivide.execute({ mesh: a.mesh, iterations: 2 }));
+    const repair = vi.spyOn(w.store, "repair");
+    await modeling().remesh.execute({ mesh: a.mesh });
+    expect(repair).toHaveBeenCalledWith(a.mesh, expect.objectContaining({ op: "remeshSurface", targetEdgeLength: edge }));
+  });
+
+  it("the selected faces: all that are back", async () => {
+    w.editor.document.setSelectedFaces(a.id, Uint32Array.from([0, 1]));
+    await takenBack(() => remove([0]));
+    await modeling().extrudeFaces.execute({ mesh: a.mesh, distance: 1 });
+    await w.settle();
+    // Both halves of a side of the cube, with walls along its four edges.
+    expect(live()).toBe(12 + 8);
+  });
+
+  it("the selected faces, if they are still there", async () => {
+    await takenBack(() => modeling().subdivide.execute({ mesh: a.mesh, iterations: 1 }));
+    w.editor.document.setSelectedFaces(a.id, Uint32Array.from([40, 41]));
+    await modeling().extrudeFaces.execute({ mesh: a.mesh, distance: 1 });
+    await w.settle();
+    expect(why()).toBe("The selected faces are no longer there.");
+    expect(live()).toBe(12);
+    expect(w.counts().undo).toBe(0);
+  });
+
+  it.each([
+    ["denoise", "Denoise"],
+    ["delaunayFlips", "Delaunay flips"],
+  ] as const)("the selected faces to clean up: %s", async (command, label) => {
+    const { repair } = w.editor.commands;
+    const engine = vi.spyOn(w.scene, command);
+    w.editor.document.setSelectedFaces(a.id, Uint32Array.from([0, 1]));
+    await takenBack(() => remove([0]));
+    await repair[command].execute({ mesh: a.mesh, selectedOnly: true });
+    expect(Array.from(engine.mock.calls[0][1]?.region ?? [])).toEqual([0, 1]);
+    await w.settle();
+
+    await takenBack(() => modeling().subdivide.execute({ mesh: a.mesh, iterations: 1 }));
+    w.editor.document.setSelectedFaces(a.id, Uint32Array.from([40, 41]));
+    await repair[command].execute({ mesh: a.mesh, selectedOnly: true });
+    expect(engine).toHaveBeenCalledOnce();
+    expect(repair.state.getSnapshot().report?.line).toBe(`${label} failed: The selected faces are no longer there.`);
+  });
+
+  it("the size of the mesh, for a lattice", async () => {
+    w.store.select(a.mesh);
+    const fill = vi.spyOn(w.scene, "latticeFill").mockRejectedValue(new Error("enough"));
+    const panel = await mountPanel(w, <ModelingPanel tool="lattice" />);
+    const press = () => panel.button("[data-lattice-run]")!.click();
+    const threeTimesAsBig = () =>
+      w.editor.runner.run({ label: "Scale" }, async () => {
+        w.store.setPlacement(a.mesh, { ...w.scene.placement(a.mesh), scale: [3, 3, 3] });
+      });
+    await act(async () => {
+      press();
+      await w.settle();
+      await takenBack(threeTimesAsBig);
+      press();
+      await w.settle();
+    });
+    expect(fill).toHaveBeenCalledTimes(2);
+    expect(fill.mock.calls[1]).toEqual(fill.mock.calls[0]);
+    await panel.close();
   });
 });
 

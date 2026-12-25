@@ -5,10 +5,10 @@
 import type { MeshHandle, Scene } from "fast-mesh-wasm";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import type { Editor } from "../../../editor-core";
+import { facesToChange } from "../../../editor-core/document/selected-faces";
 import type { Item } from "../../../editor-core/document/types";
 import { runExtrudeFaces } from "../../../engine/workbench-ops";
-import { selectedFacesOf } from "./face-selection-ops";
-import { EMPTY_U32 } from "./face-sets";
+import { EMPTY_U32 } from "../../../shared/domain/face-sets";
 
 /** The mesh whose faces change. */
 export interface FaceEditTarget {
@@ -30,22 +30,13 @@ function runFaceEdit<T>(
   });
 }
 
-/** The selected faces as they are when it is the command's turn. */
-function facesOf({ editor, item }: FaceEditTarget): Uint32Array {
-  const faces = selectedFacesOf(editor, item);
-  if (faces.length === 0) {
-    throw new Error("The selected faces are no longer there.");
-  }
-  return faces;
-}
-
 const deselect = ({ editor, item }: FaceEditTarget) => editor.document.setSelectedFaces(item.id, EMPTY_U32);
 
 /** Copies the selected faces into a new mesh called `name`. */
 export function extractFaces(target: FaceEditTarget, name: string) {
   const { document, store } = target.editor;
   return runFaceEdit(target, "Extract Selected Faces", async (repair, mesh) => {
-    const faces = facesOf(target);
+    const faces = facesToChange(target.editor, target.item);
     const item = document.adoptSceneMesh(store, await repair.extractSelectedFaces(mesh, faces), name);
     return { item, triangles: faces.length };
   });
@@ -55,7 +46,7 @@ export function extractFaces(target: FaceEditTarget, name: string) {
 export function detachFaces(target: FaceEditTarget, name: string) {
   const { document, store } = target.editor;
   return runFaceEdit(target, "Detach Selected Faces", async (repair, mesh) => {
-    const { detached, removedTriangles } = await repair.splitSelectedFaces(mesh, facesOf(target));
+    const { detached, removedTriangles } = await repair.splitSelectedFaces(mesh, facesToChange(target.editor, target.item));
     const item = document.adoptSceneMesh(store, detached, name);
     deselect(target);
     return { item, triangles: removedTriangles };
@@ -64,7 +55,7 @@ export function detachFaces(target: FaceEditTarget, name: string) {
 
 export function deleteFaces(target: FaceEditTarget) {
   return runFaceEdit(target, "Delete Selected Faces", async (repair, mesh) => {
-    const { removedTriangles, removedVertices } = await repair.deleteSelectedFaces(mesh, facesOf(target));
+    const { removedTriangles, removedVertices } = await repair.deleteSelectedFaces(mesh, facesToChange(target.editor, target.item));
     deselect(target);
     return { triangles: removedTriangles, vertices: removedVertices };
   });
@@ -74,7 +65,7 @@ export function deleteFaces(target: FaceEditTarget) {
 export function extrudeFaces(target: FaceEditTarget, distance: number) {
   const { store } = target.editor;
   return runFaceEdit(target, "Extrude Selected Faces", async (_, mesh) => {
-    const triangles = facesOf(target);
+    const triangles = facesToChange(target.editor, target.item);
     await runExtrudeFaces({ store, mesh, triangles, options: { distance, direction: "region" } });
     deselect(target);
     return { triangles: triangles.length };
