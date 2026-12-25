@@ -96,12 +96,19 @@ export function createTransformPlacementCommands(deps: TransformCommandDeps): Tr
           },
           async (ctx) => {
             state.update({ error: null });
-            const applied = await applyTransformOp(host.store, target.mesh);
+            const { mesh } = target;
+            const before = host.store.scene.matrix4(mesh);
+            const applied = await applyTransformOp(host.store, mesh);
             if (ctx.signal.aborted || isDisposed()) {
               return undefined;
             }
             if (applied) {
-              state.update({ error: null });
+              const after = host.store.scene.matrix4(mesh);
+              ctx.recordEntry({
+                undo: () => host.document.keepInPlace(mesh, after, before),
+                redo: () => host.document.keepInPlace(mesh, before, after),
+              });
+              host.document.keepInPlace(mesh, before, after);
             }
             return applied;
           },

@@ -206,8 +206,15 @@ describe("what is drawn far away", () => {
     await act(async () => editor.document.setMetrology({ contourSlices: { mesh: item.mesh, slices }, showContoursOverlay: true }));
     expect(at()).toContain(drawOrigin(FAR).join());
     moved.mockClear();
-    await act(async () => editor.document.setMetrology({ fittedPrimitive: { mesh: item.mesh, report: fitted }, showPrimitiveOverlay: true }));
+    const fittedPrimitive = { mesh: item.mesh, report: fitted, matrix: scene.matrix4(item.mesh) };
+    await act(async () => editor.document.setMetrology({ fittedPrimitive, showPrimitiveOverlay: true }));
     expect(at()).toContain(drawOrigin(FAR).join());
+    moved.mockClear();
+    await act(async () => {
+      store.setPlacement(item.mesh, { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [5000, 0, 0] });
+      store.commitFrame();
+    });
+    expect(at()).toContain(drawOrigin([FAR[0] + 5000, FAR[1], FAR[2]]).join());
   });
 
   it("surface paths", async () => {

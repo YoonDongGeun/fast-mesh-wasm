@@ -133,7 +133,7 @@ describe("EditorDocument atomic cleanup & Editor disposal", () => {
     });
     editor.document.setLastFieldSummary({ min: 1, max: 3, mean: 2, count: 3 });
     editor.document.setMetrology({
-      fittedPrimitive: { mesh: itemA.mesh, report: FAKE_PRIMITIVE_REPORT },
+      fittedPrimitive: { mesh: itemA.mesh, report: FAKE_PRIMITIVE_REPORT, matrix: new Float64Array(16) },
       showPrimitiveOverlay: true,
       contourSlices: { mesh: itemA.mesh, slices: FAKE_CONTOUR_SLICES },
       showContoursOverlay: true,

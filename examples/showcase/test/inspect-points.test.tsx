@@ -237,7 +237,7 @@ describe("#234 Inspect panels, primitive fitting, datum alignment & contours", (
     expect(report.rmsError).toBeLessThan(0.25);
 
     editor.document.setMetrology({
-      fittedPrimitive: { mesh, report },
+      fittedPrimitive: { mesh, report, matrix: scene.matrix4(mesh) },
       showPrimitiveOverlay: true,
     });
 

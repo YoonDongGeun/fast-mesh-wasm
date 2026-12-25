@@ -9,8 +9,10 @@ import { ExternalStore } from "fast-mesh-wasm/editor";
 import type { PermanentStep, SceneStore } from "fast-mesh-wasm/store";
 import type { LoadedMesh } from "../../io/protocol";
 import { DEFAULT_COLLISION_RULE } from "../../shared/domain/collision-rule";
+import { planeToLocal, planeToWorld } from "../../shared/domain/placement-math";
 import type { Polyline, PolylineDisplay } from "../../shared/domain/polyline";
 import { PolylineHistory } from "../../shared/domain/polyline-history";
+import { fitAt } from "../../shared/domain/primitive-fit";
 import type { SculptMask } from "../../shared/domain/sculpt-types";
 import { formatBytes } from "../../shared/ux/format";
 import { meshOrigin } from "../../shared/ux/mesh-center";
@@ -664,6 +666,23 @@ export class EditorDocument extends ExternalStore<EditorDocumentSnapshot> {
     const prev = this.getSnapshot().metrology;
     const next = typeof update === "function" ? update(prev) : { ...prev, ...update };
     this.patch({ metrology: next });
+  }
+
+  /**
+   * A mesh got other coordinates of its own and lies where it did (Apply
+   * Transform): its world matrix was `from` and is `to`. What is kept with it
+   * stays where it is too.
+   */
+  keepInPlace(mesh: MeshHandle, from: ArrayLike<number>, to: ArrayLike<number>): void {
+    const { metrology, symmetry } = this.getSnapshot();
+    if (symmetry?.mesh === mesh) {
+      const { point, normal } = planeToWorld(from, symmetry.point, symmetry.normal);
+      this.setSymmetry({ ...symmetry, ...planeToLocal(to, point, normal) });
+    }
+    const fit = metrology.fittedPrimitive;
+    if (fit?.mesh === mesh) {
+      this.setMetrology({ fittedPrimitive: { ...fitAt(fit, from), matrix: to } });
+    }
   }
 
   setBoolPair(patch: Partial<BoolPair>): void {

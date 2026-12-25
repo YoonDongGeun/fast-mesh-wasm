@@ -5,7 +5,6 @@ import type {
   CollisionRule,
   ContourSlice,
   FieldHandle,
-  FittedPrimitiveReport,
   MeasureResult,
   MeshHandle,
   PackedPointCloud,
@@ -15,6 +14,7 @@ import type {
 import type { SymmetryPlaneShown } from "../../shared/domain/align-types";
 import type { NamedGroup } from "../../shared/domain/groups";
 import type { Polyline } from "../../shared/domain/polyline";
+import type { PrimitiveFit } from "../../shared/domain/primitive-fit";
 import type { SculptMask } from "../../shared/domain/sculpt-types";
 import type { Vec3 } from "../../shared/domain/vec3";
 import type {
@@ -85,7 +85,7 @@ export interface ActiveColorbarLegend {
 
 /** All 8 metrology fields consolidated onto `EditorDocument` (with owning `mesh` handles). */
 export interface DocumentMetrologyState {
-  readonly fittedPrimitive: { readonly mesh: MeshHandle; readonly report: FittedPrimitiveReport } | null;
+  readonly fittedPrimitive: PrimitiveFit | null;
   readonly showPrimitiveOverlay: boolean;
   readonly contourSlices: { readonly mesh: MeshHandle; readonly slices: readonly ContourSlice[] } | null;
   readonly showContoursOverlay: boolean;

@@ -446,6 +446,16 @@ export function bakedPositions(mesh: PlacedMesh): { vertices: Uint32Array; posit
   return { vertices, positions };
 }
 
+/** Whether two 4x4 matrices are equal entry for entry. */
+export function sameMatrix(a: ArrayLike<number>, b: ArrayLike<number>): boolean {
+  for (let k = 0; k < 16; k++) {
+    if (a[k] !== b[k]) {
+      return false;
+    }
+  }
+  return true;
+}
+
 /** The inverse of the column-major affine `matrix` (its 3x3 part must be invertible). */
 export function invertAffine(matrix: ArrayLike<number>): Float64Array {
   const m = matrix;
