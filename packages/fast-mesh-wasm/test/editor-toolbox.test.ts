@@ -355,6 +355,23 @@ describe("ToolBox: input", () => {
     expect(reached(s, { ...MOVE, pointerId: 4 })).toEqual(["plane:move"]);
   });
 
+  it("says nothing of the other pointers to the tools while one is held", () => {
+    const s = withTools();
+    const { box, pointer, log, inflate } = s;
+    pointer.register({ id: "always", layer: "default", onPointer: () => void log.push("always") });
+    box.open("sculpt", "inflate");
+    inflate.answer = "capture";
+    expect(reached(s, DOWN)).toEqual(["inflate:down"]);
+    const palm = { ...DOWN, pointerType: "touch", pointerId: 2 };
+    for (const phase of ["down", "move", "up", "leave"] as const) {
+      expect(reached(s, { ...palm, phase })).toEqual(["always"]);
+    }
+    expect(pointer.activeCapture).toMatchObject({ pointerId: 1, handlerId: "sculpt/inflate" });
+    expect(reached(s)).toEqual(["inflate:move"]);
+    expect(reached(s, UP)).toEqual(["inflate:up"]);
+    expect(reached(s, palm)).toEqual(["inflate:down"]);
+  });
+
   it("asks the tool's own `enabled` as well", () => {
     const s = withTools();
     let on = false;

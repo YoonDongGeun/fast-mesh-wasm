@@ -19,6 +19,8 @@ export type ToolClass<T extends Tool> = abstract new (...args: never[]) => T;
 export interface ToolBoxPointer {
   readonly dragging: boolean;
   readonly multiTouch: boolean;
+  /** What a pointer holds, or `null`. */
+  readonly activeCapture: object | null;
   register(handler: InteractionHandler): () => void;
 }
 
@@ -249,8 +251,12 @@ export class ToolBox<TMap extends object = Record<string, string>, TTool extends
     if (running === null || input === null || pointer === null || running.detach !== nothing) {
       return;
     }
+    const { onPointer } = input;
     const unregister = pointer.register({
       ...input,
+      // What a pointer holds is not for the others: those are nobody's until it lets go.
+      onPointer: (sample, ctx) =>
+        ctx.isCaptured || pointer.activeCapture === null ? onPointer?.call(input, sample, ctx) : "pass",
       id,
       layer: "modal",
       priority,
