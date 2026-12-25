@@ -29,8 +29,8 @@ export interface SculptMask {
   /** `positions().length / 3` when painted. */
   slots: number;
   /**
-   * The slots in `vertices` no one painted: splits between masked vertices,
-   * kept as painted so `maskRadius` / `clear` / overlay can stay faithful.
+   * The slots in `vertices` no one painted: splits between masked vertices.
+   * An undo takes these back, and the mask still fits the mesh.
    */
   inherited?: ReadonlySet<number>;
 }

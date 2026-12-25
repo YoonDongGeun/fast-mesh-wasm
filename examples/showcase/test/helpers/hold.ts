@@ -11,7 +11,7 @@ export interface Question {
 
 type Name = "fieldValues" | "geodesicDistances" | "meshDeviation" | "shortestSurfacePath" | "triangleQuality";
 
-/** Holds each of these questions to the engine until it is answered here, or taken back. They come as they are asked. */
+/** Holds each of these questions to the engine until it is answered here or taken back. They come as they are asked. */
 export function hold(w: WorkerEditor, name: Name): readonly Question[] {
   const inspect = w.scene.inspect as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>;
   const real = inspect[name].bind(inspect);
