@@ -83,6 +83,18 @@ describe("collision rules", () => {
     expect(ruleOf(a, b)).toMatchObject({ mode: "rigid", rigidSlide: false });
     expect(rules.pairMode(b, a)).toBe("rigid");
   });
+
+  it("do not come back with a mesh when they went out of use while it was gone", async () => {
+    const id = group(a, b, c);
+    rules.setGroupMode(id, "cut");
+    w.editor.commands.scene.remove.execute([b.mesh]);
+    await w.settle();
+    rules.setGroupMode(id, null);
+    expect(ruleOf(a, c).mode).toBe("passThrough");
+    w.editor.undo();
+    await w.settle();
+    expect(modes()).toEqual(["passThrough", "passThrough", "passThrough"]);
+  });
 });
 
 describe("with one of two meshes locked, the rule of the pair", () => {
@@ -137,6 +149,18 @@ describe("with one of two meshes locked, the rule of the pair", () => {
     lock(b, false);
     expect(modes()).toEqual(["cut", "cut", "cut"]);
     w.editor.document.setCollisionRule({ mode: "rigid" });
+    expect(modes()).toEqual(["rigid", "rigid", "rigid"]);
+  });
+
+  it("is that of all for a locked mesh that comes back when that spares it", async () => {
+    w.editor.document.setCollisionRule({ mode: "cut" });
+    lock(a);
+    expect(modes()).toEqual(["passThrough", "passThrough", "cut"]);
+    w.editor.commands.scene.remove.execute([b.mesh]);
+    await w.settle();
+    w.editor.document.setCollisionRule({ mode: "rigid" });
+    w.editor.undo();
+    await w.settle();
     expect(modes()).toEqual(["rigid", "rigid", "rigid"]);
   });
 

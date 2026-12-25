@@ -59,6 +59,8 @@ export class CollisionRules extends ExternalStore<CollisionRulesState> {
   #from: readonly unknown[] = [];
   #rule: Readonly<CollisionRule> = DEFAULT_COLLISION_RULE;
   #pairs = new Map<string, PairRule>();
+  /** Of the pairs with a rule those that lost a mesh: it took the rule along, and would bring it back. */
+  #parted = new Map<string, PairRule>();
 
   constructor(host: CollisionRulesHost) {
     super({ groups: {}, pairs: {}, nudged: null });
@@ -141,9 +143,12 @@ export class CollisionRules extends ExternalStore<CollisionRulesState> {
     if (newRule) {
       scene.setDefaultCollisionRule?.(collisionRule);
     }
-    for (const [key, { a, b }] of this.#pairs) {
-      // The rules of a removed mesh went with it.
-      if (!rules.has(key) && byId.has(String(a.id)) && byId.has(String(b.id))) {
+    const parted = new Map<string, PairRule>();
+    for (const [key, pair] of [...this.#parted, ...this.#pairs]) {
+      const { a, b } = pair;
+      if (!byId.has(String(a.id)) || !byId.has(String(b.id))) {
+        parted.set(key, pair);
+      } else if (!rules.has(key)) {
         void scene.clearCollisionRule?.(a.mesh, b.mesh);
       }
     }
@@ -155,6 +160,7 @@ export class CollisionRules extends ExternalStore<CollisionRulesState> {
     }
     this.#rule = collisionRule;
     this.#pairs = rules;
+    this.#parted = parted;
   };
 }
 
