@@ -1258,6 +1258,9 @@ fn single(mesh: &Mesh, t: u32) -> (Mesh, Bvh) {
     (m, b)
 }
 
+/// Where a ray meets a mesh: which one, its triangle, how far along, the point.
+type Met = (MeshId, u32, f64, [f64; 3]);
+
 /// The world queries, over the meshes the model says are live.
 fn check_queries(scene: &mut Scene, model: &mut Model, seed: u64) -> Result<(), TestCaseError> {
     let mut rng = Lcg(seed);
@@ -1299,11 +1302,9 @@ fn check_queries(scene: &mut Scene, model: &mut Model, seed: u64) -> Result<(), 
 
     for (min_t, max_t) in [(0.0, f64::INFINITY), (0.5, 6.0)] {
         // Where the ray meets each mesh, and the nearest of some of them.
-        let mut met: Vec<Option<(MeshId, u32, f64, [f64; 3])>> = Vec::new();
-        let nearest = |met: &[Option<(MeshId, u32, f64, [f64; 3])>]| {
-            let by_t = |a: &(MeshId, u32, f64, [f64; 3]), b: &(MeshId, u32, f64, [f64; 3])| {
-                a.2.total_cmp(&b.2).then(a.0.cmp(&b.0))
-            };
+        let mut met: Vec<Option<Met>> = Vec::new();
+        let nearest = |met: &[Option<Met>]| {
+            let by_t = |a: &Met, b: &Met| a.2.total_cmp(&b.2).then(a.0.cmp(&b.0));
             met.iter().flatten().copied().min_by(by_t)
         };
         for (k, f) in fresh.iter().enumerate() {
