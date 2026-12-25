@@ -28,9 +28,9 @@ import {
   readMeshInfo,
   viewInfo,
 } from "./object-info";
+import { describeInspectMap, requestOfColours, runInspectMap, type ShownInspectMap } from "./inspect-maps";
 import { type ObjectInfoHost, objectInfoOf, type ObjectInfoState } from "./object-info-state";
 import { type QualityReportInput, qualityReportCsv, qualityReportHtml } from "./quality-report";
-import { inspectMapProbe } from "./use-inspect-maps";
 import { whenStill } from "./when-still";
 
 type ObjectInfoReadHost = Pick<Editor, "document" | "view">;
@@ -258,27 +258,34 @@ export function useObjectInfo(
 }
 
 /**
- * The quality report's inputs for `mesh`, read now: its info, the repair
- * panel's analysis when it is of this mesh (else a fresh one), and the
- * shown inspect map's readouts.
+ * The quality report's inputs for `mesh`, all measured now: its info, its
+ * analysis, and the map that shows. What the panels found may be of the mesh as
+ * it was before. Self-intersections are looked for if the repair panel did.
  */
-export async function readQualityReport(host: ObjectInfoReadHost, scene: Scene | WorkerScene, mesh: MeshHandle): Promise<QualityReportInput> {
-  const name = host.document.getSnapshot().items.find((i) => i.mesh === mesh)?.name ?? "mesh";
+export async function readQualityReport(
+  host: ObjectInfoReadHost,
+  scene: Scene | WorkerScene,
+  mesh: MeshHandle,
+): Promise<QualityReportInput> {
+  const { items, repairAnalysis, surfaceFieldValues } = host.document.getSnapshot();
+  const nameOf = (handle: MeshHandle) => items.find((i) => i.mesh === handle)?.name ?? null;
   const info = await readMeshInfo(scene, mesh);
   let repair: QualityReportInput["repair"] = null;
-  const shared = host.document.getSnapshot().repairAnalysis;
-  if (shared !== null && shared.mesh === mesh) {
-    repair = { summary: summarize(shared.analysis), selfIntersects: shared.analysis.selfIntersects };
-  } else {
-    try {
-      const a = await scene.inspect.analyze(mesh, { maxListed: MAX_LISTED });
-      repair = { summary: summarize(a), selfIntersects: a.selfIntersects };
-    } catch {
-      // Removed meanwhile: no analysis section.
-    }
+  try {
+    const selfIntersection = repairAnalysis?.mesh === mesh && repairAnalysis.analysis.selfIntersects !== null;
+    const a = await scene.inspect.analyze(mesh, { maxListed: MAX_LISTED, selfIntersection });
+    repair = { summary: summarize(a), selfIntersects: a.selfIntersects };
+  } catch {
+    // Removed meanwhile: no analysis section.
   }
-  const map = inspectMapProbe.shown;
-  return { name, info, repair, map: map === null ? null : { ...map }, generated: new Date() };
+  let map: ShownInspectMap | null = null;
+  try {
+    const request = requestOfColours(surfaceFieldValues);
+    map = request === null ? null : describeInspectMap(await runInspectMap(scene, request), nameOf);
+  } catch {
+    // Its mesh or its reference is gone: no map section.
+  }
+  return { name: nameOf(mesh) ?? "mesh", info, repair, map, generated: new Date() };
 }
 
 /** The report's text in `format`, and its download name. */

@@ -4,13 +4,13 @@
 // its sections, and the mesh name escaped.
 import { describe, expect, it } from "vitest";
 import type { AnalysisSummary } from "../src/features/mesh-repair/ux/repair-summary";
+import type { ShownInspectMap } from "../src/features/inspect/ux/inspect-maps";
 import type { MeshInfo } from "../src/features/inspect/ux/object-info";
 import {
   qualityReportCsv,
   qualityReportHtml,
   type QualityReportInput,
   qualityReportRows,
-  type ShownInspectMap,
 } from "../src/features/inspect/ux/quality-report";
 import { formatArea, formatLength, formatVolume } from "../src/shared/ux/units";
 
@@ -50,8 +50,6 @@ const DEVIATION: ShownInspectMap = {
   reference: "design",
   readout: { min: 0, max: 0.5, mean: 0.1, rms: 0.2, p95: 0.4, samples: 8 },
   params: { signed: false },
-  range: [0, 0.5],
-  band: null,
 };
 
 const generated = new Date("2026-11-23T10:00:00Z");

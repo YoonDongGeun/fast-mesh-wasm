@@ -18,38 +18,26 @@ import { whenStill } from "./when-still";
 import {
   buildInspectMapRequest,
   DEFAULT_INSPECT_MAP_SETTINGS,
-  type InspectMapReadout,
+  describeInspectMap,
   type InspectMapReport,
   type InspectMapRequest,
   type InspectMapSettings,
   inspectMapChangeAction,
-  type QualityMapMetric,
   inspectMapOverlay,
   QUALITY_METRICS,
   resolveBuildDirection,
   resolveReference,
   runInspectMap,
+  type ShownInspectMap,
   styleInspectMap,
 } from "./inspect-maps";
 
 /** How long a burst of edits must pause before the map's query runs again. */
 export const INSPECT_MAP_REFRESH_MS = 150;
 
-/** What the test hook and the quality report (#257) read: the shown map (names, not handles) and how many queries landed. */
+/** What the test hook reads: the map that this panel shows, and how many queries landed. */
 export const inspectMapProbe: {
-  shown: {
-    kind: InspectMapReport["kind"];
-    mesh: string | null;
-    reference: string | null;
-    readout: InspectMapReadout;
-    /** What the readouts were measured with: the request's parameters, without its handles (#257's report). */
-    params:
-      | { signed: boolean }
-      | { criticalAngleDeg: number; direction: [number, number, number] }
-      | { metric: QualityMapMetric; threshold: number };
-    range: [number, number];
-    band: [number, number] | null;
-  } | null;
+  shown: (ShownInspectMap & { range: [number, number]; band: [number, number] | null }) | null;
   /** Queries that landed on the overlay (a first show, a parameter change, a refresh). */
   runs: number;
 } = { shown: null, runs: 0 };
@@ -230,23 +218,12 @@ export function useInspectMaps(items: readonly Item[], selection: MeshHandle | n
 
   // The test hook's view, after every render.
   useEffect(() => {
-    const nameOf = (m: MeshHandle) => items.find((i) => i.mesh === m)?.name ?? null;
     const data = shownRef.current?.colours ?? null;
-    const r = report?.request ?? null;
     inspectMapProbe.shown =
-      !active || report === null || r === null || data === null
+      !active || report === null || data === null
         ? null
         : {
-            kind: report.kind,
-            mesh: nameOf(report.request.mesh),
-            reference: report.kind === "deviation" ? nameOf(report.request.reference) : null,
-            readout: { ...report.readout },
-            params:
-              r.kind === "deviation"
-                ? { signed: r.signed }
-                : r.kind === "overhang"
-                  ? { criticalAngleDeg: r.criticalAngleDeg, direction: [r.direction[0], r.direction[1], r.direction[2]] }
-                  : { metric: r.metric, threshold: r.threshold },
+            ...describeInspectMap(report, (mesh) => items.find((i) => i.mesh === mesh)?.name ?? null),
             range: [data.min, data.max],
             band: data.band == null ? null : [data.band.lo, data.band.hi],
           };

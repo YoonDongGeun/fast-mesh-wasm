@@ -121,6 +121,19 @@ export type InspectMapReport =
   | { kind: "overhang"; request: Extract<InspectMapRequest, { kind: "overhang" }>; readout: OverhangReadout; values: Float32Array }
   | { kind: "quality"; request: Extract<InspectMapRequest, { kind: "quality" }>; readout: QualityReadout; values: Float32Array };
 
+/** A map by the names of its meshes, for those who keep no handles: the quality report (#257) and the test hook. */
+export interface ShownInspectMap {
+  kind: InspectMapKind;
+  mesh: string | null;
+  reference: string | null;
+  readout: InspectMapReadout;
+  /** What it was measured with. */
+  params:
+    | { signed: boolean }
+    | { criticalAngleDeg: number; direction: [number, number, number] }
+    | { metric: QualityMapMetric; threshold: number };
+}
+
 /** How a report's values are coloured. */
 export interface InspectMapStyle {
   map: SurfaceColormap;
@@ -243,6 +256,21 @@ export async function runInspectMap(scene: SceneLike, request: InspectMapRequest
   }
 }
 
+export function describeInspectMap(
+  { request, readout }: InspectMapReport,
+  nameOf: (mesh: MeshHandle) => string | null,
+): ShownInspectMap {
+  const map = { kind: request.kind, mesh: nameOf(request.mesh), reference: null, readout: { ...readout } };
+  switch (request.kind) {
+    case "deviation":
+      return { ...map, reference: nameOf(request.reference), params: { signed: request.signed } };
+    case "overhang":
+      return { ...map, params: { criticalAngleDeg: request.criticalAngleDeg, direction: [...request.direction] } };
+    case "quality":
+      return { ...map, params: { metric: request.metric, threshold: request.threshold } };
+  }
+}
+
 /** `[lo, hi]` with `hi > lo`: a flat range gets a unit span, as the surface field's does. */
 function span(lo: number, hi: number): [number, number] {
   return hi > lo ? [lo, hi] : [lo, lo + 1];
@@ -286,9 +314,12 @@ export function styleInspectMap(report: InspectMapReport, settings: InspectMapSe
   }
 }
 
+/** What the colours of a map were asked for with. */
+const requests = new WeakMap<SurfaceFieldOverlayData, InspectMapRequest>();
+
 /** The overlay data that draws the report on its mesh. */
 export function inspectMapOverlay(report: InspectMapReport, style: InspectMapStyle): SurfaceFieldOverlayData {
-  return {
+  const colours = {
     mesh: report.request.mesh,
     values: report.values,
     map: style.map,
@@ -296,6 +327,13 @@ export function inspectMapOverlay(report: InspectMapReport, style: InspectMapSty
     max: style.max,
     band: style.band,
   };
+  requests.set(colours, report.request);
+  return colours;
+}
+
+/** What to run to measure the map again whose `colours` show; `null` when they are not those of a map. */
+export function requestOfColours(colours: SurfaceFieldOverlayData | null): InspectMapRequest | null {
+  return colours === null ? null : (requests.get(colours) ?? null);
 }
 
 /** A number without a unit, in `formatDistance`'s digits. */
