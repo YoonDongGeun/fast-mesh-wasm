@@ -6,14 +6,19 @@
 // - Multi-touch 2nd finger cancels active capture and isolates per-viewport FingerTrackers
 // - Wheel consumption and non-drag ContextMenu dispatch
 // - Lazy 3D world ray computation
+// - A viewport that is detached and attached again, as React's strict mode does
 import type { MeshHandle, Scene } from "fast-mesh-wasm";
 import { createSceneStore } from "fast-mesh-wasm/store";
+import { act, createElement, StrictMode, useEffect } from "react";
+import { createRoot } from "react-dom/client";
 import * as THREE from "three";
 import { TrackballControls } from "three/addons/controls/TrackballControls.js";
 import { describe, expect, it, vi } from "vitest";
 import { Editor, type PointerDispatchContext, type PointerRay } from "../src/editor-core";
 import { CanvasInputAdapter } from "../src/viewport/ux/canvas-input-adapter";
 import { ThreeViewportAdapter } from "../src/viewport/ux/three-viewport-adapter";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 function createMockScene(): Scene {
   let nextId = 0;
@@ -654,5 +659,65 @@ describe("CanvasInputAdapter & ThreeViewportAdapter", () => {
     detach();
     editor.dispose();
     canvas.remove();
+  });
+
+  describe("attached, detached and attached again", () => {
+    const setup = () => {
+      const all = makeSetup();
+      const { editor, canvas, camera, fakeOrbit, adapter } = all;
+      const taps = vi.fn(() => true);
+      editor.pointer.register({ id: "tap", layer: "default", onTap: taps });
+      return {
+        ...all,
+        taps,
+        attach: () => editor.scene.attach(adapter),
+        bind: () => adapter.bindViewport({ canvas, getCamera: () => camera, orbit: fakeOrbit }),
+        tap: () => {
+          canvas.dispatchEvent(pointerEvent("pointerdown", { clientX: 200, clientY: 150 }));
+          canvas.dispatchEvent(pointerEvent("pointerup", { clientX: 200, clientY: 150 }));
+        },
+      };
+    };
+
+    // The canvas is there before the viewport is attached, or after it, as in the app.
+    for (const order of ["bind first", "attach first"]) {
+      it(`takes input in React's strict mode, which does that to every effect: ${order}`, async () => {
+        const { taps, attach, bind, tap, fakeOrbit, editor, canvas } = setup();
+        const Attached = () => (useEffect(attach, []), null);
+        const Bound = () => (useEffect(bind, []), null);
+        const [first, second] = order === "bind first" ? [Bound, Attached] : [Attached, Bound];
+        const root = createRoot(document.createElement("div"));
+        const show = (...parts: (() => null)[]) =>
+          act(async () => root.render(createElement(StrictMode, null, ...parts.map((part) => createElement(part)))));
+        await show(first);
+        await show(first, second);
+        tap();
+        expect(taps).toHaveBeenCalledTimes(1);
+
+        await act(async () => root.unmount());
+        tap();
+        expect(taps).toHaveBeenCalledTimes(1);
+        expect(fakeOrbit.enabled).toBe(true);
+        editor.dispose();
+        canvas.remove();
+      });
+    }
+
+    it("keeps the canvas it is bound to", () => {
+      const { taps, attach, bind, tap, editor, canvas } = setup();
+      const unbind = bind();
+      attach()();
+      tap();
+      expect(taps).not.toHaveBeenCalled();
+      const detach = attach();
+      tap();
+      expect(taps).toHaveBeenCalledTimes(1);
+      unbind();
+      tap();
+      expect(taps).toHaveBeenCalledTimes(1);
+      detach();
+      editor.dispose();
+      canvas.remove();
+    });
   });
 });
