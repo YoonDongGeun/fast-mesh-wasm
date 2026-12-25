@@ -15,7 +15,7 @@ import {
   runGeodesicMap,
   sameGeodesicRequest,
 } from "../ux/geodesic-map";
-import { makeRoomForMap, showMap } from "../ux/map-colours";
+import { MapAsk } from "../ux/map-colours";
 import { addSource, pickFromHit, SURFACE_LINE_OFFSET, type SurfacePick } from "../ux/surface-paths";
 import type { InspectMetrologyTool } from "./inspect-metrology-tool";
 import { SelectedMeshClicks } from "./selected-mesh-clicks";
@@ -26,11 +26,17 @@ export interface IsoSettings {
   readonly spacing: number | null;
 }
 
+interface FoundMap {
+  readonly report: GeodesicMapReport;
+  /** The colours that show it. */
+  readonly colours: SurfaceFieldOverlayData;
+}
+
 export interface DistanceMapState {
   readonly mesh: MeshHandle | null;
   readonly sources: readonly SurfacePick[];
-  /** The map found last, and the colours that show it. */
-  readonly map: { readonly report: GeodesicMapReport; readonly colours: SurfaceFieldOverlayData } | null;
+  /** The map found last. */
+  readonly map: FoundMap | null;
   /** The engine is looking for a map. */
   readonly busy: boolean;
   /** Why there is no map. */
@@ -44,8 +50,8 @@ const NOTHING = { mesh: null, sources: [], map: null, error: null, isoLines: nul
 
 export class DistanceMapTool extends SelectedMeshClicks<DistanceMapState> {
   readonly id = "sources";
-  /** The map asked for; `null` once it is found, or no longer wanted. */
-  #wanted: GeodesicMapRequest | null = null;
+  /** The map asked for; `null` once it shows, or is no longer wanted. */
+  #wanted: { readonly request: GeodesicMapRequest; readonly ask: MapAsk } | null = null;
   #search = new AbortController();
 
   constructor(private readonly metrology: InspectMetrologyTool) {
@@ -110,18 +116,9 @@ export class DistanceMapTool extends SelectedMeshClicks<DistanceMapState> {
   /** Shows the map of the sources, asking the engine unless it is the one found last. */
   show(): void {
     const { request } = this;
-    if (request === null) {
-      return;
-    }
-    this.patch({ error: null });
-    const { map } = this.getSnapshot();
-    if (map === null || !sameGeodesicRequest(map.report.request, request)) {
+    if (request !== null) {
+      this.patch({ error: null });
       this.#want(request);
-      return;
-    }
-    this.cancel();
-    if (this.shown === null) {
-      showMap(this.editor, map.colours, makeRoomForMap(this.editor));
     }
   }
 
@@ -138,7 +135,7 @@ export class DistanceMapTool extends SelectedMeshClicks<DistanceMapState> {
   }
 
   #want(request: GeodesicMapRequest | null): void {
-    this.#wanted = request;
+    this.#wanted = request === null ? null : { request, ask: new MapAsk(this.editor) };
     this.#search.abort();
     if (request !== null && !this.getSnapshot().busy) {
       void this.#find();
@@ -149,24 +146,35 @@ export class DistanceMapTool extends SelectedMeshClicks<DistanceMapState> {
   async #find(): Promise<void> {
     this.patch({ busy: true });
     while (this.#wanted !== null) {
-      const request = this.#wanted;
-      const before = makeRoomForMap(this.editor);
-      this.#search = new AbortController();
-      const [found] = await Promise.allSettled([runGeodesicMap(this.scene, request, this.#search.signal)]);
-      if (this.#wanted !== request) {
+      const { request, ask } = this.#wanted;
+      const { signal } = (this.#search = new AbortController());
+      await ask.makeRoom(signal);
+      const [found] = await Promise.allSettled([this.#mapOf(request, signal)]);
+      if (signal.aborted) {
         continue; // Another one is wanted by now, or none.
       }
       this.#wanted = null;
-      if (found.status === "rejected") {
+      if (found.status === "fulfilled") {
+        ask.show(found.value.colours);
+      } else {
         this.patch({ error: found.reason instanceof Error ? found.reason.message : String(found.reason) });
-        continue;
       }
-      const report = found.value;
-      const colours = geodesicOverlay(report);
-      this.patch({ map: { report, colours }, isoLines: this.#isoLines(report, this.getSnapshot().iso) });
-      showMap(this.editor, colours, before);
     }
     this.patch({ busy: false });
+  }
+
+  /** The map found last if it is the one asked for, or else the engine's answer. */
+  async #mapOf(request: GeodesicMapRequest, signal: AbortSignal): Promise<FoundMap> {
+    const { map } = this.getSnapshot();
+    if (map !== null && sameGeodesicRequest(map.report.request, request)) {
+      return map;
+    }
+    signal.throwIfAborted();
+    const report = await runGeodesicMap(this.scene, request, signal);
+    signal.throwIfAborted();
+    const found = { report, colours: geodesicOverlay(report) };
+    this.patch({ map: found, isoLines: this.#isoLines(report, this.getSnapshot().iso) });
+    return found;
   }
 
   #isoLines(report: GeodesicMapReport, iso: IsoSettings): DistanceMapState["isoLines"] {

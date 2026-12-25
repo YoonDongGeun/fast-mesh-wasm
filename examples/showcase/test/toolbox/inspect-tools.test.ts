@@ -8,6 +8,7 @@ import { toolHint, toolViewport } from "../../src/editor-core";
 import type { Item } from "../../src/editor-core/document/types";
 import { InspectMetrologyTool } from "../../src/features/inspect/tools/inspect-metrology-tool";
 import { InspectTool } from "../../src/features/inspect/tools/inspect-tool";
+import { MapAsk } from "../../src/features/inspect/ux/map-colours";
 import { objectInfoOf } from "../../src/features/inspect/ux/object-info-state";
 import { NO_CUT_MESSAGE } from "../../src/features/inspect/ux/surface-path-actions";
 import { blobbySphere } from "../../src/io/demo";
@@ -316,7 +317,7 @@ describe("metrology", () => {
       w.editor.document.setSurfaceFieldValues({ ...map!.colours, min: 5 });
       expect(tool.sources.shown).toBeNull();
       tool.sources.show();
-      expect(overlay()).toBe(map!.colours);
+      await vi.waitFor(() => expect(overlay()).toBe(map!.colours));
       // Reopening the tool asks nothing either.
       w.editor.closeTool();
       w.editor.openTool("inspectMetrology");
@@ -346,25 +347,58 @@ describe("metrology", () => {
       expect(sources().sources).toHaveLength(3);
       expect(tool.sources.shown?.request.sources).toHaveLength(2);
       tool.sources.show();
-      expect(asks).toHaveLength(4);
+      await vi.waitFor(() => expect(asks).toHaveLength(4));
       tool.sources.clear();
       await vi.waitFor(() => expect(sources().busy).toBe(false));
       expect([asks[3].signal.aborted, sources().sources, overlay()]).toEqual([true, [], null]);
     });
 
-    it("does not take the mesh from a colouring that came first, and is at hand after it", async () => {
+    it("does not take the mesh from colours asked for later, and is at hand after them", async () => {
       const asks = hold(w, "geodesicDistances");
       w.editor.openTool("inspectMetrology", "sources");
-      click(UP);
-      await vi.waitFor(() => expect(asks).toHaveLength(1));
-      const other = { mesh: ball.mesh, values: new Float32Array(4), map: "turbo" as const, min: 0, max: 1, band: null };
-      w.editor.document.setSurfaceFieldValues(other);
-      asks[0].answer();
-      await vi.waitFor(() => expect(sources().busy).toBe(false));
-      expect(overlay()).toBe(other);
-      tool.sources.show();
-      expect(tool.sources.shown?.request.sources).toEqual([0]);
-      expect(asks).toHaveLength(1);
+      const { mesh } = ball;
+      const other = { mesh, values: new Float32Array(4), map: "turbo" as const, min: 0, max: 1, band: null };
+      const later: Record<string, () => unknown> = {
+        map: () => new MapAsk(w.editor).show(other),
+        field: () => w.editor.commands.inspect.applySurfaceField.execute({ mesh, mode: "thickness" }),
+      };
+      for (const [name, colour] of Object.entries(later)) {
+        const n = asks.length;
+        click(UP);
+        await vi.waitFor(() => expect(asks).toHaveLength(n + 1));
+        await colour();
+        asks[n].answer();
+        await vi.waitFor(() => expect(sources().busy).toBe(false));
+        expect(tool.sources.shown, name).toBeNull();
+        expect(overlay(), name).toBe(name === "map" ? other : null);
+        expect(doc().surfaceField.mode).toBe(name === "map" ? "none" : "thickness");
+        tool.sources.show();
+        await vi.waitFor(() => expect(tool.sources.shown?.request.sources, name).toEqual([0]));
+        expect(doc().surfaceField.mode).toBe("none");
+        expect(asks).toHaveLength(n + 1);
+        tool.sources.clear();
+      }
+    });
+
+    it("takes the mesh from a surface field that is still computed, unless it is given up by then", async () => {
+      const fields = hold(w, "fieldValues");
+      w.editor.openTool("inspectMetrology", "sources");
+      for (const cancelled of [true, false]) {
+        const n = fields.length;
+        const asked = w.editor.commands.inspect.applySurfaceField.execute({ mesh: ball.mesh, mode: "thickness" });
+        await vi.waitFor(() => expect(fields).toHaveLength(n + 1));
+        click(UP);
+        await vi.waitFor(() => expect(sources()).toMatchObject({ busy: true, sources: [{ slot: 0 }] }));
+        if (cancelled) {
+          tool.sources.cancel();
+        }
+        fields[n].answer();
+        expect(await asked).toMatchObject({ mesh: ball.mesh });
+        await vi.waitFor(() => expect(sources().busy).toBe(false));
+        expect(doc().surfaceField.mode).toBe(cancelled ? "thickness" : "none");
+        expect(tool.sources.shown?.request.sources).toEqual(cancelled ? undefined : [0]);
+        tool.sources.clear();
+      }
     });
 
     it("says why there is none", async () => {

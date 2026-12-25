@@ -17,7 +17,7 @@ import { pathLength, pathSegments } from "../src/features/inspect/ux/surface-pat
 import { inspectMapProbe } from "../src/features/inspect/ux/use-inspect-maps";
 import { blobbySphere } from "../src/io/demo";
 import { formatLength, type LengthUnit } from "../src/shared/ux/units";
-import { hold } from "./helpers/hold";
+import { hold, type Question } from "./helpers/hold";
 import { mountPanel, type Panel } from "./helpers/one-edit";
 import { tap } from "./helpers/pointer";
 import { openViewport } from "./helpers/viewport-rig";
@@ -189,6 +189,75 @@ describe("the panel", () => {
     await click(SIDE);
     await until(() => expect(mapped()).toBe(2));
     expect(w.editor.document.getSnapshot().surfaceField.mode).toBe("none");
+  });
+
+  describe("with two maps on their way", () => {
+    const shown = () => inspectMapProbe.shown?.kind ?? (tool.sources.shown === null ? null : "geodesic");
+
+    /** What the engine is asked by `ask`, to be answered later. */
+    async function questionOf(asked: readonly Question[], ask: () => Promise<unknown>): Promise<Question> {
+      const n = asked.length;
+      await ask();
+      await until(() => expect(asked).toHaveLength(n + 1));
+      return asked[n];
+    }
+
+    const answer = (question: Question) =>
+      act(async () => {
+        question.answer();
+        await w.settle();
+      });
+
+    async function clickOne(): Promise<void> {
+      await act(async () => {
+        tool.sources.clear();
+        w.editor.openTool("inspectMetrology", "sources");
+      });
+      await click(UP);
+    }
+
+    it("gives the mesh to the one asked for later, whichever is found first", async () => {
+      const [distances, qualities] = [hold(w, "geodesicDistances"), hold(w, "triangleQuality")];
+      await panel.click('[data-inspect-map-kind="quality"]');
+      const geodesic = () => questionOf(distances, clickOne);
+      const quality = () => questionOf(qualities, () => press("inspect-map-show"));
+
+      const [first, second] = [await quality(), await geodesic()];
+      await answer(second);
+      expect(shown()).toBe("geodesic");
+      await answer(first);
+      expect(shown()).toBe("geodesic");
+      for (const before of ["geodesic", "quality"]) {
+        expect(shown()).toBe(before);
+        const [third, fourth] = [await geodesic(), await quality()];
+        await answer(third);
+        expect(shown()).toBe("geodesic");
+        await answer(fourth);
+        expect(shown()).toBe("quality");
+      }
+    });
+
+    it("does not count it as an ask that the one shown is looked for again after an edit", async () => {
+      const cube = await act(async () => w.addCube("Cube", 1.2));
+      const [distances, deviations] = [hold(w, "geodesicDistances"), hold(w, "meshDeviation")];
+      const move = (x: number) =>
+        act(async () => {
+          w.editor.runner.runSync({ label: "Move" }, () =>
+            w.store.setPlacement(cube.mesh, { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [x, 0, 0] }),
+          );
+          await w.settle();
+        });
+      for (const order of ["again, geodesic", "geodesic, again", "geodesic, clear, again"]) {
+        await answer(await questionOf(deviations, () => press("inspect-map-show")));
+        expect(shown(), order).toBe("deviation");
+        const geodesic = await questionOf(distances, clickOne);
+        const again = await questionOf(deviations, () => move(distances.length / 10));
+        for (const step of order.split(", ")) {
+          await (step === "clear" ? press("geodesic-clear") : answer(step === "again" ? again : geodesic));
+        }
+        expect(shown(), order).toBe(order.includes("clear") ? null : "geodesic");
+      }
+    });
   });
 
   it("notes that the accurate way is slow on a large mesh", async () => {

@@ -13,7 +13,7 @@ import type { Item } from "../../../editor-core/document/editor-document";
 import { useDocument, useEditor } from "../../../editor-core/react";
 import type { SurfaceFieldOverlayData } from "../../../editor-core/state/types";
 import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
-import { makeRoomForMap, showMap } from "./map-colours";
+import { MapAsk } from "./map-colours";
 import { whenStill } from "./when-still";
 import {
   buildInspectMapRequest,
@@ -66,9 +66,10 @@ export function useInspectMaps(items: readonly Item[], selection: MeshHandle | n
   const [report, setReport] = useState<InspectMapReport | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  /** The overlay data this map set last: the map shows while the overlay is still this object. */
-  const shownRef = useRef<SurfaceFieldOverlayData | null>(null);
-  const seq = useRef(0);
+  /** The colours this map set last: it shows while the overlay is still this object. */
+  const shownRef = useRef<{ readonly ask: MapAsk; readonly colours: SurfaceFieldOverlayData } | null>(null);
+  /** Aborted when another run, or none, is wanted. */
+  const search = useRef<AbortController | null>(null);
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
 
@@ -76,7 +77,7 @@ export function useInspectMaps(items: readonly Item[], selection: MeshHandle | n
   const target = selection !== null && meshes.includes(selection) ? selection : null;
   const mappedMesh = report?.request.mesh ?? null;
   const reference = resolveReference(settings.reference, mappedMesh ?? target, meshes);
-  const active = report !== null && overlay !== null && overlay === shownRef.current;
+  const active = report !== null && overlay !== null && overlay === shownRef.current?.colours;
   const style = useMemo(
     () => (active && report !== null ? styleInspectMap(report, settings) : null),
     [active, report, settings],
@@ -85,37 +86,44 @@ export function useInspectMaps(items: readonly Item[], selection: MeshHandle | n
   // Something else took the overlay (a surface field, the mesh's removal): the
   // map is gone. Read live: a render can see a new report before the overlay.
   useEffect(() => {
-    if (report !== null && editor.document.getSnapshot().surfaceFieldValues !== shownRef.current) {
-      seq.current++;
+    if (report !== null && editor.document.getSnapshot().surfaceFieldValues !== shownRef.current?.colours) {
       shownRef.current = null;
       setReport(null);
-      setBusy(false);
     }
   }, [editor, report, overlay]);
 
-  /** Runs `request` and shows its report, unless a newer run, a clear or another overlay came first. */
-  const run = async (request: InspectMapRequest) => {
-    const n = ++seq.current;
-    const before = makeRoomForMap(editor);
+  /**
+   * Runs `request` and shows its report, unless a newer run or a clear came
+   * first, or its place was taken. With `shown` it is the shown map's again,
+   * after an edit: that is no ask of its own, and nothing if the map is gone.
+   */
+  const run = async (request: InspectMapRequest, shown?: MapAsk) => {
+    search.current?.abort();
+    const { signal } = (search.current = new AbortController());
+    const ask = shown ?? new MapAsk(editor);
     setBusy(true);
     setError(null);
     try {
+      if (shown === undefined) {
+        await ask.makeRoom(signal);
+        signal.throwIfAborted();
+      }
       const next = await runInspectMap(store.scene, request);
-      if (n !== seq.current) {
+      if (signal.aborted || (shown !== undefined && shown !== shownRef.current?.ask)) {
         return;
       }
-      const data = inspectMapOverlay(next, styleInspectMap(next, settingsRef.current));
-      if (showMap(editor, data, before)) {
-        shownRef.current = data;
+      const colours = inspectMapOverlay(next, styleInspectMap(next, settingsRef.current));
+      if (ask.show(colours)) {
+        shownRef.current = { ask, colours };
         setReport(next);
         inspectMapProbe.runs++;
       }
     } catch (e) {
-      if (n === seq.current) {
+      if (!signal.aborted) {
         setError(e instanceof Error ? e.message : String(e));
       }
     } finally {
-      if (n === seq.current) {
+      if (!signal.aborted) {
         setBusy(false);
       }
     }
@@ -146,8 +154,9 @@ export function useInspectMaps(items: readonly Item[], selection: MeshHandle | n
 
   /** Removes the map from its mesh. */
   const clear = () => {
-    seq.current++;
-    if (shownRef.current !== null && editor.document.getSnapshot().surfaceFieldValues === shownRef.current) {
+    search.current?.abort();
+    const shown = shownRef.current;
+    if (shown !== null && editor.document.getSnapshot().surfaceFieldValues === shown.colours) {
       editor.document.setSurfaceFieldValues(null);
     }
     shownRef.current = null;
@@ -167,14 +176,16 @@ export function useInspectMaps(items: readonly Item[], selection: MeshHandle | n
     }
     settingsRef.current = next;
     setSettings(next);
-    if (!active || report === null) {
+    const shown = shownRef.current;
+    if (!active || report === null || shown === null) {
       return;
     }
     const keys = Object.keys(patch) as (keyof InspectMapSettings)[];
     if (keys.every((k) => RESTYLE_ONLY.includes(k))) {
-      const data = inspectMapOverlay(report, styleInspectMap(report, next));
-      shownRef.current = data;
-      editor.document.setSurfaceFieldValues(data);
+      const colours = inspectMapOverlay(report, styleInspectMap(report, next));
+      if (shown.ask.show(colours)) {
+        shownRef.current = { ...shown, colours };
+      }
       return;
     }
     const request = requestFor(next, report.request.mesh);
@@ -197,7 +208,11 @@ export function useInspectMaps(items: readonly Item[], selection: MeshHandle | n
       return;
     }
     const request = report.request;
-    const refresh = whenStill({ editor, runtime }, INSPECT_MAP_REFRESH_MS, () => void runRef.current(request));
+    const refresh = whenStill({ editor, runtime }, INSPECT_MAP_REFRESH_MS, () => {
+      if (shownRef.current !== null) {
+        void runRef.current(request, shownRef.current.ask);
+      }
+    });
     const off = store.scene.onChanges((changes) => {
       const action = inspectMapChangeAction(changes, request);
       if (action === "clear") {
@@ -216,7 +231,7 @@ export function useInspectMaps(items: readonly Item[], selection: MeshHandle | n
   // The test hook's view, after every render.
   useEffect(() => {
     const nameOf = (m: MeshHandle) => items.find((i) => i.mesh === m)?.name ?? null;
-    const data = shownRef.current;
+    const data = shownRef.current?.colours ?? null;
     const r = report?.request ?? null;
     inspectMapProbe.shown =
       !active || report === null || r === null || data === null

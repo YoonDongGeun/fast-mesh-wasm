@@ -192,6 +192,25 @@ describe("inspect maps section (#251)", () => {
     expect(inspectMapProbe.shown).toBeNull();
   });
 
+  it("shows the map that is on its way though the one before is restyled meanwhile", async () => {
+    const { scene, store, editor } = setup();
+    const host = mount(editor, store);
+    await click(q(host, '[data-action="inspect-map-show"]'));
+    const find = scene.inspect.meshDeviation.bind(scene.inspect);
+    let found = () => {};
+    vi.spyOn(scene.inspect, "meshDeviation").mockImplementation(
+      (...asked) => new Promise((resolve) => (found = () => resolve(find(...asked)))) as never,
+    );
+    await click(q(host, "[data-inspect-map-signed]"));
+    await click(q(host, "[data-inspect-map-tolerance-on]"));
+    expect(readout(host)).toContain("unsigned, to outer");
+    expect(editor.document.getSnapshot().surfaceFieldValues?.band).toMatchObject({ lo: -0.1, hi: 0.1 });
+    await act(async () => found());
+    expect(readout(host)).not.toContain("unsigned");
+    expect(readout(host)).toContain("signed, to outer");
+    expect(editor.document.getSnapshot().surfaceFieldValues?.band).toMatchObject({ lo: -0.1, hi: 0.1 });
+  });
+
   it("refreshes on an edit and its undo, and clears when the reference goes", async () => {
     const { scene, store, editor, a, b } = setup();
     const host = mount(editor, store);
@@ -382,5 +401,8 @@ describe("inspect maps section (#251)", () => {
       await busyPromise;
     });
     expect(editor.runner.busy).toBe(false);
+    // The map that was asked for takes the field's place now.
+    expect(inspectMapProbe.shown?.kind).toBe("quality");
+    expect(editor.document.getSnapshot()).toMatchObject({ surfaceField: { mode: "none" }, lastFieldSummary: null });
   });
 });
