@@ -116,7 +116,8 @@ export function lateDragInput<T>(
         return "pass";
       }
       last.sample = sample;
-      if (sample.phase !== "move") {
+      // Moving with nothing pressed: it was let go of while the tool was off.
+      if (sample.phase !== "move" || sample.buttons === 0) {
         last = null;
         return "pass";
       }

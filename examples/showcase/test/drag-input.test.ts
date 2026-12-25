@@ -11,6 +11,7 @@ let log: string[];
 /** What a press takes hold of. */
 let grab: (what: string) => Drag | null;
 let router: PointerRouter;
+let enter: () => () => void;
 let leave: () => void;
 
 const place = ({ clientX }: PointerSample) => clientX;
@@ -31,12 +32,9 @@ beforeEach(() => {
     (_press, answer) => asked.push(answer),
     (what) => grab(what),
   );
-  leave = router.register({
-    ...input,
-    id: "tool",
-    layer: "modal",
-    enabled: () => !router.dragging && !router.multiTouch,
-  });
+  const enabled = () => !router.dragging && !router.multiTouch;
+  enter = () => router.register({ ...input, id: "tool", layer: "modal", enabled });
+  leave = enter();
 });
 
 const MOUSE = { button: 0, shiftKey: false, pointerType: "mouse", pointerId: 1, clientY: 0 };
@@ -141,6 +139,18 @@ describe("a press that the engine is asked about", () => {
     answer();
     leave();
     expect(log).toEqual(["grab ball", "cancel", "grab ball", "cancel"]);
+  });
+
+  it("is over once nothing is pressed, though the tool was left when it was let go of", () => {
+    send("down");
+    leave();
+    send("up");
+    enter();
+    expect(send("move", 5, { buttons: 0 })).toBe("pass");
+    // Nor does a late answer take hold of anything.
+    answer();
+    expect(log).toEqual([]);
+    expect(router.activeCapture).toBeNull();
   });
 
   it("is not taken for the next one", () => {
