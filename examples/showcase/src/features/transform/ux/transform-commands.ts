@@ -1,13 +1,14 @@
 // The command palette's placement and alignment entries (#256, #253): those that
 // need clicks open their tool for them, the others run at once.
 import { type CommandPaletteItem, type Editor, openToolWith } from "../../../editor-core";
+import { alignMeshes } from "../../../editor-core/commands/transform";
 import type { PlacementTool } from "../tools/placement-tool";
 import type { PlacementWayId } from "./placement-ways";
 
 export function transformCommands(editor: Editor): CommandPaletteItem[] {
-  const { document, runner, selectedItem } = editor;
+  const { document, runner, selectedItem, selectedMesh } = editor;
   const { transform } = editor.commands;
-  const fewerThanTwo = document.getSnapshot().items.length < 2;
+  const toAlign = alignMeshes(document.getSnapshot(), selectedMesh);
   /** The tool runs it, as its panel's button does, so the panel says how it went. */
   const place = (command: { canExecute(): boolean }, run: (tool: PlacementTool) => unknown) => ({
     disabled: !command.canExecute(),
@@ -65,7 +66,7 @@ export function transformCommands(editor: Editor): CommandPaletteItem[] {
       id: "align:landmarks-pick",
       title: "Align: Pick Landmark Pairs",
       keywords: "align landmark pairs points pick correspond register",
-      disabled: fewerThanTwo || runner.busy,
+      disabled: toAlign === null || document.itemOf(toAlign.moving)?.locked !== false || runner.busy,
       run: () => editor.openTool("align", "landmarks"),
     },
     {

@@ -67,7 +67,7 @@ export class PlacementTool extends ShowcaseTool<PlacementState> {
 
   /** Moves the middle of the mesh, or of its bottom, to the origin. */
   toOrigin(anchor: OriginAnchor): void {
-    const { commands, store, view } = this.editor;
+    const { commands, edits, store, view } = this.editor;
     const { moveToOriginBottom, moveToOriginCenter, state } = commands.transform;
     const move = anchor === "center" ? moveToOriginCenter : moveToOriginBottom;
     const mesh = this.target;
@@ -75,18 +75,24 @@ export class PlacementTool extends ShowcaseTool<PlacementState> {
       return;
     }
     this.#stopPicking();
-    commands.transform.patch({ error: null });
-    const before = store.scene.placement(mesh).translation;
-    const placed = move.execute(mesh);
-    const { error } = state.getSnapshot();
-    if (error !== null) {
-      this.#report(mesh, error, true);
-    } else if (placed === null) {
-      this.#report(mesh, "Already at the origin");
-    } else if (placed !== undefined) {
-      const way = formatLength(Math.hypot(...sub(placed.translation, before)), view.getSnapshot().units);
-      this.#report(mesh, `${anchor === "center" ? "Centre" : "Bottom centre"} moved to the origin (${way})`);
-    }
+    // In turn: how far it goes is known once what came before it has landed.
+    edits.whenIdle(() => {
+      if (!move.canExecute(mesh)) {
+        return;
+      }
+      commands.transform.patch({ error: null });
+      const before = store.scene.placement(mesh).translation;
+      const placed = move.execute(mesh);
+      const { error } = state.getSnapshot();
+      if (error !== null) {
+        this.#report(mesh, error, true);
+      } else if (placed === null) {
+        this.#report(mesh, "Already at the origin");
+      } else if (placed !== undefined) {
+        const way = formatLength(Math.hypot(...sub(placed.translation, before)), view.getSnapshot().units);
+        this.#report(mesh, `${anchor === "center" ? "Centre" : "Bottom centre"} moved to the origin (${way})`);
+      }
+    });
   }
 
   /** Bakes the placement into the vertices. Says whether there was something to bake. */

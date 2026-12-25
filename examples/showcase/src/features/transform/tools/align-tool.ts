@@ -15,7 +15,7 @@ export class AlignTool extends ShowcaseTool {
   }
 
   override initialSubTool(last: string | null): string | null {
-    return this.#meshes === null ? null : last;
+    return this.#canPick ? last : null;
   }
 
   override onOpen(signal: AbortSignal): void {
@@ -24,7 +24,7 @@ export class AlignTool extends ShowcaseTool {
     this.landmarks.keepFor(this.#meshes);
     watch(signal, [store, document], () => {
       this.landmarks.keepFor(this.#meshes);
-      if (this.#meshes === null && this.landmarks.isOn) {
+      if (!this.#canPick && this.landmarks.isOn) {
         toolbox.back();
       }
     });
@@ -33,5 +33,11 @@ export class AlignTool extends ShowcaseTool {
   get #meshes() {
     const { document, selectedMesh } = this.editor;
     return alignMeshes(document.getSnapshot(), selectedMesh);
+  }
+
+  /** There are two meshes, and the one to move may be moved. */
+  get #canPick(): boolean {
+    const meshes = this.#meshes;
+    return meshes !== null && this.editor.document.itemOf(meshes.moving)?.locked === false;
   }
 }

@@ -7,6 +7,7 @@ import { toolHint, toolViewport } from "../../src/editor-core";
 import type { Item } from "../../src/editor-core/document/types";
 import { AlignTool } from "../../src/features/transform/tools/align-tool";
 import { PlacementTool } from "../../src/features/transform/tools/placement-tool";
+import { transformCommands } from "../../src/features/transform/ux/transform-commands";
 import { tap } from "../helpers/pointer";
 import { allDone, createWorkerEditor, type WorkerEditor } from "../helpers/worker-editor";
 
@@ -206,9 +207,31 @@ describe("placement", () => {
 
     w.editor.toolbox.back();
     tool.toOrigin("center");
-    expect(report()).toEqual({ mesh: box.mesh, text: "Already at the origin", error: false });
+    const text = "Already at the origin";
+    await vi.waitFor(() => expect(report()).toEqual({ mesh: box.mesh, text, error: false }));
     w.editor.document.removeMesh(w.store, box);
     expect(report()).toBeNull();
+  });
+
+  it("says how far it moved to the origin also when that had to wait for a move before it", async () => {
+    const box = await addSelected("Box");
+    const land = moveSlowly(box, [0, 0, 7]);
+    tool.toOrigin("center");
+    expect(report()).toBeNull();
+    land();
+    await vi.waitFor(() => expect(report()?.text).toBe("Centre moved to the origin (7 mm)"));
+    await w.settle();
+    expect(w.counts()).toEqual(allDone("Move", "Move to Origin (Center)"));
+
+    // Nothing is said of a mesh that is gone by then.
+    const landAgain = moveSlowly(box, [0, 0, 7]);
+    tool.clearReport();
+    tool.toOrigin("center");
+    w.editor.document.removeMesh(w.store, box);
+    landAgain();
+    await w.settle();
+    expect(report()).toBeNull();
+    expect(toast()).toBeUndefined();
   });
 
   it("moves to the origin and applies the transform, ending a pick", async () => {
@@ -277,6 +300,23 @@ describe("landmark pairs", () => {
       fixedPoints: [near([0, 0.5, 1])],
     });
     expect(hint()).toBe("Pair 2: click the matching point on the fixed mesh (Fixed) · Esc stops");
+  });
+
+  it("does not pick for a mesh that is locked, and stops when it is locked meanwhile", async () => {
+    await pickPairs(FRONT.slice(0, 1));
+    w.editor.document.setMeshLocked(moving.mesh, true);
+    expect(w.editor.toolbox.getSnapshot()).toEqual({ tool: "align", subTool: null });
+    expect(count()).toEqual([1, 1]);
+    w.editor.closeTool();
+    w.editor.openTool("align");
+    expect(w.editor.toolbox.getSnapshot()).toEqual({ tool: "align", subTool: null });
+    const pick = () => transformCommands(w.editor).find((c) => c.id === "align:landmarks-pick");
+    expect(pick()?.disabled).toBe(true);
+    w.editor.document.setMeshLocked(moving.mesh, false);
+    expect(pick()?.disabled).toBe(false);
+    // The one that stays may be locked.
+    w.editor.document.setMeshLocked(fixed.mesh, true);
+    expect(pick()?.disabled).toBe(false);
   });
 
   it("looks past the mesh whose turn it is not", async () => {
