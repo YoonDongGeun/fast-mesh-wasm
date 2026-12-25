@@ -9,7 +9,7 @@ import type { CommandContext } from "../define-command";
 /** Narrow structural host satisfied by `Editor`. */
 export type ModelingCommandHost = Pick<
   CommandContext,
-  "store" | "document" | "view" | "toolState" | "runner" | "lifetime" | "selectedMesh" | "selectedItem"
+  "store" | "document" | "view" | "runner" | "lifetime" | "selectedMesh" | "selectedItem"
 >;
 
 /** A world axis with a sign for `extrudeBase`. */

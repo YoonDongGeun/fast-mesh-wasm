@@ -1,17 +1,17 @@
 // Headless Collision Controller (#306): owns the long-running collision
 // lifecycles (field interaction, heatmap settings, pair/group contact
-// colouring & readouts, and inter-object response rules) at the MeshEditor
-// workspace level so active collision state survives closing or switching the
-// floating ToolDrawer without rendering a hidden CollisionPanel in the DOM.
+// colouring & readouts) at the MeshEditor workspace level so active collision
+// state survives closing or switching the floating ToolDrawer without rendering
+// a hidden CollisionPanel in the DOM. The collision rules need no such place:
+// see `collision-rules.ts`.
 import type { Scene } from "fast-mesh-wasm";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { createContext, type ReactNode, useContext } from "react";
 import type { CollisionPair, GroupSetup, Item } from "../../../editor-core/document/types";
-import { useDocument, useToolState, useView } from "../../../editor-core/react";
+import { useDocument, useView } from "../../../editor-core/react";
 import type { CollisionMode } from "../../../editor-core/state/types";
 import type { LengthUnit } from "../../../shared/ux/units";
 import { useFieldInteraction } from "./interaction";
-import { type CollisionRulesState, useCollisionRules } from "./use-collision-rules";
 import { type GroupContactState, useGroupContact } from "./use-group-contact";
 import { type HeatmapSettings, useHeatmapSettings } from "./use-heatmap-settings";
 import { type PairContactState, usePairContact } from "./use-pair-contact";
@@ -25,7 +25,6 @@ export interface CollisionControllerState {
   readonly heatmap: HeatmapSettings;
   readonly pairContact: PairContactState;
   readonly groupContact: GroupContactState;
-  readonly rules: CollisionRulesState;
 }
 
 const CollisionControllerContext = createContext<CollisionControllerState | null>(null);
@@ -40,7 +39,7 @@ export function useCollisionControllerState(
 ): CollisionControllerState {
   const items = useDocument((s) => s.items);
   const pair = useDocument((s) => s.collision);
-  const mode = useToolState((s) => s.collisionMode);
+  const mode = useDocument((s) => s.collisionMode);
   const group = useDocument((s) => s.group);
   const units = useView((s) => s.units);
   const shown = mode === "pair" ? [pair.a, pair.b] : group.members;
@@ -49,7 +48,6 @@ export function useCollisionControllerState(
   const heatmap = useHeatmapSettings(items, shown);
   const pairContact = usePairContact(scene, items, pair, heatmap.heat, heatmap.tolerance, mode === "pair");
   const groupContact = useGroupContact(scene, items, group, heatmap.heat, mode === "group");
-  const rules = useCollisionRules(scene, items, pair, units);
 
   return {
     items,
@@ -60,7 +58,6 @@ export function useCollisionControllerState(
     heatmap,
     pairContact,
     groupContact,
-    rules,
   };
 }
 

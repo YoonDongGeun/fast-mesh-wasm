@@ -148,7 +148,7 @@ describe("Build Plate panel (#266)", () => {
     await act(async () => editor.view.setBuildPlate({ visible: true }));
     expect(field("visible").checked).toBe(true);
 
-    saveSettings(settingsFromSnapshot({ ...editor.view.getSnapshot(), ...editor.toolState.getSnapshot() }));
+    saveSettings(settingsFromSnapshot(editor.view.getSnapshot()));
     const stored = loadSettings();
     expect(stored.buildPlate).toEqual(editor.view.getSnapshot().buildPlate);
     expect(new EditorView(stored).getSnapshot().buildPlate).toEqual(stored.buildPlate);

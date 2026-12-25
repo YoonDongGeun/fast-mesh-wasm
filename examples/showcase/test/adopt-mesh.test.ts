@@ -1,9 +1,9 @@
+// A mesh that the engine has made is taken into the document once, and leaves it
+// with all that the document knew of it.
 import { Scene } from "fast-mesh-wasm";
 import { createSceneStore, meshState } from "fast-mesh-wasm/store";
 import { afterEach, describe, expect, it } from "vitest";
 import { EditorDocument } from "../src/editor-core/document/editor-document";
-import { EditorTools } from "../src/editor-core/state/editor-tools";
-import { DEFAULT_WAVE6_STATE } from "../src/editor-core/state/types";
 
 function makeBox() {
   const positions = Float64Array.from([
@@ -21,25 +21,18 @@ function makeBox() {
   return { positions, indices };
 }
 
-describe("Showcase Wave 6 EditorDocument/EditorTools & adoptSceneMesh", () => {
+describe("a mesh made by the engine", () => {
   const cleanups: (() => void)[] = [];
 
   afterEach(() => {
     for (const fn of cleanups.splice(0).reverse()) fn();
   });
 
-  it("initializes Wave 6 defaults, adopts scene-created meshes, and cleans up removed items", () => {
+  it("is one item however often it is adopted, and takes its selected faces with it", () => {
     const scene = new Scene();
     const store = createSceneStore(scene);
     const doc = new EditorDocument();
-    const toolState = new EditorTools();
-    const offRemoved = doc.onItemRemoved((item) => toolState.dropItem(item));
-    cleanups.push(() => {
-      offRemoved();
-      store.dispose();
-    });
-
-    expect(toolState.getSnapshot().wave6).toEqual(DEFAULT_WAVE6_STATE);
+    cleanups.push(() => store.dispose());
 
     const box = makeBox();
     const item = doc.addMesh(store, {

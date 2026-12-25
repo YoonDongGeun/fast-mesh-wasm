@@ -1,20 +1,7 @@
 // Headless state types and slice contracts for Showcase's editor stores.
 // Zero React, Three.js, or DOM imports: renderer resources (like THREE.Material) live
 // in `viewport/ux/mesh-material-cache.ts` keyed by `MeshHandle`.
-import type {
-  Analysis,
-  BooleanMethod,
-  CollisionDistanceBackend,
-  CollisionMode as Wave6CollisionMode,
-  CollisionRole,
-  ContourSlice,
-  CutTrigger,
-  FittedPrimitiveReport,
-  MaterialMemory,
-  MeshHandle,
-  PackedPointCloud,
-  SoftDeformSolver,
-} from "fast-mesh-wasm";
+import type { Analysis, MeshHandle } from "fast-mesh-wasm";
 import type { Vec3 } from "../../shared/domain/vec3";
 import {
   type CameraProjection,
@@ -176,76 +163,8 @@ export type CameraStep =
 /** The latest arrow step; `n` makes a repeated press new. */
 export type CameraStepRequest = CameraStep & { n: number };
 
-/** Extended Mesh Healer defect overlay toggles (#235). */
+/** The defects that the Mesh Healer marks besides the repair panel's (#235). */
 export type HealerOverlayKind = "selfIntersections" | "inverted" | "slivers";
-
-/** Focus request targeting a defect region or object from the Mesh Healer (#235). */
-export interface FocusTargetRequest {
-  mesh: MeshHandle;
-  center: Vec3;
-  radius: number;
-  n: number;
-}
-
-export interface Wave6CollisionState {
-  mode: Wave6CollisionMode;
-  role: CollisionRole;
-  distanceBackend: CollisionDistanceBackend;
-  cutBackend: BooleanMethod;
-  cutTrigger: CutTrigger;
-  softSolver: SoftDeformSolver;
-  materialMemory: MaterialMemory;
-  rigidSlide: boolean;
-  compliance: number;
-  recoveryRate: number;
-  preventSelfIntersection: boolean;
-  lastStepSummary: string | null;
-}
-
-export interface Wave6MetrologyState {
-  fittedPrimitive: FittedPrimitiveReport | null;
-  showPrimitiveOverlay: boolean;
-  contourSlices: ContourSlice[] | null;
-  showContoursOverlay: boolean;
-  pointCloud: PackedPointCloud | null;
-  showPointCloudOverlay: boolean;
-  pointCloudReport: string | null;
-}
-
-export interface Wave6State {
-  collision: Wave6CollisionState;
-  metrology: Wave6MetrologyState;
-}
-
-export function createDefaultWave6State(): Wave6State {
-  return {
-    collision: {
-      mode: "passThrough",
-      role: "symmetric",
-      distanceBackend: "bvhSdf",
-      cutBackend: "manifold",
-      cutTrigger: "onRelease",
-      softSolver: "sdfLaplacian",
-      materialMemory: "elastic",
-      rigidSlide: true,
-      compliance: Math.fround(0.05),
-      recoveryRate: 1.0,
-      preventSelfIntersection: true,
-      lastStepSummary: null,
-    },
-    metrology: {
-      fittedPrimitive: null,
-      showPrimitiveOverlay: false,
-      contourSlices: null,
-      showContoursOverlay: false,
-      pointCloud: null,
-      showPointCloudOverlay: false,
-      pointCloudReport: null,
-    },
-  };
-}
-
-export const DEFAULT_WAVE6_STATE: Wave6State = createDefaultWave6State();
 
 /** Viewport and display preferences, camera requests, and units and import settings. */
 export interface ViewPrefsSlice {
@@ -293,6 +212,10 @@ export interface ViewPrefsSlice {
   heatmapParams: HeatmapParams | null;
   /** Fast heatmap mode (bounded fields; persisted: last-used, not undoable). */
   heatmapFast: boolean;
+  /** Which defects of an analysed mesh are marked on it (a display setting: persisted, not undoable). */
+  repairOverlays: Readonly<Record<RepairOverlayKind, boolean>>;
+  /** The same for the healer's own kinds (#235; not persisted). */
+  healerOverlays: Readonly<Record<HealerOverlayKind, boolean>>;
   /** The display unit: the project's (text only, every stored value stays in mm). */
   units: LengthUnit;
   /** The display unit new sessions and older project files start on (persisted). */

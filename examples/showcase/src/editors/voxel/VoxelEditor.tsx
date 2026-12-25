@@ -5,7 +5,7 @@
 import type { MeshHandle } from "fast-mesh-wasm";
 import { useScene, useSelection } from "fast-mesh-wasm/react";
 import { useEffect, useMemo, useState } from "react";
-import { useDocument, useEditor, useToolState, useView } from "../../editor-core/react";
+import { useDocument, useEditor, useView } from "../../editor-core/react";
 import type { Item } from "../../editor-core/state/types";
 import { dataRange } from "../../features/ct/ux/volume-lut";
 import { patchVolumeMpr, useVolumeMpr } from "../../features/ct/ux/volume-mpr";
@@ -26,7 +26,7 @@ import "./voxel-editor.css";
 export function VoxelTopTools({ editor }: EditorContextProps) {
   const [selection] = useSelection();
   const items = useDocument((s) => s.items);
-  const mpr = useToolState((s) => s.volumeMpr);
+  const mpr = useView((s) => s.volumeMpr);
   const volumeItem =
     items.find((i) => i.mesh === selection && i.volumeId !== null) ??
     items.find((i) => i.volumeId !== null) ??
@@ -35,7 +35,7 @@ export function VoxelTopTools({ editor }: EditorContextProps) {
 
   const setLayout = (next: VoxelLayout) => {
     if (volumeItem?.volumeId) {
-      patchVolumeMpr(editor.toolState, volumeItem.volumeId, { layout: next });
+      patchVolumeMpr(editor.view, volumeItem.volumeId, { layout: next });
     }
   };
 
@@ -295,7 +295,7 @@ function VoxelLoadedWorkspace(props: {
   onFocus: FocusCallback;
 }) {
   const { loader, payload, volumeId, initialPreset, select, onFocus } = props;
-  const { document: doc, view, toolState } = useEditor();
+  const { document: doc, view } = useEditor();
   const {
     live,
     display,
@@ -306,7 +306,7 @@ function VoxelLoadedWorkspace(props: {
     setPreset,
     setWindow,
     setSlices,
-  } = useVolumeMpr(toolState, payload, volumeId, initialPreset, true);
+  } = useVolumeMpr(view, payload, volumeId, initialPreset, true);
 
   const [mip, setMip] = useState(false);
   const [planesOn, setPlanesOn] = useState(true);

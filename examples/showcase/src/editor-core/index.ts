@@ -152,11 +152,6 @@ export {
   toolViewport,
 } from "./showcase-tool";
 export {
-  createInitialEditorTools,
-  EditorTools,
-  type EditorToolsSnapshot,
-} from "./state/editor-tools";
-export {
   createInitialEditorView,
   createViewCameraPort,
   EditorView,

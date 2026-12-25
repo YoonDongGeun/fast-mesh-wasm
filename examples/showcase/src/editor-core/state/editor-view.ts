@@ -1,8 +1,8 @@
 // Headless external store for viewport, display preferences, and app shell UI state:
 // theme, sidebars, wireframe/shading, gizmo mode, camera requests,
-// scale indicator, axis basis, heatmap display sliders, units, decimate-on-load,
-// simple mode, build plate, active editor and tab, toasts, command palette,
-// load jobs, and history timeline UI. Zero React, DOM, or Three.js imports.
+// scale indicator, axis basis, heatmap display sliders, defect marks, volume view,
+// units, decimate-on-load, simple mode, build plate, active editor and tab, toasts,
+// command palette, load jobs, and history timeline UI. Zero React, DOM, or Three.js imports.
 import type { MeshHandle } from "fast-mesh-wasm";
 import { type CameraPort, ExternalStore } from "fast-mesh-wasm/editor";
 import { type BuildPlate, DEFAULT_BUILD_PLATE } from "../../shared/domain/build-plate";
@@ -25,14 +25,19 @@ import type {
   DiagnosticShadingMode,
   FocusRequest,
   GizmoMode,
+  HealerOverlayKind,
   HeatmapParams,
   HistoryStackState,
   HistoryStackStep,
   Job,
+  RepairOverlayKind,
   ViewPrefsSlice,
+  VolumeMpr,
 } from "./types";
 
 export interface EditorViewSnapshot extends ViewPrefsSlice {
+  /** How the CT volume is looked at, in the scene and in the slice views alike; `null` with none open. */
+  readonly volumeMpr: VolumeMpr | null;
   readonly buildPlate: BuildPlate;
   readonly activeEditor: string;
   readonly activeTab: ToolTab;
@@ -43,6 +48,12 @@ export interface EditorViewSnapshot extends ViewPrefsSlice {
   readonly historyOpen: boolean;
   readonly historyNotice: { readonly text: string } | null;
 }
+
+const ALL_HEALER_OVERLAYS: Readonly<Record<HealerOverlayKind, boolean>> = {
+  selfIntersections: true,
+  inverted: true,
+  slivers: true,
+};
 
 export function createInitialViewPrefsSlice(initial: ShowcaseSettings): ViewPrefsSlice {
   return {
@@ -66,6 +77,8 @@ export function createInitialViewPrefsSlice(initial: ShowcaseSettings): ViewPref
     edgeSoftness: initial.edgeSoftness,
     heatmapParams: initial.heatmap === null ? null : { ...initial.heatmap },
     heatmapFast: initial.heatmapFast,
+    repairOverlays: { ...initial.repairOverlays },
+    healerOverlays: ALL_HEALER_OVERLAYS,
     units: initial.defaultUnits,
     defaultUnits: initial.defaultUnits,
     importScale: NO_IMPORT_SCALE,
@@ -158,6 +171,7 @@ export { clampSidebarWidth };
 export function createInitialEditorView(initial: ShowcaseSettings = defaultSettings()): EditorViewSnapshot {
   return {
     ...createInitialViewPrefsSlice(initial),
+    volumeMpr: null,
     buildPlate: { ...DEFAULT_BUILD_PLATE, ...initial.buildPlate },
     activeEditor: "mesh",
     activeTab: "select",
@@ -311,6 +325,27 @@ export class EditorView extends ExternalStore<EditorViewSnapshot> {
     this.patch({ heatmapFast: fast });
   }
 
+  /** Marks the defects of a kind on the analysed mesh, or not. */
+  setRepairOverlay(kind: RepairOverlayKind, on: boolean): void {
+    const { repairOverlays } = this.getSnapshot();
+    if (repairOverlays[kind] !== on) {
+      this.patch({ repairOverlays: { ...repairOverlays, [kind]: on } });
+    }
+  }
+
+  /** The same for one of the healer's own kinds (#235). */
+  setHealerOverlay(kind: HealerOverlayKind, on: boolean): void {
+    const { healerOverlays } = this.getSnapshot();
+    if (healerOverlays[kind] !== on) {
+      this.patch({ healerOverlays: { ...healerOverlays, [kind]: on } });
+    }
+  }
+
+  /** Sets how the CT volume is looked at; `null` once none is. */
+  setVolumeMpr(volumeMpr: VolumeMpr | null): void {
+    this.patch({ volumeMpr });
+  }
+
   /** The display unit picked by hand: this project's, and the default from here on. */
   setUnits(units: LengthUnit): void {
     this.patch({ units, defaultUnits: units });
@@ -355,6 +390,8 @@ export class EditorView extends ExternalStore<EditorViewSnapshot> {
       edgeSoftness: settings.edgeSoftness,
       heatmapParams: settings.heatmap === null ? null : { ...settings.heatmap },
       heatmapFast: settings.heatmapFast,
+      repairOverlays: { ...settings.repairOverlays },
+      healerOverlays: ALL_HEALER_OVERLAYS,
       decimateOnLoad: settings.decimateOnLoad,
       units: settings.defaultUnits,
       defaultUnits: settings.defaultUnits,

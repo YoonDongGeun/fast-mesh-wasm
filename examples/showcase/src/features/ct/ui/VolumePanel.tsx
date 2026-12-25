@@ -77,7 +77,7 @@ function VolumeTabs(props: {
   initialPreset: number;
 }) {
   const { payload, volumeId, name, initialPreset } = props;
-  const { toolState } = useEditor();
+  const { view } = useEditor();
   const tabsRef = useRef<HTMLDivElement>(null);
   useRevealTabs(tabsRef, volumeId);
   const {
@@ -93,7 +93,7 @@ function VolumeTabs(props: {
     setWindow,
     setInScene,
     setSlices,
-  } = useVolumeMpr(toolState, payload, volumeId, initialPreset);
+  } = useVolumeMpr(view, payload, volumeId, initialPreset);
   const { sources, chooseSource } = useVolumeSources();
 
   return (

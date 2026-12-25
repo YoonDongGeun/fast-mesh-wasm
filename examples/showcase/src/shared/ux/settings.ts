@@ -333,7 +333,7 @@ export function resetSettings(): ShowcaseSettings {
   return defaultSettings();
 }
 
-/** What the app itself saves of its state; the tools save their own settings (`ShowcaseTool.settings`). */
+/** What is saved of the screen; the tools save their own settings (`ShowcaseTool.settings`). */
 export interface PersistedSnapshot {
   theme: ShowcaseTheme;
   leftVisible: boolean;
@@ -343,7 +343,6 @@ export interface PersistedSnapshot {
   wireframe: boolean;
   edgeSoftness: number;
   repairOverlays: Record<RepairOverlayKind, boolean>;
-  collisionMode: CollisionMode;
   heatmapParams: HeatmapParams | null;
   heatmapFast: boolean;
   decimateOnLoad: boolean;
@@ -365,7 +364,6 @@ export function settingsFromSnapshot(snap: PersistedSnapshot): Partial<ShowcaseS
     wireframe: snap.wireframe,
     edgeSoftness: snap.edgeSoftness,
     repairOverlays: { ...snap.repairOverlays },
-    collisionMode: snap.collisionMode,
     heatmap: snap.heatmapParams === null ? null : { ...snap.heatmapParams },
     heatmapFast: snap.heatmapFast,
     decimateOnLoad: snap.decimateOnLoad,

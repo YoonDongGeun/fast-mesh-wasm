@@ -34,7 +34,7 @@ export function SceneTreeGroupsSection(props: SceneTreeGroupsSectionProps) {
         {named.groups.map((g) => {
           const live = liveMembers(g.members, items);
           const overrideMode = named.groupRules[g.id];
-          const effectiveMode = overrideMode ?? named.collision.mode;
+          const effectiveMode = overrideMode ?? named.defaultMode;
           const isSolo = soloGroupId === g.id;
           return (
             <li key={g.id} className="analyze-group-card" data-group={g.name}>
@@ -109,7 +109,7 @@ export function SceneTreeGroupsSection(props: SceneTreeGroupsSectionProps) {
                     named.setGroupCollisionMode(g.id, e.currentTarget.value as CollisionMode | "default")
                   }
                 >
-                  <option value="default">Rule: {named.collision.mode}</option>
+                  <option value="default">Rule: {named.defaultMode}</option>
                   <option value="passThrough">Pass Through</option>
                   <option value="rigid">Rigid</option>
                   <option value="cut">Cut</option>
@@ -133,7 +133,7 @@ export function SceneTreeGroupsSection(props: SceneTreeGroupsSectionProps) {
                   disabled={live.length < 2}
                   title="Open Collision / Clearance Inspector"
                   onClick={() => {
-                    editor.toolState.setCollisionMode("group");
+                    editor.document.setCollisionMode("group");
                     editor.document.setGroup({ members: live, pairs: "all" });
                     editor.openTool("collision");
                   }}

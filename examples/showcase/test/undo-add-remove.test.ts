@@ -187,7 +187,7 @@ describe("the app state", () => {
     const h = await local();
     const { store, editor } = h;
     const [a, b, c] = ["A", "B", "C"].map((n, k) => addBox(h, n, [1.5 * k, 0, 0]));
-    editor.toolState.setCollisionMode("pair");
+    editor.document.setCollisionMode("pair");
     store.setDisplay(a.mesh, { coloring: { distanceTo: b.mesh, maxDistance: 5, range: [0, 1], map: "turbo" } });
     store.setDisplay(b.mesh, { coloring: { distanceTo: a.mesh, maxDistance: 5, range: [0, 1], map: "turbo" } });
     await h.settle();

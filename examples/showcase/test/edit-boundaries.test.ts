@@ -83,7 +83,7 @@ const ENGINE_CALLERS = [
   // Hooks and views that begin the edit, or run the command, themselves.
   "app/testing/test-hook.ts",
   "editors/mesh/MeshToolStrip.tsx",
-  "features/collision/ux/use-collision-rules.ts",
+  "features/collision/ux/collision-rules.ts",
   "features/mesh-repair/ux/use-repair-runner.ts",
   "features/points/ux/use-point-cloud-ops.ts",
   "features/sculpt/tools/cage-tool.ts",

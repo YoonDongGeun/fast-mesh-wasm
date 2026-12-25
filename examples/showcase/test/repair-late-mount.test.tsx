@@ -82,12 +82,12 @@ describe("the repair panel, landing late", () => {
       void chunk.load();
     });
     expect(host.querySelector("[data-lazy-panel=repair]")).not.toBeNull();
-    expect(editor.toolState.getSnapshot().repairAnalysis).toBeNull();
+    expect(editor.document.getSnapshot().repairAnalysis).toBeNull();
 
     await act(async () => land({ RepairPanel }));
     const source = () => host.querySelector<HTMLSelectElement>("[data-join-source]");
     await act(async () => {
-      await vi.waitFor(() => expect(editor.toolState.getSnapshot().repairAnalysis?.mesh).toBe(a.mesh), { timeout: 5000 });
+      await vi.waitFor(() => expect(editor.document.getSnapshot().repairAnalysis?.mesh).toBe(a.mesh), { timeout: 5000 });
     });
     expect(host.querySelector("[data-repair]")?.getAttribute("data-repair")).toBe("A");
     expect(source()?.value).toBe(String(b.id));

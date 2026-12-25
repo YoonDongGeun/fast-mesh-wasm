@@ -11,27 +11,7 @@ import type { MeshChange, MeshHandle, Scene } from "fast-mesh-wasm";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useEffect, useState } from "react";
 import type { Editor } from "../../../editor-core";
-import type { EditorDocument } from "../../../editor-core/document/editor-document";
 import { useEditor, useStoreSlice } from "../../../editor-core/react";
-import type { EditorTools } from "../../../editor-core/state/editor-tools";
-import type { EditorView } from "../../../editor-core/state/editor-view";
-
-type ObjectInfoToolStatePort = Pick<EditorTools, "getSnapshot">;
-export type ObjectInfoReadHost =
-  | {
-      readonly document: Pick<EditorDocument, "getSnapshot">;
-      readonly view: Pick<EditorView, "getSnapshot">;
-      readonly toolState: ObjectInfoToolStatePort;
-    }
-  | {
-      readonly document: Pick<EditorDocument, "getSnapshot">;
-      readonly view: Pick<EditorView, "getSnapshot">;
-      readonly tools: ObjectInfoToolStatePort;
-    };
-
-function readToolState(host: ObjectInfoReadHost): ObjectInfoToolStatePort {
-  return "toolState" in host ? host.toolState : host.tools;
-}
 import type { Vec3 } from "../../../io/mesh-data";
 import { downloadReportText, reportFileName } from "../../../io/report";
 import { MAX_LISTED, summarize } from "../../../shared/domain/repair-metrics";
@@ -52,6 +32,8 @@ import { type ObjectInfoHost, objectInfoOf, type ObjectInfoState } from "./objec
 import { type QualityReportInput, qualityReportCsv, qualityReportHtml } from "./quality-report";
 import { inspectMapProbe } from "./use-inspect-maps";
 import { whenStill } from "./when-still";
+
+type ObjectInfoReadHost = Pick<Editor, "document" | "view">;
 
 /** How long a burst of changes must pause before the info (and the overlays) follow. */
 export const OBJECT_INFO_REFRESH_MS = 150;
@@ -289,7 +271,7 @@ export async function readQualityReport(host: ObjectInfoReadHost, scene: Scene |
   const name = host.document.getSnapshot().items.find((i) => i.mesh === mesh)?.name ?? "mesh";
   const info = await readMeshInfo(scene, mesh);
   let repair: QualityReportInput["repair"] = null;
-  const shared = readToolState(host).getSnapshot().repairAnalysis;
+  const shared = host.document.getSnapshot().repairAnalysis;
   if (shared !== null && shared.mesh === mesh) {
     repair = { summary: summarize(shared.analysis), selfIntersects: shared.analysis.selfIntersects };
   } else {

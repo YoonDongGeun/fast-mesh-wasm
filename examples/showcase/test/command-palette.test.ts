@@ -85,7 +85,7 @@ describe("CommandPalette & hierarchical scene tree state (#235)", () => {
     store.dispose();
   });
 
-  it("updates lock, per-mesh shading override, and focusDefect in Editor", () => {
+  it("updates lock and per-mesh shading override in Editor", () => {
     const scene = new Scene();
     const store = new SceneStore(scene);
     const { editor } = createTestEditor();
@@ -96,13 +96,6 @@ describe("CommandPalette & hierarchical scene tree state (#235)", () => {
 
     editor.document.setMeshShadingOverride(item.mesh, "matcap");
     expect(editor.document.getSnapshot().items[0]?.shadingOverride).toBe("matcap");
-
-    editor.toolState.focusDefect(item.mesh, [1, 2, 3], 0.4);
-    expect(editor.toolState.getSnapshot().healerFocusRequest).toMatchObject({
-      mesh: item.mesh,
-      center: [1, 2, 3],
-      radius: 0.4,
-    });
 
     store.dispose();
   });

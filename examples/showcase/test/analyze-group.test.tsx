@@ -6,7 +6,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { EditorDocument } from "../src/editor-core/document/editor-document";
-import { EditorProvider, useDocument, useStoreSlice, useToolState } from "../src/editor-core/react";
+import { EditorProvider, useDocument, useStoreSlice, } from "../src/editor-core/react";
 import { SceneTreePanel } from "../src/editors/mesh/SceneTreePanel";
 import { createTestEditor } from "./helpers/editor-harness";
 import { GroupMode } from "../src/features/collision/ui/GroupMode";
@@ -71,7 +71,7 @@ describe("Shift-Select Right-Click Analyze Groups & Sculpt Topology Modes", () =
     const store = createSceneStore(mock.scene);
     const contactGroupSpy = vi.spyOn(store, "setContactGroup");
     const displaySpy = vi.spyOn(store, "setDisplay");
-    const { editor, document: doc, toolState } = createTestEditor({ store, followStore: false, trackHistory: false });
+    const { editor, document: doc } = createTestEditor({ store, followStore: false, trackHistory: false });
     const upper = addSampleMesh(doc, store, "UpperJaw.stl");
     const lower = addSampleMesh(doc, store, "LowerJaw.stl");
     const scan = addSampleMesh(doc, store, "ArchBase.stl");
@@ -142,7 +142,7 @@ describe("Shift-Select Right-Click Analyze Groups & Sculpt Topology Modes", () =
     expect(groups[0].name).toBe("UpperJaw ↔ LowerJaw");
     expect(groups[0].colored).toBe(true);
     expect(groups[0].members).toEqual([upper.mesh, lower.mesh]);
-    expect(toolState.getSnapshot().collisionMode).toBe("pair");
+    expect(doc.getSnapshot().collisionMode).toBe("pair");
     expect(contactGroupSpy).toHaveBeenCalledWith(
       `showcase-named-${groups[0].id}`,
       expect.objectContaining({ meshes: [upper.mesh, lower.mesh] }),
@@ -175,7 +175,7 @@ describe("Shift-Select Right-Click Analyze Groups & Sculpt Topology Modes", () =
     const mock = createAnalyzeMockScene();
     const store = createSceneStore(mock.scene);
     const contactGroupSpy = vi.spyOn(store, "setContactGroup");
-    const { editor, document: doc, view, toolState } = createTestEditor({ store, followStore: false, trackHistory: false });
+    const { editor, document: doc, view } = createTestEditor({ store, followStore: false, trackHistory: false });
     const upper = addSampleMesh(doc, store, "UpperJaw.stl");
     const lower = addSampleMesh(doc, store, "LowerJaw.stl");
     const scan = addSampleMesh(doc, store, "ArchBase.stl");
@@ -183,7 +183,7 @@ describe("Shift-Select Right-Click Analyze Groups & Sculpt Topology Modes", () =
     function Harness() {
       const items = useDocument((s) => s.items);
       const activeTool = useStoreSlice(editor.toolbox, (s) => s.tool);
-      const collisionMode = useToolState((s) => s.collisionMode);
+      const collisionMode = useDocument((s) => s.collisionMode);
       const group = useDocument((s) => s.group);
       const heat = contactHeatmap({ depth: 0.5, gap: 0.5, tolerance: 0.02, exactDepth: true });
       return createElement(
@@ -244,7 +244,7 @@ describe("Shift-Select Right-Click Analyze Groups & Sculpt Topology Modes", () =
 
     const g1 = doc.getSnapshot().meshGroups[0];
     expect(g1.colored).toBe(true);
-    expect(toolState.getSnapshot().collisionMode).toBe("pair");
+    expect(doc.getSnapshot().collisionMode).toBe("pair");
 
     // 2. Shift-select UpperJaw + ArchBase -> create a second overlapping Analyze Group without throwing
     await act(async () => {
@@ -269,7 +269,7 @@ describe("Shift-Select Right-Click Analyze Groups & Sculpt Topology Modes", () =
       tuneBtn.click();
     });
     expect(editor.toolbox.getSnapshot().tool).toBe("collision");
-    expect(toolState.getSnapshot().collisionMode).toBe("group");
+    expect(doc.getSnapshot().collisionMode).toBe("group");
     expect(contactGroupSpy).toHaveBeenCalledWith("showcase", expect.objectContaining({ meshes: [upper.mesh, scan.mesh] }));
 
     // 4. Closing Collision tool releases "showcase" and restores "showcase-named-2" without throwing

@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { Loader } from "../../../io/loader";
 import type { VolumePayload } from "../../../io/protocol";
 import type { Item } from "../../../editor-core/document/types";
-import { useDocument, useToolState, useToolTarget } from "../../../editor-core/react";
+import { useDocument, useToolTarget, useView } from "../../../editor-core/react";
 import type { VolumeMpr } from "../../../editor-core/state/types";
 import { dataRange } from "./volume-lut";
 import { displayValues } from "./volume-data";
@@ -31,7 +31,7 @@ export function useSceneVolume(
 } {
   const [selection] = useSelection();
   const items = useDocument((s) => s.items);
-  const mpr = useToolState((s) => s.volumeMpr);
+  const mpr = useView((s) => s.volumeMpr);
   const [payload, setPayload] = useState<VolumePayload | null>(null);
   const found = matchVolume(items, selection, mpr);
   const toolTarget = useToolTarget();

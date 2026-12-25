@@ -168,14 +168,24 @@ describe("mesh healer reading", () => {
     expect(read.extraCounts).toEqual(healerCountsOf(scene, mesh, a));
   });
 
-  it("focus turns on the overlay drawing the spot's kind", () => {
-    const { editor } = createTestEditor();
-    const calls: string[] = [];
-    editor.toolState.setHealerOverlay = (kind, on) => void calls.push(`healer:${kind}:${on}`);
-    editor.toolState.setRepairOverlay = (kind, on) => void calls.push(`repair:${kind}:${on}`);
-    editor.toolState.focusDefect = (_mesh, center, radius) => void calls.push(`focus:${center.join(",")}:${radius}`);
-    focusDefectHotspot(editor.toolState, mesh, { id: "s", kind: "slivers", label: "", count: 1, center: [1, 2, 3], radius: 4 });
-    focusDefectHotspot(editor.toolState, mesh, { id: "h", kind: "holes", label: "", count: 1, center: [0, 0, 0], radius: 1 });
-    expect(calls).toEqual(["healer:slivers:true", "focus:1,2,3:4", "repair:holes:true", "focus:0,0,0:1"]);
+  it("shows a spot where it is in the world, with the marks of its kind", () => {
+    const { editor, view, store } = createTestEditor();
+    // Twice as large, and 10 to the right.
+    (store.scene as { matrix4: unknown }).matrix4 = () => [2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 10, 0, 0, 1];
+    view.setHealerOverlay("slivers", false);
+    view.setRepairOverlay("holes", false);
+
+    focusDefectHotspot(editor, mesh, { id: "s", kind: "slivers", label: "", count: 1, center: [1, 2, 3], radius: 4 });
+    expect(view.getSnapshot().healerOverlays.slivers).toBe(true);
+    expect(view.getSnapshot().repairOverlays.holes).toBe(false);
+    const { mesh: whole, box } = view.getSnapshot().focusRequest!;
+    expect([whole, box?.center]).toEqual([null, [12, 4, 6]]);
+    // All of it, and some room around it.
+    expect(box!.radius).toBeGreaterThan(8);
+    expect(box!.radius).toBeLessThan(16);
+
+    focusDefectHotspot(editor, mesh, { id: "h", kind: "holes", label: "", count: 1, center: [0, 0, 0], radius: 1 });
+    expect(view.getSnapshot().repairOverlays.holes).toBe(true);
+    expect(view.getSnapshot().focusRequest?.box?.center).toEqual([10, 0, 0]);
   });
 });

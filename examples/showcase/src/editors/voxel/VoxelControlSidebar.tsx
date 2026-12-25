@@ -64,7 +64,7 @@ export function VoxelControlSidebar(props: VoxelControlSidebarProps) {
     onExtractMesh,
     onOpenExtractedMesh,
   } = props;
-  const { toolState } = useEditor();
+  const { view } = useEditor();
 
   // Fast sampled coverage estimate for live isosurface preview feedback (#300).
   const stride = Math.max(1, Math.floor(display.length / 16384));
@@ -128,7 +128,7 @@ export function VoxelControlSidebar(props: VoxelControlSidebarProps) {
               aria-pressed={!hasCustomWindowLevel && activeWindow === i}
               onClick={() => {
                 setWindow(i);
-                patchVolumeMpr(toolState, volumeId, { customWindow: null, customLevel: null });
+                patchVolumeMpr(view, volumeId, { customWindow: null, customLevel: null });
               }}
             >
               {p.name}
@@ -143,7 +143,7 @@ export function VoxelControlSidebar(props: VoxelControlSidebarProps) {
           max={Math.max(4000, range[1] - range[0])}
           step={10}
           unit="HU"
-          onChange={(v) => patchVolumeMpr(toolState, volumeId, { customWindow: v })}
+          onChange={(v) => patchVolumeMpr(view, volumeId, { customWindow: v })}
         />
         <ScrubInput
           label="Level"
@@ -153,7 +153,7 @@ export function VoxelControlSidebar(props: VoxelControlSidebarProps) {
           max={range[1]}
           step={10}
           unit="HU"
-          onChange={(v) => patchVolumeMpr(toolState, volumeId, { customLevel: v })}
+          onChange={(v) => patchVolumeMpr(view, volumeId, { customLevel: v })}
         />
       </div>
 
@@ -205,7 +205,7 @@ export function VoxelControlSidebar(props: VoxelControlSidebarProps) {
                 data-hu-preset={p.id}
                 aria-pressed={active}
                 onClick={() => {
-                  patchVolumeMpr(toolState, volumeId, {
+                  patchVolumeMpr(view, volumeId, {
                     customWindow: p.window,
                     customLevel: p.level,
                     isoThreshold: clampedIso,
@@ -237,7 +237,7 @@ export function VoxelControlSidebar(props: VoxelControlSidebarProps) {
           step={10}
           unit="HU"
           presets={ISO_TISSUE_PRESETS.filter((p) => p.value >= range[0] && p.value <= range[1])}
-          onChange={(v) => patchVolumeMpr(toolState, volumeId, { isoThreshold: v })}
+          onChange={(v) => patchVolumeMpr(view, volumeId, { isoThreshold: v })}
         />
         <div className="voxel-iso-stats" data-voxel-iso-stats>
           <div className="voxel-iso-stats-row">
@@ -256,7 +256,7 @@ export function VoxelControlSidebar(props: VoxelControlSidebarProps) {
             type="checkbox"
             data-voxel-iso-preview
             checked={showIsoPreview}
-            onChange={(e) => patchVolumeMpr(toolState, volumeId, { showIsoPreview: e.currentTarget.checked })}
+            onChange={(e) => patchVolumeMpr(view, volumeId, { showIsoPreview: e.currentTarget.checked })}
           />
           Preview threshold mask &amp; contour on slices
         </label>

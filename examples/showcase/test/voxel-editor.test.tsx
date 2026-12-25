@@ -170,11 +170,11 @@ describe("VoxelEditorWorkspace", () => {
 
     // Wheel event on axial slice steps slice index
     const axialCanvas = container.querySelector('[data-slice="axial"] canvas') as HTMLCanvasElement;
-    const beforeSlice = editor.toolState.getSnapshot().volumeMpr?.slices.axial ?? 0;
+    const beforeSlice = editor.view.getSnapshot().volumeMpr?.slices.axial ?? 0;
     await act(async () => {
       axialCanvas.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: 100 }));
     });
-    expect(editor.toolState.getSnapshot().volumeMpr?.slices.axial).toBe(beforeSlice + 1);
+    expect(editor.view.getSnapshot().volumeMpr?.slices.axial).toBe(beforeSlice + 1);
 
     // Extract Mesh to Scene -> adds mesh and shows "Open in Mesh →" CTA
     const extractBtn = container.querySelector('[data-action="voxel-extract-mesh"]') as HTMLButtonElement;

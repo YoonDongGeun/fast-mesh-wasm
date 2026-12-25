@@ -34,7 +34,7 @@ type SliceDragState = {
  * slice view follows). Camera navigation locks automatically on capture.
  */
 export function useSliceDrag(quads: SceneSliceQuads, payload: VolumePayload | null, active: boolean): void {
-  const { toolState, pointer, toolbox } = useEditor();
+  const { view, pointer, toolbox } = useEditor();
   const runtime = useViewportRuntime();
   const camera = useThree((s) => s.camera);
   const gl = useThree((s) => s.gl);
@@ -73,7 +73,7 @@ export function useSliceDrag(quads: SceneSliceQuads, payload: VolumePayload | nu
           return "pass";
         }
         const curPayload = payloadRef.current;
-        const mpr = toolState.getSnapshot().volumeMpr;
+        const mpr = view.getSnapshot().volumeMpr;
         if (!activeRef.current || curPayload === null || mpr === null || !quads.group.visible) {
           return "pass";
         }
@@ -137,9 +137,9 @@ export function useSliceDrag(quads: SceneSliceQuads, payload: VolumePayload | nu
             return "consume";
           }
           const index = clampSlice(drag.index0 + sliceSteps(drag.grab, now, drag.along, drag.spacing), drag.count);
-          const cur = toolState.getSnapshot().volumeMpr;
+          const cur = view.getSnapshot().volumeMpr;
           if (cur !== null && cur.volumeId === drag.volumeId && cur.slices[drag.axis] !== index) {
-            toolState.setVolumeMpr({ ...cur, slices: { ...cur.slices, [drag.axis]: index } });
+            view.setVolumeMpr({ ...cur, slices: { ...cur.slices, [drag.axis]: index } });
           }
           return "consume";
         }

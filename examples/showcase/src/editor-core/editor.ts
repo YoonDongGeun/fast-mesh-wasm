@@ -12,7 +12,6 @@ import { EditorDocument, type Item } from "./document/editor-document";
 import { installHistoryTracker } from "./history-stack";
 import { ShowcasePointerRouter } from "./pointer-router";
 import { allTools, type ShowcaseTool, type ShowcaseToolBox, toolViewport } from "./showcase-tool";
-import { EditorTools } from "./state/editor-tools";
 import { createViewCameraPort, EditorView } from "./state/editor-view";
 import type { CameraPreset, CameraStep, GizmoMode } from "./state/types";
 import { isPanelTool, tabOpens, type ToolId, type ToolMap, type ToolTab, toolEntry } from "./tool-catalog";
@@ -28,7 +27,6 @@ export interface EditorOptions {
   readonly store: SceneStore;
   readonly document?: EditorDocument;
   readonly view?: EditorView;
-  readonly toolState?: EditorTools;
   readonly followStore?: boolean;
   readonly trackHistory?: boolean;
 }
@@ -37,18 +35,13 @@ export class Editor extends BaseEditorCore<EditorState, ToolMap, CameraPreset, C
   readonly document: EditorDocument;
   readonly state: EditorState;
   readonly view: EditorView;
-  readonly toolState: EditorTools;
   declare readonly pointer: ShowcasePointerRouter;
   readonly commandBus: CommandBus;
   readonly commands: ShowcaseCommands;
 
   constructor(options: EditorOptions) {
     const view = options.view ?? new EditorView();
-    const toolState = options.toolState ?? new EditorTools();
-    const doc = options.document ?? new EditorDocument({
-      onHistoryNotice: (text) => view.setHistoryNotice(text),
-      getCollisionMode: () => toolState.getSnapshot().collisionMode,
-    });
+    const doc = options.document ?? new EditorDocument({ onHistoryNotice: (text) => view.setHistoryNotice(text) });
     super({
       store: options.store,
       pointer: new ShowcasePointerRouter(),
@@ -56,7 +49,6 @@ export class Editor extends BaseEditorCore<EditorState, ToolMap, CameraPreset, C
       runnerOptions: { onError: (err, opts) => view.showFailure(opts.label, err) },
     });
     this.view = view;
-    this.toolState = toolState;
     this.document = doc;
     this.state = { document: doc, view, toolbox: this.toolbox };
     this.commandBus = new CommandBus((tool) => this.openTool(tool));
@@ -67,7 +59,6 @@ export class Editor extends BaseEditorCore<EditorState, ToolMap, CameraPreset, C
 
     let prevItems = this.document.getSnapshot().items;
     this.onDispose(this.document.onItemRemoved((item) => {
-      this.toolState.dropItem(item);
       for (const tool of allTools(this.toolbox)) tool.forget(item.mesh);
     }));
     this.onDispose(this.document.subscribe(() => {
@@ -127,7 +118,7 @@ export class Editor extends BaseEditorCore<EditorState, ToolMap, CameraPreset, C
   resetDisplaySettings(): void {
     const defaults = resetSettings();
     this.view.applyDisplaySettings(defaults);
-    this.toolState.applyDisplaySettings(defaults);
+    this.document.setCollisionMode(defaults.collisionMode);
     for (const tool of allTools(this.toolbox)) tool.applySettings(defaults);
   }
 

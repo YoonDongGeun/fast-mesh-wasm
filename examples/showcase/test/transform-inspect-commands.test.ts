@@ -490,7 +490,7 @@ describe("InspectCommands", () => {
     expect(scene.canUndo()).toBe(false);
   });
 
-  it("clears wave6.metrology overlays on mesh removal and reconciles deleted distance-field targets", async () => {
+  it("clears the metrology overlays on mesh removal and reconciles deleted distance-field targets", async () => {
     const { store, editor } = setup();
     const cyl = addCylinder(store, editor, "CylOverlay", 2, 6, 24);
     const target = addBox(store, editor, "DistTarget", [5, 0, 0], [1, 1, 1]);

@@ -288,7 +288,7 @@ describe("Headless CollisionControllerProvider (#306)", () => {
     // Switch into Group mode and open Collision drawer.
     await act(async () => {
       editor.document.setGroup({ members: [itemA.mesh, itemB.mesh], pairs: "all" });
-      editor.toolState.setCollisionMode("group");
+      editor.document.setCollisionMode("group");
       editor.openTool("collision");
     });
 
@@ -324,7 +324,7 @@ describe("Headless CollisionControllerProvider (#306)", () => {
 
     // Leaving Group mode back to Pair releases the "showcase" contact group cleanly.
     await act(async () => {
-      editor.toolState.setCollisionMode("pair");
+      editor.document.setCollisionMode("pair");
     });
     expect(contactGroupSpy).toHaveBeenCalledWith("showcase", null);
   });
@@ -388,7 +388,7 @@ describe("Headless CollisionControllerProvider (#306)", () => {
     await act(async () => {
       tuneBtn.click();
     });
-    expect(editor.toolState.getSnapshot().collisionMode).toBe("group");
+    expect(editor.document.getSnapshot().collisionMode).toBe("group");
     expect(contactGroupSpy).toHaveBeenCalledWith("showcase", expect.objectContaining({ meshes: [upper.mesh, lower.mesh] }));
 
     // Closing the drawer keeps "showcase" alive without SceneTreePanel trying to reclaim showcase-named-*.
@@ -401,7 +401,7 @@ describe("Headless CollisionControllerProvider (#306)", () => {
 
     // Switching back to Pair mode releases "showcase" and restores the Analyze Group cleanly.
     await act(async () => {
-      editor.toolState.setCollisionMode("pair");
+      editor.document.setCollisionMode("pair");
     });
     expect(contactGroupSpy).toHaveBeenCalledWith("showcase", null);
     expect(contactGroupSpy).toHaveBeenCalledWith(

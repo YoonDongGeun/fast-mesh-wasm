@@ -318,9 +318,9 @@ describe("#295, #296, #297, #298, #299 — Mesh Editor UX Overhaul Panels & View
 
     const holesBadge = host.querySelector('[data-repair-health-badge="holes"]') as HTMLButtonElement | null;
     expect(holesBadge).not.toBeNull();
-    const before = editor.toolState.getSnapshot().repairOverlays.holes;
+    const before = editor.view.getSnapshot().repairOverlays.holes;
     await act(async () => holesBadge!.click());
-    expect(editor.toolState.getSnapshot().repairOverlays.holes).toBe(!before);
+    expect(editor.view.getSnapshot().repairOverlays.holes).toBe(!before);
   });
 
   it("#296: renders SelectPanel visual icon cards and shows ViewportSelectionBar when faces are selected", async () => {
@@ -582,7 +582,7 @@ describe("#300 & #301 — Voxel HU Presets / Crosshair Readouts & Quick Tool Sea
     await act(async () => {
       (host.querySelector('[data-hu-preset="teeth"]') as HTMLButtonElement).click();
     });
-    const mpr = editor.toolState.getSnapshot().volumeMpr!;
+    const mpr = editor.view.getSnapshot().volumeMpr!;
     expect(mpr.isoThreshold).toBe(1200);
     expect(mpr.showIsoPreview).toBe(true);
   });

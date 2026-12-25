@@ -166,7 +166,6 @@ describe("Wave 6 Inter-Object Collision UI & Group Controls (#194)", () => {
     const collisionHost = mountCollisionPanel(editor, store, scene);
     const groupsHost = mountGroupsBar(editor, store);
 
-    expect(editor.toolState.getSnapshot().wave6.collision.mode).toBe("passThrough");
     expect(scene.defaultCollisionRule().mode).toBe("passThrough");
     expect(defaultRuleSpy).not.toHaveBeenCalled();
 
@@ -219,8 +218,6 @@ describe("Wave 6 Inter-Object Collision UI & Group Controls (#194)", () => {
       }
     });
 
-    expect(editor.toolState.getSnapshot().wave6.collision.mode).toBe("rigid");
-    expect(editor.toolState.getSnapshot().wave6.collision.rigidSlide).toBe(false);
     const activeRule = scene.defaultCollisionRule();
     expect(activeRule.mode).toBe("rigid");
     expect(activeRule.contactMargin).toBeCloseTo(0.1, 4);
@@ -234,7 +231,7 @@ describe("Wave 6 Inter-Object Collision UI & Group Controls (#194)", () => {
     expect(placedX).toBeGreaterThan(1.9);
   });
 
-  it("maps cutBackend to cutMethod, manages pair overrides, and executes boolean cut on drag release", async () => {
+  it("sets the way to cut, manages pair overrides, and executes boolean cut on drag release", async () => {
     const { scene, store, editor, itemA, itemB } = setupScene();
     const host = mountCollisionPanel(editor, store, scene);
     await pickPair(host, itemA, itemB);
@@ -255,7 +252,6 @@ describe("Wave 6 Inter-Object Collision UI & Group Controls (#194)", () => {
       setSelectValue(roleSelect, "movingIsCutter");
     });
 
-    expect(editor.toolState.getSnapshot().wave6.collision.cutBackend).toBe("bvhSdf");
     expect(scene.defaultCollisionRule()).toMatchObject({
       mode: "cut",
       distanceBackend: "fhEdt",
@@ -354,7 +350,6 @@ describe("Wave 6 Inter-Object Collision UI & Group Controls (#194)", () => {
     const reportEl = host.querySelector("[data-collision-report]");
     expect(reportEl).not.toBeNull();
     expect(reportEl!.textContent).toContain("active pair");
-    expect(editor.toolState.getSnapshot().wave6.collision.lastStepSummary).toContain("active pair");
   });
 
   it("exposes per-group collision response badge and quick override selector in GroupsBar", () => {

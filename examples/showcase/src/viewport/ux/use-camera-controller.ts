@@ -10,7 +10,7 @@ import { useScene } from "fast-mesh-wasm/react";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { TrackballControls } from "three/addons/controls/TrackballControls.js";
-import { useToolState, useView } from "../../editor-core/react";
+import { useView } from "../../editor-core/react";
 import type { CameraProjection, FocusRequest, Item } from "../../editor-core/state/types";
 import {
   applyCameraPose,
@@ -182,11 +182,11 @@ const projectionOf = (camera: THREE.Camera): CameraProjection =>
 
 /**
  * Moves the camera on each new request: `resetView` bumped, a camera preset,
- * a ViewCube direction or arrow step, a Mesh Healer hotspot, or a `focus`
- * that points it at a mesh (or frames a world box). A new list of items is
- * not a new request. Presets, directions and steps ease in over a short move
- * that a press on the canvas stops; a step during a move starts from where
- * the move lands, so quick presses still add up to exact steps.
+ * a ViewCube direction or arrow step, or a `focus` that points it at a mesh
+ * (or frames a world box). A new list of items is not a new request. Presets,
+ * directions and steps ease in over a short move that a press on the canvas
+ * stops; a step during a move starts from where the move lands, so quick
+ * presses still add up to exact steps.
  */
 export function useCameraRequests(params: {
   items: readonly Item[];
@@ -204,7 +204,6 @@ export function useCameraRequests(params: {
   const cameraPresetRequest = useView((s) => s.cameraPresetRequest);
   const cameraDirectionRequest = useView((s) => s.cameraDirectionRequest);
   const cameraStepRequest = useView((s) => s.cameraStepRequest);
-  const healerFocusRequest = useToolState((s) => s.healerFocusRequest);
   // Read when a focus/preset request arrives: a new list of items is not a new request.
   const radiusRef = useRef(radiusOf);
   radiusRef.current = radiusOf;
@@ -215,7 +214,6 @@ export function useCameraRequests(params: {
   const lastPresetSeqRef = useRef(0);
   const lastDirSeqRef = useRef(0);
   const lastStepSeqRef = useRef(0);
-  const lastHealerFocusSeqRef = useRef(0);
   const moveRef = useRef<ViewMove | null>(null);
   const aspect = size.height > 0 ? size.width / size.height : 1;
 
@@ -349,53 +347,6 @@ export function useCameraRequests(params: {
         : rollStep(base.frame, cameraStepRequest.direction, cameraStepRequest.deg);
     moveTo(poseAlong(base.pose, frame), frame);
   }, [orbit, cameraStepRequest, camera, size.width, size.height]);
-
-  // Mesh Healer defect-hotspot framing (#235).
-  useEffect(() => {
-    if (orbit === null || healerFocusRequest === null || healerFocusRequest.n === lastHealerFocusSeqRef.current) {
-      return;
-    }
-    lastHealerFocusSeqRef.current = healerFocusRequest.n;
-    moveRef.current = null;
-    const center = new THREE.Vector3(
-      healerFocusRequest.center[0],
-      healerFocusRequest.center[1],
-      healerFocusRequest.center[2],
-    );
-    try {
-      const m = store.scene.matrix4(healerFocusRequest.mesh);
-      center.applyMatrix4(new THREE.Matrix4().fromArray(m));
-    } catch {
-      // Fall back to supplied coordinates if matrix is unavailable.
-    }
-    const radius = Math.max(healerFocusRequest.radius, 0.05);
-    const dir = camera.position.clone().sub(orbit.target);
-    if (dir.lengthSq() === 0) {
-      dir.set(0, 0.35, 1);
-    }
-    const fov = camera instanceof THREE.PerspectiveCamera ? camera.fov : 45;
-    const distance = (radius * 1.65) / Math.sin(THREE.MathUtils.degToRad(fov) / 2);
-    orbitTargetRef.current.copy(center);
-    orbit.target.copy(center);
-    camera.position.copy(center).addScaledVector(dir.normalize(), distance);
-    if (camera instanceof THREE.PerspectiveCamera) {
-      camera.near = Math.max(distance / 1000, 1e-4);
-      camera.far = Math.max(distance * 100, 100);
-      camera.updateProjectionMatrix();
-    } else if (camera instanceof THREE.OrthographicCamera) {
-      const aspect = size.height > 0 ? size.width / size.height : 1;
-      const { halfHeight, halfWidth } = perspectiveToOrthoHalfExtents(fov, distance, aspect);
-      camera.left = -halfWidth;
-      camera.right = halfWidth;
-      camera.top = halfHeight;
-      camera.bottom = -halfHeight;
-      camera.zoom = 1;
-      camera.near = -Math.max(distance * 50, 500);
-      camera.far = Math.max(distance * 50, 500);
-      camera.updateProjectionMatrix();
-    }
-    orbit.update();
-  }, [orbit, healerFocusRequest, store, camera, size.width, size.height]);
 
   // Focus: the orbit target to the mesh's centre, the camera back along the
   // requested (or current) direction. A focus box frames that world box

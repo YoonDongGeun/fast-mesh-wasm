@@ -2,6 +2,7 @@
 // scene items, groups, polylines, collision/boolean/align pairs, symmetry,
 // surface field, and what was measured). Zero React, Three.js, or DOM imports.
 import type {
+  CollisionRule,
   ContourSlice,
   FieldHandle,
   FittedPrimitiveReport,
@@ -17,9 +18,11 @@ import type { Polyline } from "../../shared/domain/polyline";
 import type { SculptMask } from "../../shared/domain/sculpt-types";
 import type { Vec3 } from "../../shared/domain/vec3";
 import type {
+  CollisionMode,
   CollisionPair,
   GroupSetup,
   Item,
+  RepairAnalysis,
   SurfaceFieldOverlayData,
   SurfaceFieldState,
 } from "../state/types";
@@ -107,8 +110,14 @@ export interface EditorDocumentSnapshot {
   readonly sculptMaskNotice: string | null;
   readonly polylines: readonly Polyline[];
   readonly polylineSelection: readonly number[];
+  /** Whether the collision panel compares the pair or the group. Saved with the settings. */
+  readonly collisionMode: CollisionMode;
   readonly collision: CollisionPair;
   readonly group: GroupSetup;
+  /** How a mesh answers another that is moved into it, unless the two or their group have a mode of their own. */
+  readonly collisionRule: Readonly<CollisionRule>;
+  /** The latest analysis of a mesh's defects, for the repair panel and the marks on the mesh. */
+  readonly repairAnalysis: RepairAnalysis | null;
   readonly symmetry: SymmetryPlaneShown | null;
   readonly surfaceField: SurfaceFieldState;
   readonly surfaceFieldValues: SurfaceFieldOverlayData | null;

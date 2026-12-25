@@ -1,5 +1,5 @@
 // Unit tests for #308: headless EditorDocument (zero THREE.Material on Item),
-// MeshMaterialCache lifecycle/colour sync, and EditorDocument / EditorView / EditorTools slices.
+// MeshMaterialCache lifecycle/colour sync, and what the document and the view keep.
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { MeshHandle } from "fast-mesh-wasm";
@@ -202,7 +202,7 @@ describe("Editor domain slices (#308)", () => {
   });
 
   it("EditorView manages display prefs, camera requests, units, and settings round-trip", () => {
-    const { editor, view, toolState } = createTestEditor();
+    const { editor, view } = createTestEditor();
     view.setTheme("light");
     view.setLeftWidth(9999);
     view.setRightWidth(10);
@@ -233,7 +233,7 @@ describe("Editor domain slices (#308)", () => {
     view.toggleSimpleMode();
     expect(view.getSnapshot().simpleMode).toBe(true);
 
-    const saved = settingsFromSnapshot({ ...view.getSnapshot(), ...toolState.getSnapshot() });
+    const saved = settingsFromSnapshot(view.getSnapshot());
     expect(saved.theme).toBe("light");
     expect(saved.cameraProjection).toBe("orthographic");
     expect(saved.defaultUnits).toBe("in");
@@ -243,10 +243,10 @@ describe("Editor domain slices (#308)", () => {
     expect(view.getSnapshot().cameraProjection).toBe("perspective");
   });
 
-  it("EditorTools manages active tool transitions, sculpt bounds, overlays, and mesh cleanup", () => {
+  it("shows a tool's panel with it, a toast until it is cleared, and a mesh's field until the mesh goes", () => {
     const scene = new Scene();
     const store = createSceneStore(scene);
-    const { editor, document: doc, view, toolState } = createTestEditor({ store, trackHistory: false });
+    const { editor, document: doc, view } = createTestEditor({ store, trackHistory: false });
     cleanups.push(
       () => editor.dispose(),
       () => {
@@ -267,16 +267,13 @@ describe("Editor domain slices (#308)", () => {
     expect(editor.toolbox.getSnapshot().tool).toBeNull();
 
     doc.setSurfaceField({ mode: "thickness", mesh: item.mesh });
-    toolState.focusDefect(item.mesh, [1, 2, 3], 0.5);
     view.showToast("Saved", "success");
     expect(view.getSnapshot().toast?.message).toBe("Saved");
     view.clearToast(view.getSnapshot().toast!.id);
     expect(view.getSnapshot().toast).toBeNull();
 
-    // Removing the mesh clears tool-slice references pointing to it
     doc.removeMesh(store, item, { undoable: false });
     expect(doc.getSnapshot().surfaceField.mesh).toBeNull();
     expect(doc.getSnapshot().surfaceField.mode).toBe("none");
-    expect(toolState.getSnapshot().healerFocusRequest).toBeNull();
   });
 });

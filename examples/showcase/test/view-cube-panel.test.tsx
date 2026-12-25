@@ -158,7 +158,7 @@ describe("navigation cube settings", () => {
     editor.view.setScaleIndicator("grid");
     editor.view.setShowAxisBasis(false);
     editor.view.toggleCameraProjection();
-    saveSettings(settingsFromSnapshot({ ...editor.view.getSnapshot(), ...editor.toolState.getSnapshot() }));
+    saveSettings(settingsFromSnapshot(editor.view.getSnapshot()));
     const back = new EditorView(loadSettings()).getSnapshot();
     expect([back.scaleIndicator, back.showAxisBasis, back.cameraProjection]).toEqual(["grid", false, "orthographic"]);
 

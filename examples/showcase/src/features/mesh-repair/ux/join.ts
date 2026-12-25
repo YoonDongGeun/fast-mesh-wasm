@@ -7,7 +7,7 @@ import type { WorkerScene } from "fast-mesh-wasm/worker";
 import type { Editor } from "../../../editor-core";
 import type { Item } from "../../../editor-core/state/types";
 
-export type JoinHost = Pick<Editor, "document" | "toolState">;
+export type JoinHost = Pick<Editor, "document">;
 
 /** Joins `source` into `target`; a failed join changes neither mesh. */
 export async function joinMeshes(
@@ -19,8 +19,7 @@ export async function joinMeshes(
 ): Promise<JoinReport> {
   // Like a removal: release the pair colouring first, in the same tick the
   // engine takes the source out.
-  const { collision } = host.document.getSnapshot();
-  const { collisionMode } = host.toolState.getSnapshot();
+  const { collision, collisionMode } = host.document.getSnapshot();
   if (collisionMode === "pair" && (collision.a === source.mesh || collision.b === source.mesh)) {
     const other = collision.a === source.mesh ? collision.b : collision.a;
     if (other !== null && other !== source.mesh) {

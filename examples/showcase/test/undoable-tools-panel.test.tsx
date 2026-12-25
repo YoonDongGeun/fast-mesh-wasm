@@ -229,13 +229,12 @@ describe("collision rules of a mesh that leaves and comes back", () => {
     await frame(h);
     // The default response changes while it is out: no rule can be set then.
     await act(async () =>
-      h.editor.toolState.updateWave6((prev) => ({ ...prev, collision: { ...prev.collision, rigidSlide: !prev.collision.rigidSlide } })),
+      h.editor.document.setCollisionRule({ rigidSlide: false }),
     );
     await frame(h);
-    const { rigidSlide } = h.editor.toolState.getSnapshot().wave6.collision;
     await history(h, "undo");
     expect(h.editor.document.getSnapshot().items).toEqual([a, b]);
-    expect(h.scene.collisionRule(a.mesh, b.mesh)).toMatchObject({ mode: "rigid", rigidSlide });
+    expect(h.scene.collisionRule(a.mesh, b.mesh)).toMatchObject({ mode: "rigid", rigidSlide: false });
     expect(select()?.value).toBe("rigid");
     // Gone for good: its override goes.
     await act(async () => h.editor.document.removeMesh(h.store, b, { undoable: false }));
@@ -260,12 +259,11 @@ describe("collision rules of a mesh that leaves and comes back", () => {
     await frame(h);
     expect(h.editor.document.getSnapshot().meshGroups[0].members).toEqual([a.mesh]);
     await act(async () =>
-      h.editor.toolState.updateWave6((prev) => ({ ...prev, collision: { ...prev.collision, rigidSlide: !prev.collision.rigidSlide } })),
+      h.editor.document.setCollisionRule({ rigidSlide: false }),
     );
     await frame(h);
-    const { rigidSlide } = h.editor.toolState.getSnapshot().wave6.collision;
     await history(h, "undo");
-    expect(h.scene.collisionRule(a.mesh, b.mesh)).toMatchObject({ mode: "rigid", rigidSlide });
+    expect(h.scene.collisionRule(a.mesh, b.mesh)).toMatchObject({ mode: "rigid", rigidSlide: false });
     expect(select()?.value).toBe("rigid");
 
     const remove = [...host.querySelectorAll("button")].find((el) => el.textContent?.trim() === "Remove meshes");

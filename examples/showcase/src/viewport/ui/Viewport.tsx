@@ -25,7 +25,6 @@ import {
   EditorProvider,
   useDocument,
   useEditor,
-  useToolState,
   useToolTarget,
   useToolViewport,
   useView,
@@ -100,7 +99,7 @@ export function Viewport(props: {
   const tool = useToolViewport();
   const toolTarget = useToolTarget();
   const theme = useView((s) => s.theme);
-  const mpr = useToolState((s) => s.volumeMpr);
+  const mpr = useView((s) => s.volumeMpr);
   // The mesh shown as the scene volume instead of its surface, if any: not
   // the one whose surface a tool works on.
   const volumeMesh = resolveVolumeDisplayMesh(items, selection, mpr, toolTarget);

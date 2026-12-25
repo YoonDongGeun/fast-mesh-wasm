@@ -3,22 +3,22 @@
 // steering the same linked state as the Volume panel.
 import { useSelection } from "fast-mesh-wasm/react";
 import { VOLUME_PRESETS } from "../ux/volume-presets";
-import { useDocument, useEditor, useToolState } from "../../../editor-core/react";
+import { useDocument, useEditor, useView } from "../../../editor-core/react";
 import { matchVolume } from "../ux/volume-box";
 import { patchVolumeMpr } from "../ux/volume-mpr";
 
 export function VolumeOverlay() {
-  const { toolState } = useEditor();
+  const { view } = useEditor();
   const [selection] = useSelection();
   const items = useDocument((s) => s.items);
-  const mpr = useToolState((s) => s.volumeMpr);
+  const mpr = useView((s) => s.volumeMpr);
   const found = matchVolume(items, selection, mpr);
   if (found === null) {
     return null;
   }
   const { volumeId, mpr: live } = found;
   const set = (patch: { preset?: number; tab?: "volume" | "slices"; inScene?: boolean }): void =>
-    patchVolumeMpr(toolState, volumeId, patch);
+    patchVolumeMpr(view, volumeId, patch);
   return (
     <div className="volume-overlay" role="toolbar" aria-label="Volume quick controls">
       <label className="slider" title="Which 3D preset renders the volume">

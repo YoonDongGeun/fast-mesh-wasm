@@ -8,7 +8,7 @@
  */
 import type { Analysis, MeshHandle } from "fast-mesh-wasm";
 import { useMemo, useState } from "react";
-import { useEditor, useToolState } from "../../../editor-core/react";
+import { useEditor, useView } from "../../../editor-core/react";
 import type { HealerOverlayKind, RepairOverlayKind } from "../../../editor-core/state/types";
 import { HEALER_OVERLAY_KINDS } from "../ux/healer-defects";
 import {
@@ -48,7 +48,7 @@ export function MeshHealerSection(props: {
 }) {
   const { scene, mesh, rawAnalysis, disabled, deltaLine, onRunSelective } = props;
   const editor = useEditor();
-  const healerKinds = useToolState((s) => s.healerOverlays);
+  const healerKinds = useView((s) => s.healerOverlays);
 
   const [selectedCats, setSelectedCats] = useState<Record<SelectiveHealCategory, boolean>>(DEFAULT_SELECTIVE_HEAL);
 
@@ -73,7 +73,7 @@ export function MeshHealerSection(props: {
               type="checkbox"
               data-healer-overlay={kind}
               checked={healerKinds[kind]}
-              onChange={(e) => editor.toolState.setHealerOverlay(kind, e.currentTarget.checked)}
+              onChange={(e) => editor.view.setHealerOverlay(kind, e.currentTarget.checked)}
             />
             <span
               aria-hidden="true"
@@ -100,7 +100,7 @@ export function MeshHealerSection(props: {
                   type="button"
                   className="healer-hotspot-btn"
                   data-healer-focus={spot.id}
-                  onClick={() => focusDefectHotspot(editor.toolState, mesh, spot)}
+                  onClick={() => focusDefectHotspot(editor, mesh, spot)}
                   title={`Focus camera on ${spot.label}`}
                 >
                   <span

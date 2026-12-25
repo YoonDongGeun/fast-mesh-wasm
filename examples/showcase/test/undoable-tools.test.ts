@@ -373,7 +373,7 @@ for (const [mode, open] of [
       const source = add(h, "Source", quad(1, true));
       const c = add(h, "C", boxGeometry(1, [8, 0, 0]));
       await h.settle();
-      editor.toolState.setCollisionMode("pair");
+      editor.document.setCollisionMode("pair");
       expect(editor.document.getSnapshot().collision).toEqual({ a: a.mesh, b: source.mesh });
       store.setDisplay(a.mesh, { coloring: { distanceTo: source.mesh, maxDistance: 5, range: [0, 1], map: "turbo" } });
       editor.document.toggleCheck(a.mesh, true);
@@ -393,14 +393,14 @@ for (const [mode, open] of [
       // A join that fails takes nothing.
       const stale = { ...loops, loopB: { ...loops.loopB, hash: loops.loopB.hash ^ 1n } };
       await expect(
-        h.settle(joinMeshes(store, { document: editor.document, toolState: editor.toolState }, a.mesh, coloredSource, stale)),
+        h.settle(joinMeshes(store, editor, a.mesh, coloredSource, stale)),
       ).rejects.toThrow();
       await h.settle();
       expect(editor.document.getSnapshot().items).toEqual([a, coloredSource, c]);
       expect(store.getSnapshot().history.canUndo).toBe(false);
 
       const r = await h.settle(
-        joinMeshes(store, { document: editor.document, toolState: editor.toolState }, a.mesh, coloredSource, loops),
+        joinMeshes(store, editor, a.mesh, coloredSource, loops),
       );
       expect(r).toEqual({ verticesAdded: 4, trianglesAdded: 2, bridgeTrianglesAdded: 8 });
       await h.settle();

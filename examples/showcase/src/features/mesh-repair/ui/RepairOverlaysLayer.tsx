@@ -6,7 +6,7 @@ import type { Scene } from "fast-mesh-wasm";
 import type { MeshBinding } from "fast-mesh-wasm/three";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useLayoutEffect } from "react";
-import { useEditor, useToolState } from "../../../editor-core/react";
+import { useDocument, useEditor, useView } from "../../../editor-core/react";
 import { inspect } from "../../../editor-core/state/readouts";
 import type { Item } from "../../../editor-core/state/types";
 import { countRepairOverlays } from "../ux/repair-overlay-data";
@@ -29,9 +29,9 @@ export function RepairOverlays(props: {
 }) {
   const { scene, item, bound } = props;
   const editor = useEditor();
-  const analysis = useToolState((s) => s.repairAnalysis);
-  const kinds = useToolState((s) => s.repairOverlays);
-  const healerKinds = useToolState((s) => s.healerOverlays);
+  const analysis = useDocument((s) => s.repairAnalysis);
+  const kinds = useView((s) => s.repairOverlays);
+  const healerKinds = useView((s) => s.healerOverlays);
   useLayoutEffect(() => {
     const object = bound?.object ?? null;
     if (object === null) {

@@ -1,6 +1,6 @@
 // Shared Vitest / React testing harness creating a headless `Editor`
 // (`EditorProvider` + `SceneProvider`) exposing `{ editor, document, view,
-// toolState, store, scene, dispose }`.
+// store, scene, dispose }`.
 import type { Scene } from "fast-mesh-wasm";
 import { SceneProvider } from "fast-mesh-wasm/react";
 import { createSceneStore, type SceneStore } from "fast-mesh-wasm/store";
@@ -10,7 +10,6 @@ import {
   Editor,
   type EditorDocument,
   type EditorOptions,
-  type EditorTools,
   type EditorView,
   type ShowcaseToolClass,
 } from "../../src/editor-core";
@@ -45,7 +44,6 @@ export interface TestEditorHarness {
   readonly editor: Editor;
   readonly document: EditorDocument;
   readonly view: EditorView;
-  readonly toolState: EditorTools;
   readonly store: SceneStore;
   readonly scene: Scene;
   readonly dispose: () => void;
@@ -56,7 +54,7 @@ export interface TestEditorOptions extends Partial<EditorOptions> {
   readonly tools?: readonly ShowcaseToolClass[];
 }
 
-/** Creates an isolated `{ editor, document, view, toolState, store, scene, dispose }` harness. */
+/** Creates an isolated `{ editor, document, view, store, scene, dispose }` harness. */
 export function createTestEditor(opts?: TestEditorOptions): TestEditorHarness {
   const store = opts?.store ?? createSceneStore(createHeadlessMockScene());
   const scene = store.scene as Scene;
@@ -64,7 +62,6 @@ export function createTestEditor(opts?: TestEditorOptions): TestEditorHarness {
     store,
     document: opts?.document,
     view: opts?.view,
-    toolState: opts?.toolState,
     followStore: opts?.followStore,
     trackHistory: opts?.trackHistory,
   });
@@ -73,7 +70,6 @@ export function createTestEditor(opts?: TestEditorOptions): TestEditorHarness {
     editor,
     document: editor.document,
     view: editor.view,
-    toolState: editor.toolState,
     store,
     scene,
     dispose: () => editor.dispose(),

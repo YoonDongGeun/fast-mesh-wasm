@@ -44,7 +44,7 @@ export function installTestHook(
   editor: Editor,
   loader?: { cancelJob(id: number): void },
 ): void {
-  const { document: doc, view, toolState } = editor;
+  const { document: doc, view } = editor;
   const runtime = () => getEditorViewportRuntime(editor);
   const nameOf = (m: unknown) => doc.getSnapshot().items.find((i) => i.mesh === m)?.name ?? null;
   const find = (name: string) => {
@@ -254,7 +254,7 @@ export function installTestHook(
         return st === undefined ? null : { status: st.status, to, range: c?.range ?? null };
       };
       return {
-        mode: toolState.getSnapshot().collisionMode,
+        mode: doc.getSnapshot().collisionMode,
         a: nameOf(a),
         b: nameOf(b),
         coloring: Object.fromEntries(doc.getSnapshot().items.map((i) => [i.name, shown(i.mesh)])),
@@ -441,7 +441,7 @@ export function installTestHook(
     sceneVolume: () => ({ ...inspect.sceneVolume }),
     /** The linked volume-view state: the series, slices, window, overlay, 3D preset and tab. */
     mpr: () => {
-      const m = toolState.getSnapshot().volumeMpr;
+      const m = view.getSnapshot().volumeMpr;
       return m === null
         ? null
         : {
@@ -493,7 +493,8 @@ export function installTestHook(
     /** The persisted display settings, as stored (issue #144). */
     settings: () => ({
       ...loadSettings(),
-      ...settingsFromSnapshot({ ...view.getSnapshot(), ...toolState.getSnapshot() }),
+      ...settingsFromSnapshot(view.getSnapshot()),
+      collisionMode: doc.getSnapshot().collisionMode,
     }),
     /** The display unit, its global default, and what loads are assumed to be in. */
     units: () => {

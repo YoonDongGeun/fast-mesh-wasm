@@ -1,7 +1,7 @@
 // The selected mesh's live analysis: analysed on selection and again
 // whenever its triangles change (a repair, its undo, redo), coalesced to one
 // analysis per burst of changes. The summary feeds the panel, the raw
-// analysis the 3D overlays (through the app state), and the test hook reads
+// analysis the 3D overlays (through the document), and the test hook reads
 // both through `inspect.repair`. Analysis is read-only: the app calls it on
 // its own scene.
 import type { MeshHandle, Scene } from "fast-mesh-wasm";
@@ -51,7 +51,7 @@ export function useRepairAnalysis(args: {
           setSelfIntersects(a.selfIntersects);
           // The 3D overlay shares the raw analysis (loop vertices, edge and
           // triangle lists the summary drops); a new object refreshes it.
-          editor.toolState.setRepairAnalysis({ mesh: target, analysis: a });
+          editor.document.setRepairAnalysis({ mesh: target, analysis: a });
           const name = editor.document.getSnapshot().items.find((i) => i.mesh === target)?.name ?? "";
           inspect.repair.analysis = { mesh: name, summary };
           inspect.repair.analyses++;
@@ -76,7 +76,7 @@ export function useRepairAnalysis(args: {
       setSelfIntersects(null);
       setAnalyzing(false);
       inspect.repair.analysis = null;
-      editor.toolState.setRepairAnalysis(null);
+      editor.document.setRepairAnalysis(null);
       return;
     }
     void analyze(mesh);

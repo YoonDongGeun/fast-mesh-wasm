@@ -11,7 +11,7 @@ import { useNamedGroups } from "../ux/use-named-groups";
 export function GroupsBar() {
   const { commands, document } = useEditor();
   const { busy } = useCommandRunner();
-  const { items, groups, collision, groupRules, setGroupCollisionMode, setVisible, ungroup, removeGroupMeshes } =
+  const { items, groups, defaultMode, groupRules, setGroupCollisionMode, setVisible, ungroup, removeGroupMeshes } =
     useNamedGroups();
   const checks = useDocument((s) => s.checks);
   const [name, setName] = useState("");
@@ -47,7 +47,7 @@ export function GroupsBar() {
           {groups.map((g) => {
             const live = liveMembers(g.members, items);
             const overrideMode = groupRules[g.id];
-            const effectiveMode = overrideMode ?? collision.mode;
+            const effectiveMode = overrideMode ?? defaultMode;
             return (
               <li key={g.id} className="named-group" data-group={g.name}>
                 <div className="group-head">
@@ -86,7 +86,7 @@ export function GroupsBar() {
                         setGroupCollisionMode(g.id, e.currentTarget.value as CollisionMode | "default")
                       }
                     >
-                      <option value="default">Default ({collision.mode})</option>
+                      <option value="default">Default ({defaultMode})</option>
                       <option value="passThrough">passThrough</option>
                       <option value="rigid">rigid</option>
                       <option value="cut">cut</option>

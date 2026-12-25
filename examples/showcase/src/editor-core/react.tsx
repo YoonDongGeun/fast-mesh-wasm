@@ -21,7 +21,6 @@ import {
   type ToolViewport,
   toolViewport,
 } from "./showcase-tool";
-import type { EditorToolsSnapshot } from "./state/editor-tools";
 import type { EditorViewSnapshot } from "./state/editor-view";
 import type { ToolId, ToolMap } from "./tool-catalog";
 
@@ -63,11 +62,6 @@ export function useDocument<S>(select: (snap: EditorDocumentSnapshot) => S): S {
 /** Subscribes to a selected slice of `editor.view`. */
 export function useView<S>(select: (snap: EditorViewSnapshot) => S): S {
   return useStoreSlice(useEditor().view, select);
-}
-
-/** Subscribes to a selected slice of `editor.toolState`. */
-export function useToolState<S>(select: (snap: EditorToolsSnapshot) => S): S {
-  return useStoreSlice(useEditor().toolState, select);
 }
 
 /**

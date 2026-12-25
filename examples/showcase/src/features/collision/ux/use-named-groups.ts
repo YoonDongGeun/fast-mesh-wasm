@@ -1,6 +1,6 @@
 // Named mesh groups in the scene: each coloured group as a contact group of
 // its live members (`store.setContactGroup`, one id per group, released when
-// no longer wanted), each group's collision response override (`group-rules`),
+// no longer wanted), the mode each group has of its own (`collision-rules`),
 // and the group actions (show or hide all its members, ungroup, remove its
 // meshes).
 import type { CollisionMode, MeshHandle } from "fast-mesh-wasm";
@@ -8,11 +8,10 @@ import { useScene } from "fast-mesh-wasm/react";
 import { contactHeatmap } from "fast-mesh-wasm/store";
 import { useEffect, useRef, useState } from "react";
 import type { Item } from "../../../editor-core/document/types";
-import { useDocument, useEditor, useEditorStore, useStoreSlice, useToolState } from "../../../editor-core/react";
-import type { Wave6CollisionState } from "../../../editor-core/state/types";
+import { useDocument, useEditor, useStoreSlice } from "../../../editor-core/react";
 import { clampTolerance, meshScale } from "./collision-math";
 import { useHasCollisionController } from "./collision-controller";
-import { groupRulesOf } from "./group-rules";
+import { collisionRulesOf } from "./collision-rules";
 import { liveMembers, type NamedGroup } from "./groups";
 import type { Heatmap } from "./use-heatmap-settings";
 
@@ -37,15 +36,14 @@ export interface AnalyzeGroupMetrics {
 }
 
 /**
- * The named groups' scene wiring. `groupRules` holds each group's response
- * override (none: the default rule), which `setGroupCollisionMode` sets or
- * clears.
+ * The named groups' scene wiring. `groupRules` holds the modes that groups have
+ * of their own, `defaultMode` the one of the others.
  */
 export function useNamedGroups(): {
   items: readonly Item[];
   groups: readonly NamedGroup<MeshHandle>[];
-  collision: Wave6CollisionState;
-  groupRules: Record<number, CollisionMode>;
+  defaultMode: CollisionMode;
+  groupRules: Readonly<Record<number, CollisionMode>>;
   groupMetrics: Record<number, AnalyzeGroupMetrics>;
   setGroupCollisionMode: (groupId: number, mode: CollisionMode | "default") => void;
   setVisible: (members: readonly MeshHandle[], visible: boolean) => void;
@@ -56,15 +54,15 @@ export function useNamedGroups(): {
   const store = useScene();
   const items = useDocument((s) => s.items);
   const groups = useDocument((s) => s.meshGroups);
-  const collision = useToolState((s) => s.wave6.collision);
-  const collisionMode = useToolState((s) => s.collisionMode);
+  const defaultMode = useDocument((s) => s.collisionRule.mode);
+  const collisionMode = useDocument((s) => s.collisionMode);
   const activeTool = useStoreSlice(editor.toolbox, (s) => s.tool);
   const hasCollisionController = useHasCollisionController();
   const collisionGroupActive = hasCollisionController
     ? collisionMode === "group"
     : activeTool === "collision" && collisionMode === "group";
   const panelGroupMembers = useDocument((s) => s.group.members);
-  const groupRules = useEditorStore(groupRulesOf(editor), (s) => s.modes);
+  const groupRules = useStoreSlice(collisionRulesOf(editor), (s) => s.groups);
   const [groupMetrics, setGroupMetrics] = useState<Record<number, AnalyzeGroupMetrics>>({});
   const [sceneTick, setSceneTick] = useState(0);
 
@@ -222,10 +220,11 @@ export function useNamedGroups(): {
   return {
     items,
     groups,
-    collision,
+    defaultMode,
     groupRules,
     groupMetrics,
-    setGroupCollisionMode: (groupId, mode) => groupRulesOf(editor).setMode(groupId, mode === "default" ? null : mode),
+    setGroupCollisionMode: (groupId, mode) =>
+      collisionRulesOf(editor).setGroupMode(groupId, mode === "default" ? null : mode),
     setVisible,
     ungroup: (groupId) => editor.commands.scene.removeGroup.execute(groupId),
     removeGroupMeshes,

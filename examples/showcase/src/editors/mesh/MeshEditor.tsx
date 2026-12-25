@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { MeshHandle } from "fast-mesh-wasm";
 import { useScene, useSelection, useStoreSelector } from "fast-mesh-wasm/react";
 import { meshState } from "fast-mesh-wasm/store";
-import { useDocument, useToolHint, useToolState, useView } from "../../editor-core/react";
+import { useDocument, useToolHint, useView } from "../../editor-core/react";
 import type { Item } from "../../editor-core/state/types";
 import type { ToolId } from "../../editor-core/tool-catalog";
 import { VOLUME_PRESETS } from "../../features/ct/ux/volume-presets";
@@ -42,7 +42,7 @@ import "./mesh-editor.css";
 
 export function MeshEditorWorkspace(props: EditorContextProps) {
   const { editor, engine, loader, files } = props;
-  const { document: doc, view, toolState } = editor;
+  const { document: doc, view } = editor;
 
   const store = useScene();
   const [selection, select] = useSelection();
@@ -74,7 +74,7 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
   const toast = useView((s) => s.toast);
   const shadingMode = useView((s) => s.shadingMode);
   const ortho = useView((s) => s.cameraProjection === "orthographic");
-  const grouped = useToolState((s) => s.collisionMode === "group");
+  const grouped = useDocument((s) => s.collisionMode === "group");
   const members = useDocument((s) => s.group.members);
 
   const [vpMenu, setVpMenu] = useState<{ x: number; y: number; targets: Item[] } | null>(null);
@@ -99,31 +99,31 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
     [items, selection],
   );
   useEffect(() => {
-    const cur = toolState.getSnapshot().volumeMpr;
+    const cur = view.getSnapshot().volumeMpr;
     if (cur !== null && !items.some((i) => i.volumeId === cur.volumeId)) {
-      toolState.setVolumeMpr(null);
+      view.setVolumeMpr(null);
     }
-  }, [toolState, items]);
+  }, [view, items]);
   useEffect(() => {
     if (selectedVolumeItem === null || selectedVolumeItem.volumeId === null) {
       return;
     }
     const vid = selectedVolumeItem.volumeId;
-    if (toolState.getSnapshot().volumeMpr?.volumeId === vid) {
+    if (view.getSnapshot().volumeMpr?.volumeId === vid) {
       return;
     }
     let alive = true;
     loader
       .fetchVolume(vid)
       .then((payload) => {
-        if (!alive || toolState.getSnapshot().volumeMpr?.volumeId === vid) {
+        if (!alive || view.getSnapshot().volumeMpr?.volumeId === vid) {
           return;
         }
         const suggested =
           selectedVolumeItem.preset === null
             ? -1
             : VOLUME_PRESETS.findIndex((p) => p.name === selectedVolumeItem.preset);
-        toolState.setVolumeMpr({
+        view.setVolumeMpr({
           volumeId: vid,
           slices: {
             axial: Math.floor((payload.slices - 1) / 2),
@@ -140,7 +140,7 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
     return () => {
       alive = false;
     };
-  }, [toolState, loader, selectedVolumeItem]);
+  }, [view, loader, selectedVolumeItem]);
 
   const coloredAnalyzeMembers = useMemo(() => {
     const seen = new Set<MeshHandle>();

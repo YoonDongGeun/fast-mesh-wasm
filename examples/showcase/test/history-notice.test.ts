@@ -200,7 +200,7 @@ describe.each([
       await h.settle(
         joinMeshes(
           h.store,
-          { document: h.editor.document, toolState: h.editor.toolState },
+          h.editor,
           a.mesh,
           b,
           { loopA: loops[0]!.loops[0].id, loopB: loops[1]!.loops[0].id },

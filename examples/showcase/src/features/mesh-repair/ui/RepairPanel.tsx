@@ -12,7 +12,6 @@ import {
   useEditor,
   useEditorStore,
   useRegisterCommands,
-  useToolState,
   useView,
 } from "../../../editor-core/react";
 import { unfold } from "../../../shared/ux/unfold";
@@ -42,7 +41,7 @@ export function RepairPanel(props: { scene: Scene | WorkerScene; inDrawer?: bool
   const item = items.find((i) => i.mesh === selection) ?? null;
   const mesh = item?.mesh ?? null;
   const units = useView((s) => s.units);
-  const repairAnalysis = useToolState((snap) => snap.repairAnalysis);
+  const repairAnalysis = useDocument((s) => s.repairAnalysis);
   const weldTolerance = useEditorStore(editor.commands.repair.state, (s) => s.weldTolerance);
 
   const runner = useRepairRunner(mesh);
