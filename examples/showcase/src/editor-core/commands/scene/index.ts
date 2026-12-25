@@ -1,5 +1,5 @@
-// Composes headless scene metadata, lifecycle, group, and visibility commands
-// backed by `EditorDocument` and `CommandRunner`.
+// The commands on the meshes as objects: their names, colours, locks and
+// groups, whether they show, copying and removing them.
 import type { MeshHandle } from "fast-mesh-wasm";
 import type { MirrorAxis, MirrorPlane } from "../../../engine/workbench-ops";
 import type { Item } from "../../document/editor-document";
@@ -18,13 +18,15 @@ export type SceneCommandHost = Pick<
 
 export class SceneCommands {
   readonly rename: SyncEditorCommand<[name: string, mesh?: MeshHandle], void>;
-  readonly setLocked: SyncEditorCommand<[locked: boolean, mesh?: MeshHandle], void>;
+  readonly setLocked: SyncEditorCommand<[locked: boolean, meshes?: readonly MeshHandle[]], void>;
   readonly setColor: SyncEditorCommand<[color: number, mesh?: MeshHandle], void>;
   readonly setShadingOverride: SyncEditorCommand<[mode: DiagnosticShadingMode | null, mesh?: MeshHandle], void>;
   readonly duplicate: SyncEditorCommand<[mesh?: MeshHandle], Item | undefined>;
   readonly mirror: AsyncEditorCommand<[across: MirrorAxis | MirrorPlane, mesh?: MeshHandle], boolean | undefined>;
-  readonly remove: SyncEditorCommand<[meshes?: readonly MeshHandle[]], void>;
-  readonly createGroup: SyncEditorCommand<[name: string, members?: readonly MeshHandle[]], void>;
+  readonly remove: SyncEditorCommand<[meshes?: readonly MeshHandle[]], readonly Item[] | undefined>;
+  readonly createGroup: SyncEditorCommand<[name: string, members: readonly MeshHandle[]], void>;
+  readonly createAnalyzeGroup: SyncEditorCommand<[members: readonly MeshHandle[]], string | undefined>;
+  readonly addToGroup: SyncEditorCommand<[id: number, members: readonly MeshHandle[]], void>;
   readonly renameGroup: SyncEditorCommand<[id: number, name: string], void>;
   readonly removeGroup: SyncEditorCommand<[id: number], void>;
   readonly toggleVisible: SyncEditorCommand<[mesh?: MeshHandle], void>;
@@ -80,6 +82,8 @@ export class SceneCommands {
     this.mirror = lifecycle.mirror;
     this.remove = lifecycle.remove;
     this.createGroup = groups.createGroup;
+    this.createAnalyzeGroup = groups.createAnalyzeGroup;
+    this.addToGroup = groups.addToGroup;
     this.renameGroup = groups.renameGroup;
     this.removeGroup = groups.removeGroup;
     this.toggleVisible = visibility.toggleVisible;

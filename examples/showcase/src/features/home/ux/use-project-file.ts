@@ -1,16 +1,17 @@
 // Saving and reopening the session as a project file (issue #126): saving
 // writes the session (meshes + placements + coloring/section state) through
 // the File System Access picker where available, else a download; opening
-// reads one back and replaces the session. A failure is kept as the panel's
-// message; cancelling stays silent.
-import { useScene } from "fast-mesh-wasm/react";
+// reads one back and replaces the session, once the last edit has landed. A
+// failure is kept as the panel's message and shown as a toast; cancelling
+// stays silent.
 import { useState } from "react";
+import { createProjectPort } from "../../../editor-core/io-adapters";
 import { useEditor } from "../../../editor-core/react";
-import type { ProjectAppPort } from "../../../io/ports";
 import {
   collectProject,
   openProjectFile,
   parseProjectDoc,
+  type ProjectDoc,
   projectFileName,
   restoreProject,
   saveProjectFile,
@@ -18,59 +19,49 @@ import {
 
 /** The project actions and the last one's error (`null` after a success). */
 export function useProjectFile(): { message: string | null; save: () => void; open: () => void } {
-  const { document, view } = useEditor();
-  const store = useScene();
+  const editor = useEditor();
   const [message, setMessage] = useState<string | null>(null);
 
-  const projectPort = (): ProjectAppPort => ({
-    getSnapshot: () => {
-      const d = document.getSnapshot();
-      const v = view.getSnapshot();
-      return {
-        items: d.items,
-        wireframe: v.wireframe,
-        edgeSoftness: v.edgeSoftness,
-        units: v.units,
-        polylines: d.polylines,
-      };
-    },
-    addMesh: (s, loaded, opts) => document.addMesh(s, loaded, opts),
-    removeMesh: (s, item, opts) => document.removeMesh(s, item, opts),
-    setItemColor: (m, c) => document.setItemColor(m, c),
-    setMulti: (m) => document.setMulti(m),
-    setWireframe: (on) => view.setWireframe(on),
-    setEdgeSoftness: (w) => view.setEdgeSoftness(w),
-    setProjectUnits: (u) => view.setProjectUnits(u),
-    resetPolylines: (p) => document.resetPolylines(p),
-    newPolylineId: () => document.newPolylineId(),
-  });
-
-  const save = (): void => {
-    void (async () => {
-      try {
-        const text = JSON.stringify(collectProject(store, projectPort()));
-        await saveProjectFile(text, projectFileName());
-        setMessage(null);
-      } catch (error) {
-        setMessage(`Could not save the project: ${error instanceof Error ? error.message : String(error)}`);
-      }
-    })();
+  const fail = (what: string, error: unknown): void => {
+    const text = `Could not ${what} the project: ${error instanceof Error ? error.message : String(error)}`;
+    setMessage(text);
+    // The menu that shows the message closed with the click.
+    editor.view.showToast(text, "warn");
   };
 
-  const open = (): void => {
-    void (async () => {
-      try {
-        const file = await openProjectFile();
-        if (file === null) {
-          return;
-        }
-        restoreProject(store, projectPort(), parseProjectDoc(await file.text()));
-        setMessage(null);
-      } catch (error) {
-        setMessage(`Could not open the project: ${error instanceof Error ? error.message : String(error)}`);
-      }
-    })();
+  const save = async (): Promise<void> => {
+    try {
+      const text = JSON.stringify(collectProject(editor.store, createProjectPort(editor)));
+      await saveProjectFile(text, projectFileName());
+      setMessage(null);
+    } catch (error) {
+      fail("save", error);
+    }
   };
 
-  return { message, save, open };
+  const replaceSession = (doc: ProjectDoc): void => {
+    try {
+      restoreProject(editor.store, createProjectPort(editor), doc);
+      setMessage(null);
+    } catch (error) {
+      fail("open", error);
+    }
+  };
+
+  const open = async (): Promise<void> => {
+    try {
+      const file = await openProjectFile();
+      if (file === null) {
+        return;
+      }
+      const doc = parseProjectDoc(await file.text());
+      if (!editor.edits.whenIdle(() => replaceSession(doc))) {
+        throw new Error("an edit is in progress");
+      }
+    } catch (error) {
+      fail("open", error);
+    }
+  };
+
+  return { message, save: () => void save(), open: () => void open() };
 }

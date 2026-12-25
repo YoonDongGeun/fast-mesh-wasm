@@ -1,6 +1,6 @@
 // Individual repair operations bound directly to `editor.commands.repair`.
 import type { FillContinuity, MeshHandle, SelfIntersectionMode } from "fast-mesh-wasm";
-import { useEditor, useEditorStore } from "../../../editor-core/react";
+import { useEditor, useStoreSlice } from "../../../editor-core/react";
 import { AUTO_REPAIR_ANY_SIZE, voxelSizeField, wholeAtLeast } from "../../../shared/domain/repair-options";
 import { LengthInput } from "../../../shared/ui/LengthInput";
 import type { LengthUnit } from "../../../shared/ux/units";
@@ -18,7 +18,7 @@ export function RepairOperationsSection(props: {
   const { mesh, units, picks, holeTargets, onAfterFillContinuity, disabled } = props;
   const editor = useEditor();
   const cmd = editor.commands.repair;
-  const options = useEditorStore(cmd.state, (snap) => snap);
+  const options = useStoreSlice(cmd.state, (snap) => snap);
 
   const fillContinuity = async () => {
     if (picks.continuityLoop === "all") {

@@ -1,19 +1,17 @@
-// The inspect tools' 3D side (#110): the ruler line, the query marker,
-// the draggable section plane and the clip box helper. Points are stored
-// in world coordinates, so the drawings sit unparented in the scene and
-// survive placement undo; the matrix only maps the picked local vertex
-// into the world (scale-aware, #103).
+// What the inspect tools show in the viewport (#110): the ruler's line, the
+// vertex that was asked for, the draggable section plane and the clip box, all
+// in world coordinates.
 import type { Scene } from "fast-mesh-wasm";
-import { useScene, useSelection } from "fast-mesh-wasm/react";
+import { useSelection } from "fast-mesh-wasm/react";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useThree } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo } from "react";
 import * as THREE from "three";
 import type { Item } from "../../../editor-core/document/editor-document";
-import { useEditor, useToolState, useView } from "../../../editor-core/react";
+import { useDocument, useEditor, useStoreSlice, useTool, useView } from "../../../editor-core/react";
 import { formatLength } from "../../../shared/ux/units";
+import { InspectTool } from "../tools/inspect-tool";
 import { boxFaces, rulerDistance } from "../ux/inspect-tools";
-import { landInspectVertexPick } from "../ux/pick-vertex";
 import { useSectionDrag } from "../ux/use-section-drag";
 import { setBoxClip, setSectionClip } from "../../../viewport/ux/clip-planes";
 import { getMeshMaterialCache } from "../../../viewport/ux/mesh-material-cache";
@@ -22,38 +20,11 @@ import { ObjectInfoLayers } from "./ObjectInfoLayers";
 
 export function InspectLayers(props: { scene: Scene | WorkerScene; items: readonly Item[] }) {
   const { scene, items } = props;
-  const editor = useEditor();
-  const runtime = useViewportRuntime();
-  useEffect(() => {
-    return editor.pointer.modal.bindSlot("inspectPick", {
-      id: "inspect-surface-pick",
-      owner: "inspect",
-      enabled: () => {
-        const t = editor.toolState.getSnapshot().inspectTool;
-        return (t === "ruler" || t === "query" || t === "angle") && !runtime.dragging && !runtime.multiTouch;
-      },
-      onTap(sample) {
-        const tool = editor.toolState.getSnapshot().inspectTool;
-        if (tool !== "ruler" && tool !== "query" && tool !== "angle") {
-          return false;
-        }
-        if (runtime.pressTaken) {
-          return true;
-        }
-        const ray = sample.ray?.();
-        if (ray === null || ray === undefined) {
-          return true;
-        }
-        landInspectVertexPick(editor, scene, tool, ray.origin, ray.direction);
-        return true;
-      },
-    });
-  }, [editor, runtime, scene]);
   return (
     <>
       <RulerLayer items={items} />
       <QueryMarker items={items} />
-      <SectionLayer scene={scene} items={items} />
+      <SectionLayer items={items} />
       <ClipBoxLayer items={items} />
       <ObjectInfoLayers scene={scene} items={items} />
     </>
@@ -68,7 +39,7 @@ function dotSize(items: readonly Item[]): number {
 /** The ruler: a line through its world endpoints, balls on them, and the distance on a sprite. */
 function RulerLayer(props: { items: readonly Item[] }) {
   const { items } = props;
-  const ruler = useToolState((s) => s.ruler);
+  const ruler = useDocument((s) => s.ruler);
   const units = useView((s) => s.units);
   const group = useMemo(() => new THREE.Group(), []);
   const line = useMemo(() => {
@@ -140,7 +111,7 @@ function RulerLayer(props: { items: readonly Item[] }) {
 /** The query hit: a ball on the picked world point. The panel reads the values out. */
 function QueryMarker(props: { items: readonly Item[] }) {
   const { items } = props;
-  const query = useToolState((s) => s.inspectQuery);
+  const query = useStoreSlice(useTool(InspectTool), (s) => s.query);
   const ball = useMemo(
     () => new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), new THREE.MeshBasicMaterial({ color: 0x6ea8d9 })),
     [],
@@ -168,18 +139,16 @@ function QueryMarker(props: { items: readonly Item[] }) {
 }
 
 /**
- * The section plane: a clipping plane on every mesh plus a draggable
- * gizmo (a translucent quad with a handle ball). Drags move the plane
- * along its normal and commit through the store (`setSectionPlane`);
- * engine commits are throttled, the drawing follows every move.
+ * The section plane: a clipping plane on every mesh plus a gizmo (a
+ * translucent quad with a handle ball), which `useSectionDrag` moves along the
+ * plane's normal.
  */
-function SectionLayer(props: { scene: Scene | WorkerScene; items: readonly Item[] }) {
+function SectionLayer(props: { items: readonly Item[] }) {
   const { items } = props;
   const editor = useEditor();
   const runtime = useViewportRuntime();
-  const store = useScene();
   const [selection] = useSelection();
-  const section = useToolState((s) => s.inspectSection);
+  const section = useDocument((s) => s.inspectSection);
   const camera = useThree((s) => s.camera);
   const gl = useThree((s) => s.gl);
   const plane = useMemo(() => new THREE.Plane(), []);
@@ -237,7 +206,7 @@ function SectionLayer(props: { scene: Scene | WorkerScene; items: readonly Item[
     };
   }, [gizmo, runtime]);
 
-  useSectionDrag(editor, store, camera, gl, gizmo);
+  useSectionDrag(camera, gl, gizmo);
 
   useEffect(
     () => () => {
@@ -306,7 +275,7 @@ function buildSectionGizmo(): {
 function ClipBoxLayer(props: { items: readonly Item[] }) {
   const { items } = props;
   const editor = useEditor();
-  const clip = useToolState((s) => s.clipBox);
+  const clip = useDocument((s) => s.clipBox);
   const gl = useThree((s) => s.gl);
   const box = useMemo(
     () =>

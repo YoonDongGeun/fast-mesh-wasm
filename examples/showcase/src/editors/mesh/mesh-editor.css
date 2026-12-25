@@ -1,4 +1,4 @@
-/* MeshInspector-inspired Mesh Editor shell & floating surfaces */
+/* The mesh editor's shell & floating surfaces */
 .mesh-editor {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
@@ -209,7 +209,7 @@
 
 .scene-tree-list {
   list-style: none;
-  margin: 0;
+  margin: 8px 0 0;
   padding: 0;
   display: flex;
   flex-direction: column;
@@ -889,7 +889,7 @@
   color: var(--accent-text, var(--accent));
 }
 
-/* ---- Portal-Rendered MeshInspector-Style Context Menus (Scene Tree & 3D Viewport) ---- */
+/* ---- Portal-Rendered Context Menus (Scene Tree & 3D Viewport) ---- */
 .scene-context-menu {
   z-index: 2400;
   min-width: 224px;
@@ -1746,7 +1746,7 @@
 
 
 /* ============================================================================
-   Wave 3: MeshInspector UX Overhaul (#294–#301)
+   Wave 3: UX Overhaul (#294–#301)
    ============================================================================ */
 
 /* Shared visual action cards & preset chips */

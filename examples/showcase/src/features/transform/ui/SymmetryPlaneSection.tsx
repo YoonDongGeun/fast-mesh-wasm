@@ -4,7 +4,8 @@ import { useScene } from "fast-mesh-wasm/react";
 import { useState } from "react";
 import { resolveMesh } from "../../../editor-core/commands/transform";
 import type { Item } from "../../../editor-core/document/editor-document";
-import { useDocument, useEditor } from "../../../editor-core/react";
+import { useDocument, useEditor, useUnlock } from "../../../editor-core/react";
+import { LockedNote } from "../../../shared/ui/LockedNote";
 import { formatLength, type LengthUnit } from "../../../shared/ux/units";
 import { formatNormal, planeToWorld } from "../ux/align-tools";
 
@@ -15,13 +16,16 @@ export interface SymmetryPlaneSectionProps {
   items: readonly Item[];
   units: LengthUnit;
   selection: MeshHandle | null;
+  /** The mesh of which the panel says already when it is locked. */
+  noted: MeshHandle | null;
   anyBusy: boolean;
   onBusyChange: (busy: boolean) => void;
 }
 
 export function SymmetryPlaneSection(props: SymmetryPlaneSectionProps) {
-  const { items, units, selection, anyBusy, onBusyChange } = props;
+  const { items, units, selection, noted, anyBusy, onBusyChange } = props;
   const editor = useEditor();
+  const unlock = useUnlock();
   const store = useScene();
   const shown = useDocument((s) => s.symmetry);
   const transformState = editor.commands.transform.state;
@@ -32,7 +36,7 @@ export function SymmetryPlaneSection(props: SymmetryPlaneSectionProps) {
   const [mirrored, setMirrored] = useState(false);
 
   const symMesh = resolveMesh(items, meshPick, selection);
-  const nameOf = (mesh: unknown) => items.find((i) => i.mesh === mesh)?.name ?? "";
+  const onPlane = items.find((i) => i.mesh === shown?.mesh);
   const indexOf = (mesh: unknown) => items.findIndex((i) => i.mesh === mesh);
 
   const detectSymmetry = async () => {
@@ -57,7 +61,7 @@ export function SymmetryPlaneSection(props: SymmetryPlaneSectionProps) {
 
   const mirrorSymmetry = async () => {
     const plane = editor.document.getSnapshot().symmetry;
-    if (plane === null || anyBusy || !editor.commands.transform.mirrorAcrossSymmetry.canExecute({ plane })) return;
+    if (plane === null || anyBusy) return;
     setRunning("mirror");
     onBusyChange(true);
     setError(null);
@@ -123,7 +127,7 @@ export function SymmetryPlaneSection(props: SymmetryPlaneSectionProps) {
       <button
         type="button"
         data-align-action="symmetry-mirror"
-        disabled={anyBusy || shown === null}
+        disabled={anyBusy || !editor.commands.transform.mirrorAcrossSymmetry.canExecute()}
         title="Mirror the plane's mesh across the plane, as one undo step"
         onClick={() => void mirrorSymmetry()}
       >
@@ -132,6 +136,7 @@ export function SymmetryPlaneSection(props: SymmetryPlaneSectionProps) {
       <button type="button" data-align-action="symmetry-clear" disabled={shown === null} onClick={clearSymmetry}>
         Hide
       </button>
+      <LockedNote item={onPlane?.mesh === noted ? null : onPlane} onUnlock={unlock} />
       {error !== null ? (
         <p className="report error" data-align-symmetry-error>
           {error}
@@ -140,7 +145,7 @@ export function SymmetryPlaneSection(props: SymmetryPlaneSectionProps) {
       {shown !== null ? (
         <div className="report" data-align-symmetry-report>
           <div>
-            <strong>Plane on {nameOf(shown.mesh)}:</strong> normal{" "}
+            <strong>Plane on {onPlane?.name}:</strong> normal{" "}
             <span data-align-symmetry-normal>{formatNormal(worldNormal ?? shown.normal)}</span>
           </div>
           <div>

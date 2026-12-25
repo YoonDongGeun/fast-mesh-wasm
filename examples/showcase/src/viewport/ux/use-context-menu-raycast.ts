@@ -1,11 +1,11 @@
 // Viewport-layer 3D right-click raycast hook for the context menu.
 // Routes through `editor.pointer.scene` (`"contextMenu"` slot).
-import type { MeshHandle, Scene } from "fast-mesh-wasm";
+import type { MeshHandle } from "fast-mesh-wasm";
 import type { PointerRay } from "fast-mesh-wasm/editor";
-import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useCallback, useEffect, useRef } from "react";
 import { useEditor } from "../../editor-core/react";
 import type { Item } from "../../editor-core/state/types";
+import { raycastVisibleSurface } from "../../engine/ops/surface-raycast";
 import { selectMesh } from "../../shared/domain/selection";
 import type { ViewportRuntime } from "./viewport-runtime";
 
@@ -16,16 +16,15 @@ export interface ContextMenuHit {
 }
 
 export function useContextMenuRaycast(options: {
-  scene: Scene | WorkerScene;
   itemCount: number;
   selection: MeshHandle | null;
   select: (mesh: MeshHandle | null) => void;
   onOpen: (menu: ContextMenuHit) => void;
   runtime?: ViewportRuntime;
 }): void {
-  const { scene, itemCount, selection, select, onOpen } = options;
+  const { itemCount, selection, select, onOpen } = options;
   const editor = useEditor();
-  const { document: doc } = editor;
+  const { document: doc, store } = editor;
 
   const openForRay = useCallback(
     (clientX: number, clientY: number, ray: PointerRay | null) => {
@@ -33,8 +32,7 @@ export function useContextMenuRaycast(options: {
         onOpen({ x: clientX, y: clientY, targets: [] });
         return;
       }
-      void Promise.resolve()
-        .then(() => scene.raycast(ray.origin, ray.direction))
+      void raycastVisibleSurface(store, ray.origin, ray.direction)
         .then((hit) => {
           const snap = doc.getSnapshot();
           const hitItem = hit !== null ? (snap.items.find((i) => i.mesh === hit.mesh) ?? null) : null;
@@ -55,7 +53,7 @@ export function useContextMenuRaycast(options: {
           onOpen({ x: clientX, y: clientY, targets: [] });
         });
     },
-    [doc, itemCount, onOpen, scene, select, selection],
+    [doc, itemCount, onOpen, select, selection, store],
   );
 
   const openForRayRef = useRef(openForRay);

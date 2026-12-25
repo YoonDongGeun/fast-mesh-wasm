@@ -1,5 +1,5 @@
 // Arrange (#266): packs the footprints of meshes on the build plate and drops
-// each onto it, as one undo step. A footprint is the mesh's own projection
+// each onto it, inside the caller's edit. A footprint is the mesh's own projection
 // onto the plate (`readWorldBoxes`), so any placement counts as it is; the
 // packing (`packRects`) turns meshes 90° about the up axis only. Meshes that
 // do not fit, and locked ones, stay where they are and are reported; a
@@ -155,8 +155,8 @@ async function readBoxes(
 }
 
 /**
- * Arranges `items` on the plate (see the file comment) as one undo step.
- * Nothing is recorded when every mesh already lies where it would go.
+ * Arranges `items` on the plate (see the file comment). Changes nothing when
+ * every mesh already lies where it would go.
  *
  * @throws when the plate has no size, or a mesh goes or keeps changing while it is read.
  */
@@ -191,17 +191,8 @@ export async function arrangeMeshes(params: {
     const from = boxed[index].placement.translation;
     return turned || placement.translation.some((t, k) => Math.abs(t - from[k]) > still);
   });
-  if (moves.length > 0) {
-    store.beginStep();
-    try {
-      for (const p of moves) {
-        store.setPlacement(boxed[p.index].item.mesh, p.placement);
-      }
-      store.endStep();
-    } catch (err) {
-      store.cancelStep();
-      throw err;
-    }
+  for (const p of moves) {
+    store.setPlacement(boxed[p.index].item.mesh, p.placement);
   }
   const names = (indices: readonly number[]) => indices.map((i) => boxed[i].item.name);
   return {

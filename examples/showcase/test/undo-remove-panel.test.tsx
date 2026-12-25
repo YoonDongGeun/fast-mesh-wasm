@@ -1,6 +1,6 @@
 import type { Editor } from "../src/editor-core";
 // @vitest-environment jsdom
-// The mesh list's Remove button is undoable (#269): undo brings the row back
+// The scene tree's Remove button is undoable (#269): undo brings the row back
 // with its name, colour, material and place, redo removes it again.
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -12,12 +12,15 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { init, Scene } from "../../../packages/fast-mesh-wasm/dist/web.js";
 import type { Item } from "../src/editor-core/state/types";
 import { EditorProvider } from "../src/editor-core/react";
-import { MeshList } from "../src/features/home/ui/MeshList";
+import { SceneTreePanel } from "../src/editors/mesh/SceneTreePanel";
 import { selectMesh } from "../src/features/select/ux/selection";
 import { getMeshMaterialCache } from "../src/viewport/ux/mesh-material-cache";
 import { createTestEditor } from "./helpers/editor-harness";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+// The rows' pictures draw on a canvas, which jsdom has not.
+vi.mock("../src/features/home/ui/mesh-preview", () => ({ useMeshPreview: () => ({ url: null, empty: false }) }));
 
 beforeAll(() =>
   init(readFileSync(resolve(__dirname, "../../../packages/fast-mesh-wasm/dist/wasm/fast_mesh_wasm_bg.wasm"))),
@@ -42,13 +45,13 @@ function addTetra(store: SceneStore, editor: Editor, name: string, x: number): I
   });
 }
 
-const rows = (root: ParentNode) => [...root.querySelectorAll("li[data-mesh]")].map((li) => li.getAttribute("data-mesh"));
+const rows = (root: ParentNode) => [...root.querySelectorAll("[data-mesh]")].map((row) => row.getAttribute("data-mesh"));
 
-describe("the mesh list's Remove button", () => {
+describe("the scene tree's Remove button", () => {
   it("removes a mesh undoably: undo brings the row back with its name, colour, material and place", () => {
     const scene = new Scene();
     const store = createSceneStore(scene);
-    const { editor } = createTestEditor();
+    const { editor } = createTestEditor({ store, followStore: false });
     cleanups.push(editor.document.follow(store), () => {
       store.dispose();
       scene.free();
@@ -78,7 +81,7 @@ describe("the mesh list's Remove button", () => {
         createElement(
           SceneProvider,
           { store },
-          createElement(EditorProvider, { editor }, createElement(MeshList, props)),
+          createElement(EditorProvider, { editor }, createElement(SceneTreePanel, props)),
         ),
       ),
     );
@@ -87,7 +90,7 @@ describe("the mesh list's Remove button", () => {
 
     const listed = editor.document.getSnapshot().items[1];
     expect(listed.mesh).toBe(b.mesh);
-    act(() => list.querySelector<HTMLButtonElement>('li[data-mesh="B"] button.danger')!.click());
+    act(() => list.querySelector<HTMLButtonElement>('[data-mesh="B"] button.danger')!.click());
     expect(rows(list)).toEqual(["A", "C"]);
     expect(store.getSnapshot().selection).toBeNull();
     expect(editor.document.getSnapshot().multi).toEqual([]);

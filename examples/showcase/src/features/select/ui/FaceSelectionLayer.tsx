@@ -1,30 +1,17 @@
-// Interactive Face Selection viewport layer & 2D SVG marquee overlay (#233).
-//
-// Inside <Canvas>, <FaceSelectionLayer store={store} /> renders the
-// selected-triangle overlay over visible meshes and handles box, lasso, brush,
-// crease-angle, and connected-shell selection gestures via `store.scene.repair`.
-// Outside <Canvas>, <FaceSelectionMarquee /> renders active box/lasso feedback.
-import { useFrame, useThree } from "@react-three/fiber";
+// What of the face selection (#233) shows in the viewport: the selected faces in
+// the canvas, and over it the box or the lasso being dragged.
+import { useFrame } from "@react-three/fiber";
 import { meshState, type SceneStore } from "fast-mesh-wasm/store";
-import {
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useSyncExternalStore,
-} from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import * as THREE from "three";
 import type { Item } from "../../../editor-core/document/types";
-import { useDocument, useEditor, useToolState } from "../../../editor-core/react";
+import type { LiveValue } from "../../../editor-core/live-value";
+import { useDocument, useEditor, useStoreSlice, useTool } from "../../../editor-core/react";
+import { isLiveTriangleSlot } from "../../../shared/domain/face-sets";
 import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
-import { getFaceSelectionMarquee, subscribeFaceSelectionMarquee } from "../ux/face-selection-marquee";
-import { isLiveTriangleSlot } from "../ux/face-sets";
-import { useFaceSelectionTools } from "../ux/use-face-selection-tools";
+import { FaceSelectTool } from "../tools/face-select-tool";
+import type { Marquee } from "../ux/screen-select";
 import { useSceneRevision } from "../ux/use-scene-revision";
-
-export interface FaceSelectionLayerProps {
-  store: SceneStore;
-}
 
 const SELECTION_HIGHLIGHT_COLOR = "#ff8a00";
 const SELECTION_HIGHLIGHT_OPACITY = 0.42;
@@ -178,94 +165,61 @@ function SelectionHighlightMesh(props: {
   );
 }
 
-/** R3F viewport layer highlighting selected triangles and handling interactive face-selection tools. */
-export function FaceSelectionLayer({ store }: FaceSelectionLayerProps) {
-  const { camera, gl } = useThree();
-  const selectState = useToolState((s) => s.wave6.select);
+/** The selected faces of every mesh that shows. */
+export function FaceSelectionLayer() {
+  const { store } = useEditor();
   const items = useDocument((s) => s.items);
-  const storeSnap = useSyncExternalStore(store.subscribe, () => store.getSnapshot());
-  const [revision] = useSceneRevision(store);
-  useFaceSelectionTools(store, camera, gl, selectState.activeTool);
+  const selectedFaces = useDocument((s) => s.selectedFaces);
+  const snapshot = useStoreSlice(store, (s) => s);
+  const revision = useSceneRevision(store);
 
   return (
-    <group name="wave6-face-selection-layer">
+    <group name="face-selection-layer">
       {items.map((item) => {
-        const selected = selectState.selectedByMesh[item.id];
-        if (!selected || selected.length === 0) {
-          return null;
-        }
-        const st = meshState(storeSnap, item.mesh);
-        if (st && !st.desired.visible) {
-          return null;
-        }
-        return (
-          <SelectionHighlightMesh
-            key={item.id}
-            item={item}
-            selected={selected}
-            store={store}
-            revision={revision}
-          />
+        const selected = selectedFaces[item.id];
+        return selected === undefined ||
+          selected.length === 0 ||
+          !meshState(snapshot, item.mesh).desired.visible ? null : (
+          <SelectionHighlightMesh key={item.id} item={item} selected={selected} store={store} revision={revision} />
         );
       })}
     </group>
   );
 }
 
-/**
- * 2D DOM `<svg>` marquee overlay intended to render as a sibling outside `<Canvas>`
- * inside the viewport container with zero prop plumbing.
- */
+/** The outline being dragged, over the canvas. */
 export function FaceSelectionMarquee() {
-  const marquee = useSyncExternalStore(
-    subscribeFaceSelectionMarquee,
-    getFaceSelectionMarquee,
-    getFaceSelectionMarquee,
-  );
-  if (!marquee) {
-    return null;
-  }
+  const { marquee } = useTool(FaceSelectTool);
+  const kindOf = () => marquee.get()?.kind ?? null;
+  const kind = useSyncExternalStore(marquee.subscribe, kindOf, kindOf);
+  return kind === null ? null : <MarqueeOutline kind={kind} marquee={marquee} />;
+}
 
-  const w = Math.max(1, marquee.width);
-  const h = Math.max(1, marquee.height);
-
+/** Follows the pointer by itself: React would draw it again with every move. */
+function MarqueeOutline({ kind, marquee }: { kind: Marquee["kind"]; marquee: LiveValue<Marquee | null> }) {
+  const ref = useRef<SVGPolygonElement>(null);
+  useLayoutEffect(() => {
+    const draw = () => {
+      const points = marquee.get()?.points ?? [];
+      ref.current?.setAttribute("points", points.map(([x, y]) => `${x},${y}`).join(" "));
+    };
+    draw();
+    return marquee.subscribe(draw);
+  }, [marquee]);
   return (
     <svg
       aria-hidden="true"
       data-select-marquee-overlay="true"
-      viewBox={`0 0 ${w} ${h}`}
-      preserveAspectRatio="none"
-      style={{
-        position: "absolute",
-        inset: 0,
-        width: "100%",
-        height: "100%",
-        pointerEvents: "none",
-        zIndex: 4,
-      }}
+      style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none", zIndex: 4 }}
     >
-      {marquee.kind === "box" ? (
-        <rect
-          data-select-marquee="box"
-          x={Math.min(marquee.x0, marquee.x1)}
-          y={Math.min(marquee.y0, marquee.y1)}
-          width={Math.abs(marquee.x1 - marquee.x0)}
-          height={Math.abs(marquee.y1 - marquee.y0)}
-          fill="rgba(255, 138, 0, 0.14)"
-          stroke={SELECTION_HIGHLIGHT_COLOR}
-          strokeWidth={1.5}
-          strokeDasharray="5 3"
-        />
-      ) : (
-        <polygon
-          data-select-marquee="lasso"
-          points={marquee.points.map(([px, py]) => `${px},${py}`).join(" ")}
-          fill="rgba(255, 138, 0, 0.14)"
-          stroke={SELECTION_HIGHLIGHT_COLOR}
-          strokeWidth={1.5}
-          strokeDasharray="5 3"
-        />
-      )}
+      <polygon
+        ref={ref}
+        data-select-marquee={kind}
+        fill="rgba(255, 138, 0, 0.14)"
+        stroke={SELECTION_HIGHLIGHT_COLOR}
+        strokeWidth={1.5}
+        strokeDasharray="5 3"
+      />
     </svg>
   );
 }

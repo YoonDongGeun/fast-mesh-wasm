@@ -4,7 +4,7 @@
 import type { WrapPlan } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useCommandRunner, useDocument, useEditor, useEditorStore } from "../../../editor-core/react";
+import { useCommandRunner, useDocument, useEditor, useStoreSlice } from "../../../editor-core/react";
 import type { Item } from "../../../editor-core/state/types";
 import { planWrap } from "../../../engine/workbench-ops";
 import { hullSources, worldExtent } from "../../../shared/domain/repair-metrics";
@@ -24,7 +24,7 @@ export function useWrap(args: { store: SceneStore; items: readonly Item[]; activ
   const { store, items, activeItem } = args;
   const editor = useEditor();
   const cmd = editor.commands.repair;
-  const rState = useEditorStore(cmd.state, (s) => s);
+  const rState = useStoreSlice(cmd.state, (s) => s);
   const runner = useCommandRunner(editor);
   const multi = useDocument((s) => s.multi);
   // The multi-selection while it starts at the active mesh, else the active mesh.

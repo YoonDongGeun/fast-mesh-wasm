@@ -42,8 +42,8 @@ describe("Multi-viewport isolation", () => {
     a.editor.openTool("segmentCut");
     expect(a.store.getSnapshot().selection).toBe(meshA);
     expect(b.store.getSnapshot().selection).toBeNull();
-    expect(a.editor.tools.activeId).toBe("segmentCut");
-    expect(b.editor.tools.activeId).toBeNull();
+    expect(a.editor.toolbox.getSnapshot().tool).toBe("segmentCut");
+    expect(b.editor.toolbox.getSnapshot().tool).toBeNull();
 
     // Dragging in viewport A's runtime only notifies Editor A's pointer router
     a.adapter.runtime.setDragging(true);

@@ -28,7 +28,7 @@ import {
   latticeProblem,
 } from "../src/features/mesh-edit/ux/lattice";
 import { latticePreviewOf } from "../src/features/mesh-edit/ux/lattice-preview-state";
-import { countLiveTriangles } from "../src/features/select/ux/face-sets";
+import { countLiveTriangles } from "../src/engine/ops/live-triangles";
 import { buildCommandPaletteItems } from "../src/shell/ux/command-registry";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -145,7 +145,6 @@ describe("lattice settings, options and lines", () => {
       ortho: false,
       units: "mm",
       onSelectItem: () => {},
-      onSetMode: () => {},
       onResetView: () => {},
       onUndo: () => {},
       onRedo: () => {},
@@ -154,7 +153,8 @@ describe("lattice settings, options and lines", () => {
     const entry = commands.find((c) => c.id === "tool:print-lattice");
     expect(entry?.keywords).toContain("gyroid");
     entry?.run();
-    expect(editor.view.getSnapshot().activeTab).toBe("edit");
+    expect(editor.view.getSnapshot().activeTab).toBe("print");
+    expect(editor.toolbox.getSnapshot().tool).toBe("lattice");
   });
 });
 
@@ -179,7 +179,6 @@ function harness(): { scene: Scene; store: SceneStore; editor: Editor } {
   const scene = new Scene();
   const store = createSceneStore(scene);
   const { editor } = createTestEditor();
-  editor.view.setActiveTab("edit");
   cleanups.push(() => {
     store.dispose();
     scene.free();
@@ -405,12 +404,8 @@ describe("lattice section", () => {
     expect($<HTMLInputElement>("[data-lattice-cell]")?.value).toBe("2");
     expect($("[data-lattice-plan]")?.textContent).toContain("(1728 mm³)");
 
-    // Another tab: nothing is planned, and the preview goes.
+    // Half as large: too coarse a voxel for the walls now.
     await type($<HTMLInputElement>("[data-lattice-voxel]"), "0.15");
-    await click($("[data-lattice-preview]"));
-    expect(latticePreviewOf(editor).getSnapshot()).not.toBeNull();
-    await act(async () => editor.view.setActiveTab("sculpt"));
-    expect(latticePreviewOf(editor).getSnapshot()).toBeNull();
     await act(async () => {
       scene.setPlacement(item.mesh, {
         rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1],
@@ -420,10 +415,7 @@ describe("lattice section", () => {
       store.commitFrame();
     });
     await rest();
-    expect($("[data-lattice-plan]")?.textContent).toContain("(1728 mm³)");
-    await act(async () => editor.view.setActiveTab("edit"));
     await rest();
-    // Half as large: too coarse a voxel for the walls now.
     expect($("[data-lattice-plan]")?.textContent).toBe(
       "Lattice walls are thinner than two voxels; use a smaller voxel size or thicker walls",
     );

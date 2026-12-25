@@ -163,6 +163,18 @@ pub(crate) struct StrokeSnapshot {
     /// Whether `STROKE_POS_CHANNEL` and `STROKE_NORMAL_CHANNEL` were materialized
     /// onto `Entry::mesh` for a stale-Manual fallback.
     channels_materialized: bool,
+    /// `epoch` at the latest [`Scene::mark_step`]; `0` once what that stroke
+    /// captured is gone.
+    marked: u32,
+}
+
+/// Removes the channels of [`StrokeSnapshot::materialize_channels_for_fallback`].
+fn remove_stroke_channels(mesh: &mut Mesh) {
+    for name in [STROKE_POS_CHANNEL, STROKE_NORMAL_CHANNEL] {
+        if mesh.channel(name).is_some() {
+            let _ = mesh.remove_channel(name);
+        }
+    }
 }
 
 impl StrokeSnapshot {
@@ -175,20 +187,38 @@ impl StrokeSnapshot {
             }
         }
         self.touched.clear();
+        self.marked = 0;
     }
 
-    pub(crate) fn is_active_or_materialized(&self) -> bool {
-        self.epoch != 0 || self.channels_materialized
-    }
-
+    /// Ends the stroke for good.
     pub(crate) fn invalidate_on_mesh(&mut self, mesh: &mut Mesh) {
         self.clear_captured_slots();
-        self.epoch = 0;
-        if self.channels_materialized {
-            let _ = mesh.remove_channel(STROKE_POS_CHANNEL);
-            let _ = mesh.remove_channel(STROKE_NORMAL_CHANNEL);
-            self.channels_materialized = false;
+        self.pause(mesh);
+    }
+
+    /// Ends the stroke, unless [`Self::back_to_mark`] takes back the edit that
+    /// ended it: what it captured stays until the next one begins.
+    pub(crate) fn pause(&mut self, mesh: &mut Mesh) {
+        // Before the first stroke here, such channels are the caller's own.
+        if self.next_epoch != 0 {
+            // Also those that an undo brought back.
+            remove_stroke_channels(mesh);
         }
+        self.channels_materialized = false;
+        self.epoch = 0;
+    }
+
+    /// Notes the stroke that is on, for [`Self::back_to_mark`].
+    pub(crate) fn mark(&mut self) {
+        self.marked = self.epoch;
+    }
+
+    /// The edits since the mark are undone: the stroke that was on then goes
+    /// on, unless another one has begun since. What it captured holds, since
+    /// every dab captures the vertices it is the first to move.
+    pub(crate) fn back_to_mark(&mut self, mesh: &mut Mesh) {
+        self.pause(mesh);
+        self.epoch = self.marked;
     }
 
     pub(crate) fn begin(&mut self, mesh: &mut Mesh, only_if_missing: bool) {
@@ -203,12 +233,7 @@ impl StrokeSnapshot {
             }
         }
         self.clear_captured_slots();
-        if self.channels_materialized || mesh.channel(STROKE_POS_CHANNEL).is_some() {
-            let _ = mesh.remove_channel(STROKE_POS_CHANNEL);
-        }
-        if self.channels_materialized || mesh.channel(STROKE_NORMAL_CHANNEL).is_some() {
-            let _ = mesh.remove_channel(STROKE_NORMAL_CHANNEL);
-        }
+        remove_stroke_channels(mesh);
         self.channels_materialized = false;
         if self.next_epoch == u32::MAX {
             self.slot_epoch.fill(0);
@@ -231,6 +256,21 @@ impl StrokeSnapshot {
             self.touched_epoch.resize(slots, 0);
         }
         Ok(())
+    }
+
+    /// Forgets the starts in the slots of `added`, the vertices of an edit. A
+    /// slot that one edit of a step made and another gave up serves again at
+    /// once (see [`fast_mesh_store::Patch::merge`]), and the vertex in it now
+    /// did not begin the stroke where the one before it did.
+    pub(crate) fn forget(&mut self, added: &[VertexId]) {
+        for &v in added {
+            let idx = v as usize;
+            if idx < self.slot_epoch.len() {
+                self.slot_epoch[idx] = 0;
+                self.rest_pos[idx] = [f32::NAN; 3];
+                self.rest_normal[idx] = [f32::NAN; 3];
+            }
+        }
     }
 
     pub(crate) fn capture_region_with_one_ring(
@@ -299,7 +339,7 @@ impl StrokeSnapshot {
         mesh.ensure_incidence()?;
         let slots = mesh.vertex_slots();
         self.ensure_slot_len(slots)?;
-        try_reserve_to(&mut self.captured, slots)?;
+        try_reserve_extra(&mut self.captured, slots)?;
 
         let mut flat_pos: Vec<f32> = Vec::new();
         let mut flat_nrm: Vec<f32> = Vec::new();
@@ -669,18 +709,18 @@ impl Entry {
     /// Folds a commit's (or undo's or redo's) changes into the BVH's pending
     /// changes, into every subscriber's report, into every field and
     /// section hook and into the normals' pending changes. Any topology or
-    /// vertex-slot change invalidates the lazy stroke snapshot.
+    /// vertex-slot change ends the stroke.
     pub(crate) fn record_changes(&mut self, changes: &ChangeSet) {
         if changes.topology_changed()
             || !changes.vertices_added.is_empty()
             || !changes.vertices_removed.is_empty()
         {
-            self.stroke.invalidate_on_mesh(&mut self.mesh);
+            self.stroke.pause(&mut self.mesh);
         }
         self.record_changes_keeping_stroke(changes);
     }
 
-    /// Like [`Entry::record_changes`], without invalidating `self.stroke`
+    /// Like [`Entry::record_changes`], without ending the stroke
     /// (used by [`Scene::split_stretched`] after updating `self.stroke`
     /// across the new midpoint vertices).
     pub(crate) fn record_changes_keeping_stroke(&mut self, changes: &ChangeSet) {
@@ -1124,7 +1164,7 @@ impl Scene {
         }
         entry.record_changes(patch.changes());
         if !patch.changes().vertices_moved.is_empty() {
-            entry.stroke.invalidate_on_mesh(&mut entry.mesh);
+            entry.stroke.pause(&mut entry.mesh);
         }
         self.history
             .record(&mut self.entries, Change::Edit(id, patch));
@@ -1171,8 +1211,50 @@ impl Scene {
         self.drop_field_unit();
         let reverted = self.history.cancel(&mut self.entries);
         let (done, step) = self.after_corrupted(reverted)?;
+        self.invalidate_all_strokes();
         self.absorb(done);
         self.history.discard(&step, &mut self.entries);
+        Ok(())
+    }
+
+    /// Marks where the open step stands, for [`Scene::cancel_step_to_mark`].
+    /// A step has one mark: a new one replaces the one before, and none
+    /// outlives its step. Does nothing when no step is open.
+    pub fn mark_step(&mut self) {
+        self.drop_field_unit();
+        if self.history.mark(&mut self.entries) {
+            for (_, e) in self.entries.iter_mut() {
+                e.stroke.mark();
+            }
+        }
+    }
+
+    /// Reverts what the open step recorded since [`Scene::mark_step`] (all of
+    /// it when there is no mark), latest first, and keeps the step open with
+    /// the rest: for a run of edits of which one failed, when the step also
+    /// holds what came before the run. Only edits may have been made since:
+    /// a placement or an entry of the application may have merged into one
+    /// before the mark, which stays.
+    ///
+    /// A stroke ([`Scene::capture_stroke_state`]) that was on at the mark goes
+    /// on, unless another one has begun on the mesh since.
+    ///
+    /// # Errors
+    /// As for [`Scene::cancel_step`].
+    pub fn cancel_step_to_mark(&mut self) -> Result<()> {
+        self.drop_field_unit();
+        let marked = self.history.is_marked();
+        let reverted = self.history.cancel_to_mark(&mut self.entries);
+        let (done, tail) = self.after_corrupted(reverted)?;
+        self.absorb(done);
+        for (_, e) in self.entries.iter_mut() {
+            if marked {
+                e.stroke.back_to_mark(&mut e.mesh);
+            } else {
+                e.stroke.invalidate_on_mesh(&mut e.mesh);
+            }
+        }
+        self.history.discard(&tail, &mut self.entries);
         Ok(())
     }
 
@@ -1379,9 +1461,7 @@ impl Scene {
 
     fn invalidate_all_strokes(&mut self) {
         for (_, e) in self.entries.iter_mut() {
-            if e.stroke.is_active_or_materialized() {
-                e.stroke.invalidate_on_mesh(&mut e.mesh);
-            }
+            e.stroke.invalidate_on_mesh(&mut e.mesh);
         }
     }
 
@@ -1393,7 +1473,6 @@ impl Scene {
     /// fill") still reaches its BVH's pending changes and its normals, so
     /// that they match the mesh when it is restored.
     fn absorb(&mut self, done: Vec<Done>) {
-        self.invalidate_all_strokes();
         for d in &done {
             match d {
                 Done::Edit(id, c) => {
@@ -1656,7 +1735,8 @@ impl Scene {
     /// `only_if_missing`, an already-active stroke snapshot stays as it is.
     /// Non-[`Scene::split_stretched`] topology edits, [`Scene::undo`],
     /// [`Scene::redo`], [`Scene::cancel_step`], and [`Scene::compact`]
-    /// invalidate the snapshot cleanly.
+    /// invalidate the snapshot cleanly; [`Scene::cancel_step_to_mark`] brings
+    /// back the one of the mark.
     ///
     /// # Errors
     /// [`SceneError::UnknownMesh`] for a stale id.
@@ -1749,6 +1829,7 @@ impl Scene {
         if patch.is_empty() {
             return Ok(report);
         }
+        entry.stroke.forget(&patch.changes().vertices_added);
         if let Some(prep) = &prepared {
             entry
                 .stroke
@@ -1981,16 +2062,28 @@ impl Scene {
     /// The first BVH or memory error from an update, then
     /// [`SceneError::StaleBvh`].
     pub(crate) fn prepare(&mut self, only: Option<&[MeshId]>) -> Result<()> {
-        let wanted = |id: MeshId| only.is_none_or(|ids| ids.contains(&id));
-        let mut stale = None;
-        for (id, entry) in self.entries.iter_mut() {
-            if !wanted(id) {
-                continue;
-            }
+        let mut stale: Option<MeshId> = None;
+        let mut bring = |id: MeshId, entry: &mut Entry| {
             if entry.mode != UpdateMode::Manual {
                 entry.update_bvh()?;
-            } else if stale.is_none() && !entry.is_current() {
+            } else if !entry.is_current() && stale.is_none_or(|s| id < s) {
                 stale = Some(id);
+            }
+            Ok::<(), SceneError>(())
+        };
+        match only {
+            None => {
+                for (id, entry) in self.entries.iter_mut() {
+                    bring(id, entry)?;
+                }
+            }
+            // By id, not by a search of `only` for every mesh of the scene.
+            Some(ids) => {
+                for &id in ids {
+                    if let Some(entry) = self.entries.get_mut(id) {
+                        bring(id, entry)?;
+                    }
+                }
             }
         }
         match stale {
@@ -2426,6 +2519,12 @@ mod tests {
             .unwrap();
     }
 
+    /// An entry of the application: the edits before and after it are not
+    /// folded into one patch.
+    fn note(scene: &mut Scene) {
+        scene.record_entry(HistoryEntry::default()).unwrap();
+    }
+
     fn assert_valid(scene: &Scene, id: MeshId) {
         let e = scene.entries.get(id).unwrap();
         e.bvh.validate(&e.mesh).unwrap();
@@ -2850,6 +2949,139 @@ mod tests {
     }
 
     #[test]
+    fn cancel_step_to_mark_reverts_what_came_after_it_only() {
+        let mut scene = Scene::new(SceneOptions::default());
+        let a = scene.add_mesh(grid(2), MeshOptions::default()).unwrap();
+        scene.mark_step();
+        assert_eq!(scene.cancel_step_to_mark(), Err(SceneError::StepNotOpen));
+        scene.begin_step();
+        scene.begin_step();
+        lift(&mut scene, a, 0, 1.0);
+        let kept = scene.history.bytes();
+        scene.mark_step();
+        lift(&mut scene, a, 0, 2.0);
+        lift(&mut scene, a, 4, 3.0);
+        let v = scene
+            .edit(a, |tx| tx.add_vertices(&[[5.0, 5.0, 5.0]]))
+            .unwrap();
+        scene.take_changes();
+        scene.cancel_step_to_mark().unwrap();
+        assert_eq!((z(&scene, a, 0), z(&scene, a, 4)), (1.0, 0.0));
+        assert!(!scene.mesh(a).unwrap().is_vertex_alive(v[0]));
+        assert_valid(&scene, a);
+        assert_eq!(scene.take_changes().len(), 1);
+        assert_eq!(scene.history.bytes(), kept);
+        // Nothing after the mark: nothing happens.
+        scene.cancel_step_to_mark().unwrap();
+        assert_eq!(z(&scene, a, 0), 1.0);
+        // The step goes on, as deep as it was, and is undone as one.
+        lift(&mut scene, a, 8, 4.0);
+        assert_eq!(scene.end_step(), Ok(false));
+        assert_eq!(scene.end_step(), Ok(true));
+        assert_eq!(scene.undo_count(), 1);
+        scene.undo().unwrap();
+        assert_eq!((z(&scene, a, 0), z(&scene, a, 8)), (0.0, 0.0));
+        scene.redo().unwrap();
+        assert_eq!((z(&scene, a, 0), z(&scene, a, 8)), (1.0, 4.0));
+        // The mark went with its step. Without one the whole content goes,
+        // and the step stays open, empty.
+        scene.begin_step();
+        lift(&mut scene, a, 1, 7.0);
+        scene.cancel_step_to_mark().unwrap();
+        assert_eq!(z(&scene, a, 1), 0.0);
+        assert_eq!(scene.end_step(), Ok(false));
+        assert_eq!(scene.undo_count(), 1);
+    }
+
+    /// Dabs of a stroke: many edits of the same vertices in one step.
+    #[test]
+    fn a_step_folds_the_edits_of_a_mesh_in_a_row() {
+        let mut scene = Scene::new(SceneOptions::default());
+        let a = scene.add_mesh(grid(2), MeshOptions::default()).unwrap();
+        let b = scene.add_mesh(grid(2), MeshOptions::default()).unwrap();
+        lift(&mut scene, a, 0, 0.5);
+        let one = scene.history.bytes();
+        scene.begin_step();
+        for k in 1..=40 {
+            lift(&mut scene, a, 0, k as f32);
+            // One patch, and one more for what came after the latest mark.
+            assert!(scene.history.bytes() <= one + 2 * one);
+            if k % 10 == 0 {
+                scene.mark_step();
+                assert_eq!(scene.history.bytes(), one + one);
+            }
+        }
+        // Another mesh is not one patch with it, and ends the run.
+        lift(&mut scene, b, 0, 7.0);
+        lift(&mut scene, a, 0, 41.0);
+        lift(&mut scene, a, 1, 1.0);
+        assert_eq!(scene.end_step(), Ok(true));
+        assert_eq!(scene.history.bytes(), one + one + one + 2 * one);
+        scene.take_changes();
+        scene.undo().unwrap();
+        assert_eq!((z(&scene, a, 0), z(&scene, a, 1)), (0.5, 0.0));
+        assert_eq!(z(&scene, b, 0), 0.0);
+        let ch = scene.take_changes();
+        let moved = |k: usize| ch[k].changes.as_ref().unwrap().vertices_moved.clone();
+        assert_eq!((moved(0), moved(1)), (vec![0, 1], vec![0]));
+        scene.redo().unwrap();
+        assert_eq!((z(&scene, a, 0), z(&scene, a, 1)), (41.0, 1.0));
+        assert_eq!(z(&scene, b, 0), 7.0);
+    }
+
+    /// A slot that a step makes and takes back is free as soon as the edits
+    /// are one patch: a long stroke that refines the mesh does not grow it.
+    #[test]
+    fn a_folded_step_reuses_the_slots_it_gave_up() {
+        let mut scene = Scene::new(SceneOptions::default());
+        let a = scene.add_mesh(grid(2), MeshOptions::default()).unwrap();
+        let slots = scene.mesh(a).unwrap().vertex_slots();
+        scene.begin_step();
+        for _ in 0..20 {
+            let v = scene
+                .edit(a, |tx| tx.add_vertices(&[[5.0, 5.0, 5.0]]))
+                .unwrap();
+            scene.edit(a, |tx| tx.remove_vertices(&v)).unwrap();
+        }
+        assert!(scene.mesh(a).unwrap().vertex_slots() <= slots + 2);
+        scene.end_step().unwrap();
+        let free = scene.mesh(a).unwrap().free_vertex_slots().len();
+        assert_eq!(slots + free, scene.mesh(a).unwrap().vertex_slots());
+        assert_eq!(scene.undo(), Ok(true));
+        assert_eq!(scene.redo(), Ok(true));
+        assert_valid(&scene, a);
+    }
+
+    /// Edits that are taken back leave their slots to the mesh, and nothing to
+    /// the step.
+    #[test]
+    fn a_step_does_not_grow_by_what_it_took_back() {
+        let mut scene = Scene::new(SceneOptions::default());
+        let a = scene.add_mesh(grid(2), MeshOptions::default()).unwrap();
+        lift(&mut scene, a, 0, 0.5);
+        let one = scene.history.bytes();
+        scene.begin_step();
+        lift(&mut scene, a, 0, 1.0);
+        for k in 0..10 {
+            scene.mark_step();
+            scene
+                .edit(a, |tx| tx.add_vertices(&[[5.0; 3]; 1000]))
+                .unwrap();
+            scene.cancel_step_to_mark().unwrap();
+            lift(&mut scene, a, 0, k as f32);
+        }
+        // What came before the first of them, and what came since.
+        assert!(scene.history.bytes() <= one + 3 * one);
+        assert_eq!(scene.end_step(), Ok(true));
+        assert_eq!(scene.history.bytes(), one + 2 * one);
+        scene.undo().unwrap();
+        assert_eq!(z(&scene, a, 0), 0.5);
+        scene.redo().unwrap();
+        assert_eq!(z(&scene, a, 0), 9.0);
+        assert_valid(&scene, a);
+    }
+
+    #[test]
     fn new_step_clears_redo() {
         let mut scene = Scene::new(SceneOptions::default());
         let a = scene.add_mesh(grid(2), MeshOptions::default()).unwrap();
@@ -2940,10 +3172,28 @@ mod tests {
         lift(&mut scene, a, 2, 1.0);
         lift(&mut scene, b, 2, 1.0);
         fault::fail_patch_on(2);
-        assert_eq!(scene.cancel_step(), oom.map(|_| ()));
+        let oom = Err(SceneError::Store(StoreError::OutOfMemory));
+        assert_eq!(scene.cancel_step(), oom);
         assert_eq!((z(&scene, a, 2), z(&scene, b, 2)), (1.0, 1.0));
         scene.cancel_step().unwrap();
         assert_eq!((z(&scene, a, 2), z(&scene, b, 2)), (0.0, 0.0));
+
+        // And so is cancelling the end of one, which then goes on as it was.
+        scene.begin_step();
+        lift(&mut scene, a, 0, 5.0);
+        scene.mark_step();
+        lift(&mut scene, a, 2, 1.0);
+        lift(&mut scene, b, 2, 1.0);
+        let held = scene.history.bytes();
+        fault::fail_patch_on(2);
+        assert_eq!(scene.cancel_step_to_mark(), oom);
+        assert_eq!((z(&scene, a, 2), z(&scene, b, 2)), (1.0, 1.0));
+        assert_eq!(scene.history.bytes(), held);
+        scene.cancel_step_to_mark().unwrap();
+        assert_eq!((z(&scene, a, 2), z(&scene, b, 2)), (0.0, 0.0));
+        assert_eq!(z(&scene, a, 0), 5.0);
+        scene.cancel_step().unwrap();
+        assert_eq!(z(&scene, a, 0), 1.0);
     }
 
     #[test]
@@ -3007,6 +3257,7 @@ mod tests {
         let a = scene.add_mesh(grid(2), MeshOptions::default()).unwrap();
         scene.begin_step();
         lift(&mut scene, a, 0, 1.0);
+        note(&mut scene);
         lift(&mut scene, a, 1, 2.0);
         scene.end_step().unwrap();
         scene.take_changes();
@@ -3045,6 +3296,7 @@ mod tests {
         let a = scene.add_mesh(grid(2), MeshOptions::default()).unwrap();
         scene.begin_step();
         lift(&mut scene, a, 0, 1.0);
+        note(&mut scene);
         lift(&mut scene, a, 1, 2.0);
         scene.end_step().unwrap();
         assert_eq!(scene.undo(), Ok(true));
@@ -3072,6 +3324,7 @@ mod tests {
         let a = scene.add_mesh(grid(2), MeshOptions::default()).unwrap();
         scene.begin_step();
         lift(&mut scene, a, 0, 1.0);
+        note(&mut scene);
         lift(&mut scene, a, 1, 2.0);
         scene.take_changes();
         fault::fail_patch_on(2);
@@ -3088,6 +3341,36 @@ mod tests {
         assert_eq!(scene.undo(), Ok(true));
     }
 
+    /// So does cancelling the end of one: the whole step goes, and the slots
+    /// its earlier edits held are free again.
+    #[test]
+    fn corrupted_cancel_to_mark_discards_the_open_step() {
+        let mut scene = Scene::new(SceneOptions::default());
+        let a = scene.add_mesh(grid(2), MeshOptions::default()).unwrap();
+        let b = scene.add_mesh(grid(2), MeshOptions::default()).unwrap();
+        scene.begin_step();
+        let v = scene
+            .edit(a, |tx| tx.add_vertices(&[[5.0, 5.0, 5.0]]))
+            .unwrap();
+        scene.edit(a, |tx| tx.remove_vertices(&v)).unwrap();
+        scene.mark_step();
+        lift(&mut scene, a, 0, 1.0);
+        lift(&mut scene, b, 1, 2.0);
+        scene.take_changes();
+        fault::fail_patch_on(2);
+        fault::fail_patch_on(3);
+        assert_eq!(scene.cancel_step_to_mark(), Err(SceneError::Corrupted));
+        assert_eq!(scene.end_step(), Err(SceneError::StepNotOpen));
+        assert!(!scene.can_undo() && !scene.can_redo());
+        assert_eq!(scene.history.bytes(), 0);
+        let again = scene
+            .edit(a, |tx| tx.add_vertices(&[[6.0, 6.0, 6.0]]))
+            .unwrap();
+        assert_eq!(again, v);
+        lift(&mut scene, a, 2, 1.0);
+        assert_eq!(scene.undo(), Ok(true));
+    }
+
     /// Undoing an open step that fails with `Corrupted` discards it.
     #[test]
     fn corrupted_undo_of_open_step_discards_it() {
@@ -3095,6 +3378,7 @@ mod tests {
         let a = scene.add_mesh(grid(2), MeshOptions::default()).unwrap();
         scene.begin_step();
         lift(&mut scene, a, 0, 1.0);
+        note(&mut scene);
         lift(&mut scene, a, 1, 2.0);
         scene.take_changes();
         fault::fail_patch_on(2);
@@ -3119,9 +3403,10 @@ mod tests {
         scene.begin_step();
         // A removes triangle 0; B and C remove triangles 1 and 2; D adds a
         // vertex (slot 9: the grid's slots are all taken).
-        scene.edit(a, |tx| tx.remove_triangles(&[0])).unwrap();
-        scene.edit(a, |tx| tx.remove_triangles(&[1])).unwrap();
-        scene.edit(a, |tx| tx.remove_triangles(&[2])).unwrap();
+        for t in 0..3 {
+            scene.edit(a, |tx| tx.remove_triangles(&[t])).unwrap();
+            note(&mut scene);
+        }
         let v = scene
             .edit(a, |tx| tx.add_vertices(&[[9.0, 9.0, 9.0]]))
             .unwrap()[0];

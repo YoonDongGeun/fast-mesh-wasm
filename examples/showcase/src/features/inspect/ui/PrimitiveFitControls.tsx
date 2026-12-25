@@ -1,6 +1,6 @@
 // #234 Primitive fitting and datum alignment controls inside the Inspect panel.
 // Binds directly to `EditorDocument.metrology` and `editor.commands.inspect`.
-import type { FittedPrimitiveReport, PrimitiveKindInput } from "fast-mesh-wasm";
+import type { PrimitiveKindInput } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { useState } from "react";
 import {
@@ -12,6 +12,7 @@ import {
 import type { Item } from "../../../editor-core/document/editor-document";
 import { useCommandRunner, useDocument, useEditor } from "../../../editor-core/react";
 import { formatLength, type LengthUnit } from "../../../shared/ux/units";
+import { useFittedPrimitive } from "../../../viewport/ux/use-fitted-primitive";
 
 /** #234 Primitive fitting and datum alignment controls inside the Inspect panel. */
 export function PrimitiveFitControls(props: {
@@ -31,14 +32,12 @@ export function PrimitiveFitControls(props: {
   const [error, setError] = useState<string | null>(null);
 
   const targetItem = item ?? items[0] ?? null;
-  const inspectDomain = store?.scene?.inspect;
-  const canFit = typeof inspectDomain?.fitPrimitive === "function";
+  const canFit = typeof store?.scene?.inspect?.fitPrimitive === "function";
   const canAlign =
-    typeof inspectDomain?.alignToFittedPrimitive === "function" &&
-    targetItem !== null &&
-    !targetItem.locked &&
-    !runner.busy;
-  const fitted: FittedPrimitiveReport | null = metrology.fittedPrimitive?.report ?? null;
+    targetItem !== null && editor.commands.inspect.alignToFittedPrimitive.canExecute({ mesh: targetItem.mesh });
+  const fit = useFittedPrimitive(store);
+  const fitted = fit?.report ?? null;
+  const fittedItem = items.find(({ mesh }) => mesh === fit?.mesh);
   const anyBusy = busy || runner.busy;
 
   const onFit = async () => {
@@ -71,25 +70,16 @@ export function PrimitiveFitControls(props: {
   };
 
   const onAlign = async () => {
-    if (targetItem === null || fitted === null) {
+    if (targetItem === null || !canAlign) {
       return;
     }
     const axisOpt = DATUM_AXIS_OPTIONS.find((a) => a.id === targetAxis) ?? DATUM_AXIS_OPTIONS[0];
-    if (
-      !editor.commands.inspect.alignToFittedPrimitive.canExecute({
-        mesh: targetItem.mesh,
-        primitive: fitted.primitive,
-      })
-    ) {
-      return;
-    }
     setBusy(true);
     setError(null);
     const prevError = editor.runner.getSnapshot().lastError;
     try {
       const placement = await editor.commands.inspect.alignToFittedPrimitive.execute({
         mesh: targetItem.mesh,
-        primitive: fitted.primitive,
         targetAxis: axisOpt.vec,
         targetOrigin: [0, 0, 0],
       });
@@ -178,6 +168,9 @@ export function PrimitiveFitControls(props: {
           {summarizePrimitiveGeometry(fitted.primitive, unit).map((line) => (
             <p key={line}>{line}</p>
           ))}
+          {fittedItem !== undefined && fittedItem !== targetItem ? (
+            <p className="muted small">Fitted to {fittedItem.name}: select that one to align it.</p>
+          ) : null}
         </div>
       ) : null}
 
@@ -201,7 +194,7 @@ export function PrimitiveFitControls(props: {
         <button
           type="button"
           data-action="inspect-align-datum"
-          disabled={anyBusy || targetItem === null || fitted === null || !canAlign}
+          disabled={anyBusy || !canAlign}
           onClick={() => void onAlign()}
         >
           Align Datum

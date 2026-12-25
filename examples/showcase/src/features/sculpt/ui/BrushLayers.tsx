@@ -1,34 +1,33 @@
-// The sculpt brush's viewport side, shown only while a brush or the mask paint
-// is armed (#285: part of the sculpt chunk): the brush cursors, which the
-// stroke and paint drivers place, and the mask's tint on its mesh.
+// What the sculpt tool shows in the viewport: its cursor, and the tint of the
+// mask on its mesh. The tool takes the pointer; this draws.
 import { useFrame } from "@react-three/fiber";
-import type { Scene } from "fast-mesh-wasm";
 import type { MeshBinding } from "fast-mesh-wasm/three";
-import type { WorkerScene } from "fast-mesh-wasm/worker";
-import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
-import type * as THREE from "three";
-import { inspect } from "../../../editor-core/state/readouts";
+import { useLayoutEffect, useRef } from "react";
 import type { Item } from "../../../editor-core/document/types";
-import { useToolState } from "../../../editor-core/react";
-import { useMaskPaint } from "../ux/use-mask-paint";
-import { useSculptStroke } from "../ux/use-sculpt-stroke";
-import type { MaskLiveTracker } from "../ux/mask-protect";
-import type { SculptBrush } from "../ux/sculpt";
-import { makeBrushCursor } from "./brush-cursor";
+import { useDocument, useSubTool, useTool } from "../../../editor-core/react";
+import { inspect } from "../../../editor-core/state/readouts";
+import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
+import { SculptTool } from "../tools/sculpt-tool";
+import {
+  disposeBrushCursor,
+  makeBrushCursor,
+  placeBrushCursor,
+  setBrushDirection,
+  setBrushDyntopoIndicator,
+} from "./brush-cursor";
 import { MaskOverlay } from "./mask-overlay";
 
 /**
- * The sculpt mask's tint on its mesh (see `viewport/mask-overlay.ts`), while
- * a sculpt tool or the mask paint is armed and it is not hidden. A child of
- * the bound mesh, so it hides with it; the frame loop follows the mask and
- * the mesh's triangles (a remesh, an undo), at most one build per frame.
+ * The mask's tint on its mesh, while a brush or the mask is on and it is not
+ * hidden. A child of the bound mesh, so it hides with it; the frame loop follows
+ * the mask and the mesh's triangles (a remesh, an undo), at most one build per frame.
  */
 export function SculptMaskOverlay(props: { item: Item; bound: MeshBinding | null }) {
   const { item, bound } = props;
-  const masked = useToolState((s) => (s.sculptMask?.mesh === item.mesh ? s.sculptMask.vertices : null));
-  const armed = useToolState((s) => s.sculpt !== null || s.maskPaint);
-  const shown = useToolState((s) => s.sculptMaskShown);
-  const on = armed && shown && masked !== null;
+  const masked = useDocument((s) => (s.sculptMask?.mesh === item.mesh ? s.sculptMask.vertices : null));
+  const isSculpting = useSubTool("sculpt") !== null;
+  const shown = useDocument((s) => s.sculptMaskShown);
+  const on = isSculpting && shown && masked !== null;
   const object = bound?.object ?? null;
   const overlayRef = useRef<MaskOverlay | null>(null);
   useLayoutEffect(() => {
@@ -60,52 +59,41 @@ export function SculptMaskOverlay(props: { item: Item; bound: MeshBinding | null
   return null;
 }
 
-/**
- * The sculpt brush on its mesh: the brush cursor (amber), which the stroke
- * driver (`useSculptStroke`) lays on the surface under the pointer while it
- * paints the stroke's dabs.
- */
-export function SculptLayer(props: {
-  scene: Scene | WorkerScene;
-  sculpt: SculptBrush;
-  remesh: boolean;
-  liveRemesh: boolean;
-  maskTracker: MaskLiveTracker;
-}) {
-  const { scene, sculpt, remesh, liveRemesh, maskTracker } = props;
-  const ball = useMemo(() => makeBrushCursor(0xffd166), []);
-  useEffect(() => {
-    return () => {
-      ball.removeFromParent();
-      for (const child of ball.children) {
-        const part = child as THREE.Mesh | THREE.Line;
-        part.geometry.dispose();
-        (part.material as THREE.Material).dispose();
-      }
-    };
-  }, [ball]);
-  useSculptStroke({ scene, sculpt, remesh, liveRemesh, maskTracker, ball });
-  return null;
+const BRUSH_COLOR = 0xffd166;
+const MASK_COLOR = 0x6ea8d9;
+
+/** The brush or the mask that is on, on the surface under the pointer: how large it is, and which way it goes. */
+export function SculptLayer() {
+  const on = useSubTool("sculpt");
+  return on === null ? null : <BrushCursor color={on === "mask" ? MASK_COLOR : BRUSH_COLOR} />;
 }
 
-/**
- * The mask paint on the selected mesh: the paint ball (blue, against sculpt's
- * amber), which `useMaskPaint` lays on the surface under the pointer while it
- * paints the mask.
- */
-export function MaskLayer(props: { scene: Scene | WorkerScene; maskTracker: MaskLiveTracker }) {
-  const { scene, maskTracker } = props;
-  const ball = useMemo(() => makeBrushCursor(0x6ea8d9), []);
-  useEffect(() => {
-    return () => {
-      ball.removeFromParent();
-      for (const child of ball.children) {
-        const part = child as THREE.Mesh | THREE.Line;
-        part.geometry.dispose();
-        (part.material as THREE.Material).dispose();
+/** It follows the pointer without React, as a child of the mesh that it is on. */
+function BrushCursor({ color }: { color: number }) {
+  const { cursor } = useTool(SculptTool);
+  const { bindings } = useViewportRuntime();
+  useLayoutEffect(() => {
+    const drawn = makeBrushCursor(color);
+    const follow = () => {
+      const at = cursor.get();
+      const object = at === null ? undefined : bindings.get(at.mesh)?.object;
+      if (at === null || object === undefined) {
+        drawn.visible = false;
+        return;
       }
+      if (drawn.parent !== object) {
+        object.add(drawn);
+      }
+      placeBrushCursor(drawn, at.point, at.normal, at.radius);
+      setBrushDirection(drawn, at.way);
+      setBrushDyntopoIndicator(drawn, at.detail);
     };
-  }, [ball]);
-  useMaskPaint({ scene, maskTracker, ball });
+    follow();
+    const off = cursor.subscribe(follow);
+    return () => {
+      off();
+      disposeBrushCursor(drawn);
+    };
+  }, [bindings, color, cursor]);
   return null;
 }

@@ -2,113 +2,59 @@
 // Appears right above the bottom ViewportHud whenever faces are selected on the
 // active mesh, providing instant 1-click Delete, Detach as Mesh, Extrude, Smooth,
 // and Clear Selection without switching panels.
-import { useScene } from "fast-mesh-wasm/react";
-import { useState, useSyncExternalStore } from "react";
-import { useEditor, useToolState } from "../../editor-core/react";
-import { runExtrudeFaces } from "../../engine/workbench-ops";
-import {
-  resolveActiveSelectItem,
-  writeMeshFaceSelection,
-} from "../../features/select/ux/face-selection-ops";
-import { EMPTY_U32, sanitizeSelectedTriangles } from "../../features/select/ux/face-sets";
+import type { Scene } from "fast-mesh-wasm";
+import type { WorkerScene } from "fast-mesh-wasm/worker";
+import { selectedFacesOf } from "../../editor-core/document/selected-faces";
+import { useCommandRunner, useEditor } from "../../editor-core/react";
+import { deleteFaces, detachFaces, extrudeFaces } from "../../features/select/ux/face-edits";
+import { useSelectedFaces, useSelectItem } from "../../features/select/ux/use-selected-faces";
+import { EMPTY_U32 } from "../../shared/domain/face-sets";
 import { Icon } from "../../shared/ui/Icons";
 
 export function ViewportSelectionBar() {
-  const { document: doc, view, toolState } = useEditor();
-  const store = useScene();
-  const selectState = useToolState((s) => s.wave6.select);
-  const storeSnap = useSyncExternalStore(store.subscribe, () => store.getSnapshot());
-  const [busy, setBusy] = useState<string | null>(null);
-  void storeSnap;
-
-  const activeItem = resolveActiveSelectItem(doc, store);
-  if (activeItem === null) {
+  const editor = useEditor();
+  const { document, store, view } = editor;
+  const { busy } = useCommandRunner();
+  const item = useSelectItem();
+  const count = useSelectedFaces(item).length;
+  if (item === null || count === 0) {
     return null;
   }
 
-  let selectedTris = selectState.selectedByMesh[activeItem.id] ?? EMPTY_U32;
-  try {
-    const indices = store.scene.views(activeItem.mesh).indices();
-    if (indices) {
-      selectedTris = sanitizeSelectedTriangles(indices, selectedTris);
-    }
-  } catch {
-    return null;
-  }
+  const target = { editor, item };
+  const text = (faces: number) => `${faces.toLocaleString("en")} faces`;
 
-  if (selectedTris.length === 0) {
-    return null;
-  }
-
-  const repair = store.scene.repair;
-
-  const runBarAction = async (key: string, fn: () => Promise<void>) => {
-    if (busy !== null) return;
-    setBusy(key);
-    try {
-      await fn();
-    } catch (err) {
-      view.showToast(`${key} failed: ${err instanceof Error ? err.message : String(err)}`, "warn");
-    } finally {
-      setBusy(null);
+  const onDelete = async () => {
+    const done = await deleteFaces(target);
+    if (done !== undefined) {
+      view.showToast(`Deleted ${text(done.triangles)} (Ctrl+Z to undo)`, "success");
     }
   };
 
-  const onDelete = () =>
-    void runBarAction("Delete", async () => {
-      if (!repair) return;
-      await Promise.resolve(repair.deleteSelectedFaces(activeItem.mesh, selectedTris));
-      writeMeshFaceSelection(toolState, activeItem.id, EMPTY_U32);
-      store.commitFrame();
-      view.pushHistoryStep("Delete Selected Faces", activeItem.name);
-      view.showToast(`Deleted ${selectedTris.length.toLocaleString()} faces (Ctrl+Z to undo)`, "success");
-    });
+  const onDetach = async () => {
+    const done = await detachFaces(target, `${item.name} (Detached)`);
+    if (done !== undefined) {
+      view.showToast(`Detached ${text(done.triangles)} as "${done.item.name}"`, "success");
+    }
+  };
 
-  const onDetach = () =>
-    void runBarAction("Detach", async () => {
-      if (!repair) return;
-      store.beginStep();
-      try {
-        const res = await Promise.resolve(repair.splitSelectedFaces(activeItem.mesh, selectedTris));
-        const adopted = doc.adoptSceneMesh(store, res.detached, `${activeItem.name} (Detached)`);
-        writeMeshFaceSelection(toolState, activeItem.id, EMPTY_U32);
-        store.commitFrame();
-        view.pushHistoryStep("Detach Selected Faces", adopted.name);
-        view.showToast(`Detached ${selectedTris.length.toLocaleString()} faces as "${adopted.name}"`, "success");
-      } finally {
-        store.endStep();
-      }
-    });
-
-  const onExtrude = () =>
-    void runBarAction("Extrude", async () => {
-      const dist = Math.max(0.25, Math.round(activeItem.radius * 0.08 * 100) / 100);
-      await runExtrudeFaces({
-        store,
-        mesh: activeItem.mesh,
-        triangles: selectedTris,
-        options: {
-          distance: dist,
-          direction: "region",
-        },
-      });
-      writeMeshFaceSelection(toolState, activeItem.id, EMPTY_U32);
-      store.commitFrame();
-      view.pushHistoryStep("Extrude Selected Faces", activeItem.name);
-      view.showToast(`Extruded ${selectedTris.length.toLocaleString()} faces by ${dist} mm`, "success");
-    });
+  const onExtrude = async () => {
+    const distance = Math.max(0.25, Math.round(item.radius * 0.08 * 100) / 100);
+    const done = await extrudeFaces(target, distance);
+    if (done !== undefined) {
+      view.showToast(`Extruded ${text(done.triangles)} by ${distance} mm`, "success");
+    }
+  };
 
   const onSmooth = () =>
-    void runBarAction("Smooth", async () => {
-      if (!repair) return;
-      const next = await Promise.resolve(repair.smoothSelectionBoundary(activeItem.mesh, selectedTris, 2));
-      writeMeshFaceSelection(toolState, activeItem.id, next);
-      view.showToast(`Smoothed selection boundary (${next.length.toLocaleString()} faces)`, "info");
+    editor.runner.run({ label: "Smooth Selection", recordHistory: false }, async () => {
+      const { repair } = store.scene as Scene | WorkerScene;
+      const next = await repair.smoothSelectionBoundary(item.mesh, selectedFacesOf(editor, item), 2);
+      document.setSelectedFaces(item.id, next);
+      view.showToast(`Smoothed selection boundary (${text(next.length)})`, "info");
     });
 
-  const onClear = () => {
-    writeMeshFaceSelection(toolState, activeItem.id, EMPTY_U32);
-  };
+  const onClear = () => document.setSelectedFaces(item.id, EMPTY_U32);
 
   return (
     <div
@@ -117,9 +63,9 @@ export function ViewportSelectionBar() {
       aria-label="Face selection actions"
       data-viewport-selection-bar
     >
-      <span className="vsb-count" data-vsb-count={selectedTris.length}>
+      <span className="vsb-count" data-vsb-count={count}>
         <Icon name="select" size={13} />
-        <strong>{selectedTris.length.toLocaleString("en")}</strong>
+        <strong>{count.toLocaleString("en")}</strong>
         <span>faces</span>
       </span>
       <span className="hud-divider" aria-hidden="true" />
@@ -127,9 +73,9 @@ export function ViewportSelectionBar() {
         type="button"
         className="hud-btn danger"
         data-vsb-action="delete"
-        disabled={busy !== null || !repair}
+        disabled={busy}
         title="Delete selected faces"
-        onClick={onDelete}
+        onClick={() => void onDelete()}
       >
         <Icon name="trash" size={13} />
         <span>Delete</span>
@@ -138,9 +84,9 @@ export function ViewportSelectionBar() {
         type="button"
         className="hud-btn"
         data-vsb-action="detach"
-        disabled={busy !== null || !repair}
+        disabled={busy}
         title="Detach selected faces into a new mesh"
-        onClick={onDetach}
+        onClick={() => void onDetach()}
       >
         <Icon name="copy" size={13} />
         <span>Detach as Mesh</span>
@@ -149,9 +95,9 @@ export function ViewportSelectionBar() {
         type="button"
         className="hud-btn"
         data-vsb-action="extrude"
-        disabled={busy !== null || !repair}
+        disabled={busy}
         title="Extrude selected faces along normals"
-        onClick={onExtrude}
+        onClick={() => void onExtrude()}
       >
         <Icon name="arrowRight" size={13} />
         <span>Extrude</span>
@@ -160,9 +106,9 @@ export function ViewportSelectionBar() {
         type="button"
         className="hud-btn"
         data-vsb-action="smooth"
-        disabled={busy !== null || !repair}
+        disabled={busy}
         title="Smooth face selection boundary"
-        onClick={onSmooth}
+        onClick={() => void onSmooth()}
       >
         <Icon name="sparkles" size={13} />
         <span>Smooth</span>
@@ -172,7 +118,7 @@ export function ViewportSelectionBar() {
         type="button"
         className="hud-btn"
         data-vsb-action="clear"
-        disabled={busy !== null}
+        disabled={busy}
         title="Clear face selection"
         onClick={onClear}
       >

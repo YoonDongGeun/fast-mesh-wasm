@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
-// The polyline wiring (#268), on the real engine: the Inspect panel's three
-// Keep buttons, the rows in the mesh list, the polyline panel's tools with
-// their units and reports, the palette entries, the tabs the panel is on, and
-// what the viewport layer draws (and that rays pass through it).
+// The polyline wiring (#268), on the real engine: the Inspect panels' three
+// Keep buttons, the rows in the list, the polyline panel's tools with
+// their units and reports, the palette entries, and what the viewport layer
+// draws (and that rays pass through it).
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { SceneProvider } from "fast-mesh-wasm/react";
 import { createSceneStore, type SceneStore } from "fast-mesh-wasm/store";
-import { act, createElement } from "react";
+import { act, createElement, Fragment, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import * as THREE from "three";
 import type { LineSegments2 } from "three/addons/lines/LineSegments2.js";
@@ -15,10 +15,10 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { init, Scene } from "../../../packages/fast-mesh-wasm/dist/web.js";
 import type { Engine } from "../src/app/App";
 import { MeshTopTools, MeshToolStrip } from "../src/editors/mesh/MeshToolStrip";
-import { MeshList } from "../src/features/home/ui/MeshList";
-import { InspectPanel } from "../src/features/inspect/ui/InspectPanel";
-import { queueSurfaceTap, surfacePathIdle } from "../src/features/inspect/ux/surface-path-actions";
-import { surfacePathOf } from "../src/features/inspect/ux/surface-paths";
+import type { ToolId } from "../src/editor-core/tool-catalog";
+import { InspectMetrologyTool } from "../src/features/inspect/tools/inspect-metrology-tool";
+import { MetrologyPanel } from "../src/features/inspect/ui/MetrologyPanel";
+import { SectionPanel } from "../src/features/inspect/ui/SectionPanel";
 import { PolylineLines } from "../src/features/polylines/ui/PolylineLayer";
 import { PolylineList } from "../src/features/polylines/ui/PolylineList";
 import { PolylinePanel } from "../src/features/polylines/ui/PolylinePanel";
@@ -29,9 +29,10 @@ import type { Loader } from "../src/io/loader";
 import { formatLength } from "../src/shared/ux/units";
 import type { EditorFileActions } from "../src/shell/editors/registry";
 import { buildCommandPaletteItems } from "../src/shell/ux/command-registry";
-import { tabMatchesSlot } from "../src/shell/ux/workbench-tabs";
 import { EditorProvider } from "../src/editor-core/react";
 import { createTestEditor } from "./helpers/editor-harness";
+import { tap } from "./helpers/pointer";
+import { WhileOpen } from "./helpers/tools";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -53,7 +54,8 @@ afterEach(async () => {
 const SQUARE = { points: [0, 0, 0, 25.4, 0, 0, 25.4, 25.4, 0, 0, 25.4, 0], closed: true };
 const LINE = { points: [0, 0, 0, 50.8, 0, 0], closed: false };
 
-async function mount() {
+/** Every panel shows, or, as in the page, the one whose tool is open. */
+async function mount(panels: "all" | "open" = "all") {
   const scene = new Scene();
   const store = createSceneStore(scene);
   const { editor } = createTestEditor({ store, followStore: false });
@@ -67,6 +69,8 @@ async function mount() {
   const container = document.createElement("div");
   document.body.appendChild(container);
   let root: Root;
+  const panel = (tool: ToolId, node: ReactNode) =>
+    panels === "all" ? createElement(Fragment, null, node) : createElement(WhileOpen, { tool }, node);
   const nothing = () => {};
   const engine: Engine = { mode: "local", scene, threads: () => 1, isolated: false };
   const loader = {} as Loader;
@@ -88,18 +92,10 @@ async function mount() {
           { editor },
           createElement(MeshTopTools, { editor, engine, loader, files, onOpenHelp: nothing }),
           createElement(MeshToolStrip, {}),
-          createElement(MeshList, {
-            onLoad: nothing,
-            onCancelLoad: nothing,
-            onLoadPhantom: nothing,
-            onLoadSample: nothing,
-            onLoadDemo: nothing,
-            onFocus: nothing,
-            onFocusBox: (box) => void focused.push(box),
-            polylineList: createElement(PolylineList, { onFocusBox: (box) => void focused.push(box) }),
-          }),
-          createElement(InspectPanel, { scene: scene as never }),
-          createElement(PolylinePanel),
+          createElement(PolylineList, { onFocusBox: (box) => void focused.push(box) }),
+          panel("inspectSection", createElement(SectionPanel, { scene: scene as never })),
+          panel("inspectMetrology", createElement(MetrologyPanel)),
+          panel("polylines", createElement(PolylinePanel)),
         ),
       ),
     );
@@ -143,9 +139,9 @@ const polylineAction = (root: ParentNode, name: string) => q<HTMLButtonElement>(
 const report = (root: ParentNode) => root.querySelector("[data-polyline-report]")?.textContent ?? null;
 const undo = (store: SceneStore) => act(async () => store.undo());
 
-describe("keeping from the Inspect panel", () => {
+describe("keeping from the Inspect panels", () => {
   it("keeps section contours, the section plane's contours and a surface path", async () => {
-    const { editor, scene, store, container } = await mount();
+    const { editor, store, container } = await mount();
     expect(container.querySelector("[data-polyline-list]")).toBeNull();
     expect(container.querySelector("[data-panel=polylines]")!.textContent).toContain("Keep section contours");
 
@@ -162,7 +158,7 @@ describe("keeping from the Inspect panel", () => {
     expect(editor.document.getSnapshot().polylines).toHaveLength(2);
 
     // The section plane.
-    await act(async () => editor.toolState.setInspectTool("section"));
+    await act(async () => editor.openTool("inspectSection", "section"));
     await click(q(container, '[data-action="section-enable"]'));
     await act(async () => void store.commitFrame());
     await click(q(container, '[data-action="section-keep"]'));
@@ -174,14 +170,12 @@ describe("keeping from the Inspect panel", () => {
     const keep = () => q<HTMLButtonElement>(container, '[data-action="path-keep"]');
     expect(keep().disabled).toBe(true);
     await click(q(container, '[data-action="path-pick"]'));
+    const drawn = () => editor.toolbox.get(InspectMetrologyTool)!.path.getSnapshot().path;
     await act(async () => {
-      for (const dir of [[0.4, 0.8, 0.2], [-0.5, 0.7, 0.4], [0.1, 0.6, -0.8]]) {
-        const n = Math.hypot(...dir);
-        const u = dir.map((x) => x / n) as [number, number, number];
-        const hit = scene.raycast([2 * u[0], 2 * u[1], 2 * u[2]], [-u[0], -u[1], -u[2]])!;
-        void queueSurfaceTap(editor, scene as never, Promise.resolve(hit));
+      for (const eye of [[1, 2, 0.5], [-1, 1.4, 0.8], [0.25, 1.5, -2]] as const) {
+        expect(tap(editor, eye, [0, 0, 0])).toBe(true);
       }
-      await surfacePathIdle(editor);
+      await vi.waitFor(() => expect(drawn()?.points).toHaveLength(3));
     });
     expect(keep().disabled).toBe(false);
     await click(keep());
@@ -189,11 +183,11 @@ describe("keeping from the Inspect panel", () => {
     const path = editor.document.getSnapshot().polylines.find((p) => p.name === "Ball path")!;
     expect(path.closed).toBe(false);
     await click(q(container, '[data-action="path-close"]'));
-    await act(async () => void (await surfacePathIdle(editor)));
+    await act(() => vi.waitFor(() => expect(drawn()?.closed).toBe(true)));
     await click(keep());
     expect(editor.document.getSnapshot().polylines.find((p) => p.name === "Ball path 2")!.closed).toBe(true);
     // The path itself is still there, and each Keep is an undo step.
-    expect(surfacePathOf(editor).getSnapshot().path).not.toBeNull();
+    expect(drawn()).not.toBeNull();
     await undo(store);
     await undo(store);
     expect(editor.document.getSnapshot().polylines.map((p) => p.name)).toEqual(["Ball contour 1", "Ball contour 2", "Section"]);
@@ -333,14 +327,11 @@ describe("the polyline panel", () => {
     vi.unstubAllGlobals();
   });
 
-  it("is on the Mesh Edit and Inspect tabs, with toolstrip buttons and palette entries", async () => {
-    const { editor, store, container, item } = await mount();
-    expect(tabMatchesSlot("edit", "polylines") && tabMatchesSlot("inspect", "polylines")).toBe(true);
-    expect(tabMatchesSlot("sculpt", "polylines")).toBe(false);
+  it("has a toolstrip button, and palette entries that open the panel their button is in", async () => {
+    const { editor, store, container, item } = await mount("open");
+    const shows = () => [editor.toolbox.getSnapshot().tool, editor.view.getSnapshot().activeTab];
     await act(async () => editor.view.setActiveTab("edit"));
     q(container, '[data-tool-btn="polylines"]');
-    await act(async () => editor.view.setActiveTab("inspect"));
-    q(container, '[data-tool-btn="inspectMetrology"]');
     const commands = () =>
       buildCommandPaletteItems({
         editor,
@@ -351,25 +342,37 @@ describe("the polyline panel", () => {
         ortho: false,
         units: "mm",
         onSelectItem: () => {},
-        onSetMode: () => {},
         onResetView: () => {},
         onUndo: () => {},
         onRedo: () => {},
         onOpenHelp: () => {},
       });
     const command = (id: string) => commands().find((c) => c.id === `polyline:${id}`)!;
+    const names = () => editor.document.getSnapshot().polylines.map((p) => p.name);
     expect(command("tube").disabled).toBe(true);
     await act(async () => void keepCurves(editor.document, store, [SQUARE], "Cut"));
     expect(command("tube").disabled).toBe(false);
-    await act(async () => editor.view.setActiveTab("inspect"));
+    await act(async () => editor.view.setActiveTab("repair"));
     await act(async () => command("offset").run());
-    // It shows on the tab that was open.
-    expect(editor.view.getSnapshot().activeTab).toBe("inspect");
-    expect(editor.document.getSnapshot().polylines).toHaveLength(2);
-    await act(async () => editor.view.setActiveTab("home"));
+    expect(shows()).toEqual(["polylines", "edit"]);
+    expect(names()).toHaveLength(2);
     await act(async () => command("simplify").run());
-    expect(editor.view.getSnapshot().activeTab).toBe("edit");
     expect(report(container)).toContain("Simplify: ");
+
+    // The Keep buttons are in the panels of the tools that make the curves.
+    await act(async () => editor.openTool("inspectSection", "section"));
+    await click(q(container, '[data-action="section-enable"]'));
+    await act(async () => editor.closeTool());
+    await act(async () => command("section-keep").run());
+    expect(shows()).toEqual(["inspectSection", "inspect"]);
+    expect(names()).toHaveLength(3);
+    expect(names()).toContain("Section");
+    for (const keep of ["inspect-keep-contours", "path-keep"]) {
+      await act(async () => editor.closeTool());
+      await act(async () => command(keep).run());
+      expect(shows()).toEqual(["inspectMetrology", "inspect"]);
+      expect(names()).toHaveLength(3); // There is nothing to keep.
+    }
     const ids = commands().map((c) => c.id);
     expect(new Set(ids).size).toBe(ids.length);
   });

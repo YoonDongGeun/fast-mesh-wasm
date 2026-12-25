@@ -1,7 +1,7 @@
 // The gizmo on the selected mesh: the mesh bindings it attaches to, as
-// `<FastMesh onBind>` delivers them, and its drag wiring. A TransformControls
-// gizmo moves the mesh through `attachTransformControls` (one undo step per
-// drag); a scale drag lands as one `applyMeshScale` on release.
+// `<FastMesh onBind>` delivers them, and its drag wiring. Each drag is an edit:
+// a move or turn goes to the mesh as it happens, through
+// `attachTransformControls`; a scale lands as one `applyMeshScale` on release.
 import { useThree } from "@react-three/fiber";
 import type { MeshHandle } from "fast-mesh-wasm";
 import { useScene } from "fast-mesh-wasm/react";
@@ -9,12 +9,16 @@ import { attachTransformControls, type MeshBinding } from "fast-mesh-wasm/three"
 import { useCallback, useEffect, useState } from "react";
 import type { TrackballControls } from "three/addons/controls/TrackballControls.js";
 import { TransformControls } from "three/addons/controls/TransformControls.js";
-import type { ReleaseLock } from "../../editor-core";
+import type { Edit, ReleaseLock } from "../../editor-core";
 import { useEditor } from "../../editor-core/react";
 import type { GizmoMode } from "../../editor-core/state/types";
 import { applyMeshScale, scaleFactor } from "../../shared/domain/transform-math";
+import { editedDrags } from "./gizmo-edit";
 import { isExtraFinger } from "./touch";
 import { useViewportRuntime } from "./viewport-runtime";
+
+/** What a drag is called in the history. */
+const DRAG_LABEL: Record<GizmoMode, string> = { translate: "Move", rotate: "Rotate", scale: "Scale" };
 
 /** Each mesh's binding, as `<FastMesh onBind>` delivers it (`onBind`): for the gizmo, and as `runtime.bindings`. */
 export function useMeshBindings(): {
@@ -86,12 +90,30 @@ export function useGizmoDrag(params: {
     const helper = controls.getHelper();
     scene.add(helper);
     controls.attach(bound.object);
-    const detach = isScale ? null : attachTransformControls(controls, store.scene, bound);
+    const lifetime = new AbortController();
+    const begin = (mesh: MeshHandle) =>
+      editor.edits.begin({
+        label: DRAG_LABEL[controls.mode],
+        detail: editor.document.itemOf(mesh)?.name,
+        changes: [mesh],
+        signal: lifetime.signal,
+      });
+    const detach = isScale ? null : attachTransformControls(controls, editedDrags(store.scene, begin), bound);
     if (isScale) {
       controls.setMode("scale");
     }
     // What the object has before a scale drag: not 1 on a mesh with a scale of its own.
     const startScale = bound.object.scale.clone();
+    let scaling: Edit | null = null;
+    const landScale = async (edit: Edit, factor: [number, number, number]) => {
+      await edit.ready;
+      if (!edit.signal.aborted) {
+        await applyMeshScale(store, bound.mesh, factor).catch((err: unknown) => {
+          editor.view.showFailure(edit.label, err);
+          throw err;
+        });
+      }
+    };
     let releaseNavLock: ReleaseLock | null = null;
     const onDragging = (e: { value: unknown }) => {
       const active = e.value === true;
@@ -106,21 +128,14 @@ export function useGizmoDrag(params: {
       runtime.setDragging(active);
       if (isScale && active) {
         startScale.copy(bound.object.scale);
+        scaling = begin(bound.mesh);
       }
       if (isScale && !active) {
-        const [sx, sy, sz] = scaleFactor(startScale, bound.object.scale);
+        const factor = scaleFactor(startScale, bound.object.scale);
         bound.object.scale.copy(startScale);
-        if (
-          Number.isFinite(sx) &&
-          Number.isFinite(sy) &&
-          Number.isFinite(sz) &&
-          sx > 0 &&
-          sy > 0 &&
-          sz > 0 &&
-          (Math.abs(sx - 1) > 1e-4 || Math.abs(sy - 1) > 1e-4 || Math.abs(sz - 1) > 1e-4)
-        ) {
-          void applyMeshScale(store, bound.mesh, [sx, sy, sz]);
-        }
+        const scales = factor.every((s) => Number.isFinite(s) && s > 0) && factor.some((s) => Math.abs(s - 1) > 1e-4);
+        void scaling?.commit(scales ? landScale(scaling, factor) : undefined);
+        scaling = null;
       }
     };
     controls.addEventListener("dragging-changed", onDragging);
@@ -132,7 +147,8 @@ export function useGizmoDrag(params: {
       }
       canvas.removeEventListener("pointercancel", onCancel);
       controls.removeEventListener("dragging-changed", onDragging);
-      detach?.();
+      detach?.(); // A move in hand is kept.
+      lifetime.abort(); // A scale is not.
       bound.object.scale.copy(startScale);
       controls.detach();
       scene.remove(helper);

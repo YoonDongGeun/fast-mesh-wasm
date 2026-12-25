@@ -8,13 +8,11 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { MeshHandle } from "fast-mesh-wasm";
 import { useScene, useSelection, useStoreSelector } from "fast-mesh-wasm/react";
 import { meshState } from "fast-mesh-wasm/store";
-import { useDocument, useToolState, useView } from "../../editor-core/react";
-import type { ActiveToolId, Item } from "../../editor-core/state/types";
+import { useDocument, useToolHint, useView } from "../../editor-core/react";
+import type { Item } from "../../editor-core/state/types";
+import type { ToolId } from "../../editor-core/tool-catalog";
 import { VOLUME_PRESETS } from "../../features/ct/ux/volume-presets";
 import { CollisionControllerProvider } from "../../features/collision/ux/collision-controller";
-import { useSurfacePath } from "../../features/inspect/ux/surface-paths";
-import { useAlignTool } from "../../features/transform/ux/align-state";
-import { usePlacementTool } from "../../features/transform/ux/placement-picks";
 import { liveMembers } from "../../features/collision/ux/groups";
 import {
   CreatePrimitiveDialog,
@@ -34,7 +32,7 @@ import { ViewportRuntime, ViewportRuntimeProvider } from "../../viewport/ux/view
 import { MeshToolStrip } from "./MeshToolStrip";
 import { MeshViewportMeshOverlays, MeshViewportSceneLayers } from "./MeshViewportLayers";
 import { SceneTreePanel } from "./SceneTreePanel";
-import { ToolDrawer } from "./ToolDrawer";
+import { ToolDrawer, useShownPanel } from "./ToolDrawer";
 import { ViewportColorbar } from "./ViewportColorbar";
 import { ViewportContextMenu } from "./ViewportContextMenu";
 import { ViewportHud } from "./ViewportHud";
@@ -44,7 +42,7 @@ import "./mesh-editor.css";
 
 export function MeshEditorWorkspace(props: EditorContextProps) {
   const { editor, engine, loader, files } = props;
-  const { document: doc, view, toolState } = editor;
+  const { document: doc, view } = editor;
 
   const store = useScene();
   const [selection, select] = useSelection();
@@ -55,7 +53,6 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
   const items = useDocument((s) => s.items);
   const mode = useView((s) => s.gizmoMode);
   const wireframe = useView((s) => s.wireframe);
-  const onSetMode = useCallback((next: typeof mode) => view.setGizmoMode(next), [view]);
   const onResetView = useCallback(() => editor.scene.camera.resetView(), [editor]);
   const onFocus = useCallback(
     (
@@ -73,14 +70,11 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
     },
     [editor, view],
   );
-  const multi = useDocument((s) => s.multi);
   const meshGroups = useDocument((s) => s.meshGroups);
-  const activeTool = useView((s) => s.activeTool);
-  const rightVisible = useView((s) => s.rightVisible);
   const toast = useView((s) => s.toast);
   const shadingMode = useView((s) => s.shadingMode);
   const ortho = useView((s) => s.cameraProjection === "orthographic");
-  const grouped = useToolState((s) => s.collisionMode === "group");
+  const grouped = useDocument((s) => s.collisionMode === "group");
   const members = useDocument((s) => s.group.members);
 
   const [vpMenu, setVpMenu] = useState<{ x: number; y: number; targets: Item[] } | null>(null);
@@ -105,31 +99,31 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
     [items, selection],
   );
   useEffect(() => {
-    const cur = toolState.getSnapshot().volumeMpr;
+    const cur = view.getSnapshot().volumeMpr;
     if (cur !== null && !items.some((i) => i.volumeId === cur.volumeId)) {
-      toolState.setVolumeMpr(null);
+      view.setVolumeMpr(null);
     }
-  }, [toolState, items]);
+  }, [view, items]);
   useEffect(() => {
     if (selectedVolumeItem === null || selectedVolumeItem.volumeId === null) {
       return;
     }
     const vid = selectedVolumeItem.volumeId;
-    if (toolState.getSnapshot().volumeMpr?.volumeId === vid) {
+    if (view.getSnapshot().volumeMpr?.volumeId === vid) {
       return;
     }
     let alive = true;
     loader
       .fetchVolume(vid)
       .then((payload) => {
-        if (!alive || toolState.getSnapshot().volumeMpr?.volumeId === vid) {
+        if (!alive || view.getSnapshot().volumeMpr?.volumeId === vid) {
           return;
         }
         const suggested =
           selectedVolumeItem.preset === null
             ? -1
             : VOLUME_PRESETS.findIndex((p) => p.name === selectedVolumeItem.preset);
-        toolState.setVolumeMpr({
+        view.setVolumeMpr({
           volumeId: vid,
           slices: {
             axial: Math.floor((payload.slices - 1) / 2),
@@ -146,7 +140,7 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
     return () => {
       alive = false;
     };
-  }, [toolState, loader, selectedVolumeItem]);
+  }, [view, loader, selectedVolumeItem]);
 
   const coloredAnalyzeMembers = useMemo(() => {
     const seen = new Set<MeshHandle>();
@@ -168,42 +162,20 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
   const hoverMembers = grouped ? members : coloredAnalyzeMembers;
   const leftVisible = useView((s) => s.leftVisible);
   const leftWidth = useView((s) => s.leftWidth);
-  const brushPick = useToolState((s) => s.brushPick);
-  const picking = brushPick !== null && brushPick.point === null ? brushPick.mesh : null;
-  const sculpt = useToolState((s) => s.sculpt);
-  const maskPaint = useToolState((s) => s.maskPaint);
-  const wave6SelectTool = useToolState((s) => s.wave6.select.activeTool);
-  const wave6DeformTool = useToolState((s) => s.wave6.deform.activeTool);
-  const wave6PrintTool = useToolState((s) => s.wave6.printPrep.activeTool);
-  const placementPick = usePlacementTool(editor, (s) => s.pick);
-  const landmarkPick = useAlignTool(editor, (s) => s.landmarks?.picking === true);
-  const surfacePick = useSurfacePath(editor, (s) => s.armed);
-  const segmentCut = useToolState((s) => s.segmentCut);
+  const toolHint = useToolHint(coarsePointer);
 
   const openToolForTargets = useCallback(
-    (tool: ActiveToolId, targets: readonly Item[]) => {
+    (tool: ToolId, targets: readonly Item[]) => {
       if (targets[0] && selection !== targets[0].mesh) {
         editor.select(targets[0].mesh, false);
       }
-      if (tool === "sculpt") {
-        view.setActiveTab("sculpt");
-      } else if (tool === "repair") {
-        view.setActiveTab("repair");
-      } else if (tool === "planeCut" || tool === "segmentCut" || tool === "simplify") {
-        view.setActiveTab("edit");
-      } else if (tool === "inspect") {
-        view.setActiveTab("inspect");
-      } else if (tool === "export") {
-        view.setActiveTab("home");
-      }
       editor.openTool(tool);
     },
-    [editor, view, selection],
+    [editor, selection],
   );
 
   // Delegate 3D right-click raycasting to the viewport adapter hook (zero Three.js in UI shell).
   useContextMenuRaycast({
-    scene: engine.scene,
     itemCount: items.length,
     selection,
     select,
@@ -211,7 +183,7 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
     runtime: viewportRuntime,
   });
 
-  const hasDrawer = activeTool !== null && rightVisible;
+  const hasDrawer = useShownPanel() !== null;
   const isMenuIsolated =
     vpMenu !== null &&
     vpMenu.targets.length > 0 &&
@@ -272,7 +244,6 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
           <ViewportQuickBar
             mode={mode}
             wireframe={wireframe}
-            onSetMode={onSetMode}
             onResetView={onResetView}
           />
           <ViewportColorbar />
@@ -283,7 +254,6 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
             wireframe={wireframe}
             selection={selection}
             hasItems={items.length > 0}
-            onSetMode={onSetMode}
             onResetView={onResetView}
             onFocusSelection={() => {
               if (selection !== null) onFocus(selection);
@@ -305,29 +275,21 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
               shadingMode={shadingMode}
               hasHidden={hiddenCount > 0}
               isIsolated={isMenuIsolated}
-              onSetMode={onSetMode}
               onOpenTool={(tool) => openToolForTargets(tool, vpMenu.targets)}
               onCreateAnalyzeGroup={() => {
-                const handles = vpMenu.targets.map((t) => t.mesh);
-                if (handles.length < 2) return;
-                const baseName =
-                  vpMenu.targets.length === 2
-                    ? `${vpMenu.targets[0].name.replace(/\.[^.]+$/, "")} ↔ ${vpMenu.targets[1].name.replace(/\.[^.]+$/, "")}`
-                    : `Analyze (${vpMenu.targets.length})`;
-                const id = doc.createAnalyzeGroup(handles, baseName);
-                if (id !== null) {
-                  for (const m of handles) {
-                    store.setDisplay(m, { visible: true });
+                const members = vpMenu.targets.map((t) => t.mesh);
+                editor.edits.whenIdle(() => {
+                  const name = editor.commands.scene.createAnalyzeGroup.execute(members);
+                  if (name !== undefined) {
+                    view.showToast(`Created analyze group "${name}"`, "success");
                   }
-                  view.showToast(`Created analyze group "${baseName}"`, "success");
-                }
+                });
               }}
               onOpenBoolean={() => {
                 if (vpMenu.targets.length === 2) {
                   const pair = vpMenu.targets.map((t) => t.mesh);
                   editor.select(pair[0], false);
                   doc.setMulti(pair);
-                  view.setActiveTab("edit");
                   editor.openTool("boolean");
                 }
               }}
@@ -357,21 +319,20 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
                 );
               }}
               onToggleLocked={(targets, locked) => {
-                for (const t of targets) {
-                  editor.commands.scene.setLocked.execute(locked, t.mesh);
-                }
-                view.showToast(locked ? "Transform locked" : "Transform unlocked", "info");
+                editor.commands.scene.setLocked.execute(
+                  locked,
+                  targets.map((t) => t.mesh),
+                );
+                view.showToast(locked ? "Locked" : "Unlocked", "info");
               }}
-              onDuplicate={(item) => {
-                const cloned = editor.commands.scene.duplicate.execute(item.mesh);
-                if (cloned !== undefined) {
-                  view.showToast(`Duplicated "${item.name}"`, "success");
-                }
-              }}
+              onDuplicate={(item) =>
+                editor.edits.whenIdle(() => {
+                  if (editor.commands.scene.duplicate.execute(item.mesh) !== undefined) {
+                    view.showToast(`Duplicated "${item.name}"`, "success");
+                  }
+                })
+              }
               onMirror={(item) => {
-                if (!editor.commands.scene.mirror.canExecute("x", item.mesh)) {
-                  return;
-                }
                 const prevError = editor.runner.getSnapshot().lastError;
                 void editor.commands.scene.mirror.execute("x", item.mesh).then((ok) => {
                   if (ok === true) {
@@ -384,15 +345,15 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
                   }
                 });
               }}
-              onRemove={(targets) => {
-                editor.commands.scene.remove.execute(targets.map((t) => t.mesh));
-                view.showToast(
-                  targets.length === 1
-                    ? `Removed "${targets[0].name}" (Ctrl+Z to undo)`
-                    : `Removed ${targets.length} meshes (Ctrl+Z to undo)`,
-                  "info",
-                );
-              }}
+              onRemove={(targets) =>
+                editor.edits.whenIdle(() => {
+                  const removed = editor.commands.scene.remove.execute(targets.map((t) => t.mesh));
+                  if (removed !== undefined && removed.length > 0) {
+                    const what = removed.length === 1 ? `"${removed[0].name}"` : `${removed.length} meshes`;
+                    view.showToast(`Removed ${what} (Ctrl+Z to undo)`, "info");
+                  }
+                })
+              }
               onResetView={onResetView}
               onClose={() => setVpMenu(null)}
             />
@@ -424,21 +385,7 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
 
           <p className="hint" data-viewport-hint>
             {viewportHint({
-              sculpting: sculpt !== null,
-              maskPaint,
-              selectTool: wave6SelectTool,
-              deformTool: wave6DeformTool,
-              printTool: wave6PrintTool,
-              picking: picking !== null,
-              placementPick: placementPick !== null,
-              landmarkPick,
-              surfacePick,
-              segmentCut: {
-                armed: segmentCut.armed,
-                mode: segmentCut.mode,
-                pointCount: segmentCut.mode === "line" ? segmentCut.linePoints.length : segmentCut.seeds.length,
-              },
-              activeTool,
+              tool: toolHint,
               selected: selection !== null,
               coarse: coarsePointer,
             })}

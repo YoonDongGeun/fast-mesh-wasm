@@ -1,5 +1,5 @@
 // The quality report (#257): one mesh's object info, its repair analysis and
-// the active inspect map's readouts, as an HTML page or a CSV file. Rows are
+// the shown inspect map's readouts, as an HTML page or a CSV file. Rows are
 // built once (`qualityReportRows`) and both formats print them: the HTML
 // with the app's readout formatting, the CSV at full precision, every length
 // in the display unit (the rows hold mm). Pure: no scene, no `document`.
@@ -7,12 +7,8 @@ import type { AnalysisSummary } from "../../../shared/domain/repair-metrics";
 import { type LengthUnit, toDisplayArea, toDisplayLength, toDisplayVolume, formatArea, formatLength, formatVolume } from "../../../shared/ux/units";
 import { formatDistance } from "../../collision/ux/collision-math";
 import { formatCoord } from "./inspect-tools";
-import { QUALITY_METRICS } from "./inspect-maps";
+import { QUALITY_METRICS, type ShownInspectMap } from "./inspect-maps";
 import { boxSize, type MeshInfo } from "./object-info";
-import type { inspectMapProbe } from "./use-inspect-maps";
-
-/** The shown inspect map, as `inspectMapProbe` publishes it (names, not handles). */
-export type ShownInspectMap = NonNullable<(typeof inspectMapProbe)["shown"]>;
 
 /** How a row's value prints: a count, a length (one number or a point), an area, a volume, degrees, a plain ratio or text. */
 export type ReportValueKind = "count" | "length" | "area" | "volume" | "degrees" | "ratio" | "text";

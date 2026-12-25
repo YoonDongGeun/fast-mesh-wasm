@@ -3,8 +3,7 @@
 // mesh and then its match on the fixed one, and kept in each mesh's local
 // render frame, so their markers stay on the meshes when they move. The
 // symmetry plane is kept in its mesh's local frame too, and drawn as a quad
-// over the mesh's bounds. The armed pick and the plane live in the app state
-// (`alignTool`), shared by the panel and the viewport layer.
+// over the mesh's bounds.
 import type { CoarseAlignMethod, IcpObjective, LandmarkPair, MeshHandle, RegistrationReport, Vec3 } from "fast-mesh-wasm";
 import type { LandmarkSet, LandmarkSide } from "../../../shared/domain/align-types";
 import {
@@ -19,20 +18,24 @@ import {
   worldPoint,
 } from "../../../shared/domain/placement-math";
 
-export { ALIGN_COMMANDS, type LandmarkSet, type LandmarkSide, type SymmetryPlaneShown } from "./align-state";
 export { invertAffine, planeToLocal, planeToWorld, transformPlane };
 
 /** The fewest pairs a landmark alignment takes. */
 export const MIN_LANDMARK_PAIRS = 3;
 
-/** An empty set of pairs between `moving` and `fixed`, picking. */
+/** An empty set of pairs between `moving` and `fixed`. */
 export function startLandmarks(moving: MeshHandle, fixed: MeshHandle): LandmarkSet {
-  return { moving, fixed, movingPoints: [], fixedPoints: [], picking: true };
+  return { moving, fixed, movingPoints: [], fixedPoints: [] };
 }
 
-/** The mesh the next click lands on: the moving mesh starts each pair, the fixed one completes it. */
+/** The side the next click is for: the moving mesh starts each pair, the fixed one completes it. */
 export function nextLandmarkSide(set: LandmarkSet): LandmarkSide {
   return set.movingPoints.length > set.fixedPoints.length ? "fixed" : "moving";
+}
+
+/** The mesh the next click is for. */
+export function landmarkTarget(set: LandmarkSet): MeshHandle {
+  return set[nextLandmarkSide(set)];
 }
 
 /** How many pairs have both points. */
@@ -59,12 +62,12 @@ export function removeLastLandmark(set: LandmarkSet): LandmarkSet {
   return set;
 }
 
-/** What the next click should land on. */
+/** What to click next. */
 export function landmarkPrompt(set: LandmarkSet, movingName: string, fixedName: string): string {
   const pair = set.fixedPoints.length + 1;
   return nextLandmarkSide(set) === "moving"
-    ? `Pair ${pair}: click a point on the moving mesh (${movingName}).`
-    : `Pair ${pair}: click the matching point on the fixed mesh (${fixedName}).`;
+    ? `Pair ${pair}: click a point on the moving mesh (${movingName})`
+    : `Pair ${pair}: click the matching point on the fixed mesh (${fixedName})`;
 }
 
 /**
@@ -117,33 +120,19 @@ export function landmarksProblem(set: LandmarkSet): string | null {
   return null;
 }
 
-/** The complete pairs as world points, through each mesh's column-major world matrix. */
-export function landmarkPairs(
-  set: LandmarkSet,
-  movingMatrix: ArrayLike<number>,
-  fixedMatrix: ArrayLike<number>,
-): LandmarkPair[] {
-  const n = completePairs(set);
-  const out: LandmarkPair[] = [];
-  for (let i = 0; i < n; i++) {
-    const m = set.movingPoints[i];
-    const f = set.fixedPoints[i];
-    out.push({
-      source: worldPoint(movingMatrix, m[0], m[1], m[2]),
-      target: worldPoint(fixedMatrix, f[0], f[1], f[2]),
-    });
-  }
-  return out;
+/** The complete pairs, each point in its own mesh's coordinates. */
+export function landmarkPairs(set: LandmarkSet): LandmarkPair[] {
+  return set.movingPoints.slice(0, completePairs(set)).map((source, i) => ({ source, target: set.fixedPoints[i] }));
 }
 
-/** Each complete pair's world distance at the given world matrices. */
+/** Each complete pair's distance in the world, with the meshes at these column-major world matrices. */
 export function landmarkResiduals(
   set: LandmarkSet,
   movingMatrix: ArrayLike<number>,
   fixedMatrix: ArrayLike<number>,
 ): number[] {
-  return landmarkPairs(set, movingMatrix, fixedMatrix).map(({ source, target }) =>
-    Math.hypot(source[0] - target[0], source[1] - target[1], source[2] - target[2]),
+  return landmarkPairs(set).map(({ source, target }) =>
+    Math.hypot(...sub(worldPoint(movingMatrix, ...source), worldPoint(fixedMatrix, ...target))),
   );
 }
 

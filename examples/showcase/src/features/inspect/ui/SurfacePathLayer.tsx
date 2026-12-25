@@ -1,21 +1,19 @@
-// The geodesic and path picks' viewport layer (#252): a ball on each source
-// and each path point (the first one in its own colour), the path as a white
-// line with a dark edge, just off the surface on both sides (and faintly
+// What `InspectMetrologyTool` holds, in the viewport (#252): a ball on each
+// source and each path point (the first one in its own colour), the path as a
+// white line with a dark edge, just off the surface on both sides (and faintly
 // through the mesh, so its hidden parts still show), its length on a label
-// beside its end, and the geodesic map's iso-lines. Everything is in world
-// coordinates, so it stays put while the camera moves. The taps are
-// `useSurfacePickPointer`'s.
-import type { SceneStore } from "fast-mesh-wasm/store";
+// beside its end, and the distance map's iso-lines while the map shows.
+// Everything is in world coordinates.
 import { useEffect, useLayoutEffect, useMemo } from "react";
 import * as THREE from "three";
 import { LineMaterial } from "three/addons/lines/LineMaterial.js";
 import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
-import { useDocument, useEditor, useView } from "../../../editor-core/react";
+import { useDocument, useStoreSlice, useTool, useView } from "../../../editor-core/react";
 import { drawOrigin } from "../../../shared/ux/draw-origin";
 import { formatLength } from "../../../shared/ux/units";
-import { pathLength, pathSegments, SURFACE_LINE_OFFSET, useSurfacePath } from "../ux/surface-paths";
-import { useSurfacePickPointer } from "../ux/use-surface-pick";
+import { InspectMetrologyTool } from "../tools/inspect-metrology-tool";
+import { pathLength, pathSegments, SURFACE_LINE_OFFSET } from "../ux/surface-paths";
 
 const SOURCE_COLOR = 0xf472b6;
 const PATH_COLOR = 0xffffff;
@@ -27,18 +25,19 @@ const BALL = 0.02;
 const LINE_PX = 2.5;
 const EDGE_PX = 5;
 
-export function SurfacePathLayer(props: { store: SceneStore }) {
-  const { store } = props;
-  const editor = useEditor();
-  useSurfacePickPointer(editor, store);
-  const tool = useSurfacePath(editor, (s) => s);
+export function SurfacePathLayer() {
+  const tool = useTool(InspectMetrologyTool);
+  const map = useStoreSlice(tool.sources, (s) => s);
+  const { mesh, path } = useStoreSlice(tool.path, (s) => s);
+  useDocument((s) => s.surfaceFieldValues); // Another colouring may take the map's place.
+  const isoLines = tool.sources.shown === null ? null : map.isoLines;
   const items = useDocument((s) => s.items);
   const units = useView((s) => s.units);
   const parts = useMemo(() => buildParts(), []);
   useEffect(() => () => parts.dispose(), [parts]);
 
   useLayoutEffect(() => {
-    const radius = items.find((i) => i.mesh === tool.mesh)?.radius ?? 1;
+    const radius = items.find((i) => i.mesh === (map.mesh ?? mesh))?.radius ?? 1;
     const r = radius > 0 ? radius : 1;
     parts.markers.clear();
     const ball = (p: readonly number[], color: THREE.Material) => {
@@ -53,10 +52,9 @@ export function SurfacePathLayer(props: { store: SceneStore }) {
         parts.markers.add(m);
       }
     };
-    for (const s of tool.sources) {
+    for (const s of map.sources) {
       ball(s.point, parts.sourceMaterial);
     }
-    const path = tool.path;
     path?.points.forEach((p, i) => ball(p.point, i === 0 ? parts.firstMaterial : parts.pathPointMaterial));
 
     const offset = r * SURFACE_LINE_OFFSET;
@@ -72,8 +70,8 @@ export function SurfacePathLayer(props: { store: SceneStore }) {
     setFat(parts.pathEdge, both);
     setFat(parts.pathLine, both);
     setFat(parts.pathThrough, pathSegments(path, 0, around));
-    parts.iso.position.set(...tool.isoAround);
-    setLines(parts.iso, tool.isoLines ?? new Float32Array(0));
+    parts.iso.position.set(...(isoLines?.around ?? [0, 0, 0]));
+    setLines(parts.iso, isoLines?.segments ?? new Float32Array(0));
 
     if (path !== null && path.legs.length > 0) {
       const at = path.closed ? path.points[0].point : path.points[path.points.length - 1].point;
@@ -82,7 +80,7 @@ export function SurfacePathLayer(props: { store: SceneStore }) {
     } else {
       parts.label.sprite.visible = false;
     }
-  }, [parts, tool.mesh, tool.sources, tool.path, tool.isoLines, tool.isoAround, items, units]);
+  }, [parts, map.mesh, map.sources, mesh, path, isoLines, items, units]);
 
   return <primitive object={parts.group} />;
 }

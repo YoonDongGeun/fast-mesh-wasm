@@ -4,6 +4,7 @@
 // around its turned local box. Read in slices that yield to the event loop:
 // a scene of many large meshes stays interactive while it runs.
 import type { MeshHandle, SceneLike, Vec3 } from "fast-mesh-wasm";
+import { sameMatrix } from "../../../shared/domain/placement-math";
 import { type Pause, yieldToEventLoop } from "../../select/ux/face-criteria";
 import type { WorldBounds } from "../../transform/ux/placement-math";
 
@@ -106,15 +107,6 @@ async function readBox(
     }
   }
   return min[0] <= max[0] ? { min, max } : null;
-}
-
-function sameMatrix(a: ArrayLike<number>, b: ArrayLike<number>): boolean {
-  for (let k = 0; k < 16; k++) {
-    if (a[k] !== b[k]) {
-      return false;
-    }
-  }
-  return true;
 }
 
 /**

@@ -6,12 +6,13 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { EditorDocument } from "../src/editor-core/document/editor-document";
-import { EditorProvider, useDocument, useToolState, useView } from "../src/editor-core/react";
+import { EditorProvider, useDocument, useStoreSlice, } from "../src/editor-core/react";
 import { SceneTreePanel } from "../src/editors/mesh/SceneTreePanel";
 import { createTestEditor } from "./helpers/editor-harness";
 import { GroupMode } from "../src/features/collision/ui/GroupMode";
 import { contactHeatmap } from "fast-mesh-wasm/store";
-import { SculptToolbox } from "../src/features/sculpt/ui/Toolbox";
+
+vi.mock("../src/features/home/ui/mesh-preview", () => ({ useMeshPreview: () => ({ url: null, empty: false }) }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -72,7 +73,7 @@ describe("Shift-Select Right-Click Analyze Groups & Sculpt Topology Modes", () =
     const store = createSceneStore(mock.scene);
     const contactGroupSpy = vi.spyOn(store, "setContactGroup");
     const displaySpy = vi.spyOn(store, "setDisplay");
-    const { editor, document: doc, toolState } = createTestEditor({ store, followStore: false, trackHistory: false });
+    const { editor, document: doc } = createTestEditor({ store, followStore: false, trackHistory: false });
     const upper = addSampleMesh(doc, store, "UpperJaw.stl");
     const lower = addSampleMesh(doc, store, "LowerJaw.stl");
     const scan = addSampleMesh(doc, store, "ArchBase.stl");
@@ -143,7 +144,7 @@ describe("Shift-Select Right-Click Analyze Groups & Sculpt Topology Modes", () =
     expect(groups[0].name).toBe("UpperJaw ↔ LowerJaw");
     expect(groups[0].colored).toBe(true);
     expect(groups[0].members).toEqual([upper.mesh, lower.mesh]);
-    expect(toolState.getSnapshot().collisionMode).toBe("pair");
+    expect(doc.getSnapshot().collisionMode).toBe("pair");
     expect(contactGroupSpy).toHaveBeenCalledWith(
       `showcase-named-${groups[0].id}`,
       expect.objectContaining({ meshes: [upper.mesh, lower.mesh] }),
@@ -172,71 +173,19 @@ describe("Shift-Select Right-Click Analyze Groups & Sculpt Topology Modes", () =
     expect(displaySpy).toHaveBeenCalledWith(scan.mesh, { visible: true });
   });
 
-  it("switches clearly between Vertex Only, Edge Split, and Dyntopo sculpt modes", async () => {
-    const mock = createAnalyzeMockScene();
-    const store = createSceneStore(mock.scene);
-    const { editor, document: doc, toolState, dispose } = createTestEditor({ store, followStore: false, trackHistory: false });
-    const item = addSampleMesh(doc, store, "SculptTarget.stl");
-    const container = document.createElement("div");
-    document.body.appendChild(container);
-    let root: Root;
-
-    await act(async () => {
-      root = createRoot(container);
-      root.render(
-        createElement(
-          SceneProvider,
-          { store },
-          createElement(EditorProvider, { editor }, createElement(SculptToolbox, { selection: item.mesh })),
-        ),
-      );
-    });
-    cleanups.push(async () => {
-      await act(async () => root.unmount());
-      container.remove();
-      dispose();
-      store.dispose();
-    });
-
-    const vertexBtn = container.querySelector('[data-action="sculpt-topology-vertex"]') as HTMLButtonElement;
-    const splitBtn = container.querySelector('[data-action="sculpt-topology-split"]') as HTMLButtonElement;
-    const dyntopoBtn = container.querySelector('[data-action="sculpt-topology-dyntopo"]') as HTMLButtonElement;
-
-    await act(async () => {
-      dyntopoBtn.click();
-    });
-    expect(toolState.getSnapshot().sculptDyntopo).toBe(true);
-    expect(dyntopoBtn.getAttribute("aria-pressed")).toBe("true");
-
-    await act(async () => {
-      splitBtn.click();
-    });
-    expect(toolState.getSnapshot().sculptDyntopo).toBe(false);
-    expect(toolState.getSnapshot().sculptLiveRemesh).toBe(true);
-    expect(splitBtn.getAttribute("aria-pressed")).toBe("true");
-
-    await act(async () => {
-      vertexBtn.click();
-    });
-    expect(toolState.getSnapshot().sculptDyntopo).toBe(false);
-    expect(toolState.getSnapshot().sculptLiveRemesh).toBe(false);
-    expect(toolState.getSnapshot().sculptRemesh).toBe(false);
-    expect(vertexBtn.getAttribute("aria-pressed")).toBe("true");
-  });
-
   it("handles Analyze Distance banner, overlapping Analyze Groups, and Tune drawer handoff without SceneStore collision errors", async () => {
     const mock = createAnalyzeMockScene();
     const store = createSceneStore(mock.scene);
     const contactGroupSpy = vi.spyOn(store, "setContactGroup");
-    const { editor, document: doc, view, toolState } = createTestEditor({ store, followStore: false, trackHistory: false });
+    const { editor, document: doc, view } = createTestEditor({ store, followStore: false, trackHistory: false });
     const upper = addSampleMesh(doc, store, "UpperJaw.stl");
     const lower = addSampleMesh(doc, store, "LowerJaw.stl");
     const scan = addSampleMesh(doc, store, "ArchBase.stl");
 
     function Harness() {
       const items = useDocument((s) => s.items);
-      const activeTool = useView((s) => s.activeTool);
-      const collisionMode = useToolState((s) => s.collisionMode);
+      const activeTool = useStoreSlice(editor.toolbox, (s) => s.tool);
+      const collisionMode = useDocument((s) => s.collisionMode);
       const group = useDocument((s) => s.group);
       const heat = contactHeatmap({ depth: 0.5, gap: 0.5, tolerance: 0.02, exactDepth: true });
       return createElement(
@@ -297,7 +246,7 @@ describe("Shift-Select Right-Click Analyze Groups & Sculpt Topology Modes", () =
 
     const g1 = doc.getSnapshot().meshGroups[0];
     expect(g1.colored).toBe(true);
-    expect(toolState.getSnapshot().collisionMode).toBe("pair");
+    expect(doc.getSnapshot().collisionMode).toBe("pair");
 
     // 2. Shift-select UpperJaw + ArchBase -> create a second overlapping Analyze Group without throwing
     await act(async () => {
@@ -321,8 +270,8 @@ describe("Shift-Select Right-Click Analyze Groups & Sculpt Topology Modes", () =
     await act(async () => {
       tuneBtn.click();
     });
-    expect(view.getSnapshot().activeTool).toBe("collision");
-    expect(toolState.getSnapshot().collisionMode).toBe("group");
+    expect(editor.toolbox.getSnapshot().tool).toBe("collision");
+    expect(doc.getSnapshot().collisionMode).toBe("group");
     expect(contactGroupSpy).toHaveBeenCalledWith("showcase", expect.objectContaining({ meshes: [upper.mesh, scan.mesh] }));
 
     // 4. Closing Collision tool releases "showcase" and restores "showcase-named-2" without throwing
@@ -334,76 +283,5 @@ describe("Shift-Select Right-Click Analyze Groups & Sculpt Topology Modes", () =
       `showcase-named-${afterSecond[1].id}`,
       expect.objectContaining({ meshes: [upper.mesh, scan.mesh] }),
     );
-  });
-
-  it("defaults sculpt to Vertex Only with averageNormal inflate and supports radius presets, co-directed filter, and Reset to Defaults", async () => {
-    const mock = createAnalyzeMockScene();
-    const store = createSceneStore(mock.scene);
-    const { editor, document: doc, toolState, dispose } = createTestEditor({ store, followStore: false, trackHistory: false });
-    const item = addSampleMesh(doc, store, "Tooth.stl");
-
-    expect(toolState.getSnapshot().sculptLiveRemesh).toBe(false);
-    expect(toolState.getSnapshot().sculptDyntopo).toBe(false);
-    expect(toolState.getSnapshot().sculptMethods.inflate).toBe("averageNormal");
-
-    const container = document.createElement("div");
-    document.body.appendChild(container);
-    let root: Root;
-
-    await act(async () => {
-      root = createRoot(container);
-      root.render(
-        createElement(
-          SceneProvider,
-          { store },
-          createElement(EditorProvider, { editor }, createElement(SculptToolbox, { selection: item.mesh })),
-        ),
-      );
-    });
-    cleanups.push(async () => {
-      await act(async () => root.unmount());
-      container.remove();
-      dispose();
-      store.dispose();
-    });
-
-    // Arm Inflate card
-    const inflateBtn = container.querySelector('[data-action="sculpt-tool-inflate"]') as HTMLButtonElement;
-    await act(async () => {
-      inflateBtn.click();
-    });
-    expect(toolState.getSnapshot().sculpt?.tool).toBe("inflate");
-
-    // Click radius preset pill -> updates armed brush radius
-    const presets = [...container.querySelectorAll('[data-action="sculpt-radius-preset"]')] as HTMLButtonElement[];
-    expect(presets.length).toBe(4);
-    const firstVal = Number(presets[0].dataset.preset);
-    await act(async () => {
-      presets[0].click();
-    });
-    expect(toolState.getSnapshot().sculpt?.radius).toBeCloseTo(firstVal, 5);
-
-    // Toggle "Edit Only Co-directed Surface" -> sets normalAngle filter
-    const coDirected = container.querySelector('[data-action="sculpt-codirected"]') as HTMLInputElement;
-    await act(async () => {
-      coDirected.click();
-    });
-    expect(toolState.getSnapshot().sculptFilter.kind).toBe("normalAngle");
-
-    // Enable Edge Split, then click Reset to Defaults -> restores Vertex Only + averageNormal + none filter
-    const splitBtn = container.querySelector('[data-action="sculpt-topology-split"]') as HTMLButtonElement;
-    await act(async () => {
-      splitBtn.click();
-    });
-    expect(toolState.getSnapshot().sculptLiveRemesh).toBe(true);
-
-    const resetBtn = container.querySelector('[data-action="sculpt-reset-defaults"]') as HTMLButtonElement;
-    await act(async () => {
-      resetBtn.click();
-    });
-    expect(toolState.getSnapshot().sculptLiveRemesh).toBe(false);
-    expect(toolState.getSnapshot().sculptDyntopo).toBe(false);
-    expect(toolState.getSnapshot().sculptMethods.inflate).toBe("averageNormal");
-    expect(toolState.getSnapshot().sculptFilter.kind).toBe("none");
   });
 });

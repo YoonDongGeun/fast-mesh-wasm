@@ -1,4 +1,5 @@
 // Mesh snapshot extraction, cloning, mirroring, and shared Scene/WorkerScene bridge helpers.
+// What changes the scene runs inside the caller's edit.
 import type { EditOp, MeshHandle, Placement, Scene, SceneLike } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
@@ -191,48 +192,6 @@ export function addSnapshot(scratch: Scene, snap: LiveMeshSnapshot): MeshHandle 
 }
 
 /**
- * Runs `work` inside one history step: committed when it settles, reverted
- * when it throws (the meshes it added or removed leave or rejoin the list;
- * `app` is null for work that adds and removes none).
- */
-export async function inOneStep<T>(
-  store: SceneStore,
-  app: Pick<MeshRegistrationPort, "syncMeshes"> | null,
-  work: () => Promise<T>,
-): Promise<T> {
-  let stepOpen = false;
-  let cancelled = false;
-  const unsub =
-    typeof store.onHistory === "function"
-      ? store.onHistory((event) => {
-          if (event.type === "cancel") {
-            cancelled = true;
-            stepOpen = false;
-          }
-        })
-      : () => {};
-  try {
-    store.beginStep();
-    stepOpen = true;
-    const value = await work();
-    if (stepOpen && !cancelled) {
-      stepOpen = false;
-      store.endStep();
-    }
-    return value;
-  } catch (err) {
-    if (stepOpen && !cancelled) {
-      stepOpen = false;
-      store.cancelStep();
-      app?.syncMeshes(store);
-    }
-    throw err;
-  } finally {
-    unsub();
-  }
-}
-
-/**
  * Replaces an existing mesh's geometry in `store` via one `store.edit` batch using world
  * coordinates (used when WorkerScene falls back to the synchronous `Scene` bridge).
  */
@@ -283,7 +242,7 @@ export async function replaceMeshGeometryLocal(
 
 /**
  * Clones an existing mesh's live geometry, attributes, and placement as
- * `"<name> copy"`, in one undo step (undo removes the copy).
+ * `"<name> copy"`, and selects the copy.
  */
 export function duplicateMesh(store: SceneStore, app: MeshRegistrationPort, item: MeshItemPort): MeshItemPort {
   const snap = extractLiveMeshData(store.scene, item.mesh);
@@ -295,17 +254,8 @@ export function duplicateMesh(store: SceneStore, app: MeshRegistrationPort, item
     volumeId: item.volumeId,
     preset: item.preset,
   };
-  store.beginStep();
-  let copy: MeshItemPort;
-  try {
-    copy = app.addMesh(store, loaded, { undoable: true });
-    applyPlacementToStore(store, copy.mesh, snap.placement);
-  } catch (err) {
-    store.cancelStep();
-    app.syncMeshes(store);
-    throw err;
-  }
-  store.endStep();
+  const copy = app.addMesh(store, loaded, { undoable: true });
+  applyPlacementToStore(store, copy.mesh, snap.placement);
   const srcColoring = store.getSnapshot().meshes.get(item.mesh)?.display.coloring ?? null;
   if (srcColoring !== null) {
     store.setDisplay(copy.mesh, { coloring: { ...srcColoring } });
@@ -323,7 +273,7 @@ export interface MirrorPlane {
 /**
  * Mirrors a mesh across the chosen local X/Y/Z axis, or across a world plane, and
  * reverses every live triangle winding `(a, b, c) -> (a, c, b)` so outward normals
- * are preserved, in a single undo step.
+ * are preserved.
  */
 export async function mirrorMesh(store: SceneStore, mesh: MeshHandle, across: MirrorAxis | MirrorPlane): Promise<void> {
   const plane = typeof across === "string" ? null : across;

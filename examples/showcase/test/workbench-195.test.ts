@@ -1,8 +1,8 @@
 import type { Editor } from "../src/editor-core";
 // @vitest-environment jsdom
 // React + JSDOM component and workflow tests for Issue #195:
-// ModelingPanel, AlignPanel, InspectPanel surface fields, TransformPanel,
-// MeshList Duplicate & Mirror, WorkbenchDomains, Help, and Camera state.
+// ModelingPanel, AlignPanel, ColorMapsPanel surface fields, TransformPanel,
+// Duplicate & Mirror commands, Help, and Camera state.
 import type {
   Analysis,
   CutReport,
@@ -32,14 +32,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CameraPreset, Item } from "../src/editor-core/state/types";
 import { HelpOverlay } from "../src/shell/ui/Help";
 import { AlignPanel } from "../src/features/transform/ui/AlignPanel";
-import { InspectPanel } from "../src/features/inspect/ui/InspectPanel";
-import { MeshList } from "../src/features/home/ui/MeshList";
+import { ColorMapsPanel } from "../src/features/inspect/ui/ColorMapsPanel";
 import { EditorProvider } from "../src/editor-core/react";
 import { ModelingPanel } from "../src/features/mesh-edit/ui/ModelingPanel";
 import { createTestEditor } from "./helpers/editor-harness";
 import { TransformPanel } from "../src/features/transform/ui/TransformPanel";
-import { WorkbenchDomains } from "../src/shell/ui/WorkbenchDomains";
-import { domainMatchesPanel } from "../src/shell/ux/workbench-domains";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -464,6 +461,15 @@ async function setInputValue(input: HTMLInputElement, value: string): Promise<vo
   });
 }
 
+/** Types `value` into a field that applies it on Enter. */
+async function enterValue(input: HTMLInputElement, value: string): Promise<void> {
+  await act(async () => input.focus());
+  await setInputValue(input, value);
+  await act(async () => {
+    input.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Enter" }));
+  });
+}
+
 async function setSelectValue(select: HTMLSelectElement, value: string): Promise<void> {
   const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")?.set;
   await act(async () => {
@@ -608,7 +614,7 @@ describe("Issue #195 Panel UI & Component Tests (JSDOM)", () => {
     expect(scene.placement(m1.mesh).translation).toEqual([5, 0, 0]);
   });
 
-  it("InspectPanel switches surface field modes (distance, thickness, meanCurvature, gaussianCurvature, none) and colormap/range", async () => {
+  it("ColorMapsPanel switches surface field modes (distance, thickness, meanCurvature, gaussianCurvature, none) and colormap/range", async () => {
     const { scene } = createFakeSyncScene();
     const store = createSceneStore(scene);
     const { editor, dispose } = createTestEditor({ store, followStore: false, trackHistory: false });
@@ -618,7 +624,7 @@ describe("Issue #195 Panel UI & Component Tests (JSDOM)", () => {
     addTestItem(store, editor, "ShellB");
     store.select(m0.mesh);
 
-    const container = await mountComponent(store, createElement(InspectPanel, { scene }), editor);
+    const container = await mountComponent(store, createElement(ColorMapsPanel), editor);
 
     for (const mode of ["distance", "thickness", "meanCurvature", "gaussianCurvature"] as const) {
       await clickElement(container.querySelector<HTMLButtonElement>(`[data-inspect-field-mode="${mode}"]`)!);
@@ -655,7 +661,7 @@ describe("Issue #195 Panel UI & Component Tests (JSDOM)", () => {
       editor,
     );
 
-    await setInputValue(container.querySelector<HTMLInputElement>('[data-transform-pos="x"]')!, "25.4");
+    await enterValue(container.querySelector<HTMLInputElement>('[data-transform-pos="x"]')!, "25.4");
     expect(scene.placement(box.mesh).translation[0]).toBeCloseTo(25.4, 4);
 
     await act(async () => {
@@ -663,12 +669,14 @@ describe("Issue #195 Panel UI & Component Tests (JSDOM)", () => {
     });
     expect(Number(container.querySelector<HTMLInputElement>('[data-transform-pos="x"]')!.value)).toBeCloseTo(1, 3);
 
-    await setInputValue(container.querySelector<HTMLInputElement>('[data-transform-rot="y"]')!, "45");
+    await enterValue(container.querySelector<HTMLInputElement>('[data-transform-rot="y"]')!, "45");
     expect(scene.placement(box.mesh).rotation[0]).toBeCloseTo(Math.SQRT1_2, 4);
 
     // Uncheck Uniform and apply non-uniform scale
     await setCheckboxValue(container.querySelector<HTMLInputElement>("[data-transform-scale-uniform]")!, false);
-    await setInputValue(container.querySelector<HTMLInputElement>('[data-transform-scale="z"]')!, "2");
+    const scaleZ = container.querySelector<HTMLInputElement>('[data-transform-scale="z"]')!;
+    await act(async () => scaleZ.focus());
+    await setInputValue(scaleZ, "2");
     await clickElement(container.querySelector<HTMLButtonElement>("[data-transform-scale-apply]")!);
     await act(async () => Promise.resolve());
     const b = scene.bounds(box.mesh)!;
@@ -678,7 +686,7 @@ describe("Issue #195 Panel UI & Component Tests (JSDOM)", () => {
     expect(mode).toBe("scale");
   });
 
-  it("MeshList Duplicate clones geometry/UVs/placement and Mirror flips axis with reversed triangle winding", async () => {
+  it("Duplicate clones geometry/UVs/placement and Mirror flips axis with reversed triangle winding", async () => {
     const { scene } = createFakeSyncScene();
     const store = createSceneStore(scene);
     const { editor, dispose } = createTestEditor({ store, followStore: false, trackHistory: false });
@@ -688,20 +696,7 @@ describe("Issue #195 Panel UI & Component Tests (JSDOM)", () => {
     store.setPlacement(item.mesh, { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [4, 5, 6] });
     store.select(item.mesh);
 
-    const container = await mountComponent(
-      store,
-      createElement(MeshList, {
-        onLoad: () => {},
-        onCancelLoad: () => {},
-        onLoadPhantom: () => {},
-        onLoadSample: () => {},
-        onLoadDemo: () => {},
-        onFocus: () => {},
-      }),
-      editor,
-    );
-
-    await clickElement(container.querySelector<HTMLButtonElement>('[data-action="mesh-duplicate"]')!);
+    editor.commands.scene.duplicate.execute();
     const items = editor.document.getSnapshot().items;
     expect(items.length).toBe(2);
     expect(items[1].name).toBe("Widget copy");
@@ -709,14 +704,12 @@ describe("Issue #195 Panel UI & Component Tests (JSDOM)", () => {
     expect(Array.from(scene.views(items[1].mesh).uvs()!)).toEqual(Array.from(scene.views(item.mesh).uvs()!));
 
     const firstTriBefore = Array.from(scene.views(items[1].mesh).indices().slice(0, 3));
-    await setSelectValue(container.querySelector<HTMLSelectElement>('[data-action="mirror-axis"]')!, "y");
-    await clickElement(container.querySelector<HTMLButtonElement>('[data-action="mesh-mirror"]')!);
-    await act(async () => Promise.resolve());
+    expect(await editor.commands.scene.mirror.execute("y")).toBe(true);
     const firstTriAfter = Array.from(scene.views(items[1].mesh).indices().slice(0, 3));
     expect(firstTriAfter).toEqual([firstTriBefore[0], firstTriBefore[2], firstTriBefore[1]]);
   });
 
-  it("updates Camera projection/presets state, WorkbenchDomains mapping, and Help shortcut table", async () => {
+  it("updates Camera projection/presets state, and Help shortcut table", async () => {
     const { editor, dispose } = createTestEditor();
     cleanups.push(dispose);
     expect(editor.view.getSnapshot().cameraProjection).toBe("perspective");
@@ -727,24 +720,9 @@ describe("Issue #195 Panel UI & Component Tests (JSDOM)", () => {
       expect(editor.view.getSnapshot().cameraPresetRequest?.preset).toBe(preset);
     }
 
-    expect(domainMatchesPanel("boolean", "modeling")).toBe(true);
-    expect(domainMatchesPanel("remesh", "modeling")).toBe(true);
-    expect(domainMatchesPanel("align", "align")).toBe(true);
-
-    let active = "mesh" as Parameters<typeof WorkbenchDomains>[0]["activeDomain"];
     const { scene } = createFakeSyncScene();
     const store = createSceneStore(scene);
     cleanups.push(() => store.dispose());
-    const domContainer = await mountComponent(
-      store,
-      createElement(WorkbenchDomains, { activeDomain: active, onSelectDomain: (d) => (active = d) }),
-    );
-    const booleanBtn = Array.from(domContainer.querySelectorAll<HTMLButtonElement>("button")).find((btn) =>
-      /boolean/i.test(btn.textContent ?? ""),
-    )!;
-    await clickElement(booleanBtn);
-    expect(active).toBe("boolean");
-
     const helpContainer = await mountComponent(
       store,
       createElement(HelpOverlay, { onClose: () => {}, onStartTour: () => {} }),

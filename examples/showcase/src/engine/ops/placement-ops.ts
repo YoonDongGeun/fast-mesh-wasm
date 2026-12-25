@@ -1,11 +1,10 @@
-// The placement helpers' store calls (#256). Move to origin, lay flat, align
-// to axis and 3-2-1 each set the mesh's placement once (one undo step).
+// The placement helpers' store calls (#256), inside the caller's edit. Move to
+// origin, lay flat, align to axis and 3-2-1 each set the mesh's placement once.
 // Apply transform bakes the placement into the vertices: it sets the
 // identity placement and then writes the world positions the old one put
-// the vertices at (an edit's positions are world positions), both inside one
-// history step, so one undo puts the placement and the vertices back. Where
-// the mesh is too far from its origin for that, a translation stays.
-import type { MeshHandle, PlacementInput, SceneLike, Vec3 } from "fast-mesh-wasm";
+// the vertices at (an edit's positions are world positions). Where the mesh is
+// too far from its origin for that, a translation stays.
+import type { MeshHandle, PlacementInput, SceneLike } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import {
   bakedPositions,
@@ -14,11 +13,8 @@ import {
   keptTranslation,
   type PlacedMesh,
   samePlacement,
-  triangleNormal,
-  worldPoint,
 } from "../../shared/domain/placement-math";
 import { meshOrigin } from "../../shared/ux/mesh-center";
-import { inOneStep } from "./mesh-snapshot";
 
 /** The scene calls the helpers read a mesh through. */
 export type PlacementScene = Pick<SceneLike, "views" | "placement" | "matrix4">;
@@ -35,8 +31,8 @@ export function readPlacedMesh(scene: PlacementScene, mesh: MeshHandle): PlacedM
 }
 
 /**
- * Sets the placement `compute` gives the mesh, one undo step. Returns it,
- * or `null` when it equals the current one (nothing is recorded then).
+ * Sets the placement `compute` gives the mesh. Returns it, or `null` when it
+ * equals the current one, which then stays untouched.
  */
 export function placeMesh(
   store: SceneStore,
@@ -54,8 +50,8 @@ export function placeMesh(
 
 /**
  * Apply transform: the placement becomes the identity and the vertices keep
- * their world positions, as one undo step. Resolves `false` when the
- * placement already is the identity.
+ * their world positions. Resolves `false` when the placement already is the
+ * identity.
  *
  * A mesh further than 1024 times its size from its origin, which is for good,
  * keeps a translation: without it the `f32` positions would lose the shape
@@ -71,26 +67,10 @@ export async function applyTransform(store: SceneStore, mesh: MeshHandle): Promi
   if (translation.some((c) => c !== 0) && isTranslation(placed.placement)) {
     return false;
   }
-  await inOneStep(store, null, async () => {
-    store.setPlacement(mesh, { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation });
-    if (vertices.length > 0) {
-      // Under the identity placement these world positions are the new local ones.
-      await store.edit(mesh, [{ op: "setPositions", vertices, positions }]);
-    }
-  });
-  return true;
-}
-
-/** The outward world normal of the mesh's triangle `triangle`, or `null` when it is degenerate or gone. */
-export function worldTriangleNormal(scene: PlacementScene, mesh: MeshHandle, triangle: number): Vec3 | null {
-  const placed = readPlacedMesh(scene, mesh);
-  const { positions, indices, matrix } = placed;
-  if (triangle < 0 || 3 * triangle + 2 >= indices.length) {
-    return null;
+  store.setPlacement(mesh, { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation });
+  if (vertices.length > 0) {
+    // Under the identity placement these world positions are the new local ones.
+    await store.edit(mesh, [{ op: "setPositions", vertices, positions }]);
   }
-  const corner = (k: number): Vec3 => {
-    const v = indices[3 * triangle + k];
-    return worldPoint(matrix, positions[3 * v], positions[3 * v + 1], positions[3 * v + 2]);
-  };
-  return triangleNormal(corner(0), corner(1), corner(2));
+  return true;
 }

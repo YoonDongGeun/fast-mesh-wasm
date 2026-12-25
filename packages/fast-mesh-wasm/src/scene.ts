@@ -659,6 +659,29 @@ export function geodesicSteps(scene: Scene): GeodesicSteps {
 }
 
 /**
+ * Taking back the last edits of the open history step, for the Worker engine
+ * only: not part of the public API.
+ *
+ * - `mark()`: remembers where the open step stands, instead of where it was
+ *   marked before.
+ * - `revertToMark()`: reverts what it got since, latest first; the step stays
+ *   open with the rest, and a stroke of the mark goes on. Only edits may have
+ *   been made since. Throws `STEP_NOT_OPEN` when none is open.
+ */
+interface OpenStep {
+  mark(): void;
+  revertToMark(): void;
+}
+
+/** Set by `Scene`'s static block. */
+let openStepOf: (scene: Scene) => OpenStep;
+
+/** @internal The open history step of `scene` (see {@link OpenStep}); for the Worker engine. */
+export function openStep(scene: Scene): OpenStep {
+  return openStepOf(scene);
+}
+
+/**
  * A scene of editable meshes. Create it after `await init()`; release it with
  * {@link Scene.free} or a `using` declaration (otherwise it is freed when
  * garbage collected).
@@ -2664,12 +2687,15 @@ export class Scene implements SceneLike {
   // ---- Queries (world space) ----
 
   /**
-   * The nearest hit of a world ray over every mesh, or `null`. `direction`
-   * need not be unit length; `distance` is in world units. Lazy meshes are
-   * brought up to date first.
+   * The nearest hit of a world ray over every mesh, or over
+   * {@link RaycastOptions.meshes}, or `null`. `direction` need not be unit
+   * length; `distance` is in world units. The Lazy ones among those meshes
+   * are brought up to date first.
    *
    * @deprecated Use `scene.inspect.raycast()` instead.
-   * @throws `INVALID_ARGUMENT` for a non-finite origin or a zero direction; `STALE_BVH` for a stale `"manual"` mesh.
+   * @throws `INVALID_ARGUMENT` for a non-finite origin or a zero direction;
+   *   `UNKNOWN_MESH` for a removed mesh in `meshes`; `STALE_BVH` for a stale
+   *   `"manual"` mesh among those it looks at.
    */
   raycast(origin: Readonly<Vec3>, direction: Readonly<Vec3>, options: RaycastOptions = {}): RayHit | null {
     const s = this.#scene();
@@ -2678,7 +2704,10 @@ export class Scene implements SceneLike {
     const cull = codeIn(CULLS, options.cull ?? "none", "cull");
     const min = options.minDistance ?? 0;
     const max = options.maxDistance ?? Number.POSITIVE_INFINITY;
-    const h = call(() => s.raycast(o, d, min, max, cull));
+    const only = options.meshes === undefined ? null : this.#flatIds(options.meshes);
+    const h = call(() =>
+      only === null ? s.raycast(o, d, min, max, cull) : s.raycast_on(only, o, d, min, max, cull),
+    );
     if (h.length === 0) {
       return null;
     }
@@ -3308,6 +3337,22 @@ export class Scene implements SceneLike {
         return call(() => scene.#peek().content_stamp(index, generation));
       },
       drop: (token) => call(() => scene.#peek().drop_add_mesh(token)),
+    });
+  }
+
+  // ---- The open history step (internal: see openStep) ----
+
+  static {
+    openStepOf = (scene) => ({
+      mark: () => {
+        const s = scene.#scene();
+        call(() => s.mark_step());
+      },
+      revertToMark: () => {
+        const s = scene.#scene();
+        call(() => s.cancel_step_to_mark());
+        scene.#settleHistory();
+      },
     });
   }
 

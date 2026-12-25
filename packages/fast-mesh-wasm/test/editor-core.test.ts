@@ -1,8 +1,7 @@
 // Unit tests for the headless `fast-mesh-wasm/editor` subpath:
 // - CleanupRegistry reverse-order overlay-before-mesh disposal & error isolation
 // - CameraBridge & EditorScene renderer/camera attachment, stacking, and teardown
-// - PointerRouter exclusive owner dispatch, drag listeners, and afterStroke
-// - ToolManager & ToolSession open/switch/cancel/dispose + AbortSignal + cleanup
+// - PointerRouter dispatch order, capture, and drag listeners
 // - EditorCore interface conformance
 // - Package export layout (React-free, DOM-free, Three.js-free, WASM-glue-free)
 import { existsSync, readFileSync } from "node:fs";
@@ -11,18 +10,19 @@ import {
   BaseEditorCore,
   CameraBridge,
   type CameraPort,
+  type CameraPose,
   CleanupRegistry,
   type CommandRunnerOptions,
   type EditorCommand,
   type EditorCore,
   EditorScene,
-  InputGroup,
+  Edits,
   NavigationLock,
   type PointerCaptureInfo,
   PointerRouter,
   type PointerSample,
-  type ToolDefinition,
-  ToolManager,
+  Tool,
+  ToolBox,
   type ViewportRenderer,
 } from "../src/editor/index.js";
 import type { MeshHandle } from "../src/handles.js";
@@ -187,6 +187,26 @@ describe("CameraBridge & EditorScene", () => {
     expect(cam.attached).toBe(false);
   });
 
+  it("tells where the camera of the active port is, if that port knows", () => {
+    const pose: CameraPose = {
+      position: [0, 0, 10],
+      direction: [0, 0, -1],
+      right: [1, 0, 0],
+      up: [0, 1, 0],
+      fov: 45,
+      viewProjection: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+    };
+    const cam = new CameraBridge();
+    expect(cam.pose()).toBeNull();
+    const headless = { focusOn: () => {}, resetView: () => {} };
+    cam.attach(headless);
+    expect(cam.pose()).toBeNull();
+    const detach = cam.attach({ ...headless, pose: () => pose });
+    expect(cam.pose()).toBe(pose);
+    detach();
+    expect(cam.pose()).toBeNull();
+  });
+
   it("attaches and swaps ViewportRenderer, forwards its CameraPort, and disposes cleanly", () => {
     const scene = new EditorScene<"top", string>();
     const events: string[] = [];
@@ -241,32 +261,31 @@ describe("CameraBridge & EditorScene", () => {
 });
 
 describe("PointerRouter", () => {
-  it("dispatches exclusively to activeOwner, supports AbortSignal, drag listeners, and afterStroke", async () => {
-    type Owner = "sculpt" | "cut";
-    let currentOwner: Owner | null = null;
-    const router = new PointerRouter<Owner>(() => currentOwner);
+  it("asks the first enabled handler that takes a sample, supports AbortSignal and drag listeners", () => {
+    const router = new PointerRouter();
+    let cutting = false;
 
-    const idleHandler = vi.fn(() => true);
-    const cutHandler = vi.fn(() => true);
+    const below = vi.fn(() => true);
+    const cut = vi.fn(() => true);
     const ac = new AbortController();
 
-    router.bind(null, idleHandler);
-    router.bind("cut", cutHandler, ac.signal);
+    router.register({ id: "below", layer: "default", onPointer: below });
+    router.register({ id: "cut", layer: "modal", enabled: () => cutting, onPointer: cut }, ac.signal);
 
-    expect(router.activeOwner).toBeNull();
     expect(router.dispatch(SAMPLE)).toBe(true);
-    expect(idleHandler).toHaveBeenCalledTimes(1);
-    expect(cutHandler).toHaveBeenCalledTimes(0);
+    expect(below).toHaveBeenCalledTimes(1);
+    expect(cut).toHaveBeenCalledTimes(0);
 
-    currentOwner = "cut";
-    expect(router.activeOwner).toBe("cut");
+    cutting = true;
     expect(router.dispatch(SAMPLE)).toBe(true);
-    expect(idleHandler).toHaveBeenCalledTimes(1);
-    expect(cutHandler).toHaveBeenCalledTimes(1);
+    expect(below).toHaveBeenCalledTimes(1);
+    expect(cut).toHaveBeenCalledTimes(1);
 
-    // Aborting unbinds the handler.
+    // Aborting takes the handler away.
     ac.abort();
-    expect(router.dispatch(SAMPLE)).toBe(false);
+    expect(router.dispatch(SAMPLE)).toBe(true);
+    expect(below).toHaveBeenCalledTimes(2);
+    expect(cut).toHaveBeenCalledTimes(1);
 
     // Drag notifications
     const drags: boolean[] = [];
@@ -279,37 +298,14 @@ describe("PointerRouter", () => {
     router.setDragging(true);
     expect(drags).toEqual([true, false]);
 
-    // Stroke guards & afterStroke
-    const ran = vi.fn();
-    router.setStroking(true, null);
-    expect(router.stroking).toBe(true);
-    router.afterStroke(ran);
-    expect(ran).not.toHaveBeenCalled();
-
-    let land!: () => void;
-    const landing = new Promise<void>((resolve) => {
-      land = resolve;
-    });
-    router.setStroking(false, landing);
-    expect(router.strokeLanding).toBe(landing);
-    router.afterStroke(ran);
-    expect(ran).not.toHaveBeenCalled();
-
-    land();
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(ran).toHaveBeenCalledTimes(1);
-    expect(router.strokeLanding).toBeNull();
-
     router.dispose();
     expect(router.dispatch(SAMPLE)).toBe(false);
   });
 
   it("supports layered priority dispatch, sync/async capture with NavigationLock, and tap/wheel/contextmenu", () => {
-    type Owner = "sculpt" | "pick";
-    let currentOwner: Owner | null = null;
+    let active: "sculpt" | "pick" | null = null;
     const lock = new NavigationLock();
-    const router = new PointerRouter<Owner>(() => currentOwner, lock);
+    const router = new PointerRouter(lock);
 
     const log: string[] = [];
     const captures: (PointerCaptureInfo | null)[] = [];
@@ -349,11 +345,11 @@ describe("PointerRouter", () => {
       },
     });
 
-    // Modal layer (only active when owner === "pick")
+    // Modal layer (only while picking)
     router.register({
       id: "pick-tool",
       layer: "modal",
-      owner: "pick",
+      enabled: () => active === "pick",
       onTap: () => {
         log.push("modal:pick-tap");
         return true;
@@ -374,12 +370,12 @@ describe("PointerRouter", () => {
     // Suppressed tap does not fire default tap.
     expect(router.dispatchTap({ clientX: 80, clientY: 34, downX: 20, downY: 34, button: 0, shiftKey: false, pointerType: "mouse", pointerId: 1 })).toBe(false);
 
-    // 2. Miss on handle (clientX >= 50) passes down and fires default tap when idle, modal tap when owner === "pick".
+    // 2. Miss on handle (clientX >= 50) passes down and fires default tap when idle, modal tap while picking.
     expect(router.dispatchPointer({ ...SAMPLE, phase: "down", pointerId: 2, clientX: 100 })).toBe("pass");
     expect(router.dispatchPointer({ ...SAMPLE, phase: "up", pointerId: 2, clientX: 100 })).toBe("pass");
     expect(router.dispatchTap({ clientX: 100, clientY: 34, downX: 100, downY: 34, button: 0, shiftKey: false, pointerType: "mouse", pointerId: 2 })).toBe(true);
 
-    currentOwner = "pick";
+    active = "pick";
     expect(router.dispatchTap({ clientX: 100, clientY: 34, downX: 100, downY: 34, button: 0, shiftKey: false, pointerType: "mouse", pointerId: 3 })).toBe(true);
     expect(router.dispatchContextMenu({ clientX: 100, clientY: 34, shiftKey: false })).toBe(true);
 
@@ -393,7 +389,7 @@ describe("PointerRouter", () => {
     ]);
 
     // 3. Deferred async claimCapture (simulating Worker BVH raycast for Sculpt).
-    currentOwner = "sculpt";
+    active = "sculpt";
     let savedClaim: (() => boolean) | null = null;
     let savedActive: (() => boolean) | null = null;
     const sculptLog: string[] = [];
@@ -402,7 +398,7 @@ describe("PointerRouter", () => {
       {
         id: "sculpt",
         layer: "modal",
-        owner: "sculpt",
+        enabled: () => active === "sculpt",
         onWheel: (w) => {
           if (!w.ctrlKey) return false;
           sculptLog.push(`wheel:${w.deltaY}`);
@@ -497,116 +493,31 @@ describe("NavigationLock", () => {
   });
 });
 
-describe("ToolManager & EditorCore", () => {
-  it("manages tool sessions, AbortSignals, cancel vs close ordering, and cleanup registry integration", () => {
-    type ToolId = "cut" | "sculpt";
-    const scene = new EditorScene();
-    const editor = { scene };
-    const tools = new ToolManager<ToolId, typeof editor>();
-    const log: string[] = [];
-    const notifications = vi.fn();
-    tools.subscribe(notifications);
-
-    const cutDef: ToolDefinition<ToolId, typeof editor> = {
-      id: "cut",
-      selection: "single",
-      open: ({ signal, cleanup }) => {
-        log.push("open:cut");
-        cleanup.trackOverlay(() => log.push("overlay:cut"), { signal });
-        return {
-          cancel: () => log.push("cancel:cut"),
-          dispose: () => log.push("dispose:cut"),
-        };
-      },
-    };
-    const sculptDef: ToolDefinition<ToolId, typeof editor> = {
-      id: "sculpt",
-      selection: "single",
-      open: ({ signal, cleanup }) => {
-        log.push("open:sculpt");
-        cleanup.trackOverlay(() => log.push("overlay:sculpt"), { signal });
-        return {
-          cancel: () => log.push("cancel:sculpt"),
-          dispose: () => log.push("dispose:sculpt"),
-        };
-      },
-    };
-
-    const unregCut = tools.register(cutDef);
-    tools.register(sculptDef);
-    expect(tools.has("cut")).toBe(true);
-    expect(tools.list().map((d) => d.id)).toEqual(["cut", "sculpt"]);
-
-    tools.syncActive(editor, "cut");
-    expect(tools.activeId).toBe("cut");
-    expect(tools.activeSession).not.toBeNull();
-    expect(tools.activeSignal?.aborted).toBe(false);
-    expect(scene.cleanup.overlayCount).toBe(1);
-
-    // Switching closes previous without cancel.
-    const cutSignal = tools.activeSignal!;
-    tools.syncActive(editor, "sculpt");
-    expect(cutSignal.aborted).toBe(true);
-    expect(tools.activeId).toBe("sculpt");
-    expect(log).toEqual(["open:cut", "dispose:cut", "overlay:cut", "open:sculpt"]);
-
-    // Cancelling runs cancel -> dispose -> signal abort -> overlay cleanup.
-    const sculptSignal = tools.activeSignal!;
-    tools.cancel();
-    expect(sculptSignal.aborted).toBe(true);
-    expect(tools.activeId).toBeNull();
-    expect(scene.cleanup.overlayCount).toBe(0);
-    expect(log).toEqual([
-      "open:cut",
-      "dispose:cut",
-      "overlay:cut",
-      "open:sculpt",
-      "cancel:sculpt",
-      "dispose:sculpt",
-      "overlay:sculpt",
-    ]);
-
-    // Unregistering an active tool closes it.
-    tools.syncActive(editor, "cut");
-    unregCut();
-    expect(tools.has("cut")).toBe(false);
-    expect(tools.activeId).toBeNull();
-
-    expect(notifications.mock.calls.length).toBeGreaterThanOrEqual(4);
-    tools.dispose();
-    scene.dispose();
-  });
-
-  it("allows implementing EditorCore with custom state, tool ids, pointer owners, and camera types", () => {
-    type MyTool = "measure";
-    type MyOwner = "measure";
-    class MinimalEditor implements EditorCore<{ activeTool: MyTool | null }, MyTool, MyOwner> {
+describe("EditorCore", () => {
+  it("allows implementing EditorCore with custom state, tools, and camera types", () => {
+    type MyTools = { measure: "ruler" | "angle" };
+    class MinimalEditor implements EditorCore<{ unit: string }, MyTools> {
       readonly store = {} as SceneStore;
-      readonly state: { activeTool: MyTool | null } = { activeTool: null };
-      readonly pointer = new PointerRouter<MyOwner>(() => (this.state.activeTool === "measure" ? "measure" : null));
+      readonly edits = new Edits({ host: this.store });
+      readonly state = { unit: "mm" };
+      readonly pointer = new PointerRouter();
       readonly scene = new EditorScene();
-      readonly tools = new ToolManager<MyTool, MinimalEditor>();
+      readonly toolbox = new ToolBox<MyTools>({ pointer: this.pointer });
       readonly #ac = new AbortController();
-      #disposed = false;
 
       get lifetime(): AbortSignal {
         return this.#ac.signal;
       }
       get disposed(): boolean {
-        return this.#disposed;
+        return this.#ac.signal.aborted;
       }
       select(): void {}
       clearSelection(): void {}
-      openTool(tool: MyTool | null): void {
-        this.state.activeTool = tool;
-        this.tools.syncActive(this, tool);
+      openTool<K extends keyof MyTools>(tool: K, subTool?: MyTools[K] | null): void {
+        this.toolbox.open(tool, subTool);
       }
       closeTool(): void {
-        this.openTool(null);
-      }
-      cancelTool(): void {
-        this.tools.cancel();
-        this.state.activeTool = null;
+        this.toolbox.close();
       }
       undo(): void {}
       redo(): void {}
@@ -614,9 +525,7 @@ describe("ToolManager & EditorCore", () => {
         this.#ac.signal.addEventListener("abort", cleanup, { once: true });
       }
       dispose(): void {
-        if (this.#disposed) return;
-        this.#disposed = true;
-        this.tools.dispose();
+        this.toolbox.dispose();
         this.#ac.abort();
         this.scene.dispose();
         this.pointer.dispose();
@@ -624,202 +533,79 @@ describe("ToolManager & EditorCore", () => {
     }
 
     const ed = new MinimalEditor();
-    const core: EditorCore<{ activeTool: MyTool | null }, MyTool, MyOwner> = ed;
-    core.openTool("measure");
-    expect(core.pointer.activeOwner).toBe("measure");
+    const core: EditorCore<{ unit: string }, MyTools> = ed;
+    core.openTool("measure", "ruler");
+    expect(core.toolbox.getSnapshot()).toEqual({ tool: "measure", subTool: "ruler" });
     core.dispose();
     expect(core.disposed).toBe(true);
     expect(core.lifetime.aborted).toBe(true);
+    expect(core.toolbox.getSnapshot()).toEqual({ tool: null, subTool: null });
   });
 
-  it("attaches ToolDefinition.input to editor.pointer on open and detaches on switch, close, cancel, and dispose even if session.dispose throws", () => {
-    const reported: unknown[] = [];
-    vi.stubGlobal("reportError", (err: unknown) => reported.push(err));
-
-    type ToolId = "draw" | "erase";
-    const scene = new EditorScene();
-    const pointer = new PointerRouter();
-    const editor = { scene, pointer };
-    const tools = new ToolManager<ToolId, typeof editor>();
-
-    const drawHit = vi.fn(() => "consume" as const);
-    const eraseHit = vi.fn(() => "consume" as const);
-    const drawInput = new InputGroup({
-      id: "draw-input",
-      layer: "modal",
-      slots: ["stroke"] as const,
-    });
-    drawInput.bindSlot("stroke", { onPointer: drawHit });
-
-    const eraseInput = new InputGroup({
-      id: "erase-input",
-      layer: "modal",
-      slots: ["stroke"] as const,
-    });
-    eraseInput.bindSlot("stroke", { onPointer: eraseHit });
-
-    const boom = new Error("session dispose boom");
-    tools.register({
-      id: "draw",
-      input: drawInput,
-      open: () => ({
-        dispose: () => {
-          throw boom;
+  it("opens tools on the editor's pointer, and closes them before it is disposed", () => {
+    const log: string[] = [];
+    class Draw extends Tool {
+      readonly id = "draw";
+      override readonly input = {
+        onPointer: () => {
+          log.push("draw:pointer");
+          return true;
         },
-      }),
-    });
-    tools.register({
-      id: "erase",
-      input: eraseInput,
-      open: () => ({}),
-    });
-
-    // Before opening any tool, nothing is attached.
-    expect(pointer.dispatchPointer(SAMPLE)).toBe("pass");
-
-    // Open draw -> drawInput attached.
-    tools.syncActive(editor, "draw");
-    expect(pointer.dispatchPointer(SAMPLE)).toBe("consume");
-    expect(drawHit).toHaveBeenCalledTimes(1);
-    expect(eraseHit).toHaveBeenCalledTimes(0);
-
-    // Switch to erase -> drawInput detached even though draw session.dispose throws.
-    tools.syncActive(editor, "erase");
-    expect(reported).toEqual([boom]);
-    expect(pointer.dispatchPointer(SAMPLE)).toBe("consume");
-    expect(drawHit).toHaveBeenCalledTimes(1);
-    expect(eraseHit).toHaveBeenCalledTimes(1);
-
-    // Cancel -> eraseInput detached.
-    tools.cancel();
-    expect(pointer.dispatchPointer(SAMPLE)).toBe("pass");
-
-    // Re-open draw then close -> detached even with throwing dispose.
-    tools.syncActive(editor, "draw");
-    expect(pointer.dispatchPointer(SAMPLE)).toBe("consume");
-    expect(drawHit).toHaveBeenCalledTimes(2);
-    tools.close();
-    expect(pointer.dispatchPointer(SAMPLE)).toBe("pass");
-
-    // Re-open erase then tools.dispose -> detached.
-    tools.syncActive(editor, "erase");
-    expect(pointer.dispatchPointer(SAMPLE)).toBe("consume");
-    expect(eraseHit).toHaveBeenCalledTimes(2);
-    tools.dispose();
-    expect(pointer.dispatchPointer(SAMPLE)).toBe("pass");
-
-    drawInput.dispose();
-    eraseInput.dispose();
-    pointer.dispose();
-    scene.dispose();
+      };
+      override onClose(): void {
+        log.push("draw:close");
+      }
+    }
+    class TestEditor extends BaseEditorCore<null, { draw: never; panel: never }> {
+      readonly state = null;
+      select(): void {}
+      clearSelection(): void {}
+      protected override onBeforeDispose(): void {
+        log.push("beforeDispose");
+      }
+    }
+    const store = { cancelStep: () => {}, getSnapshot: () => ({ selection: null }) } as unknown as SceneStore;
+    const ed = new TestEditor({ store });
+    ed.toolbox.add(new Draw({}));
+    ed.openTool("draw");
+    expect(ed.pointer.dispatch(SAMPLE)).toBe(true);
+    ed.closeTool();
+    expect(ed.pointer.dispatch(SAMPLE)).toBe(false);
+    ed.openTool("draw");
+    ed.dispose();
+    expect(log).toEqual(["draw:pointer", "draw:close", "draw:close", "beforeDispose"]);
   });
 
-  it("notifies ToolManager subscribers when switching from an active tool to a throwing open() and detaches the failed tool's input", () => {
-    type ToolId = "a" | "b";
-    const scene = new EditorScene();
-    const pointer = new PointerRouter();
-    const editor = { scene, pointer };
-    const tools = new ToolManager<ToolId, typeof editor>();
-
-    const bHit = vi.fn(() => "consume" as const);
-    const inputB = new InputGroup({
-      id: "tool-b-input",
-      layer: "modal",
-      slots: ["stroke"] as const,
-    });
-    inputB.bindSlot("stroke", { onPointer: bHit });
-
-    const boom = new Error("open failed");
-    tools.register({
-      id: "a",
-      open: () => ({}),
-    });
-    tools.register({
-      id: "b",
-      input: inputB,
-      open: () => {
-        throw boom;
-      },
-    });
-
-    const observed: Array<{ activeId: ToolId | null; dispatch: string }> = [];
-    tools.subscribe(() => {
-      observed.push({
-        activeId: tools.activeId,
-        dispatch: pointer.dispatchPointer(SAMPLE),
-      });
-    });
-
-    tools.syncActive(editor, "a");
-    expect(observed).toEqual([{ activeId: "a", dispatch: "pass" }]);
-
-    observed.length = 0;
-    expect(() => tools.syncActive(editor, "b")).toThrow(boom);
-    expect(tools.activeId).toBeNull();
-    expect(observed).toEqual([{ activeId: null, dispatch: "pass" }]);
-    expect(pointer.dispatchPointer(SAMPLE)).toBe("pass");
-    expect(bHit).not.toHaveBeenCalled();
-
-    inputB.dispose();
-    tools.dispose();
-    pointer.dispose();
-    scene.dispose();
-  });
-
-  it("aborts controller signal, clears activeId, and notifies subscribers when switching to a tool whose input.attach() throws", () => {
-    type ToolId = "a" | "b";
-    const scene = new EditorScene();
-    const pointer = new PointerRouter();
-    const editor = { scene, pointer };
-    const tools = new ToolManager<ToolId, typeof editor>();
-
-    const inputB = new InputGroup({
-      id: "tool-b-attach-throw",
-      layer: "modal",
-      slots: ["stroke"] as const,
-    });
-    const boom = new Error("attach failed");
-    let capturedSignal: AbortSignal | undefined;
-    vi.spyOn(inputB, "attach").mockImplementation((_router, signal) => {
-      capturedSignal = signal;
-      throw boom;
-    });
-
-    const openB = vi.fn(() => ({}));
-    tools.register({
-      id: "a",
-      open: () => ({}),
-    });
-    tools.register({
-      id: "b",
-      input: inputB,
-      open: openB,
-    });
-
-    const observed: Array<ToolId | null> = [];
-    tools.subscribe(() => {
-      observed.push(tools.activeId);
-    });
-
-    tools.syncActive(editor, "a");
-    expect(observed).toEqual(["a"]);
-
-    observed.length = 0;
-    expect(() => tools.syncActive(editor, "b")).toThrow(boom);
-    expect(capturedSignal?.aborted).toBe(true);
-    expect(openB).not.toHaveBeenCalled();
-    expect(tools.activeId).toBeNull();
-    expect(observed).toEqual([null]);
-
-    inputB.dispose();
-    tools.dispose();
-    pointer.dispose();
-    scene.dispose();
+  it("lets the open tool keep what it is in the middle of, also when the editor is disposed", () => {
+    const calls: string[] = [];
+    const store = {
+      getSnapshot: () => ({ selection: null }),
+      beginStep: () => calls.push("begin"),
+      endStep: () => calls.push("end"),
+      cancelStep: () => calls.push("cancel"),
+    } as unknown as SceneStore;
+    class TestEditor extends BaseEditorCore<null, { draw: never }> {
+      readonly state = null;
+      select(): void {}
+      clearSelection(): void {}
+    }
+    for (const leave of ["closeTool", "dispose"] as const) {
+      const ed = new TestEditor({ store });
+      class Draw extends Tool {
+        readonly id = "draw";
+        readonly stroke = ed.edits.begin({ label: "Stroke" });
+        override onClose(): void {
+          void this.stroke?.commit();
+        }
+      }
+      ed.toolbox.add(new Draw({}));
+      ed.openTool("draw");
+      ed[leave]();
+      expect(calls.splice(0), leave).toEqual(["begin", "end"]);
+    }
   });
 
   it("provides BaseEditorCore with navigation lock wiring, command registry, busy/stroke-guarded undo/redo, and ordered idempotent disposal", async () => {
-    type MyTool = "sculpt";
-    type MyOwner = "sculpt";
     const meshA = 42 as unknown as MeshHandle;
     const storeCalls: string[] = [];
     const mockStore = {
@@ -836,22 +622,11 @@ describe("ToolManager & EditorCore", () => {
     } as unknown as SceneStore;
 
     const events: string[] = [];
-    class TestEditor extends BaseEditorCore<{ activeTool: MyTool | null }, MyTool, MyOwner> {
-      readonly state: { activeTool: MyTool | null } = { activeTool: null };
+    class TestEditor extends BaseEditorCore<null> {
+      readonly state = null;
 
       select(): void {}
       clearSelection(): void {}
-      openTool(tool: MyTool | null): void {
-        this.state.activeTool = tool;
-        this.tools.syncActive(this, tool);
-      }
-      closeTool(): void {
-        this.openTool(null);
-      }
-      cancelTool(): void {
-        this.tools.cancel();
-        this.state.activeTool = null;
-      }
       protected override onBeforeDispose(): void {
         events.push(`beforeDispose:aborted=${this.lifetime.aborted}`);
       }
@@ -899,28 +674,9 @@ describe("ToolManager & EditorCore", () => {
     expect(ed.getCommand("b")).toBeUndefined();
     expect(ed.getCommand("a")).toBe(cmdA);
 
-    // Undo / redo guarded by !runner.busy and pointer.afterStroke.
     ed.undo();
     ed.redo();
     expect(storeCalls).toEqual(["undo", "redo"]);
-
-    storeCalls.length = 0;
-    ed.pointer.setStroking(true, null);
-    ed.undo();
-    ed.redo();
-    expect(storeCalls).toEqual([]);
-
-    let land!: () => void;
-    const landing = new Promise<void>((resolve) => {
-      land = resolve;
-    });
-    ed.pointer.setStroking(false, landing);
-    ed.undo();
-    expect(storeCalls).toEqual([]);
-    land();
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(storeCalls).toEqual(["undo"]);
 
     // Guarded when runner is busy.
     storeCalls.length = 0;
@@ -950,59 +706,68 @@ describe("ToolManager & EditorCore", () => {
     ]);
   });
 
-  it("re-checks !runner.busy inside deferred undo/redo afterStroke callbacks", async () => {
-    const storeCalls: string[] = [];
-    const mockStore = {
+  it("undoes and redoes in turn with the edits, and cancels them on dispose", async () => {
+    const calls: string[] = [];
+    const store = {
       getSnapshot: () => ({ selection: null }),
-      beginStep: () => storeCalls.push("begin"),
-      endStep: () => {
-        storeCalls.push("end");
-        return true;
-      },
-      cancelStep: () => storeCalls.push("cancel"),
-      recordEntry: () => storeCalls.push("entry"),
-      undo: () => storeCalls.push("undo"),
-      redo: () => storeCalls.push("redo"),
+      beginStep: (meta?: { label?: string }) => calls.push(`begin ${meta?.label}`),
+      endStep: () => calls.push("end"),
+      cancelStep: () => calls.push("cancel"),
+      undo: () => calls.push("undo"),
+      redo: () => calls.push("redo"),
     } as unknown as SceneStore;
-
-    class TestEditor extends BaseEditorCore<{ activeTool: null }, string, string> {
-      readonly state = { activeTool: null };
+    class TestEditor extends BaseEditorCore<null> {
+      readonly state = null;
       select(): void {}
       clearSelection(): void {}
-      openTool(): void {}
-      closeTool(): void {}
-      cancelTool(): void {}
     }
+    const onAfterCancel = vi.fn();
+    const ed = new TestEditor({ store, onAfterCancel });
 
-    const ed = new TestEditor({ store: mockStore });
-    let landDeferred!: () => void;
-    const deferredLanding = new Promise<void>((resolve) => {
-      landDeferred = resolve;
-    });
-    ed.pointer.setStroking(false, deferredLanding);
+    const stroke = ed.edits.begin({ label: "Stroke" });
+    ed.undo();
+    expect(calls).toEqual(["begin Stroke"]);
+    let land!: () => void;
+    void stroke?.commit(new Promise<void>((resolve) => {
+      land = resolve;
+    }));
     ed.undo();
     ed.redo();
-    expect(storeCalls).toEqual([]);
+    const next = ed.edits.begin({ label: "Next" });
+    expect(calls).toEqual(["begin Stroke"]);
+    land();
+    await next?.ready;
+    expect(calls).toEqual(["begin Stroke", "end", "undo", "redo", "begin Next"]);
 
-    let finishPendingCmd!: () => void;
-    const pendingCmd = ed.runner.run({ label: "PendingCmd", recordHistory: false }, () =>
-      new Promise<void>((resolve) => {
-        finishPendingCmd = resolve;
-      }),
-    );
-    expect(ed.busy).toBe(true);
+    ed.dispose();
+    expect(calls.at(-1)).toBe("cancel");
+    expect(onAfterCancel).toHaveBeenCalledTimes(1);
+    ed.undo();
+    expect(calls.at(-1)).toBe("cancel");
+  });
 
-    landDeferred();
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(storeCalls).toEqual([]);
-
-    finishPendingCmd();
-    await pendingCmd;
+  it("lets the application refuse a change, of a tool or of a command", () => {
+    const calls: string[] = [];
+    const store = {
+      getSnapshot: () => ({ selection: null }),
+      beginStep: (meta?: { label?: string }) => calls.push(`begin ${meta?.label}`),
+      endStep: () => calls.push("end"),
+      cancelStep: () => calls.push("cancel"),
+    } as unknown as SceneStore;
+    class TestEditor extends BaseEditorCore<null> {
+      readonly state = null;
+      select(): void {}
+      clearSelection(): void {}
+    }
+    const ed = new TestEditor({ store, mayEdit: ({ label }) => label !== "Refused" });
+    expect(ed.edits.begin({ label: "Refused" })).toBeNull();
+    expect(ed.runner.runSync({ label: "Refused" }, () => "ran")).toBeUndefined();
+    expect(ed.runner.runSync({ label: "Rename" }, () => "ran")).toBe("ran");
+    expect(calls).toEqual(["begin Rename", "end"]);
     ed.dispose();
   });
 
-  it("ignores forged host and lifetime keys in untyped runnerOptions", () => {
+  it("ignores forged edits and lifetime keys in untyped runnerOptions", () => {
     const storeCalls: string[] = [];
     const mockStore = {
       getSnapshot: () => ({ selection: null }),
@@ -1017,13 +782,10 @@ describe("ToolManager & EditorCore", () => {
       redo: () => storeCalls.push("redo"),
     } as unknown as SceneStore;
 
-    class TestEditor extends BaseEditorCore<{ activeTool: null }, string, string> {
-      readonly state = { activeTool: null };
+    class TestEditor extends BaseEditorCore<null> {
+      readonly state = null;
       select(): void {}
       clearSelection(): void {}
-      openTool(): void {}
-      closeTool(): void {}
-      cancelTool(): void {}
     }
 
     const fakeHostCalls: string[] = [];
@@ -1039,9 +801,9 @@ describe("ToolManager & EditorCore", () => {
     const fakeAc = new AbortController();
     const forgedEd = new TestEditor({
       store: mockStore,
-      runnerOptions: { host: fakeHost, lifetime: fakeAc.signal } as unknown as Omit<
+      runnerOptions: { edits: new Edits({ host: fakeHost }), lifetime: fakeAc.signal } as unknown as Omit<
         CommandRunnerOptions,
-        "host" | "lifetime"
+        "edits" | "lifetime"
       >,
     });
 

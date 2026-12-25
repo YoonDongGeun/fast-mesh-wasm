@@ -3,22 +3,24 @@
 // local-space mesh scaling synced live with selection placement and edits,
 // then the placement helpers (#256).
 import { useScene, useSelection } from "fast-mesh-wasm/react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { GizmoMode } from "../../../viewport/ui/Viewport";
 import {
   useCommandRunner,
   useDocument,
   useEditor,
-  useEditorStore,
-  useToolState,
+  useSubTool,
+  useTool,
+  useUnlock,
   useView,
 } from "../../../editor-core/react";
 import { Icon } from "../../../shared/ui/Icons";
 import { LengthInput } from "../../../shared/ui/LengthInput";
+import { LockedNote } from "../../../shared/ui/LockedNote";
 import { ScrubInput } from "../../../shared/ui/ScrubInput";
-import { placementToolOf, usePlacementTool } from "../ux/placement-picks";
+import { PlacementTool } from "../tools/placement-tool";
 import { useTransformFields } from "../ux/use-transform-fields";
-import { armPlacementPick, PlacementHelpers, runPlacementToOrigin } from "./PlacementHelpers";
+import { PlacementHelpers } from "./PlacementHelpers";
 
 const AXIS_ACCENT: Record<"x" | "y" | "z", string> = {
   x: "#ef4444",
@@ -32,37 +34,20 @@ export function TransformPanel(props: {
 }) {
   const { mode, onMode } = props;
   const editor = useEditor();
+  const unlock = useUnlock();
   const runner = useCommandRunner(editor);
   const store = useScene();
   const [selection] = useSelection();
   const items = useDocument((s) => s.items);
   const units = useView((s) => s.units);
-  const pick = usePlacementTool(editor, (s) => s.pick);
-  const up = useEditorStore(editor.commands.transform.state, (s) => s.upAxis);
-  const target = useEditorStore(editor.commands.transform.state, (s) => s.alignTargetAxis);
-  const otherToolArmed = useToolState(
-    (s) =>
-      s.sculpt !== null ||
-      s.maskPaint ||
-      s.inspectTool !== null ||
-      s.wave6.select.activeTool !== null ||
-      s.wave6.deform.activeTool !== null ||
-      s.wave6.printPrep.activeTool !== null,
-  );
+  const placement = useTool(PlacementTool);
+  const layingFlat = useSubTool("placement") === "layFlat";
   const [mirrorBusy, setMirrorBusy] = useState(false);
 
   const selectedItem = selection === null ? null : (items.find((i) => i.mesh === selection) ?? null);
-  const activeMesh = selectedItem === null || selectedItem.locked ? null : selectedItem.mesh;
-
-  // Stand down any armed placement pick even when no mesh is selected (and PlacementHelpers is unmounted).
-  useEffect(() => {
-    if (pick !== null && (pick.mesh !== activeMesh || otherToolArmed)) {
-      placementToolOf(editor).set({ pick: null });
-    }
-  }, [editor, pick, activeMesh, otherToolArmed]);
 
   const fields = useTransformFields(store, selectedItem);
-  const { pos, rotDeg, scaleVal, uniformScale, busy, error, commitScale } = fields;
+  const { position, rotation, scale, uniformScale, busy, error } = fields;
 
   const runMirror = (axis: "x" | "y" | "z") => {
     if (!selectedItem || mirrorBusy || !editor.commands.scene.mirror.canExecute(axis, selectedItem.mesh)) return;
@@ -105,6 +90,7 @@ export function TransformPanel(props: {
         <p className="muted">Select a mesh to inspect or edit position, rotation, and scale.</p>
       ) : (
         <>
+          <LockedNote item={selectedItem} onUnlock={unlock} />
           {/* Visual Quick Action Cards (#297) */}
           <div className="op modeling-card" data-transform-quick-cards>
             <span className="modeling-subhead">Quick Actions</span>
@@ -114,7 +100,7 @@ export function TransformPanel(props: {
                 className="visual-action-card"
                 data-transform-card="center"
                 disabled={busy || runner.busy || selectedItem.locked}
-                onClick={() => runPlacementToOrigin(editor, activeMesh, "center", up, units)}
+                onClick={() => placement.toOrigin("center")}
               >
                 <Icon name="target" size={16} />
                 <span>Center</span>
@@ -123,13 +109,9 @@ export function TransformPanel(props: {
                 type="button"
                 className="visual-action-card"
                 data-transform-card="lay-flat"
-                aria-pressed={pick?.kind === "layFlat"}
+                aria-pressed={layingFlat}
                 disabled={busy || runner.busy || selectedItem.locked}
-                onClick={() =>
-                  pick?.kind === "layFlat"
-                    ? placementToolOf(editor).set({ pick: null })
-                    : armPlacementPick(editor, activeMesh, "layFlat", up, target)
-                }
+                onClick={() => editor.openTool("placement", layingFlat ? null : "layFlat")}
               >
                 <Icon name="grid" size={16} />
                 <span>Lay Flat</span>
@@ -139,7 +121,7 @@ export function TransformPanel(props: {
                 className="visual-action-card"
                 data-transform-card="drop-floor"
                 disabled={busy || runner.busy || selectedItem.locked}
-                onClick={() => runPlacementToOrigin(editor, activeMesh, "bottom", up, units)}
+                onClick={() => placement.toOrigin("bottom")}
               >
                 <Icon name="download" size={16} />
                 <span>Drop to Floor</span>
@@ -166,7 +148,7 @@ export function TransformPanel(props: {
               <summary>Advanced: Position, Rotation &amp; Scale</summary>
               <div className="op">
                 <h3>Position ({units})</h3>
-                <div className="transform-stack">
+                <div className="transform-stack" key={selectedItem.id}>
                   {(["x", "y", "z"] as const).map((axis, idx) => (
                     <LengthInput
                       key={axis}
@@ -174,9 +156,11 @@ export function TransformPanel(props: {
                       accent={AXIS_ACCENT[axis]}
                       aria-label={`Position ${axis.toUpperCase()}`}
                       data-transform-pos={axis}
-                      mm={pos[idx]}
+                      mm={position.value[idx]}
                       unit={units}
-                      onMm={(mm) => fields.setPosAxis(idx, mm)}
+                      disabled={selectedItem.locked}
+                      gesture={position.gesture}
+                      onMm={(mm) => position.set(idx, mm)}
                     />
                   ))}
                 </div>
@@ -184,7 +168,7 @@ export function TransformPanel(props: {
 
               <div className="op">
                 <h3>Rotation (deg)</h3>
-                <div className="transform-stack">
+                <div className="transform-stack" key={selectedItem.id}>
                   {(["x", "y", "z"] as const).map((axis, idx) => (
                     <ScrubInput
                       key={axis}
@@ -196,8 +180,10 @@ export function TransformPanel(props: {
                       unit="°"
                       aria-label={`Rotation ${axis.toUpperCase()} degrees`}
                       data-transform-rot={axis}
-                      value={rotDeg[idx]}
-                      onChange={(v) => fields.setRotAxis(idx, v)}
+                      value={rotation.value[idx]}
+                      disabled={selectedItem.locked}
+                      gesture={rotation.gesture}
+                      onChange={(v) => rotation.set(idx, v)}
                     />
                   ))}
                 </div>
@@ -207,7 +193,8 @@ export function TransformPanel(props: {
                       key={deg}
                       type="button"
                       className="scrub-preset-btn"
-                      onClick={() => fields.setRotAxis(2, rotDeg[2] + deg)}
+                      disabled={selectedItem.locked}
+                      onClick={() => fields.turnZ(deg)}
                     >
                       Z {deg > 0 ? `+${deg}°` : `${deg}°`}
                     </button>
@@ -229,7 +216,7 @@ export function TransformPanel(props: {
                     Uniform
                   </label>
                 </div>
-                <div className="transform-stack">
+                <div className="transform-stack" key={selectedItem.id}>
                   {(["x", "y", "z"] as const).map((axis, idx) => (
                     <ScrubInput
                       key={axis}
@@ -241,12 +228,10 @@ export function TransformPanel(props: {
                       unit="×"
                       aria-label={`Scale ${axis.toUpperCase()}`}
                       data-transform-scale={axis}
-                      value={scaleVal[idx]}
-                      disabled={busy}
-                      onChange={(v) => fields.editScale(idx, v)}
-                      onCommit={() => {
-                        void commitScale(scaleVal);
-                      }}
+                      value={scale.value[idx]}
+                      disabled={busy || selectedItem.locked}
+                      gesture={scale.gesture}
+                      onChange={(v) => scale.set(idx, v)}
                     />
                   ))}
                 </div>
@@ -256,27 +241,28 @@ export function TransformPanel(props: {
                       key={factor}
                       type="button"
                       className="scrub-preset-btn"
-                      disabled={busy}
-                      onClick={() => void commitScale([factor, factor, factor])}
+                      disabled={busy || selectedItem.locked}
+                      onClick={() => fields.scaleTo(factor)}
                     >
                       {factor}×
                     </button>
                   ))}
                 </div>
                 <div className="op-row">
+                  {/* A typed number applies as its field is left: by a tap too, which does not take the focus. */}
                   <button
                     type="button"
                     data-transform-scale-apply
-                    disabled={busy || scaleVal.some((v) => !(v > 0))}
-                    onClick={() => void commitScale(scaleVal)}
+                    disabled={busy || selectedItem.locked}
+                    onClick={(e) => e.currentTarget.focus()}
                   >
                     {busy ? "Scaling..." : "Apply Scale"}
                   </button>
                   <button
                     type="button"
                     data-transform-scale-reset
-                    disabled={busy}
-                    onClick={() => void commitScale([1, 1, 1])}
+                    disabled={busy || selectedItem.locked}
+                    onClick={() => fields.scaleTo(1)}
                   >
                     Reset 1×
                   </button>

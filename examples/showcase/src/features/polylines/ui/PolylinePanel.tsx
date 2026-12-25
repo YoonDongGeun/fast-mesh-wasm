@@ -33,10 +33,10 @@ export function PolylinePanel() {
       if (!none) ops.offset();
     },
     "polyline:tube": () => {
-      if (!none) ops.tube();
+      if (!none) void ops.tube();
     },
     "polyline:extrude": () => {
-      if (!none) ops.extrude();
+      if (!none) void ops.extrude();
     },
     "polyline:export-svg": () => {
       if (polylines.length > 0) ops.exportAs("svg");
@@ -60,7 +60,7 @@ export function PolylinePanel() {
       />
     </label>
   );
-  const button = (action: string, label: string, run: () => void, title: string, disabled = none) => (
+  const button = (action: string, label: string, run: () => void, title: string, disabled = none || ops.busy) => (
     <button type="button" data-polyline-action={action} disabled={disabled} title={title} onClick={run}>
       {label}
     </button>

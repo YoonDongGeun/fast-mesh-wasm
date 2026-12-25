@@ -6,32 +6,12 @@
 // measure; a placement change only reads the boxes again (and measures when
 // the placement's scale changed). On a large mesh the reads wait until the
 // brush is put down, and the SDK's `measure` for a longer rest, so neither
-// queues ahead of the next stroke. Nothing runs while the box is collapsed.
+// queues ahead of the next stroke.
 import type { MeshChange, MeshHandle, Scene } from "fast-mesh-wasm";
-import { useScene } from "fast-mesh-wasm/react";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useEffect, useState } from "react";
-import type { EditorDocument } from "../../../editor-core/document/editor-document";
-import { useEditor } from "../../../editor-core/react";
-import type { EditorTools } from "../../../editor-core/state/editor-tools";
-import type { EditorView } from "../../../editor-core/state/editor-view";
-
-type ObjectInfoToolStatePort = Pick<EditorTools, "getSnapshot">;
-export type ObjectInfoReadHost =
-  | {
-      readonly document: Pick<EditorDocument, "getSnapshot">;
-      readonly view: Pick<EditorView, "getSnapshot">;
-      readonly toolState: ObjectInfoToolStatePort;
-    }
-  | {
-      readonly document: Pick<EditorDocument, "getSnapshot">;
-      readonly view: Pick<EditorView, "getSnapshot">;
-      readonly tools: ObjectInfoToolStatePort;
-    };
-
-function readToolState(host: ObjectInfoReadHost): ObjectInfoToolStatePort {
-  return "toolState" in host ? host.toolState : host.tools;
-}
+import type { Editor } from "../../../editor-core";
+import { useEditor, useStoreSlice } from "../../../editor-core/react";
 import type { Vec3 } from "../../../io/mesh-data";
 import { downloadReportText, reportFileName } from "../../../io/report";
 import { MAX_LISTED, summarize } from "../../../shared/domain/repair-metrics";
@@ -48,8 +28,12 @@ import {
   readMeshInfo,
   viewInfo,
 } from "./object-info";
+import { describeInspectMap, requestOfColours, runInspectMap, type ShownInspectMap } from "./inspect-maps";
+import { type ObjectInfoHost, objectInfoOf, type ObjectInfoState } from "./object-info-state";
 import { type QualityReportInput, qualityReportCsv, qualityReportHtml } from "./quality-report";
-import { inspectMapProbe } from "./use-inspect-maps";
+import { whenStill } from "./when-still";
+
+type ObjectInfoReadHost = Pick<Editor, "document" | "view">;
 
 /** How long a burst of changes must pause before the info (and the overlays) follow. */
 export const OBJECT_INFO_REFRESH_MS = 150;
@@ -89,6 +73,11 @@ export const objectInfoProbe: {
   lastReport: null,
 };
 
+/** Subscribes a React component to a slice of `host`'s object info state. */
+export function useObjectInfoState<T>(host: ObjectInfoHost, select: (snap: ObjectInfoState) => T): T {
+  return useStoreSlice(objectInfoOf(host), select);
+}
+
 /** Whether a change record's buffer ranges say something changed. */
 function touched(r: MeshChange["positions"]): boolean {
   return r === "all" || r.length > 0;
@@ -126,59 +115,44 @@ export function meshChangeKind(changes: readonly MeshChange[], mesh: MeshHandle)
 }
 
 /**
- * Calls `onSettled` with the largest change once a burst of changes to
- * `mesh` has paused for `OBJECT_INFO_REFRESH_MS` and no stroke, drag or
- * `hold` holds it, and `onRemoved` at once when the mesh goes. Returns the
- * function that stops watching.
+ * Calls `onSettled` with the largest change once `mesh` holds still for
+ * `OBJECT_INFO_REFRESH_MS` (see `whenStill`), and `onRemoved` at once when the
+ * mesh goes. Returns the function that stops watching.
  */
 export function watchMesh(
-  scene: { onChanges(listener: (c: MeshChange[]) => void): () => void },
+  { editor, runtime }: { editor: Editor; runtime: ViewportRuntime },
   mesh: MeshHandle,
   on: { onSettled: (kind: MeshChangeKind) => void; onRemoved?: () => void; hold?: () => boolean },
-  runtime: ViewportRuntime,
 ): () => void {
-  let alive = true;
-  let timer: ReturnType<typeof setTimeout> | undefined;
   let pending: MeshChangeKind | null = null;
-  const schedule = () => {
-    clearTimeout(timer);
-    timer = setTimeout(() => {
-      if (!alive) {
-        return;
-      }
-      if (runtime.stroking || runtime.dragging || on.hold?.() === true) {
-        schedule();
-      } else if (runtime.strokeLanding !== null) {
-        void runtime.strokeLanding.then(() => alive && schedule());
-      } else if (pending !== null) {
-        const kind = pending;
-        pending = null;
-        on.onSettled(kind);
-      }
-    }, OBJECT_INFO_REFRESH_MS);
-  };
-  const off = scene.onChanges((changes) => {
+  const settled = whenStill({ editor, runtime, hold: on.hold }, OBJECT_INFO_REFRESH_MS, () => {
+    if (pending !== null) {
+      const kind = pending;
+      pending = null;
+      on.onSettled(kind);
+    }
+  });
+  const off = editor.store.scene.onChanges((changes) => {
     const kind = meshChangeKind(changes, mesh);
     if (kind === "removed") {
-      clearTimeout(timer);
+      settled.cancel();
       pending = null;
       on.onRemoved?.();
     } else if (kind !== null) {
       pending = largerChange(pending, kind);
-      schedule();
+      settled.schedule();
     }
   });
   return () => {
-    alive = false;
     off();
-    clearTimeout(timer);
+    settled.cancel();
   };
 }
 
-/** Whether a sculpt or mask brush is armed. */
-function brushArmed(host: ObjectInfoReadHost): boolean {
-  const s = readToolState(host).getSnapshot();
-  return s.sculpt !== null || s.maskPaint;
+/** Whether a brush or the mask is on. */
+function isSculpting({ toolbox }: Editor): boolean {
+  const { tool, subTool } = toolbox.getSnapshot();
+  return tool === "sculpt" && subTool !== null;
 }
 
 /** The scale of a column-major 4x4's linear part (its column lengths), to 9 digits: rotations keep it. */
@@ -187,25 +161,19 @@ function scaleKey(m: ArrayLike<number>): string {
 }
 
 /**
- * The info of `mesh` while `enabled`, kept current: `info` is `null` without
- * a mesh, while collapsed, and once the mesh is removed; `measuring` while
- * the SDK's `measure` runs (the other numbers show meanwhile).
+ * The info of `mesh`, kept current: `info` is `null` until it is read and once
+ * the mesh is removed; `measuring` while the SDK's `measure` runs (the other
+ * numbers show meanwhile).
  */
 export function useObjectInfo(
   scene: Scene | WorkerScene,
-  mesh: MeshHandle | null,
-  enabled: boolean,
+  mesh: MeshHandle,
 ): { info: MeshInfo | null; measuring: boolean } {
   const editor = useEditor();
-  const store = useScene();
   const runtime = useViewportRuntime();
   const [state, setState] = useState<{ mesh: MeshHandle; info: MeshInfo; measuring: boolean } | null>(null);
 
   useEffect(() => {
-    if (!enabled || mesh === null) {
-      setState(null);
-      return;
-    }
     let alive = true;
     let seq = 0;
     let topology: MeshTopology | null = null;
@@ -213,7 +181,7 @@ export function useObjectInfo(
     let measuredKey: string | null = null;
     let measureTimer: ReturnType<typeof setTimeout> | undefined;
     const large = () => topology !== null && topology.triangles > LARGE_MESH_TRIANGLES;
-    const hold = () => large() && brushArmed(editor);
+    const hold = () => large() && isSculpting(editor);
 
     const refresh = (kind: MeshChangeKind) => {
       const n = ++seq;
@@ -247,7 +215,7 @@ export function useObjectInfo(
         if (!alive || n !== seq) {
           return;
         }
-        if (large() && (brushArmed(editor) || runtime.stroking || runtime.dragging)) {
+        if (large() && (isSculpting(editor) || editor.edits.current !== null || runtime.dragging)) {
           measureTimer = setTimeout(measure, LARGE_MEASURE_DELAY_MS);
           return;
         }
@@ -269,53 +237,55 @@ export function useObjectInfo(
     };
 
     refresh("topology");
-    const stop = watchMesh(
-      store.scene,
-      mesh,
-      {
-        onSettled: refresh,
-        onRemoved: () => {
-          seq++;
-          clearTimeout(measureTimer);
-          setState(null);
-        },
-        hold,
+    const stop = watchMesh({ editor, runtime }, mesh, {
+      onSettled: refresh,
+      onRemoved: () => {
+        seq++;
+        clearTimeout(measureTimer);
+        setState(null);
       },
-      runtime,
-    );
+      hold,
+    });
     return () => {
       alive = false;
       clearTimeout(measureTimer);
       stop();
     };
-  }, [editor, store, scene, mesh, enabled, runtime]);
+  }, [editor, scene, mesh, runtime]);
 
   const current = state !== null && state.mesh === mesh ? state : null;
   return { info: current?.info ?? null, measuring: current?.measuring ?? false };
 }
 
 /**
- * The quality report's inputs for `mesh`, read now: its info, the repair
- * panel's analysis when it is of this mesh (else a fresh one), and the
- * shown inspect map's readouts.
+ * The quality report's inputs for `mesh`, all measured now: its info, its
+ * analysis, and the map that shows. What the panels found may be of the mesh as
+ * it was before. Self-intersections are looked for if the repair panel did.
  */
-export async function readQualityReport(host: ObjectInfoReadHost, scene: Scene | WorkerScene, mesh: MeshHandle): Promise<QualityReportInput> {
-  const name = host.document.getSnapshot().items.find((i) => i.mesh === mesh)?.name ?? "mesh";
+export async function readQualityReport(
+  host: ObjectInfoReadHost,
+  scene: Scene | WorkerScene,
+  mesh: MeshHandle,
+): Promise<QualityReportInput> {
+  const { items, repairAnalysis, surfaceFieldValues } = host.document.getSnapshot();
+  const nameOf = (handle: MeshHandle) => items.find((i) => i.mesh === handle)?.name ?? null;
   const info = await readMeshInfo(scene, mesh);
   let repair: QualityReportInput["repair"] = null;
-  const shared = readToolState(host).getSnapshot().repairAnalysis;
-  if (shared !== null && shared.mesh === mesh) {
-    repair = { summary: summarize(shared.analysis), selfIntersects: shared.analysis.selfIntersects };
-  } else {
-    try {
-      const a = await scene.inspect.analyze(mesh, { maxListed: MAX_LISTED });
-      repair = { summary: summarize(a), selfIntersects: a.selfIntersects };
-    } catch {
-      // Removed meanwhile: no analysis section.
-    }
+  try {
+    const selfIntersection = repairAnalysis?.mesh === mesh && repairAnalysis.analysis.selfIntersects !== null;
+    const a = await scene.inspect.analyze(mesh, { maxListed: MAX_LISTED, selfIntersection });
+    repair = { summary: summarize(a), selfIntersects: a.selfIntersects };
+  } catch {
+    // Removed meanwhile: no analysis section.
   }
-  const map = inspectMapProbe.shown;
-  return { name, info, repair, map: map === null ? null : { ...map }, generated: new Date() };
+  let map: ShownInspectMap | null = null;
+  try {
+    const request = requestOfColours(surfaceFieldValues);
+    map = request === null ? null : describeInspectMap(await runInspectMap(scene, request), nameOf);
+  } catch {
+    // Its mesh or its reference is gone: no map section.
+  }
+  return { name: nameOf(mesh) ?? "mesh", info, repair, map, generated: new Date() };
 }
 
 /** The report's text in `format`, and its download name. */

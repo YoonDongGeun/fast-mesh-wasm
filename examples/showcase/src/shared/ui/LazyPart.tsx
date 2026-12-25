@@ -65,22 +65,17 @@ export function lazyPanel<M, P extends object>(
   });
 }
 
-/** A dialog of `chunk` that shows only while `useOpen` says so; opening it loads the chunk. */
+/** A dialog of `chunk`, on the page only while `useOpen` says so; opening it loads the chunk. */
 export function lazyDialog<M, P extends object>(
   chunk: LazyChunk<M>,
   pick: (module: M) => ComponentType<P>,
   dialog: { title: string; useOpen: (props: P) => { open: boolean; close: () => void } },
 ): ComponentType<P> {
-  return lazyPart<M, P>(chunk, pick, function DialogFallback({ failed, props }) {
-    const { open, close } = dialog.useOpen(props);
+  const Dialog = lazyPart<M, P>(chunk, pick, function DialogFallback({ failed, props }) {
+    const { close } = dialog.useOpen(props);
     useEffect(() => {
-      if (open) {
-        void chunk.load();
-      }
-    }, [open]);
-    if (!open) {
-      return null;
-    }
+      void chunk.load();
+    }, []);
     return (
       <section
         className="create-dialog lazy-panel"
@@ -106,6 +101,9 @@ export function lazyDialog<M, P extends object>(
       </section>
     );
   });
+  return function LazyDialog(props: P) {
+    return dialog.useOpen(props).open ? <Dialog {...props} /> : null;
+  };
 }
 
 /** What a chunk that did not load shows: Retry, and a reload for a page older than the server. */

@@ -6,9 +6,10 @@ import type { PointerRay } from "fast-mesh-wasm/editor";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useEffect, useRef } from "react";
 import { useEditor } from "../../editor-core/react";
-import { HOVER_PERIOD_MS, nearestCorner } from "./surface-raycast";
+import { nearestCorner, raycastVisibleSurface } from "../../engine/ops/surface-raycast";
+import { HOVER_PERIOD_MS } from "./surface-raycast";
 import { tapSlop } from "./touch";
-import { useInputSlot } from "./use-viewport-interaction";
+import { useInputSlot } from "./use-input-slot";
 import { useViewportRuntime } from "./viewport-runtime";
 
 /**
@@ -24,7 +25,7 @@ export function useHoverRay(scene: Scene | WorkerScene): void {
   const runtime = useViewportRuntime();
   const stateRef = useRef<{
     alive: boolean;
-    pending: { x: number; y: number; ray: PointerRay } | null;
+    pending: { x: number; y: number; ray: PointerRay; isTap: boolean } | null;
     running: boolean;
     last: number;
     timer: ReturnType<typeof setTimeout> | undefined;
@@ -71,8 +72,7 @@ export function useHoverRay(scene: Scene | WorkerScene): void {
     st.pending = null;
     st.running = true;
     st.last = performance.now();
-    Promise.resolve()
-      .then(() => scene.raycast(at.ray.origin, at.ray.direction))
+    raycastVisibleSurface(editor.store, at.ray.origin, at.ray.direction)
       .then(
         (hit) => {
           if (!st.alive || st.fingerDown) {
@@ -82,7 +82,8 @@ export function useHoverRay(scene: Scene | WorkerScene): void {
             runtime.setHover(null);
             return;
           }
-          runtime.setHover({ mesh: hit.mesh, slot: nearestCorner(scene, hit), x: at.x, y: at.y });
+          const { x, y, isTap } = at;
+          runtime.setHover({ mesh: hit.mesh, slot: nearestCorner(scene, hit), x, y, isTap });
         },
         () => {
           // A mesh removed (or the scene restarted) meanwhile: the next move asks again.
@@ -109,7 +110,7 @@ export function useHoverRay(scene: Scene | WorkerScene): void {
         if (ray === null || ray === undefined) {
           return "pass";
         }
-        st.pending = { x: sample.clientX, y: sample.clientY, ray };
+        st.pending = { x: sample.clientX, y: sample.clientY, ray, isTap: false };
         scheduleRun();
         return "pass";
       }
@@ -142,7 +143,7 @@ export function useHoverRay(scene: Scene | WorkerScene): void {
           at !== null &&
           Math.hypot(sample.clientX - at.x, sample.clientY - at.y) <= tapSlop("touch", 0)
         ) {
-          st.pending = at;
+          st.pending = { ...at, isTap: true };
           scheduleRun();
         }
       }

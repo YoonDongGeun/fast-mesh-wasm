@@ -121,8 +121,8 @@ export class Loader {
   }
 
   /**
-   * Loads files; resolves with the meshes added (none for a file that
-   * failed: its job shows why). DICOM files go as one job: the Worker
+   * Loads files; resolves with the meshes added and still there (none for a
+   * file that failed: its job shows why). DICOM files go as one job: the Worker
    * stacks their series and meshes each isosurface. `.bin` files dropped
    * with a `.gltf`/`.glb` ride on its job as sibling buffers.
    */
@@ -148,7 +148,7 @@ export class Loader {
       const name = dicom.length === 1 ? dicom[0].name : `DICOM series (${dicom.length} files)`;
       jobs.push(this.#start(name, { kind: "dicom", id: 0, files: dicom, threshold: null }));
     }
-    return (await Promise.all(jobs)).flat();
+    return this.#stillHere((await Promise.all(jobs)).flat());
   }
 
   /** Generates and adds the demo meshes A, B and C. */
@@ -170,6 +170,12 @@ export class Loader {
   extractVolumeMesh(volumeId: string, threshold: number, name?: string): Promise<IoItemPort[]> {
     const label = name ?? `ISO ${Math.round(threshold)} HU`;
     return this.#start(label, { kind: "extractIsosurface", id: 0, volumeId, threshold, name: label });
+  }
+
+  /** The items still in the list: a mesh can be removed while it, or what was loaded with it, comes in. */
+  #stillHere(items: readonly IoItemPort[]): IoItemPort[] {
+    const here = new Set(this.#app.getSnapshot().items.map((i) => i.mesh));
+    return items.filter((i) => here.has(i.mesh));
   }
 
   #workerFor(): Worker {
@@ -392,7 +398,7 @@ export class Loader {
       } else {
         this.#app.setJob({ id, name, phase: "error", message: error });
       }
-      resolve(items);
+      resolve(this.#stillHere(items));
     };
     // A cancel during the wait drops the pending add through the same settle.
     if (entry !== undefined) {

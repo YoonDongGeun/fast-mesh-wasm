@@ -1,0 +1,64 @@
+// A mesh that the engine has made is taken into the document once, and leaves it
+// with all that the document knew of it.
+import { Scene } from "fast-mesh-wasm";
+import { createSceneStore, meshState } from "fast-mesh-wasm/store";
+import { afterEach, describe, expect, it } from "vitest";
+import { EditorDocument } from "../src/editor-core/document/editor-document";
+
+function makeBox() {
+  const positions = Float64Array.from([
+    -1, -1, -1, 1, -1, -1, 1, 1, -1, -1, 1, -1,
+    -1, -1, 1, 1, -1, 1, 1, 1, 1, -1, 1, 1,
+  ]);
+  const indices = Uint32Array.from([
+    0, 2, 1, 0, 3, 2,
+    4, 5, 6, 4, 6, 7,
+    0, 1, 5, 0, 5, 4,
+    2, 3, 7, 2, 7, 6,
+    0, 4, 7, 0, 7, 3,
+    1, 2, 6, 1, 6, 5,
+  ]);
+  return { positions, indices };
+}
+
+describe("a mesh made by the engine", () => {
+  const cleanups: (() => void)[] = [];
+
+  afterEach(() => {
+    for (const fn of cleanups.splice(0).reverse()) fn();
+  });
+
+  it("is one item however often it is adopted, and takes its selected faces with it", () => {
+    const scene = new Scene();
+    const store = createSceneStore(scene);
+    const doc = new EditorDocument();
+    cleanups.push(() => store.dispose());
+
+    const box = makeBox();
+    const item = doc.addMesh(store, {
+      name: "box",
+      positions: box.positions,
+      indices: box.indices,
+      center: [0, 0, 0],
+      radius: Math.sqrt(3),
+      volumeId: null,
+      preset: null,
+    });
+    store.commitFrame();
+
+    const extracted = scene.repair.extractSelectedFaces(item.mesh, [0, 1]);
+    store.commitFrame();
+    const adopted = doc.adoptSceneMesh(store, extracted, "box-extracted");
+    expect(meshState(store.getSnapshot(), adopted.mesh).desired.visible).toBe(true);
+    expect(adopted.triangles).toBe(2);
+    expect(doc.adoptSceneMesh(store, extracted, "dup")).toBe(adopted);
+    expect(doc.getSnapshot().items.map((i) => i.id)).toEqual([item.id, adopted.id]);
+
+    doc.setSelectedFaces(adopted.id, new Uint32Array([0, 1]));
+
+    expect(doc.getSnapshot().selectedFaces).toEqual({ [adopted.id]: new Uint32Array([0, 1]) });
+
+    doc.removeMesh(store, adopted);
+    expect(doc.getSnapshot().selectedFaces).toEqual({});
+  });
+});

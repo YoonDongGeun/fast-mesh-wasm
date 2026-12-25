@@ -7,8 +7,9 @@ import { useThree } from "@react-three/fiber";
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { useEditor } from "../../../editor-core/react";
+import { toolViewport } from "../../../editor-core/showcase-tool";
 import type { VolumePayload } from "../../../io/protocol";
-import { useInputSlot } from "../../../viewport/ux/use-viewport-interaction";
+import { useInputSlot } from "../../../viewport/ux/use-input-slot";
 import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 import type { SceneSliceQuads } from "../ui/SceneSlices";
 import { clampSlice, dragPlaneNormal, planeHit, sliceSteps } from "./slice-drag";
@@ -33,7 +34,7 @@ type SliceDragState = {
  * slice view follows). Camera navigation locks automatically on capture.
  */
 export function useSliceDrag(quads: SceneSliceQuads, payload: VolumePayload | null, active: boolean): void {
-  const { toolState, pointer } = useEditor();
+  const { view, pointer, toolbox } = useEditor();
   const runtime = useViewportRuntime();
   const camera = useThree((s) => s.camera);
   const gl = useThree((s) => s.gl);
@@ -68,12 +69,11 @@ export function useSliceDrag(quads: SceneSliceQuads, payload: VolumePayload | nu
         if (sample.button !== 0 || sample.isExtraFinger || dragRef.current !== null) {
           return "pass";
         }
-        const snap = toolState.getSnapshot();
-        if (snap.sculpt !== null || snap.brushPick !== null) {
+        if (toolViewport(toolbox).blocksHandles) {
           return "pass";
         }
         const curPayload = payloadRef.current;
-        const mpr = snap.volumeMpr;
+        const mpr = view.getSnapshot().volumeMpr;
         if (!activeRef.current || curPayload === null || mpr === null || !quads.group.visible) {
           return "pass";
         }
@@ -137,17 +137,16 @@ export function useSliceDrag(quads: SceneSliceQuads, payload: VolumePayload | nu
             return "consume";
           }
           const index = clampSlice(drag.index0 + sliceSteps(drag.grab, now, drag.along, drag.spacing), drag.count);
-          const cur = toolState.getSnapshot().volumeMpr;
+          const cur = view.getSnapshot().volumeMpr;
           if (cur !== null && cur.volumeId === drag.volumeId && cur.slices[drag.axis] !== index) {
-            toolState.setVolumeMpr({ ...cur, slices: { ...cur.slices, [drag.axis]: index } });
+            view.setVolumeMpr({ ...cur, slices: { ...cur.slices, [drag.axis]: index } });
           }
           return "consume";
         }
         if ((sample.buttons ?? 0) !== 0 || runtime.dragging) {
           return "pass";
         }
-        const snap = toolState.getSnapshot();
-        if (snap.sculpt !== null || snap.brushPick !== null || !activeRef.current || !quads.group.visible) {
+        if (toolViewport(toolbox).blocksHandles || !activeRef.current || !quads.group.visible) {
           return "pass";
         }
         const ray = sample.ray?.();

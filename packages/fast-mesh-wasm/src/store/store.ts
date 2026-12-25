@@ -125,6 +125,10 @@ export class SceneStore {
     meta?: HistoryStepMeta;
   }> = [];
   readonly #stepWaiters = new Set<() => void>();
+  /** The latest step end, step cancel, undo or redo, by request revision: what {@link settleStep} waits for (0: none). */
+  #historyRev = 0;
+  /** The latest change, undo, redo or step cancel the scene shows only with the answer, by request revision (0: none). */
+  #changeRev = 0;
   #historyWasNonEmpty = false;
   #inHistoryJump = false;
   #clearInFlight = false;
@@ -788,13 +792,11 @@ export class SceneStore {
   undo(): void {
     this.#alive();
     const canUndo = this.#host.canUndo();
-    this.#stepDepth = 0;
-    this.#stepOps = [];
-    this.#stepMeta = undefined;
-    this.#stepSkipEmpty = false;
+    this.#forgetStep();
     this.#inHistoryJump = true;
     try {
       this.#host.undo();
+      this.#historyRev = this.#changeRev = this.#host.latestRev();
       this.#followHistory();
       this.#update();
     } finally {
@@ -809,13 +811,11 @@ export class SceneStore {
   redo(): void {
     this.#alive();
     const canRedo = this.#host.canRedo();
-    this.#stepDepth = 0;
-    this.#stepOps = [];
-    this.#stepMeta = undefined;
-    this.#stepSkipEmpty = false;
+    this.#forgetStep();
     this.#inHistoryJump = true;
     try {
       this.#host.redo();
+      this.#historyRev = this.#changeRev = this.#host.latestRev();
       this.#followHistory();
       this.#update();
     } finally {
@@ -857,9 +857,8 @@ export class SceneStore {
         const ops = this.#stepOps;
         const meta = this.#stepMeta;
         const skipEmpty = this.#stepSkipEmpty;
-        this.#stepOps = [];
-        this.#stepMeta = undefined;
-        this.#stepSkipEmpty = false;
+        this.#forgetStep();
+        this.#historyRev = this.#host.latestRev();
         if (skipEmpty) {
           if (result !== undefined && "pendingRev" in result) {
             this.#pendingStepCommits.push({
@@ -882,16 +881,41 @@ export class SceneStore {
   }
 
   /**
-   * Resolves once pending worker `endStep` acknowledgements for `skipEmpty` steps
-   * have arrived and emitted (or dropped) their commits. Resolves immediately on
-   * local hosts or when no step commit is pending, and also resolves cleanly if
-   * `clearHistory()`, `restart()`, or `dispose()` runs while awaiting.
+   * Whether the scene has yet to answer the latest step end, step cancel, undo
+   * or redo. Until it does, `undoCount` and `redoCount` are those from before
+   * it, and a `skipEmpty` step has not sent its `commit`. Always `false` on a
+   * local scene. {@link settleStep} waits for the answer.
+   */
+  get stepPending(): boolean {
+    return !this.#disposed && !this.#host.isAnswered(this.#historyRev);
+  }
+
+  /**
+   * Whether the scene has yet to show the latest change, undo, redo or step
+   * cancel. Until the Worker answers, its `placement()`, `matrix4()` and views
+   * are those from before it, and what is worked out from them would undo it.
+   * Always `false` on a local scene. A drag and a removal show at once, and the
+   * promise of an edit or a repair resolves when it shows. {@link settleStep}
+   * waits for the answer.
+   */
+  get changePending(): boolean {
+    return !this.#disposed && !this.#host.isAnswered(this.#changeRev);
+  }
+
+  /**
+   * Resolves once the scene has answered the latest step end, step cancel, undo
+   * and redo: the commit of a `skipEmpty` step was sent (or dropped, when the
+   * step changed nothing), the snapshot's `undoCount` and `redoCount` are the
+   * new ones, and the scene shows every change made before. Resolves immediately
+   * when nothing is awaited (always, on a local scene: see {@link stepPending}
+   * and {@link changePending}), and also resolves cleanly if `clearHistory()`,
+   * `restart()`, or `dispose()` runs while awaiting.
    */
   settleStep(): Promise<void> {
-    if (this.#disposed || this.mode !== "worker" || this.#pendingStepCommits.length === 0) {
+    if (!this.stepPending && !this.changePending) {
       return Promise.resolve();
     }
-    const targetRev = this.#pendingStepCommits[this.#pendingStepCommits.length - 1].rev;
+    const targetRev = Math.max(this.#historyRev, this.#changeRev);
     return new Promise<void>((resolve) => {
       const done = (): void => {
         this.#stepWaiters.delete(done);
@@ -906,10 +930,8 @@ export class SceneStore {
   cancelStep(): void {
     this.#alive();
     this.#host.cancelStep();
-    this.#stepDepth = 0;
-    this.#stepOps = [];
-    this.#stepMeta = undefined;
-    this.#stepSkipEmpty = false;
+    this.#historyRev = this.#changeRev = this.#host.latestRev();
+    this.#forgetStep();
     this.#followHistory();
     this.#update();
     this.#emitHistory({ type: "cancel" });
@@ -919,12 +941,8 @@ export class SceneStore {
   clearHistory(): void {
     this.#alive();
     this.#host.clearHistory();
-    this.#stepDepth = 0;
-    this.#stepOps = [];
-    this.#stepMeta = undefined;
-    this.#stepSkipEmpty = false;
-    this.#pendingStepCommits.length = 0;
-    this.#resolveStepWaiters();
+    this.#forgetStep();
+    this.#forgetAnswers();
     this.#historyWasNonEmpty = false;
     this.#historyCleared = false;
     this.#clearInFlight = this.mode === "worker";
@@ -942,9 +960,6 @@ export class SceneStore {
       return;
     }
     const [pending] = this.#pendingStepCommits.splice(idx, 1);
-    if (this.#pendingStepCommits.length === 0) {
-      this.#resolveStepWaiters();
-    }
     if (!event.committed) {
       return;
     }
@@ -956,7 +971,18 @@ export class SceneStore {
     this.#emitHistory({ type: "commit", ...commit });
   }
 
-  #resolveStepWaiters(): void {
+  /** The open step, if any, is no more: what is recorded from here on is outside it. */
+  #forgetStep(): void {
+    this.#stepDepth = 0;
+    this.#stepOps = [];
+    this.#stepMeta = undefined;
+    this.#stepSkipEmpty = false;
+  }
+
+  /** The answers under way no longer matter: drops their commits and lets {@link settleStep} go. */
+  #forgetAnswers(): void {
+    this.#pendingStepCommits.length = 0;
+    this.#historyRev = 0;
     for (const done of [...this.#stepWaiters]) {
       done();
     }
@@ -1067,6 +1093,9 @@ export class SceneStore {
 
   #recordHistoryOp(op: HistoryOperation): void {
     this.#clearInFlight = false;
+    if (op.kind !== "entry" && op.kind !== "drag" && op.kind !== "removeMesh") {
+      this.#changeRev = this.#host.latestRev();
+    }
     const frozenOp = Object.freeze(op);
     if (this.#stepDepth > 0) {
       this.#stepOps.push(frozenOp);
@@ -1397,16 +1426,25 @@ export class SceneStore {
   // ---- Lifecycle ----
 
   /**
-   * Restarts the Worker scene (see `WorkerScene.restart()`). Rejects with
+   * Restarts the Worker scene (see `WorkerScene.restart()`). An open step goes
+   * with the history, so a `clear` event is sent at once. Rejects with
    * `INVALID_ARGUMENT` on a local (synchronous) scene.
    */
   restart(): Promise<void> {
     if (this.#disposed) {
       return Promise.reject(invalid("the store is disposed"));
     }
-    this.#pendingStepCommits.length = 0;
-    this.#resolveStepWaiters();
+    const before = this.#host.latestRev();
     const restarted = this.#host.restart();
+    if (this.#host.latestRev() !== before) {
+      // It began (a second call during one, or a refused one, sends nothing).
+      this.#forgetStep();
+      this.#forgetAnswers();
+      this.#historyWasNonEmpty = false;
+      this.#historyCleared = false;
+      this.#update();
+      this.#emitHistory({ type: "clear" });
+    }
     // The scene replays what it was sent (its fields, colourings and
     // sections), so nothing is sent again here. What was sent and not yet
     // applied (pending, or failed by the poisoning) settles with the replay,
@@ -1461,12 +1499,8 @@ export class SceneStore {
     this.#pendingSections.clear();
     this.#parked.clear();
     this.#historyListeners.clear();
-    this.#stepDepth = 0;
-    this.#stepOps = [];
-    this.#stepMeta = undefined;
-    this.#stepSkipEmpty = false;
-    this.#pendingStepCommits.length = 0;
-    this.#resolveStepWaiters();
+    this.#forgetStep();
+    this.#forgetAnswers();
     this.#historyCleared = false;
   }
 

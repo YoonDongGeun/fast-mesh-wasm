@@ -1,21 +1,11 @@
-// Headless command execution & transaction runner for `fast-mesh-wasm/editor`.
-// Coordinates busy locking, AbortSignal cancellation, snapshot subscriptions,
-// and atomic StepHost transactions without React, DOM, Three.js, or WASM glue.
+// Runs the commands of an editor one at a time: busy state, cancellation by
+// AbortSignal, errors. Each run that changes something is one edit of `Edits`:
+// kept when the command is done, taken back when it fails or did nothing.
+// No React, DOM, Three.js, or WebAssembly glue.
 import { reportListenerError } from "../core.js";
+import type { MeshHandle } from "../handles.js";
 import type { HistoryEntry } from "../history.js";
-import type { HistoryStepMeta } from "../store/store-helpers.js";
-
-/** Minimal history transaction host contract satisfied directly by `SceneStore`. */
-export interface StepHost {
-  beginStep(meta?: HistoryStepMeta): void;
-  endStep(): boolean | void;
-  cancelStep(): void;
-  recordEntry(entry: HistoryEntry): void;
-  /** Optional history subscription so CommandRunner stays in sync when nested steps cancel. */
-  onHistory?(listener: (event: { readonly type: string }) => void): () => void;
-  /** Optional settlement hook awaited by async `run()` after `endStep()` before clearing `busy`. */
-  settleStep?(): Promise<void> | void;
-}
+import type { Edit, EditOptions, Edits } from "./edits.js";
 
 /** Declarative command contract shared by toolbars, menus, shortcuts, and palettes. */
 export interface EditorCommand<TArgs extends readonly unknown[] = [], TResult = void> {
@@ -28,11 +18,11 @@ export interface EditorCommand<TArgs extends readonly unknown[] = [], TResult = 
 
 /** Per-execution context passed to a `CommandRunner` body callback. */
 export interface CommandRunContext {
-  /** Aborted when the runner disposes or its `lifetime` signal aborts. */
+  /** Aborted when the runner is disposed, and when the engine lost the run's edit (it was restarted). */
   readonly signal: AbortSignal;
-  /** Records an undo/redo entry into the active history step (no-op if not recording). */
+  /** Adds an undo/redo entry to the run's edit (does nothing with `recordHistory: false`). */
   recordEntry(entry: HistoryEntry): void;
-  /** Marks the run as a no-op so its open history step is cancelled instead of committed. */
+  /** Marks the run as having done nothing: its edit is cancelled instead of committed. */
   markNoOp(): void;
 }
 
@@ -41,10 +31,15 @@ export interface CommandRunOptions {
   readonly id?: string;
   readonly label: string;
   readonly detail?: string;
+  /** The meshes that the run changes, as {@link EditOptions.changes}. The run gives `undefined` when its edit is refused. */
+  readonly changes?: readonly MeshHandle[];
   readonly busyLabel?: string;
-  /** Default `true`. Set `false` for read-only/preview commands that should not open a history step. */
+  /**
+   * Default `true`. `false` for a command that leaves nothing to undo (a
+   * measurement, a colouring): it runs without an edit, also while one is open.
+   */
   readonly recordHistory?: boolean;
-  /** Default `"ignore"`. `"throw"` throws an `Error` when another command is already running. */
+  /** Default `"ignore"`. `"throw"` throws an `Error` when another command is running or an edit is open. */
   readonly reentrant?: "ignore" | "throw";
   /** Default `false`. When `true`, rethrows errors after rolling back the step and updating `lastError`. */
   readonly rethrow?: boolean;
@@ -61,58 +56,54 @@ export interface CommandRunnerSnapshot {
 
 /** Constructor options for {@link CommandRunner}. */
 export interface CommandRunnerOptions {
-  readonly host: StepHost;
+  /** Where the runs open their edits. */
+  readonly edits: Edits;
   readonly lifetime?: AbortSignal;
-  readonly onAfterCancel?: () => void;
   readonly onError?: (error: unknown, options: CommandRunOptions) => void;
 }
 
+/** One command under way. */
 interface ActiveRun {
+  readonly options: CommandRunOptions;
   readonly controller: AbortController;
-  readonly cancelOpenStep: () => void;
+  /** `null` with `recordHistory: false`, and before the edit began. */
+  edit: Edit | null;
+  noOp: boolean;
+  /** The run was asked for before it could start: the scene may have changed since. */
+  waited: boolean;
+  /** It has yet to start. */
+  waiting: boolean;
+  /** The run that waits while this one, asked for before it, goes first. */
+  readonly outer: ActiveRun | null;
 }
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-/**
- * Serializes synchronous and asynchronous editor commands over a {@link StepHost},
- * enforcing single-flight execution, `AbortSignal` cancellation, and step rollback.
- */
+const isUnknownMesh = (error: unknown): boolean => (error as { code?: unknown } | null)?.code === "UNKNOWN_MESH";
+
+/** Runs synchronous and asynchronous commands one at a time, each as one edit of {@link Edits}. */
 export class CommandRunner {
-  readonly #host: StepHost;
+  readonly #edits: Edits;
   readonly #lifetime?: AbortSignal;
-  readonly #onAfterCancel?: () => void;
   readonly #onError?: (error: unknown, options: CommandRunOptions) => void;
   readonly #listeners = new Set<() => void>();
-  readonly #onLifetimeAbort: () => void;
-  #busy = false;
-  #activeId: string | null = null;
-  #activeLabel: string | null = null;
+  #active: ActiveRun | null = null;
   #lastError: CommandRunnerSnapshot["lastError"] = null;
   #snapshot: CommandRunnerSnapshot;
-  #activeRun: ActiveRun | null = null;
   #disposed = false;
 
   constructor(options: CommandRunnerOptions) {
-    this.#host = options.host;
+    this.#edits = options.edits;
     this.#lifetime = options.lifetime;
-    this.#onAfterCancel = options.onAfterCancel;
     this.#onError = options.onError;
     this.#snapshot = this.#buildSnapshot();
-    this.#onLifetimeAbort = () => this.#abortInFlight();
-    if (this.#lifetime !== undefined) {
-      if (this.#lifetime.aborted) {
-        this.#abortInFlight();
-      } else {
-        this.#lifetime.addEventListener("abort", this.#onLifetimeAbort, { once: true });
-      }
-    }
+    this.#lifetime?.addEventListener("abort", this.#abortInFlight, { once: true });
   }
 
   get busy(): boolean {
-    return this.#busy;
+    return this.#active !== null;
   }
 
   get disposed(): boolean {
@@ -138,55 +129,66 @@ export class CommandRunner {
       return;
     }
     this.#lastError = null;
-    this.#snapshot = this.#buildSnapshot();
-    this.#notify();
+    this.#changed();
   }
 
-  /** Executes a synchronous command within a single call stack, resetting `busy` before return. */
+  /**
+   * Runs a synchronous command and returns its result. While something is to be
+   * done before it (see {@link Edits.pending}), it runs after that instead, and
+   * the call returns `undefined`: read what it changes in `body`, not before.
+   */
   runSync<T>(options: CommandRunOptions, body: (ctx: CommandRunContext) => T): T | undefined {
-    const started = this.#enterRun(options);
-    if (started === undefined) {
+    if (!this.#mayStart(options)) {
       return undefined;
     }
-    try {
-      if (started.recordHistory) {
-        started.openStep();
-      }
-      const result = body(started.ctx);
-      return started.complete(result).result;
-    } catch (error) {
-      if (started.fail(error)) {
-        throw error;
-      }
+    if (options.recordHistory !== false && this.#edits.pending) {
+      this.#edits.whenIdle(() => {
+        if (!this.#disposed) {
+          this.#runNow({ ...options, rethrow: false }, body, true);
+        }
+      });
       return undefined;
-    } finally {
-      started.finish();
     }
+    return this.#runNow(options, body, false);
   }
 
-  /** Executes an asynchronous command, keeping `busy` active until `body` settles. */
+  /**
+   * Runs an asynchronous command, `busy` until its edit is in the history.
+   * While something is to be done before it (see {@link Edits.pending}), it is
+   * busy at once and starts after that.
+   */
   async run<T>(options: CommandRunOptions, body: (ctx: CommandRunContext) => Promise<T>): Promise<T | undefined> {
-    const started = this.#enterRun(options);
-    if (started === undefined) {
+    if (!this.#mayStart(options)) {
       return undefined;
     }
+    const run = this.#enter(options);
     try {
-      if (started.recordHistory) {
-        started.openStep();
+      if (!this.#begin(run)) {
+        return undefined;
       }
-      const result = await body(started.ctx);
-      const outcome = started.complete(result);
-      if (outcome.committed && this.#host.settleStep !== undefined) {
-        await this.#host.settleStep();
+      const ready = run.edit?.ready ?? null;
+      if (ready !== null) {
+        run.waited = true;
+        run.waiting = true;
+        await ready;
+        run.waiting = false;
+        if (run.controller.signal.aborted || run.edit?.signal.aborted) {
+          return undefined;
+        }
       }
-      return started.aborted() ? undefined : outcome.result;
+      const result = await body(this.#context(run));
+      if (this.#undone(run)) {
+        return run.controller.signal.aborted ? undefined : result;
+      }
+      await run.edit?.commit();
+      return run.controller.signal.aborted ? undefined : result;
     } catch (error) {
-      if (started.fail(error)) {
+      if (this.#fail(run, error)) {
         throw error;
       }
       return undefined;
     } finally {
-      started.finish();
+      this.#leave(run);
     }
   }
 
@@ -195,205 +197,158 @@ export class CommandRunner {
       return;
     }
     this.#disposed = true;
-    this.#lifetime?.removeEventListener("abort", this.#onLifetimeAbort);
+    this.#lifetime?.removeEventListener("abort", this.#abortInFlight);
     this.#abortInFlight();
     this.#listeners.clear();
   }
 
-  #enterRun(options: CommandRunOptions) {
+  #runNow<T>(options: CommandRunOptions, body: (ctx: CommandRunContext) => T, waited: boolean): T | undefined {
+    const run = this.#enter(options, waited);
+    try {
+      if (!this.#begin(run) || (run.edit?.ready ?? null) !== null) {
+        run.edit?.cancel();
+        return undefined;
+      }
+      const result = body(this.#context(run));
+      if (!this.#undone(run)) {
+        void run.edit?.commit();
+      }
+      return run.controller.signal.aborted ? undefined : result;
+    } catch (error) {
+      if (this.#fail(run, error)) {
+        throw error;
+      }
+      return undefined;
+    } finally {
+      this.#leave(run);
+    }
+  }
+
+  /** Whether a run may start now; throws instead of `false` with `reentrant: "throw"`. */
+  #mayStart(options: CommandRunOptions): boolean {
     if (this.#disposed || this.#lifetime?.aborted) {
-      return undefined;
+      return false;
     }
-    if (this.#busy) {
-      if (options.reentrant === "throw") {
-        throw new Error(`CommandRunner is busy running "${this.#activeLabel ?? "unknown"}"`);
-      }
-      return undefined;
+    const open = options.recordHistory === false ? null : this.#edits.current;
+    // In a job of `whenIdle`, a run that waits behind that has yet to have the current edit.
+    const goesFirst = this.#active === null || (this.#active.waiting && this.#edits.current === null);
+    if (goesFirst && open === null) {
+      return true;
     }
+    if (options.reentrant === "throw") {
+      const what = this.#active === null ? `"${open?.label}" is open` : `busy running "${this.#snapshot.activeLabel}"`;
+      throw new Error(`"${options.label}" cannot run: ${what}`);
+    }
+    return false;
+  }
 
-    const activeId = options.id ?? null;
-    const activeLabel = options.busyLabel ?? options.label;
-    const recordHistory = options.recordHistory !== false;
-    const meta: HistoryStepMeta =
-      options.detail !== undefined
-        ? { label: options.label, detail: options.detail, skipEmpty: true }
-        : { label: options.label, skipEmpty: true };
-
-    const controller = new AbortController();
-    let stepOpen = false;
-    let settled = false;
-    let noOp = false;
-    let errored = false;
-    let unsubHistory: (() => void) | undefined;
-
-    const detachHistory = () => {
-      if (unsubHistory !== undefined) {
-        const off = unsubHistory;
-        unsubHistory = undefined;
-        off();
-      }
+  #enter(options: CommandRunOptions, waited = false): ActiveRun {
+    const run: ActiveRun = {
+      options,
+      controller: new AbortController(),
+      edit: null,
+      noOp: false,
+      waited,
+      waiting: false,
+      outer: this.#active,
     };
+    this.#active = run;
+    this.#changed();
+    return run;
+  }
 
-    const cancelOpenStep = () => {
-      if (!stepOpen) {
-        return;
-      }
-      stepOpen = false;
-      detachHistory();
-      try {
-        this.#host.cancelStep();
-      } catch (err) {
-        reportListenerError(err);
-      } finally {
-        this.#invokeAfterCancel();
-      }
-    };
-
-    const runEntry: ActiveRun = { controller, cancelOpenStep };
-    this.#activeRun = runEntry;
-    this.#busy = true;
-    this.#activeId = activeId;
-    this.#activeLabel = activeLabel;
-    this.#snapshot = this.#buildSnapshot();
-    this.#notify();
-
-    if (controller.signal.aborted || this.#disposed || this.#lifetime?.aborted) {
-      if (this.#activeRun === runEntry) {
-        this.#abortInFlight();
-      }
-      return undefined;
+  #leave(run: ActiveRun): void {
+    if (this.#active === run) {
+      this.#active = run.outer;
+      this.#changed();
     }
+  }
 
-    const ctx: CommandRunContext = {
-      signal: controller.signal,
+  /** Begins the run's edit, open or waiting; `false` when it is refused, or a listener of the busy state got in the way. */
+  #begin(run: ActiveRun): boolean {
+    const { signal } = run.controller;
+    if (signal.aborted) {
+      return false;
+    }
+    const { recordHistory, label, detail, changes } = run.options;
+    if (recordHistory === false) {
+      return true;
+    }
+    run.edit = this.#edits.begin({ label, detail, changes, signal });
+    return run.edit !== null;
+  }
+
+  #context(run: ActiveRun): CommandRunContext {
+    return {
+      signal: run.edit?.signal ?? run.controller.signal,
       recordEntry: (entry) => {
-        if (!recordHistory || !stepOpen || settled || noOp || controller.signal.aborted) {
-          return;
+        if (!run.noOp) {
+          run.edit?.recordEntry(entry);
         }
-        this.#host.recordEntry(entry);
       },
       markNoOp: () => {
-        noOp = true;
-      },
-    };
-
-    return {
-      recordHistory,
-      meta,
-      ctx,
-      aborted: () => controller.signal.aborted,
-      openStep: () => {
-        if (this.#host.onHistory !== undefined) {
-          unsubHistory = this.#host.onHistory((event) => {
-            if (event.type === "cancel" || event.type === "clear") {
-              stepOpen = false;
-            }
-          });
-        }
-        this.#host.beginStep(meta);
-        stepOpen = true;
-      },
-      complete: <T>(result: T): { result: T | undefined; committed: boolean } => {
-        if (noOp || controller.signal.aborted) {
-          cancelOpenStep();
-          return { result: controller.signal.aborted ? undefined : result, committed: false };
-        }
-        if (stepOpen) {
-          stepOpen = false;
-          detachHistory();
-          this.#host.endStep();
-          return { result, committed: true };
-        }
-        return { result, committed: false };
-      },
-      fail: (error: unknown): boolean => {
-        cancelOpenStep();
-        if (controller.signal.aborted) {
-          return false;
-        }
-        errored = true;
-        if (!this.#disposed) {
-          this.#lastError = Object.freeze({
-            id: activeId,
-            message: errorMessage(error),
-            at: Date.now(),
-          });
-          this.#snapshot = this.#buildSnapshot();
-        }
-        if (options.onError !== undefined) {
-          try {
-            options.onError(error);
-          } catch (err) {
-            reportListenerError(err);
-          }
-        }
-        if (this.#onError !== undefined) {
-          try {
-            this.#onError(error, options);
-          } catch (err) {
-            reportListenerError(err);
-          }
-        }
-        return options.rethrow === true;
-      },
-      finish: () => {
-        settled = true;
-        detachHistory();
-        if (this.#activeRun === runEntry) {
-          this.#activeRun = null;
-          this.#busy = false;
-          this.#activeId = null;
-          this.#activeLabel = null;
-          this.#snapshot = this.#buildSnapshot();
-          if (!this.#disposed) {
-            this.#notify();
-          }
-        } else if (!this.#disposed && errored) {
-          this.#snapshot = this.#buildSnapshot();
-          this.#notify();
-        }
+        run.noOp = true;
       },
     };
   }
 
-  #abortInFlight(): void {
-    const active = this.#activeRun;
+  /** Takes back the edit of a run that did nothing or was stopped; whether it was one. */
+  #undone(run: ActiveRun): boolean {
+    if (!run.noOp && !run.controller.signal.aborted) {
+      return false;
+    }
+    run.edit?.cancel();
+    return true;
+  }
+
+  /** Takes back a failed run and tells of its error; whether to throw it on. */
+  #fail(run: ActiveRun, error: unknown): boolean {
+    run.edit?.cancel();
+    if (run.controller.signal.aborted || (run.waited && isUnknownMesh(error))) {
+      // Stopped from outside, or the edit it waited for removed its mesh.
+      return false;
+    }
+    const { options } = run;
+    if (!this.#disposed) {
+      this.#lastError = Object.freeze({ id: options.id ?? null, message: errorMessage(error), at: Date.now() });
+      this.#snapshot = this.#buildSnapshot();
+    }
+    for (const tell of [options.onError, this.#onError]) {
+      try {
+        tell?.(error, options);
+      } catch (err) {
+        reportListenerError(err);
+      }
+    }
+    return options.rethrow === true;
+  }
+
+  readonly #abortInFlight = (): void => {
+    const active = this.#active;
     if (active === null) {
       return;
     }
-    this.#activeRun = null;
-    if (!active.controller.signal.aborted) {
-      active.controller.abort();
+    this.#active = null;
+    for (let run: ActiveRun | null = active; run !== null; run = run.outer) {
+      // Its edit is cancelled by this signal.
+      run.controller.abort();
     }
-    active.cancelOpenStep();
-    this.#busy = false;
-    this.#activeId = null;
-    this.#activeLabel = null;
-    this.#snapshot = this.#buildSnapshot();
-    this.#notify();
-  }
-
-  #invokeAfterCancel(): void {
-    if (this.#onAfterCancel === undefined) {
-      return;
-    }
-    try {
-      this.#onAfterCancel();
-    } catch (err) {
-      reportListenerError(err);
-    }
-  }
+    this.#changed();
+  };
 
   #buildSnapshot(): CommandRunnerSnapshot {
+    const options = this.#active?.options;
     return Object.freeze({
-      busy: this.#busy,
-      activeId: this.#activeId,
-      activeLabel: this.#activeLabel,
+      busy: options !== undefined,
+      activeId: options?.id ?? null,
+      activeLabel: options?.busyLabel ?? options?.label ?? null,
       lastError: this.#lastError,
     });
   }
 
-  #notify(): void {
+  /** The state changed: a new snapshot, and the listeners told. */
+  #changed(): void {
+    this.#snapshot = this.#buildSnapshot();
     for (const listener of [...this.#listeners]) {
       try {
         listener();

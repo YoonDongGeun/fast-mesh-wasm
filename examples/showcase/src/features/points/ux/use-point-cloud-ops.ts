@@ -2,23 +2,21 @@
 // active mesh or a synthetic sphere; filter it (statistical and radius
 // outlier removal, voxel downsampling); estimate normals; reconstruct
 // a surface mesh that joins the scene; and add the cloud's convex hull as a
-// new mesh (one undo step each). Every result replaces the cloud in the app's
+// new mesh (one edit each). Every result replaces the cloud in the app's
 // metrology state with a one-line report.
 import type { MeshHandle, PackedPointCloud, SurfaceReconstructMethod } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { useState } from "react";
-import type { EditorDocument } from "../../../editor-core/document/editor-document";
 import type { Item } from "../../../editor-core/document/types";
-import { ensureWave6Wasm } from "../../../engine/wave6-wasm-lazy";
+import { useCommandRunner, useEditor } from "../../../editor-core/react";
+import { localWasm } from "../../../engine/local-wasm";
 import { runConvexHull } from "../../../engine/workbench-ops";
 import { describeHull } from "../../../editor-core/commands";
 import { selectMesh } from "../../../shared/domain/selection";
 import { createSyntheticSphereCloud, parsePointCloudFileContent, sampleMeshToPointCloud } from "./point-cloud";
 
-export type PointCloudDocumentPort = Pick<
-  EditorDocument,
-  "getSnapshot" | "setMulti" | "setMetrology" | "adoptSceneMesh" | "addMesh" | "removeMesh" | "listMesh" | "syncMeshes"
->;
+const RECONSTRUCT = "Reconstruct Surface";
+const HULL = "Point Cloud Hull";
 
 export type ReconstructUiMethod = "poisson" | "bpa";
 
@@ -32,12 +30,9 @@ const RECONSTRUCT_METHOD_MAP: Record<ReconstructUiMethod, SurfaceReconstructMeth
  * The parameter setters clamp what was typed (counts round to integers,
  * lengths stay positive) the way the inputs always have.
  */
-export function usePointCloudOps(
-  document: PointCloudDocumentPort,
-  store: SceneStore,
-  activeItem: Item | null,
-  cloud: PackedPointCloud | null,
-) {
+export function usePointCloudOps(store: SceneStore, activeItem: Item | null, cloud: PackedPointCloud | null) {
+  const { document, runner } = useEditor();
+  const command = useCommandRunner();
   const [sorK, setSorK] = useState(12);
   const [sorStdRatio, setSorStdRatio] = useState(2.0);
   const [rorRadius, setRorRadius] = useState(0.5);
@@ -116,7 +111,7 @@ export function usePointCloudOps(
     setBusy(true);
     setError(null);
     try {
-      const { pointCloudSor } = await ensureWave6Wasm();
+      const { pointCloudSor } = await localWasm();
       const k = Math.max(1, Math.min(cloud.count - 1, Math.round(sorK)));
       const res = pointCloudSor(cloud, k, Math.max(0.01, sorStdRatio));
       commitCloud(
@@ -137,7 +132,7 @@ export function usePointCloudOps(
     setBusy(true);
     setError(null);
     try {
-      const { pointCloudRor } = await ensureWave6Wasm();
+      const { pointCloudRor } = await localWasm();
       const res = pointCloudRor(cloud, Math.max(1e-4, rorRadius), Math.max(0, Math.round(rorMinNeighbors)));
       commitCloud(
         res.cloud,
@@ -157,7 +152,7 @@ export function usePointCloudOps(
     setBusy(true);
     setError(null);
     try {
-      const { pointCloudVoxelDownsample } = await ensureWave6Wasm();
+      const { pointCloudVoxelDownsample } = await localWasm();
       const next = pointCloudVoxelDownsample(cloud, Math.max(1e-4, voxelSize));
       commitCloud(next, `Voxel downsampled ${cloud.count} -> ${next.count} points`);
     } catch (e) {
@@ -174,7 +169,7 @@ export function usePointCloudOps(
     setBusy(true);
     setError(null);
     try {
-      const { pointCloudEstimateNormals } = await ensureWave6Wasm();
+      const { pointCloudEstimateNormals } = await localWasm();
       const k = Math.max(3, Math.min(cloud.count - 1, Math.round(normalsK)));
       const next = pointCloudEstimateNormals(cloud, k);
       commitCloud(next, `Estimated normals (k=${k}) on ${next.count} points`);
@@ -185,38 +180,34 @@ export function usePointCloudOps(
     }
   };
 
+  const onError = (e: unknown) => setError(e instanceof Error ? e.message : String(e));
+
+  /** Adds the surface through the cloud as a new mesh, and selects it. */
   const onReconstruct = async () => {
-    if (cloud === null || cloud.count === 0 || !store.scene.inspect?.reconstructPointCloud) {
+    const inspect = store.scene.inspect;
+    if (cloud === null || cloud.count === 0 || !inspect?.reconstructPointCloud) {
       return;
     }
-    setBusy(true);
     setError(null);
-    try {
+    const name = reconstructName.trim() || `Reconstructed (${reconstructMethod})`;
+    await runner.run({ label: RECONSTRUCT, detail: name, changes: [], onError }, async () => {
       const k = Math.max(3, Math.min(Math.max(3, cloud.count - 1), Math.round(reconstructK)));
-      const workingCloud = cloud.hasNormals ? cloud : (await ensureWave6Wasm()).pointCloudEstimateNormals(cloud, k);
-      const sdkMethod = RECONSTRUCT_METHOD_MAP[reconstructMethod];
-      const handle = await Promise.resolve(
-        store.scene.inspect.reconstructPointCloud(workingCloud, {
-          method: sdkMethod,
-          voxelSize: Math.max(1e-4, reconstructVoxelSize),
-          ballRadius: Math.max(1e-4, reconstructBallRadius),
-          kNeighbors: k,
-          normals: true,
-        }),
-      );
-      const label = reconstructName.trim() || `Reconstructed (${reconstructMethod})`;
-      const item = document.adoptSceneMesh(store, handle, label);
+      const workingCloud = cloud.hasNormals ? cloud : (await localWasm()).pointCloudEstimateNormals(cloud, k);
+      const mesh = await inspect.reconstructPointCloud(workingCloud, {
+        method: RECONSTRUCT_METHOD_MAP[reconstructMethod],
+        voxelSize: Math.max(1e-4, reconstructVoxelSize),
+        ballRadius: Math.max(1e-4, reconstructBallRadius),
+        kNeighbors: k,
+        normals: true,
+      });
+      const item = document.adoptSceneMesh(store, mesh, name);
       selectMesh(document, (m) => store.select(m), store.getSnapshot().selection, item.mesh, false);
       store.commitFrame();
       commitCloud(
         workingCloud,
         `Reconstructed ${item.name} (${item.triangles.toLocaleString()} tris via ${reconstructMethod})`,
       );
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   /** Adds the cloud's convex hull (its positions, in world space) as a new mesh. */
@@ -224,16 +215,12 @@ export function usePointCloudOps(
     if (cloud === null || cloud.count < 4 || !canHull) {
       return;
     }
-    setBusy(true);
     setError(null);
-    try {
-      const r = await runConvexHull({ store, app: document, name: "Point cloud hull", points: cloud });
+    const name = "Point cloud hull";
+    await runner.run({ label: HULL, detail: name, changes: [], onError }, async () => {
+      const r = await runConvexHull({ store, app: document, name, points: cloud });
       commitCloud(cloud, `Convex hull ${describeHull({ ...r, name: r.item.name })}`);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   /** Drops the cloud and its report. */
@@ -266,7 +253,9 @@ export function usePointCloudOps(
     setReconstructK: (n: number) => setReconstructK(Math.max(3, Math.round(n || 3))),
     reconstructName,
     setReconstructName,
-    busy,
+    busy: busy || command.busy,
+    reconstructing: command.activeLabel === RECONSTRUCT,
+    hulling: command.activeLabel === HULL,
     error,
     canReconstruct,
     canHull,

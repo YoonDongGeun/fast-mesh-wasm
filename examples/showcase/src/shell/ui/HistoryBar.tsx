@@ -1,13 +1,16 @@
 // Collapsible bottom History Stack timeline bar:
 // displays committed steps in sequence, highlights the active cursor,
 // dims undone redoable steps, and lets the user jump directly to any step.
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useUndoRedo } from "../../app/ux/use-undo-redo";
+import { HistoryJump } from "../../editor-core/history-jump";
 import { useEditor, useView } from "../../editor-core/react";
 import { Icon } from "../../shared/ui/Icons";
 
 export function HistoryBar() {
-  const { view } = useEditor();
+  const editor = useEditor();
+  const { view } = editor;
+  const jump = useMemo(() => new HistoryJump(editor), [editor]);
   const open = useView((s) => s.historyOpen);
   const stack = useView((s) => s.historyStack);
   const { canUndo, canRedo, undo, redo } = useUndoRedo();
@@ -24,19 +27,6 @@ export function HistoryBar() {
   if (!open) {
     return null;
   }
-
-  const jumpTo = (target: number) => {
-    const delta = target - stack.cursor;
-    if (delta < 0) {
-      for (let i = 0; i < -delta; i++) {
-        undo();
-      }
-    } else if (delta > 0) {
-      for (let i = 0; i < delta; i++) {
-        redo();
-      }
-    }
-  };
 
   return (
     <section className="history-tray" aria-label="History stack" data-history-tray>
@@ -84,7 +74,7 @@ export function HistoryBar() {
           className={`history-chip${stack.cursor === 0 ? " is-active" : " is-past"}`}
           data-history-step={0}
           aria-current={stack.cursor === 0 ? "step" : undefined}
-          onClick={() => jumpTo(0)}
+          onClick={() => jump.to(0)}
           title="Jump to initial state"
         >
           <span className="history-chip-idx">0</span>
@@ -104,7 +94,7 @@ export function HistoryBar() {
               className={`history-chip ${cls}`}
               data-history-step={idx}
               aria-current={active ? "step" : undefined}
-              onClick={() => jumpTo(idx)}
+              onClick={() => jump.to(idx)}
               title={step.detail ? `${step.label} · ${step.detail}` : step.label}
             >
               <span className="history-chip-idx">{idx}</span>

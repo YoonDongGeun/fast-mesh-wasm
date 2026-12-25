@@ -46,7 +46,7 @@
         display: flex;
         align-items: center;
         justify-content: center;
-        gap: clamp(8px, 2.8vw, 44px);
+        gap: clamp(6px, 1.7vw, 34px);
         border-top: 1px solid #d8e2e9;
         background: #ffffff;
         padding: 0 12px;
@@ -95,7 +95,7 @@
       body.large nav {
         display: none;
       }
-      @media (max-width: 640px) {
+      @media (max-width: 820px) {
         nav {
           gap: 6px;
         }
@@ -199,7 +199,273 @@
         marker-end: url(#tip);
       }
 
-      /* ── Slide 02: Interfaces (1600×900) ── */
+      /* ── Slides 02 to 04: concepts, an edit, the tool box (1600×900) ── */
+      svg.page {
+        text-anchor: middle;
+        cursor: pointer;
+      }
+      .page .pg-title {
+        font-size: 54px;
+        font-weight: 760;
+        letter-spacing: -2px;
+        text-anchor: start;
+      }
+      .page .pg-summary {
+        font-size: 26px;
+        letter-spacing: -0.55px;
+        font-weight: 530;
+        fill: #40596a;
+        text-anchor: start;
+      }
+      .page .pg-card {
+        --base: #ffffff;
+        --edge: #436077;
+        --tint: #edf3f7;
+        --ink: #40596a;
+        --name: #132f41;
+      }
+      .page .pg-card.key {
+        --edge: #00697b;
+        --tint: #007d91;
+        --ink: #e4fcff;
+        --base: #f4fcfd;
+        --name: #ffffff;
+      }
+      .page .pg-card.wasm {
+        --edge: #8470ad;
+        --tint: #efeaf9;
+        --ink: #4f3a80;
+        --base: #fcfbfe;
+        --name: #3b2868;
+      }
+      .page .pg-body {
+        fill: var(--base);
+        stroke: var(--edge);
+        stroke-width: 2.3;
+      }
+      .page .pg-head {
+        fill: var(--tint);
+        stroke: var(--edge);
+        stroke-width: 2.3;
+      }
+      .page .pg-kind {
+        font: 19px 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+        letter-spacing: -0.4px;
+        fill: var(--ink);
+      }
+      .page .pg-name {
+        font-size: 35px;
+        font-weight: 740;
+        letter-spacing: -0.7px;
+        fill: var(--name);
+      }
+      .page .pg-name.small {
+        font-size: 28px;
+      }
+      .page .pg-role {
+        font-size: 25px;
+        font-weight: 620;
+        letter-spacing: -0.6px;
+        fill: #243f52;
+      }
+      .page .pg-note {
+        font-size: 21.5px;
+        font-weight: 540;
+        letter-spacing: -0.5px;
+        fill: #40596a;
+      }
+      .page .pg-note.strong {
+        font-weight: 650;
+        fill: #243f52;
+      }
+      .page .pg-life {
+        font-size: 19.5px;
+        font-weight: 540;
+        letter-spacing: -0.45px;
+        fill: #5b7688;
+      }
+      .page .pg-rule {
+        font-size: 22.5px;
+        font-weight: 580;
+        letter-spacing: -0.55px;
+        fill: #1d4a55;
+        text-anchor: start;
+      }
+      .page .pg-code {
+        font: 600 20.5px 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+        letter-spacing: -0.4px;
+        fill: #00697b;
+      }
+      .page .pg-label {
+        font-size: 22px;
+        font-weight: 620;
+        letter-spacing: -0.5px;
+        fill: #40596a;
+      }
+      .page .pg-arrow {
+        stroke: #40596a;
+        stroke-width: 3.4;
+        fill: none;
+        marker-end: url(#pageTip);
+      }
+      .page .pg-arrow.box {
+        marker-end: url(#boxTip);
+      }
+      .page .start {
+        text-anchor: start;
+      }
+      .page .end {
+        text-anchor: end;
+      }
+      .page .mid {
+        text-anchor: middle;
+      }
+      .page .pg-lane {
+        font-size: 25px;
+        font-weight: 720;
+        letter-spacing: -0.5px;
+        text-anchor: start;
+        fill: #243f52;
+      }
+      .page .pg-moment {
+        stroke: #8aa2b2;
+        stroke-width: 2;
+        stroke-dasharray: 5 6;
+        fill: none;
+      }
+      .page .pg-when {
+        font: 600 19px 'SFMono-Regular', Consolas, 'Liberation Mono', 'Malgun Gothic', monospace;
+        fill: #40596a;
+      }
+      .page .pg-hand {
+        stroke: #40596a;
+        stroke-width: 4;
+        fill: none;
+      }
+      .page .pg-hand.next,
+      .page .pg-dot.next {
+        stroke: #8aa2b2;
+      }
+      .page .pg-dot {
+        fill: #40596a;
+        stroke: #40596a;
+      }
+      .page .pg-dot.next {
+        fill: #8aa2b2;
+      }
+      .page .pg-act {
+        font-size: 21px;
+        font-weight: 620;
+        letter-spacing: -0.4px;
+        fill: #40596a;
+        text-anchor: start;
+      }
+      .page .pg-act.mid {
+        text-anchor: middle;
+      }
+      .page .pg-act.end {
+        text-anchor: end;
+      }
+      .page .pg-bar {
+        font-size: 22px;
+        font-weight: 680;
+        letter-spacing: -0.4px;
+        fill: #ffffff;
+      }
+      .page .pg-bar.dark {
+        fill: #00606f;
+      }
+      .page .pg-small {
+        font-size: 19.5px;
+        font-weight: 540;
+        letter-spacing: -0.4px;
+        fill: #6a5a94;
+        text-anchor: start;
+      }
+      .page .pg-row {
+        font-size: 22px;
+        font-weight: 660;
+        fill: #3b2868;
+        text-anchor: start;
+      }
+      .page .pg-row-note {
+        font-size: 18.5px;
+        font-weight: 560;
+        fill: #6a5a94;
+        text-anchor: end;
+      }
+      .page .pg-foot {
+        fill: #f3f7fa;
+        stroke: #cbd9e1;
+        stroke-width: 2;
+      }
+      .page .pg-foot-name {
+        font-size: 23px;
+        font-weight: 720;
+        text-anchor: start;
+        fill: #132f41;
+      }
+      .page .pg-foot-text {
+        font-size: 20px;
+        font-weight: 540;
+        letter-spacing: -0.5px;
+        text-anchor: start;
+        fill: #40596a;
+      }
+      .page .pg-parts rect {
+        fill: #ffffff;
+        stroke: #9fc4c9;
+        stroke-width: 1.6;
+      }
+      .page .pg-part {
+        font-size: 21.5px;
+        font-weight: 700;
+        letter-spacing: -0.4px;
+        text-anchor: start;
+        fill: #00606f;
+      }
+      .page .pg-part-text {
+        font-size: 20.5px;
+        font-weight: 540;
+        letter-spacing: -0.5px;
+        text-anchor: start;
+        fill: #243f52;
+      }
+      .page .pg-tab {
+        font-size: 21.5px;
+        font-weight: 720;
+        text-anchor: start;
+        fill: #132f41;
+      }
+      .page .pg-pill {
+        fill: #ffffff;
+        stroke: #84aeb5;
+        stroke-width: 1.6;
+      }
+      .page .pg-pill.bare {
+        stroke: #c3d2dc;
+      }
+      .page .pg-pill-text {
+        font-size: 18.5px;
+        font-weight: 600;
+        letter-spacing: -0.4px;
+        text-anchor: start;
+        fill: #1c394c;
+      }
+      .page .pg-pill-count {
+        font-size: 15.5px;
+        font-weight: 720;
+        fill: #007d91;
+      }
+      .page .pg-legend {
+        font-size: 18.5px;
+        font-weight: 540;
+        text-anchor: start;
+        letter-spacing: -0.4px;
+        fill: #5b7688;
+      }
+
+      /* ── Slide 05: Interfaces (1600×900) ── */
       #interfacesDiagram {
         text-anchor: middle;
         cursor: pointer;
@@ -382,12 +648,12 @@
         fill: #132f41;
         text-anchor: start;
       }
+      #toolsDiagram .panel-row-name.ko {
+        font: 700 20.5px 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+        letter-spacing: -0.4px;
+      }
       #toolsDiagram .panel-row-count {
-        font:
-          650 17.5px 'SFMono-Regular',
-          Consolas,
-          'Liberation Mono',
-          monospace;
+        font: 650 17px 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
         fill: #006879;
         text-anchor: end;
       }
@@ -724,6 +990,11 @@
           monospace;
         fill: #456072;
       }
+      #classesDiagram .strip-count {
+        font-size: 19px;
+        font-weight: 600;
+        fill: #456072;
+      }
       #classesDiagram .strip-meta-teal {
         font:
           18px 'SFMono-Regular',
@@ -733,11 +1004,7 @@
         fill: #006879;
       }
       #classesDiagram .strip-meta-inv {
-        font:
-          18px 'SFMono-Regular',
-          Consolas,
-          'Liberation Mono',
-          monospace;
+        font: 580 18.5px 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
         fill: #e0f8fb;
       }
       #classesDiagram .strip-note {
@@ -839,10 +1106,9 @@
       >
         <title id="ovTitle">fast-mesh-wasm · 3D 에디터 전체 구조</title>
         <desc id="ovDesc">
-          React는 명령 실행을 Editor에 전달하고 3개 상태 저장소(EditorDocument,
-          EditorView, EditorTools)를 구독합니다. Editor는 도구·명령 실행과
-          Canvas 입력 처리를 맡고, Renderer는 Three.js로 3D 화면을 그립니다.
-          아래 WASM Engine은 메시 연산, 장면 저장, Undo/Redo를 담당합니다.
+          React는 명령을 Editor에 전달하고 문서, 뷰, 도구의 상태를 구독합니다.
+          Editor는 도구, 편집, 명령과 포인터 입력을 맡고, Renderer는 Three.js로
+          3D 화면을 그립니다. WASM Engine은 메시 연산, 장면 저장, Undo/Redo를 맡습니다.
         </desc>
         <defs>
           <marker
@@ -898,7 +1164,7 @@
             fill="#007d91"
           />
           <text x="176" y="61" class="ov-name" fill="#ffffff">Editor</text>
-          <text x="176" y="152" class="ov-role">도구 · 명령 실행</text>
+          <text x="176" y="152" class="ov-role">도구 · 편집 · 명령</text>
           <text x="176" y="202" class="ov-role">입력 처리</text>
         </g>
 
@@ -972,7 +1238,308 @@
         </g>
       </svg>
 
-      <!-- Slide 02: 6 Crisp Contract Cards (1600×900) -->
+      <!-- Slide 02: the five parts of the editor, and who may change what (1600×900) -->
+      <svg
+        id="conceptsDiagram"
+        class="page"
+        hidden
+        tabindex="0"
+        xmlns="http://www.w3.org/2000/svg"
+        viewBox="0 0 1600 900"
+        role="img"
+        aria-labelledby="cpTitle cpDesc"
+      >
+        <title id="cpTitle">fast-mesh-wasm · 에디터의 다섯 개념</title>
+        <desc id="cpDesc">
+          도구는 끄는 동안, 명령은 누른 순간 편집을 엽니다. 편집을 확정하면 문서가
+          바뀌고 이력에 한 줄이 남습니다. 뷰는 편집을 거치지 않고 바로 바뀝니다.
+        </desc>
+        <defs>
+          <marker id="pageTip" markerWidth="17" markerHeight="17" refX="15" refY="8.5" orient="auto" markerUnits="userSpaceOnUse">
+            <path d="M0 0 17 8.5 0 17Z" fill="#40596a" />
+          </marker>
+        </defs>
+        <rect width="1600" height="900" fill="#ffffff" />
+        <text x="72" y="92" class="pg-title">에디터의 다섯 개념</text>
+        <text x="72" y="145" class="pg-summary">문서를 바꾸는 길은 편집 하나뿐입니다.</text>
+        <g transform="translate(1284 62)">
+          <polygon points="0,34 17,4 34,34" fill="#dcf1f2" stroke="#007d91" stroke-width="2.5" stroke-linejoin="round" />
+          <line x1="17" y1="4" x2="17" y2="34" stroke="#007d91" stroke-width="1.8" />
+          <line x1="8.5" y1="19" x2="25.5" y2="19" stroke="#007d91" stroke-width="1.8" />
+          <text x="48" y="28" class="brand-text" text-anchor="start">fast-mesh-wasm</text>
+        </g>
+        <path d="M72 180H1528" stroke="#d8e2e9" stroke-width="2" />
+
+        <!-- Left: what the user works with -->
+        <g class="pg-card" transform="translate(72 222)">
+          <title>ToolBox가 도구를 한 번에 하나만 엽니다. 도구는 자기 설정을 가진 저장소입니다.</title>
+          <rect class="pg-body" width="400" height="258" rx="14" />
+          <path class="pg-head" d="M0 96V14Q0 0 14 0H386Q400 0 400 14V96Z" />
+          <text x="200" y="33" class="pg-kind">editor.toolbox</text>
+          <text x="200" y="75" class="pg-name">도구</text>
+          <text x="200" y="143" class="pg-role">지금 하고 있는 일 하나</text>
+          <text x="200" y="183" class="pg-note">설정 · 하위 도구 · 포인터 입력</text>
+          <text x="200" y="224" class="pg-life">닫으면 입력은 끊기고 설정은 남습니다</text>
+        </g>
+        <g class="pg-card" transform="translate(72 578)">
+          <title>기능 명령 48개입니다. 단추, 단축키, 명령 팔레트, 메뉴가 같은 명령을 부릅니다.</title>
+          <rect class="pg-body" width="400" height="258" rx="14" />
+          <path class="pg-head" d="M0 96V14Q0 0 14 0H386Q400 0 400 14V96Z" />
+          <text x="200" y="33" class="pg-kind">editor.commands</text>
+          <text x="200" y="75" class="pg-name">명령</text>
+          <text x="200" y="143" class="pg-role">단추 · 단축키가 부르는 동작</text>
+          <text x="200" y="183" class="pg-note">구멍 메우기 · 불리언 · 복제 · 삭제</text>
+          <text x="200" y="224" class="pg-life">한 번에 하나씩 실행합니다</text>
+        </g>
+
+        <!-- Middle: the only way to change the document -->
+        <g class="pg-card key" transform="translate(600 254)">
+          <title>editor.edits.begin()으로 열고 commit()이나 cancel()로 닫습니다. 엔진의 이력 단계를 여닫는 곳은 여기뿐입니다. 잠긴 메시를 바꾸려는 편집은 열리지 않습니다.</title>
+          <rect class="pg-body" width="400" height="450" rx="14" />
+          <path class="pg-head" d="M0 96V14Q0 0 14 0H386Q400 0 400 14V96Z" />
+          <text x="200" y="33" class="pg-kind">editor.edits</text>
+          <text x="200" y="75" class="pg-name">편집</text>
+          <text x="200" y="146" class="pg-role">문서를 바꾸는 일 하나</text>
+          <path d="M40 176H360" stroke="#b9dce0" stroke-width="2" />
+          <text x="40" y="219" class="pg-rule">한 번에 하나만 열립니다</text>
+          <text x="40" y="261" class="pg-rule">확정하면 이력에 한 줄 남습니다</text>
+          <text x="40" y="303" class="pg-rule">취소하면 시작 상태로 돌아갑니다</text>
+          <text x="40" y="345" class="pg-rule">앞의 편집이 끝나야 열립니다</text>
+          <path d="M40 374H360" stroke="#b9dce0" stroke-width="2" />
+          <text x="200" y="418" class="pg-code">begin → commit · cancel</text>
+        </g>
+
+        <!-- Right: what there is -->
+        <g class="pg-card wasm" transform="translate(1128 222)">
+          <title>EditorDocument와 SceneStore입니다. 메시는 Rust 엔진이 갖고, 문서는 이름과 그룹처럼 엔진에 없는 것을 갖습니다.</title>
+          <rect class="pg-body" width="400" height="258" rx="14" />
+          <path class="pg-head" d="M0 96V14Q0 0 14 0H386Q400 0 400 14V96Z" />
+          <text x="200" y="33" class="pg-kind">editor.document · store</text>
+          <text x="200" y="75" class="pg-name">문서</text>
+          <text x="200" y="143" class="pg-role">작업한 결과</text>
+          <text x="200" y="183" class="pg-note">메시 · 이름 · 잠금 · 그룹 · 곡선</text>
+          <text x="200" y="224" class="pg-life">선택과 마스크는 되돌리지 않습니다</text>
+        </g>
+        <g class="pg-card" transform="translate(1128 578)">
+          <title>EditorView입니다. 표시 설정은 설정 파일에 저장되고, 되돌리기 대상이 아닙니다.</title>
+          <rect class="pg-body" width="400" height="258" rx="14" />
+          <path class="pg-head" d="M0 96V14Q0 0 14 0H386Q400 0 400 14V96Z" />
+          <text x="200" y="33" class="pg-kind">editor.view</text>
+          <text x="200" y="75" class="pg-name">뷰</text>
+          <text x="200" y="143" class="pg-role">보는 방법</text>
+          <text x="200" y="183" class="pg-note">탭 · 패널 · 표시 방식 · 단위</text>
+          <text x="200" y="224" class="pg-life">되돌리기 대상이 아닙니다</text>
+        </g>
+
+        <!-- Arrows -->
+        <path class="pg-arrow" d="M474 400H595" />
+        <text class="pg-label" x="536" y="384">끄는 동안</text>
+        <path class="pg-arrow" d="M474 634H595" />
+        <text class="pg-label" x="536" y="618">누른 순간</text>
+        <path class="pg-arrow" d="M1002 400H1123" />
+        <text class="pg-label" x="1064" y="384">확정</text>
+        <path class="pg-arrow" d="M474 780H1123" />
+        <text class="pg-label" x="800" y="764">보는 방법은 편집 없이 바로 바꿉니다</text>
+      </svg>
+
+      <!-- Slide 03: one edit, from the press to the row in the history (1600×900) -->
+      <svg
+        id="editDiagram"
+        class="page"
+        hidden
+        tabindex="0"
+        xmlns="http://www.w3.org/2000/svg"
+        viewBox="0 0 1600 900"
+        role="img"
+        aria-labelledby="edTitle edDesc"
+      >
+        <title id="edTitle">fast-mesh-wasm · 편집 하나가 지나가는 길</title>
+        <desc id="edDesc">
+          브러시로 한 획을 긋는 예입니다. 누를 때 편집을 열고, 끄는 동안 엔진에 점을
+          보내고, 놓을 때 확정합니다. 엔진이 다 반영하면 이력에 한 줄이 남고, 기다리던
+          다음 편집이 열립니다.
+        </desc>
+        <defs>
+          <marker id="editTip" markerWidth="17" markerHeight="17" refX="15" refY="8.5" orient="auto" markerUnits="userSpaceOnUse">
+            <path d="M0 0 17 8.5 0 17Z" fill="#40596a" />
+          </marker>
+          <pattern id="landing" width="14" height="14" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <rect width="14" height="14" fill="#dcf1f2" />
+            <rect width="5" height="14" fill="#a9d8dc" />
+          </pattern>
+        </defs>
+        <rect width="1600" height="900" fill="#ffffff" />
+        <text x="72" y="92" class="pg-title">편집 하나가 지나가는 길</text>
+        <text x="72" y="145" class="pg-summary">브러시로 한 획을 긋고, 곧바로 다음 획을 긋는 예입니다.</text>
+        <g transform="translate(1284 62)">
+          <polygon points="0,34 17,4 34,34" fill="#dcf1f2" stroke="#007d91" stroke-width="2.5" stroke-linejoin="round" />
+          <line x1="17" y1="4" x2="17" y2="34" stroke="#007d91" stroke-width="1.8" />
+          <line x1="8.5" y1="19" x2="25.5" y2="19" stroke="#007d91" stroke-width="1.8" />
+          <text x="48" y="28" class="brand-text" text-anchor="start">fast-mesh-wasm</text>
+        </g>
+        <path d="M72 180H1528" stroke="#d8e2e9" stroke-width="2" />
+
+        <!-- Lanes -->
+        <g class="pg-lanes">
+          <rect x="72" y="230" width="1456" height="92" rx="12" fill="#f3f7fa" />
+          <rect x="72" y="334" width="1456" height="136" rx="12" fill="#f0f8f8" />
+          <rect x="72" y="482" width="1456" height="92" rx="12" fill="#f7f5fc" />
+          <rect x="72" y="586" width="1456" height="92" rx="12" fill="#f7f5fc" />
+          <text x="100" y="284" class="pg-lane">사용자</text>
+          <text x="100" y="410" class="pg-lane">편집</text>
+          <text x="100" y="536" class="pg-lane">엔진</text>
+          <text x="100" y="640" class="pg-lane">이력</text>
+        </g>
+
+        <!-- Moments -->
+        <path class="pg-moment" d="M300 218V678" />
+        <path class="pg-moment" d="M850 218V678" />
+        <path class="pg-moment" d="M1090 218V678" />
+        <text x="300" y="208" class="pg-when">begin</text>
+        <text x="850" y="208" class="pg-when">commit</text>
+        <text x="1090" y="208" class="pg-when">다 반영됨</text>
+
+        <!-- User -->
+        <path class="pg-hand" d="M300 276H850" />
+        <circle cx="300" cy="276" r="11" class="pg-dot" />
+        <circle cx="850" cy="276" r="11" class="pg-dot" />
+        <text x="318" y="258" class="pg-act">누른다</text>
+        <text x="575" y="258" class="pg-act mid">끈다</text>
+        <text x="832" y="258" class="pg-act end">놓는다</text>
+        <path class="pg-hand next" d="M960 276H1500" />
+        <circle cx="960" cy="276" r="11" class="pg-dot next" />
+        <text x="978" y="258" class="pg-act">다음 획</text>
+
+        <!-- Edits -->
+        <g transform="translate(300 348)">
+          <rect width="550" height="48" rx="8" fill="#007d91" />
+          <text x="275" y="32" class="pg-bar">열림</text>
+        </g>
+        <g transform="translate(850 348)">
+          <rect width="240" height="48" rx="8" fill="url(#landing)" stroke="#007d91" stroke-width="2" />
+          <rect x="66" y="9" width="108" height="30" rx="6" fill="#ffffff" />
+          <text x="120" y="32" class="pg-bar dark">반영 중</text>
+        </g>
+        <g transform="translate(960 410)">
+          <rect width="130" height="48" rx="8" fill="#ffffff" stroke="#007d91" stroke-width="2" stroke-dasharray="8 6" />
+          <text x="65" y="32" class="pg-bar dark">기다림</text>
+        </g>
+        <g transform="translate(1090 410)">
+          <rect width="410" height="48" rx="8" fill="#007d91" />
+          <text x="205" y="32" class="pg-bar">다음 편집 열림</text>
+        </g>
+
+        <!-- Engine: the dabs land after they were asked for -->
+        <g id="editDabs"></g>
+        <text x="322" y="560" class="pg-small">점을 받은 순서대로 반영합니다</text>
+        <text x="872" y="560" class="pg-small">남은 점</text>
+
+        <!-- History -->
+        <g transform="translate(1090 606)">
+          <rect width="330" height="52" rx="8" fill="#ffffff" stroke="#5c468d" stroke-width="2.4" />
+          <text x="22" y="34" class="pg-row">Sculpt · Inflate</text>
+          <text x="308" y="33" class="pg-row-note">한 줄</text>
+        </g>
+        <text x="322" y="640" class="pg-small">끄는 동안에는 아무것도 남기지 않습니다</text>
+
+        <!-- What else may happen -->
+        <g transform="translate(72 716)">
+          <rect class="pg-foot" width="464" height="132" rx="12" />
+          <text x="26" y="42" class="pg-foot-name">취소</text>
+          <text x="26" y="78" class="pg-foot-text">취소하거나 실패하면 시작 상태로 돌아갑니다.</text>
+          <text x="26" y="106" class="pg-foot-text">Esc로 끊긴 획은 거기까지를 확정합니다.</text>
+        </g>
+        <g transform="translate(568 716)">
+          <rect class="pg-foot" width="464" height="132" rx="12" />
+          <text x="26" y="42" class="pg-foot-name">명령</text>
+          <text x="26" y="78" class="pg-foot-text">같은 길을 한 번에 지나갑니다. 실행을 마치면</text>
+          <text x="26" y="106" class="pg-foot-text">확정하고, 실패하면 취소합니다.</text>
+        </g>
+        <g transform="translate(1064 716)">
+          <rect class="pg-foot" width="464" height="132" rx="12" />
+          <text x="26" y="42" class="pg-foot-name">되돌리기</text>
+          <text x="26" y="78" class="pg-foot-text">편집 하나가 한 번에 돌아갑니다. 반영 중이면</text>
+          <text x="26" y="106" class="pg-foot-text">끝날 때까지 기다렸다가 되돌립니다.</text>
+        </g>
+      </svg>
+
+      <!-- Slide 04: the tool box, and every tool by its tab (1600×900) -->
+      <svg
+        id="toolboxDiagram"
+        class="page"
+        hidden
+        tabindex="0"
+        xmlns="http://www.w3.org/2000/svg"
+        viewBox="0 0 1600 900"
+        role="img"
+        aria-labelledby="tbTitle tbDesc"
+      >
+        <title id="tbTitle">fast-mesh-wasm · 도구 상자</title>
+        <desc id="tbDesc">
+          도구를 여는 길은 editor.openTool 하나입니다. 열린 도구는 하나이고, 그 안의
+          하위 도구도 하나만 켜집니다. 오른쪽은 탭마다 있는 도구 전부입니다.
+        </desc>
+        <defs>
+          <marker id="boxTip" markerWidth="17" markerHeight="17" refX="15" refY="8.5" orient="auto" markerUnits="userSpaceOnUse">
+            <path d="M0 0 17 8.5 0 17Z" fill="#40596a" />
+          </marker>
+        </defs>
+        <rect width="1600" height="900" fill="#ffffff" />
+        <text x="72" y="92" class="pg-title">도구 상자</text>
+        <text x="72" y="145" class="pg-summary">도구는 한 번에 하나만 열립니다. 새로 열면 앞의 것이 먼저 닫힙니다.</text>
+        <g transform="translate(1284 62)">
+          <polygon points="0,34 17,4 34,34" fill="#dcf1f2" stroke="#007d91" stroke-width="2.5" stroke-linejoin="round" />
+          <line x1="17" y1="4" x2="17" y2="34" stroke="#007d91" stroke-width="1.8" />
+          <line x1="8.5" y1="19" x2="25.5" y2="19" stroke="#007d91" stroke-width="1.8" />
+          <text x="48" y="28" class="brand-text" text-anchor="start">fast-mesh-wasm</text>
+        </g>
+        <path d="M72 180H1528" stroke="#d8e2e9" stroke-width="2" />
+
+        <!-- Left: how a tool is opened, and what it has -->
+        <g transform="translate(72 214)">
+          <rect width="640" height="76" rx="12" fill="#f3f6f9" stroke="#b8cbd7" stroke-width="2" />
+          <text x="320" y="47" class="pg-role">도구 단추 · 팔레트 · 단축키 · 메뉴</text>
+        </g>
+        <path class="pg-arrow box" d="M392 292V346" />
+        <text x="412" y="327" class="pg-code start">editor.openTool("sculpt")</text>
+
+        <g class="pg-card key" transform="translate(72 352)">
+          <title>Tool은 ExternalStore를 잇는 클래스입니다. 설정이 곧 저장소의 값이고, 패널과 3D 표시는 그 값을 읽어 그립니다.</title>
+          <rect class="pg-body" width="640" height="396" rx="14" />
+          <path class="pg-head" d="M0 72V14Q0 0 14 0H626Q640 0 640 14V72Z" />
+          <text x="28" y="47" class="pg-name start small">열린 도구: Sculpt</text>
+          <text x="612" y="46" class="pg-kind end">SculptTool</text>
+          <g class="pg-parts">
+            <rect x="24" y="96" width="592" height="60" rx="9" />
+            <text x="44" y="133" class="pg-part">설정</text>
+            <text x="196" y="133" class="pg-part-text">크기 · 감쇠 · 대칭. 닫아도 남습니다</text>
+            <rect x="24" y="168" width="592" height="60" rx="9" />
+            <text x="44" y="205" class="pg-part">하위 도구</text>
+            <text x="196" y="205" class="pg-part-text">13개 중 하나만 켜집니다: Inflate</text>
+            <rect x="24" y="240" width="592" height="60" rx="9" />
+            <text x="44" y="277" class="pg-part">포인터 입력</text>
+            <text x="196" y="277" class="pg-part-text">켜진 동안 가장 먼저 받습니다</text>
+            <rect x="24" y="312" width="592" height="60" rx="9" />
+            <text x="44" y="349" class="pg-part">닫힘 신호</text>
+            <text x="196" y="349" class="pg-part-text">떠나면 끊깁니다. 늦게 온 답은 버립니다</text>
+          </g>
+        </g>
+        <path class="pg-arrow box" d="M232 750V790" />
+        <path class="pg-arrow box" d="M552 750V790" />
+        <g transform="translate(72 796)">
+          <rect width="310" height="56" rx="11" fill="#edf3f7" stroke="#436077" stroke-width="2" />
+          <text x="155" y="36" class="pg-note strong">패널 (React)</text>
+        </g>
+        <g transform="translate(402 796)">
+          <rect width="310" height="56" rx="11" fill="#edf3f7" stroke="#436077" stroke-width="2" />
+          <text x="155" y="36" class="pg-note strong">3D 표시 (Three.js)</text>
+        </g>
+
+        <!-- Right: the catalogue, drawn from `toolTabs` -->
+        <g id="toolTabs"></g>
+      </svg>
+
+      <!-- Slide 05: the contracts between the parts (1600×900) -->
       <svg
         id="interfacesDiagram"
         hidden
@@ -984,8 +1551,9 @@
       >
         <title id="ifTitle">fast-mesh-wasm · 공통 인터페이스</title>
         <desc id="ifDesc">
-          React 훅, BaseEditorCore, ViewportRenderer, InputGroup, EditorCommand,
-          SceneLike · StepHost 6개 핵심 계약만으로 4계층을 느슨하게 결합합니다.
+          React 훅, BaseEditorCore, ViewportRenderer와 CameraPort, InputGroup,
+          Tool과 EditorCommand, SceneLike와 StepHost가 화면, 에디터, 렌더러,
+          엔진을 잇습니다.
         </desc>
         <defs>
           <marker
@@ -1023,22 +1591,22 @@
 
         <!-- Top row (3 cards, w=376, h=226, gaps=164) — inline geometry avoids <use> shadow CSS var bug -->
         <g class="if-card" transform="translate(72 236)">
-          <title>React UI는 useSyncExternalStore 기반 훅으로 3개 상태 저장소의 바뀐 값만 구독합니다. (editor-core/react.tsx)</title>
+          <title>React는 useSyncExternalStore 훅으로 문서, 뷰, 도구에서 바뀐 값만 구독합니다. (editor-core/react.tsx)</title>
           <rect class="if-body" width="376" height="226" rx="14" />
           <path class="if-head" d="M0 100V14Q0 0 14 0H362Q376 0 376 14V100Z" />
           <text x="188" y="34" class="if-kind">«UI»</text>
           <text x="188" y="75" class="if-name">React · Hooks</text>
           <text x="188" y="150" class="if-role">화면 표시 · 상태 구독</text>
-          <text x="188" y="192" class="if-method">useDocument · useView</text>
+          <text x="188" y="192" class="if-method">useDocument · useView · useTool</text>
         </g>
         <g class="if-card key" transform="translate(612 236)">
-          <title>SDK BaseEditorCore가 도구·명령·입력·종료 정리를 제공하고, 쇼케이스 Editor(130줄)가 3개 상태 저장소와 pointer를 조합합니다.</title>
+          <title>BaseEditorCore가 도구 상자, 편집, 명령 실행, 포인터 입력, 종료 정리를 갖습니다. 쇼케이스의 Editor(131줄)는 여기에 문서, 뷰, 명령 목록을 더합니다.</title>
           <rect class="if-body" width="376" height="226" rx="14" />
           <path class="if-head" d="M0 100V14Q0 0 14 0H362Q376 0 376 14V100Z" />
           <text x="188" y="34" class="if-kind">«abstract»</text>
           <text x="188" y="75" class="if-name">BaseEditorCore</text>
-          <text x="188" y="150" class="if-role">도구 · 명령 · 입력 총괄</text>
-          <text x="188" y="192" class="if-method">commands · undo · tools</text>
+          <text x="188" y="150" class="if-role">도구 · 편집 · 명령 총괄</text>
+          <text x="188" y="192" class="if-method">toolbox · edits · runner</text>
         </g>
         <g class="if-card contract" transform="translate(1152 236)">
           <title>ThreeViewportAdapter가 ViewportRenderer와 CameraPort를 구현해 Three.js·카메라 제어를 UI와 분리합니다.</title>
@@ -1052,7 +1620,7 @@
 
         <!-- Bottom row (3 cards) -->
         <g class="if-card contract" transform="translate(72 600)">
-          <title>슬롯 목록 순서대로 마우스·터치 우선순위를 정합니다. ShowcasePointerRouter가 modal(12)·handles(3)·scene(3)을 소유합니다.</title>
+          <title>슬롯 순서가 마우스와 터치의 우선순위입니다. 열린 도구의 입력이 맨 먼저이고, 그다음이 3D 손잡이(2개), 마지막이 기본 동작(3개)입니다.</title>
           <rect class="if-body" width="376" height="226" rx="14" />
           <path class="if-head" d="M0 100V14Q0 0 14 0H362Q376 0 376 14V100Z" />
           <text x="188" y="34" class="if-kind">«class»</text>
@@ -1061,16 +1629,16 @@
           <text x="188" y="192" class="if-method">slots · bindSlot</text>
         </g>
         <g class="if-card contract" transform="translate(612 600)">
-          <title>EditorCommand는 개별 편집 기능 실행 규격이며, ToolDefinition은 도구 활성화 시 필요한 입력과 정리를 정의합니다.</title>
+          <title>Tool은 도구의 설정, 하위 도구, 포인터 입력을 정하고, EditorCommand는 한 번에 끝나는 기능을 정합니다. 둘 다 메시를 바꿀 때는 편집을 엽니다.</title>
           <rect class="if-body" width="376" height="226" rx="14" />
           <path class="if-head" d="M0 100V14Q0 0 14 0H362Q376 0 376 14V100Z" />
-          <text x="188" y="34" class="if-kind">«interface»</text>
-          <text x="188" y="75" class="if-name-sm">EditorCommand</text>
-          <text x="188" y="150" class="if-role">기능 실행 · 도구 규격</text>
-          <text x="188" y="192" class="if-method">canExecute · execute</text>
+          <text x="188" y="34" class="if-kind">«abstract»</text>
+          <text x="188" y="75" class="if-name-sm">Tool · EditorCommand</text>
+          <text x="188" y="150" class="if-role">도구와 명령의 규격</text>
+          <text x="188" y="192" class="if-method">input · onOpen · execute</text>
         </g>
         <g class="if-card wasm-contract" transform="translate(1152 600)">
-          <title>SceneStore가 StepHost를 구현하고 SceneLike를 감쌉니다. WorkerScene은 SceneLike를 구현하며, 실제 Undo/Redo는 Rust History가 변경분을 기록해 처리합니다.</title>
+          <title>SceneStore는 SceneLike를 감싸고 StepHost를 구현합니다. StepHost의 이력 단계를 여닫는 것은 editor.edits뿐이고, 되돌리기는 Rust History가 변경분으로 처리합니다.</title>
           <rect class="if-body" width="376" height="226" rx="14" />
           <path class="if-head" d="M0 100V14Q0 0 14 0H362Q376 0 376 14V100Z" />
           <text x="188" y="34" class="if-kind">«interface»</text>
@@ -1097,18 +1665,18 @@
         <text class="if-label" x="800" y="538">등록 · 실행</text>
 
         <path class="if-arrow" d="M920 464V532H1340V595" />
-        <text class="if-label" x="1130" y="514">변경 · 이력</text>
+        <text class="if-label" x="1130" y="514">편집 · 이력</text>
 
         <path class="if-arrow" d="M610 713H453" />
         <text class="if-label" x="530" y="694">입력 연결</text>
-        <text class="if-method-edge" x="530" y="746">ToolDef.input</text>
+        <text class="if-method-edge" x="530" y="746">Tool.input</text>
 
         <path class="if-arrow" d="M990 713H1147" />
-        <text class="if-label" x="1070" y="694">명령 위임</text>
-        <text class="if-method-edge" x="1070" y="746">begin · endStep</text>
+        <text class="if-label" x="1070" y="694">메시 변경</text>
+        <text class="if-method-edge" x="1070" y="746">edits.begin</text>
       </svg>
 
-      <!-- Slide 03: Command Domains, Unified editor.pointer & 3-Store UML (1920×1080) -->
+      <!-- Slide 06: commands, tools and the edit between them and the scene (1920×1080) -->
       <svg
         id="toolsDiagram"
         hidden
@@ -1118,14 +1686,11 @@
         role="img"
         aria-labelledby="toolsTitle toolsSummary"
       >
-        <title id="toolsTitle">fast-mesh-wasm · 도구 &amp; 커맨드 구조</title>
+        <title id="toolsTitle">fast-mesh-wasm · 도구와 명령</title>
         <desc id="toolsSummary">
-          왼쪽은 5개 커맨드 도메인(46개 기능 명령, 30개 모듈)과 통합
-          editor.pointer의 3개 입력 그룹(modal 12, handles 3, scene 3 = 18슬롯)을
-          보여줍니다. 오른쪽 UML은 상태 저장소 3개(EditorDocument, EditorView,
-          EditorTools), ShowcasePointerRouter, ToolManager, CommandRunner,
-          ThreeViewportAdapter, SceneStore, Rust History(Undo/Redo)의 관계를
-          명확히 분리합니다.
+          왼쪽은 명령 48개(5개 영역, 30개 파일)와 포인터 입력의 순서입니다.
+          오른쪽은 도구와 명령이 편집을 거쳐 장면과 이력에 닿는 길입니다.
+          명령은 CommandRunner가, 끄는 동작은 도구가 편집을 엽니다.
         </desc>
         <defs>
           <marker
@@ -1174,9 +1739,9 @@
           </marker>
         </defs>
         <rect width="1920" height="1080" fill="#ffffff" />
-        <text x="64" y="94" class="t-title">도구 &amp; 커맨드 구조</text>
+        <text x="64" y="94" class="t-title">도구와 명령</text>
         <text x="64" y="150" class="t-summary">
-          기능 실행(Command)과 Undo/Redo를 분리하고, 18개 입력을 3개 그룹으로 정리합니다.
+          명령은 한 번에, 도구는 끄는 동안. 메시를 바꾸는 길은 모두 편집을 지납니다.
         </text>
         <g transform="translate(1596 58)">
           <polygon
@@ -1219,10 +1784,10 @@
         />
         <path d="M64 310V258Q64 244 78 244H470Q484 244 484 258V310Z" fill="#294e66" />
         <text x="86" y="286" class="panel-title">Editor.commands</text>
-        <text x="462" y="285" class="panel-meta">46 cmds · 30모듈</text>
+        <text x="462" y="285" class="panel-meta">48개 · 파일 30개</text>
         <g id="domainList"></g>
 
-        <!-- Left Panel B: Unified editor.pointer (3 InputGroups) -->
+        <!-- Left Panel B: who hears the pointer, in turn -->
         <rect
           x="64"
           y="652"
@@ -1235,67 +1800,57 @@
         />
         <path d="M64 718V666Q64 652 78 652H470Q484 652 484 666V718Z" fill="#007d91" />
         <text x="86" y="694" class="panel-title">Editor.pointer</text>
-        <text x="462" y="693" class="panel-meta">3그룹 · 18슬롯</text>
+        <text x="462" y="693" class="panel-meta">위에서부터 먼저</text>
         <g id="inputGroupList"></g>
 
-        <!-- Outer schematic rails connecting left panels to right UML -->
-        <path
-          class="realizes"
-          d="M484 277H514V216H1702V239"
-          marker-end="url(#toolsTriangle)"
-        />
-        <path
-          class="link"
-          d="M484 958H514V1028H1876V604H1852"
-        />
+        <!-- The commands are EditorCommands; the pointer's order is the router's -->
+        <path class="realizes" d="M484 277H514V216H1702V239" marker-end="url(#toolsTriangle)" />
+        <path class="link" d="M486 892H544" />
 
-        <!-- Right UML connections (labels drawn in top layer after cards so halos are never occluded) -->
-        <!-- Row 0: Editor -> BaseEditorCore -> CommandRunner -> EditorCommand -->
+        <!-- Row 0: Editor, its base, the runner, a command -->
         <path class="inherits" d="M840 328H880" />
         <path class="owns" d="M1176 328H1217" />
         <path class="link" d="M1512 328H1552" />
 
-        <!-- Row 0 -> Row 1 -->
-        <path class="owns" d="M694 414V514" />
+        <!-- Row 0 to row 1 -->
+        <path class="owns" d="M694 414V512" />
         <path class="owns" d="M1030 414V516" />
-        <path class="owns" d="M1086 414V474H1366V516" />
+        <path class="owns" d="M1100 414V466H1296V516" />
+        <path class="link" d="M1436 414V516" />
 
-        <!-- Row 1: ShowcasePointerRouter owns InputGroup -->
-        <path class="owns" d="M1512 604H1552" />
+        <!-- Row 1: the edits open an edit -->
+        <path class="link" d="M1512 604H1552" />
 
-        <!-- Row 1 -> Row 2: ToolManager -> ToolDefinition -->
-        <path class="link" d="M1030 688V804" />
+        <!-- Row 1 to row 2 -->
+        <path class="link" d="M1030 690V804" />
+        <path class="link" d="M940 690V748H694V804" />
+        <path class="link" d="M1366 690V804" />
 
-        <!-- CommandRunner -> SceneStore (StepHost) down clean col1/col2 gutter x=1198 -->
-        <path class="link" d="M1366 412V440H1198V780H1366V804" />
+        <!-- A tool holds an edit while the pointer drags -->
+        <path class="link" d="M1178 892H1198V604H1216" />
 
-        <!-- ThreeViewportAdapter -> ShowcasePointerRouter (bridge cleanly over x=1198) -->
-        <path class="t-bridge" d="M694 806V762H1296V692" />
-        <path class="link" d="M694 806V762H1296V692" />
-
-        <!-- SceneStore owns Rust History (Undo/Redo) -->
+        <!-- SceneStore owns the engine's history -->
         <path class="owns-wasm" d="M1512 892H1552" />
 
         <g id="sharedClasses"></g>
         <g id="toolsLabels">
           <rect x="1028" y="201" width="160" height="30" rx="6" fill="#ffffff" />
-          <text class="t-edge-label" x="1108" y="222">46개 기능 명령</text>
-          <rect x="1076" y="1013" width="240" height="30" rx="6" fill="#ffffff" />
-          <text class="t-edge-label" x="1196" y="1034">3개 입력 그룹 · 18개 슬롯</text>
+          <text class="t-edge-label" x="1108" y="222">명령 48개</text>
           <text class="t-edge-label-sm" x="1534" y="314">실행</text>
           <text class="t-edge-label" x="694" y="468">상태 3개</text>
-          <text class="t-edge-label" x="1030" y="468">tools</text>
-          <rect x="1244" y="458" width="76" height="24" rx="4" fill="#ffffff" />
-          <text class="t-edge-label" x="1282" y="476">pointer</text>
-          <text class="t-edge-label" x="1282" y="440">StepHost</text>
-          <text class="t-edge-label-sm" x="1534" y="588">3그룹</text>
-          <text class="t-edge-label" x="1030" y="724">register · open</text>
-          <text class="t-edge-label" x="836" y="762">CanvasInputAdapter</text>
+          <text class="t-edge-label" x="1030" y="456">toolbox</text>
+          <text class="t-edge-label" x="1198" y="472">edits</text>
+          <text class="t-edge-label" x="1436" y="472">명령 하나에 하나</text>
+          <text class="t-edge-label-sm" x="1534" y="588">begin</text>
+          <text class="t-edge-label" x="816" y="754">열린 도구의 입력</text>
+          <text class="t-edge-label" x="1050" y="780">한 번에 하나</text>
+          <text class="t-edge-label" x="1198" y="730">끄는 동안</text>
+          <text class="t-edge-label" x="1366" y="754">StepHost</text>
           <text class="t-edge-label-sm" x="1534" y="876">이력</text>
         </g>
       </svg>
 
-      <!-- Slide 04: Curated 37 Core Class Map (3600×2025) -->
+      <!-- Slide 07: the main classes (3600×2025) -->
       <svg
         id="classesDiagram"
         xmlns="http://www.w3.org/2000/svg"
@@ -1306,11 +1861,10 @@
       >
         <title id="heading">fast-mesh-wasm · 3D 에디터 클래스 상세</title>
         <desc id="description">
-          React &amp; Hooks(6), Editor Core(15 · 3스토어 및 통합
-          ShowcasePointerRouter), Renderer(8), WASM &amp; Worker(8) 4개 구역
-          핵심 37개 클래스와 하단 5개 커맨드 도메인(46 cmds) 및
-          editor.pointer 3개 InputGroup(18슬롯)을 실측 file:line 정보와 함께
-          보여줍니다. 클릭하거나 Enter로 확대하고 Esc로 전체 화면으로 돌아갑니다.
+          React와 훅 6개, 에디터 15개, 렌더러 8개, 엔진 8개를 모은 그림입니다.
+          아래에는 명령 영역 5개(48개)와 포인터 입력의 순서가 있습니다. 카드에
+          마우스를 올리면 소스의 위치가 보입니다. 누르거나 Enter로 확대하고
+          Esc로 돌아갑니다.
         </desc>
         <defs>
           <marker
@@ -1401,7 +1955,7 @@
           <rect x="828" y="148" width="1152" height="72" rx="11" fill="#007d91" />
           <text x="856" y="197" class="c-zone" fill="#ffffff">Editor Core</text>
           <text x="1952" y="194" class="c-subtitle" fill="#e4fcff" text-anchor="end">
-            상태 3개 · 입력 · 명령 · 도구 관리
+            상태 3개 · 도구 · 편집 · 명령 · 입력
           </text>
 
           <!-- Zone 3: Renderer (cols 5-6) -->
@@ -1425,35 +1979,35 @@
             <rect width="700" height="314" rx="12" fill="#ffffff" stroke="#c8d7e1" stroke-width="2" />
             <text x="30" y="50" class="note-title">상태 구독 방식 (최소 리렌더)</text>
             <text x="30" y="96" class="note-body">• useSyncExternalStore로 바뀐 값만 감지해 필요한 패널만 다시 그림</text>
-            <text x="30" y="136" class="note-body">• EditorView 하나가 화면 설정·열린 도구·이력 목록을 함께 관리</text>
-            <text x="30" y="176" class="note-body">• openTool()이 도구 전환과 오른쪽 패널 열기를 한 번에 갱신</text>
-            <text x="30" y="232" class="note-code">useDocument · useView · useToolState</text>
+            <text x="30" y="136" class="note-body">• 도구마다 저장소가 하나씩 있어 열린 패널만 자기 도구를 구독</text>
+            <text x="30" y="176" class="note-body">• openTool() 하나로 도구, 탭, 오른쪽 패널이 함께 열림</text>
+            <text x="30" y="232" class="note-code">useDocument · useView · useTool · useSubTool</text>
             <text x="30" y="268" class="note-sub">EditorContext · SceneProvider · useSelection · useCommandRunner</text>
           </g>
 
           <g transform="translate(2038 1111)">
             <rect width="700" height="126" rx="12" fill="#ffffff" stroke="#c8d7e1" stroke-width="2" />
             <text x="28" y="46" class="note-title">바뀐 부분만 GPU 반영</text>
-            <text x="28" y="84" class="note-code-wasm" style="fill:#264b65">onChanges dirty range → BufferGeometry 부분 복사</text>
-            <text x="28" y="109" class="note-body">60Hz 드래그·호버는 React를 거치지 않고 뷰포트에서 직접 처리</text>
+            <text x="28" y="82" class="note-body">• onChanges가 알려 준 범위만 BufferGeometry에 복사</text>
+            <text x="28" y="109" class="note-body">• 드래그와 호버는 React를 거치지 않고 뷰포트에서 바로 처리</text>
           </g>
 
           <g transform="translate(2830 1111)">
             <rect width="700" height="126" rx="12" fill="#ffffff" stroke="#c6b8e0" stroke-width="2" />
             <text x="28" y="46" class="note-title" style="fill:#3b2868">변경분 기반 Undo/Redo (Rust History)</text>
-            <text x="28" y="84" class="note-code-wasm">바뀐 정점(Patch) · 위치(Placement) · 추가/삭제만 가볍게 기록</text>
-            <text x="28" y="109" class="note-body">실제 변경이 없는 빈 작업은 이력에 쌓이지 않도록 자동 차단</text>
+            <text x="28" y="82" class="note-body">• 바뀐 정점, 위치, 추가와 삭제만 기록</text>
+            <text x="28" y="109" class="note-body">• 바뀐 것이 없는 편집은 이력에 남지 않음</text>
           </g>
 
           <!-- Bottom Strip: Commands & unified editor.pointer InputGroups -->
           <rect x="36" y="1332" width="3528" height="660" rx="14" fill="#f6f8fa" stroke="#d5dfe7" stroke-width="2" />
           <rect x="36" y="1332" width="3528" height="64" rx="11" fill="#e6edf3" />
           <text x="64" y="1374" class="c-zone-sm">Commands &amp; InputGroups</text>
-          <text x="504" y="1373" class="c-subtitle" fill="#466173">
-            5개 커맨드 도메인 (46 cmds · 30모듈) &amp; editor.pointer 3개 그룹 (18슬롯)
+          <text x="516" y="1373" class="c-subtitle" fill="#466173">
+            명령 48개 (5개 영역 · 30개 파일) &amp; 포인터 입력의 순서
           </text>
           <text x="3536" y="1373" class="c-subtitle" text-anchor="end" fill="#4f3a80">
-            Command = 기능 실행 단위 · Rust History = 변경분 기반 Undo/Redo
+            편집 하나 = 되돌리기 한 번 = 이력 한 줄
           </text>
         </g>
 
@@ -1465,78 +2019,80 @@
 
     <nav aria-label="에디터 구조도">
       <a href="#overview"><span>01</span>전체 구조</a>
-      <a href="#interfaces"><span>02</span>공통 인터페이스</a>
-      <a href="#tools"><span>03</span>도구 &amp; 커맨드</a>
-      <a href="#classes"><span>04</span>클래스 상세</a>
+      <a href="#concepts"><span>02</span>다섯 개념</a>
+      <a href="#edit"><span>03</span>편집</a>
+      <a href="#toolbox"><span>04</span>도구 상자</a>
+      <a href="#interfaces"><span>05</span>공통 인터페이스</a>
+      <a href="#tools"><span>06</span>도구와 명령</a>
+      <a href="#classes"><span>07</span>클래스 상세</a>
       <div class="nav-sep" aria-hidden="true"></div>
       <a class="nav-spec" href="./command-editor-architecture-uml.html">상세 명세 ↗</a>
     </nav>
 
     <script>
-      // Verified post-Task-4 coordinates (checked programmatically against disk).
       // [id (row*10 + col), kind, name, role, member, file:line, zoneTone, highlight?]
-      // 37 curated core nodes across 4 zones (cols 0-1 React, 2-4 Editor, 5-6 Renderer, 7-8 WASM).
+      // Four zones: columns 0-1 React, 2-4 the editor, 5-6 the renderer, 7-8 the engine.
       const nodes = [
-        // Zone 1: React & Hooks (cols 0-1, 6 core nodes)
-        [0, 'component', 'App', '앱 최상위 루트', 'engine · loader · editor', 'examples/showcase/src/app/App.tsx:33', 'web'],
-        [1, 'component', 'EditorProvider', '에디터 공유 컨텍스트', 'editor · children', 'examples/showcase/src/editor-core/react.tsx:27', 'web'],
-        [10, 'hook', 'useDocument', '문서 상태 훅', 'EditorDocumentSnapshot', 'examples/showcase/src/editor-core/react.tsx:41', 'web'],
-        [11, 'hook', 'useView', '화면·이력 상태 훅', 'EditorViewSnapshot', 'examples/showcase/src/editor-core/react.tsx:46', 'web'],
-        [20, 'hook', 'useToolState', '도구 설정 훅', 'EditorToolsSnapshot', 'examples/showcase/src/editor-core/react.tsx:51', 'web'],
-        [21, 'component', 'MeshEditorWorkspace', '메시 작업 화면', 'panels · viewport', 'examples/showcase/src/editors/mesh/MeshEditor.tsx:45', 'web'],
+        // React and its hooks
+        [0, 'component', 'App', '앱 최상위 루트', 'engine · loader · editor', 'examples/showcase/src/app/App.tsx:32', 'web'],
+        [1, 'component', 'EditorProvider', '에디터 공유 컨텍스트', 'editor · children', 'examples/showcase/src/editor-core/react.tsx:44', 'web'],
+        [10, 'hook', 'useDocument', '문서 상태 훅', 'EditorDocumentSnapshot', 'examples/showcase/src/editor-core/react.tsx:58', 'web'],
+        [11, 'hook', 'useView', '화면 상태 훅', 'EditorViewSnapshot', 'examples/showcase/src/editor-core/react.tsx:63', 'web'],
+        [20, 'hook', 'useTool', '도구 하나의 상태 훅', 'useTool("sculpt")', 'examples/showcase/src/editor-core/react.tsx:71', 'web'],
+        [21, 'component', 'MeshEditorWorkspace', '메시 작업 화면', 'panels · viewport', 'examples/showcase/src/editors/mesh/MeshEditor.tsx:43', 'web'],
 
-        // Zone 2: Editor Core (cols 2-4, rows 0-4 = 15 core nodes)
-        [2, 'class', 'Editor', '에디터 진입점 (130L)', 'pointer · view · commands', 'examples/showcase/src/editor-core/editor.ts:30', 'editor', 'key'],
-        [3, 'abstract', 'BaseEditorCore', 'SDK 공통 코어', 'tools · runner · pointer', 'packages/fast-mesh-wasm/src/editor/editor-core.ts:61', 'editor', 'key'],
-        [4, 'class', 'CommandBus', '팔레트·단축키 실행', 'register() · dispatch()', 'examples/showcase/src/editor-core/command-bus.ts:34', 'editor'],
-        [12, 'class', 'EditorDocument', '문서·선택 상태', 'items · parking · meta', 'examples/showcase/src/editor-core/document/editor-document.ts:198', 'editor', 'key'],
-        [13, 'class', 'EditorView', '화면·패널·이력 통합', 'openTool() · preset', 'examples/showcase/src/editor-core/state/editor-view.ts:225', 'editor', 'key'],
-        [14, 'class', 'EditorTools', '도구 설정 상태', 'sculpt · mask · collision', 'examples/showcase/src/editor-core/state/editor-tools.ts:223', 'editor'],
-        [22, 'class', 'CommandRunner', '명령 실행·잠금 관리', 'run() · runSync() · busy', 'packages/fast-mesh-wasm/src/editor/command-runner.ts:83', 'editor', 'key'],
-        [23, 'interface', 'EditorCommand', '개별 기능 명령', 'canExecute() · execute()', 'packages/fast-mesh-wasm/src/editor/command-runner.ts:21', 'editor', 'contract'],
-        [24, 'class', 'ToolManager', '도구 전환·정리', 'register() · syncActive()', 'packages/fast-mesh-wasm/src/editor/tool-manager.ts:51', 'editor'],
-        [32, 'interface', 'ToolDefinition', '도구 정의 규격', 'id · input? · open()', 'packages/fast-mesh-wasm/src/editor/tool-manager.ts:35', 'editor', 'contract'],
-        [33, 'class', 'EditorScene', '장면·카메라 연결', 'camera · cleanup · attach()', 'packages/fast-mesh-wasm/src/editor/editor-scene.ts:127', 'editor'],
-        [34, 'class', 'NavigationLock', '드래그 중 카메라 잠금', 'acquire() · onChange()', 'packages/fast-mesh-wasm/src/editor/navigation-lock.ts:19', 'editor'],
-        [42, 'class', 'ShowcasePointerRouter', '입력 분배 (18슬롯)', 'modal · handles · scene', 'examples/showcase/src/editor-core/pointer-router.ts:60', 'editor', 'key'],
-        [43, 'class', 'PointerRouter', '레이어별 입력 분배', 'modal > handle > default', 'packages/fast-mesh-wasm/src/editor/pointer-router.ts:178', 'editor', 'key'],
-        [44, 'class', 'InputGroup', '입력 우선순위 그룹', 'slots[] · bindSlot()', 'packages/fast-mesh-wasm/src/editor/input-group.ts:56', 'editor', 'key'],
+        // The editor
+        [2, 'class', 'Editor', '에디터 진입점 (131줄)', 'document · view · commands', 'examples/showcase/src/editor-core/editor.ts:35', 'editor', 'key'],
+        [3, 'abstract', 'BaseEditorCore', 'SDK 공통 코어', 'toolbox · edits · runner', 'packages/fast-mesh-wasm/src/editor/editor-core.ts:65', 'editor', 'key'],
+        [4, 'class', 'CommandBus', '팔레트·단축키 실행', 'register() · dispatch()', 'examples/showcase/src/editor-core/command-bus.ts:35', 'editor'],
+        [12, 'class', 'EditorDocument', '문서와 선택', 'items · meshGroups · multi', 'examples/showcase/src/editor-core/document/editor-document.ts:223', 'editor', 'key'],
+        [13, 'class', 'EditorView', '화면과 패널', 'activeTab · shadingMode', 'examples/showcase/src/editor-core/state/editor-view.ts:187', 'editor', 'key'],
+        [14, 'class', 'ToolBox', '도구를 하나만 엽니다', 'open() · back() · close()', 'packages/fast-mesh-wasm/src/editor/toolbox.ts:46', 'editor', 'key'],
+        [22, 'class', 'CommandRunner', '명령을 하나씩 실행', 'run() · runSync() · busy', 'packages/fast-mesh-wasm/src/editor/command-runner.ts:87', 'editor'],
+        [23, 'interface', 'EditorCommand', '한 번에 끝나는 기능', 'canExecute() · execute()', 'packages/fast-mesh-wasm/src/editor/command-runner.ts:11', 'editor', 'contract'],
+        [24, 'abstract', 'Tool', '도구의 규격', 'input · subTools · onOpen()', 'packages/fast-mesh-wasm/src/editor/tool.ts:17', 'editor', 'contract'],
+        [32, 'class', 'Edits', '편집을 여는 곳', 'begin() · whenIdle()', 'packages/fast-mesh-wasm/src/editor/edits.ts:187', 'editor', 'key'],
+        [33, 'interface', 'Edit', '되돌릴 수 있는 변경', 'commit() · cancel()', 'packages/fast-mesh-wasm/src/editor/edits.ts:54', 'editor', 'contract'],
+        [34, 'abstract', 'ShowcaseTool', '이 앱 도구의 부모', 'settings · hint · targetMesh', 'examples/showcase/src/editor-core/showcase-tool.ts:43', 'editor'],
+        [42, 'class', 'ShowcasePointerRouter', '포인터 입력 분배', 'modal > handle > default', 'examples/showcase/src/editor-core/pointer-router.ts:22', 'editor', 'key'],
+        [43, 'class', 'InputGroup', '입력의 우선순위', 'slots · bindSlot()', 'packages/fast-mesh-wasm/src/editor/input-group.ts:40', 'editor'],
+        [44, 'class', 'EditorScene', '장면·카메라 연결', 'camera · cleanup · attach()', 'packages/fast-mesh-wasm/src/editor/editor-scene.ts:150', 'editor'],
 
-        // Zone 3: Renderer · Three / R3F (cols 5-6, rows 0-3 = 8 core nodes)
-        [5, 'interface', 'ViewportRenderer', '렌더러 연결 규격', 'id · camera? · attach()', 'packages/fast-mesh-wasm/src/editor/editor-scene.ts:117', 'renderer', 'contract'],
-        [6, 'interface', 'CameraPort', '카메라 제어 규격', 'setNavigationEnabled()', 'packages/fast-mesh-wasm/src/editor/editor-scene.ts:18', 'renderer', 'contract'],
-        [15, 'class', 'ThreeViewportAdapter', 'Three.js 어댑터', 'readonly camera: CameraPort', 'examples/showcase/src/viewport/ux/three-viewport-adapter.ts:36', 'renderer', 'key'],
-        [16, 'class', 'CanvasInputAdapter', '마우스·터치 변환', 'PointerSample · dispatch()', 'examples/showcase/src/viewport/ux/canvas-input-adapter.ts:63', 'renderer'],
-        [25, 'component', 'Viewport', '3D 캔버스 영역', 'Canvas · Orbit · Adapter', 'examples/showcase/src/viewport/ui/Viewport.tsx:64', 'renderer'],
-        [26, 'hook', 'useInputSlot', '입력 슬롯 연결 훅', 'group.bindSlot(slot)', 'examples/showcase/src/viewport/ux/use-viewport-interaction.ts:27', 'renderer'],
+        // The renderer
+        [5, 'interface', 'ViewportRenderer', '렌더러 연결 규격', 'id · camera? · attach()', 'packages/fast-mesh-wasm/src/editor/editor-scene.ts:137', 'renderer', 'contract'],
+        [6, 'interface', 'CameraPort', '카메라 제어 규격', 'setNavigationEnabled()', 'packages/fast-mesh-wasm/src/editor/editor-scene.ts:31', 'renderer', 'contract'],
+        [15, 'class', 'ThreeViewportAdapter', 'Three.js 어댑터', 'readonly camera: CameraPort', 'examples/showcase/src/viewport/ux/three-viewport-adapter.ts:55', 'renderer', 'key'],
+        [16, 'class', 'CanvasInputAdapter', '마우스·터치 변환', 'PointerSample · dispatch()', 'examples/showcase/src/viewport/ux/canvas-input-adapter.ts:69', 'renderer'],
+        [25, 'component', 'Viewport', '3D 캔버스 영역', 'Canvas · Orbit · Adapter', 'examples/showcase/src/viewport/ui/Viewport.tsx:70', 'renderer'],
+        [26, 'hook', 'useInputSlot', '입력 슬롯 연결 훅', 'group.bindSlot(slot)', 'examples/showcase/src/viewport/ux/use-input-slot.ts:23', 'renderer'],
         [35, 'component', 'FastMesh', '부분 갱신 3D 메시', 'onChanges dirty upload', 'packages/fast-mesh-wasm/src/r3f/index.ts:189', 'renderer'],
         [36, 'function', 'bindMesh', '메시 지오메트리 연결', 'SceneLike · MeshHandle', 'packages/fast-mesh-wasm/src/three/mesh.ts:220', 'renderer'],
 
-        // Zone 4: WASM & Worker (cols 7-8, rows 0-3 = 8 core nodes)
-        [7, 'class', 'SceneStore', '장면 상태·이력 허브', 'beginStep() · endStep()', 'packages/fast-mesh-wasm/src/store/store.ts:104', 'wasm', 'key-wasm'],
+        // The engine
+        [7, 'class', 'SceneStore', '장면 상태와 이력', 'scene · selection · undo()', 'packages/fast-mesh-wasm/src/store/store.ts:104', 'wasm', 'key-wasm'],
         [8, 'interface', 'SceneLike', '엔진 공통 인터페이스', 'SceneDomainsLike', 'packages/fast-mesh-wasm/src/scene-like.ts:66', 'wasm', 'contract'],
-        [17, 'interface', 'StepHost', '이력 단계 기록 규격', 'recordEntry() · settleStep()', 'packages/fast-mesh-wasm/src/editor/command-runner.ts:9', 'wasm', 'contract'],
-        [18, 'class', 'WorkerScene', '백그라운드 Worker 연결', 'implements SceneLike', 'packages/fast-mesh-wasm/src/worker/client.ts:543', 'wasm'],
-        [27, 'function', 'runEngine', 'Worker 요청 처리', 'runEngine(port, opts)', 'packages/fast-mesh-wasm/src/worker/engine.ts:226', 'wasm'],
-        [28, 'function', 'serveEngine', 'Worker 시작 진입점', 'serveEngine(endpoint)', 'packages/fast-mesh-wasm/src/worker/engine.ts:262', 'wasm'],
+        [17, 'interface', 'StepHost', '이력 단계의 규격', 'beginStep() · endStep()', 'packages/fast-mesh-wasm/src/editor/edits.ts:13', 'wasm', 'contract'],
+        [18, 'class', 'WorkerScene', '백그라운드 Worker 연결', 'implements SceneLike', 'packages/fast-mesh-wasm/src/worker/client.ts:547', 'wasm'],
+        [27, 'function', 'runEngine', 'Worker 요청 처리', 'runEngine(port, opts)', 'packages/fast-mesh-wasm/src/worker/engine.ts:227', 'wasm'],
+        [28, 'function', 'serveEngine', 'Worker 시작 진입점', 'serveEngine(endpoint)', 'packages/fast-mesh-wasm/src/worker/engine.ts:263', 'wasm'],
         [37, 'struct', 'WasmScene', 'Rust WASM 메시 엔진', 'wasm-bindgen · Rayon', 'crates/fast-mesh-wasm/src/scene.rs:55', 'wasm'],
-        [38, 'struct', 'History', '변경분 Undo/Redo', 'undo() · redo() · end()', 'crates/fast-mesh-scene/src/history.rs:288', 'wasm', 'key-wasm'],
+        [38, 'struct', 'History', '변경분 Undo/Redo', 'undo() · redo() · end()', 'crates/fast-mesh-scene/src/history.rs:352', 'wasm', 'key-wasm'],
       ];
 
-      // 5 Command Domains (46 commands total) verified on disk.
+      // The 48 commands, by area.
       const commandDomains = [
         {
           id: 'scene',
           cls: 'SceneCommands',
-          count: '13 cmds · 5 files',
-          desc: '메타 · 복제 · 미러 · 삭제 · 그룹 · 가시성',
+          count: '15개 · 파일 5개',
+          desc: '이름 · 복제 · 미러 · 삭제 · 그룹 · 보임',
           files: 'metadata · lifecycle · visibility · groups',
           source: 'examples/showcase/src/editor-core/commands/scene/index.ts:19',
         },
         {
           id: 'modeling',
           cls: 'ModelingCommands',
-          count: '11 cmds · 8 files',
+          count: '11개 · 파일 8개',
           desc: '불리언 · 평면 절단 · 오프셋 · 셸 · 압출 · 리메시',
           files: 'boolean · plane-cut · offset-shell · hull-extrude',
           source: 'examples/showcase/src/editor-core/commands/modeling/index.ts:50',
@@ -1544,54 +2100,59 @@
         {
           id: 'repair',
           cls: 'RepairCommands',
-          count: '8 cmds · 6 files',
+          count: '8개 · 파일 6개',
           desc: '자동 복구 · 홀 채움 · 랩 · 디노이즈 · 플립',
           files: 'auto-repair · ops-and-holes · cleanup-and-wrap',
-          source: 'examples/showcase/src/editor-core/commands/repair/index.ts:41',
+          source: 'examples/showcase/src/editor-core/commands/repair/index.ts:42',
         },
         {
           id: 'transform',
           cls: 'TransformCommands',
-          count: '8 cmds · 6 files',
+          count: '8개 · 파일 6개',
           desc: 'ICP · 랜드마크 · 다단계 정렬 · 배치 · 대칭 미러',
           files: 'align · placement · symmetry',
-          source: 'examples/showcase/src/editor-core/commands/transform/index.ts:25',
+          source: 'examples/showcase/src/editor-core/commands/transform/index.ts:26',
         },
         {
           id: 'inspect',
           cls: 'InspectCommands',
-          count: '6 cmds · 5 files',
+          count: '6개 · 파일 5개',
           desc: '단면 컨투어 · 표면 필드 · 측정 · 프리미티브 피팅',
           files: 'contours-measure · primitive-fit · surface-field',
           source: 'examples/showcase/src/editor-core/commands/inspect/index.ts:25',
         },
       ];
 
-      // Unified editor.pointer InputGroups (18 slots total) verified on disk.
+      // Who hears the pointer, the first first. The open tool's input is bound by the `ToolBox`.
       const inputGroups = [
         {
           id: 'modal',
-          layer: 'layer: "modal"',
-          constName: 'MODAL_INPUT_SLOTS',
-          source: 'examples/showcase/src/editor-core/pointer-router.ts:24',
+          title: '1. 열린 도구',
+          meta: 'ToolBox가 연결 · 하나만',
+          summary: '하위 도구의 입력, 없으면 도구의 입력',
+          constName: 'Tool',
+          source: 'packages/fast-mesh-wasm/src/editor/tool.ts:17',
           slots: [
-            'deformCage', 'deformSurface', 'sculpt', 'maskPaint',
-            'faceSelect', 'segmentCut', 'printPrep', 'landmarkPick',
-            'placementPick', 'surfacePathPick', 'inspectPick', 'brushPick',
+            'faceSelect', 'placement', 'segmentCut', 'planeCut', 'sculpt', 'deform',
+            'align', 'inspect', 'inspectMetrology', 'drain', 'stamp',
           ],
         },
         {
           id: 'handles',
-          layer: 'layer: "handle"',
+          title: '2. 3D 손잡이',
+          meta: 'pointer.handles',
+          summary: 'sectionDrag > sliceDrag',
           constName: 'HANDLE_INPUT_SLOTS',
-          source: 'examples/showcase/src/editor-core/pointer-router.ts:40',
-          slots: ['planeCut', 'sectionDrag', 'sliceDrag'],
+          source: 'examples/showcase/src/editor-core/pointer-router.ts:7',
+          slots: ['sectionDrag', 'sliceDrag'],
         },
         {
           id: 'scene',
-          layer: 'layer: "default"',
+          title: '3. 기본 동작',
+          meta: 'pointer.scene',
+          summary: 'selectionTap > contextMenu > hoverRay',
           constName: 'SCENE_INPUT_SLOTS',
-          source: 'examples/showcase/src/editor-core/pointer-router.ts:47',
+          source: 'examples/showcase/src/editor-core/pointer-router.ts:13',
           slots: ['selectionTap', 'contextMenu', 'hoverRay'],
         },
       ];
@@ -1640,7 +2201,7 @@
       const ifaceCount = nodes.filter((n) => n[1] === 'interface').length;
       document.getElementById('counts').textContent =
         '핵심 심볼 ' + nodes.length + '개 (클래스·구조체 ' + classStructCount +
-        ' · 인터페이스 ' + ifaceCount + ') + 명령 도메인 5개 · 입력 슬롯 18개';
+        ' · 인터페이스 ' + ifaceCount + ')';
 
       for (const [id, kind, name, role, member, source, tier, highlight = ''] of nodes) {
         const col = id % 10;
@@ -1691,6 +2252,10 @@
       function edge(a, side, b, target, kind = 'ref', bends = [], offA = 0, offB = 0, bridge = false) {
         wire([anchor(a, side, offA), ...bends, anchor(b, target, offB)], kind, bridge);
       }
+      /** One more end of a line of ownership that is already there. */
+      function branch(points) {
+        draw(linksLayer, 'path', { class: 'wire owns', d: 'M' + points.map((p) => p.join(' ')).join('L') });
+      }
       function horiz(a, b, kind = 'ref') {
         const right = boxes.get(b).x > boxes.get(a).x;
         edge(a, right ? 'r' : 'l', b, right ? 'l' : 'r', kind);
@@ -1714,40 +2279,44 @@
         return el;
       };
 
-      // Zone 1: React & Hooks
+      // React
       horiz(0, 1);
       vert(0, 10);
       vert(1, 11);
       vert(10, 20);
       vert(11, 21);
       edge(1, 'r', 2, 'l', 'ref');
-      edge(21, 'r', 25, 'l', 'ref', [[802, 754], [802, 858], [2016, 858], [2016, 754]], 0, 0, true);
-      wlabel(1404, 858, '<Viewport/>');
+      edge(21, 'r', 25, 'l', 'ref', [[802, 754], [802, 1276], [2019, 1276], [2019, 754]]);
+      wlabel(1404, 1276, '<Viewport/>');
 
-      // Zone 2: Editor Core (3 stores, CommandRunner, ToolManager, EditorScene, unified ShowcasePointerRouter)
+      // The editor: its three stores, and by one rail what it has from its base
       horiz(2, 3, 'is');
       edge(2, 't', 4, 't', 'owns', [[1020, 248], [1788, 248]]);
       edge(2, 'b', 12, 't', 'owns');
-      edge(2, 'b', 13, 't', 'owns', [[1064, 424], [1314, 424]], 44, -90);
-      edge(2, 'b', 14, 't', 'owns', [[1108, 408], [1788, 408]], 88, 0);
-      edge(3, 'b', 22, 't', 'owns', [[1360, 440], [1196, 440], [1196, 652], [1020, 652]], -44, 0);
+      edge(2, 'b', 13, 't', 'owns', [[1064, 438], [1404, 438]], 44, 0);
+      edge(3, 'b', 14, 't', 'owns', [[1492, 438], [1788, 438]], 88, 0);
+      edge(2, 'l', 44, 'b', 'owns', [[844, 362], [844, 1254], [1788, 1254]], 28, 0);
+      for (const id of [22, 32, 42]) branch([[844, boxes.get(id).y], anchor(id, 'l')]);
+
+      // A command is one edit; a tool holds one while the pointer drags
       horiz(22, 23);
-      edge(3, 'b', 24, 't', 'owns', [[1448, 440], [1596, 440], [1596, 652], [1788, 652]], 44, 0);
-      edge(24, 'b', 32, 't', 'ref', [[1788, 840], [1020, 840]]);
-      edge(3, 'b', 33, 't', 'owns', [[1404, 460], [1612, 460], [1612, 868], [1404, 868]]);
-      horiz(33, 34, 'owns');
-      edge(2, 'l', 42, 'l', 'owns', [[844, 362], [844, 1174]], 28, 0);
-      horiz(42, 43, 'is');
-      edge(42, 'b', 44, 'b', 'owns', [[1020, 1254], [1788, 1254]]);
-      edge(44, 'l', 43, 'r', 'ref');
-      edge(34, 'b', 43, 't', 'ref', [[1788, 1054], [1404, 1054]], 0, 0, true);
-      wlabel(1694, 1054, 'attachNavigationLock');
+      vert(22, 32);
+      wlabel(1020, 846, '명령 하나에 하나');
+      horiz(32, 33);
+      horiz(34, 33);
+      vert(14, 24);
+      vert(34, 24, 'is');
 
-      // Zone 2 -> Zone 3 port edges (routed cleanly outside NavigationLock & bottom ShowcasePointerRouter rail)
-      edge(33, 'r', 5, 'l', 'ref', [[1580, 990], [1580, 1274], [1984, 1274], [1984, 334]], 26, 0, true);
-      edge(33, 'r', 6, 'l', 'ref', [[1596, 938], [1596, 886], [1998, 886], [1998, 432], [2388, 432], [2388, 334]], -26, 0, true);
+      // The open tool's input goes to the pointer
+      edge(14, 'r', 42, 't', 'ref', [[1961, 544], [1961, 1046], [976, 1046]], 0, -44);
+      wlabel(1788, 1046, '열린 도구의 입력');
+      horiz(42, 43, 'owns');
 
-      // Zone 3: Renderer · Three / R3F
+      // The renderer comes in by two contracts
+      edge(44, 'r', 5, 'l', 'ref', [[1976, 1200], [1976, 334]], 26, 0, true);
+      edge(44, 'r', 6, 'l', 'ref', [[1990, 1148], [1990, 432], [2388, 432], [2388, 334]], -26, 0, true);
+
+      // The renderer
       edge(15, 't', 5, 'b', 'impl');
       edge(15, 'r', 6, 'b', 'ref', [[2388, 512], [2388, 446], [2580, 446]], -32, 0);
       horiz(15, 16, 'owns');
@@ -1755,15 +2324,16 @@
       vert(25, 35);
       horiz(35, 36);
       edge(25, 'r', 26, 'l', 'ref');
-      edge(26, 'r', 44, 'r', 'ref', [[2758, 754], [2758, 1070], [1966, 1070], [1966, 1174]], 0, 0, true);
-      wlabel(2388, 1070, 'useInputSlot → bindSlot');
-      edge(16, 'b', 43, 'r', 'ref', [[2580, 668], [2024, 668], [2024, 1086], [1448, 1086]], 0, 44, true);
+      edge(26, 'r', 43, 't', 'ref', [[2758, 754], [2758, 1086], [1448, 1086]], 0, 44, true);
+      wlabel(2388, 1086, 'useInputSlot');
+      edge(16, 'b', 42, 't', 'ref', [[2580, 668], [2004, 668], [2004, 1066], [1064, 1066]], 0, 44, true);
+      wlabel(2300, 668, 'pointer 이벤트');
 
-      // Zone 4: WASM & Worker
+      // The engine
       horiz(7, 8, 'owns');
       vert(7, 17, 'impl');
-      edge(22, 'r', 17, 'l', 'ref', [[1216, 720], [1216, 636], [2768, 636], [2768, 544]], -34, 0, true);
-      wlabel(2004, 636, 'StepHost (beginStep / endStep)');
+      edge(32, 'r', 17, 'l', 'ref', [[1212, 930], [1212, 858], [2770, 858], [2770, 544]], -34, 0, true);
+      wlabel(1404, 858, '이력 단계를 여닫는 곳');
       edge(7, 'b', 18, 't', 'ref', [[3032, 424], [3372, 424]], 44, 0);
       edge(18, 'r', 8, 'r', 'impl', [[3548, 544], [3548, 334]]);
       edge(18, 'b', 27, 't', 'ref', [[3372, 650], [2988, 650]]);
@@ -1771,9 +2341,9 @@
       edge(18, 'b', 37, 't', 'ref', [[3416, 668], [3180, 668], [3180, 864], [2988, 864]], 44, 0);
       horiz(37, 38, 'owns-wasm');
       edge(35, 'b', 7, 'l', 'ref', [[2196, 1050], [2784, 1050], [2784, 334]], 0, 0, true);
-      wlabel(2784, 650, 'onChanges');
+      wlabel(2490, 1050, 'onChanges');
 
-      // Bottom strip: 5 Command Domain cards + 3 editor.pointer InputGroup Slot cards
+      // The strip below: the commands by area, and who hears the pointer
       const cmdBanner = draw(bottomLayer, 'g', {});
       draw(cmdBanner, 'title', {}, showcaseCommandsMeta.name + '\n' + showcaseCommandsMeta.source);
 
@@ -1787,7 +2357,7 @@
         draw(g, 'rect', { width: w, height: h, rx: 10, fill: '#ffffff', stroke: '#7d98aa', 'stroke-width': 2.2 });
         draw(g, 'path', { d: 'M0 64V10Q0 0 10 0H' + (w - 10) + 'Q' + w + ' 0 ' + w + ' 10V64Z', fill: '#e6eff5', stroke: '#7d98aa', 'stroke-width': 2.2 });
         draw(g, 'text', { x: 24, y: 42, class: 'strip-title' }, d.cls);
-        draw(g, 'text', { x: w - 24, y: 40, class: 'strip-meta', 'text-anchor': 'end' }, d.count);
+        draw(g, 'text', { x: w - 24, y: 40, class: 'strip-count', 'text-anchor': 'end' }, d.count);
         draw(g, 'text', { x: 24, y: 112, class: 'strip-note' }, d.desc);
         draw(g, 'text', { x: 24, y: 158, class: 'strip-meta-teal' }, d.files);
         fitText(g, 'strip-meta', d.source, 24, 206, w - 48, {}, 14);
@@ -1795,8 +2365,8 @@
 
       const groupGeoms = [
         { x: 60, w: 1812, cols: 6 },
-        { x: 1902, w: 805, cols: 3 },
-        { x: 2737, w: 805, cols: 3 },
+        { x: 1902, w: 640, cols: 2 },
+        { x: 2572, w: 970, cols: 3 },
       ];
       inputGroups.forEach((grp, idx) => {
         const { x, w, cols } = groupGeoms[idx];
@@ -1807,11 +2377,11 @@
           transform: 'translate(' + x + ' ' + y + ')',
           'data-group': grp.id,
         });
-        draw(g, 'title', {}, 'editor.pointer.' + grp.id + ' (' + grp.constName + ')\n' + grp.source);
+        draw(g, 'title', {}, grp.constName + '\n' + grp.source);
         draw(g, 'rect', { width: w, height: h, rx: 10, fill: '#f0f8f8', stroke: '#4d939b', 'stroke-width': 2.3 });
         draw(g, 'path', { d: 'M0 62V10Q0 0 10 0H' + (w - 10) + 'Q' + w + ' 0 ' + w + ' 10V62Z', fill: '#007d91', stroke: '#00697b', 'stroke-width': 2.2 });
-        draw(g, 'text', { x: 24, y: 41, class: 'strip-title-inv' }, 'pointer.' + grp.id);
-        draw(g, 'text', { x: w - 24, y: 40, class: 'strip-meta-inv', 'text-anchor': 'end' }, grp.layer + ' · ' + grp.slots.length + ' slots');
+        draw(g, 'text', { x: 24, y: 41, class: 'strip-title-inv' }, grp.title);
+        draw(g, 'text', { x: w - 24, y: 40, class: 'strip-meta-inv', 'text-anchor': 'end' }, grp.meta);
 
         const padX = 24;
         const gapX = 14;
@@ -1822,15 +2392,19 @@
           const r = Math.floor(sIdx / cols);
           const px = padX + c * (pillW + gapX);
           const py = grp.slots.length > 3 ? 88 + r * 82 : 106;
-          const priority = grp.slots.length - sIdx;
           draw(g, 'rect', { x: px, y: py, width: pillW, height: pillH, rx: 8, fill: '#ffffff', stroke: '#84aeb5', 'stroke-width': 1.8 });
+          if (grp.id === 'modal') {
+            const label = fitText(g, 'slot-pill-text', slotName, px + pillW / 2, py + (pillH + 11) / 2, pillW - 30, {}, 13);
+            label.style.textAnchor = 'middle';
+            return;
+          }
           draw(g, 'rect', { x: px + 10, y: py + (pillH - 28) / 2, width: 42, height: 28, rx: 6, fill: sIdx === 0 ? '#007d91' : '#3d6377' });
-          draw(g, 'text', { x: px + 31, y: py + (pillH + 10) / 2, class: 'slot-rank' }, 'P' + priority);
+          draw(g, 'text', { x: px + 31, y: py + (pillH + 10) / 2, class: 'slot-rank' }, String(sIdx + 1));
           fitText(g, 'slot-pill-text', slotName, px + 64, py + (pillH + 11) / 2, pillW - 78, {}, 13);
         });
       });
 
-      // Slide 03 dynamic list & 3-store + unified pointer UML cards
+      // Slide 06: its lists and cards
       const toolsSvg = document.getElementById('toolsDiagram');
       function drawT(parent, tag, attrs, content) {
         const el = document.createElementNS(toolsSvg.namespaceURI, tag);
@@ -1854,21 +2428,21 @@
       }
 
       const sharedSpecs = [
-        // Row 0 (y=244, h=168)
-        { x: 548, y: 244, h: 168, cls: 'key', kind: 'class', name: 'Editor', purpose: '에디터 진입점 (130줄)', api: '3 stores · pointer · bus', source: 'examples/showcase/src/editor-core/editor.ts:30' },
-        { x: 884, y: 244, h: 168, cls: 'key', kind: 'abstract', name: 'BaseEditorCore', purpose: '공통 코어 (SDK)', api: 'tools · runner · pointer', source: 'packages/fast-mesh-wasm/src/editor/editor-core.ts:61' },
-        { x: 1220, y: 244, h: 168, cls: 'editor', kind: 'class', name: 'CommandRunner', purpose: '명령 실행기', api: 'run() · runSync() · busy', source: 'packages/fast-mesh-wasm/src/editor/command-runner.ts:83' },
-        { x: 1556, y: 244, h: 168, cls: 'contract', kind: 'interface', name: 'EditorCommand', purpose: '개별 기능 명령', api: 'canExecute() · execute()', source: 'packages/fast-mesh-wasm/src/editor/command-runner.ts:21' },
-        // Row 1 (y=520, h=168) — [1,0] is rendered separately as the 3-Store composite card
-        { x: 884, y: 520, h: 168, cls: 'editor', kind: 'class', name: 'ToolManager', purpose: '도구 전환 · 정리', api: 'register() · syncActive()', source: 'packages/fast-mesh-wasm/src/editor/tool-manager.ts:51' },
-        { x: 1220, y: 520, h: 168, cls: 'key', kind: 'class', name: 'ShowcasePointerRouter', smallName: true, purpose: '입력 분배 라우터 (18개)', api: 'modal · handles · scene', source: 'examples/showcase/src/editor-core/pointer-router.ts:60' },
-        { x: 1556, y: 520, h: 168, cls: 'key', kind: 'class', name: 'InputGroup', purpose: '입력 우선순위 그룹', api: 'slots[] · bindSlot()', source: 'packages/fast-mesh-wasm/src/editor/input-group.ts:56' },
-        // Row 2 (y=808, h=168)
-        { x: 548, y: 808, h: 168, cls: 'renderer', kind: 'class', name: 'ThreeViewportAdapter', smallName: true, purpose: 'Three.js 뷰포트 연결', api: 'attach() · camera', source: 'examples/showcase/src/viewport/ux/three-viewport-adapter.ts:36' },
-        { x: 884, y: 808, h: 168, cls: 'contract', kind: 'interface', name: 'ToolDefinition', purpose: '도구 정의', api: 'id · input? · open()', source: 'packages/fast-mesh-wasm/src/editor/tool-manager.ts:35' },
-        { x: 1220, y: 808, h: 168, cls: 'wasm', kind: 'class', name: 'SceneStore', purpose: '장면 상태 · 이력 관리', api: 'beginStep() · endStep()', source: 'packages/fast-mesh-wasm/src/store/store.ts:104' },
-        { x: 1556, y: 808, h: 168, cls: 'wasm', kind: 'struct', name: 'History (Rust)', purpose: '변경분 저장 · Undo/Redo', api: 'undo() · redo() · end()', source: 'crates/fast-mesh-scene/src/history.rs:288' },
+        { x: 548, y: 244, h: 168, cls: 'key', kind: 'class', name: 'Editor', purpose: '에디터 진입점 (131줄)', api: 'document · view · commands', source: 'examples/showcase/src/editor-core/editor.ts:35' },
+        { x: 884, y: 244, h: 168, cls: 'key', kind: 'abstract', name: 'BaseEditorCore', purpose: '공통 코어 (SDK)', api: 'toolbox · edits · runner', source: 'packages/fast-mesh-wasm/src/editor/editor-core.ts:65' },
+        { x: 1220, y: 244, h: 168, cls: 'editor', kind: 'class', name: 'CommandRunner', purpose: '명령을 하나씩 실행', api: 'run() · runSync() · busy', source: 'packages/fast-mesh-wasm/src/editor/command-runner.ts:87' },
+        { x: 1556, y: 244, h: 168, cls: 'contract', kind: 'interface', name: 'EditorCommand', purpose: '한 번에 끝나는 기능', api: 'canExecute() · execute()', source: 'packages/fast-mesh-wasm/src/editor/command-runner.ts:11' },
+        // The first of the second row is drawn below: the three stores.
+        { x: 884, y: 520, h: 168, cls: 'editor', kind: 'class', name: 'ToolBox', purpose: '도구를 하나만 엽니다', api: 'open() · back() · close()', source: 'packages/fast-mesh-wasm/src/editor/toolbox.ts:46' },
+        { x: 1220, y: 520, h: 168, cls: 'key', kind: 'class', name: 'Edits', purpose: '편집을 여는 유일한 곳', api: 'begin() · whenIdle()', source: 'packages/fast-mesh-wasm/src/editor/edits.ts:187' },
+        { x: 1556, y: 520, h: 168, cls: 'contract', kind: 'interface', name: 'Edit', purpose: '되돌릴 수 있는 변경 하나', api: 'commit() · cancel()', source: 'packages/fast-mesh-wasm/src/editor/edits.ts:54' },
+        { x: 548, y: 808, h: 168, cls: 'editor', kind: 'class', name: 'ShowcasePointerRouter', smallName: true, purpose: '포인터 입력 분배', api: 'modal > handle > default', source: 'examples/showcase/src/editor-core/pointer-router.ts:22' },
+        { x: 884, y: 808, h: 168, cls: 'contract', kind: 'abstract', name: 'Tool', purpose: '설정과 입력을 가진 도구', api: 'input · subTools · onOpen()', source: 'packages/fast-mesh-wasm/src/editor/tool.ts:17' },
+        { x: 1220, y: 808, h: 168, cls: 'wasm', kind: 'class', name: 'SceneStore', purpose: '장면 상태와 이력', api: 'beginStep() · endStep()', source: 'packages/fast-mesh-wasm/src/store/store.ts:104' },
+        { x: 1556, y: 808, h: 168, cls: 'wasm', kind: 'struct', name: 'History (Rust)', purpose: '변경분 저장 · 되돌리기', api: 'undo() · redo() · end()', source: 'crates/fast-mesh-scene/src/history.rs:352' },
       ];
+
+      const sourceOf = (name) => nodes.find((node) => node[2] === name)[5];
 
       function renderTools() {
         const domainList = document.getElementById('domainList');
@@ -1886,22 +2460,17 @@
           drawT(row, 'text', { class: 'panel-row-desc', x: 22, y: 50 }, d.desc);
         });
 
-        const inputSummaries = [
-          'deform · sculpt · mask · select · pick',
-          'planeCut > sectionDrag > sliceDrag',
-          'selectionTap · contextMenu · hoverRay',
-        ];
         inputGroups.forEach((grp, idx) => {
           const y = 718 + idx * 92;
           const row = drawT(inputGroupList, 'g', { transform: 'translate(64 ' + y + ')' });
           drawT(row, 'title', {}, grp.constName + '\n' + grp.source);
           if (idx > 0) drawT(row, 'path', { d: 'M18 0H402', stroke: '#b2d3d8', 'stroke-width': 1.5 });
-          drawT(row, 'text', { class: 'panel-row-name', x: 22, y: 34 }, 'pointer.' + grp.id);
-          drawT(row, 'text', { class: 'panel-row-count', x: 398, y: 33 }, grp.slots.length + '슬롯');
-          fitT(row, 'panel-row-desc', inputSummaries[idx], 22, 67, 376);
+          drawT(row, 'text', { class: 'panel-row-name ko', x: 22, y: 34 }, grp.title);
+          drawT(row, 'text', { class: 'panel-row-count', x: 398, y: 33 }, grp.id === 'modal' ? '도구 ' + grp.slots.length + '개' : grp.slots.length + '개');
+          fitT(row, 'panel-row-desc', grp.summary, 22, 67, 376);
         });
 
-        // 3-Store composite card at [1,0] (x=548, y=516, w=292, h=176)
+        // The three stores: what the editor shows
         const storesCard = drawT(sharedLayer, 'g', {
           class: 'shared-card editor',
           transform: 'translate(548 516)',
@@ -1910,18 +2479,15 @@
           storesCard,
           'title',
           {},
-          '3 Consolidated ExternalStores\n' +
-            'EditorDocument: examples/showcase/src/editor-core/document/editor-document.ts:198\n' +
-            'EditorView: examples/showcase/src/editor-core/state/editor-view.ts:225\n' +
-            'EditorTools: examples/showcase/src/editor-core/state/editor-tools.ts:223',
+          'EditorDocument: ' + sourceOf('EditorDocument') + '\nEditorView: ' + sourceOf('EditorView') + '\nToolBox: ' + sourceOf('ToolBox'),
         );
         drawT(storesCard, 'rect', { class: 't-body', width: 292, height: 176, rx: 12 });
         drawT(storesCard, 'path', { class: 't-head', d: 'M0 44V12Q0 0 12 0H280Q292 0 292 12V44Z' });
         drawT(storesCard, 'text', { class: 't-kind', x: 146, y: 28, 'font-weight': 700 }, '«상태 저장소 3개»');
         const storeItems = [
           ['EditorDocument', '문서 · 선택'],
-          ['EditorView', '화면 · 패널 · 이력'],
-          ['EditorTools', '도구 설정'],
+          ['EditorView', '화면 · 패널'],
+          ['ToolBox', '도구 · 하위 도구'],
         ];
         storeItems.forEach(([sname, srole], idx) => {
           const py = 56 + idx * 38;
@@ -1943,9 +2509,91 @@
           fitT(g, 't-purpose', s.purpose, 146, 114, 260, 14);
           fitT(g, 't-api', s.api, 146, 144, 260, 13);
         }
+
+        // A label over a line hides it from end to end, not only behind its letters.
+        const labels = document.getElementById('toolsLabels');
+        for (const text of labels.querySelectorAll('.t-edge-label')) {
+          const { x, y, width, height } = text.getBBox();
+          labels.insertBefore(drawT(labels, 'rect', { x: x - 6, y: y + 2, width: width + 12, height: height - 4, fill: '#ffffff' }), text);
+        }
       }
 
-      // Click-to-zoom on Slide 04 centered on cursor
+      // Every tool, by its tab: [the button's name, how many sub-tools, has settings or input of its own].
+      const toolTabs = [
+        ['Select', [['Transform', 0, false], ['Face Select', 5, true], ['Placement', 4, true]]],
+        ['Repair', [['Mesh Healer', 0, false]]],
+        ['Edit', [['Segment / Cut', 2, true], ['Plane Cut', 0, true], ['Boolean', 0, false], ['Multi-Bool', 0, false], ['Offset & Shell', 0, false], ['Simplify / Subdivide', 0, false], ['Remesh', 0, false], ['Extrude', 0, false], ['Convex Hull', 0, false], ['Polylines', 0, false]]],
+        ['Sculpt', [['Sculpt Brushes', 13, true], ['Deform', 5, true]]],
+        ['Align', [['Align & ICP', 1, true], ['Collision & Clearance', 0, false], ['Point Cloud', 0, false]]],
+        ['Inspect', [['Measure', 3, true], ['Section & Clip', 2, true], ['Color Maps', 0, false], ['Metrology', 2, true]]],
+        ['Print', [['Hollow', 0, false], ['Lattice', 0, false], ['Drain Hole', 1, true], ['Surface Stamp', 1, true], ['Build Plate', 0, false], ['Export', 0, false]]],
+        ['대화 상자', [['Create Shape…', 0, true], ['Text…', 0, true], ['Image Relief…', 0, true]]],
+      ];
+      function renderToolTabs() {
+        const layer = document.getElementById('toolTabs');
+        if (layer.childElementCount) return;
+        const left = 760;
+        const right = 1528;
+        let y = 214;
+        const rows = [];
+        for (const [tab, tools] of toolTabs) {
+          const g = draw(layer, 'g', {});
+          const lines = [[]];
+          let x = left + 142;
+          for (const [label, subTools, own] of tools) {
+            const pill = draw(g, 'g', {});
+            const text = draw(pill, 'text', { class: 'pg-pill-text', x: 13, y: 24 }, label);
+            const size = text.getComputedTextLength();
+            const width = size + 26 + (subTools > 0 ? 25 : 0);
+            pill.insertBefore(draw(pill, 'rect', { class: own ? 'pg-pill' : 'pg-pill bare', width, height: 35, rx: 7 }), text);
+            if (subTools > 0) draw(pill, 'text', { class: 'pg-pill-count', x: size + 30, y: 23 }, String(subTools));
+            if (x + width > right - 14) {
+              lines.push([]);
+              x = left + 142;
+            }
+            lines[lines.length - 1].push([pill, x]);
+            x += width + 8;
+          }
+          rows.push([tab, g, lines]);
+        }
+        const count = rows.reduce((sum, [, , lines]) => sum + lines.length, 0);
+        const gap = 10;
+        const spare = 638 - 34 - gap * (rows.length - 1) - count * 43;
+        const pad = spare / rows.length;
+        for (const [tab, g, lines] of rows) {
+          const height = lines.length * 43 + pad;
+          g.prepend(draw(g, 'rect', { x: left, y, width: right - left, height, rx: 11, fill: '#f3f7fa' }));
+          draw(g, 'text', { class: 'pg-tab', x: left + 20, y: y + height / 2 + 8 }, tab);
+          lines.forEach((line, i) => {
+            for (const [pill, x] of line) {
+              pill.setAttribute('transform', 'translate(' + x + ' ' + (y + pad / 2 + 4 + i * 43) + ')');
+            }
+          });
+          y += height + gap;
+        }
+        const legend = draw(layer, 'g', { transform: 'translate(' + left + ' 830)' });
+        draw(legend, 'rect', { class: 'pg-pill', x: 20, y: 0, width: 26, height: 20, rx: 5 });
+        draw(legend, 'text', { class: 'pg-legend', x: 55, y: 17 }, '설정이나 입력이 있는 도구 15개');
+        draw(legend, 'rect', { class: 'pg-pill bare', x: 332, y: 0, width: 26, height: 20, rx: 5 });
+        draw(legend, 'text', { class: 'pg-legend', x: 367, y: 17 }, '패널만 있는 도구 17개');
+        draw(legend, 'text', { class: 'pg-pill-count', x: 594, y: 16 }, '5');
+        draw(legend, 'text', { class: 'pg-legend', x: 608, y: 17 }, '하위 도구의 수');
+      }
+
+      // Slide 03: what the engine does, a little after it was asked to
+      {
+        const layer = document.getElementById('editDabs');
+        const dabs = (from, to, step, late) => {
+          for (let x = from; x <= to; x += step) {
+            draw(layer, 'rect', { x, y: 500, width: 14, height: 30, rx: 4, fill: late ? '#b7a6da' : '#6f57a6' });
+          }
+        };
+        dabs(322, 832, 30, false);
+        dabs(862, 1064, 30, true);
+        dabs(1112, 1480, 30, false);
+      }
+
+      // Click-to-zoom on the classes, centered on the cursor
       function zoom(fx, fy) {
         const large = document.body.classList.toggle('large');
         if (large) {
@@ -1997,6 +2645,7 @@
           else link.removeAttribute('aria-current');
         });
         if (slides[currentSlide].hash === '#tools') renderTools();
+        if (slides[currentSlide].hash === '#toolbox') renderToolTabs();
         document.title = slides[currentSlide].diagram.querySelector('title').textContent;
         if (rawHash === '#inputs') {
           document.body.classList.add('focus-inputs');

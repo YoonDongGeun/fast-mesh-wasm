@@ -123,6 +123,13 @@ Notes on `999,996`-triangle `grab` in `sculpt-frames.mjs`:
 - A `60 px`-radius circle (`120 px` diameter) across the framed radius-`2` sphere corresponds to a `~1.2`-unit tangential displacement (`12×` the `0.1` brush radius). Fold-safe `adaptive_reach` (`GRAB_MAX_STRETCH = 0.8`) widens the influence radius past `~1.4` units and moves `~122k+` vertices (`~25%` of the 500k-vertex mesh) per dab.
 - On `worker`, heavy Wasm work AND local bounds calculation (`WorkerScene.bounds`) run off the main thread (`p95 = 7.0 ms`, `max = 7.0 ms`, `longTask = 0.0 ms` — eliminating the previous `30.3 ms` p95 / `42.4 ms` max `SETTLE_BOUNDS_MS` `computeBounds()` JS triangle walk). On `sync` (`?local`), running those `~122k`-vertex edits + BVH updates on the main thread reaches `p95 = 97.2 ms` (`125.0 ms` max task).
 
+Update of 2026-12-24, `worker`, `999,996` triangles, `inflate`, two runs each (`--tris 1000000 --modes worker --tools inflate`). Since the whole stroke became one undo step, the Worker ran the dabs of a frame as one list that scanned the mesh for every dab. It splits such a list again, inside the open step too:
+
+| | Dabs / Stroke Elapsed | Slowest Dab to Land (ms) | Still Landing After the Release (ms) |
+| :--- | :--- | ---: | ---: |
+| before | 96 and 81 dabs in 1925 and 1944 ms | 1309 and 1587 | 322 and 183 |
+| after | 424 and 433 dabs in 1925 and 1928 ms | 62 and 66 | 15 and 36 |
+
 ### 2. 1M Mask Paint & Masked Live-Split Strokes (`999,996` Triangles)
 
 Measured in Chrome CDP (`PerformanceObserver` `longtask` + `requestAnimationFrame` gaps) on the `999,996`-triangle sphere after masking a surface patch (`radius = 0.25`) and stroking across the mask border with `split stretched triangles` enabled (`liveRemesh = true`, `LIVE_HUGE_MAX_SPLITS = 2,000` above `100k` triangles):

@@ -147,7 +147,7 @@ describe("area", () => {
 describe("facing the camera", () => {
   it("selects faces within the angle of an orthographic view direction", async () => {
     const g = box();
-    const camera = { eye: [0, 0, 10] as [number, number, number], forward: [0, 0, -1] as [number, number, number], orthographic: true };
+    const camera = { position: [0, 0, 10], direction: [0, 0, -1], fov: null } as const;
     expect([...(await selectFacingCamera(g, camera, 10, noPause))]).toEqual([2, 3]);
     // Walls are at exactly 90°.
     expect([...(await selectFacingCamera(g, camera, 89, noPause))]).toEqual([2, 3]);
@@ -159,7 +159,7 @@ describe("facing the camera", () => {
     const g = box();
     // From the +x side, above: +X faces it squarely, the top only at a slant
     // (about 79° from each top face's centre), the other walls face away.
-    const camera = { eye: [10, 0, 3] as [number, number, number], forward: [-1, 0, 0] as [number, number, number], orthographic: false };
+    const camera = { position: [10, 0, 3], direction: [-1, 0, 0], fov: 45 } as const;
     expect([...(await selectFacingCamera(g, camera, 30, noPause))]).toEqual([10, 11]);
     expect([...(await selectFacingCamera(g, camera, 75, noPause))]).toEqual([10, 11]);
     expect([...(await selectFacingCamera(g, camera, 89.9, noPause))]).toEqual([2, 3, 10, 11]);
@@ -168,7 +168,7 @@ describe("facing the camera", () => {
   it("follows the placement", async () => {
     // Rotated a quarter turn about y (+Z goes to +X): the old +X faces now face -Z.
     const g = { ...box(), matrix: [0, 0, -1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1] };
-    const camera = { eye: [0, 0, -10] as [number, number, number], forward: [0, 0, 1] as [number, number, number], orthographic: true };
+    const camera = { position: [0, 0, -10], direction: [0, 0, 1], fov: null } as const;
     expect([...(await selectFacingCamera(g, camera, 10, noPause))]).toEqual([10, 11]);
   });
 });

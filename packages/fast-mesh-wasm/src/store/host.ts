@@ -31,7 +31,9 @@ import {
   endStepWithRev,
   fieldTargets,
   flushStep,
+  isAnswered,
   type KeyStatus,
+  latestRev,
   onStepEnded,
   presenceVersion,
   sectionMeshes,
@@ -76,6 +78,10 @@ export interface Host {
   redoCount(): number;
   onStepEnded(listener: (event: { rev: number; committed: boolean }) => void): () => void;
   flushStep(targetRev: number): Promise<void>;
+  /** The revision of the latest request made, to ask {@link Host.isAnswered} about. Always 0 on the local host. */
+  latestRev(): number;
+  /** Whether the answer to a request came, or never will. Always true on the local host. */
+  isAnswered(rev: number): boolean;
   recordEntry(entry: HistoryEntry): void;
   historyBudget(): number;
   setHistoryBudget(bytes: number): void;
@@ -227,6 +233,8 @@ export function localHost(scene: Scene): Host {
     redoCount: () => (typeof scene.redoCount === "function" ? scene.redoCount() : 0),
     onStepEnded: () => () => {},
     flushStep: () => Promise.resolve(),
+    latestRev: () => 0,
+    isAnswered: () => true,
     recordEntry: (entry) => scene.recordEntry(entry),
     historyBudget: () => scene.historyBudget(),
     setHistoryBudget: (bytes) => scene.setHistoryBudget(bytes),
@@ -311,6 +319,8 @@ export function workerHost(scene: WorkerScene): Host {
     redoCount: () => scene.redoCount,
     onStepEnded: (listener) => onStepEnded(scene, listener),
     flushStep: (targetRev) => flushStep(scene, targetRev),
+    latestRev: () => latestRev(scene),
+    isAnswered: (rev) => isAnswered(scene, rev),
     recordEntry: (entry) => scene.recordEntry(entry),
     historyBudget: () => scene.historyBudget,
     setHistoryBudget: (bytes) => scene.setHistoryBudget(bytes),

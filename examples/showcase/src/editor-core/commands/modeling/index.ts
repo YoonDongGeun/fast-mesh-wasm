@@ -1,5 +1,5 @@
-// Composes headless modeling commands backed by `EditorDocument`, `ModelingStateStore`,
-// and `CommandRunner` (zero `#reconcileHandles`, zero `runInOneStep`).
+// The commands that make new shapes of meshes. The numbers they go by and their
+// last reports are in `ModelingStateStore`.
 import type {
   CutReport,
   ExtrudeBaseResult,
@@ -10,8 +10,8 @@ import type {
   SubdivideReport,
   SurfaceRemeshReport,
 } from "fast-mesh-wasm";
+import type { ExternalStore } from "fast-mesh-wasm/editor";
 import type { BatchBooleanRunResult, BooleanRunResult, ConvexHullRunResult } from "../../../engine/workbench-ops";
-import type { ExternalStore } from "../../state/external-store";
 import type { AsyncEditorCommand } from "../define-command";
 import { createBooleanCommands } from "./boolean";
 import { errorMessage } from "./format";
@@ -80,12 +80,13 @@ export class ModelingCommands {
       host,
       state: this.#state,
       isDisposed: () => this.#disposed,
-      runStep: (id, label, detail, fn) =>
+      runStep: ({ id, label, detail, changes }, fn) =>
         host.runner.run(
           {
             id,
             label,
             detail,
+            changes,
             onError: (err) => {
               if (!this.#disposed) {
                 this.#state.update({ report: { label, text: errorMessage(err), error: true } });

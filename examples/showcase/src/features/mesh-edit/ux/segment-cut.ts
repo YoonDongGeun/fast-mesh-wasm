@@ -1,34 +1,28 @@
 // 2-Point Screen-Line Cut & Multi-Point Curvature-Aware / Geodesic Seed Segmentation (#294).
 // Supports:
 //   1. 2-Point Line Cut: click Point A & Point B -> camera-aligned plane `(B - A) x viewDir`,
-//      with 1-click Split into 2 Meshes, Keep Side A, or Keep Side B in 1 atomic Undo step.
+//      with 1-click Split into 2 Meshes, Keep Side A, or Keep Side B.
 //   2. 2+ Point Smart Segmentation: place 2 or more seed points on the mesh surface ->
 //      curvature/concavity-weighted dual-graph watershed (or WASM geodesic Voronoi),
-//      live color-coded partition preview, and 1-click Split into N Meshes in 1 atomic Undo step.
+//      live color-coded partition preview, and 1-click Split into N Meshes.
+// `SegmentCutTool` runs each cut and split as one edit.
 import type { CutReport, MeshHandle, Scene, SectionPlane, Vec3 } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import type { EditorDocument } from "../../../editor-core/document/editor-document";
-import type { EditorView } from "../../../editor-core/state/editor-view";
 import type { Item } from "../../../editor-core/state/types";
 
-/** Narrow structural port satisfied by `Editor` document & workspace methods. */
-export type SegmentCutPort = {
-  adoptSceneMesh: EditorDocument["adoptSceneMesh"];
-  setItemColor: EditorDocument["setItemColor"];
-  removeMesh: EditorDocument["removeMesh"];
-  getSnapshot(): { readonly items: readonly Item[] };
-  pushHistoryStep: EditorView["pushHistoryStep"];
-};
+/** Narrow structural port satisfied by `EditorDocument`. */
+export type SegmentCutPort = Pick<EditorDocument, "adoptSceneMesh" | "setItemColor" | "removeMesh" | "getSnapshot">;
 
+/** A point on the mesh that one segment grows from. Its colour and its name come from its place in the list. */
 export interface SegmentSeed {
   readonly id: number;
   readonly triIndex: number;
+  /** The corner of that triangle that is nearest to the point. */
   readonly vertexIndex: number;
+  /** In the mesh's own coordinates: a seed goes where its mesh goes. */
   readonly point: Vec3;
-  readonly colorHex: number;
-  readonly colorCss: string;
-  readonly label: string;
 }
 
 export type SegmentAlgorithm = "curvature" | "geodesic";
@@ -536,6 +530,8 @@ export async function segmentMeshByGeodesic(
     return { labels, counts: seeds.map(() => 0), totalLive: 0 };
   }
 
+  // The engine's next call may make a kept view of its memory read something else.
+  const corners = Uint32Array.from(indices);
   const distFields: Float32Array[] = [];
   for (const seed of seeds) {
     const d = await Promise.resolve(scene.inspect.geodesicDistances(mesh, [seed.vertexIndex]));
@@ -551,9 +547,9 @@ export async function segmentMeshByGeodesic(
 
   for (let t = 0; t < graph.triCount; t++) {
     if (!graph.live[t]) continue;
-    const i0 = indices[t * 3];
-    const i1 = indices[t * 3 + 1];
-    const i2 = indices[t * 3 + 2];
+    const i0 = corners[t * 3];
+    const i1 = corners[t * 3 + 1];
+    const i2 = corners[t * 3 + 2];
     let bestSeed = -1;
     let bestDist = Infinity;
     for (let s = 0; s < distFields.length; s++) {
@@ -584,36 +580,18 @@ export async function segmentMeshByGeodesic(
   return summarizePartition(graph, labels, seeds.length);
 }
 
-/** Finds the closest vertex index of triangle `triIndex` to `localPoint`. */
-export function nearestVertexOfTriangle(
-  positions: ArrayLike<number>,
-  indices: ArrayLike<number>,
-  triIndex: number,
-  localPoint: Readonly<Vec3>,
-): number {
-  const base = triIndex * 3;
-  if (base + 2 >= indices.length || triIndex < 0) {
-    return 0;
-  }
-  let bestV = indices[base];
-  let bestD2 = Infinity;
-  for (let k = 0; k < 3; k++) {
-    const v = indices[base + k];
-    const dx = positions[v * 3] - localPoint[0];
-    const dy = positions[v * 3 + 1] - localPoint[1];
-    const dz = positions[v * 3 + 2] - localPoint[2];
-    const d2 = dx * dx + dy * dy + dz * dz;
-    if (d2 < bestD2) {
-      bestD2 = d2;
-      bestV = v;
-    }
-  }
-  return bestV;
-}
+/** What each cut's edit is called in the History panel. */
+export const LINE_CUT_LABELS: Readonly<Record<LineCutMode, string>> = {
+  split: "2-Point Split",
+  keepA: "2-Point Cut (Keep A)",
+  keepB: "2-Point Cut (Keep B)",
+};
+
+export const seedSplitLabel = (parts: number): string => `Segment Split (${parts} parts)`;
 
 /**
- * Executes a 2-point screen-line plane cut on `item` inside a single atomic Undo step
- * (`store.beginStep()` / `store.endStep()`). Works on both `Scene` and `WorkerScene`.
+ * Executes a 2-point screen-line plane cut on `item`, inside the caller's edit.
+ * Works on both `Scene` and `WorkerScene`.
  */
 export async function executeLineCut(params: {
   store: SceneStore;
@@ -636,32 +614,23 @@ export async function executeLineCut(params: {
   }
 
   const baseName = item.name.replace(/\.[^.]+$/, "");
-  store.beginStep();
-  try {
-    const report = await Promise.resolve(bool.cut(item.mesh, cutPlane, { cap }));
-    let addedItem: Item | null = null;
-    if (mode === "split") {
-      addedItem = app.adoptSceneMesh(store, report.removed, `${baseName} (Part B)`);
-      const partBColor = segmentColorFor(1).hex;
-      app.setItemColor(addedItem.mesh, partBColor);
-      addedItem = app.getSnapshot().items.find((it) => it.mesh === report.removed) ?? addedItem;
-    } else {
-      (store.scene as unknown as { removeMesh: (m: MeshHandle) => void }).removeMesh(report.removed);
-    }
-    store.commitFrame();
-    app.pushHistoryStep(
-      mode === "split" ? "2-Point Split" : mode === "keepA" ? "2-Point Cut (Keep A)" : "2-Point Cut (Keep B)",
-      item.name,
-    );
-    return { report, addedItem };
-  } finally {
-    store.endStep();
+  const report = await bool.cut(item.mesh, cutPlane, { cap });
+  let addedItem: Item | null = null;
+  if (mode === "split") {
+    addedItem = app.adoptSceneMesh(store, report.removed, `${baseName} (Part B)`);
+    const partBColor = segmentColorFor(1).hex;
+    app.setItemColor(addedItem.mesh, partBColor);
+    addedItem = app.getSnapshot().items.find((it) => it.mesh === report.removed) ?? addedItem;
+  } else {
+    (store.scene as unknown as { removeMesh: (m: MeshHandle) => void }).removeMesh(report.removed);
   }
+  store.commitFrame();
+  return { report, addedItem };
 }
 
 /**
  * Splits `item` into individual scene meshes according to `labels` (one mesh per non-empty
- * seed partition), coalesced into a single atomic Undo step via `store.beginStep()`/`endStep()`.
+ * seed partition), inside the caller's edit.
  */
 export async function executeSeedSplit(params: {
   store: SceneStore;
@@ -685,7 +654,7 @@ export async function executeSeedSplit(params: {
     }
   }
   const nonEmpty = buckets
-    .map((tris, idx) => ({ tris, seed: seeds[idx], idx }))
+    .map((tris, idx) => ({ tris, color: segmentColorFor(idx).hex }))
     .filter((b) => b.tris.length > 0);
   if (nonEmpty.length < 2) {
     throw new Error("Need at least 2 non-empty segments to split.");
@@ -694,24 +663,16 @@ export async function executeSeedSplit(params: {
   const baseName = item.name.replace(/\.[^.]+$/, "");
   const created: Item[] = [];
 
-  store.beginStep();
-  try {
-    for (let i = 0; i < nonEmpty.length; i++) {
-      const part = nonEmpty[i];
-      const extracted = await Promise.resolve(
-        repair.extractSelectedFaces(item.mesh, Uint32Array.from(part.tris)),
-      );
-      const adopted = app.adoptSceneMesh(store, extracted, `${baseName} — Segment ${i + 1}`);
-      app.setItemColor(adopted.mesh, part.seed.colorHex);
-      created.push(app.getSnapshot().items.find((it) => it.mesh === extracted) ?? adopted);
-    }
-    if (!keepOriginal) {
-      app.removeMesh(store, item);
-    }
-    store.commitFrame();
-    app.pushHistoryStep(`Segment Split (${created.length} parts)`, item.name);
-    return created;
-  } finally {
-    store.endStep();
+  for (let i = 0; i < nonEmpty.length; i++) {
+    const part = nonEmpty[i];
+    const extracted = await repair.extractSelectedFaces(item.mesh, Uint32Array.from(part.tris));
+    const adopted = app.adoptSceneMesh(store, extracted, `${baseName} — Segment ${i + 1}`);
+    app.setItemColor(adopted.mesh, part.color);
+    created.push(app.getSnapshot().items.find((it) => it.mesh === extracted) ?? adopted);
   }
+  if (!keepOriginal) {
+    app.removeMesh(store, item);
+  }
+  store.commitFrame();
+  return created;
 }

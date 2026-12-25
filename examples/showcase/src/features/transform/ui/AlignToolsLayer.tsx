@@ -1,43 +1,26 @@
-// The align tools' viewport layer (#253): a numbered marker on each landmark,
-// in one colour on the moving mesh and another on the fixed one, and the
-// symmetry plane as a translucent quad over its mesh's bounds. Both follow
-// their meshes as they move (gizmo drags included). The landmark taps are
-// `useLandmarkPickPointer`'s.
+// What the align tools show in the viewport (#253): a numbered ball on each
+// landmark, in one colour on the moving mesh and another on the fixed one, and
+// the symmetry plane as a translucent quad over its mesh's bounds. Both follow
+// their meshes as they move (gizmo drags included). It only draws: `LandmarkTool`
+// takes the clicks.
 import { useFrame } from "@react-three/fiber";
-import type { MeshHandle, Vec3 } from "fast-mesh-wasm";
+import type { Vec3 } from "fast-mesh-wasm";
+import { useScene } from "fast-mesh-wasm/react";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { useEffect, useLayoutEffect, useMemo } from "react";
 import * as THREE from "three";
-import { type Item } from "../../../editor-core/document/editor-document";
-import { useDocument, useEditor } from "../../../editor-core/react";
-import { useViewportRuntime, type ViewportRuntime } from "../../../viewport/ux/viewport-runtime";
-import { useAlignTool } from "../ux/align-state";
+import { useDocument, useStoreSlice, useTool } from "../../../editor-core/react";
+import type { LandmarkSet, LandmarkSide, SymmetryPlaneShown } from "../../../shared/domain/align-types";
+import { MeshPin, pickedPointRadius } from "../../../viewport/ui/MeshPin";
+import { meshMatrix } from "../../../viewport/ux/mesh-matrix";
+import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
+import { AlignTool } from "../tools/align-tool";
+import { planeQuad, quadCorners } from "../ux/align-tools";
 import { computeLocalExtents } from "../ux/transform-math";
-import { type LandmarkSet, planeQuad, quadCorners, type SymmetryPlaneShown } from "../ux/align-tools";
-import { useLandmarkPickPointer } from "../ux/use-landmark-picks";
 
-const MOVING_COLOR = 0xf59e0b;
-const FIXED_COLOR = 0x38bdf8;
+const SIDE_COLORS: Readonly<Record<LandmarkSide, number>> = { moving: 0xf59e0b, fixed: 0x38bdf8 };
 const PLANE_COLOR = 0x22d3ee;
 const NOOP_RAYCAST = () => {};
-
-/** Copies the mesh's current world matrix (the drawn one while it is bound) into `out`; false when it is hidden or gone. */
-function meshMatrix(store: SceneStore, runtime: ViewportRuntime, mesh: MeshHandle, out: THREE.Matrix4): boolean {
-  if (store.getSnapshot().meshes.get(mesh)?.desired.visible === false) {
-    return false;
-  }
-  const bound = runtime.bindings.get(mesh)?.object;
-  if (bound !== undefined) {
-    out.copy(bound.matrixWorld);
-    return true;
-  }
-  try {
-    out.fromArray(store.scene.matrix4(mesh));
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 /** A disc with the number `n` on it, for a marker's label; `null` without a 2D canvas. */
 function labelTexture(n: number, color: number): THREE.CanvasTexture | null {
@@ -62,114 +45,46 @@ function labelTexture(n: number, color: number): THREE.CanvasTexture | null {
   return texture;
 }
 
-export function AlignToolsLayer(props: { store: SceneStore }) {
-  const { store } = props;
-  const editor = useEditor();
-  useLandmarkPickPointer(editor, store);
-  const landmarks = useAlignTool(editor, (s) => s.landmarks);
+export function AlignToolsLayer() {
+  const store = useScene();
+  const landmarks = useStoreSlice(useTool(AlignTool).landmarks, (s) => s.landmarks);
   const symmetry = useDocument((s) => s.symmetry);
-  const items = useDocument((s) => s.items);
   return (
     <>
-      {landmarks !== null ? <LandmarkMarkers set={landmarks} items={items} store={store} /> : null}
+      {landmarks !== null ? <Landmarks set={landmarks} /> : null}
       {symmetry !== null ? <SymmetryPlaneQuad plane={symmetry} store={store} /> : null}
     </>
   );
 }
 
-/** One side's markers: each point's local position and the group of its ball and label. */
-interface SideMarkers {
-  mesh: MeshHandle;
-  points: readonly Vec3[];
-  objects: THREE.Object3D[];
+function Landmarks({ set }: { set: LandmarkSet }) {
+  const items = useDocument((s) => s.items);
+  const radius = pickedPointRadius(
+    Math.max(...items.filter(({ mesh }) => mesh === set.moving || mesh === set.fixed).map((item) => item.radius)),
+  );
+  const side = (name: LandmarkSide, points: readonly Vec3[]) =>
+    points.map((point, k) => (
+      <MeshPin key={`${name}:${k}`} mesh={set[name]} at={point} radius={radius} color={SIDE_COLORS[name]}>
+        <PinNumber n={k + 1} color={SIDE_COLORS[name]} size={radius * 6} />
+      </MeshPin>
+    ));
+  return (
+    <>
+      {side("moving", set.movingPoints)}
+      {side("fixed", set.fixedPoints)}
+    </>
+  );
 }
 
-function LandmarkMarkers(props: { set: LandmarkSet; items: readonly Item[]; store: SceneStore }) {
-  const { set, items, store } = props;
-  const runtime = useViewportRuntime();
-  const group = useMemo(() => new THREE.Group(), []);
-  const ball = useMemo(() => new THREE.SphereGeometry(1, 16, 12), []);
-  const balls = useMemo(
-    () =>
-      [MOVING_COLOR, FIXED_COLOR].map((color) => new THREE.MeshBasicMaterial({ color, depthTest: false, depthWrite: false })),
-    [],
+/** Up and to the right of the point, so that the point itself stays in view. */
+function PinNumber({ n, color, size }: { n: number; color: number; size: number }) {
+  const texture = useMemo(() => labelTexture(n, color), [n, color]);
+  useEffect(() => () => texture?.dispose(), [texture]);
+  return texture === null ? null : (
+    <sprite center={[-0.15, -0.15]} scale={size} renderOrder={13}>
+      <spriteMaterial map={texture} depthTest={false} depthWrite={false} />
+    </sprite>
   );
-  // Label materials by side and number, made as they are first needed.
-  const labels = useMemo(() => new Map<string, THREE.SpriteMaterial | null>(), []);
-  useEffect(
-    () => () => {
-      ball.dispose();
-      for (const m of balls) m.dispose();
-      for (const m of labels.values()) {
-        m?.map?.dispose();
-        m?.dispose();
-      }
-    },
-    [ball, balls, labels],
-  );
-
-  const sides = useMemo<SideMarkers[]>(() => {
-    const label = (side: 0 | 1, n: number): THREE.SpriteMaterial | null => {
-      const key = `${side}:${n}`;
-      if (!labels.has(key)) {
-        const map = labelTexture(n, side === 0 ? MOVING_COLOR : FIXED_COLOR);
-        labels.set(key, map === null ? null : new THREE.SpriteMaterial({ map, depthTest: false, depthWrite: false }));
-      }
-      return labels.get(key) ?? null;
-    };
-    const radius = Math.max(
-      items.find((i) => i.mesh === set.moving)?.radius ?? 1,
-      items.find((i) => i.mesh === set.fixed)?.radius ?? 1,
-    );
-    const size = radius > 0 ? radius * 0.015 : 0.05;
-    const make = (side: 0 | 1, points: readonly Vec3[]): THREE.Object3D[] =>
-      points.map((_, i) => {
-        const marker = new THREE.Group();
-        const dot = new THREE.Mesh(ball, balls[side]);
-        dot.scale.setScalar(size);
-        dot.renderOrder = 12;
-        dot.raycast = NOOP_RAYCAST;
-        marker.add(dot);
-        const material = label(side, i + 1);
-        if (material !== null) {
-          const sprite = new THREE.Sprite(material);
-          // Up and to the right of the point, so the point itself stays in view.
-          sprite.center.set(-0.15, -0.15);
-          sprite.scale.setScalar(size * 6);
-          sprite.renderOrder = 13;
-          sprite.raycast = NOOP_RAYCAST;
-          marker.add(sprite);
-        }
-        return marker;
-      });
-    return [
-      { mesh: set.moving, points: set.movingPoints, objects: make(0, set.movingPoints) },
-      { mesh: set.fixed, points: set.fixedPoints, objects: make(1, set.fixedPoints) },
-    ];
-  }, [set, items, ball, balls, labels]);
-
-  const matrix = useMemo(() => new THREE.Matrix4(), []);
-  const sync = () => {
-    for (const side of sides) {
-      const placed = meshMatrix(store, runtime, side.mesh, matrix);
-      side.objects.forEach((object, i) => {
-        const p = side.points[i];
-        object.visible = placed;
-        object.position.set(p[0], p[1], p[2]).applyMatrix4(matrix);
-      });
-    }
-  };
-
-  useLayoutEffect(() => {
-    group.clear();
-    for (const side of sides) {
-      for (const object of side.objects) group.add(object);
-    }
-    sync();
-  });
-  useFrame(sync);
-
-  return <primitive object={group} />;
 }
 
 function SymmetryPlaneQuad(props: { plane: SymmetryPlaneShown; store: SceneStore }) {

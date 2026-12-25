@@ -29,16 +29,22 @@ interface TrackedPress {
   readonly button: number;
   readonly pointerType: string;
   moved: boolean;
+  /** The last that was heard of the pointer. */
+  last: PointerEvent;
+  /** A handler has kept the press from the camera controls. */
+  kept: boolean;
 }
 
 export interface CanvasInputAdapterOptions {
   readonly canvas: HTMLCanvasElement;
   readonly getCamera: () => THREE.Camera | null;
-  readonly router: PointerRouter<string>;
+  readonly router: PointerRouter;
   /** Mouse tap slop in CSS pixels (touch always uses `tapSlop`'s touch threshold). */
   readonly tapSlopPx?: number;
   /** Invoked when a deferred async `claimCapture()` acquires control mid-press. */
   readonly onDeferredCapture?: (info: PointerCaptureInfo) => void;
+  /** Hears of the finger the camera controls do not know of, when a second one is about to make it a pinch. */
+  readonly onFingerFreed?: (finger: PointerEvent) => void;
 }
 
 function safeSetPointerCapture(el: HTMLCanvasElement, pointerId: number): void {
@@ -63,9 +69,10 @@ function safeReleasePointerCapture(el: HTMLCanvasElement, pointerId: number): vo
 export class CanvasInputAdapter {
   readonly #canvas: HTMLCanvasElement;
   readonly #getCamera: () => THREE.Camera | null;
-  readonly #router: PointerRouter<string>;
+  readonly #router: PointerRouter;
   readonly #tapSlopPx: number;
   readonly #onDeferredCapture?: (info: PointerCaptureInfo) => void;
+  readonly #onFingerFreed?: (finger: PointerEvent) => void;
   readonly #fingers = new FingerTracker();
   readonly #raycaster = new THREE.Raycaster();
   readonly #downMap = new Map<number, TrackedPress>();
@@ -82,6 +89,7 @@ export class CanvasInputAdapter {
     this.#router = options.router;
     this.#tapSlopPx = options.tapSlopPx ?? DEFAULT_TAP_SLOP_PX;
     this.#onDeferredCapture = options.onDeferredCapture;
+    this.#onFingerFreed = options.onFingerFreed;
 
     this.#offCapture = this.#router.onCaptureChange((info) => {
       if (info !== null) {
@@ -135,13 +143,13 @@ export class CanvasInputAdapter {
     if (this.#disposed) {
       return;
     }
+    // Whatever is pressed or dragged ends here: its release would not be heard any more.
+    for (const press of this.#downMap.values()) {
+      this.#router.dispatchPointer(this.#buildPointerSample("cancel", press.last, false));
+    }
     this.#disposed = true;
     this.#offCapture?.();
     this.#offCapture = null;
-    if (this.#capturedPointerId !== null) {
-      safeReleasePointerCapture(this.#canvas, this.#capturedPointerId);
-      this.#capturedPointerId = null;
-    }
     const doc = this.#canvas.ownerDocument;
     const win = doc.defaultView;
     doc.removeEventListener("pointerdown", this.#onDocPointerDown, true);
@@ -243,6 +251,12 @@ export class CanvasInputAdapter {
       }
       this.#pendingTap = null;
       this.#router.cancelActiveCapture("multitouch");
+      for (const press of this.#downMap.values()) {
+        if (press.kept && press.pointerType === "touch") {
+          this.#onFingerFreed?.(press.last);
+          press.kept = false;
+        }
+      }
       this.#router.dispatchPointer(this.#buildPointerSample("down", e, true));
       return;
     }
@@ -254,20 +268,24 @@ export class CanvasInputAdapter {
     }
     this.#pendingTap = null;
 
-    this.#downMap.set(e.pointerId, {
+    const press: TrackedPress = {
       x: e.clientX,
       y: e.clientY,
       button: e.button,
       pointerType,
       moved: false,
-    });
+      last: e,
+      kept: false,
+    };
+    this.#downMap.set(e.pointerId, press);
 
     const decision = this.#router.dispatchPointer(this.#buildPointerSample("down", e, false));
     if (decision === "capture") {
       safeSetPointerCapture(this.#canvas, e.pointerId);
+    }
+    if (decision !== "pass") {
       e.stopImmediatePropagation();
-    } else if (decision === "consume") {
-      e.stopImmediatePropagation();
+      press.kept = true;
     }
   };
 
@@ -278,11 +296,10 @@ export class CanvasInputAdapter {
     const pointerType = e.pointerType || "mouse";
     const isExtra = this.isExtraFinger(pointerType, e.pointerId);
     const down = this.#downMap.get(e.pointerId);
-    if (down !== undefined && !down.moved) {
+    if (down !== undefined) {
+      down.last = e;
       const limit = tapSlop(down.pointerType, this.#tapSlopPx);
-      if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > limit) {
-        down.moved = true;
-      }
+      down.moved ||= Math.hypot(e.clientX - down.x, e.clientY - down.y) > limit;
     }
 
     const wasCaptured = this.#router.activeCapture?.pointerId === e.pointerId;

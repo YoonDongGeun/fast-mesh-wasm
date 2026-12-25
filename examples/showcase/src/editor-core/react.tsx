@@ -1,11 +1,28 @@
 // Thin React context bridge for `Editor` and its headless domain stores.
-import type { CommandRunnerSnapshot } from "fast-mesh-wasm/editor";
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useSyncExternalStore } from "react";
-import type { EditorDocumentSnapshot } from "./document/types";
+import type { MeshHandle } from "fast-mesh-wasm";
+import type { CommandRunnerSnapshot, ReadableStore, ToolClass } from "fast-mesh-wasm/editor";
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useSyncExternalStore,
+} from "react";
+import type { EditorDocumentSnapshot, Item } from "./document/types";
 import type { Editor } from "./editor";
-import type { EditorToolsSnapshot } from "./state/editor-tools";
+import {
+  type ShowcaseTool,
+  type ShowcaseToolBox,
+  toolHint,
+  toolTarget,
+  type ToolViewport,
+  toolViewport,
+} from "./showcase-tool";
 import type { EditorViewSnapshot } from "./state/editor-view";
-import type { ReadableStore } from "./state/external-store";
+import type { ToolId, ToolMap } from "./tool-catalog";
 
 const EditorContext = createContext<Editor | null>(null);
 
@@ -47,9 +64,61 @@ export function useView<S>(select: (snap: EditorViewSnapshot) => S): S {
   return useStoreSlice(useEditor().view, select);
 }
 
-/** Subscribes to a selected slice of `editor.toolState`. */
-export function useToolState<S>(select: (snap: EditorToolsSnapshot) => S): S {
-  return useStoreSlice(useEditor().toolState, select);
+/**
+ * The tool of this class. For the panel and the layers of a tool it is always
+ * there: they come with the same code. To follow its settings, `useStoreSlice(tool, …)`.
+ */
+export function useTool<T extends ShowcaseTool>(type: ToolClass<T>): T {
+  const tool = useEditor().toolbox.get(type);
+  if (tool === null) {
+    throw new Error(`the tool of ${type.name} is not in the editor's toolbox`);
+  }
+  return tool;
+}
+
+/** Which sub-tool of `tool` is on; `null` for none, and while another tool is open. */
+export function useSubTool<K extends ToolId>(tool: K): ToolMap[K] | null {
+  return useStoreSlice(useEditor().toolbox, (s) => (s.tool === tool ? (s.subTool as ToolMap[K] | null) : null));
+}
+
+/** How the viewport differs from usual while the present tool is on. */
+export function useToolViewport(): ToolViewport {
+  const { toolbox } = useEditor();
+  const on = useStoreSlice(toolbox, (s) => s);
+  return useMemo(() => toolViewport(toolbox), [toolbox, on]);
+}
+
+/** What the pointer does now, as the present tool says it; `null` when it says nothing. */
+export function useToolHint(coarse: boolean): string | null {
+  return usePresentTool((toolbox) => toolHint(toolbox, coarse));
+}
+
+/** The mesh whose surface the present tool works on; `null` when it has none. */
+export function useToolTarget(): MeshHandle | null {
+  return usePresentTool(toolTarget);
+}
+
+/** What the present tool says, as it says it now: `read` must return the same for as long as nothing changed. */
+function usePresentTool<S>(read: (toolbox: ShowcaseToolBox) => S): S {
+  const { document, store, toolbox } = useEditor();
+  const on = useStoreSlice(toolbox, (s) => s);
+  const subscribe = useCallback(
+    (listener: () => void) => {
+      // It may go by what is selected.
+      const off = [toolbox.activeTool, toolbox.activeSubTool, document, store].map((from) => from?.subscribe(listener));
+      return () => off.forEach((stop) => stop?.());
+    },
+    [document, store, toolbox, on],
+  );
+  const getSaid = () => read(toolbox);
+  return useSyncExternalStore(subscribe, getSaid, getSaid);
+}
+
+/** Unlocks a mesh: what a `LockedNote` offers. `null` while a command runs, for none can come of it then. */
+export function useUnlock(): ((item: Item) => void) | null {
+  const editor = useEditor();
+  const { busy } = useCommandRunner(editor);
+  return busy ? null : (item) => editor.commands.scene.setLocked.execute(false, [item.mesh]);
 }
 
 /** Subscribes to `editor.runner` state (falling back to idle when `editor` is absent). */
@@ -65,11 +134,6 @@ export function useCommandRunner(editor?: Editor | null): CommandRunnerSnapshot 
     [target],
   );
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
-}
-
-/** Subscribes a React component to a selected slice of any `ReadableStore`. */
-export function useEditorStore<T, S>(store: ReadableStore<T>, select: (snap: T) => S): S {
-  return useStoreSlice(store, select);
 }
 
 /**

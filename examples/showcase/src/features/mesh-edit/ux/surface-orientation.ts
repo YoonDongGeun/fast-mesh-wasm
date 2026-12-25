@@ -1,19 +1,20 @@
-// Surface frames for the print-prep tools: the world-space point and
-// outward unit normal of a raycast hit, and the rotation that stands a drain
-// hole or stamp on that normal (local +Z along it, optionally twisted).
+// Where the drain hole and the stamp go: the world point and outward unit normal
+// of a raycast hit, and the rotation that stands something on that normal (local
+// +Z along it, optionally twisted).
 import type { MeshHandle, SceneLike, Vec3 } from "fast-mesh-wasm";
 import * as THREE from "three";
 
-export interface SurfaceOrientation {
-  axis: Vec3;
-  quaternion: [number, number, number, number];
-  matrix4: number[];
+/** A point of a surface and the unit normal there, pointing out, in the world. */
+export interface SurfacePoint {
+  readonly point: Vec3;
+  readonly normal: Vec3;
 }
 
-/**
- * Computes an orientation aligning local +Z with `normal`, optionally twisted around `normal`.
- */
-export function orientationFromSurfaceNormal(normal: Readonly<Vec3>, twistRad = 0): SurfaceOrientation {
+/** The turn, as a quaternion, that has local +Z point along `normal`, twisted around it. */
+export function orientationFromSurfaceNormal(
+  normal: Readonly<Vec3>,
+  twistRad = 0,
+): [x: number, y: number, z: number, w: number] {
   const n = new THREE.Vector3(normal[0], normal[1], normal[2]);
   if (n.lengthSq() <= 1e-24 || !Number.isFinite(n.x) || !Number.isFinite(n.y) || !Number.isFinite(n.z)) {
     n.set(0, 0, 1);
@@ -26,12 +27,7 @@ export function orientationFromSurfaceNormal(normal: Readonly<Vec3>, twistRad = 
     q.premultiply(twist);
   }
   q.normalize();
-  const m = new THREE.Matrix4().makeRotationFromQuaternion(q);
-  return {
-    axis: [n.x, n.y, n.z],
-    quaternion: [q.x, q.y, q.z, q.w],
-    matrix4: Array.from(m.elements),
-  };
+  return [q.x, q.y, q.z, q.w];
 }
 
 /**
@@ -40,7 +36,7 @@ export function orientationFromSurfaceNormal(normal: Readonly<Vec3>, twistRad = 
 export function computeHitPointAndWorldNormal(
   scene: Pick<SceneLike, "views" | "matrix4">,
   hit: { mesh: MeshHandle; triangle: number; point: Readonly<Vec3> },
-): { point: Vec3; normal: Vec3 } | null {
+): SurfacePoint | null {
   const views = scene.views(hit.mesh);
   const indices = views.indices();
   const positions = views.positions();

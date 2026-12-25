@@ -616,6 +616,24 @@ describe("background adds", () => {
     expect(order.slice(-2)).toEqual([5, 6]);
   });
 
+  it("a_raycast_over_named_meshes_waits_for_those_alone", async () => {
+    const h = addEngine();
+    h.send([addMeshReq(1, A), addMeshReq(2, B)]);
+    await h.until(() => h.results().length === 1);
+    const ray = (qid: number, meshes: ClientId[]): Request => {
+      const args = { origin: [1, 6, 5], direction: [0, 0, -1], options: { meshes } };
+      return { kind: "query", rev: rev(), qid, name: "raycast", args };
+    };
+    h.send([addMeshReq(3, BIG), ray(7, [1, 2])]);
+    await h.until(() => h.results().length === 2);
+    // Answered while the mesh that is not in the list is being built.
+    expect(h.results()[1].replies[0]).toMatchObject({ ok: true, value: null });
+    expect(h.posted.flatMap((p) => p.result.changes).some((c) => c.id === 3)).toBe(false);
+    h.send([ray(8, [1, 3])]);
+    await h.until(() => h.results().length === 3);
+    expect(h.results()[2].replies[0]).toMatchObject({ ok: true, value: { mesh: 3 } });
+  });
+
   it("background_add_matches_synchronous_add", async () => {
     const h = addEngine();
     h.send([addMeshReq(1, A), addMeshReq(2, B), addMeshReq(3, BIG)]);

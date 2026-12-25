@@ -1,4 +1,3 @@
-import type { Editor } from "../src/editor-core";
 // @vitest-environment jsdom
 // The Create dialog's wiring (#259): the Home shelf button opens it, shape
 // buttons and fields drive the live preview, lengths follow the display
@@ -12,12 +11,14 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { init, Scene } from "../../../packages/fast-mesh-wasm/dist/web.js";
+import { type Editor, openToolWith } from "../src/editor-core";
 import { EditorProvider } from "../src/editor-core/react";
 import { MeshToolStrip } from "../src/editors/mesh/MeshToolStrip";
 import { createTestEditor } from "./helpers/editor-harness";
+import { WhileOpen } from "./helpers/tools";
 import { CreatePrimitiveDialog } from "../src/features/home/ui/CreatePrimitiveDialog";
-import { buildCreatePreview } from "../src/features/home/ui/CreatePreviewLayer";
-import { createDialogOf } from "../src/features/home/ux/create-dialog-state";
+import { CreateTool } from "../src/features/home/tools/create-tool";
+import { buildShapePreview } from "../src/viewport/ui/ShapePreviewModel";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -25,10 +26,10 @@ import { createDialogOf } from "../src/features/home/ux/create-dialog-state";
 // module; under jsdom it is the web build initialised below (the bare
 // package name would resolve to the Node build, which reads its .wasm by a
 // file: URL jsdom does not give it).
-vi.mock("../src/engine/wave6-wasm-lazy", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../src/engine/wave6-wasm-lazy")>();
+vi.mock("../src/engine/local-wasm", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/engine/local-wasm")>();
   const web = await import("../../../packages/fast-mesh-wasm/dist/web.js");
-  return { ...actual, ensureWave6Wasm: async () => web };
+  return { ...actual, localWasm: async () => web };
 });
 
 beforeAll(() =>
@@ -61,7 +62,7 @@ async function mount(): Promise<{ editor: Editor; store: SceneStore; scene: Scen
           EditorProvider,
           { editor },
           createElement(MeshToolStrip, {}),
-          createElement(CreatePrimitiveDialog),
+          createElement(WhileOpen, { tool: "create" }, createElement(CreatePrimitiveDialog)),
         ),
       ),
     );
@@ -83,13 +84,15 @@ function type(input: HTMLInputElement, value: string): void {
   input.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
+const create = (editor: Editor) => editor.toolbox.get(CreateTool)!.getSnapshot();
+
 const q = <T extends Element>(root: ParentNode, sel: string) => root.querySelector<T>(sel)!;
 
 async function previewed(editor: Editor): Promise<number> {
   let triangles = 0;
   await vi.waitFor(
     () => {
-      const p = createDialogOf(editor).getSnapshot().preview;
+      const p = create(editor).preview;
       expect(p, document.querySelector("[data-create-status]")?.textContent ?? "").not.toBeNull();
       triangles = p!.mesh.indices.length / 3;
     },
@@ -118,17 +121,17 @@ describe("Create dialog", () => {
     expect(dialog.textContent).toContain("Radius (in)");
     await act(async () => type(radius, "0.5"));
     await act(async () => type(q<HTMLInputElement>(dialog, '[data-create-param="segments"]'), "16"));
-    await vi.waitFor(() => expect(createDialogOf(editor).getSnapshot().preview?.mesh.indices.length).toBe(3 * 4 * 16), {
+    await vi.waitFor(() => expect(create(editor).preview?.mesh.indices.length).toBe(3 * 4 * 16), {
       timeout: 3000,
     });
     expect(q<HTMLElement>(dialog, "[data-create-status]").textContent).toContain("64 triangles");
     expect(q<HTMLInputElement>(dialog, "[data-create-name]").value).toBe("Cylinder");
 
     // Centre and rotation move the preview without regenerating it.
-    const mesh = createDialogOf(editor).getSnapshot().preview!.mesh;
+    const mesh = create(editor).preview!.mesh;
     await act(async () => type(q<HTMLInputElement>(dialog, '[data-create-centre="x"]'), "1"));
     await act(async () => type(q<HTMLInputElement>(dialog, '[data-create-rotation="z"]'), "90"));
-    const preview = createDialogOf(editor).getSnapshot().preview!;
+    const preview = create(editor).preview!;
     expect(preview.mesh).toBe(mesh);
     expect(preview.centre[0]).toBeCloseTo(25.4, 9);
     expect(preview.rotationDeg).toEqual([0, 0, 90]);
@@ -140,7 +143,7 @@ describe("Create dialog", () => {
     expect(item).toMatchObject({ name: "Cylinder", triangles: 64 });
     expect(item.center[0]).toBeCloseTo(25.4, 9);
     expect(store.getSnapshot().selection).toBe(item.mesh);
-    expect(createDialogOf(editor).getSnapshot().preview).toBeNull();
+    expect(create(editor).preview).toBeNull();
     const m = scene.inspect.measure(item.mesh);
     expect(m.closed).toBe(true);
     // 12.7 mm radius, 2 mm high, 16 sides.
@@ -156,20 +159,20 @@ describe("Create dialog", () => {
 
   it("names repeats uniquely, refuses bad values and closes on Escape", async () => {
     const { editor, container } = await mount();
-    await act(async () => createDialogOf(editor).open("torus"));
+    await act(async () => openToolWith<CreateTool>(editor, "create", (tool) => tool.startWith("torus")));
     let dialog = q<HTMLElement>(container, "[data-panel=create-primitive]");
     await previewed(editor);
     await act(async () => q<HTMLButtonElement>(dialog, '[data-action="create-primitive-confirm"]').click());
     await vi.waitFor(() => expect(editor.document.getSnapshot().items).toHaveLength(1), { timeout: 3000 });
 
-    await act(async () => createDialogOf(editor).open("torus"));
+    await act(async () => openToolWith<CreateTool>(editor, "create", (tool) => tool.startWith("torus")));
     dialog = q<HTMLElement>(container, "[data-panel=create-primitive]");
     expect(q<HTMLInputElement>(dialog, "[data-create-name]").value).toBe("Torus 2");
     // A tube as thick as its ring: refused, no preview, Create disabled.
     await act(async () => type(q<HTMLInputElement>(dialog, '[data-create-param="minorRadius"]'), "100"));
     expect(q<HTMLElement>(dialog, "[data-create-status]").textContent).toMatch(/tube radius/i);
     expect(q<HTMLButtonElement>(dialog, '[data-action="create-primitive-confirm"]').disabled).toBe(true);
-    expect(createDialogOf(editor).getSnapshot().preview).toBeNull();
+    expect(create(editor).preview).toBeNull();
     // Reset values brings the defaults back.
     await act(async () => q<HTMLButtonElement>(dialog, '[data-action="create-primitive-reset"]').click());
     expect(q<HTMLButtonElement>(dialog, '[data-action="create-primitive-confirm"]').disabled).toBe(false);
@@ -180,12 +183,13 @@ describe("Create dialog", () => {
       );
     });
     expect(container.querySelector("[data-panel=create-primitive]")).toBeNull();
-    expect(createDialogOf(editor).getSnapshot()).toMatchObject({ open: false, preview: null });
+    expect(editor.toolbox.getSnapshot().tool).toBeNull();
+    expect(create(editor).preview).toBeNull();
     expect(editor.document.getSnapshot().items).toHaveLength(1);
   });
 
   it("builds a preview that takes no clicks, with a wireframe on small shapes only", () => {
-    const small = buildCreatePreview({
+    const small = buildShapePreview({
       positions: Float32Array.from([0, 0, 0, 1, 0, 0, 0, 1, 0]),
       indices: Uint32Array.from([0, 1, 2]),
     });
@@ -194,7 +198,7 @@ describe("Create dialog", () => {
     small.root.children[0].raycast({} as never, hits as never);
     expect(hits).toEqual([]);
     small.dispose();
-    const big = buildCreatePreview({ positions: new Float32Array(9), indices: new Uint32Array(3 * 200_001) });
+    const big = buildShapePreview({ positions: new Float32Array(9), indices: new Uint32Array(3 * 200_001) });
     expect(big.root.children).toHaveLength(1);
     big.dispose();
   });

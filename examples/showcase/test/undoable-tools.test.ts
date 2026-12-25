@@ -14,12 +14,13 @@ import { getMeshMaterialCache } from "../src/viewport/ux/mesh-material-cache";
 import { runWrap } from "../src/engine/workbench-ops";
 import { splitAlongPath } from "../src/features/inspect/ux/surface-path-actions";
 import { closePath, extendPath, type SurfacePath, startPath, traceLeg } from "../src/features/inspect/ux/surface-paths";
-import { executeDrainHoleAtHit, executePlaceStampAtHit } from "../src/features/mesh-edit/ux/print-prep-ops";
+import { DEFAULT_DRAIN, executeDrainHoleAtHit } from "../src/features/mesh-edit/ux/drain-hole";
+import { DEFAULT_STAMP, executePlaceStampAtHit } from "../src/features/mesh-edit/ux/surface-stamp";
 import { joinMeshes } from "../src/features/mesh-repair/ux/join";
 import { createSyntheticSphereCloud } from "../src/features/points/ux/point-cloud";
-import { countLiveTriangles } from "../src/features/select/ux/face-sets";
+import { countLiveTriangles } from "../src/engine/ops/live-triangles";
 import { blobbySphere } from "../src/io/demo";
-import { createTestEditor } from "./helpers/editor-harness";
+import { asEdit, createTestEditor } from "./helpers/editor-harness";
 
 const cleanups: (() => void | Promise<void>)[] = [];
 afterEach(async () => {
@@ -58,8 +59,8 @@ interface Harness {
 async function local(): Promise<Harness> {
   const scene = new Scene();
   const store = createSceneStore(scene);
-  const { editor } = createTestEditor();
-  cleanups.push(editor.document.follow(store));
+  const { editor } = createTestEditor({ store });
+  cleanups.push(() => editor.dispose());
   cleanups.push(() => {
     store.dispose();
     scene.free();
@@ -79,8 +80,8 @@ async function local(): Promise<Harness> {
 async function worker(): Promise<Harness> {
   const scene = await createWorkerScene({ createWorker: () => new NodeWorker() });
   const store = createSceneStore(scene);
-  const { editor } = createTestEditor();
-  cleanups.push(editor.document.follow(store));
+  const { editor } = createTestEditor({ store });
+  cleanups.push(() => editor.dispose());
   cleanups.push(() => {
     store.dispose();
     scene.terminate();
@@ -262,7 +263,7 @@ for (const [mode, open] of [
       (h.scene as Scene).clearHistory();
       await h.settle();
       const were = [shape(h, ball.mesh)];
-      const r = await h.settle(splitAlongPath(h.store, h.editor, ball, loop));
+      const r = await h.settle(asEdit(h.editor, () => splitAlongPath(h.store, h.editor, ball, loop)));
       await h.settle();
       expect(r.inside.name).toBe("Ball inside");
       expect(r.insideTriangles).toBe(countLiveTriangles(h.store.scene.views(r.inside.mesh).indices()));
@@ -301,7 +302,7 @@ for (const [mode, open] of [
           targetName: "A",
           hitPoint: [0, 0, 5],
           hitNormal: [0, 0, 1],
-          drainParams: { diameter: 2, depth: 3, outerChamfer: 0.2, taperDeg: 2, generatePlug: true },
+          params: { ...DEFAULT_DRAIN, diameter: 2, depth: 3, outerChamfer: 0.2, taperDeg: 2, generatePlug: true },
         }),
       );
       await h.settle();
@@ -326,15 +327,12 @@ for (const [mode, open] of [
           targetName: "A",
           hitPoint: [5, 0, 0],
           hitNormal: [1, 0, 0],
-          placeParams: {
-            ...h.editor.toolState.getSnapshot().wave6.printPrep.placeParams,
+          params: {
+            ...DEFAULT_STAMP,
             stampSource,
-            stampMeshId: stampSource === "sceneMesh" ? stamp.id : null,
+            stampMesh: stampSource === "sceneMesh" ? stamp.mesh : null,
             mode: "keepSeparate",
-            uniformScale: 1,
             embedDepth: 0.25,
-            twistDeg: 0,
-            conformToSurface: false,
           },
         }),
       );
@@ -375,12 +373,10 @@ for (const [mode, open] of [
       const source = add(h, "Source", quad(1, true));
       const c = add(h, "C", boxGeometry(1, [8, 0, 0]));
       await h.settle();
-      editor.toolState.setCollisionMode("pair");
+      editor.document.setCollisionMode("pair");
       expect(editor.document.getSnapshot().collision).toEqual({ a: a.mesh, b: source.mesh });
       store.setDisplay(a.mesh, { coloring: { distanceTo: source.mesh, maxDistance: 5, range: [0, 1], map: "turbo" } });
-      editor.document.toggleCheck(a.mesh, true);
-      editor.document.toggleCheck(source.mesh, true);
-      editor.document.createGroup("Both");
+      editor.document.createGroup("Both", [a.mesh, source.mesh]);
       (h.scene as Scene).setCollisionRule(a.mesh, source.mesh, { mode: "rigid", contactMargin: 0.25 });
       await h.settle();
       const materials = getMeshMaterialCache(editor);
@@ -395,14 +391,14 @@ for (const [mode, open] of [
       // A join that fails takes nothing.
       const stale = { ...loops, loopB: { ...loops.loopB, hash: loops.loopB.hash ^ 1n } };
       await expect(
-        h.settle(joinMeshes(store, { document: editor.document, toolState: editor.toolState }, a.mesh, coloredSource, stale)),
+        h.settle(joinMeshes(store, editor, a.mesh, coloredSource, stale)),
       ).rejects.toThrow();
       await h.settle();
       expect(editor.document.getSnapshot().items).toEqual([a, coloredSource, c]);
       expect(store.getSnapshot().history.canUndo).toBe(false);
 
       const r = await h.settle(
-        joinMeshes(store, { document: editor.document, toolState: editor.toolState }, a.mesh, coloredSource, loops),
+        joinMeshes(store, editor, a.mesh, coloredSource, loops),
       );
       expect(r).toEqual({ verticesAdded: 4, trianglesAdded: 2, bridgeTrianglesAdded: 8 });
       await h.settle();

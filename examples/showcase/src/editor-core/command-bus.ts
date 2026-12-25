@@ -1,6 +1,7 @@
-// Headless drawer-backed deferred CommandBus replacing DOM selector scraping.
-// Zero React, Three.js, or DOM globals (`document`/`window` never touched).
-import type { ActiveToolId } from "./state/types";
+// How the palette, a menu or a key asks something of a panel: by the name the
+// panel gave it. If the panel is not there yet, its tool is opened, and the
+// panel does it once it is. No React, Three.js, or DOM.
+import type { ToolId } from "./tool-catalog";
 
 /** Shared palette command item descriptor consumable by features without importing shell/. */
 export interface CommandPaletteItem {
@@ -15,7 +16,7 @@ export interface CommandPaletteItem {
 
 export interface DispatchCommandOptions {
   /** Drawer tool to open when the command handler is not yet mounted. */
-  readonly openTool?: ActiveToolId;
+  readonly openTool?: ToolId;
   /** Maximum time in ms to wait for delayed handler registration (default: 5000). */
   readonly timeoutMs?: number;
 }
@@ -32,13 +33,13 @@ interface PendingCommand {
  * one-shot deferred execution when a target drawer/panel mounts asynchronously.
  */
 export class CommandBus {
-  readonly #openTool?: (tool: ActiveToolId) => void;
+  readonly #openTool?: (tool: ToolId) => void;
   readonly #handlers = new Map<string, () => void>();
   readonly #abortCleanups = new Map<() => void, () => void>();
   #pending: PendingCommand | null = null;
   #disposed = false;
 
-  constructor(openTool?: (tool: ActiveToolId) => void) {
+  constructor(openTool?: (tool: ToolId) => void) {
     this.#openTool = openTool;
   }
 

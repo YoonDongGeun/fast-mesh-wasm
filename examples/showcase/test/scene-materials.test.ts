@@ -1,5 +1,5 @@
 // Unit tests for #308: headless EditorDocument (zero THREE.Material on Item),
-// MeshMaterialCache lifecycle/colour sync, and EditorDocument / EditorView / EditorTools slices.
+// MeshMaterialCache lifecycle/colour sync, and what the document and the view keep.
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { MeshHandle } from "fast-mesh-wasm";
@@ -8,8 +8,7 @@ import * as THREE from "three";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { init, Scene } from "../../../packages/fast-mesh-wasm/dist/web.js";
 import type { EditorDocument } from "../src/editor-core/document/editor-document";
-import { applySettings, settingsSnapshot } from "../src/editor-core/state/editor-view";
-import { defaultSettings } from "../src/shared/ux/settings";
+import { settingsFromSnapshot } from "../src/shared/ux/settings";
 import { setSectionClip } from "../src/viewport/ux/clip-planes";
 import { getMeshMaterialCache, MeshMaterialCache } from "../src/viewport/ux/mesh-material-cache";
 import { createTestEditor } from "./helpers/editor-harness";
@@ -177,9 +176,7 @@ describe("Editor domain slices (#308)", () => {
       shadingOverride: "matcap",
     });
 
-    doc.toggleCheck(m1, true);
-    doc.toggleCheck(m2, true);
-    doc.createGroup("Pair");
+    doc.createGroup("Pair", [m1, m2]);
     expect(doc.getSnapshot().meshGroups).toHaveLength(1);
     expect(doc.getSnapshot().meshGroups[0].name).toBe("Pair");
 
@@ -203,7 +200,7 @@ describe("Editor domain slices (#308)", () => {
   });
 
   it("EditorView manages display prefs, camera requests, units, and settings round-trip", () => {
-    const { editor, view, toolState } = createTestEditor();
+    const { editor, view } = createTestEditor();
     view.setTheme("light");
     view.setLeftWidth(9999);
     view.setRightWidth(10);
@@ -234,22 +231,20 @@ describe("Editor domain slices (#308)", () => {
     view.toggleSimpleMode();
     expect(view.getSnapshot().simpleMode).toBe(true);
 
-    const saved = settingsSnapshot({ ...view.getSnapshot(), ...toolState.getSnapshot() });
+    const saved = settingsFromSnapshot(view.getSnapshot());
     expect(saved.theme).toBe("light");
     expect(saved.cameraProjection).toBe("orthographic");
     expect(saved.defaultUnits).toBe("in");
 
-    const patch = applySettings(defaultSettings());
-    expect(patch.theme).toBe("dark");
     editor.resetDisplaySettings();
     expect(view.getSnapshot().theme).toBe("dark");
     expect(view.getSnapshot().cameraProjection).toBe("perspective");
   });
 
-  it("EditorTools manages active tool transitions, sculpt bounds, overlays, and mesh cleanup", () => {
+  it("shows a tool's panel with it, a toast until it is cleared, and a mesh's field until the mesh goes", () => {
     const scene = new Scene();
     const store = createSceneStore(scene);
-    const { editor, document: doc, view, toolState } = createTestEditor({ store, trackHistory: false });
+    const { editor, document: doc, view } = createTestEditor({ store, trackHistory: false });
     cleanups.push(
       () => editor.dispose(),
       () => {
@@ -262,44 +257,21 @@ describe("Editor domain slices (#308)", () => {
     store.commitFrame();
 
     view.setRightVisible(false);
-    editor.openTool("planeCut");
-    toolState.setPlaneCutPreview({ mesh: item.mesh, axis: "x", offset: 0, customNormal: [1, 0, 0] });
-    editor.openTool("segmentCut");
-    expect(toolState.getSnapshot().planeCutPreview).toBeNull();
-    toolState.patchSegmentCut({ armed: true, mesh: item.mesh });
-    view.setRightVisible(false);
     editor.openTool("repair");
-    expect(view.getSnapshot().activeTool).toBe("repair");
+    expect(editor.toolbox.getSnapshot().tool).toBe("repair");
     expect(view.getSnapshot().rightVisible).toBe(true);
-    expect(toolState.getSnapshot().planeCutPreview).toBeNull();
-    expect(toolState.getSnapshot().segmentCut.armed).toBe(false);
 
     editor.toggleTool("repair");
-    expect(view.getSnapshot().activeTool).toBeNull();
-
-    toolState.setSculptDyntopoDetail(5);
-    expect(toolState.getSnapshot().sculptDyntopoDetail).toBe(2);
-    toolState.setSculptGrabPoisson(-1);
-    expect(toolState.getSnapshot().sculptGrabPoisson).toBe(0);
-    toolState.setSculptFilter({ kind: "peaksOnly", threshold: 2, contrast: -1, maxAngleDeg: 250 });
-    expect(toolState.getSnapshot().sculptFilter).toEqual({
-      kind: "peaksOnly",
-      threshold: 1,
-      contrast: 0,
-      maxAngleDeg: 180,
-    });
+    expect(editor.toolbox.getSnapshot().tool).toBeNull();
 
     doc.setSurfaceField({ mode: "thickness", mesh: item.mesh });
-    toolState.focusDefect(item.mesh, [1, 2, 3], 0.5);
     view.showToast("Saved", "success");
     expect(view.getSnapshot().toast?.message).toBe("Saved");
     view.clearToast(view.getSnapshot().toast!.id);
     expect(view.getSnapshot().toast).toBeNull();
 
-    // Removing the mesh clears tool-slice references pointing to it
     doc.removeMesh(store, item, { undoable: false });
     expect(doc.getSnapshot().surfaceField.mesh).toBeNull();
     expect(doc.getSnapshot().surfaceField.mode).toBe("none");
-    expect(toolState.getSnapshot().healerFocusRequest).toBeNull();
   });
 });

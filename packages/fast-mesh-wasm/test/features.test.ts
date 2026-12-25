@@ -107,6 +107,24 @@ describe("queries", () => {
     expect(codeOf(() => s.raycast([0, 0, 0], [0, 0, 0]))).toBe("INVALID_ARGUMENT");
   });
 
+  it("raycast_over_the_named_meshes_alone", () => {
+    const s = scene();
+    const a = addSphere(s, [0, 0, 0]);
+    const b = addSphere(s, [3, 0, 0]);
+    const onA = addSphere(s, [0, 0, 0]);
+    const meets = (meshes: readonly MeshHandle[], maxDistance?: number) =>
+      s.inspect.raycast([-5, 0, 0.01], [1, 0, 0], { meshes, maxDistance })?.mesh ?? null;
+    expect(meets([a, b, onA])).toBe(a);
+    // The others are not in the way, not even one at the very same place.
+    expect(meets([b])).toBe(b);
+    expect(meets([b, onA])).toBe(onA);
+    expect(meets([b], 5)).toBeNull();
+    expect(meets([])).toBeNull();
+    s.removeMesh(b);
+    expect(codeOf(() => meets([a, b]))).toBe("UNKNOWN_MESH");
+    expect(codeOf(() => meets(a as never))).toBe("INVALID_ARGUMENT");
+  });
+
   it("rotated_placement_off_centre_origin", () => {
     const s = scene();
     // A unit sphere around (3, 0, 0) stored about origin (2, 1, 0), not its centre.

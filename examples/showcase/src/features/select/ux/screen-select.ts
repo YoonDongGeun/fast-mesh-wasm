@@ -1,26 +1,27 @@
-// Screen-space face selection (#233): pointer pixels to normalized device
-// coordinates, the box and lasso shapes `repair.selectFacesScreen` tests
-// triangles against, and the camera it projects them with.
-import type { ScreenSelectOptions, ScreenSelectionShape, Vec3 } from "fast-mesh-wasm";
-import * as THREE from "three";
-import type { CameraPose } from "./face-criteria";
+// Screen-space face selection (#233): the outline dragged over the view, in
+// pixels, the shape it is for the engine, in normalized device coordinates, and
+// what the engine has to know of the camera.
+import type { ScreenSelectOptions, ScreenSelectionShape } from "fast-mesh-wasm";
+import type { CameraPose } from "fast-mesh-wasm/editor";
 
 /** A box dragged less than this far (in pixels) counts as a click and gets a small pick pad. */
 export const CLICK_DRAG_THRESHOLD_PX = 3;
 
 type PixelRect = Pick<DOMRect, "width" | "height">;
 
-/** Converts client pixel coordinates inside `rect` to normalized device coordinates `[-1, 1]`. */
-export function clientPointToNdc(
-  clientX: number,
-  clientY: number,
-  rect: Pick<DOMRect, "left" | "top" | "width" | "height">,
-): [number, number] {
-  const width = Math.max(1, rect.width);
-  const height = Math.max(1, rect.height);
-  const ndcX = ((clientX - rect.left) / width) * 2 - 1;
-  const ndcY = 1 - ((clientY - rect.top) / height) * 2;
-  return [ndcX, ndcY];
+/** From the upper left corner of the view. */
+export type Pixel = readonly [number, number];
+
+/** An outline dragged over the view. */
+export interface Marquee {
+  readonly kind: "box" | "lasso";
+  /** Its corners; those of a box in the order of `boxCorners`. */
+  readonly points: readonly Pixel[];
+}
+
+/** The box between two corners, from the first one around. */
+export function boxCorners([x0, y0]: Pixel, [x1, y1]: Pixel): readonly Pixel[] {
+  return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
 }
 
 /** Converts canvas-local pixels (origin top left) to normalized device coordinates. */
@@ -40,22 +41,6 @@ export function clientToLocalPixels(
     Math.max(0, Math.min(rect.width, clientX - rect.left)),
     Math.max(0, Math.min(rect.height, clientY - rect.top)),
   ];
-}
-
-/** The world-space pick ray through a client point. */
-export function rayFromClient(
-  camera: THREE.Camera,
-  clientX: number,
-  clientY: number,
-  rect: Pick<DOMRect, "left" | "top" | "width" | "height">,
-): { origin: Vec3; direction: Vec3 } {
-  const [nx, ny] = clientPointToNdc(clientX, clientY, rect);
-  const raycaster = new THREE.Raycaster();
-  raycaster.setFromCamera(new THREE.Vector2(nx, ny), camera);
-  return {
-    origin: [raycaster.ray.origin.x, raycaster.ray.origin.y, raycaster.ray.origin.z],
-    direction: [raycaster.ray.direction.x, raycaster.ray.direction.y, raycaster.ray.direction.z],
-  };
 }
 
 /** The NDC rectangle spanned by two canvas-local corners, grown by `padPx` pixels on every side. */
@@ -102,50 +87,27 @@ export function lassoShapeFromPixels(
       );
 }
 
-/** Extracts `ScreenSelectOptions` from a Three.js camera for `repair.selectFacesScreen`. */
-export function buildScreenSelectOptions(
-  camera: THREE.Camera,
-  visibleOnly: boolean,
-  rejectBackfaces: boolean,
-  includeTouching = true,
-): ScreenSelectOptions {
-  camera.updateMatrixWorld();
-  camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
-  const viewProjMatrix = new THREE.Matrix4().multiplyMatrices(
-    camera.projectionMatrix,
-    camera.matrixWorldInverse,
-  );
-  const origin = new THREE.Vector3();
-  const forward = new THREE.Vector3();
-  camera.getWorldPosition(origin);
-  camera.getWorldDirection(forward);
-  if (forward.lengthSq() === 0) {
-    forward.set(0, 0, -1);
+/** What of the view an outline encloses. */
+export function marqueeShape({ kind, points }: Marquee, view: PixelRect): ScreenSelectionShape {
+  if (kind === "lasso") {
+    return lassoShapeFromPixels(points, view);
   }
-  return {
-    viewProj: viewProjMatrix.toArray(),
-    cameraOrigin: [origin.x, origin.y, origin.z],
-    cameraForward: [forward.x, forward.y, forward.z],
-    isOrthographic: Boolean((camera as THREE.OrthographicCamera).isOrthographicCamera),
-    visibleOnly,
-    rejectBackfaces,
-    includeTouching,
-  };
+  const [[x0, y0], , [x1, y1]] = points;
+  return boxShapeFromPixels(x0, y0, x1, y1, view);
 }
 
-/** Where `camera` is and looks in the world, for the facing-the-camera criterion. */
-export function cameraPoseOf(camera: THREE.Camera): CameraPose {
-  camera.updateMatrixWorld();
-  const origin = new THREE.Vector3();
-  const forward = new THREE.Vector3();
-  camera.getWorldPosition(origin);
-  camera.getWorldDirection(forward);
-  if (forward.lengthSq() === 0) {
-    forward.set(0, 0, -1);
-  }
+/** What the engine needs of the view to tell which faces are within a shape, and which of them count. */
+export function screenSelectOptions(
+  camera: CameraPose,
+  which: { readonly visibleOnly: boolean; readonly backfaceCull: boolean },
+): ScreenSelectOptions {
   return {
-    eye: [origin.x, origin.y, origin.z],
-    forward: [forward.x, forward.y, forward.z],
-    orthographic: Boolean((camera as THREE.OrthographicCamera).isOrthographicCamera),
+    viewProj: camera.viewProjection,
+    cameraOrigin: camera.position,
+    cameraForward: camera.direction,
+    isOrthographic: camera.fov === null,
+    visibleOnly: which.visibleOnly,
+    rejectBackfaces: which.backfaceCull,
+    includeTouching: true,
   };
 }

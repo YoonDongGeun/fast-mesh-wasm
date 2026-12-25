@@ -7,7 +7,7 @@ import { bounds } from "../../io/mesh-data";
 import { type ContourLike, toContourLikes } from "../../io/report";
 import type { Vec3 } from "../../shared/domain/vec3";
 import type { MeshItemPort, MeshRegistrationPort } from "../ports";
-import { ensureWave6Wasm } from "../wave6-wasm-lazy";
+import { localWasm } from "../local-wasm";
 import { isWorkerScene } from "../workbench-ops";
 
 /** The most triangles the create dialog builds at once, to keep the page responsive. */
@@ -58,7 +58,7 @@ export function generateShape(scene: SceneLike, shape: PrimitiveShape): Promise<
   if (isWorkerScene(scene)) {
     return scene.generatePrimitive(shape);
   }
-  return ensureWave6Wasm().then((m) => m.generatePrimitive(shape));
+  return localWasm().then((m) => m.generatePrimitive(shape));
 }
 
 function eulerXyzMat3(deg: readonly [number, number, number]): [number, number, number, number, number, number, number, number, number] {
@@ -140,28 +140,47 @@ export function landed(store: SceneStore, mesh: MeshHandle): Promise<void> {
 }
 
 /**
- * Adds `mesh` to the scene and the list as one undo step, with its origin at `place.centre`.
- * The item lists at once; `done` settles when the mesh has landed, and on failure it is removed again.
+ * Settles once the scene has all of `items`, which were just added. Those it
+ * refused leave the list: it never had them, so neither an undo nor a
+ * cancelled edit takes them out. Rejects then.
+ */
+export async function allLanded<T extends { readonly mesh: MeshHandle }>(
+  store: SceneStore,
+  app: { removeMesh(store: SceneStore, item: T, options: { undoable: boolean }): void },
+  items: readonly T[],
+): Promise<void> {
+  const results = await Promise.allSettled(items.map((item) => landed(store, item.mesh)));
+  const refused = items.filter((_, k) => results[k].status === "rejected");
+  for (const item of refused) {
+    app.removeMesh(store, item, { undoable: false });
+  }
+  const first = results.find((r) => r.status === "rejected");
+  if (first !== undefined) {
+    throw first.reason;
+  }
+}
+
+/** The History name of adding a mesh made in a dialog: a shape, a text, a relief. */
+export const ADD_MESH = "Add Mesh";
+
+/**
+ * Adds `mesh` to the scene and the list, inside the caller's edit, with its origin at `place.centre`.
+ * The item lists at once: wait for the engine with {@link allLanded}.
  */
 export function addPrimitive<TApp extends MeshRegistrationPort>(
   store: SceneStore,
   app: TApp,
   mesh: PrimitiveMesh,
   place: CreatePlacement,
-): { item: ReturnType<TApp["listMesh"]>; done: Promise<void> } {
+): ReturnType<TApp["listMesh"]> {
   const world = placePositions(mesh.positions, place.centre, place.rotationDeg);
   const handle: MeshHandle = store.addMesh(world, mesh.indices, { origin: place.centre, undoable: true });
-  const item = app.listMesh(handle, {
+  return app.listMesh(handle, {
     name: place.name,
     triangles: mesh.indices.length / 3,
     center: [place.centre[0], place.centre[1], place.centre[2]],
     radius: bounds(world).radius,
   }) as ReturnType<TApp["listMesh"]>;
-  const done = landed(store, handle).catch((e: unknown) => {
-    app.removeMesh(store, item, { undoable: false });
-    throw e;
-  });
-  return { item, done };
 }
 
 /**

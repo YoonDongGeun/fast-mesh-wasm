@@ -5,9 +5,7 @@
 // the viewport like the Create dialog, whose look it shares, so the live
 // preview (TextPreviewLayer) stays in view. Opened from the Home and Mesh
 // Edit shelves and the command palette; Esc inside it, Cancel or × close it.
-import { useEditor } from "../../../editor-core/react";
 import { LengthInput } from "../../../shared/ui/LengthInput";
-import { useTextDialog } from "../ux/text-dialog-state";
 import { MAX_CURVE_SEGMENTS } from "../ux/text-mesh";
 import { useTextTool } from "../ux/use-text-tool";
 import "../../home/ui/create-dialog.css";
@@ -16,17 +14,6 @@ import "./text-dialog.css";
 const AXES = ["X", "Y", "Z"] as const;
 
 export function TextDialog() {
-  const editor = useEditor();
-  const open = useTextDialog(editor, (s) => s.open);
-  const session = useTextDialog(editor, (s) => s.session);
-  if (!open) {
-    return null;
-  }
-  // A fresh form per opening.
-  return <TextForm key={session} />;
-}
-
-function TextForm() {
   const f = useTextTool();
   const busy = f.busy || !f.ready;
   return (
@@ -129,7 +116,7 @@ function TextForm() {
       </p>
       <div className="op-row">
         <button type="button" className="primary" data-action="text-create" disabled={busy} onClick={() => void f.create()}>
-          {f.busy ? "Creating…" : "Create"}
+          {f.creating ? "Creating…" : "Create"}
         </button>
         <button
           type="button"

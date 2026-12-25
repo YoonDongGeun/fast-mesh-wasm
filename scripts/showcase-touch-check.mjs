@@ -33,6 +33,8 @@
 // - slice-finger: one finger on a slice handle drags the slice; a second finger
 //   landing on it during an orbit does not.
 // - section-finger: the same for the section plane's handle.
+// - section-pinch: a second finger during that handle's drag ends the drag, and
+//   the two pinch at once: nearer, and the view does not turn.
 // - slice-nudge: a finger or mouse press on a slice handle that moves less than
 //   the tap slop keeps the selection; the same press on nothing clears it.
 // - mixed-pinch: with one finger on the canvas and one on a toolbar button, the
@@ -845,6 +847,30 @@ try {
       secDrag === false && so0 !== null && len(sub(so1, so0)) < 1e-9 && oneDrag === true && len(sub(so2, so1)) > 1e-3,
       `second finger: dragging ${secDrag}, plane moved ${so0 === null ? "?" : fmt(len(sub(so1, so0)))}; one finger: dragging ${oneDrag === true}, plane moved ${so0 === null ? "?" : fmt(len(sub(so2, so1)))}`,
     );
+
+    // A second finger while the handle is held: the drag is over, and the two pinch.
+    await resetView(false);
+    const heldAt = await hook("sectionHandle()");
+    await fingers("touchStart", { 0: [heldAt.x, heldAt.y] });
+    await waitFor("__showcase.dragging()", 20_000);
+    await moveFingers({ 0: [heldAt.x, heldAt.y] }, { 0: [heldAt.x + 20, heldAt.y] });
+    const k0 = await pose();
+    await fingers("touchStart", { 0: [heldAt.x + 20, heldAt.y], 1: secEmpty });
+    await sleep(30);
+    const dragOver = (await hook("dragging()")) === false;
+    const apart = [heldAt.x + 20 + (heldAt.x + 20 - secEmpty[0]) * 0.4, heldAt.y + (heldAt.y - secEmpty[1]) * 0.4];
+    await moveFingers({ 0: [heldAt.x + 20, heldAt.y], 1: secEmpty }, { 0: apart, 1: secEmpty });
+    const k1 = await pose();
+    await lift();
+    await frames();
+    const looks = ({ position, target, distance }) => position.map((v, i) => (v - target[i]) / distance);
+    const turn = len(sub(looks(k1), looks(k0)));
+    verdict(
+      "section-pinch",
+      dragOver && turn < 1e-3 && k1.distance < k0.distance * 0.9,
+      `drag over ${dragOver}, view turned ${fmt(turn)}, distance ${fmt(k0.distance)} -> ${fmt(k1.distance)}`,
+    );
+    await resetView(false);
 
     // With a finger resting on a panel, one canvas finger still grabs the handle.
     await page(`window.scrollTo(0, 0)`);

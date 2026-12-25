@@ -50,13 +50,14 @@ describe("CommandPalette & hierarchical scene tree state (#235)", () => {
       ortho: false,
       units: "mm",
       onSelectItem: selectSpy,
-      onSetMode: vi.fn(),
       onResetView: vi.fn(),
       onUndo: vi.fn(),
       onRedo: vi.fn(),
       onOpenHelp: vi.fn(),
     });
 
+    const tabs = cmds.filter((c) => c.id.startsWith("tab:")).map((c) => c.id.slice("tab:".length));
+    expect(tabs).toEqual(["select", "repair", "edit", "sculpt", "align", "inspect", "print"]);
     const repairTab = cmds.find((c) => c.id === "tab:repair");
     expect(repairTab).toBeDefined();
     repairTab!.run();
@@ -84,7 +85,7 @@ describe("CommandPalette & hierarchical scene tree state (#235)", () => {
     store.dispose();
   });
 
-  it("updates lock, per-mesh shading override, and focusDefect in Editor", () => {
+  it("updates lock and per-mesh shading override in Editor", () => {
     const scene = new Scene();
     const store = new SceneStore(scene);
     const { editor } = createTestEditor();
@@ -95,13 +96,6 @@ describe("CommandPalette & hierarchical scene tree state (#235)", () => {
 
     editor.document.setMeshShadingOverride(item.mesh, "matcap");
     expect(editor.document.getSnapshot().items[0]?.shadingOverride).toBe("matcap");
-
-    editor.toolState.focusDefect(item.mesh, [1, 2, 3], 0.4);
-    expect(editor.toolState.getSnapshot().healerFocusRequest).toMatchObject({
-      mesh: item.mesh,
-      center: [1, 2, 3],
-      radius: 0.4,
-    });
 
     store.dispose();
   });
@@ -127,7 +121,6 @@ describe("CommandPalette & hierarchical scene tree state (#235)", () => {
         ortho: false,
         units: "mm",
         onSelectItem: vi.fn(),
-        onSetMode: vi.fn(),
         onResetView: vi.fn(),
         onUndo: vi.fn(),
         onRedo: vi.fn(),
@@ -156,11 +149,11 @@ describe("CommandPalette & hierarchical scene tree state (#235)", () => {
     editor.commands.scene.setLocked.execute(false);
     const ready = build();
     const originBottom = ready.find((c) => c.id === "placement:origin-bottom")!;
-    expect(editor.view.getSnapshot().activeTool).toBeNull();
+    expect(editor.toolbox.getSnapshot().tool).toBeNull();
     originBottom.run();
 
-    // Runs synchronously through editor.commands.transform.moveToOriginBottom without opening the drawer.
-    expect(editor.view.getSnapshot().activeTool).toBeNull();
+    // It needs no mounted panel. The tool whose panel shows the report is open afterwards.
+    expect(editor.toolbox.getSnapshot()).toEqual({ tool: "placement", subTool: null });
     const t = store.scene.placement(item.mesh).translation;
     expect(t[0]).toBeCloseTo(-0.5, 5);
     expect(t[1]).toBeCloseTo(-0.5, 5);

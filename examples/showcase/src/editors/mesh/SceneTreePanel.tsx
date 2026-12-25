@@ -1,18 +1,21 @@
-// Slim MeshInspector-style Scene Tree panel:
+// Slim Scene Tree panel:
 // - Header with "+ Add" portal popover, search toggle, and collapse button
 // - Compact quick actions bar + optional filter input
 // - Active load progress jobs (auto-hides completed loads)
 // - Roomy object rows with double-click Focus, inline Rename, Eye toggle, hover Focus/More
 // - Rich right-click SceneContextMenu (Quick Tools, inline Shading/Opacity, Isolate, Rename, Clone, Mirror, Export)
+// - The selected mesh's numbers (#257), folded at first
 // - Drag-to-resize right border handle + informative selection footer
 import type { MeshHandle } from "fast-mesh-wasm";
 import { useScene, useSelection, useStoreSelector } from "fast-mesh-wasm/react";
 import { meshState } from "fast-mesh-wasm/store";
 import { useEffect, useRef, useState } from "react";
-import { useCommandRunner, useDocument, useEditor, useToolState, useView } from "../../editor-core/react";
-import type { ActiveToolId, Item } from "../../editor-core/state/types";
+import { ObjectInfoBox } from "../../app/ui/feature-parts";
+import { useCommandRunner, useDocument, useEditor, useView } from "../../editor-core/react";
+import type { Item } from "../../editor-core/state/types";
+import type { ToolId } from "../../editor-core/tool-catalog";
 import { useNamedGroups } from "../../features/collision/ux/use-named-groups";
-import { formatCount, LOAD_PHASE } from "../../features/home/ux/mesh-list";
+import { formatCount, LOAD_PHASE, useTriangleCount } from "../../features/home/ux/mesh-list";
 import { PolylineList } from "../../features/polylines/ui/PolylineList";
 import { MESH_EXTENSIONS } from "../../io/mesh-extensions";
 import type { PhantomKind } from "../../io/phantom";
@@ -34,7 +37,7 @@ export function SceneTreePanel(props: {
 }) {
   const { onLoad, onCancelLoad, onLoadPhantom, onLoadSample, onLoadDemo, onFocus, onFocusBox } = props;
   const editor = useEditor();
-  const { document: doc, view, toolState } = editor;
+  const { document: doc, view } = editor;
   const runner = useCommandRunner(editor);
   const store = useScene();
   const [selection] = useSelection();
@@ -42,9 +45,9 @@ export function SceneTreePanel(props: {
   const multi = useDocument((s) => s.multi);
   const jobs = useView((s) => s.jobs);
   const simpleMode = useView((s) => s.simpleMode);
-  const ruler = useToolState((s) => s.ruler);
-  const inspectSection = useToolState((s) => s.inspectSection);
-  const clipBox = useToolState((s) => s.clipBox);
+  const ruler = useDocument((s) => s.ruler);
+  const inspectSection = useDocument((s) => s.inspectSection);
+  const clipBox = useDocument((s) => s.clipBox);
   const named = useNamedGroups();
   const [addOpen, setAddOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -82,18 +85,8 @@ export function SceneTreePanel(props: {
     }
   }, [named.groups, soloGroupId]);
 
-  const handleCreateAnalyzeGroup = (handles: readonly MeshHandle[]) => {
-    const picked = items.filter((i) => handles.includes(i.mesh));
-    if (picked.length < 2) return;
-    const baseName =
-      picked.length === 2
-        ? `${picked[0].name.replace(/\.[^.]+$/, "")} ↔ ${picked[1].name.replace(/\.[^.]+$/, "")}`
-        : `Analyze (${picked.length})`;
-    const memberHandles = picked.map((i) => i.mesh);
-    const id = doc.createAnalyzeGroup(memberHandles, baseName);
-    if (id !== null) {
-      named.setVisible(memberHandles, true);
-    }
+  const analyze = (targets: readonly Item[]) => {
+    editor.commands.scene.createAnalyzeGroup.execute(targets.map((t) => t.mesh));
   };
 
   const isolateTargets = (targets: readonly Item[]) => {
@@ -118,18 +111,9 @@ export function SceneTreePanel(props: {
     setSoloGroupId(groupId);
   };
 
-  const openToolForTarget = (tool: ActiveToolId, targets: readonly Item[]) => {
+  const openToolForTarget = (tool: ToolId, targets: readonly Item[]) => {
     if (targets[0] && selection !== targets[0].mesh) {
       editor.select(targets[0].mesh, false);
-    }
-    if (tool === "sculpt") {
-      editor.view.setActiveTab("sculpt");
-    } else if (tool === "repair") {
-      editor.view.setActiveTab("repair");
-    } else if (tool === "planeCut") {
-      editor.view.setActiveTab("edit");
-    } else if (tool === "transform") {
-      editor.view.setActiveTab("select");
     }
     editor.openTool(tool);
   };
@@ -351,7 +335,8 @@ export function SceneTreePanel(props: {
               type="button"
               className="primary small"
               data-action="multi-create-analyze-group"
-              onClick={() => handleCreateAnalyzeGroup(multiItems.map((i) => i.mesh))}
+              disabled={runner.busy}
+              onClick={() => analyze(multiItems)}
             >
               <Icon name="layers" size={12} /> Analyze Distance
             </button>
@@ -410,7 +395,7 @@ export function SceneTreePanel(props: {
                 <li className="tree-extra-row">
                   <span className="tree-node-tag">Section</span>
                   <span className="tree-extra-name">Active plane</span>
-                  <button type="button" onClick={() => editor.openTool("inspectSection")}>
+                  <button type="button" onClick={() => editor.openTool("inspectSection", "section")}>
                     Edit
                   </button>
                 </li>
@@ -423,7 +408,7 @@ export function SceneTreePanel(props: {
                       ? `${Math.hypot(ruler.b[0] - ruler.a[0], ruler.b[1] - ruler.a[1], ruler.b[2] - ruler.a[2]).toFixed(1)} mm`
                       : "1 pt"}
                   </span>
-                  <button type="button" onClick={() => toolState.setRuler(null)}>
+                  <button type="button" onClick={() => doc.setRuler(null)}>
                     Clear
                   </button>
                 </li>
@@ -432,7 +417,7 @@ export function SceneTreePanel(props: {
                 <li className="tree-extra-row">
                   <span className="tree-node-tag">Clip</span>
                   <span className="tree-extra-name">Box</span>
-                  <button type="button" onClick={() => toolState.setClipBox(null)}>
+                  <button type="button" onClick={() => doc.setClipBox(null)}>
                     Clear
                   </button>
                 </li>
@@ -442,6 +427,8 @@ export function SceneTreePanel(props: {
         ) : null}
       </div>
 
+      <ObjectInfoBox />
+
       <div className="scene-tree-footer">
         <div className="scene-tree-footer-row">
           <div className="scene-footer-info">
@@ -450,7 +437,7 @@ export function SceneTreePanel(props: {
             </span>
             {selectedItem ? (
               <span className="scene-footer-meta">
-                {formatCount(selectedItem.triangles)} tris · Right-click for menu
+                <TriangleCount key={selectedItem.id} item={selectedItem} /> tris · Right-click for menu
               </span>
             ) : (
               <span className="scene-footer-meta">Right-click mesh or viewport</span>
@@ -510,9 +497,9 @@ export function SceneTreePanel(props: {
           singleVisible={ctxMenu.singleVisible}
           singleOpacity={ctxMenu.singleOpacity}
           groups={named.groups}
-          onCreateAnalyzeGroup={() => handleCreateAnalyzeGroup(ctxMenu.targets.map((t) => t.mesh))}
+          onCreateAnalyzeGroup={() => analyze(ctxMenu.targets)}
           onAddToGroup={(groupId) =>
-            doc.addMembersToGroup(
+            editor.commands.scene.addToGroup.execute(
               groupId,
               ctxMenu.targets.map((t) => t.mesh),
             )
@@ -522,7 +509,6 @@ export function SceneTreePanel(props: {
               const pair = ctxMenu.targets.map((t) => t.mesh);
               editor.select(pair[0], false);
               doc.setMulti(pair);
-              view.setActiveTab("edit");
               editor.openTool("boolean");
             }
           }}
@@ -544,9 +530,10 @@ export function SceneTreePanel(props: {
             }
           }}
           onToggleLocked={(targets, locked) => {
-            for (const t of targets) {
-              editor.commands.scene.setLocked.execute(locked, t.mesh);
-            }
+            editor.commands.scene.setLocked.execute(
+              locked,
+              targets.map((t) => t.mesh),
+            );
           }}
           onSetOpacity={(item, opacity) => {
             store.setDisplay(item.mesh, { opacity });
@@ -570,4 +557,8 @@ export function SceneTreePanel(props: {
       ) : null}
     </aside>
   );
+}
+
+function TriangleCount({ item }: { item: Item }) {
+  return <>{formatCount(useTriangleCount(useScene(), item))}</>;
 }

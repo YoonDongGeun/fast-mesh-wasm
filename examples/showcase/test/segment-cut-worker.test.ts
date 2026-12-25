@@ -1,4 +1,4 @@
-import { createTestEditor } from "./helpers/editor-harness";
+import { asEdit, createTestEditor } from "./helpers/editor-harness";
 // Real WorkerScene integration test for #294 (2-Point Line Cut & Multi-Point Seed Segmentation):
 // Verifies that executeLineCut (split, keepA, keepB), segmentMeshByGeodesic, and executeSeedSplit
 // work off the main thread on WorkerScene and coalesce into 1 atomic Undo/Redo step.
@@ -11,7 +11,6 @@ import {
   computeScreenLineCutPlane,
   executeLineCut,
   executeSeedSplit,
-  segmentColorFor,
   segmentMeshByCurvature,
   segmentMeshByGeodesic,
 } from "../src/features/mesh-edit/ux/segment-cut";
@@ -77,8 +76,7 @@ describe("#294 Segment & Cut on WorkerScene", () => {
   it("runs 2-Point Line Split, Keep Side A/B, and 3-Seed Curvature/Geodesic Split in 1 atomic Undo step each", async () => {
     const scene: WorkerScene = await createWorkerScene({ createWorker: () => new NodeWorker() });
     const store = createSceneStore(scene);
-    const { editor } = createTestEditor();
-    editor.document.follow(store);
+    const { editor } = createTestEditor({ store });
     cleanups.push(() => {
       store.dispose();
       scene.terminate();
@@ -113,7 +111,7 @@ describe("#294 Segment & Cut on WorkerScene", () => {
 
     // 1. 2-Point Line Cut (Split into 2 meshes) + 1-step Undo
     const plane = computeScreenLineCutPlane([0, -3, 0], [0, 3, 0], [0, 0, -1])!;
-    const splitRes = await executeLineCut({ store, app: segPort(editor), item, plane, mode: "split", cap: true });
+    const splitRes = await asEdit(editor, () => executeLineCut({ store, app: editor.document, item, plane, mode: "split", cap: true }));
     await settle(store);
     expect(splitRes.addedItem).not.toBeNull();
     expect(editor.document.getSnapshot().items.length).toBe(2);
@@ -124,7 +122,7 @@ describe("#294 Segment & Cut on WorkerScene", () => {
     expect(liveTriangles(scene, item.mesh)).toBe(origTris);
 
     // 2. 2-Point Line Cut (Keep Side B) + 1-step Undo
-    const keepBRes = await executeLineCut({ store, app: segPort(editor), item, plane, mode: "keepB", cap: true });
+    const keepBRes = await asEdit(editor, () => executeLineCut({ store, app: editor.document, item, plane, mode: "keepB", cap: true }));
     await settle(store);
     expect(keepBRes.addedItem).toBeNull();
     expect(keepBRes.report.removedTriangles).toBeGreaterThan(0);
@@ -147,15 +145,11 @@ describe("#294 Segment & Cut on WorkerScene", () => {
     const picked = [liveTris[0], liveTris[Math.floor(liveTris.length / 3)], liveTris[Math.floor((liveTris.length * 2) / 3)]];
     const seeds = picked.map((triIndex, k) => {
       const v0 = idx[triIndex * 3];
-      const col = segmentColorFor(k);
       return {
         id: k + 1,
         triIndex,
         vertexIndex: v0,
         point: [pos[v0 * 3], pos[v0 * 3 + 1], pos[v0 * 3 + 2]] as [number, number, number],
-        colorHex: col.hex,
-        colorCss: col.css,
-        label: `Segment ${k + 1}`,
       };
     });
 
@@ -165,14 +159,10 @@ describe("#294 Segment & Cut on WorkerScene", () => {
     const curvRes = segmentMeshByCurvature(pos, idx, seeds, { curvatureSensitivity: 6, smoothBoundary: true });
     expect(curvRes.counts.every((c) => c > 0)).toBe(true);
 
-    const created = await executeSeedSplit({
-      store,
-      app: segPort(editor),
-      item,
-      seeds,
-      labels: curvRes.labels,
-      keepOriginal: false,
-    });
+    const { labels } = curvRes;
+    const created = await asEdit(editor, () =>
+      executeSeedSplit({ store, app: editor.document, item, seeds, labels, keepOriginal: false }),
+    );
     await settle(store);
     expect(created.length).toBe(3);
     expect(editor.document.getSnapshot().items.length).toBe(3);
@@ -186,14 +176,25 @@ describe("#294 Segment & Cut on WorkerScene", () => {
   }, 60_000);
 });
 
-function segPort(editor: ReturnType<typeof createTestEditor>["editor"]) {
-  const doc = editor.document;
-  const ws = editor.view;
-  return {
-    adoptSceneMesh: (...a: Parameters<typeof doc.adoptSceneMesh>) => doc.adoptSceneMesh(...a),
-    setItemColor: (...a: Parameters<typeof doc.setItemColor>) => doc.setItemColor(...a),
-    removeMesh: (...a: Parameters<typeof doc.removeMesh>) => doc.removeMesh(...a),
-    getSnapshot: () => doc.getSnapshot(),
-    pushHistoryStep: (...a: Parameters<typeof ws.pushHistoryStep>) => ws.pushHistoryStep(...a),
-  };
-}
+describe("the parts of a mesh by the distance over its surface", () => {
+  it("come out the same when a call of the engine moves what a kept view reads", async () => {
+    // A strip of four squares, a unit apart in x, with a seed at each end.
+    const positions = Float32Array.from([0, 1, 2, 3, 4].flatMap((x) => [x, 0, 0, x, 1, 0]));
+    const indices = Uint32Array.from([0, 2, 4, 6].flatMap((v) => [v, v + 2, v + 3, v, v + 3, v + 1]));
+    const seeds = [
+      { triIndex: 0, vertexIndex: 0, point: [0, 0, 0] as [number, number, number] },
+      { triIndex: 7, vertexIndex: 8, point: [4, 0, 0] as [number, number, number] },
+    ];
+    const scene = {
+      inspect: {
+        geodesicDistances: (_: unknown, [from]: number[]) => {
+          indices.fill(0);
+          return Float32Array.from({ length: 10 }, (_v, k) => Math.abs(positions[3 * k] - positions[3 * from]));
+        },
+      },
+    } as unknown as WorkerScene;
+    const { labels, counts } = await segmentMeshByGeodesic(scene, {} as MeshHandle, positions, indices, seeds);
+    expect([...labels]).toEqual([0, 0, 0, 0, 1, 1, 1, 1]);
+    expect(counts).toEqual([4, 4]);
+  });
+});

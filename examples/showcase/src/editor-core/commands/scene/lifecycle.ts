@@ -3,6 +3,7 @@ import type { MeshHandle } from "fast-mesh-wasm";
 import { duplicateMesh, type MirrorAxis, mirrorMesh, type MirrorPlane } from "../../../engine/workbench-ops";
 import { liveVertexIds } from "../../../shared/domain/mesh-verts";
 import type { Item } from "../../document/editor-document";
+import { mayChange } from "../../lock-guard";
 import {
   type AsyncEditorCommand,
   type CommandContext,
@@ -20,7 +21,8 @@ interface SceneLifecycleDeps {
 export interface SceneLifecycleCommands {
   readonly duplicate: SyncEditorCommand<[mesh?: MeshHandle], Item | undefined>;
   readonly mirror: AsyncEditorCommand<[across: MirrorAxis | MirrorPlane, mesh?: MeshHandle], boolean | undefined>;
-  readonly remove: SyncEditorCommand<[meshes?: readonly MeshHandle[]], void>;
+  /** Removes those of the meshes that are not locked, and returns them. */
+  readonly remove: SyncEditorCommand<[meshes?: readonly MeshHandle[]], readonly Item[] | undefined>;
 }
 
 export function createSceneLifecycleCommands(deps: SceneLifecycleDeps): SceneLifecycleCommands {
@@ -33,12 +35,14 @@ export function createSceneLifecycleCommands(deps: SceneLifecycleDeps): SceneLif
       canExecute: (mesh) => !host.runner.busy && resolveItem(mesh) !== null,
       execute: (mesh) => {
         const target = resolveItem(mesh);
-        return host.runner.runSync({ id: "scene:duplicate", label: "Duplicate Mesh", detail: target?.name }, (ctx) => {
-          if (target === null) {
+        const step = { id: "scene:duplicate", label: "Duplicate Mesh", detail: target?.name };
+        return host.runner.runSync({ ...step, changes: [] }, (ctx) => {
+          const item = target === null ? undefined : host.document.itemOf(target.mesh);
+          if (item === undefined) {
             ctx.markNoOp();
             return undefined;
           }
-          return duplicateMesh(host.store, host.document, target) as Item;
+          return duplicateMesh(host.store, host.document, item) as Item;
         });
       },
     }),
@@ -46,16 +50,14 @@ export function createSceneLifecycleCommands(deps: SceneLifecycleDeps): SceneLif
     mirror: defineAsyncCommand({
       id: "scene:mirror",
       label: "Mirror Mesh",
-      canExecute: (_across, mesh) => {
-        const target = resolveItem(mesh);
-        return !host.runner.busy && target !== null && !target.locked;
-      },
+      canExecute: (_across, mesh) => !host.runner.busy && mayChange(resolveItem(mesh)),
       execute: async (across, mesh) => {
         const target = resolveItem(mesh);
-        if (host.runner.busy || target === null || target.locked) {
+        if (host.runner.busy || target === null) {
           return undefined;
         }
-        return host.runner.run({ id: "scene:mirror", label: "Mirror Mesh", detail: target.name }, async (ctx) => {
+        const step = { id: "scene:mirror", label: "Mirror Mesh", detail: target.name };
+        return host.runner.run({ ...step, changes: [target.mesh] }, async (ctx) => {
           const views = host.store.scene.views(target.mesh);
           if (liveVertexIds(Math.floor(views.positions().length / 3), views.indices()).length === 0) {
             ctx.markNoOp();
@@ -72,16 +74,23 @@ export function createSceneLifecycleCommands(deps: SceneLifecycleDeps): SceneLif
       label: "Remove Mesh",
       canExecute: (meshes) => !host.runner.busy && resolveItems(meshes).some((item) => !item.locked),
       execute: (meshes) => {
-        const unlocked = resolveItems(meshes).filter((item) => !item.locked);
-        if (host.runner.busy || unlocked.length === 0) {
-          return;
+        const items = resolveItems(meshes);
+        const unlocked = items.filter((item) => !item.locked);
+        // When all are locked it is asked for them all, and refused with the reason.
+        const targets = unlocked.length > 0 ? unlocked : items;
+        if (targets.length === 0) {
+          return undefined;
         }
-        const label = unlocked.length === 1 ? "Remove Mesh" : `Remove ${unlocked.length} Meshes`;
-        const detail = unlocked.length === 1 ? unlocked[0].name : `${unlocked.length} items`;
-        host.runner.runSync({ id: "scene:remove", label, detail }, () => {
-          for (const item of unlocked) {
+        const label = targets.length === 1 ? "Remove Mesh" : `Remove ${targets.length} Meshes`;
+        const detail = targets.length === 1 ? targets[0].name : `${targets.length} items`;
+        const changes = targets.map((item) => item.mesh);
+        return host.runner.runSync({ id: "scene:remove", label, detail, changes }, () => {
+          // What was asked for before this command may have taken some already.
+          const removed = changes.flatMap((mesh) => host.document.itemOf(mesh) ?? []);
+          for (const item of removed) {
             host.document.removeMesh(host.store, item, { undoable: true });
           }
+          return removed;
         });
       },
     }),

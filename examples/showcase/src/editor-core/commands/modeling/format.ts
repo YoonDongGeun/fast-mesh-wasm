@@ -29,12 +29,9 @@ export function resolveLiveItem(host: ModelingCommandHost, mesh: MeshHandle | nu
   return host.document.getSnapshot().items.find((item) => item.mesh === mesh) ?? null;
 }
 
-export function resolveMutableTarget(host: ModelingCommandHost, mesh?: MeshHandle): Item | null {
-  if (host.runner.busy) {
-    return null;
-  }
-  const target = mesh !== undefined ? resolveLiveItem(host, mesh) : resolveLiveItem(host, host.selectedItem?.mesh);
-  return target === null || target.locked ? null : target;
+/** The mesh a command is to change: the one given, or else the selected one. None while another command runs. */
+export function resolveTarget(host: ModelingCommandHost, mesh?: MeshHandle): Item | null {
+  return host.runner.busy ? null : resolveLiveItem(host, mesh !== undefined ? mesh : host.selectedItem?.mesh);
 }
 
 export function resolveLiveItems(host: ModelingCommandHost, handles: readonly MeshHandle[]): Item[] {
@@ -55,16 +52,6 @@ export function resolveLiveItems(host: ModelingCommandHost, handles: readonly Me
     }
   }
   return out;
-}
-
-export function countLiveTriangles(indices: ArrayLike<number>): number {
-  let count = 0;
-  for (let k = 0; k + 2 < indices.length; k += 3) {
-    if (indices[k] !== 0 || indices[k + 1] !== 0 || indices[k + 2] !== 0) {
-      count++;
-    }
-  }
-  return count;
 }
 
 export function meanEdgeStats(
@@ -105,33 +92,6 @@ export function signedAxisVector(axis: SignedAxis): [number, number, number] {
   const v: [number, number, number] = [0, 0, 0];
   v["xyz".indexOf(axis[1])] = axis[0] === "-" ? -1 : 1;
   return v;
-}
-
-export function sanitizeLiveTriangles(indices: ArrayLike<number>, selected: ArrayLike<number>): Uint32Array {
-  const clean: number[] = [];
-  for (let i = 0; i < selected.length; i++) {
-    const tri = selected[i];
-    const base = tri * 3;
-    if (
-      Number.isInteger(tri) &&
-      tri >= 0 &&
-      base + 2 < indices.length &&
-      !(indices[base] === 0 && indices[base + 1] === 0 && indices[base + 2] === 0)
-    ) {
-      clean.push(tri);
-    }
-  }
-  if (clean.length === 0) {
-    return new Uint32Array(0);
-  }
-  clean.sort((a, b) => a - b);
-  let unique = 1;
-  for (let i = 1; i < clean.length; i++) {
-    if (clean[i] !== clean[unique - 1]) {
-      clean[unique++] = clean[i];
-    }
-  }
-  return Uint32Array.from(clean.slice(0, unique));
 }
 
 const fmtNum = (count: number) => count.toLocaleString("en");

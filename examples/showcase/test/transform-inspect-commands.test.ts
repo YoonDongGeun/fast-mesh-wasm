@@ -3,7 +3,7 @@
 // `createSceneStore`, `Editor`, and `Editor`.
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { init, type PlacementInput, Scene } from "fast-mesh-wasm";
+import { init, type PlacementInput, Scene, type Vec3 } from "fast-mesh-wasm";
 import { createSceneStore, type SceneStore } from "fast-mesh-wasm/store";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Item } from "../src/editor-core/state/types";
@@ -17,7 +17,7 @@ import {
   applyTransform as legacyApplyTransform,
   placeMesh as legacyPlaceMesh,
   readPlacedMesh as legacyReadPlacedMesh,
-} from "../src/features/transform/ux/placement-helpers";
+} from "../src/engine/ops/placement-ops";
 import {
   moveToOrigin as legacyMoveToOrigin,
   planeToLocal as legacyPlaneToLocal,
@@ -30,6 +30,7 @@ import {
   planeToWorld as canonicalPlaneToWorld,
   worldBounds as canonicalWorldBounds,
 } from "../src/shared/domain/placement-math";
+import { fitAt } from "../src/shared/domain/primitive-fit";
 
 const cleanups: (() => void)[] = [];
 
@@ -300,6 +301,36 @@ describe("TransformCommands", () => {
     expect(editor.document.getSnapshot().symmetry).toBeNull();
   });
 
+  it("applyTransform leaves the symmetry plane and what was fitted where they are, and so do its undo and redo", async () => {
+    const { store, editor } = setup();
+    const box = addBox(store, editor, "Box", [10, 20, 30], [2, 1, 0.5]);
+    editor.select(box.mesh);
+    store.setPlacement(box.mesh, { rotation: rotZ(Math.PI / 5), translation: [5, -3, 2] });
+    await editor.commands.transform.detectSymmetry.execute();
+    await editor.commands.inspect.fitPrimitive.execute({ kind: "plane" });
+    store.setPlacement(box.mesh, { rotation: rotZ(1), translation: [-4, 7, 1] });
+
+    /** Both planes in the world: how far from its origin, and which way they face. */
+    const planes = () => {
+      const { metrology, symmetry } = editor.document.getSnapshot();
+      const matrix = store.scene.matrix4(box.mesh);
+      const plane = canonicalPlaneToWorld(matrix, symmetry!.point, symmetry!.normal);
+      const { primitive } = fitAt(metrology.fittedPrimitive!, matrix).report;
+      const face = primitive as Extract<typeof primitive, { kind: "plane" }>;
+      return [
+        [plane.point, plane.normal],
+        [face.origin, face.normal],
+      ].flatMap(([p, n]) => [...n, p[0] * n[0] + p[1] * n[1] + p[2] * n[2]]);
+    };
+    const same = planes().map((c) => expect.closeTo(c, 4));
+    expect(await editor.commands.transform.applyTransform.execute()).toBe(true);
+    expect(planes()).toEqual(same);
+    editor.undo();
+    expect(planes()).toEqual(same);
+    editor.redo();
+    expect(planes()).toEqual(same);
+  });
+
   it("mirrorAcrossSymmetry distinguishes mirrored (true), empty-mesh no-op (false), and busy skip (undefined)", async () => {
     const { scene, store, editor } = setup();
     const box = addBox(store, editor, "Box", [0, 0, 0], [1, 1, 1]);
@@ -408,23 +439,16 @@ describe("TransformCommands", () => {
     editor.undo();
     expect(scene.canUndo()).toBe(false);
 
-    const matrix = scene.matrix4(moving.mesh);
-    const srcPts: [number, number, number][] = [
-      [0, 0, 0],
-      [3, 0, 0],
-      [0, 2, 0],
-      [0, 0, 1],
+    // The same four corners on both, each in its own mesh's coordinates.
+    const corners: Vec3[] = [
+      [-1.5, -1, -0.9],
+      [1.5, -1, -0.9],
+      [-1.5, 1, -0.9],
+      [-1.5, -1, 0.1],
     ];
-    const pairs = srcPts.map((p) => ({
-      source: [
-        matrix[0] * (p[0] - 1.5) + matrix[4] * (p[1] - 1) + matrix[8] * (p[2] - 0.9) + matrix[12],
-        matrix[1] * (p[0] - 1.5) + matrix[5] * (p[1] - 1) + matrix[9] * (p[2] - 0.9) + matrix[13],
-        matrix[2] * (p[0] - 1.5) + matrix[6] * (p[1] - 1) + matrix[10] * (p[2] - 0.9) + matrix[14],
-      ] as [number, number, number],
-      target: p,
-    }));
+    const pairs = corners.map((corner) => ({ source: corner, target: corner }));
     const lm = await editor.commands.transform.landmarkAlign.execute({ pairs });
-    expect(lm).toBeDefined();
+    expect(lm?.rmse).toBeLessThan(1e-6);
     expect(editor.commands.transform.state.getSnapshot().landmarkResult).toEqual(lm);
     expect(scene.canUndo()).toBe(true);
     editor.undo();
@@ -497,7 +521,47 @@ describe("InspectCommands", () => {
     expect(scene.canUndo()).toBe(false);
   });
 
-  it("clears wave6.metrology overlays on mesh removal and reconciles deleted distance-field targets", async () => {
+  it("alignToFittedPrimitive goes by where the mesh is now, and only with the mesh it was fitted to", async () => {
+    const { store, editor } = setup();
+    const { alignToFittedPrimitive, fitPrimitive } = editor.commands.inspect;
+    const X: Vec3 = [1, 0, 0];
+    const boxOf = ({ mesh }: Item) => {
+      const box = canonicalWorldBounds(canonicalReadPlacedMesh(store.scene, mesh))!;
+      return [...box.min, ...box.max];
+    };
+    /** Where the cylinder lies along X once `between` came after its fit. */
+    const alongX = async (between: (cyl: Item) => unknown) => {
+      const cyl = addCylinder(store, editor, "Cyl", 2, 6, 24);
+      editor.select(cyl.mesh);
+      await fitPrimitive.execute({ kind: "cylinder" });
+      await between(cyl);
+      expect(await alignToFittedPrimitive.execute({ targetAxis: X })).toBeDefined();
+      return boxOf(cyl);
+    };
+    const straight = await alongX(() => {});
+    expect(straight.map(Math.abs)).toEqual([3, 2, 2, 3, 2, 2].map((c) => expect.closeTo(c, 3)));
+    const same = straight.map((c) => expect.closeTo(c, 3));
+    expect(await alongX(() => alignToFittedPrimitive.execute({ targetAxis: [0, 0, 1] }))).toEqual(same);
+    expect(await alongX(() => alignToFittedPrimitive.execute({ targetAxis: X }))).toEqual(same);
+    expect(
+      await alongX(({ mesh }) => store.setPlacement(mesh, { rotation: rotZ(1), translation: [5, -3, 2] })),
+    ).toEqual(same);
+    expect(
+      await alongX(async (cyl) => {
+        await alignToFittedPrimitive.execute({ targetAxis: [0, 0, 1] });
+        await editor.commands.transform.applyTransform.execute(cyl.mesh);
+      }),
+    ).toEqual(same);
+
+    const other = addCylinder(store, editor, "Other", 2, 6, 24);
+    const before = boxOf(other);
+    editor.select(other.mesh);
+    expect(alignToFittedPrimitive.canExecute({ targetAxis: X })).toBe(false);
+    expect(await alignToFittedPrimitive.execute({ targetAxis: X })).toBeUndefined();
+    expect(boxOf(other)).toEqual(before);
+  });
+
+  it("clears the metrology overlays on mesh removal and reconciles deleted distance-field targets", async () => {
     const { store, editor } = setup();
     const cyl = addCylinder(store, editor, "CylOverlay", 2, 6, 24);
     const target = addBox(store, editor, "DistTarget", [5, 0, 0], [1, 1, 1]);

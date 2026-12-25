@@ -1,18 +1,19 @@
 // Print Prep — Hollow Mesh section of the Modeling & Resampling panel (#236).
 import type { HollowBackend } from "fast-mesh-wasm";
-import type { Item } from "../../../editor-core/state/types";
+import type { Item } from "../../../editor-core/document/types";
 import { LengthInput } from "../../../shared/ui/LengthInput";
 import type { LengthUnit } from "../../../shared/ux/units";
-import type { usePrintPrepOps } from "../ux/use-print-prep-ops";
+import type { useHollow } from "../ux/use-hollow";
+import { PrintPrepReport } from "./PrintPrepReport";
 
 export function ModelingHollowSection(props: {
   activeItem: Item | null;
   units: LengthUnit;
-  prep: ReturnType<typeof usePrintPrepOps>;
+  hollow: ReturnType<typeof useHollow>;
   disabled: boolean;
   showHeading: boolean;
 }) {
-  const { activeItem, units, prep, disabled, showHeading } = props;
+  const { activeItem, units, hollow, disabled, showHeading } = props;
   return (
     <div className="op modeling-card" data-modeling-hollow-section>
       {showHeading ? <span className="muted">5. Print Prep — Hollow Mesh</span> : null}
@@ -23,9 +24,9 @@ export function ModelingHollowSection(props: {
             type="button"
             className="preset-chip"
             data-hollow-preset={mm}
-            aria-pressed={Math.abs(prep.hollowWallMm - mm) < 0.01}
-            disabled={disabled || prep.prepBusy !== null}
-            onClick={() => prep.setHollowWallMm(mm)}
+            aria-pressed={Math.abs(hollow.wallMm - mm) < 0.01}
+            disabled={disabled}
+            onClick={() => hollow.setWallMm(mm)}
           >
             {mm} mm
           </button>
@@ -34,10 +35,10 @@ export function ModelingHollowSection(props: {
       <label className="field">
         <span>Wall</span>
         <LengthInput
-          mm={prep.hollowWallMm}
+          mm={hollow.wallMm}
           unit={units}
           data-modeling-hollow-thickness
-          onMm={(mm) => prep.setHollowWallMm(Math.max(0.1, mm))}
+          onMm={(mm) => hollow.setWallMm(Math.max(0.1, mm))}
         />
       </label>
       <details className="inspect-accordion">
@@ -46,9 +47,9 @@ export function ModelingHollowSection(props: {
           <label className="field">
             <span>Backend</span>
             <select
-              value={prep.hollowBackend}
+              value={hollow.backend}
               data-modeling-hollow-backend
-              onChange={(e) => prep.setHollowBackend(e.target.value as HollowBackend)}
+              onChange={(e) => hollow.setBackend(e.target.value as HollowBackend)}
             >
               <option value="bvhSdf">BVH SDF</option>
               <option value="fhEdt">Fast EDT</option>
@@ -57,9 +58,9 @@ export function ModelingHollowSection(props: {
           <label className="field">
             <span>Max Voxels</span>
             <select
-              value={prep.hollowMaxVoxels}
+              value={hollow.maxVoxels}
               data-modeling-hollow-max-voxels
-              onChange={(e) => prep.setHollowMaxVoxels(Number(e.target.value))}
+              onChange={(e) => hollow.setMaxVoxels(Number(e.target.value))}
             >
               <option value={262144}>256k</option>
               <option value={524288}>512k</option>
@@ -75,17 +76,17 @@ export function ModelingHollowSection(props: {
             min={0.05}
             step={0.1}
             placeholder="Auto"
-            value={prep.hollowVoxelSizeText}
+            value={hollow.voxelSizeText}
             data-modeling-hollow-voxel-size
-            onChange={(e) => prep.setHollowVoxelSizeText(e.target.value)}
+            onChange={(e) => hollow.setVoxelSizeText(e.target.value)}
           />
         </label>
         <label className="check">
           <input
             type="checkbox"
-            checked={prep.hollowCapInnerShell}
+            checked={hollow.capInnerShell}
             data-modeling-hollow-inner-shell
-            onChange={(e) => prep.setHollowCapInnerShell(e.target.checked)}
+            onChange={(e) => hollow.setCapInnerShell(e.target.checked)}
           />
           <span>Cap inner shell (≤12k tris)</span>
         </label>
@@ -93,16 +94,17 @@ export function ModelingHollowSection(props: {
       <button
         type="button"
         className="primary modeling-primary-cta"
-        disabled={disabled || prep.prepBusy !== null}
+        disabled={disabled || activeItem?.locked}
         data-modeling-hollow-run
         onClick={() => {
           if (activeItem !== null) {
-            void prep.runHollow(activeItem);
+            void hollow.run(activeItem);
           }
         }}
       >
         Hollow Mesh
       </button>
+      <PrintPrepReport label="Hollow Mesh" report={hollow.report} />
     </div>
   );
 }

@@ -15,10 +15,11 @@ import { App } from "./app/App";
 import { registerBuiltinEditors } from "./editors/register-builtin";
 import type { Engine } from "./engine/types";
 import { Loader } from "./io/loader";
-import { loadSettings, saveSettings, settingsFromSnapshot } from "./shared/ux/settings";
-import { preloadTab } from "./app/ux/feature-chunks";
+import { preloadFirstScreen } from "./app/ux/feature-chunks";
+import { installFeatureTools } from "./app/ux/feature-tools";
 import { historyBudgetParam } from "./app/ux/history-notice";
-import { createLoaderPort, Editor, EditorTools, EditorView } from "./editor-core";
+import { createEditor } from "./app/ux/kept-settings";
+import { createLoaderPort } from "./editor-core";
 import { EditorProvider } from "./editor-core/react";
 import "./styles.css";
 
@@ -52,32 +53,14 @@ async function start(): Promise<void> {
   try {
     registerBuiltinEditors();
     const starting = createEngine();
-    // The first screen's panels, and the volume panel of the mesh it boots
-    // onto, arrive while the engine starts.
-    preloadTab("home");
-    preloadTab("volume");
+    // What the first screen needs arrives while the engine starts.
+    preloadFirstScreen();
     const { store, engine } = await starting;
-    const initialSettings = loadSettings();
-    const view = new EditorView(initialSettings);
-    const toolState = new EditorTools(initialSettings);
-    // `?decimate=0` opts out of decimate-on-load (for testing; see load/big-file.ts).
+    // `?decimate=0` opts out of decimate-on-load (for testing; see io/big-file.ts).
     // An explicit param wins over the stored prefs; otherwise they stand.
-    try {
-      const decimate = new URLSearchParams(location.search).get("decimate");
-      if (decimate !== null) {
-        view.setDecimateOnLoad(decimate !== "0");
-      }
-    } catch {
-      // The stored prefs stand.
-    }
-    // Central Editor owns store following, history tracking, tool sessions, and cleanup.
-    const editor = new Editor({ store, view, toolState });
-    // Every display change persists (prefs only: meshes stay file-based).
-    const persistSettings = () => {
-      saveSettings(settingsFromSnapshot({ ...editor.view.getSnapshot(), ...editor.toolState.getSnapshot() }));
-    };
-    editor.onDispose(editor.view.subscribe(persistSettings));
-    editor.onDispose(editor.toolState.subscribe(persistSettings));
+    const decimate = params.get("decimate");
+    const editor = createEditor(store, decimate === null ? {} : { decimateOnLoad: decimate !== "0" });
+    installFeatureTools(editor);
     const loader = new Loader(store, createLoaderPort(editor));
     root.render(
       <StrictMode>

@@ -1,22 +1,14 @@
 // The shell's pure behaviour, apart from its components: the viewport hint
 // (an armed tool speaks first, touch words on a coarse pointer), the boot
-// landing frame for a volume, the command palette's ranking and cap, and
-// the sculpt inspector's dyntopo detail readout. Expected values are
-// written out by hand (1 in = 25.4 mm).
+// landing frame for a volume, and the command palette's ranking and cap.
+// Expected values are written out by hand.
 import { describe, expect, it } from "vitest";
 import { volumeLandingBox } from "../src/app/ux/use-scene-loading";
 import { type HintState, viewportHint } from "../src/app/ux/viewport-hint";
 import type { CommandPaletteItem } from "../src/shell/ux/command-registry";
 import { filterCommands } from "../src/shell/ux/command-search";
-import { dyntopoDetailLabel } from "../src/shell/ux/use-sculpt-inspector";
 
 const IDLE: HintState = {
-  sculpting: false,
-  maskPaint: false,
-  selectTool: null,
-  deformTool: null,
-  printTool: null,
-  picking: false,
   selected: false,
   coarse: false,
 };
@@ -40,28 +32,8 @@ describe("viewport hint", () => {
     );
   });
 
-  it("puts_the_armed_tool_first", () => {
-    const all: HintState = {
-      sculpting: true,
-      maskPaint: true,
-      selectTool: "lasso",
-      deformTool: "ffdCage",
-      printTool: "drainHole",
-      picking: true,
-      selected: true,
-      coarse: true,
-    };
-    expect(viewportHint(all)).toBe("Hover any visible mesh to see brush · drag to sculpt · Esc disarms");
-    expect(viewportHint({ ...all, sculpting: false })).toBe("Hover any visible mesh · drag to paint mask · Esc disarms");
-    expect(viewportHint({ ...all, sculpting: false, maskPaint: false })).toBe("Use lasso selection on mesh · Esc disarms");
-    const deform = { ...all, sculpting: false, maskPaint: false, selectTool: null };
-    expect(viewportHint(deform)).toBe("Drag deformation handle in viewport · Esc disarms");
-    const print = { ...deform, deformTool: null };
-    expect(viewportHint(print)).toBe("Click mesh surface to punch drain hole · Esc disarms");
-    expect(viewportHint({ ...print, printTool: "placeStamp" })).toBe(
-      "Click mesh surface to align and place stamp · Esc disarms",
-    );
-    expect(viewportHint({ ...print, printTool: null })).toBe("Click the mesh to set the brush center · Esc cancels");
+  it("lets_the_open_tool_speak_first", () => {
+    expect(viewportHint({ tool: "Click Point A", selected: true, coarse: true })).toBe("Click Point A");
   });
 });
 
@@ -122,18 +94,5 @@ describe("command ranking", () => {
     expect(filterCommands(list, "lattice").map((c) => c.id)).toEqual(["a"]);
     // The match nearer the start ranks first: "Beta Tool" before "Alpha Tool".
     expect(filterCommands(list, "tool").map((c) => c.id)).toEqual(["b", "a"]);
-  });
-});
-
-describe("dyntopo detail readout", () => {
-  it("is_a_percentage_when_brush_relative", () => {
-    expect(dyntopoDetailLabel("brush-relative", 0.25, 100, "mm")).toBe("25%");
-    expect(dyntopoDetailLabel("brush-relative", 0.044, 100, "in")).toBe("4%");
-  });
-
-  it("is_a_length_on_the_mesh_otherwise", () => {
-    // 0.5 of a 50.8 mm radius: 25.4 mm, or 1 in.
-    expect(dyntopoDetailLabel("constant-detail", 0.5, 50.8, "mm")).toBe("25.4 mm");
-    expect(dyntopoDetailLabel("split-only", 0.5, 50.8, "in")).toBe("1 in");
   });
 });

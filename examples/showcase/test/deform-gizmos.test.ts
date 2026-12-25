@@ -1,72 +1,50 @@
-// Where the deform gizmos go and how big they are (#193): the FFD cage's
-// points, wireframe and sphere size, and the anchor and handle markers over
-// the live vertex positions.
-import type { FfdLatticeData } from "fast-mesh-wasm";
+// Where the deform tool's markers go and how big they are (#193).
+import type { FfdFrameData } from "fast-mesh-wasm";
 import { describe, expect, it } from "vitest";
-import { deformMarkers, latticeCage } from "../src/features/sculpt/ux/deform-gizmos";
-import { buildLatticeEdgeSegments } from "../src/features/sculpt/ux/ffd-lattice";
+import {
+  anchorPoints,
+  controlPointRadius,
+  handlePairs,
+  isDisplaced,
+  markerRadius,
+} from "../src/features/sculpt/ux/deform-gizmos";
 
-function lattice(halfExtents: [number, number, number]): FfdLatticeData {
-  return {
-    dims: [2, 3, 2],
-    basis: "bernstein",
-    frame: {
-      center: [0, 0, 0],
-      axes: [
-        [1, 0, 0],
-        [0, 1, 0],
-        [0, 0, 1],
-      ],
-      halfExtents,
-    },
-    offsets: new Float64Array(2 * 3 * 2 * 3),
-  };
-}
+const frame = (...halfExtents: [number, number, number]): FfdFrameData => ({
+  center: [0, 0, 0],
+  axes: [
+    [1, 0, 0],
+    [0, 1, 0],
+    [0, 0, 1],
+  ],
+  halfExtents,
+});
 
-describe("lattice cage", () => {
-  it("is_empty_without_a_lattice", () => {
-    const cage = latticeCage(null);
-    expect(cage.cpPoints).toEqual([]);
-    expect(cage.edgePositions.length).toBe(0);
-    expect(cage.sphereRadius).toBe(0.03);
+describe("the balls of a cage", () => {
+  it("are_sized_to_the_cage_with_a_floor", () => {
+    expect(controlPointRadius({ frame: frame(1, 2, 0.5) })).toBeCloseTo(0.09, 9);
+    expect(controlPointRadius({ frame: frame(0.1, 0.1, 0.1) })).toBe(0.015);
   });
 
-  it("draws_every_control_point_and_edge", () => {
-    const l = lattice([1, 2, 0.5]);
-    const cage = latticeCage(l);
-    expect(cage.cpPoints.length).toBe(12);
-    expect(cage.cpPoints[0]).toEqual([-1, -2, -0.5]);
-    expect(Array.from(cage.edgePositions)).toEqual(Array.from(buildLatticeEdgeSegments(l)));
-  });
-
-  it("sizes_spheres_to_the_frame_with_a_floor", () => {
-    expect(latticeCage(lattice([1, 2, 0.5])).sphereRadius).toBeCloseTo(0.09, 9);
-    expect(latticeCage(lattice([0.1, 0.1, 0.1])).sphereRadius).toBe(0.015);
+  it("know_which_one_was_moved", () => {
+    const offsets = Float64Array.of(0, 0, 0, 0, -0.2, 0, 1e-9, 0, 0);
+    expect([0, 1, 2].map((k) => isDisplaced({ offsets }, k))).toEqual([false, true, false]);
   });
 });
 
-describe("deform markers", () => {
-  it("is_empty_without_positions", () => {
-    expect(deformMarkers(null, [0], [{ vertex: 0, target: [0, 0, 0] }])).toEqual({
-      anchorPoints: [],
-      handlePairs: [],
-      markerRadius: 0.03,
-    });
+describe("the balls on vertices", () => {
+  const positions = Float32Array.from([-1, 0, 0, 1, 0, 0, 0, 1, 0]);
+
+  it("are_where_the_vertices_are_and_leave_out_numbers_that_are_none", () => {
+    expect(anchorPoints(positions, [0, 9, -1])).toEqual([[-1, 0, 0]]);
+    const handles = [
+      { vertex: 2, target: [0, 2, 0] as [number, number, number] },
+      { vertex: 4, target: [5, 5, 5] as [number, number, number] },
+    ];
+    expect(handlePairs(positions, handles)).toEqual([{ from: [0, 1, 0], to: [0, 2, 0] }]);
   });
 
-  it("marks_in_range_anchors_and_handles", () => {
-    const positions = Float32Array.from([-1, 0, 0, 1, 0, 0, 0, 1, 0]);
-    const markers = deformMarkers(positions, [0, 9], [
-      { vertex: 2, target: [0, 2, 0] },
-      { vertex: 4, target: [5, 5, 5] },
-    ]);
-    expect(markers.anchorPoints).toEqual([[-1, 0, 0]]);
-    expect(markers.handlePairs).toEqual([{ from: [0, 1, 0], to: [0, 2, 0] }]);
-    expect(markers.markerRadius).toBeCloseTo(0.05, 9);
-  });
-
-  it("sizes_markers_to_the_x_span_with_floors", () => {
-    expect(deformMarkers(Float32Array.from([0, 0, 0, 0.1, 0, 0]), [], []).markerRadius).toBe(0.015);
-    expect(deformMarkers(new Float32Array(0), [], []).markerRadius).toBe(0.025);
+  it("are_sized_to_the_mesh_with_a_floor", () => {
+    expect(markerRadius(2)).toBeCloseTo(0.05, 9);
+    expect(markerRadius(0.1)).toBe(0.015);
   });
 });

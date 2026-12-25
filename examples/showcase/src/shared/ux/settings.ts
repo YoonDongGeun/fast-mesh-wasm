@@ -3,7 +3,7 @@
 // boundary softness, repair overlays, collision mode, decimate-on-load,
 // sculpt remesh, the navigation cube's projection, scale indicator and axis
 // basis, the build plate) and the last-used heatmap sliders (the collision colour
-// scale). Meshes and projects stay file-based (see load/project.ts), and
+// scale). Meshes and projects stay file-based (see io/project.ts), and
 // volume views keep their suggested-or-Bone preset: this is prefs only,
 // so a fresh profile gets the defaults and the scripted session
 // (scripts/showcase-check.mjs) never sees stored state.
@@ -88,8 +88,8 @@ export interface ShowcaseSettings {
   heatmapFast: boolean;
   decimateOnLoad: boolean;
   /**
-   * The app's `sculptRemesh`. A new key, not the old `sculptRemesh`: that one
-   * saved the old default of `true`, which must not keep the remesh on.
+   * Whether the end of a stroke evens out the triangles around it. A new key, not the
+   * old `sculptRemesh`: that one saved the old default of `true`, which must not keep it on.
    */
   sculptEvenOut: boolean;
   sculptLiveRemesh: boolean;
@@ -99,7 +99,6 @@ export interface ShowcaseSettings {
   sculptDyntopoMode: DyntopoMode;
   /** Dynamic Topology target detail ratio (`(0.01, 2]`, fraction of brush or mesh radius) (#212). */
   sculptDyntopoDetail: number;
-  maskRadius: number;
   /** Per-brush algorithm choices (#177, #192). */
   sculptMethods: SculptMethods;
   /** Kelvinlet grab Poisson ratio in `[0, 0.5]` (#177). */
@@ -139,7 +138,6 @@ export function defaultSettings(): ShowcaseSettings {
     sculptDyntopo: false,
     sculptDyntopoMode: "brush-relative",
     sculptDyntopoDetail: 0.25,
-    maskRadius: 0.25,
     sculptMethods: {
       inflate: "averageNormal",
       smooth: "laplacian",
@@ -272,7 +270,6 @@ export function parseSettings(doc: unknown): ShowcaseSettings {
     sculptDyntopo: asBoolean(doc.sculptDyntopo, fallback.sculptDyntopo),
     sculptDyntopoMode: asLiteral(doc.sculptDyntopoMode, DYNTOPO_MODES, fallback.sculptDyntopoMode),
     sculptDyntopoDetail: asBoundedNumber(doc.sculptDyntopoDetail, fallback.sculptDyntopoDetail, 0.01, 2),
-    maskRadius: asNumber(doc.maskRadius, fallback.maskRadius, Number.MIN_VALUE),
     sculptMethods: {
       inflate: asLiteral(
         methods.inflate,
@@ -336,7 +333,7 @@ export function resetSettings(): ShowcaseSettings {
   return defaultSettings();
 }
 
-/** The app snapshot's persisted slice (structural: AppSnapshot satisfies it). */
+/** What is saved of the screen; the tools save their own settings (`ShowcaseTool.settings`). */
 export interface PersistedSnapshot {
   theme: ShowcaseTheme;
   leftVisible: boolean;
@@ -346,20 +343,9 @@ export interface PersistedSnapshot {
   wireframe: boolean;
   edgeSoftness: number;
   repairOverlays: Record<RepairOverlayKind, boolean>;
-  collisionMode: CollisionMode;
   heatmapParams: HeatmapParams | null;
   heatmapFast: boolean;
   decimateOnLoad: boolean;
-  sculptRemesh: boolean;
-  sculptLiveRemesh: boolean;
-  sculptDyntopo: boolean;
-  sculptDyntopoMode: DyntopoMode;
-  sculptDyntopoDetail: number;
-  maskRadius: number;
-  sculptMethods: SculptMethods;
-  sculptGrabPoisson: number;
-  sculptFilter: SculptFilterSettings;
-  sculptSymmetry: SculptSymmetrySettings;
   defaultUnits: LengthUnit;
   cameraProjection: CameraProjection;
   scaleIndicator: ScaleIndicator;
@@ -367,10 +353,9 @@ export interface PersistedSnapshot {
   buildPlate: BuildPlate;
 }
 
-/** Collects the snapshot's persisted slice into a storable document. */
-export function settingsFromSnapshot(snap: PersistedSnapshot): ShowcaseSettings {
+/** Collects the snapshot's persisted slice, for `saveSettings`. */
+export function settingsFromSnapshot(snap: PersistedSnapshot): Partial<ShowcaseSettings> {
   return {
-    version: SETTINGS_VERSION,
     theme: snap.theme,
     leftVisible: snap.leftVisible,
     rightVisible: snap.rightVisible,
@@ -379,20 +364,9 @@ export function settingsFromSnapshot(snap: PersistedSnapshot): ShowcaseSettings 
     wireframe: snap.wireframe,
     edgeSoftness: snap.edgeSoftness,
     repairOverlays: { ...snap.repairOverlays },
-    collisionMode: snap.collisionMode,
     heatmap: snap.heatmapParams === null ? null : { ...snap.heatmapParams },
     heatmapFast: snap.heatmapFast,
     decimateOnLoad: snap.decimateOnLoad,
-    sculptEvenOut: snap.sculptRemesh,
-    sculptLiveRemesh: snap.sculptLiveRemesh,
-    sculptDyntopo: snap.sculptDyntopo,
-    sculptDyntopoMode: snap.sculptDyntopoMode,
-    sculptDyntopoDetail: snap.sculptDyntopoDetail,
-    maskRadius: snap.maskRadius,
-    sculptMethods: { ...snap.sculptMethods },
-    sculptGrabPoisson: snap.sculptGrabPoisson,
-    sculptFilter: { ...snap.sculptFilter },
-    sculptSymmetry: { ...snap.sculptSymmetry },
     defaultUnits: snap.defaultUnits,
     cameraProjection: snap.cameraProjection,
     scaleIndicator: snap.scaleIndicator,

@@ -8,7 +8,7 @@
 // linear part (`WorldBoxTracker`): a translate drag shifts it, only a
 // rotation walks the vertices again.
 import type { MeshHandle, Scene } from "fast-mesh-wasm";
-import { useScene, useSelection } from "fast-mesh-wasm/react";
+import { useSelection } from "fast-mesh-wasm/react";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
@@ -19,9 +19,9 @@ import { formatLength, type LengthUnit } from "../../../shared/ux/units";
 import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 import { angleArc, angleDegrees, angleLabelAnchor, arcRadius, formatAngle } from "../ux/angle-measure";
 import { type Box, boxSize, linearBox, offsetBox, type InfoSpace, WorldBoxTracker } from "../ux/object-info";
-import { type NormalsMode, useObjectInfoState } from "../ux/object-info-state";
+import type { NormalsMode } from "../ux/object-info-state";
 import { boxEdges, boxLabelAnchors, faceNormalLines, usedVertices, vertexNormalLines } from "../ux/overlay-geometry";
-import { objectInfoProbe, watchMesh } from "../ux/use-object-info";
+import { objectInfoProbe, useObjectInfoState, watchMesh } from "../ux/use-object-info";
 import { makeLabelSprite } from "./label-sprite";
 
 const ANGLE_COLOR = 0xf78fb3;
@@ -52,25 +52,20 @@ export function ObjectInfoLayers(props: { scene: Scene | WorkerScene; items: rea
 
 /** Bumps once per settled geometry change of `mesh` (edits, undo, redo): what the overlays rebuild on. */
 function useGeometryVersion(mesh: MeshHandle): number {
-  const store = useScene();
+  const editor = useEditor();
   const runtime = useViewportRuntime();
   const [version, setVersion] = useState(0);
   // In a layout effect: no change slips between the render that read the buffers and the watch.
   useLayoutEffect(
     () =>
-      watchMesh(
-        store.scene,
-        mesh,
-        {
-          onSettled: (kind) => {
-            if (kind !== "placement") {
-              setVersion((v) => v + 1);
-            }
-          },
+      watchMesh({ editor, runtime }, mesh, {
+        onSettled: (kind) => {
+          if (kind !== "placement") {
+            setVersion((v) => v + 1);
+          }
         },
-        runtime,
-      ),
-    [store, mesh, runtime],
+      }),
+    [editor, mesh, runtime],
   );
   return version;
 }

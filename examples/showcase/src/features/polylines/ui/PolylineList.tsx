@@ -3,10 +3,10 @@
 // the polyline tools (shift-click adds). Nothing shows while there are none.
 import { useScene } from "fast-mesh-wasm/react";
 import { memo, useMemo } from "react";
-import { useDocument, useEditor, useView } from "../../../editor-core/react";
+import { useCommandRunner, useDocument, useEditor, useView } from "../../../editor-core/react";
 import { formatLength, type LengthUnit } from "../../../shared/ux/units";
 import { curveLength, curveReadout, curvesSphere, type Polyline } from "../ux/polyline";
-import { clickPolyline, cssColor, removePolylines } from "../ux/polyline-list";
+import { clickPolyline, cssColor, EDIT_POLYLINES, removePolylines } from "../ux/polyline-list";
 import "./polylines.css";
 
 type FocusBox = (box: { center: readonly [number, number, number]; radius: number }) => void;
@@ -64,7 +64,6 @@ const PolylineRow = memo(function PolylineRow(props: {
 }) {
   const { polyline, selected, unit, onFocusBox } = props;
   const { document } = useEditor();
-  const store = useScene();
   const length = useMemo(() => curveLength(polyline), [polyline]);
   return (
     <li className={selected ? "polyline-row selected" : "polyline-row"} data-polyline={polyline.name}>
@@ -107,16 +106,32 @@ const PolylineRow = memo(function PolylineRow(props: {
         >
           Focus
         </button>
-        <button
-          type="button"
-          className="danger"
-          title={`Remove ${polyline.name}`}
-          data-polyline-remove={polyline.name}
-          onClick={() => removePolylines(document, store, [polyline.id])}
-        >
-          Remove
-        </button>
+        <RemoveButton polyline={polyline} />
       </div>
     </li>
   );
 });
+
+/** On its own, so that a command that starts or ends draws only the buttons again. */
+function RemoveButton(props: { polyline: Polyline }) {
+  const { id, name } = props.polyline;
+  const { document, runner } = useEditor();
+  const store = useScene();
+  const { busy } = useCommandRunner();
+  return (
+    <button
+      type="button"
+      className="danger"
+      title={`Remove ${name}`}
+      data-polyline-remove={name}
+      disabled={busy}
+      onClick={() =>
+        runner.runSync({ label: EDIT_POLYLINES, detail: name, changes: [] }, () =>
+          removePolylines(document, store, [id]),
+        )
+      }
+    >
+      Remove
+    </button>
+  );
+}

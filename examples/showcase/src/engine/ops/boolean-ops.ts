@@ -1,4 +1,5 @@
-// Pairwise and N-way Boolean CSG operations across synchronous `Scene` and `WorkerScene`.
+// Pairwise and N-way Boolean CSG operations across synchronous `Scene` and `WorkerScene`,
+// inside the caller's edit.
 import type { BooleanMethod, BooleanOp, BooleanOptions, CsgNode, MeshHandle } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { bounds } from "../../io/mesh-data";
@@ -12,10 +13,10 @@ import {
   localToWorld,
   remapCorners,
 } from "./batch-boolean-plan";
+import { trianglesOf } from "./live-triangles";
 import {
   applyPlacementToStore,
   extractLiveMeshData,
-  inOneStep,
   loadedFromSnapshot,
 } from "./mesh-snapshot";
 
@@ -38,20 +39,10 @@ export interface BooleanRunResult {
   triangles: number;
 }
 
-function countLiveTriangles(indices: ArrayLike<number>): number {
-  let count = 0;
-  for (let k = 0; k + 2 < indices.length; k += 3) {
-    if (indices[k] !== 0 || indices[k + 1] !== 0 || indices[k + 2] !== 0) {
-      count++;
-    }
-  }
-  return count;
-}
-
 /**
  * Runs Boolean CSG (`union` | `intersect` | `subtract`) on both sync `Scene`
- * and `WorkerScene`, as one undo step: undo removes the result mesh
- * (`keepOriginals`), or restores the target and brings the source back.
+ * and `WorkerScene`: into a new mesh (`keepOriginals`), or into the target,
+ * the source removed.
  */
 export async function runBooleanCsg(params: {
   store: SceneStore;
@@ -71,36 +62,30 @@ export async function runBooleanCsg(params: {
 
   if (keepOriginals) {
     const snap = extractLiveMeshData(scene, target.mesh);
-    const { copy, resultMesh } = await inOneStep(store, app, async () => {
-      const made = app.addMesh(
-        store,
-        {
-          name: `${target.name} ${label} ${source.name}`,
-          ...loadedFromSnapshot(snap),
-          ...(snap.colors ? { colors: snap.colors } : {}),
-          ...(snap.uvs ? { uvs: snap.uvs } : {}),
-          volumeId: null,
-          preset: null,
-        },
-        { undoable: true },
-      );
-      applyPlacementToStore(store, made.mesh, snap.placement);
-      const result = await booleanDomain(made.mesh, source.mesh, op);
-      return { copy: made, resultMesh: result };
-    });
-    const liveCount = countLiveTriangles(scene.views(resultMesh).indices());
+    const copy = app.addMesh(
+      store,
+      {
+        name: `${target.name} ${label} ${source.name}`,
+        ...loadedFromSnapshot(snap),
+        ...(snap.colors ? { colors: snap.colors } : {}),
+        ...(snap.uvs ? { uvs: snap.uvs } : {}),
+        volumeId: null,
+        preset: null,
+      },
+      { undoable: true },
+    );
+    applyPlacementToStore(store, copy.mesh, snap.placement);
+    const resultMesh = await booleanDomain(copy.mesh, source.mesh, op);
+    const liveCount = trianglesOf(scene, resultMesh);
     selectMesh(app, (m) => store.select(m), store.getSnapshot().selection, resultMesh, false);
     return { mesh: resultMesh, name: copy.name, triangles: liveCount };
   }
 
-  const resultMesh = await inOneStep(store, app, async () => {
-    const result = await booleanDomain(target.mesh, source.mesh, op);
-    if (source.mesh !== target.mesh) {
-      app.removeMesh(store, source);
-    }
-    return result;
-  });
-  const liveCount = countLiveTriangles(scene.views(resultMesh).indices());
+  const resultMesh = await booleanDomain(target.mesh, source.mesh, op);
+  if (source.mesh !== target.mesh) {
+    app.removeMesh(store, source);
+  }
+  const liveCount = trianglesOf(scene, resultMesh);
   selectMesh(app, (m) => store.select(m), store.getSnapshot().selection, resultMesh, false);
   return { mesh: resultMesh, name: target.name, triangles: liveCount };
 }
@@ -115,7 +100,7 @@ export interface BatchBooleanRunResult {
 /**
  * Replaces `mesh`'s live geometry with world-space `positions` and compact
  * triangle `corners`: a clear-and-add edit, then the triangles over the new
- * vertex ids (two edits, so the caller's step makes them one undo step).
+ * vertex ids.
  */
 async function writeWorldGeometry(
   store: SceneStore,
@@ -137,13 +122,11 @@ async function writeWorldGeometry(
  * The N-way boolean (#254) over `inputs`, the primary first, through
  * `boolean.booleanBatch` on either scene (`op` folds every input, or takes
  * the others from the primary; see `batchBooleanTree`). The engine writes
- * the result to a scratch mesh, read and removed here; then, as one undo
- * step:
+ * the result to a scratch mesh, read and removed here; then:
  *
- * - `keepInputs`: the result is added as a new mesh. Undo removes it; the
- *   inputs never change.
+ * - `keepInputs`: the result is added as a new mesh; the inputs never change.
  * - otherwise the primary takes the result in place (keeping its name and
- *   placement) and the other inputs are removed. Undo restores every input.
+ *   placement) and the other inputs are removed.
  *
  * An empty result (inputs that do not overlap, say) throws before anything
  * changes.
@@ -199,12 +182,10 @@ export async function runBatchBoolean(params: {
   }
 
   const [primary, ...others] = inputs;
-  await inOneStep(store, app, async () => {
-    await writeWorldGeometry(store, primary.mesh, positions, corners);
-    for (const other of others) {
-      app.removeMesh(store, other);
-    }
-  });
+  await writeWorldGeometry(store, primary.mesh, positions, corners);
+  for (const other of others) {
+    app.removeMesh(store, other);
+  }
   selectMesh(app, (m) => store.select(m), store.getSnapshot().selection, primary.mesh, false);
   return { mesh: primary.mesh, name: primary.name, triangles };
 }

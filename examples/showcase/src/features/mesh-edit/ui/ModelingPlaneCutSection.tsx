@@ -1,7 +1,7 @@
 // Destructive Plane Cut section of the Modeling & Resampling panel: axis
 // selection, custom normal scrub inputs, offset, cap toggle, and keep side,
 // bound directly to `editor.commands.modeling.planeCut`.
-import { useEditor, useEditorStore } from "../../../editor-core/react";
+import { useEditor, useStoreSlice } from "../../../editor-core/react";
 import type { Item } from "../../../editor-core/state/types";
 import { LengthInput } from "../../../shared/ui/LengthInput";
 import { ScrubInput } from "../../../shared/ui/ScrubInput";
@@ -17,7 +17,7 @@ export function ModelingPlaneCutSection(props: {
   const { activeItem, units, cutBounds, disabled, showHeading } = props;
   const editor = useEditor();
   const cmd = editor.commands.modeling;
-  const m = useEditorStore(cmd.state, (s) => s);
+  const m = useStoreSlice(cmd.state, (s) => s);
   const canCut = activeItem !== null && cmd.planeCut.canExecute({ mesh: activeItem.mesh });
 
   const setCutNormalComponent = (idx: number, text: string) => {

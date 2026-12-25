@@ -8,7 +8,7 @@ import type { Editor } from "../src/editor-core";
 // - #298: Modeling & Deform visual cards, Simplify/Hollow/Remesh/FFD presets & Advanced accordions
 // - #299: Persistent ViewportColorbar, inline Analyze Group metrics & simplified CollisionPanel
 // - #300: Voxel Editor crosshair HU readouts, anatomical HU preset cards & live isosurface coverage
-// - #301: Quick Tool Search (Ctrl+K), categorized Shortcut HUD & contextual viewport hints
+// - #301: Quick Tool Search (Ctrl+K) & categorized Shortcut HUD
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { SceneProvider } from "fast-mesh-wasm/react";
@@ -17,28 +17,25 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { init, Scene } from "../../../packages/fast-mesh-wasm/dist/web.js";
-import { viewportHint } from "../src/app/ux/viewport-hint";
 import { ViewportColorbar } from "../src/editors/mesh/ViewportColorbar";
 import { ViewportQuickBar } from "../src/editors/mesh/ViewportQuickBar";
 import { ViewportSelectionBar } from "../src/editors/mesh/ViewportSelectionBar";
 import { VoxelEditorWorkspace } from "../src/editors/voxel/VoxelEditor";
 import { CollisionPanel } from "../src/features/collision/ui/CollisionPanel";
 import { EditorProvider } from "../src/editor-core/react";
-import { createTestEditor } from "./helpers/editor-harness";
+import { asEdit, createTestEditor } from "./helpers/editor-harness";
 import { ModelingPanel } from "../src/features/mesh-edit/ui/ModelingPanel";
 import { SegmentCutPanel } from "../src/features/mesh-edit/ui/SegmentCutPanel";
 import {
   computeScreenLineCutPlane,
   executeLineCut,
   executeSeedSplit,
-  segmentColorFor,
   segmentMeshByCurvature,
   segmentMeshByGeodesic,
 } from "../src/features/mesh-edit/ux/segment-cut";
 import { RepairPanel } from "../src/features/mesh-repair/ui/RepairPanel";
 import { DeformPanel } from "../src/features/sculpt/ui/DeformPanel";
 import { SelectPanel } from "../src/features/select/ui/SelectPanel";
-import { writeMeshFaceSelection } from "../src/features/select/ux/face-selection-ops";
 import { AlignPanel } from "../src/features/transform/ui/AlignPanel";
 import { TransformPanel } from "../src/features/transform/ui/TransformPanel";
 import type { Engine } from "../src/app/App";
@@ -125,7 +122,7 @@ describe("#294 — 2-Point Segment & Cut (Line Split & Multi-Point Curvature / G
   it("executes 2-Point Line Cut split into 2 meshes in 1 atomic Undo step on real WASM Scene", async () => {
     const scene = new Scene();
     const store = createSceneStore(scene);
-    const { editor } = createTestEditor();
+    const { editor } = createTestEditor({ store });
     cleanups.push(() => {
       store.dispose();
       scene.free();
@@ -142,14 +139,9 @@ describe("#294 — 2-Point Segment & Cut (Line Split & Multi-Point Curvature / G
     const origTris = countLive(scene.views(item.mesh).indices());
     const plane = computeScreenLineCutPlane([0, -3, 0], [0, 3, 0], [0, 0, -1])!;
 
-    const { report, addedItem } = await executeLineCut({
-      store,
-      app: segPort(editor),
-      item,
-      plane,
-      mode: "split",
-      cap: true,
-    });
+    const { report, addedItem } = await asEdit(editor, () =>
+      executeLineCut({ store, app: editor.document, item, plane, mode: "split", cap: true }),
+    );
     expect(report.keptTriangles).toBeGreaterThan(0);
     expect(report.removedTriangles).toBeGreaterThan(0);
     expect(addedItem).not.toBeNull();
@@ -165,7 +157,7 @@ describe("#294 — 2-Point Segment & Cut (Line Split & Multi-Point Curvature / G
   it("partitions a mesh cleanly with 2+ seed points (3 seeds) using curvature-aware watershed AND WASM geodesic", async () => {
     const scene = new Scene();
     const store = createSceneStore(scene);
-    const { editor } = createTestEditor();
+    const { editor } = createTestEditor({ store });
     cleanups.push(() => {
       store.dispose();
       scene.free();
@@ -183,15 +175,11 @@ describe("#294 — 2-Point Segment & Cut (Line Split & Multi-Point Curvature / G
     const t2 = Math.floor((triCount * 2) / 3);
     const seeds = [t0, t1, t2].map((triIndex, k) => {
       const v0 = idx[triIndex * 3];
-      const col = segmentColorFor(k);
       return {
         id: k + 1,
         triIndex,
         vertexIndex: v0,
         point: [pos[v0 * 3], pos[v0 * 3 + 1], pos[v0 * 3 + 2]] as [number, number, number],
-        colorHex: col.hex,
-        colorCss: col.css,
-        label: `Segment ${k + 1}`,
       };
     });
 
@@ -212,14 +200,10 @@ describe("#294 — 2-Point Segment & Cut (Line Split & Multi-Point Curvature / G
     expect(geoRes.counts.every((c) => c > 0)).toBe(true);
 
     // Split into 3 individual meshes in 1 atomic Undo step
-    const created = await executeSeedSplit({
-      store,
-      app: segPort(editor),
-      item,
-      seeds,
-      labels: curvRes.labels,
-      keepOriginal: false,
-    });
+    const { labels } = curvRes;
+    const created = await asEdit(editor, () =>
+      executeSeedSplit({ store, app: editor.document, item, seeds, labels, keepOriginal: false }),
+    );
     expect(created.length).toBe(3);
     expect(editor.document.getSnapshot().items.length).toBe(3);
 
@@ -286,13 +270,10 @@ describe("#294 — 2-Point Segment & Cut (Line Split & Multi-Point Curvature / G
       scene.free();
     });
     addBoxItem(scene, store, editor, "Jaw.stl");
+    editor.openTool("segmentCut");
 
     const host = await mount(
-      createElement(
-        SceneProvider,
-        { store },
-        createElement(EditorProvider, { editor }, createElement(SegmentCutPanel, { scene })),
-      ),
+      createElement(SceneProvider, { store }, createElement(EditorProvider, { editor }, createElement(SegmentCutPanel))),
     );
     expect(host.querySelector("[data-segment-line-section]")).not.toBeNull();
     const seedTab = host.querySelector('[data-segment-mode="seeds"]') as HTMLButtonElement;
@@ -301,7 +282,7 @@ describe("#294 — 2-Point Segment & Cut (Line Split & Multi-Point Curvature / G
     expect(host.querySelector('[data-segment-algorithm="curvature"]')?.getAttribute("aria-pressed")).toBe("true");
     const geoBtn = host.querySelector('[data-segment-algorithm="geodesic"]') as HTMLButtonElement;
     await act(async () => geoBtn.click());
-    expect(editor.toolState.getSnapshot().segmentCut.algorithm).toBe("geodesic");
+    expect(geoBtn.getAttribute("aria-pressed")).toBe("true");
   });
 });
 
@@ -337,9 +318,9 @@ describe("#295, #296, #297, #298, #299 — Mesh Editor UX Overhaul Panels & View
 
     const holesBadge = host.querySelector('[data-repair-health-badge="holes"]') as HTMLButtonElement | null;
     expect(holesBadge).not.toBeNull();
-    const before = editor.toolState.getSnapshot().repairOverlays.holes;
+    const before = editor.view.getSnapshot().repairOverlays.holes;
     await act(async () => holesBadge!.click());
-    expect(editor.toolState.getSnapshot().repairOverlays.holes).toBe(!before);
+    expect(editor.view.getSnapshot().repairOverlays.holes).toBe(!before);
   });
 
   it("#296: renders SelectPanel visual icon cards and shows ViewportSelectionBar when faces are selected", async () => {
@@ -364,7 +345,7 @@ describe("#295, #296, #297, #298, #299 — Mesh Editor UX Overhaul Panels & View
           createElement(
             "div",
             null,
-            createElement(SelectPanel, { store, inDrawer: true }),
+            createElement(SelectPanel),
             createElement(ViewportSelectionBar, {}),
           ),
         ),
@@ -375,7 +356,7 @@ describe("#295, #296, #297, #298, #299 — Mesh Editor UX Overhaul Panels & View
     expect(host.querySelector("[data-viewport-selection-bar]")).toBeNull();
 
     await act(async () => {
-      writeMeshFaceSelection(editor.toolState, item.id, Uint32Array.from([0, 1, 2, 3]));
+      editor.document.setSelectedFaces(item.id, Uint32Array.from([0, 1, 2, 3]));
     });
     const bar = host.querySelector("[data-viewport-selection-bar]");
     expect(bar).not.toBeNull();
@@ -403,7 +384,6 @@ describe("#295, #296, #297, #298, #299 — Mesh Editor UX Overhaul Panels & View
     addBoxItem(scene, store, editor, "B.stl");
     store.select(a.mesh);
 
-    const onSetMode = vi.fn();
     const onResetView = vi.fn();
     const host = await mount(
       createElement(
@@ -415,8 +395,8 @@ describe("#295, #296, #297, #298, #299 — Mesh Editor UX Overhaul Panels & View
           createElement(
             "div",
             null,
-            createElement(ViewportQuickBar, {mode: "translate", wireframe: false, onSetMode, onResetView }),
-            createElement(TransformPanel, { mode: "translate", onMode: onSetMode }),
+            createElement(ViewportQuickBar, { mode: "translate", wireframe: false, onResetView }),
+            createElement(TransformPanel, { mode: "translate", onMode: () => {} }),
             createElement(AlignPanel),
           ),
         ),
@@ -426,12 +406,12 @@ describe("#295, #296, #297, #298, #299 — Mesh Editor UX Overhaul Panels & View
     await act(async () => {
       (host.querySelector('[data-vqb-action="rotate"]') as HTMLButtonElement).click();
     });
-    expect(onSetMode).toHaveBeenCalledWith("rotate");
+    expect(editor.view.getSnapshot().gizmoMode).toBe("rotate");
 
     await act(async () => {
       (host.querySelector('[data-vqb-action="segment"]') as HTMLButtonElement).click();
     });
-    expect(editor.view.getSnapshot().activeTool).toBe("segmentCut");
+    expect(editor.toolbox.getSnapshot().tool).toBe("segmentCut");
 
     expect(host.querySelector('[data-transform-card="center"]')).not.toBeNull();
     expect(host.querySelector('[data-transform-card="lay-flat"]')).not.toBeNull();
@@ -464,7 +444,7 @@ describe("#295, #296, #297, #298, #299 — Mesh Editor UX Overhaul Panels & View
             "div",
             null,
             createElement(ModelingPanel),
-            createElement(DeformPanel, { store }),
+            createElement(DeformPanel),
           ),
         ),
       ),
@@ -505,11 +485,12 @@ describe("#295, #296, #297, #298, #299 — Mesh Editor UX Overhaul Panels & View
 
     // Inspect Color Map colorbar takes priority when active
     await act(async () => {
-      editor.toolState.setActiveColorbar({
+      editor.document.setActiveColorbar({
         title: "Deviation",
         unit: "mm",
         gradient: "linear-gradient(to top, blue, red)",
         ticks: ["+1.00 mm", "-1.00 mm"],
+        band: null,
       });
     });
     expect(cbHost.querySelector('[data-viewport-colorbar="inspect"]')?.textContent).toContain("Deviation");
@@ -601,7 +582,7 @@ describe("#300 & #301 — Voxel HU Presets / Crosshair Readouts & Quick Tool Sea
     await act(async () => {
       (host.querySelector('[data-hu-preset="teeth"]') as HTMLButtonElement).click();
     });
-    const mpr = editor.toolState.getSnapshot().volumeMpr!;
+    const mpr = editor.view.getSnapshot().volumeMpr!;
     expect(mpr.isoThreshold).toBe(1200);
     expect(mpr.showIsoPreview).toBe(true);
   });
@@ -617,7 +598,6 @@ describe("#300 & #301 — Voxel HU Presets / Crosshair Readouts & Quick Tool Sea
       ortho: false,
       units: "mm",
       onSelectItem: vi.fn(),
-      onSetMode: vi.fn(),
       onResetView: vi.fn(),
       onUndo: vi.fn(),
       onRedo: vi.fn(),
@@ -627,7 +607,7 @@ describe("#300 & #301 — Voxel HU Presets / Crosshair Readouts & Quick Tool Sea
     const segMatches = filterCommands(cmds, "segment");
     expect(segMatches[0]?.id).toBe("tool:segment-cut");
     segMatches[0].run();
-    expect(editor.view.getSnapshot().activeTool).toBe("segmentCut");
+    expect(editor.toolbox.getSnapshot().tool).toBe("segmentCut");
 
     const voxelMatches = filterCommands(cmds, "voxel");
     expect(voxelMatches.some((c) => c.id === "editor:voxel")).toBe(true);
@@ -637,35 +617,7 @@ describe("#300 & #301 — Voxel HU Presets / Crosshair Readouts & Quick Tool Sea
     const hollowMatches = filterCommands(cmds, "hollow");
     expect(hollowMatches.some((c) => c.id === "tool:hollow-mesh")).toBe(true);
 
-    // Contextual viewport hints
-    expect(
-      viewportHint({
-        sculpting: false,
-        maskPaint: false,
-        selectTool: null,
-        deformTool: null,
-        printTool: null,
-        picking: false,
-        segmentCut: { armed: true, mode: "seeds", pointCount: 3 },
-        activeTool: "segmentCut",
-        selected: true,
-        coarse: false,
-      }),
-    ).toContain("Smart Segment (3 seeds)");
-
     const helpHost = await mount(createElement(HelpOverlay, { onClose: vi.fn(), onStartTour: vi.fn() }));
     expect(helpHost.querySelectorAll(".help-group").length).toBe(3);
   });
 });
-
-function segPort(editor: Editor) {
-  const doc = editor.document;
-  const ws = editor.view;
-  return {
-    adoptSceneMesh: (...a: Parameters<typeof doc.adoptSceneMesh>) => doc.adoptSceneMesh(...a),
-    setItemColor: (...a: Parameters<typeof doc.setItemColor>) => doc.setItemColor(...a),
-    removeMesh: (...a: Parameters<typeof doc.removeMesh>) => doc.removeMesh(...a),
-    getSnapshot: () => doc.getSnapshot(),
-    pushHistoryStep: (...a: Parameters<typeof ws.pushHistoryStep>) => ws.pushHistoryStep(...a),
-  };
-}

@@ -4,8 +4,9 @@
 // extra counts read from the mesh's buffers, and click-to-focus on one
 // hotspot.
 import type { Analysis, MeshHandle, RepairOp, SelfIntersectionMode } from "fast-mesh-wasm";
-import type { EditorTools } from "../../../editor-core/state/editor-tools";
+import type { Editor } from "../../../editor-core";
 import { formatHealerDelta, healerCountsOf, type HealerMeshViews } from "../../../shared/domain/healer-metrics";
+import { worldPoint } from "../../../shared/domain/placement-math";
 import {
   countHealerOverlays,
   type DefectHotspot,
@@ -135,16 +136,24 @@ export function readHealerDefects(
   }
 }
 
-/** Focuses the camera on `spot`, turning on the overlay that draws its kind. */
+/** How much of the picture's half a defect takes up, at most: some of the mesh around it shows too. */
+const DEFECT_SHARE = 0.7;
+
+/** Points the camera at `spot` where it is now, and shows the marks of its kind. */
 export function focusDefectHotspot(
-  tools: Pick<EditorTools, "setHealerOverlay" | "setRepairOverlay" | "focusDefect">,
+  { store, scene, view }: Pick<Editor, "store" | "scene" | "view">,
   mesh: MeshHandle,
   spot: DefectHotspot,
 ): void {
   if (isHealerOverlayKind(spot.kind)) {
-    tools.setHealerOverlay(spot.kind, true);
+    view.setHealerOverlay(spot.kind, true);
   } else {
-    tools.setRepairOverlay(spot.kind, true);
+    view.setRepairOverlay(spot.kind, true);
   }
-  tools.focusDefect(mesh, spot.center, spot.radius);
+  const m = store.scene.matrix4(mesh);
+  const scale = Math.max(...[0, 4, 8].map((k) => Math.hypot(m[k], m[k + 1], m[k + 2])));
+  scene.camera.focusBox({
+    center: worldPoint(m, ...spot.center),
+    radius: (Math.max(spot.radius, 0.05) * scale) / DEFECT_SHARE,
+  });
 }

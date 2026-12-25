@@ -1,17 +1,16 @@
 // Named mesh groups in the scene: each coloured group as a contact group of
 // its live members (`store.setContactGroup`, one id per group, released when
-// no longer wanted), each group's collision response override applied to
-// every pair of its members, and the group actions (show or hide all its
-// members, ungroup, remove its meshes: one undo step).
+// no longer wanted), their live gaps and overlaps, and the mode each group has
+// of its own (`collision-rules`).
 import type { CollisionMode, MeshHandle } from "fast-mesh-wasm";
 import { useScene } from "fast-mesh-wasm/react";
 import { contactHeatmap } from "fast-mesh-wasm/store";
 import { useEffect, useRef, useState } from "react";
 import type { Item } from "../../../editor-core/document/types";
-import { useDocument, useEditor, useToolState, useView } from "../../../editor-core/react";
-import type { Wave6CollisionState } from "../../../editor-core/state/types";
-import { buildCollisionRule, clampTolerance, collisionRuleSignature, meshScale } from "./collision-math";
+import { useDocument, useEditor, useStoreSlice } from "../../../editor-core/react";
+import { clampTolerance, meshScale } from "./collision-math";
 import { useHasCollisionController } from "./collision-controller";
+import { collisionRulesOf } from "./collision-rules";
 import { liveMembers, type NamedGroup } from "./groups";
 import type { Heatmap } from "./use-heatmap-settings";
 
@@ -35,127 +34,51 @@ export interface AnalyzeGroupMetrics {
   readonly intersecting: boolean;
 }
 
+/** One object, so that setting it again draws nothing. */
+const NO_METRICS: Record<number, AnalyzeGroupMetrics> = {};
+
 /**
- * The named groups' scene wiring. `groupRules` holds each group's response
- * override (none: the default rule); `setGroupCollisionMode` sets or clears
- * one, and `ungroup` clears it first. A group whose meshes were removed keeps
- * it for their way back.
+ * The named groups' scene wiring. `groupRules` holds the modes that groups have
+ * of their own, `defaultMode` the one of the others.
  */
 export function useNamedGroups(): {
-  items: readonly Item[];
   groups: readonly NamedGroup<MeshHandle>[];
-  collision: Wave6CollisionState;
-  groupRules: Record<number, CollisionMode>;
+  defaultMode: CollisionMode;
+  groupRules: Readonly<Record<number, CollisionMode>>;
   groupMetrics: Record<number, AnalyzeGroupMetrics>;
-  setGroupCollisionMode: (groupId: number, members: readonly MeshHandle[], mode: CollisionMode | "default") => void;
-  setVisible: (members: readonly MeshHandle[], visible: boolean) => void;
-  ungroup: (groupId: number, members: readonly MeshHandle[]) => void;
-  removeGroupMeshes: (members: readonly MeshHandle[]) => void;
+  setGroupCollisionMode: (groupId: number, mode: CollisionMode | "default") => void;
+  ungroup: (groupId: number) => void;
 } {
-  const { document } = useEditor();
+  const editor = useEditor();
   const store = useScene();
   const items = useDocument((s) => s.items);
   const groups = useDocument((s) => s.meshGroups);
-  const collision = useToolState((s) => s.wave6.collision);
-  const collisionMode = useToolState((s) => s.collisionMode);
-  const activeTool = useView((s) => s.activeTool);
+  const defaultMode = useDocument((s) => s.collisionRule.mode);
+  const collisionMode = useDocument((s) => s.collisionMode);
+  const activeTool = useStoreSlice(editor.toolbox, (s) => s.tool);
   const hasCollisionController = useHasCollisionController();
   const collisionGroupActive = hasCollisionController
     ? collisionMode === "group"
     : activeTool === "collision" && collisionMode === "group";
   const panelGroupMembers = useDocument((s) => s.group.members);
-  const [groupRules, setGroupRules] = useState<Record<number, CollisionMode>>({});
-  const [groupMetrics, setGroupMetrics] = useState<Record<number, AnalyzeGroupMetrics>>({});
-  const [sceneTick, setSceneTick] = useState(0);
-  const lastGroupSigRef = useRef(new Map<number, string>());
-  const lastSceneRef = useRef<object | null>(store.scene);
+  const groupRules = useStoreSlice(collisionRulesOf(editor), (s) => s.groups);
+  const [groupMetrics, setGroupMetrics] = useState(NO_METRICS);
+  const [memberTick, setMemberTick] = useState(0);
 
-  if (lastSceneRef.current !== store.scene) {
-    lastSceneRef.current = store.scene;
-    lastGroupSigRef.current.clear();
-  }
-
+  // Listeners run on every frame, changed or not: only a change of a group's own
+  // mesh is one for the readouts below.
   useEffect(() => {
-    const unsub = store.scene.onChanges(() => setSceneTick((t) => t + 1));
-    return unsub;
-  }, [store.scene]);
-
-  function syncGroupPairRules(groupId: number, members: readonly MeshHandle[], mode: CollisionMode | "default") {
-    if (mode === "default") {
-      lastGroupSigRef.current.delete(groupId);
-      for (let i = 0; i < members.length; i++) {
-        for (let j = i + 1; j < members.length; j++) {
-          void store.scene.clearCollisionRule?.(members[i], members[j]);
-        }
-      }
+    const members = new Set(groups.flatMap((g) => g.members));
+    if (members.size === 0) {
       return;
     }
-    const rule = buildCollisionRule(collision, { mode });
-    const ids = members.map((m) => items.find((i) => i.mesh === m)?.id);
-    const sig = `${ids.join(",")}|${collisionRuleSignature(rule)}`;
-    if (lastGroupSigRef.current.get(groupId) === sig) {
-      return;
-    }
-    lastGroupSigRef.current.set(groupId, sig);
-    for (let i = 0; i < members.length; i++) {
-      for (let j = i + 1; j < members.length; j++) {
-        store.scene.setCollisionRule?.(members[i], members[j], rule);
+    return store.scene.onChanges((changes) => {
+      if (changes.some((c) => members.has(c.mesh))) {
+        setMemberTick((t) => t + 1);
       }
-    }
-  }
-
-  function setGroupCollisionMode(groupId: number, members: readonly MeshHandle[], mode: CollisionMode | "default") {
-    syncGroupPairRules(groupId, members, mode);
-    setGroupRules((prev) => {
-      if (mode === "default") {
-        if (!(groupId in prev)) {
-          return prev;
-        }
-        const next = { ...prev };
-        delete next[groupId];
-        return next;
-      }
-      return { ...prev, [groupId]: mode };
     });
-  }
+  }, [store.scene, groups]);
 
-  useEffect(() => {
-    const activeIds = new Set(groups.map((g) => g.id));
-    for (const key of lastGroupSigRef.current.keys()) {
-      if (!activeIds.has(key)) {
-        lastGroupSigRef.current.delete(key);
-      }
-    }
-    setGroupRules((prev) => {
-      let changed = false;
-      const next: Record<number, CollisionMode> = {};
-      for (const [rawId, mode] of Object.entries(prev)) {
-        const id = Number(rawId);
-        if (activeIds.has(id)) {
-          next[id] = mode;
-        } else {
-          changed = true;
-        }
-      }
-      return changed ? next : prev;
-    });
-  }, [groups]);
-
-  useEffect(() => {
-    for (const g of groups) {
-      const mode = groupRules[g.id];
-      if (!mode) {
-        continue;
-      }
-      const live = liveMembers(g.members, items);
-      if (live.length >= 2) {
-        syncGroupPairRules(g.id, live, mode);
-      } else {
-        // The rules are set again when undo brings a member back.
-        lastGroupSigRef.current.delete(g.id);
-      }
-    }
-  }, [collision, groups, groupRules, items, store]);
   // The contact-group ids currently applied: released before any newly wanted
   // group claims an overlapping mesh so SceneStore never rejects duplicate claims.
   const applied = useRef(new Set<number>());
@@ -217,7 +140,7 @@ export function useNamedGroups(): {
   // Compute live inline Min Gap / Max Overlap readouts for each Analyze Group (#299).
   useEffect(() => {
     if (groups.length === 0) {
-      setGroupMetrics({});
+      setGroupMetrics(NO_METRICS);
       return;
     }
     let cancelled = false;
@@ -286,37 +209,15 @@ export function useNamedGroups(): {
     return () => {
       cancelled = true;
     };
-  }, [groups, items, sceneTick, store.scene]);
-
-  const setVisible = (members: readonly MeshHandle[], visible: boolean) => {
-    for (const m of members) {
-      store.setDisplay(m, { visible });
-    }
-  };
-  const removeGroupMeshes = (members: readonly MeshHandle[]) => {
-    // One undo step brings them all back.
-    store.beginStep();
-    try {
-      for (const item of items.filter((i) => members.includes(i.mesh))) {
-        document.removeMesh(store, item);
-      }
-    } finally {
-      store.endStep();
-    }
-  };
+  }, [groups, items, memberTick, store.scene]);
 
   return {
-    items,
     groups,
-    collision,
+    defaultMode,
     groupRules,
     groupMetrics,
-    setGroupCollisionMode,
-    setVisible,
-    ungroup: (groupId, members) => {
-      setGroupCollisionMode(groupId, members, "default");
-      document.removeGroup(groupId);
-    },
-    removeGroupMeshes,
+    setGroupCollisionMode: (groupId, mode) =>
+      collisionRulesOf(editor).setGroupMode(groupId, mode === "default" ? null : mode),
+    ungroup: (groupId) => editor.commands.scene.removeGroup.execute(groupId),
   };
 }

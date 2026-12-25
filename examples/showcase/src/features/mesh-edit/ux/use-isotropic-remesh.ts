@@ -4,7 +4,7 @@
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { useEffect, useRef, useState } from "react";
 import type { Item } from "../../../editor-core/state/types";
-import { useCommandRunner, useEditor, useEditorStore } from "../../../editor-core/react";
+import { useCommandRunner, useEditor, useStoreSlice } from "../../../editor-core/react";
 import {
   creaseAngleInput,
   DEFAULT_CREASE_ANGLE_DEG,
@@ -26,7 +26,7 @@ export function useIsotropicRemesh(args: { store: SceneStore; activeItem: Item |
   const mesh = activeItem?.mesh ?? null;
   const editor = useEditor();
   const cmd = editor.commands.modeling;
-  const m = useEditorStore(cmd.state, (s) => s);
+  const m = useStoreSlice(cmd.state, (s) => s);
   const runner = useCommandRunner(editor);
 
   const [stats, setStats] = useState<EdgeStats>(NO_STATS);

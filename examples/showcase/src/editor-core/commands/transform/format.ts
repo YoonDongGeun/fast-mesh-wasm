@@ -1,5 +1,6 @@
 // Pure mesh picker helpers shared by transform commands and UI panels.
 import type { MeshHandle } from "fast-mesh-wasm";
+import type { EditorDocumentSnapshot } from "../../document/types";
 
 /** `current` while it is loaded and not `exclude`, else the first mesh other than `exclude`. */
 export function pickDistinctMesh(
@@ -21,4 +22,20 @@ export function resolveMesh(
 ): MeshHandle | null {
   const loaded = (m: MeshHandle | null) => m !== null && items.some((i) => i.mesh === m);
   return loaded(pick) ? pick : loaded(selection) ? selection : (items[0]?.mesh ?? null);
+}
+
+/** The mesh an alignment moves and the one that stays. */
+export interface AlignMeshes {
+  readonly moving: MeshHandle;
+  readonly fixed: MeshHandle;
+}
+
+/** The two meshes to align: those chosen for it, else the selected one and another. `null` without two meshes. */
+export function alignMeshes(
+  { items, alignPair }: Pick<EditorDocumentSnapshot, "items" | "alignPair">,
+  selection: MeshHandle | null,
+): AlignMeshes | null {
+  const moving = resolveMesh(items, alignPair.moving, selection);
+  const fixed = pickDistinctMesh(items, moving, alignPair.fixed);
+  return moving === null || fixed === null ? null : { moving, fixed };
 }

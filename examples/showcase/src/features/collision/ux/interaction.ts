@@ -6,6 +6,7 @@ import type { Scene } from "fast-mesh-wasm";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useEffect } from "react";
 import { useEditor } from "../../../editor-core/react";
+import { isBrushOn } from "../../../editor-core/tool-catalog";
 import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 
 /**
@@ -101,7 +102,7 @@ export function useFieldInteraction(scene: Scene | WorkerScene): void {
     const onDrag = (dragging: boolean) => (dragging ? timer.press() : timer.release());
     // The capture phase: before a first dab or drag move leaves.
     const onDown = (e: PointerEvent) => {
-      if (e.button === 0 && e.target === runtime.canvas && editor.toolState.getSnapshot().sculpt !== null) {
+      if (e.button === 0 && e.target === runtime.canvas && isBrushOn(editor.toolbox.getSnapshot())) {
         timer.press();
       }
     };

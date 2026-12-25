@@ -1,7 +1,9 @@
 //! Property tests: random edit sequences must keep the store consistent, and
 //! undo/redo/rollback must restore earlier states exactly.
 
-use fast_mesh_store::{ChangeSet, ChannelDesc, History, Mesh, TopologyPolicy, Transaction};
+use fast_mesh_store::{
+    ChangeSet, ChannelDesc, History, Mesh, Patch, PatchSide, TopologyPolicy, Transaction,
+};
 use proptest::prelude::*;
 
 /// The case count: `PROPTEST_CASES` when set, else `default`. `with_cases`
@@ -16,6 +18,8 @@ fn cases(default: u32) -> u32 {
 #[derive(Debug, Clone)]
 enum Op {
     Move(u32, [i8; 3]),
+    /// Every vertex: the patch then holds the positions whole.
+    MoveAll([i8; 3]),
     AddVertex(u32, u32, u8),
     AddTriangle([u32; 3]),
     RemoveTriangle(u32),
@@ -35,6 +39,7 @@ enum Step {
 fn op() -> impl Strategy<Value = Op> {
     prop_oneof![
         3 => (any::<u32>(), any::<[i8; 3]>()).prop_map(|(v, d)| Op::Move(v, d)),
+        1 => any::<[i8; 3]>().prop_map(Op::MoveAll),
         2 => (any::<u32>(), any::<u32>(), any::<u8>()).prop_map(|(a, b, w)| Op::AddVertex(a, b, w)),
         2 => any::<[u32; 3]>().prop_map(Op::AddTriangle),
         2 => any::<u32>().prop_map(Op::RemoveTriangle),
@@ -104,13 +109,20 @@ fn run(tx: &mut Transaction<'_>, op: &Op) {
     let vs = alive_vertices(tx.mesh());
     let ts = alive_triangles(tx.mesh());
     let v = |s: u32| pick(&vs, s);
+    let moved = |tx: &Transaction<'_>, v: u32, d: [i8; 3]| {
+        let p = tx.mesh().position(v).unwrap();
+        [0, 1, 2].map(|k| p[k] + d[k] as f32 * 0.25)
+    };
     match *op {
         Op::Move(s, d) => {
             if let Some(v) = v(s) {
-                let p = tx.mesh().position(v).unwrap();
-                let q = [0, 1, 2].map(|k| p[k] + d[k] as f32 * 0.25);
+                let q = moved(tx, v, d);
                 tx.set_positions(&[v], &[q]).unwrap();
             }
+        }
+        Op::MoveAll(d) => {
+            let to: Vec<_> = vs.iter().map(|&v| moved(tx, v, d)).collect();
+            tx.set_positions(&vs, &to).unwrap();
         }
         Op::AddVertex(a, b, w) => {
             if let (Some(a), Some(b)) = (v(a), v(b)) {
@@ -472,6 +484,82 @@ proptest! {
         for t in &merged.triangles_changed {
             prop_assert!(find_t(&first, *t).is_some() && find_t(&last, *t).is_some());
         }
+    }
+
+    /// Merged into the patch before it, a patch does what it did apart: the same
+    /// states back and forth, and no slot is freed too early, twice or never.
+    #[test]
+    fn merged_patches_do_the_same(
+        edits in prop::collection::vec((ops(), 0u8..5), 1..14),
+        undone in any::<bool>(),
+    ) {
+        let mut m = grid(8);
+        m.ensure_incidence().unwrap();
+        // The state before each patch, and the one after the last.
+        let mut patches: Vec<Patch> = Vec::new();
+        let mut states = vec![state(&m)];
+        for (ops, how) in &edits {
+            let mut tx = m.begin_edit();
+            for op in ops {
+                run(&mut tx, op);
+            }
+            let mut patch = tx.commit().unwrap();
+            if patch.is_empty() {
+                continue;
+            }
+            if *how == 0 {
+                // Taken back at once: its new slots stay behind, free.
+                patch.revert(&mut m).unwrap();
+                patch.release(&mut m, PatchSide::Redoable);
+                prop_assert_eq!(&state(&m), states.last().unwrap());
+            } else {
+                let bytes = patch.byte_size();
+                let last = patches.last_mut().filter(|_| *how < 4);
+                let merged = last.is_some_and(|last| {
+                    let both = last.byte_size() + bytes;
+                    let merged = last.merge(&mut patch, &mut m).unwrap();
+                    assert!(last.byte_size() <= 2 * both);
+                    merged
+                });
+                if merged {
+                    prop_assert!(patch.is_empty() && patch.byte_size() == 0);
+                    states.pop();
+                } else {
+                    prop_assert_eq!(patch.byte_size(), bytes);
+                    patches.push(patch);
+                }
+                states.push(state(&m));
+            }
+            check_invariants(&m);
+            check_incidence(&m);
+        }
+        let last = states.pop().unwrap();
+        for _ in 0..2 {
+            for (patch, before) in patches.iter().zip(&states).rev() {
+                patch.revert(&mut m).unwrap();
+                prop_assert_eq!(&state(&m), before);
+                check_invariants(&m);
+                check_incidence(&m);
+            }
+            for (k, patch) in patches.iter().enumerate() {
+                patch.apply(&mut m).unwrap();
+                prop_assert_eq!(&state(&m), states.get(k + 1).unwrap_or(&last));
+                check_invariants(&m);
+                check_incidence(&m);
+            }
+        }
+        // Once the patches are gone, every dead slot is free.
+        if undone {
+            for patch in patches.iter().rev() {
+                patch.revert(&mut m).unwrap();
+            }
+        }
+        for patch in &patches {
+            patch.release(&mut m, if undone { PatchSide::Redoable } else { PatchSide::Undoable });
+        }
+        check_invariants(&m);
+        prop_assert_eq!(m.free_vertex_slots().len(), m.vertex_slots() - m.vertex_count());
+        prop_assert_eq!(m.free_triangle_slots().len(), m.triangle_slots() - m.triangle_count());
     }
 
     #[test]

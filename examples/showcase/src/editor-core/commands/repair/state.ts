@@ -1,11 +1,11 @@
 // Parameter state, option contracts, defaults, and internal deps for `RepairCommands`.
 // Zero React, Three.js, DOM, or `features/` imports.
 import type { AutoRepairPreset, FillContinuity, Indices, MeshHandle, SelfIntersectionMode } from "fast-mesh-wasm";
+import { ExternalStore } from "fast-mesh-wasm/editor";
 import type { RepairOptionsSnapshot } from "../../../shared/domain/repair-options";
 import { DEFAULT_REPAIR_OPTIONS } from "../../../shared/domain/repair-options";
 import type { LengthUnit } from "../../../shared/ux/units";
 import type { Item } from "../../document/editor-document";
-import { ExternalStore } from "../../state/external-store";
 import type { CommandContext } from "../define-command";
 
 /** Narrow structural host satisfied by `Editor`. */
@@ -90,13 +90,15 @@ export interface DenoiseCommandOptions {
   readonly iterations?: number;
   readonly strength?: number;
   readonly featureAngle?: number;
-  readonly region?: Uint32Array;
+  /** Only the selected faces, of which there must be some. */
+  readonly selectedOnly?: boolean;
 }
 
 export interface DelaunayFlipsCommandOptions {
   readonly mesh?: MeshHandle;
   readonly dihedralLimit?: number;
-  readonly region?: Uint32Array;
+  /** Only the selected faces, of which there must be some. */
+  readonly selectedOnly?: boolean;
 }
 
 export interface WrapCommandOptions {
@@ -140,17 +142,25 @@ export class RepairStateStore extends ExternalStore<RepairCommandState> {
   }
 }
 
+export interface RepairStep {
+  readonly id: string;
+  readonly label: string;
+  readonly target: Item;
+  /** The meshes it repairs, `[]` when it only makes a new one. */
+  readonly changes: readonly MeshHandle[];
+}
+
 /** Internal shared context passed to each repair command submodule. */
 export interface RepairCommandDeps {
   readonly host: RepairCommandHost;
   readonly state: RepairStateStore;
   units(): LengthUnit;
+  /** The mesh a command is to repair: the one given, or else the selected one. None while another command runs. */
   resolveTarget(mesh?: MeshHandle): Item | null;
   resolveWrapSources(handles?: readonly MeshHandle[]): Item[] | null;
+  /** Runs `fn` as one edit named after `target`, and reports what came of it. */
   run<T>(
-    id: string,
-    label: string,
-    detailTarget: Item,
+    step: RepairStep,
     fn: () => Promise<{
       value: T;
       reportMesh: MeshHandle;

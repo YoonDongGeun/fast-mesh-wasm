@@ -1,4 +1,3 @@
-import type { Editor } from "../src/editor-core";
 // @vitest-environment jsdom
 // The Text tool's wiring (#260): the Home and Mesh Edit shelves open the
 // Text dialog, which loads the font, previews the text live, follows the
@@ -13,14 +12,16 @@ import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { init, Scene } from "../../../packages/fast-mesh-wasm/dist/web.js";
+import type { Editor } from "../src/editor-core";
 import { EditorProvider } from "../src/editor-core/react";
 import { MeshToolStrip } from "../src/editors/mesh/MeshToolStrip";
 import { createTestEditor } from "./helpers/editor-harness";
+import { WhileOpen } from "./helpers/tools";
 import { CreatePrimitiveDialog } from "../src/features/home/ui/CreatePrimitiveDialog";
-import { createDialogOf } from "../src/features/home/ux/create-dialog-state";
 import { ModelingPanel } from "../src/features/mesh-edit/ui/ModelingPanel";
 import { TextDialog } from "../src/features/mesh-edit/ui/TextDialog";
-import { textDialogOf } from "../src/features/mesh-edit/ux/text-dialog-state";
+import { StampTool } from "../src/features/mesh-edit/tools/stamp-tool";
+import { TextTool } from "../src/features/mesh-edit/tools/text-tool";
 import { defaultTextName } from "../src/features/mesh-edit/ux/use-text-tool";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -67,6 +68,10 @@ async function mount(
   return { editor, store, scene, container };
 }
 
+const textDialog = createElement(WhileOpen, { tool: "text", key: "t" }, createElement(TextDialog));
+const stampOf = (editor: Editor) => editor.toolbox.get(StampTool)!.getSnapshot();
+const previewOf = (editor: Editor) => editor.toolbox.get(TextTool)!.getSnapshot().preview;
+
 const toolstrip = (editor: Editor, activeTab: "edit" = "edit") => {
   editor.view.setActiveTab(activeTab);
   return createElement(MeshToolStrip, { key: "strip"});
@@ -87,9 +92,10 @@ async function previewed(editor: Editor, dialog: HTMLElement): Promise<number> {
   await vi.waitFor(
     () => {
       const status = q<HTMLElement>(dialog, "[data-text-status]").textContent ?? "";
-      expect(status).toMatch(/triangles/);
       expect(status).not.toMatch(/updating/);
-      triangles = textDialogOf(editor).getSnapshot().preview!.mesh.indices.length / 3;
+      // The preview follows the line, a moment later.
+      triangles = previewOf(editor)!.mesh.indices.length / 3;
+      expect(status).toContain(`${triangles.toLocaleString("en")} triangles`);
     },
     { timeout: 5000 },
   );
@@ -98,7 +104,7 @@ async function previewed(editor: Editor, dialog: HTMLElement): Promise<number> {
 
 describe("Text dialog", () => {
   it("opens from the Edit toolstrip, previews live, follows the unit and creates one undoable mesh", async () => {
-    const { editor, scene, store, container } = await mount((ed) => [toolstrip(ed, "edit"), createElement(TextDialog, { key: "t" })]);
+    const { editor, scene, store, container } = await mount((ed) => [toolstrip(ed, "edit"), textDialog]);
     expect(container.querySelector("[data-panel=text-tool]")).toBeNull();
     await act(async () => q<HTMLButtonElement>(container, '[data-action="text-tool"]').click());
     const dialog = q<HTMLElement>(container, "[data-panel=text-tool]");
@@ -113,16 +119,15 @@ describe("Text dialog", () => {
     expect(Number(size.value)).toBeCloseTo(5 / 25.4, 9);
     await act(async () => type(size, "0.5"));
     const triangles = await previewed(editor, dialog);
-    expect(editor.toolState.getSnapshot().wave6.printPrep.placeParams.text).toMatchObject({ text: "AB8" });
-    expect(editor.toolState.getSnapshot().wave6.printPrep.placeParams.text.size).toBeCloseTo(12.7, 9);
+    expect(stampOf(editor).text).toMatchObject({ text: "AB8", size: expect.closeTo(12.7, 9) });
     expect(q<HTMLInputElement>(dialog, "[data-text-name]").value).toBe("AB8");
     expect(q<HTMLElement>(dialog, "[data-text-status]").textContent).toContain(`${triangles.toLocaleString("en")} triangles`);
 
     // Centre and rotation move the preview without rebuilding it.
-    const mesh = textDialogOf(editor).getSnapshot().preview!.mesh;
+    const mesh = previewOf(editor)!.mesh;
     await act(async () => type(q<HTMLInputElement>(dialog, '[data-text-centre="x"]'), "1"));
     await act(async () => type(q<HTMLInputElement>(dialog, '[data-text-rotation="x"]'), "-90"));
-    const preview = textDialogOf(editor).getSnapshot().preview!;
+    const preview = previewOf(editor)!;
     expect(preview.mesh).toBe(mesh);
     expect(preview.centre[0]).toBeCloseTo(25.4, 9);
     expect(preview.rotationDeg).toEqual([-90, 0, 0]);
@@ -133,7 +138,7 @@ describe("Text dialog", () => {
     const item = editor.document.getSnapshot().items[0];
     expect(item).toMatchObject({ name: "AB8", triangles });
     expect(store.getSnapshot().selection).toBe(item.mesh);
-    expect(textDialogOf(editor).getSnapshot().preview).toBeNull();
+    expect(previewOf(editor)).toBeNull();
     const m = scene.inspect.measure(item.mesh);
     expect(m.closed).toBe(true);
     expect(m.orientationConflicts).toBe(0);
@@ -145,56 +150,59 @@ describe("Text dialog", () => {
     expect(scene.has(item.mesh)).toBe(false);
   });
 
-  it("arms Place Mesh with the text to emboss or engrave it, from the Mesh Edit shelf", async () => {
-    const { editor, container } = await mount((ed) => [toolstrip(ed, "edit"), createElement(TextDialog, { key: "t" })]);
+  it("goes on to a click on a surface, to emboss or engrave the text there", async () => {
+    const { editor, container } = await mount((ed) => [toolstrip(ed, "edit"), textDialog]);
     await act(async () => q<HTMLButtonElement>(container, '[data-action="text-tool"]').click());
     let dialog = q<HTMLElement>(container, "[data-panel=text-tool]");
     await previewed(editor, dialog);
     await act(async () => type(q<HTMLTextAreaElement>(dialog, '[data-text-param="text"]'), "Hi"));
     await act(async () => q<HTMLButtonElement>(dialog, '[data-action="text-emboss"]').click());
     expect(container.querySelector("[data-panel=text-tool]")).toBeNull();
-    let prep = editor.toolState.getSnapshot().wave6.printPrep;
-    expect(prep.activeTool).toBe("placeStamp");
-    expect(prep.placeParams).toMatchObject({ stampSource: "text", mode: "embedUnion", conformToSurface: true, text: { text: "Hi" } });
-    expect(editor.view.getSnapshot().activeTab).toBe("edit");
+    expect(editor.toolbox.getSnapshot()).toEqual({ tool: "stamp", subTool: "placeStamp" });
+    expect(stampOf(editor)).toMatchObject({
+      stampSource: "text",
+      mode: "embedUnion",
+      conformToSurface: true,
+      text: { text: "Hi" },
+    });
 
-    await act(async () => textDialogOf(editor).open());
+    await act(async () => editor.openTool("text"));
     dialog = q<HTMLElement>(container, "[data-panel=text-tool]");
     // The dialog opens on the same text.
     expect(q<HTMLTextAreaElement>(dialog, '[data-text-param="text"]').value).toBe("Hi");
     await previewed(editor, dialog);
     await act(async () => q<HTMLButtonElement>(dialog, '[data-action="text-engrave"]').click());
-    prep = editor.toolState.getSnapshot().wave6.printPrep;
-    expect(prep.placeParams.mode).toBe("engraveSubtract");
-    expect(prep.activeTool).toBe("placeStamp");
+    expect(stampOf(editor).mode).toBe("engraveSubtract");
+    expect(editor.toolbox.getSnapshot()).toEqual({ tool: "stamp", subTool: "placeStamp" });
   });
 
   it("refuses bad values, closes on Escape, and gives way to the Create dialog", async () => {
     const { editor, container } = await mount((editor) => [
-      createElement(TextDialog, { key: "t" }),
-      createElement(CreatePrimitiveDialog, { key: "c" }),
+      textDialog,
+      createElement(WhileOpen, { tool: "create", key: "c" }, createElement(CreatePrimitiveDialog)),
     ]);
-    await act(async () => textDialogOf(editor).open());
+    await act(async () => editor.openTool("text"));
     let dialog = q<HTMLElement>(container, "[data-panel=text-tool]");
     await previewed(editor, dialog);
     await act(async () => type(q<HTMLInputElement>(dialog, '[data-text-param="depth"]'), "0"));
     expect(q<HTMLElement>(dialog, "[data-text-status]").textContent).toMatch(/depth must be above zero/i);
     expect(q<HTMLButtonElement>(dialog, '[data-action="text-create"]').disabled).toBe(true);
     expect(q<HTMLButtonElement>(dialog, '[data-action="text-emboss"]').disabled).toBe(true);
-    expect(textDialogOf(editor).getSnapshot().preview).toBeNull();
+    expect(previewOf(editor)).toBeNull();
     await act(async () => type(q<HTMLInputElement>(dialog, '[data-text-param="depth"]'), "2"));
 
-    await act(async () => createDialogOf(editor).open());
+    await act(async () => editor.openTool("create"));
     expect(container.querySelector("[data-panel=text-tool]")).toBeNull();
     expect(container.querySelector("[data-panel=create-primitive]")).not.toBeNull();
-    await act(async () => textDialogOf(editor).open());
+    await act(async () => editor.openTool("text"));
     expect(container.querySelector("[data-panel=create-primitive]")).toBeNull();
     dialog = q<HTMLElement>(container, "[data-panel=text-tool]");
     await act(async () => {
       q<HTMLInputElement>(dialog, "[data-text-name]").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     });
     expect(container.querySelector("[data-panel=text-tool]")).toBeNull();
-    expect(textDialogOf(editor).getSnapshot()).toMatchObject({ open: false, preview: null });
+    expect(editor.toolbox.getSnapshot().tool).toBeNull();
+    expect(previewOf(editor)).toBeNull();
     expect(editor.document.getSnapshot().items).toHaveLength(0);
   });
 
@@ -229,14 +237,14 @@ describe("Surface Stamp with a text", () => {
       source.value = "text";
       source.dispatchEvent(new Event("change", { bubbles: true }));
     });
-    expect(editor.toolState.getSnapshot().wave6.printPrep.placeParams.stampSource).toBe("text");
+    expect(stampOf(editor).stampSource).toBe("text");
     const fields = q<HTMLElement>(section, "[data-modeling-place-text]");
     expect(q<HTMLElement>(fields, "[data-modeling-place-text-note]").textContent).toBe(
       "Raises the text 1 mm out of the surface.",
     );
     await act(async () => type(q<HTMLTextAreaElement>(fields, "[data-modeling-place-text-value]"), "No. 7"));
     await act(async () => type(q<HTMLInputElement>(fields, "[data-modeling-place-text-depth]"), "3"));
-    expect(editor.toolState.getSnapshot().wave6.printPrep.placeParams.text).toMatchObject({ text: "No. 7", depth: 3 });
+    expect(stampOf(editor).text).toMatchObject({ text: "No. 7", depth: 3 });
     expect(q<HTMLElement>(fields, "[data-modeling-place-text-note]").textContent).toBe(
       "Raises the text 2.5 mm out of the surface.",
     );
@@ -249,6 +257,6 @@ describe("Surface Stamp with a text", () => {
       "Cuts the text 0.5 mm into the surface.",
     );
     await act(async () => q<HTMLButtonElement>(fields, "[data-modeling-place-text-dialog]").click());
-    expect(textDialogOf(editor).getSnapshot().open).toBe(true);
+    expect(editor.toolbox.getSnapshot().tool).toBe("text");
   });
 });

@@ -4,9 +4,9 @@
 // in view while the fields change. Opened from the Home shelf and the
 // command palette; Esc inside it, Cancel or × close it.
 import type { PrimitiveShapeKind } from "fast-mesh-wasm";
-import { useEditor } from "../../../editor-core/react";
+import { useStoreSlice, useTool } from "../../../editor-core/react";
 import { LengthInput } from "../../../shared/ui/LengthInput";
-import { useCreateDialog } from "../ux/create-dialog-state";
+import { CreateTool } from "../tools/create-tool";
 import { CREATE_SHAPES } from "../ux/create-primitive";
 import { useCreatePrimitive } from "../ux/use-create-primitive";
 import "./create-dialog.css";
@@ -14,13 +14,9 @@ import "./create-dialog.css";
 const AXES = ["X", "Y", "Z"] as const;
 
 export function CreatePrimitiveDialog() {
-  const editor = useEditor();
-  const open = useCreateDialog(editor, (s) => s.open);
-  const session = useCreateDialog(editor, (s) => s.session);
-  const kind = useCreateDialog(editor, (s) => s.kind);
-  if (!open) {
-    return null;
-  }
+  const tool = useTool(CreateTool);
+  const session = useStoreSlice(tool, (s) => s.session);
+  const kind = useStoreSlice(tool, (s) => s.kind);
   // A fresh form per opening.
   return <CreateForm key={session} initialKind={kind} />;
 }
@@ -134,7 +130,7 @@ function CreateForm(props: { initialKind: PrimitiveShapeKind }) {
           disabled={f.problem !== null || f.busy}
           onClick={() => void f.create()}
         >
-          {f.busy ? "Creating…" : "Create"}
+          {f.creating ? "Creating…" : "Create"}
         </button>
         <button type="button" data-action="create-primitive-reset" onClick={f.resetParams}>
           Reset values

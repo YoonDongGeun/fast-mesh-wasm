@@ -9,8 +9,8 @@ import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { Engine } from "../engine/types";
 import type { Loader } from "../io/loader";
 import { Editor } from "../editor-core";
-import { EditorProvider, useDocument, useToolState, useView } from "../editor-core/react";
-import type { FocusRequest, GizmoMode } from "../editor-core/state/types";
+import { EditorProvider, useDocument, useView } from "../editor-core/react";
+import type { FocusRequest } from "../editor-core/state/types";
 import { MESH_EXTENSIONS } from "../io/mesh-extensions";
 import { getEditor, useEditors, type EditorContextProps } from "../shell/editors/registry";
 import { CommandPalette } from "../shell/ui/CommandPalette";
@@ -26,7 +26,6 @@ import { useFileDrop } from "./ux/use-file-drop";
 import { useKeyboardShortcuts } from "./ux/use-keyboard-shortcuts";
 import { useSceneLoading } from "./ux/use-scene-loading";
 import { useUndoRedo } from "./ux/use-undo-redo";
-import { useWorkspaceAutoSwitch } from "./ux/use-workspace-auto-switch";
 
 export type { Engine, FocusRequest };
 
@@ -47,13 +46,6 @@ function AppShellContent(props: { engine: Engine; loader: Loader; editorCore: Ed
   const store = useScene();
   const [selection, select] = useSelection();
   const { canUndo, canRedo, undo, redo } = useUndoRedo();
-  const setMode = useCallback(
-    (next: GizmoMode | ((prev: GizmoMode) => GizmoMode)) => {
-      const resolved = typeof next === "function" ? next(editorCore.view.getSnapshot().gizmoMode) : next;
-      editorCore.view.setGizmoMode(resolved);
-    },
-    [editorCore],
-  );
   const focusOn = useCallback(
     (
       mesh: MeshHandle | null,
@@ -73,12 +65,7 @@ function AppShellContent(props: { engine: Engine; loader: Loader; editorCore: Ed
   const requestResetView = useCallback(() => editorCore.scene.camera.resetView(), [editorCore]);
   const ortho = useView((s) => s.cameraProjection === "orthographic");
   const units = useView((s) => s.units);
-  const selectedItem = selection === null ? null : (items.find((i) => i.mesh === selection) ?? null);
-  const selectedIsVolume = selectedItem !== null && selectedItem.volumeId !== null;
   const { shellRef, shellStyle } = useDisplaySettings();
-
-  const sculpt = useToolState((s) => s.sculpt);
-  const maskPaint = useToolState((s) => s.maskPaint);
 
   const { load, cancelLoad, loadPhantom, loadSample, loadDemo } = useSceneLoading({
     scene: engine.scene,
@@ -101,14 +88,12 @@ function AppShellContent(props: { engine: Engine; loader: Loader; editorCore: Ed
     store.setDisplay(selection, { visible: !vis });
   }, [store, selection]);
 
-  useWorkspaceAutoSwitch({ selection, selectedIsVolume, sculpt, maskPaint });
   useFeatureChunks();
   useKeyboardShortcuts({
     selection,
     undo,
     redo,
     focusOn,
-    setMode,
     onToggleHideSelected: toggleHideSelected,
     helpOpen,
     setHelpOpen,
@@ -161,7 +146,6 @@ function AppShellContent(props: { engine: Engine; loader: Loader; editorCore: Ed
           editorCore.select(mesh, false);
           focusOn(mesh);
         }}
-        onSetMode={setMode}
         onResetView={requestResetView}
         onUndo={undo}
         onRedo={redo}

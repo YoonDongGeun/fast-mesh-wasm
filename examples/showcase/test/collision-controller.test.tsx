@@ -25,6 +25,8 @@ import {
 import type { Loader } from "../src/io/loader";
 import type { EditorContextProps } from "../src/shell/editors/registry";
 
+vi.mock("../src/features/home/ui/mesh-preview", () => ({ useMeshPreview: () => ({ url: null, empty: false }) }));
+
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const cleanups: (() => Promise<void> | void)[] = [];
@@ -50,6 +52,7 @@ function createCollisionMockScene() {
   const scene = {
     addMesh: () => new MockMeshHandle(++nextId) as unknown as MeshHandle,
     removeMesh: () => {},
+    matrix4: () => new Float64Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]),
     onChanges: () => () => {},
     canUndo: () => false,
     canRedo: () => false,
@@ -209,7 +212,7 @@ describe("Headless CollisionControllerProvider (#306)", () => {
 
     // Close the drawer (activeTool -> null): no hidden DOM node, pair colouring & rules stay alive.
     await act(async () => {
-      editor.openTool(null);
+      editor.closeTool();
     });
     expect(container.querySelector("[data-tool-drawer]")).toBeNull();
     expect(container.querySelector("[data-background-collision]")).toBeNull();
@@ -287,7 +290,7 @@ describe("Headless CollisionControllerProvider (#306)", () => {
     // Switch into Group mode and open Collision drawer.
     await act(async () => {
       editor.document.setGroup({ members: [itemA.mesh, itemB.mesh], pairs: "all" });
-      editor.toolState.setCollisionMode("group");
+      editor.document.setCollisionMode("group");
       editor.openTool("collision");
     });
 
@@ -301,7 +304,7 @@ describe("Headless CollisionControllerProvider (#306)", () => {
     // Close the drawer: contact group must stay registered without any hidden DOM mount.
     contactGroupSpy.mockClear();
     await act(async () => {
-      editor.openTool(null);
+      editor.closeTool();
     });
     expect(container.querySelector("[data-tool-drawer]")).toBeNull();
     expect(container.querySelector("[data-background-collision]")).toBeNull();
@@ -323,7 +326,7 @@ describe("Headless CollisionControllerProvider (#306)", () => {
 
     // Leaving Group mode back to Pair releases the "showcase" contact group cleanly.
     await act(async () => {
-      editor.toolState.setCollisionMode("pair");
+      editor.document.setCollisionMode("pair");
     });
     expect(contactGroupSpy).toHaveBeenCalledWith("showcase", null);
   });
@@ -387,20 +390,20 @@ describe("Headless CollisionControllerProvider (#306)", () => {
     await act(async () => {
       tuneBtn.click();
     });
-    expect(editor.toolState.getSnapshot().collisionMode).toBe("group");
+    expect(editor.document.getSnapshot().collisionMode).toBe("group");
     expect(contactGroupSpy).toHaveBeenCalledWith("showcase", expect.objectContaining({ meshes: [upper.mesh, lower.mesh] }));
 
     // Closing the drawer keeps "showcase" alive without SceneTreePanel trying to reclaim showcase-named-*.
     contactGroupSpy.mockClear();
     await act(async () => {
-      editor.openTool(null);
+      editor.closeTool();
     });
     expect(container.querySelector("[data-background-collision]")).toBeNull();
     expect(contactGroupSpy).not.toHaveBeenCalledWith(`showcase-named-${groupId}`, expect.anything());
 
     // Switching back to Pair mode releases "showcase" and restores the Analyze Group cleanly.
     await act(async () => {
-      editor.toolState.setCollisionMode("pair");
+      editor.document.setCollisionMode("pair");
     });
     expect(contactGroupSpy).toHaveBeenCalledWith("showcase", null);
     expect(contactGroupSpy).toHaveBeenCalledWith(

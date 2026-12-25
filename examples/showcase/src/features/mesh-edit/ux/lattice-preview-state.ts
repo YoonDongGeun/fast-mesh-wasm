@@ -1,8 +1,7 @@
 // The lattice preview the viewport draws (#265): the walls of a coarse
-// lattice and the mesh they are in. One per editor workspace: the panel section sets it, and the viewport
-// the Create dialog's preview is: the panel section sets it, and the viewport
-// layer (which draws the walls) and the previewed mesh (which turns
-// see-through) read it through `latticePreviewOf(app)`.
+// lattice and the mesh they are in. One per editor: the panel section sets it,
+// and the viewport layer (which draws the walls) and the previewed mesh (which
+// turns see-through) read it through `latticePreviewOf`.
 import type { LatticePreview, MeshHandle } from "fast-mesh-wasm";
 import { useSyncExternalStore } from "react";
 

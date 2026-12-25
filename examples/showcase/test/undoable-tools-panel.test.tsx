@@ -19,13 +19,11 @@ import type { Item } from "../src/editor-core/state/types";
 import { EditorProvider } from "../src/editor-core/react";
 import { CollisionPanel } from "../src/features/collision/ui/CollisionPanel";
 import { createTestEditor } from "./helpers/editor-harness";
-import { GroupsBar } from "../src/features/collision/ui/GroupsBar";
 import { RepairPanel } from "../src/features/mesh-repair/ui/RepairPanel";
 import { PointsPanel } from "../src/features/points/ui/PointsPanel";
 import { createSyntheticSphereCloud } from "../src/features/points/ux/point-cloud";
 import { SelectPanel } from "../src/features/select/ui/SelectPanel";
-import { writeMeshFaceSelection } from "../src/features/select/ux/face-selection-ops";
-import { countLiveTriangles } from "../src/features/select/ux/face-sets";
+import { countLiveTriangles } from "../src/engine/ops/live-triangles";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -135,12 +133,12 @@ describe("the panels' mesh-making buttons", () => {
     const h = open();
     const box = addBox(h, "Box");
     h.store.select(box.mesh);
-    const host = mount(h, <SelectPanel store={h.store} />);
+    const host = mount(h, <SelectPanel />);
     for (const [action, name, left] of [
       ["extract", "Box (Extract)", 12],
       ["split", "Box (Split)", 10],
     ] as const) {
-      act(() => writeMeshFaceSelection(h.editor.toolState, box.id, Uint32Array.of(0, 1)));
+      act(() => h.editor.document.setSelectedFaces(box.id, Uint32Array.of(0, 1)));
       await click(h, host.querySelector(`[data-select-action="${action}"]`));
       expect(names(h)).toEqual(["Box", name]);
       const made = h.editor.document.getSnapshot().items[1];
@@ -230,55 +228,16 @@ describe("collision rules of a mesh that leaves and comes back", () => {
     await frame(h);
     // The default response changes while it is out: no rule can be set then.
     await act(async () =>
-      h.editor.toolState.updateWave6((prev) => ({ ...prev, collision: { ...prev.collision, rigidSlide: !prev.collision.rigidSlide } })),
+      h.editor.document.setCollisionRule({ rigidSlide: false }),
     );
     await frame(h);
-    const { rigidSlide } = h.editor.toolState.getSnapshot().wave6.collision;
     await history(h, "undo");
     expect(h.editor.document.getSnapshot().items).toEqual([a, b]);
-    expect(h.scene.collisionRule(a.mesh, b.mesh)).toMatchObject({ mode: "rigid", rigidSlide });
+    expect(h.scene.collisionRule(a.mesh, b.mesh)).toMatchObject({ mode: "rigid", rigidSlide: false });
     expect(select()?.value).toBe("rigid");
     // Gone for good: its override goes.
     await act(async () => h.editor.document.removeMesh(h.store, b, { undoable: false }));
     await frame(h);
     expect(h.store.isRestorable(b.mesh)).toBe(false);
-  });
-
-  it("a group's rule comes back with its meshes, removed one by one or with the group's button", async () => {
-    const h = open();
-    const [a, b] = [addBox(h, "A"), addBox(h, "B", 3)];
-    const host = mount(h, <GroupsBar />);
-    act(() => {
-      h.editor.document.toggleCheck(a.mesh, true);
-      h.editor.document.toggleCheck(b.mesh, true);
-    });
-    await click(h, host.querySelector('[data-action="group-checked"]'));
-    const select = () => host.querySelector<HTMLSelectElement>('[data-group-collision="Group 1"]');
-    await pick(h, select(), "rigid");
-    expect(mode(h, a, b)).toBe("rigid");
-
-    await act(async () => h.editor.document.removeMesh(h.store, b));
-    await frame(h);
-    expect(h.editor.document.getSnapshot().meshGroups[0].members).toEqual([a.mesh]);
-    await act(async () =>
-      h.editor.toolState.updateWave6((prev) => ({ ...prev, collision: { ...prev.collision, rigidSlide: !prev.collision.rigidSlide } })),
-    );
-    await frame(h);
-    const { rigidSlide } = h.editor.toolState.getSnapshot().wave6.collision;
-    await history(h, "undo");
-    expect(h.scene.collisionRule(a.mesh, b.mesh)).toMatchObject({ mode: "rigid", rigidSlide });
-    expect(select()?.value).toBe("rigid");
-
-    const remove = [...host.querySelectorAll("button")].find((el) => el.textContent?.trim() === "Remove meshes");
-    await click(h, remove ?? null);
-    expect(h.editor.document.getSnapshot().items).toEqual([]);
-    await history(h, "undo");
-    expect(h.editor.document.getSnapshot().items).toEqual([a, b]);
-    expect(h.scene.canUndo()).toBe(false);
-    expect(mode(h, a, b)).toBe("rigid");
-    expect(select()?.value).toBe("rigid");
-    // A mesh in another's place in the group is another pair.
-    await act(async () => h.editor.document.removeMesh(h.store, b, { undoable: false }));
-    expect(h.editor.document.getSnapshot().meshGroups[0].members).toEqual([a.mesh]);
   });
 });

@@ -1,5 +1,6 @@
 // Polyline edits in the scene's undo history (#268, #282).
 import type { SceneStore } from "fast-mesh-wasm/store";
+import { applyEdit } from "./list-edit";
 import type { Polyline } from "./polyline";
 
 /** The scene call the history makes. */
@@ -9,34 +10,6 @@ type List = readonly Polyline[];
 
 /** Bytes an entry counts for each polyline in its lists, beside the points it changes. */
 const REF_BYTES = 8;
-
-/** `list` with what differs between `from` and `to` as `to` has it: polylines that went, came or changed shape. */
-export function applyEdit(list: List, from: List, to: List): Polyline[] {
-  const before = new Map(from.map((p) => [p.id, p]));
-  const after = new Map(to.map((p) => [p.id, p]));
-  const kept = list.flatMap((p): Polyline[] => {
-    const [a, b] = [before.get(p.id), after.get(p.id)];
-    if (a === undefined) {
-      return [p];
-    }
-    if (b === undefined) {
-      return [];
-    }
-    return [a.points === b.points && a.closed === b.closed ? p : { ...p, closed: b.closed, points: b.points }];
-  });
-  // Each that came goes after the one it follows in `to`, or first.
-  const listed = new Set(kept.map((p) => p.id));
-  const came = new Map<number | null, Polyline[]>([[null, []]]);
-  let follows: number | null = null;
-  for (const p of to) {
-    if (listed.has(p.id)) {
-      follows = p.id;
-    } else if (!before.has(p.id)) {
-      came.set(follows, [...(came.get(follows) ?? []), p]);
-    }
-  }
-  return [...(came.get(null) ?? []), ...kept.flatMap((p) => [p, ...(came.get(p.id) ?? [])])];
-}
 
 /** About the bytes an edit's entry keeps alive: the points only one of its lists has, and the lists. */
 export function editBytes(before: List, after: List): number {

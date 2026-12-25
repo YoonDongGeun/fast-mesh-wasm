@@ -6,6 +6,7 @@ export {
   type AttachTransformControlsOptions,
   attachTransformControls,
   type TransformControlsLike,
+  type TransformControlsScene,
 } from "./controls.js";
 export { type BindMeshOptions, type BoundMesh, bindMesh, type MeshBinding } from "./mesh.js";
 export { type BindSectionOptions, type BoundSection, bindSection } from "./section.js";

@@ -1,6 +1,6 @@
-// Per-viewport 60Hz mutable runtime state (camera, canvas, bindings, gizmo,
-// orbit, drag/stroke flags, hover). Instantiated per `ThreeViewportAdapter` so
-// multiple viewports can coexist in the same page with zero shared global state.
+// What a viewport has that changes with every frame, outside of React: camera,
+// canvas, bindings, gizmo, orbit, the drag flag, hover. Each
+// `ThreeViewportAdapter` has its own, so that a page can have several viewports.
 import type { MeshHandle } from "fast-mesh-wasm";
 import type { MeshBinding } from "fast-mesh-wasm/three";
 import { createContext, createElement, type ReactNode, useContext } from "react";
@@ -14,6 +14,8 @@ export interface Hover {
   slot: number;
   x: number;
   y: number;
+  /** A finger tapped there. */
+  isTap: boolean;
 }
 
 export class ViewportRuntime {
@@ -23,15 +25,10 @@ export class ViewportRuntime {
   gizmo: TransformControls | null = null;
   orbit: TrackballControls | null = null;
   dragging = false;
-  stroking = false;
-  strokeLanding: Promise<void> | null = null;
   readonly dragListeners = new Set<(dragging: boolean) => void>();
   hover: Hover | null = null;
   readonly hoverListeners = new Set<() => void>();
   sectionHandle: THREE.Object3D | null = null;
-  pointerType = "mouse";
-  multiTouch = false;
-  pressTaken = false;
   private readonly extensions = new Map<symbol, unknown>();
 
   /** Attaches or detaches a typed feature extension slot isolated to this viewport runtime. */
@@ -71,17 +68,6 @@ export class ViewportRuntime {
     }
   }
 
-  afterStroke(run: () => void): void {
-    if (this.stroking) {
-      return;
-    }
-    if (this.strokeLanding !== null) {
-      void this.strokeLanding.then(() => this.afterStroke(run));
-      return;
-    }
-    run();
-  }
-
   dispose(): void {
     this.camera = null;
     this.canvas = null;
@@ -89,19 +75,15 @@ export class ViewportRuntime {
     this.gizmo = null;
     this.orbit = null;
     this.dragging = false;
-    this.stroking = false;
-    this.strokeLanding = null;
     this.dragListeners.clear();
     this.hover = null;
     this.hoverListeners.clear();
     this.extensions.clear();
     this.sectionHandle = null;
-    this.multiTouch = false;
-    this.pressTaken = false;
   }
 }
 
-/** Default singleton runtime kept for backward compatibility with legacy layers and tests. */
+/** What there is without a viewport: nothing is in it, unless a test puts it there. */
 export const defaultViewportRuntime = new ViewportRuntime();
 
 const ViewportRuntimeContext = createContext<ViewportRuntime>(defaultViewportRuntime);

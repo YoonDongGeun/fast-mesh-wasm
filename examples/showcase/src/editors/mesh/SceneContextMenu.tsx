@@ -1,12 +1,14 @@
-// Portal-rendered MeshInspector-style right-click context menu for the Scene Tree.
+// Portal-rendered right-click context menu for the Scene Tree.
 // Supports multi-selection (Analyze Distance Group, Boolean CSG, batch visibility/lock)
 // and rich single-item actions (Quick Tools, inline Shading & Opacity, Isolate/Solo,
 // Rename, Duplicate, Mirror, Export, Remove) without clipping inside the left panel.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { MeshHandle } from "fast-mesh-wasm";
-import type { ActiveToolId, DiagnosticShadingMode, Item } from "../../editor-core/state/types";
+import type { DiagnosticShadingMode, Item } from "../../editor-core/state/types";
+import type { ToolId } from "../../editor-core/tool-catalog";
 import type { NamedGroup } from "../../features/collision/ux/groups";
+import { plural } from "../../shared/domain/repair-metrics";
 import { Icon } from "../../shared/ui/Icons";
 
 export interface SceneContextMenuProps {
@@ -19,7 +21,7 @@ export interface SceneContextMenuProps {
   onCreateAnalyzeGroup: () => void;
   onAddToGroup: (groupId: number) => void;
   onOpenBoolean: () => void;
-  onOpenTool?: (tool: ActiveToolId) => void;
+  onOpenTool?: (tool: ToolId) => void;
   onFocus: (items: readonly Item[]) => void;
   onIsolate?: (items: readonly Item[]) => void;
   onToggleVisible: (items: readonly Item[], visible: boolean) => void;
@@ -100,7 +102,8 @@ export function SceneContextMenu(props: SceneContextMenuProps) {
 
   const isMulti = targets.length >= 2;
   const single = !isMulti ? targets[0] : null;
-  const anyUnlocked = targets.some((t) => !t.locked);
+  const unlocked = targets.filter((t) => !t.locked);
+  const anyUnlocked = unlocked.length > 0;
   const targetMeshes = new Set(targets.map((t) => t.mesh));
   const joinableGroups = groups.filter((g) => targets.some((t) => !g.members.includes(t.mesh)));
 
@@ -133,6 +136,7 @@ export function SceneContextMenu(props: SceneContextMenuProps) {
           className="scene-context-item is-primary"
           role="menuitem"
           data-action="ctx-create-analyze-group"
+          disabled={busy}
           onClick={() => {
             onCreateAnalyzeGroup();
             onClose();
@@ -166,6 +170,7 @@ export function SceneContextMenu(props: SceneContextMenuProps) {
           className="scene-context-item"
           role="menuitem"
           data-action={`ctx-add-to-group-${g.id}`}
+          disabled={busy}
           onClick={() => {
             onAddToGroup(g.id);
             onClose();
@@ -428,7 +433,7 @@ export function SceneContextMenu(props: SceneContextMenuProps) {
         }}
       >
         <Icon name="trash" size={13} />
-        <span>{isMulti ? `Remove ${targets.length} Meshes` : "Remove"}</span>
+        <span>{isMulti && anyUnlocked ? `Remove ${plural(unlocked.length, "Mesh", "Meshes")}` : "Remove"}</span>
       </button>
     </div>
   );

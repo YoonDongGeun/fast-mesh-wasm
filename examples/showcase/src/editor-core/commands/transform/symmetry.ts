@@ -1,11 +1,13 @@
 // Reflection symmetry plane detection and mirror commands backed by `EditorDocument.symmetry`.
 // `mirrorAcrossSymmetry` transforms `plane.point`/`plane.normal` via `matrix4(plane.mesh)`.
 import type { MeshHandle } from "fast-mesh-wasm";
+import { askInPlace } from "../../../engine/ops/ask-in-place";
 import { mirrorMesh, runDetectSymmetryPlane } from "../../../engine/workbench-ops";
 import type { SymmetryPlaneShown } from "../../../shared/domain/align-types";
 import { liveVertexIds } from "../../../shared/domain/mesh-verts";
 import { planeToLocal, planeToWorld } from "../../../shared/domain/placement-math";
 import type { Item } from "../../document/editor-document";
+import { mayChange } from "../../lock-guard";
 import { type AsyncEditorCommand, defineAsyncCommand } from "../define-command";
 import { errorMessage, type MirrorAcrossSymmetryCommandOptions, type TransformCommandDeps } from "./state";
 
@@ -28,10 +30,7 @@ export function createTransformSymmetryCommands(deps: TransformCommandDeps): Tra
       return null;
     }
     const target = resolveLiveItem(options?.mesh ?? plane.mesh);
-    if (target === null || target.locked) {
-      return null;
-    }
-    return { target, plane };
+    return target === null ? null : { target, plane };
   };
 
   const onError = (err: unknown) => {
@@ -61,15 +60,13 @@ export function createTransformSymmetryCommands(deps: TransformCommandDeps): Tra
           },
           async (ctx) => {
             state.update({ error: null });
-            const report = await runDetectSymmetryPlane(host.store, target.mesh);
+            const { answer: report, matrix } = await askInPlace(host.store, target.mesh, () =>
+              runDetectSymmetryPlane(host.store, target.mesh),
+            );
             if (ctx.signal.aborted || isDisposed() || !host.store.getSnapshot().meshes.has(target.mesh)) {
               return undefined;
             }
-            const local = planeToLocal(
-              host.store.scene.matrix4(target.mesh),
-              report.planePoint,
-              report.planeNormal,
-            );
+            const local = planeToLocal(matrix, report.planePoint, report.planeNormal);
             const shown: SymmetryPlaneShown = {
               mesh: target.mesh,
               point: local.point,
@@ -88,7 +85,7 @@ export function createTransformSymmetryCommands(deps: TransformCommandDeps): Tra
     mirrorAcrossSymmetry: defineAsyncCommand({
       id: "transform:mirror-across-symmetry",
       label: "Mirror Across Symmetry",
-      canExecute: (options) => resolveSymmetryMirror(options) !== null,
+      canExecute: (options) => mayChange(resolveSymmetryMirror(options)?.target),
       execute: async (options) => {
         const resolved = resolveSymmetryMirror(options);
         if (resolved === null) {
@@ -99,6 +96,7 @@ export function createTransformSymmetryCommands(deps: TransformCommandDeps): Tra
             id: "transform:mirror-across-symmetry",
             label: "Mirror Across Symmetry",
             detail: resolved.target.name,
+            changes: [resolved.target.mesh],
             onError,
           },
           async (ctx) => {

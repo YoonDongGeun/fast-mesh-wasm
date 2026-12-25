@@ -296,7 +296,207 @@ impl<T: Copy + Default> Column<T> {
     }
 }
 
+/// The entries of a sparse patch in ascending order of index: brushes write
+/// theirs in that order, other operations need not.
+struct ByIndex<'a> {
+    ids: &'a [u32],
+    /// `index << 32 | place` per entry, unless `ids` ascends already.
+    sorted: Option<Vec<u64>>,
+}
+
+impl<'a> ByIndex<'a> {
+    fn new(ids: &'a [u32]) -> Result<Self> {
+        let sorted = if ids.is_sorted() {
+            None
+        } else {
+            let mut keys = Vec::new();
+            try_reserve_exact(&mut keys, ids.len())?;
+            keys.extend((0u64..).zip(ids).map(|(k, &i)| u64::from(i) << 32 | k));
+            keys.sort_unstable();
+            Some(keys)
+        };
+        Ok(Self { ids, sorted })
+    }
+
+    /// The `n`th entry: its index, and its place in the patch.
+    fn get(&self, n: usize) -> Option<(u32, usize)> {
+        match &self.sorted {
+            None => self.ids.get(n).map(|&i| (i, n)),
+            Some(keys) => keys.get(n).map(|&k| ((k >> 32) as u32, k as u32 as usize)),
+        }
+    }
+}
+
+/// Calls `f` for every index of `a` or `b`, ascending, with its place in each.
+fn each_index(a: &ByIndex, b: &ByIndex, mut f: impl FnMut(u32, Option<usize>, Option<usize>)) {
+    let (mut i, mut j) = (0, 0);
+    loop {
+        let (x, y) = (a.get(i), b.get(j));
+        let index = match (x, y) {
+            (None, None) => return,
+            (Some((p, _)), Some((q, _))) => p.min(q),
+            (Some((p, _)), None) | (None, Some((p, _))) => p,
+        };
+        let (x, y) = (
+            x.filter(|e| e.0 == index).map(|e| e.1),
+            y.filter(|e| e.0 == index).map(|e| e.1),
+        );
+        i += usize::from(x.is_some());
+        j += usize::from(y.is_some());
+        f(index, x, y);
+    }
+}
+
+impl<T> Default for ColumnPatch<T> {
+    /// A patch that changes nothing.
+    fn default() -> Self {
+        Self::Sparse {
+            ids: Vec::new(),
+            old: Vec::new(),
+            new: Vec::new(),
+            old_len: 0,
+            appended: Vec::new(),
+        }
+    }
+}
+
 impl<T: Copy + Default> ColumnPatch<T> {
+    /// The bytes that a merge with `later` adds to what the two hold: a value
+    /// for each slot that a transaction in between appended, which was undone.
+    pub(crate) fn gap_bytes(&self, later: &Self) -> usize {
+        match later {
+            Self::Sparse { old_len, .. } if !self.is_empty() && !later.is_empty() => {
+                old_len.saturating_sub(self.required_len()) * std::mem::size_of::<T>()
+            }
+            _ => 0,
+        }
+    }
+
+    /// What of [`ColumnPatch::merge`] can fail, `later` being the patch of the
+    /// next transaction on the column: the two merged, where that takes
+    /// vectors of its own, or else the room this patch needs. No value is
+    /// changed.
+    pub(crate) fn prepare_merge(&mut self, later: &Self) -> Result<Option<Self>> {
+        if self.is_empty() || later.is_empty() {
+            return Ok(None);
+        }
+        match (self, later) {
+            (
+                Self::Sparse {
+                    ids,
+                    old,
+                    new,
+                    old_len,
+                    appended,
+                },
+                Self::Sparse {
+                    ids: later_ids,
+                    old: later_old,
+                    new: later_new,
+                    old_len: later_len,
+                    appended: later_appended,
+                },
+            ) => {
+                let (a, b) = (ByIndex::new(ids)?, ByIndex::new(later_ids)?);
+                // Past `old_len` there was nothing before this patch.
+                let first = *old_len;
+                let existed = |i: u32| (i as usize) < first;
+                let mut count = 0;
+                each_index(&a, &b, |i, _, _| count += usize::from(existed(i)));
+                let mut merged_ids = Vec::new();
+                let mut merged_old = Vec::new();
+                let mut merged_new = Vec::new();
+                let mut tail = Vec::new();
+                try_reserve_exact(&mut merged_ids, count)?;
+                try_reserve_exact(&mut merged_old, count)?;
+                try_reserve_exact(&mut merged_new, count)?;
+                try_reserve_exact(&mut tail, later.required_len() - first)?;
+                tail.extend_from_slice(appended);
+                // Slots of a transaction in between that was undone.
+                tail.resize(later_len - first, T::default());
+                tail.extend_from_slice(later_appended);
+                each_index(&a, &b, |i, in_a, in_b| {
+                    if existed(i) {
+                        merged_ids.push(i);
+                        merged_old.extend(in_a.map(|k| old[k]).or(in_b.map(|k| later_old[k])));
+                        merged_new.extend(in_b.map(|k| later_new[k]).or(in_a.map(|k| new[k])));
+                    } else if let Some(k) = in_b {
+                        tail[i as usize - first] = later_new[k];
+                    }
+                });
+                Ok(Some(Self::Sparse {
+                    ids: merged_ids,
+                    old: merged_old,
+                    new: merged_new,
+                    old_len: first,
+                    appended: tail,
+                }))
+            }
+            (Self::Snapshot { new, .. }, Self::Sparse { .. }) => {
+                let more = later.required_len() - new.len();
+                try_reserve_exact(new, more)?;
+                Ok(None)
+            }
+            (_, Self::Snapshot { .. }) => Ok(None),
+        }
+    }
+
+    /// Takes in `later`, the patch of the next transaction on the column, so
+    /// that this patch does both at once: per index the old value from before
+    /// the first, and the new one from after the second. `prepared` is what
+    /// [`ColumnPatch::prepare_merge`] returned for the two. Cannot fail.
+    pub(crate) fn merge(&mut self, later: Self, prepared: Option<Self>) {
+        if let Some(merged) = prepared {
+            *self = merged;
+            return;
+        }
+        if later.is_empty() {
+            return;
+        }
+        if self.is_empty() {
+            *self = later;
+            return;
+        }
+        match (&mut *self, later) {
+            (
+                Self::Snapshot { new, .. },
+                Self::Sparse {
+                    ids,
+                    new: values,
+                    old_len,
+                    appended,
+                    ..
+                },
+            ) => {
+                // Slots of a transaction in between that was undone.
+                new.resize(old_len, T::default());
+                for (&i, &value) in ids.iter().zip(&values) {
+                    new[i as usize] = value;
+                }
+                new.extend_from_slice(&appended);
+            }
+            (Self::Snapshot { new, .. }, Self::Snapshot { new: last, .. }) => *new = last,
+            (
+                Self::Sparse {
+                    ids, old, old_len, ..
+                },
+                Self::Snapshot {
+                    old: mut before,
+                    new,
+                },
+            ) => {
+                before.truncate(*old_len);
+                for (&i, &value) in ids.iter().zip(&*old) {
+                    before[i as usize] = value;
+                }
+                *self = Self::Snapshot { old: before, new };
+            }
+            (Self::Sparse { .. }, Self::Sparse { .. }) => {
+                unreachable!("prepare_merge() merges two sparse patches")
+            }
+        }
+    }
+
     /// Length the column must have before [`ColumnPatch::apply`].
     pub(crate) fn required_len(&self) -> usize {
         match self {
@@ -483,6 +683,96 @@ mod tests {
             fail_allocations_after(None);
             c.rollback();
             assert_eq!(c.as_slice(), &[1, 2, 3, 4]);
+        }
+    }
+
+    /// The patches of two transactions on one column, `between` of them: the
+    /// first of `n` values writes `a` (and appends `more`), the second `b`.
+    fn two(
+        n: usize,
+        (a, more): (&[usize], usize),
+        undone: usize,
+        (b, last): (&[usize], usize),
+    ) -> (Column<u32>, ColumnPatch<u32>, ColumnPatch<u32>) {
+        let mut c = Column::from_vec((1..=n as u32).collect());
+        let write = |c: &mut Column<u32>, ids: &[usize], add: usize, base: u32| {
+            c.begin();
+            for &i in ids {
+                c.set(i, base + i as u32);
+            }
+            for k in 0..add {
+                c.push(base + 50 + k as u32).unwrap();
+            }
+            c.finish().unwrap()
+        };
+        let first = write(&mut c, a, more, 100);
+        // One that was undone in between leaves its slots behind.
+        write(&mut c, &[0], undone, 900).revert(&mut c);
+        let second = write(&mut c, b, last, 200);
+        (c, first, second)
+    }
+
+    #[test]
+    fn merging_does_both_at_once() {
+        let all: Vec<usize> = (0..6).collect();
+        let few = [4, 1];
+        let grown = [7, 2, 4, 6];
+        // Sparse or a snapshot, first or second; with values appended by the
+        // first, by one undone in between and by the second.
+        for (a, more) in [(&few[..], 0), (&few, 2), (&all, 0), (&all, 2), (&[], 0)] {
+            for undone in [0, 3] {
+                let reach = |b: &[usize]| b.iter().all(|&i| i < 6 + more + undone);
+                let every: Vec<usize> = (0..6 + more + undone).collect();
+                for b in [&[2, 0, 4][..], &grown, &every, &[]] {
+                    if !reach(b) {
+                        continue;
+                    }
+                    for last in [0, 1] {
+                        let what = format!("{a:?} {more} {undone} {b:?} {last}");
+                        let (mut c, first, second) = two(6, (a, more), undone, (b, last));
+                        let after = c.as_slice().to_vec();
+                        let mut merged = first.clone();
+                        let prepared = merged.prepare_merge(&second).unwrap();
+                        merged.merge(second.clone(), prepared);
+                        assert!(
+                            merged.byte_size()
+                                <= first.byte_size() + second.byte_size() + 2 * 4 * undone,
+                            "{what}"
+                        );
+                        second.revert(&mut c);
+                        first.revert(&mut c);
+                        let before = c.as_slice().to_vec();
+                        merged.apply(&mut c);
+                        assert_eq!(c.as_slice(), after, "{what}");
+                        merged.revert(&mut c);
+                        assert_eq!(c.as_slice(), before, "{what}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn preparing_a_merge_that_runs_out_of_memory_changes_no_value() {
+        for (a, b) in [(&[4, 1][..], &[2, 1][..]), (&[0, 1, 2, 3, 4, 5], &[2])] {
+            let (mut c, mut first, second) = two(6, (a, 1), 0, (b, 1));
+            for k in 0.. {
+                fail_allocations_after(Some(k));
+                let prepared = first.prepare_merge(&second);
+                fail_allocations_after(None);
+                match prepared {
+                    Err(e) => assert_eq!(e, StoreError::OutOfMemory),
+                    Ok(_) => {
+                        assert!(k > 0);
+                        break;
+                    }
+                }
+                second.revert(&mut c);
+                first.revert(&mut c);
+                assert_eq!(&c.as_slice()[..6], &[1, 2, 3, 4, 5, 6]);
+                first.apply(&mut c);
+                second.apply(&mut c);
+            }
         }
     }
 

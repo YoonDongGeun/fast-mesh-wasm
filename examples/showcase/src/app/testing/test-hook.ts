@@ -7,33 +7,36 @@ import * as THREE from "three";
 import type { Engine } from "../../engine/types";
 import { inspect } from "../../editor-core/state/readouts";
 import { drawModelPreview, drawRowPreview, meshPreviewStats, redrawMeshPreview } from "../../features/home/ui/mesh-preview";
-import { settingsFromSnapshot } from "../../shared/ux/settings";
+import { loadSettings, settingsFromSnapshot } from "../../shared/ux/settings";
 import { collectProject, parseProjectDoc, restoreProject } from "../../io/project";
 import { type CollisionCsvRow, collisionRowsToCsv, contoursToDxf, contoursToSvg } from "../../io/report";
 import { parseBigFileParams } from "../../io/big-file";
 import { buildCollisionRows, readSectionContours } from "../../features/home/ux/export-actions";
 import { shadeProbe } from "./shade-probe";
 import { createProjectPort, type Editor } from "../../editor-core";
+import { installHistoryWatch } from "../../editor-core/history-watch";
+import type { ToolId } from "../../editor-core/tool-catalog";
 import { getMeshMaterialCache } from "../../viewport/ux/mesh-material-cache";
 import { getEditorViewportRuntime } from "../../viewport/ux/three-viewport-adapter";
 import { getSliceQuads } from "../../features/ct/ux/slice-quads-slot";
 import { hasRepairOverlays } from "../../features/mesh-repair/ui/repair-overlays";
 import { hasWireOverlay } from "../../features/view/ui/wire";
+import { rulerDistance } from "../../features/inspect/ux/inspect-tools";
 import { inspectMapProbe } from "../../features/inspect/ux/use-inspect-maps";
 import { objectInfoProbe, qualityReportFile, readQualityReport } from "../../features/inspect/ux/use-object-info";
-import { geodesicMapProbe } from "../../features/inspect/ux/use-geodesic-map";
+import { queryProbe } from "../../features/inspect/ux/use-query-readout";
 import { pathLength } from "../../features/inspect/ux/surface-paths";
 import { readWorldBoxes } from "../../features/build-plate/ux/footprint";
 import { curveLength, pointCount } from "../../features/polylines/ux/polyline";
-import { createDialogOf } from "../../features/home/ux/create-dialog-state";
 import { latticePreviewOf } from "../../features/mesh-edit/ux/lattice-preview-state";
-import { textDialogOf } from "../../features/mesh-edit/ux/text-dialog-state";
-import { reliefDialogOf } from "../../features/mesh-edit/ux/relief-dialog-state";
 import { DEFAULT_HEIGHT_MAP, exportHeightMap, frameOptions, type HeightMapView, viewAxes } from "../../features/home/ux/height-map-export";
-import { objectInfoOf } from "../../features/inspect/ux/object-info-state";
-import { surfacePathOf } from "../../features/inspect/ux/surface-paths";
-import { alignToolOf } from "../../features/transform/ux/align-state";
-import { placementToolOf } from "../../features/transform/ux/placement-picks";
+import { CreateTool } from "../../features/home/tools/create-tool";
+import { InspectMetrologyTool } from "../../features/inspect/tools/inspect-metrology-tool";
+import { InspectTool } from "../../features/inspect/tools/inspect-tool";
+import { ReliefTool } from "../../features/mesh-edit/tools/relief-tool";
+import { TextTool } from "../../features/mesh-edit/tools/text-tool";
+import { AlignTool } from "../../features/transform/tools/align-tool";
+import { PlacementPickTool } from "../../features/transform/tools/placement-pick-tool";
 
 export function installTestHook(
   store: SceneStore,
@@ -41,7 +44,7 @@ export function installTestHook(
   editor: Editor,
   loader?: { cancelJob(id: number): void },
 ): void {
-  const { document: doc, view, toolState } = editor;
+  const { document: doc, view } = editor;
   const runtime = () => getEditorViewportRuntime(editor);
   const nameOf = (m: unknown) => doc.getSnapshot().items.find((i) => i.mesh === m)?.name ?? null;
   const find = (name: string) => {
@@ -51,7 +54,11 @@ export function installTestHook(
     }
     return item;
   };
+  const isOpen = (tool: ToolId) => editor.toolbox.getSnapshot().tool === tool;
+  const trianglesOf = (preview: { mesh: { indices: { length: number } } } | null | undefined) =>
+    (preview?.mesh.indices.length ?? 0) / 3;
   const projectPort = createProjectPort(editor);
+  editor.onDispose(installHistoryWatch(editor));
   const baseColors = new Map<unknown, THREE.Color>();
   const releases = new Map<"collision" | "group", () => void>();
   (globalThis as { __showcase?: unknown }).__showcase = {
@@ -74,19 +81,19 @@ export function installTestHook(
     },
     /** The Create dialog: whether it is open, its shape, and the preview's triangles (0 with none). */
     createDialog: () => {
-      const d = createDialogOf(editor).getSnapshot();
-      return { open: d.open, kind: d.kind, previewTriangles: (d.preview?.mesh.indices.length ?? 0) / 3 };
+      const d = editor.toolbox.get(CreateTool)?.getSnapshot();
+      return { open: isOpen("create"), kind: d?.kind ?? "box", previewTriangles: trianglesOf(d?.preview) };
     },
     /** The Text dialog: whether it is open, and the preview's triangles (0 with none). */
-    textDialog: () => {
-      const d = textDialogOf(editor).getSnapshot();
-      return { open: d.open, previewTriangles: (d.preview?.mesh.indices.length ?? 0) / 3 };
-    },
+    textDialog: () => ({
+      open: isOpen("text"),
+      previewTriangles: trianglesOf(editor.toolbox.get(TextTool)?.getSnapshot().preview),
+    }),
     /** The Image to Relief dialog: whether it is open, and the preview's triangles (0 with none). */
-    reliefDialog: () => {
-      const d = reliefDialogOf(editor).getSnapshot();
-      return { open: d.open, previewTriangles: (d.preview?.mesh.indices.length ?? 0) / 3 };
-    },
+    reliefDialog: () => ({
+      open: isOpen("relief"),
+      previewTriangles: trianglesOf(editor.toolbox.get(ReliefTool)?.getSnapshot().preview),
+    }),
     /** Exports a height map of the named mesh, without the downloads: the PNG's bytes, the JSON and the pixels that see a surface. */
     heightMap: async (name: string, from: HeightMapView = "top", resolution = DEFAULT_HEIGHT_MAP.resolution) => {
       const axes = viewAxes(from, runtime().camera);
@@ -162,16 +169,22 @@ export function installTestHook(
       return rule;
     },
     /** Runs a repair on the named mesh, as a panel would. */
-    runRepair: (name: string, op: RepairOp) => store.repair(find(name).mesh, op),
+    runRepair: (name: string, op: RepairOp) => {
+      const { mesh } = find(name);
+      return editor.runner.run(
+        { label: "Repair", detail: name, changes: [mesh], reentrant: "throw", rethrow: true },
+        async () => store.repair(mesh, op),
+      );
+    },
     /** The painted mask's vertex slots, ascending; `null` without one. */
     sculptMask: () => {
-      const m = toolState.getSnapshot().sculptMask;
+      const m = doc.getSnapshot().sculptMask;
       return m === null ? null : Array.from(m.vertices);
     },
     /** The mask's slots added by splits, not painted. */
-    sculptMaskInherited: () => Array.from(toolState.getSnapshot().sculptMask?.inherited ?? []),
+    sculptMaskInherited: () => Array.from(doc.getSnapshot().sculptMask?.inherited ?? []),
     /** Why the mask was last cleared against its will, if it was. */
-    sculptMaskNotice: () => toolState.getSnapshot().sculptMaskNotice,
+    sculptMaskNotice: () => doc.getSnapshot().sculptMaskNotice,
     /** Sets the mesh's base colour (`null` restores the one it had), like a project load does. */
     meshColor: (name: string, hex: number | null) => {
       const item = find(name);
@@ -187,21 +200,23 @@ export function installTestHook(
     },
     /** The mesh's placement translation. */
     translation: (name: string) => [...store.scene.placement(find(name).mesh).translation],
-    /** The mesh's whole placement (rotation row-major), and the armed placement pick's kind and point count (#256). */
+    /** The mesh's whole placement (rotation row-major), and the placement pick that is on with its point count (#256). */
     placement: (name: string) => store.scene.placement(find(name).mesh),
     placementPick: () => {
-      const pick = placementToolOf(editor).getSnapshot().pick;
-      return pick === null ? null : { kind: pick.kind, points: pick.points.length };
+      const pick = editor.toolbox.activeSubTool;
+      return pick instanceof PlacementPickTool ? { kind: pick.id, points: pick.getSnapshot().spots.length } : null;
     },
     /** The align panel's landmark points per mesh and whether it is picking, and the symmetry plane's mesh (#253). */
     alignTool: () => {
-      const { landmarks } = alignToolOf(editor).getSnapshot();
+      const tool = editor.toolbox.get(AlignTool)?.landmarks;
+      const landmarks = tool?.getSnapshot().landmarks ?? null;
+      const picking = tool?.isOn === true;
       const symmetry = doc.getSnapshot().symmetry ?? null;
       return {
         landmarks:
-          landmarks === null
+          landmarks === null && !picking
             ? null
-            : { moving: landmarks.movingPoints.length, fixed: landmarks.fixedPoints.length, picking: landmarks.picking },
+            : { moving: landmarks?.movingPoints.length ?? 0, fixed: landmarks?.fixedPoints.length ?? 0, picking },
         symmetry: symmetry === null ? null : { mesh: nameOf(symmetry.mesh), errorRms: symmetry.errorRms, score: symmetry.score },
       };
     },
@@ -241,7 +256,7 @@ export function installTestHook(
         return st === undefined ? null : { status: st.status, to, range: c?.range ?? null };
       };
       return {
-        mode: toolState.getSnapshot().collisionMode,
+        mode: doc.getSnapshot().collisionMode,
         a: nameOf(a),
         b: nameOf(b),
         coloring: Object.fromEntries(doc.getSnapshot().items.map((i) => [i.name, shown(i.mesh)])),
@@ -325,17 +340,21 @@ export function installTestHook(
     /** The sculpt brush: strokes painted, dabs applied, stroke-end and live remeshes, grab drag, and whether the ball shows. */
     sculpt: () => ({ ...inspect.sculpt, maskOverlay: { ...inspect.sculpt.maskOverlay }, dabCost: { maskMs: [...inspect.sculpt.dabCost.maskMs], landMs: [...inspect.sculpt.dabCost.landMs] } }),
     /** The inspect tools: the armed tool, the ruler, the query, the section plane and the clip box. */
-    inspectTools: () => ({
-      tool: inspect.tools.tool,
-      ruler: {
-        a: [...inspect.tools.ruler.a] as [number, number, number],
-        b: inspect.tools.ruler.b === null ? null : ([...inspect.tools.ruler.b] as [number, number, number]),
-        distance: inspect.tools.ruler.distance,
-      },
-      query: inspect.tools.query === null ? null : { ...inspect.tools.query },
-      section: inspect.tools.section === null ? null : { ...inspect.tools.section },
-      clip: inspect.tools.clip === null ? null : { ...inspect.tools.clip },
-    }),
+    inspectTools: () => {
+      const { tool, subTool } = editor.toolbox.getSnapshot();
+      const { items, ruler, inspectSection, clipBox } = doc.getSnapshot();
+      const query = editor.toolbox.get(InspectTool)?.getSnapshot().query ?? null;
+      return {
+        tool: tool === "inspect" || tool === "inspectSection" ? subTool : null,
+        ruler:
+          ruler === null
+            ? { a: [0, 0, 0], b: null, distance: null }
+            : { ...ruler, distance: ruler.b === null ? null : rulerDistance(ruler.a, ruler.b) },
+        query: query === null ? null : { ...query, mesh: nameOf(query.mesh), value: queryProbe.value },
+        section: inspectSection === null ? null : { plane: inspectSection.plane, meshes: items.length },
+        clip: clipBox,
+      };
+    },
     /** The inspect map shown (#251): its kind, mesh, reference, readouts, colour range and band, and how many queries landed. */
     inspectMap: () => {
       const s = inspectMapProbe.shown;
@@ -362,27 +381,43 @@ export function installTestHook(
       return qualityReportFile(await readQualityReport(editor, engine.scene, mesh), format, view.getSnapshot().units).text;
     },
     /**
-     * The geodesic map and surface path (#252): the picked mesh, the armed pick, the method, the source
-     * slots, the path (points, legs, closed, world length), legs tracing, the latest error, the iso-line
-     * segments drawn, and the map shown with how many map queries landed.
+     * The distance map and surface path (#252), `null` before their code is here: the mesh clicked on,
+     * what clicks add, the method, the source slots, the path (points, legs, closed, world length),
+     * whether a leg is being traced, the latest errors, the iso-line segments, and the map shown.
      */
     surfacePath: () => {
-      const s = surfacePathOf(editor).getSnapshot();
-      const m = geodesicMapProbe.shown;
+      const metrology = editor.toolbox.get(InspectMetrologyTool);
+      if (metrology === null) {
+        return null;
+      }
+      const { sources: map, path: way } = metrology;
+      const [m, w] = [map.getSnapshot(), way.getSnapshot()];
+      const { shown } = map;
       return {
-        mesh: nameOf(s.mesh),
-        armed: s.armed,
-        method: s.method,
-        sources: s.sources.map((p) => p.slot),
+        mesh: nameOf(m.mesh ?? w.mesh),
+        armed: map.isOn ? "sources" : way.isOn ? "path" : null,
+        method: metrology.getSnapshot().method,
+        sources: m.sources.map((p) => p.slot),
         path:
-          s.path === null
+          w.path === null
             ? null
-            : { points: s.path.points.length, legs: s.path.legs.length, closed: s.path.closed, length: pathLength(s.path) },
-        tracing: s.tracing,
-        error: s.error,
-        isoSegments: (s.isoLines?.length ?? 0) / 6,
-        map: m === null ? null : { ...m, sources: [...m.sources] },
-        mapRuns: geodesicMapProbe.runs,
+            : { points: w.path.points.length, legs: w.path.legs.length, closed: w.path.closed, length: pathLength(w.path) },
+        tracing: w.tracing,
+        errors: { map: m.error, path: w.error },
+        isoSegments: (m.isoLines?.segments.length ?? 0) / 6,
+        map:
+          shown === null
+            ? null
+            : {
+                mesh: nameOf(shown.request.mesh),
+                sources: [...shown.request.sources],
+                method: shown.request.method,
+                max: shown.max,
+                mean: shown.mean,
+                reached: shown.reached,
+                unreached: shown.unreached,
+                isoSpacing: m.iso.on ? map.isoSpacing : null,
+              },
       };
     },
     /** The kept polylines (#268): their names, points, lengths, whether closed and visible, and whether selected. */
@@ -408,7 +443,7 @@ export function installTestHook(
     sceneVolume: () => ({ ...inspect.sceneVolume }),
     /** The linked volume-view state: the series, slices, window, overlay, 3D preset and tab. */
     mpr: () => {
-      const m = toolState.getSnapshot().volumeMpr;
+      const m = view.getSnapshot().volumeMpr;
       return m === null
         ? null
         : {
@@ -458,7 +493,11 @@ export function installTestHook(
     /** Whether every mesh draws wireframed. */
     wireframe: () => view.getSnapshot().wireframe,
     /** The persisted display settings, as stored (issue #144). */
-    settings: () => settingsFromSnapshot({ ...view.getSnapshot(), ...toolState.getSnapshot() }),
+    settings: () => ({
+      ...loadSettings(),
+      ...settingsFromSnapshot(view.getSnapshot()),
+      collisionMode: doc.getSnapshot().collisionMode,
+    }),
     /** The display unit, its global default, and what loads are assumed to be in. */
     units: () => {
       const { units, defaultUnits, importScale } = view.getSnapshot();
@@ -520,8 +559,13 @@ export function installTestHook(
     },
     /** The project file JSON of the live session (issue #126). */
     saveProject: () => JSON.stringify(collectProject(store, projectPort)),
-    /** Replaces the session with the project file JSON. */
-    openProject: (json: string) => restoreProject(store, projectPort, parseProjectDoc(json)),
+    /** Replaces the session with the project file JSON, once no edit is landing. */
+    openProject: (json: string) => {
+      const project = parseProjectDoc(json);
+      if (!editor.edits.whenIdle(() => restoreProject(store, projectPort, project))) {
+        throw new Error("an edit is open");
+      }
+    },
     /**
      * The collision summary as CSV rows (issue #127): the pair row under the
      * pair as picked now, then the group rows. Empty until a readout lands.
@@ -539,7 +583,7 @@ export function installTestHook(
      * without a section. Meshes removed meanwhile contribute nothing.
      */
     sectionFiles: (): { dxf: string; svg: string } | null => {
-      const section = toolState.getSnapshot().inspectSection;
+      const section = doc.getSnapshot().inspectSection;
       if (section === null) {
         return null;
       }

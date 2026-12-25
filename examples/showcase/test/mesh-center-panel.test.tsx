@@ -2,7 +2,7 @@ import type { Editor } from "../src/editor-core";
 // @vitest-environment jsdom
 // What the panels centre on a mesh whose origin is far from the world origin
 // (#277), on the real engine: the section plane, the clip box and contour
-// slices of the inspect panel, and the collision probe's nudge.
+// slices of the inspect panels, and the collision probe's nudge.
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -19,7 +19,8 @@ import { createRoot } from "react-dom/client";
 import type { Item } from "../src/editor-core/state/types";
 import { EditorProvider } from "../src/editor-core/react";
 import { CollisionPanel } from "../src/features/collision/ui/CollisionPanel";
-import { InspectPanel } from "../src/features/inspect/ui/InspectPanel";
+import { MetrologyPanel } from "../src/features/inspect/ui/MetrologyPanel";
+import { SectionPanel } from "../src/features/inspect/ui/SectionPanel";
 import { roundedBox } from "../src/io/demo";
 import { bounds } from "../src/io/mesh-data";
 import { createTestEditor } from "./helpers/editor-harness";
@@ -118,18 +119,26 @@ describe("a mesh far from the world origin", () => {
       const item = addBox(editor, store, "Far", FAR, placement);
       store.select(item.mesh);
       store.commitFrame();
-      const host = mount(store, editor, <InspectPanel scene={scene} />);
+      const host = mount(
+        store,
+        editor,
+        <>
+          <SectionPanel scene={scene} />
+          <MetrologyPanel />
+        </>,
+      );
+      await act(async () => editor.openTool("inspectSection"));
 
       await click(host, "[data-action=inspect-section]");
       await click(host, "[data-action=section-enable]");
-      expectPoint(editor.toolState.getSnapshot().inspectSection!.plane.origin, middle);
+      expectPoint(editor.document.getSnapshot().inspectSection!.plane.origin, middle);
       await click(host, "[data-axis=x]");
-      expectPoint(editor.toolState.getSnapshot().inspectSection!.plane.origin, middle);
-      expect(editor.toolState.getSnapshot().inspectSection!.plane.normal).toEqual([1, 0, 0]);
+      expectPoint(editor.document.getSnapshot().inspectSection!.plane.origin, middle);
+      expect(editor.document.getSnapshot().inspectSection!.plane.normal).toEqual([1, 0, 0]);
 
       await click(host, "[data-action=inspect-clip]");
       await click(host, "[data-action=clip-fit]");
-      const { min, max } = editor.toolState.getSnapshot().clipBox!;
+      const { min, max } = editor.document.getSnapshot().clipBox!;
       expectPoint([(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2], middle);
 
       await click(host, "[data-action=inspect-slice-contours]");

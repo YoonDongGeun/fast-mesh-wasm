@@ -2,14 +2,11 @@
 // stamp, standing on its base at z = 0 and centred on the picked point, so
 // Embed & Union raises it out of the surface and Engrave cuts it in, as
 // one undoable edit of the target (the Place Mesh op). This module builds
-// that stamp and says in words what the settings will do; text-stamp-arm.ts
-// arms the viewport tool with the text.
-import type { Wave6PrintPrepState } from "../../../editor-core/state/types";
+// that stamp and says in words what the settings will do.
 import { formatLength, type LengthUnit } from "../../../shared/ux/units";
 import { loadTextFont } from "./text-font";
 import { buildTextMesh, FOLLOW_EDGES_PER_LETTER, refineAcross, type TextParams, textParamsProblem } from "./text-mesh";
-
-export { armTextStamp, type TextStampMode } from "./text-stamp-arm";
+import type { StampParams } from "./surface-stamp";
 
 /**
  * The stamp Place Mesh puts down for `params`: the closed text mesh with
@@ -40,7 +37,7 @@ export async function textStampGeometry(
  * `problem` when it would not show. `null` for Keep Separate.
  */
 export function textStampEffect(
-  place: Wave6PrintPrepState["placeParams"],
+  place: Pick<StampParams, "text" | "mode" | "embedDepth" | "uniformScale">,
   unit: LengthUnit,
 ): { text: string; problem: boolean } | null {
   const above = place.text.depth * Math.max(0.01, place.uniformScale) - place.embedDepth;

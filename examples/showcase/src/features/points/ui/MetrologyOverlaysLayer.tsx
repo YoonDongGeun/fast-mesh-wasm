@@ -13,11 +13,12 @@ import type { SceneStore } from "fast-mesh-wasm/store";
 import { useEffect, useLayoutEffect, useMemo } from "react";
 import * as THREE from "three";
 import { useDocument } from "../../../editor-core/react";
-import { unpackPointCloudLocal } from "../../../engine/wave6-wasm-lazy";
+import { unpackPointCloudLocal } from "../../../engine/packed-point-cloud";
 import { drawOrigin } from "../../../shared/ux/draw-origin";
+import { useFittedPrimitive } from "../../../viewport/ux/use-fitted-primitive";
 
 export interface MetrologyOverlaysLayerProps {
-  store?: SceneStore;
+  store: SceneStore;
 }
 const RING_SEGMENTS = 32;
 const WORLD_ORIGIN: Vec3 = [0, 0, 0];
@@ -242,12 +243,11 @@ export function buildPrimitiveGuideSegments(
   return geo;
 }
 
-/** R3F viewport overlay layer for Wave 6 point clouds, contour slices, and fitted datum guides. */
+/** R3F viewport overlay layer for point clouds, contour slices, and fitted datum guides. */
 export function MetrologyOverlaysLayer({ store }: MetrologyOverlaysLayerProps) {
-  void store;
   const metrology = useDocument((s) => s.metrology);
   const contourSlices = metrology.contourSlices?.slices ?? null;
-  const fittedPrimitive = metrology.fittedPrimitive?.report ?? null;
+  const fittedPrimitive = useFittedPrimitive(store)?.report ?? null;
 
   const pointsObj = useMemo(
     () =>

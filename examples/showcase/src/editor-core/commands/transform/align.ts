@@ -1,5 +1,5 @@
 // Rigid ICP, multistage coarse+ICP, and landmark alignment commands reading
-// `document.alignPair` directly through `CommandRunner` (`skipEmpty: true`).
+// `document.alignPair` directly, each through `CommandRunner`.
 import type { LandmarkAlignment, MeshHandle, RegisterResult } from "fast-mesh-wasm";
 import {
   type MultistageAlignResult,
@@ -7,7 +7,9 @@ import {
   runLandmarkAlign,
   runMultistageAlign,
 } from "../../../engine/workbench-ops";
+import { worldPoint } from "../../../shared/domain/placement-math";
 import type { Item } from "../../document/editor-document";
+import { mayChange } from "../../lock-guard";
 import { type AsyncEditorCommand, defineAsyncCommand } from "../define-command";
 import {
   errorMessage,
@@ -49,7 +51,7 @@ export function createTransformAlignCommands(deps: TransformCommandDeps): Transf
       movingArg !== undefined
         ? resolveLiveItem(movingArg)
         : resolveLiveItem(alignPair.moving) ?? resolveLiveItem(host.selectedItem?.mesh) ?? items[0] ?? null;
-    if (moving === null || moving.locked) {
+    if (moving === null) {
       return null;
     }
     const fixed =
@@ -70,7 +72,7 @@ export function createTransformAlignCommands(deps: TransformCommandDeps): Transf
     icpAlign: defineAsyncCommand({
       id: "transform:icp-align",
       label: "ICP Align",
-      canExecute: (options) => resolveAlignPair(options?.moving, options?.fixed) !== null,
+      canExecute: (options) => mayChange(resolveAlignPair(options?.moving, options?.fixed)?.moving),
       execute: async (options) => {
         const pair = resolveAlignPair(options?.moving, options?.fixed);
         if (pair === null) {
@@ -83,7 +85,13 @@ export function createTransformAlignCommands(deps: TransformCommandDeps): Transf
         const maxDistance = rawMaxDistance > 0 ? rawMaxDistance : undefined;
 
         return host.runner.run(
-          { id: "transform:icp-align", label: "ICP Align", detail: pair.moving.name, onError },
+          {
+            id: "transform:icp-align",
+            label: "ICP Align",
+            detail: pair.moving.name,
+            changes: [pair.moving.mesh],
+            onError,
+          },
           async (ctx) => {
             state.update({ error: null });
             const result = await runIcpAlign({
@@ -110,7 +118,7 @@ export function createTransformAlignCommands(deps: TransformCommandDeps): Transf
     multistageAlign: defineAsyncCommand({
       id: "transform:multistage-align",
       label: "Coarse + ICP Align",
-      canExecute: (options) => resolveAlignPair(options?.moving, options?.fixed) !== null,
+      canExecute: (options) => mayChange(resolveAlignPair(options?.moving, options?.fixed)?.moving),
       execute: async (options) => {
         const pair = resolveAlignPair(options?.moving, options?.fixed);
         if (pair === null) {
@@ -125,7 +133,13 @@ export function createTransformAlignCommands(deps: TransformCommandDeps): Transf
         const maxDistance = rawMaxDistance > 0 ? rawMaxDistance : undefined;
 
         return host.runner.run(
-          { id: "transform:multistage-align", label: "Coarse + ICP Align", detail: pair.moving.name, onError },
+          {
+            id: "transform:multistage-align",
+            label: "Coarse + ICP Align",
+            detail: pair.moving.name,
+            changes: [pair.moving.mesh],
+            onError,
+          },
           async (ctx) => {
             state.update({ error: null });
             const result = await runMultistageAlign({
@@ -152,7 +166,7 @@ export function createTransformAlignCommands(deps: TransformCommandDeps): Transf
       id: "transform:landmark-align",
       label: "Landmark Align",
       canExecute: (options) =>
-        options.pairs.length >= 3 && resolveAlignPair(options.moving, options.fixed) !== null,
+        options.pairs.length >= 3 && mayChange(resolveAlignPair(options.moving, options.fixed)?.moving),
       execute: async (options) => {
         if (options.pairs.length < 3) {
           return undefined;
@@ -164,16 +178,22 @@ export function createTransformAlignCommands(deps: TransformCommandDeps): Transf
         const allowScaling = options.allowScaling ?? state.getSnapshot().allowScaling;
 
         return host.runner.run(
-          { id: "transform:landmark-align", label: "Landmark Align", detail: pair.moving.name, onError },
+          {
+            id: "transform:landmark-align",
+            label: "Landmark Align",
+            detail: pair.moving.name,
+            changes: [pair.moving.mesh],
+            onError,
+          },
           async (ctx) => {
             state.update({ error: null });
-            const result = await runLandmarkAlign({
-              store: host.store,
-              moving: pair.moving.mesh,
-              fixed: pair.fixed.mesh,
-              pairs: options.pairs,
-              allowScaling,
-            });
+            const [moving, fixed] = [pair.moving.mesh, pair.fixed.mesh];
+            const [movingMatrix, fixedMatrix] = [host.store.scene.matrix4(moving), host.store.scene.matrix4(fixed)];
+            const pairs = options.pairs.map(({ source, target }) => ({
+              source: worldPoint(movingMatrix, ...source),
+              target: worldPoint(fixedMatrix, ...target),
+            }));
+            const result = await runLandmarkAlign({ store: host.store, moving, fixed, pairs, allowScaling });
             if (ctx.signal.aborted || isDisposed()) {
               return undefined;
             }

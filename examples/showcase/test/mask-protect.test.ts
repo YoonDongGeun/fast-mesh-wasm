@@ -16,7 +16,7 @@ import {
   updateMaskLiveFromRanges,
   updateMaskLiveFromSplits,
 } from "../src/features/sculpt/ux/mask-protect";
-import { GrabRegion, maskUsable } from "../src/features/sculpt/ux/sculpt";
+import { maskUsable } from "../src/features/sculpt/ux/sculpt-mask";
 
 /** A strip along x: vertices at (i, 0, 0) and (i, 1, 0), `2 * (n + 1)` slots. */
 function strip(n: number): { positions: number[]; indices: number[]; slots: number } {
@@ -226,8 +226,8 @@ describe("a split between masked vertices", () => {
     const mesh = scene.addMesh(positions, indices);
     const v = scene.views(mesh);
     scene.repair(mesh, { op: "captureRestSizes" });
-    const first = new GrabRegion(v.positions(), v.indices(), [0, 0, 0], 1, "smooth", 1, scene.origin(mesh));
-    scene.edit(mesh, [{ op: "setPositions", ...first.at([0, 0, 1.5]) }]);
+    const pull = { center: [0, 0, 0], radius: 1, falloff: "smooth", strength: 1, direction: [0, 0, 1.5] } as const;
+    scene.repair(mesh, { op: "grab", ...pull });
     const local = v.positions();
     const masked: number[] = [];
     for (let i = 0; i < local.length / 3; i++) {
@@ -270,34 +270,23 @@ describe("a split between masked vertices", () => {
     expect(Array.from(s.v.positions())).not.toEqual(Array.from(before));
   });
 
-  it("keeps_a_grab_out_through_each_rebase", () => {
+  it("keeps_a_grab_off_them_through_one_split_after_the_other", () => {
     const s = stretched();
     const all = [...s.masked, ...s.fresh];
     const before = Float32Array.from(s.v.positions());
-    const center: [number, number, number] = [0, 0, 0.7];
-    // The field the region reads now, then one that knows the next split's vertices.
-    let held = fieldOf(s, s.masked);
-    const region = new GrabRegion(s.v.positions(), s.v.indices(), center, 1.5, "smooth", 1, s.scene.origin(s.mesh), () => held);
-    held = fieldOf(s, all);
-    region.rebase(s.v.positions(), s.v.indices());
-    const inRegion = new Set(region.ids);
-    expect(all.some((id) => inRegion.has(id))).toBe(false);
+    const center = [0, 0, 0.7] as const;
+    const grab = { op: "grab", center, radius: 1.5, falloff: "smooth", strength: 1, fromStroke: true, adaptiveReach: true } as const;
+    s.scene.repair(s.mesh, { op: "captureStrokeState", onlyIfMissing: false });
     for (let k = 1; k <= 6; k++) {
-      s.scene.edit(s.mesh, [{ op: "setPositions", ...region.at([0.1 * k, 0, 0]) }]);
+      const pull = { ...grab, direction: [0.1 * k, 0, 0] } as const;
+      s.scene.repair(s.mesh, protectDab(pull, fieldOf(s, all), s.v.positions()));
       const report = s.scene.repair(s.mesh, { op: "splitStretched", center, radius: 3, maxSplits: 200 });
-      // In the order the stroke goes: the split joins the mask, then the region is taken again.
+      // In the order the stroke goes: what a split puts between masked vertices joins the mask.
       const set = new Set(all);
-      const more = inheritedSplits((id) => set.has(id), report.vertices);
-      all.push(...more);
-      held = fieldOf(s, all);
-      region.rebase(s.v.positions(), s.v.indices(), report.vertices);
-      // And again with no split list, as after a pass that reports nothing.
-      region.rebase(s.v.positions(), s.v.indices());
-      const taken = new Set(region.ids);
-      expect(all.some((id) => taken.has(id))).toBe(false);
+      all.push(...inheritedSplits((id) => set.has(id), report.vertices));
       expect(movedOf(before, s.v.positions(), [...s.masked, ...s.fresh])).toBe(0);
     }
-    expect(region.ids.length).toBeGreaterThan(0);
+    expect(Array.from(s.v.positions().subarray(0, before.length))).not.toEqual(Array.from(before));
   });
 
   it("does_not_make_the_mask_stale_when_undo_takes_them", () => {
@@ -937,7 +926,6 @@ describe("engine-localized protectMaskedDab and incremental maskCache (#197)", (
       setMask: () => {
         setMaskCalled++;
       },
-      onStale: () => {},
     });
 
     // Undo runs BEFORE commitFrame(), keeping vertexCount === 6 and slots === 6 identical while killing vertex 5.
@@ -974,7 +962,6 @@ describe("engine-localized protectMaskedDab and incremental maskCache (#197)", (
       setMask: () => {
         setMaskCalled++;
       },
-      onStale: () => {},
     });
     scene.beginStep();
     scene.edit(mesh, [{ op: "removeTriangles", triangles: [0] }]);
@@ -999,7 +986,6 @@ describe("engine-localized protectMaskedDab and incremental maskCache (#197)", (
       setMask: () => {
         setMaskCalled++;
       },
-      onStale: () => {},
     });
     await store.repair(mesh, { op: "removeDegenerate" });
     resolveRepair(new Uint32Array([5]));
@@ -1039,7 +1025,6 @@ describe("engine-localized protectMaskedDab and incremental maskCache (#197)", (
       setMask: () => {
         asyncSetMask++;
       },
-      onStale: () => {},
     });
     // Worker reply lands in microtask before rAF commitFrame(), flipping status computing -> idle and notifying subscribers.
     asyncStatus = "idle";
@@ -1084,7 +1069,6 @@ describe("engine-localized protectMaskedDab and incremental maskCache (#197)", (
         setMask: () => {
           errSetMask++;
         },
-        onStale: () => {},
       });
       historyStatus = "idle";
       for (const fn of [...errSubs]) fn();
@@ -1134,7 +1118,6 @@ describe("engine-localized protectMaskedDab and incremental maskCache (#197)", (
         setMask: () => {
           workerErrSetMask++;
         },
-        onStale: () => {},
       });
       workerHistoryStatus = "idle";
       for (const fn of [...workerStatusListeners]) fn();

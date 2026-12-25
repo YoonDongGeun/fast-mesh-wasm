@@ -3,7 +3,7 @@
 import type { MeshHandle, RegisterResult } from "fast-mesh-wasm";
 import { useState } from "react";
 import type { Item } from "../../../editor-core/document/editor-document";
-import { useEditor, useEditorStore } from "../../../editor-core/react";
+import { useEditor, useStoreSlice } from "../../../editor-core/react";
 import { Icon } from "../../../shared/ui/Icons";
 import { LengthInput } from "../../../shared/ui/LengthInput";
 import { formatLength, type LengthUnit } from "../../../shared/ux/units";
@@ -39,9 +39,9 @@ export function IcpAlignSection(props: IcpAlignSectionProps) {
   } = props;
   const editor = useEditor();
   const transformState = editor.commands.transform.state;
-  const maxIterations = useEditorStore(transformState, (s) => s.maxIterations);
-  const overlap = useEditorStore(transformState, (s) => s.overlap);
-  const maxDistance = useEditorStore(transformState, (s) => s.maxDistance);
+  const maxIterations = useStoreSlice(transformState, (s) => s.maxIterations);
+  const overlap = useStoreSlice(transformState, (s) => s.overlap);
+  const maxDistance = useStoreSlice(transformState, (s) => s.maxDistance);
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

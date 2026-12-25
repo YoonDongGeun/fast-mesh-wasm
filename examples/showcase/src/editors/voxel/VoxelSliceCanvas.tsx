@@ -3,7 +3,7 @@
 // and an optional real-time ISO threshold contour/mask highlight.
 import { type Dispatch, type SetStateAction, type WheelEvent, useEffect, useRef } from "react";
 import type { VolumePayload } from "../../io/protocol";
-import { sliceNavigation } from "../../features/ct/ux/use-volume-panel";
+import { sliceNavigation } from "../../features/ct/ux/volume-views";
 import {
   AXIS_COLOR,
   crosshairLines,

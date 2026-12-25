@@ -5,25 +5,18 @@
 // object.
 import type { MeshHandle } from "fast-mesh-wasm";
 import type { CommandPaletteItem, Editor } from "../../editor-core";
-import type {
-  ActiveToolId,
-  CameraPreset,
-  DiagnosticShadingMode,
-  GizmoMode,
-  Item,
-  WorkbenchTab,
-} from "../../editor-core/state/types";
+import type { CameraPreset, DiagnosticShadingMode, GizmoMode, Item } from "../../editor-core/state/types";
+import type { SubToolOf, ToolTab } from "../../editor-core/tool-catalog";
 import { buildPlateCommands } from "../../features/build-plate/ux/build-plate-commands";
 import { createPrimitiveCommands } from "../../features/home/ux/create-commands";
 import { reliefCommands } from "../../features/mesh-edit/ux/relief-commands";
 import { textCommands } from "../../features/mesh-edit/ux/text-commands";
 import { polylineCommands } from "../../features/polylines/ux/polyline-commands";
 import { SURFACE_CLEANUP_COMMANDS } from "../../features/mesh-repair/ux/surface-cleanup-commands";
-import { sculptBrush, type SculptTool } from "../../features/sculpt/ux/sculpt";
-import { PLACEMENT_COMMANDS } from "../../features/transform/ux/placement-picks";
-import { ALIGN_COMMANDS } from "../../features/transform/ux/align-state";
+import { deformCommands } from "../../features/sculpt/ux/deform-commands";
+import { transformCommands } from "../../features/transform/ux/transform-commands";
 import { objectInfoOf } from "../../features/inspect/ux/object-info-state";
-import { focusElement } from "./panel-triggers";
+import type { BrushId } from "../../shared/domain/sculpt-types";
 
 export type { CommandPaletteItem };
 
@@ -37,23 +30,39 @@ export interface CommandPaletteContext {
   ortho: boolean;
   units: "mm" | "in";
   onSelectItem: (mesh: MeshHandle) => void;
-  onSetMode: (mode: GizmoMode) => void;
   onResetView: () => void;
   onUndo: () => void;
   onRedo: () => void;
   onOpenHelp: () => void;
 }
 
-export const TAB_LABELS: readonly { tab: WorkbenchTab; label: string; keywords: string }[] = [
-  { tab: "home", label: "Home Workspace", keywords: "tab home open recent project overview" },
-  { tab: "select", label: "Select & Transform", keywords: "tab select gizmo move rotate scale groups face lasso box brush shell split extract" },
-  { tab: "repair", label: "Mesh Repair & Healer", keywords: "tab heal repair holes manifold slivers intersections" },
-  { tab: "edit", label: "Mesh Edit & Modeling", keywords: "tab modeling offset shell decimate boolean remesh hollow drain hole place stamp" },
-  { tab: "sculpt", label: "Sculpt & Deform", keywords: "tab sculpt inflate smooth flatten crease grab clay twist mask deform ffd arap kelvinlet xpbd self collision" },
-  { tab: "align", label: "Points & Align", keywords: "tab align register point cloud sor ror poisson bpa reconstruct collision rule rigid cut soft distance gap pick" },
-  { tab: "volume", label: "Voxel / CT Volume", keywords: "tab volume dicom mpr hu window slice" },
-  { tab: "inspect", label: "Inspect & Measure", keywords: "tab inspect ruler measure section clip curvature thickness primitive fit plane sphere cylinder cone datum contour svg dxf" },
-];
+/** The tool strip's tabs. */
+const TABS: Readonly<Record<ToolTab, { title: string; keywords: string }>> = {
+  select: {
+    title: "Select & Transform",
+    keywords: "tab select gizmo move rotate scale groups face lasso box brush shell split extract",
+  },
+  repair: { title: "Mesh Repair & Healer", keywords: "tab heal repair holes manifold slivers intersections" },
+  edit: { title: "Mesh Edit & Modeling", keywords: "tab modeling segment cut offset shell decimate boolean remesh" },
+  sculpt: {
+    title: "Sculpt & Deform",
+    keywords: "tab sculpt inflate smooth flatten crease grab clay twist mask deform ffd arap kelvinlet xpbd self collision",
+  },
+  align: {
+    title: "Points & Align",
+    keywords:
+      "tab align register point cloud sor ror poisson bpa reconstruct collision rule rigid cut soft distance gap pick",
+  },
+  inspect: {
+    title: "Inspect & Measure",
+    keywords:
+      "tab inspect ruler measure section clip curvature thickness primitive fit plane sphere cylinder cone datum contour svg dxf",
+  },
+  print: {
+    title: "Print Prep & Export",
+    keywords: "tab print hollow lattice infill drain hole place stamp build plate arrange clone export save",
+  },
+};
 
 const SHADING_COMMANDS: readonly { mode: DiagnosticShadingMode; label: string; keywords: string }[] = [
   { mode: "smooth", label: "Shading: Smooth", keywords: "shading smooth phong normal" },
@@ -73,7 +82,18 @@ const CAMERA_PRESETS: readonly { preset: CameraPreset; label: string; shortcut: 
   { preset: "bottom", label: "Camera: Bottom View", shortcut: "Shift+7" },
 ];
 
-const SCULPT_TOOLS: readonly { tool: SculptTool; label: string; keywords: string }[] = [
+const GIZMO_COMMANDS: readonly { mode: GizmoMode; label: string; keywords: string; shortcut: string }[] = [
+  {
+    mode: "translate",
+    label: "Transform: Move Gizmo",
+    keywords: "move translate gizmo transform position",
+    shortcut: "T",
+  },
+  { mode: "rotate", label: "Transform: Rotate Gizmo", keywords: "rotate spin angle gizmo transform", shortcut: "R" },
+  { mode: "scale", label: "Transform: Scale Gizmo", keywords: "scale resize gizmo transform", shortcut: "S" },
+];
+
+const SCULPT_TOOLS: readonly { tool: BrushId; label: string; keywords: string }[] = [
   { tool: "inflate", label: "Sculpt: Inflate Brush", keywords: "sculpt inflate push dent brush" },
   { tool: "smooth", label: "Sculpt: Smooth Brush", keywords: "sculpt smooth taubin relax brush" },
   { tool: "flatten", label: "Sculpt: Flatten Brush", keywords: "sculpt flatten planar brush" },
@@ -86,17 +106,11 @@ const SCULPT_TOOLS: readonly { tool: SculptTool; label: string; keywords: string
 /** Every command for `ctx`, in registry order (the palette ranks them per query). */
 export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPaletteItem[] {
   const { editor, items, selection } = ctx;
-  const { document: doc, view, toolState } = editor;
+  const { view } = editor;
   const cmds: CommandPaletteItem[] = [];
 
-  for (const t of TAB_LABELS) {
-    cmds.push({
-      id: `tab:${t.tab}`,
-      title: t.label,
-      category: "Tab",
-      keywords: t.keywords,
-      run: () => view.setActiveTab(t.tab),
-    });
+  for (const [tab, { title, keywords }] of Object.entries(TABS) as [ToolTab, (typeof TABS)[ToolTab]][]) {
+    cmds.push({ id: `tab:${tab}`, title, category: "Tab", keywords, run: () => editor.openTab(tab) });
   }
 
   for (const s of SHADING_COMMANDS) {
@@ -120,121 +134,99 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
     });
   }
 
-  const eligible = ctx.eligibleItems ?? items.filter((i) => !i.locked);
-  const sculptTarget =
-    (selection !== null ? eligible.find((i) => i.mesh === selection) : undefined) ?? eligible[0] ?? null;
+  const selectFaces = (way: SubToolOf<"faceSelect">) => {
+    editor.openTool("faceSelect", way);
+  };
 
+  const eligible = ctx.eligibleItems ?? items.filter((i) => !i.locked);
   for (const st of SCULPT_TOOLS) {
     cmds.push({
       id: `sculpt:${st.tool}`,
       title: st.label,
       category: "Tool",
       keywords: st.keywords,
-      disabled: sculptTarget === null,
-      run: () => {
-        if (sculptTarget === null) return;
-        view.setActiveEditor("mesh");
-        view.setActiveTab("sculpt");
-        editor.openTool("sculpt");
-        const snap = toolState.getSnapshot();
-        const cur = snap.sculpt;
-        const radius = cur?.mesh === sculptTarget.mesh ? cur.radius : sculptTarget.radius * 0.15;
-        const strength = st.tool === "smooth" ? 0.5 : radius * 0.2;
-        toolState.setSculpt(
-          sculptBrush(st.tool, sculptTarget.mesh, radius, strength, "smooth", {
-            methods: snap.sculptMethods,
-            grabPoisson: snap.sculptGrabPoisson,
-            filter: snap.sculptFilter,
-            symmetry: snap.sculptSymmetry,
-          }),
-        );
-      },
+      disabled: eligible.length === 0,
+      run: () => editor.openTool("sculpt", st.tool),
     });
   }
 
   // Direct quick-jump tool commands (#301): jump straight into the tool drawer or editor.
-  const openMeshTool = (tab: WorkbenchTab, tool: ActiveToolId) => {
-    view.setActiveEditor("mesh");
-    view.setActiveTab(tab);
-    editor.openTool(tool);
-  };
-
   cmds.push(
     {
       id: "tool:segment-cut",
       title: "Edit: 2-Point Segment & Cut (Line Split / Smart Curvature)",
       category: "Tool",
       keywords: "segment cut split 2-point line slice curvature geodesic seed partition voronoi",
-      run: () => openMeshTool("edit", "segmentCut"),
+      run: () => editor.openTool("segmentCut"),
     },
     {
       id: "tool:plane-cut",
       title: "Edit: Plane Cut",
       category: "Tool",
       keywords: "plane cut slice trim half cap",
-      run: () => openMeshTool("edit", "planeCut"),
+      run: () => editor.openTool("planeCut"),
     },
     {
       id: "tool:repair-heal",
       title: "Repair: Auto Heal & Fill Holes",
       category: "Tool",
       keywords: "repair heal hole fill holes manifold normals degenerate sliver fix",
-      run: () => openMeshTool("repair", "repair"),
+      run: () => editor.openTool("repair"),
     },
     {
       id: "tool:boolean-csg",
       title: "Edit: Boolean CSG (Union / Difference / Intersection)",
       category: "Tool",
       keywords: "boolean csg union subtract difference intersect combine",
-      run: () => openMeshTool("edit", "boolean"),
+      run: () => editor.openTool("boolean"),
     },
     {
       id: "tool:simplify-mesh",
       title: "Edit: Simplify / Decimate Mesh",
       category: "Tool",
       keywords: "simplify decimate reduce triangles subdivide resample",
-      run: () => openMeshTool("edit", "simplify"),
+      run: () => editor.openTool("simplify"),
     },
     {
       id: "tool:remesh-isotropic",
       title: "Edit: Isotropic Remesh",
       category: "Tool",
       keywords: "remesh isotropic uniform triangles edge density",
-      run: () => openMeshTool("edit", "remesh"),
+      run: () => editor.openTool("remesh"),
     },
     {
       id: "tool:offset-shell",
       title: "Edit: Offset & Solidify Shell",
       category: "Tool",
       keywords: "offset shell thicken solidify inflate wall",
-      run: () => openMeshTool("edit", "offset"),
+      run: () => editor.openTool("offset"),
     },
     {
       id: "tool:hollow-mesh",
       title: "Print: Hollow Mesh",
       category: "Tool",
       keywords: "hollow wall thickness print resin cavity",
-      run: () => openMeshTool("home", "hollow"),
+      run: () => editor.openTool("hollow"),
     },
     {
       id: "tool:inspect-measure",
       title: "Inspect: Measure Distance & Angle",
       category: "Tool",
       keywords: "measure distance ruler angle probe caliper",
-      run: () => openMeshTool("inspect", "inspect"),
+      run: () => editor.openTool("inspect"),
     },
     {
       id: "tool:collision-clearance",
       title: "Align: Collision & Clearance Heatmap",
       category: "Tool",
       keywords: "collision clearance overlap occlusion distance contact group",
-      run: () => openMeshTool("align", "collision"),
+      run: () => editor.openTool("collision"),
     },
     {
       id: "editor:voxel",
       title: "Workspace: Voxel / DICOM CT Editor",
       category: "Tab",
-      keywords: "voxel dicom ct mpr slice hu preset isosurface volume",
+      keywords: "voxel dicom ct mpr slice hu window preset isosurface volume",
       run: () => view.setActiveEditor("voxel"),
     },
     {
@@ -248,9 +240,10 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
 
   cmds.push(...createPrimitiveCommands(editor));
   cmds.push(...textCommands(editor));
-  cmds.push(...buildPlateCommands({ view }, items.length > 0, selection !== null, editor));
-  cmds.push(...polylineCommands({ document: doc, view }, editor));
-  cmds.push(...reliefCommands(view, editor));
+  cmds.push(...buildPlateCommands(editor, items.length > 0, selection !== null));
+  cmds.push(...polylineCommands(editor));
+  cmds.push(...reliefCommands(editor));
+  cmds.push(...deformCommands(editor));
 
   cmds.push(
     {
@@ -259,104 +252,40 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       category: "Tool",
       keywords: "sculpt exit stop disarm select pointer gizmo",
       run: () => {
-        toolState.setSculpt(null);
-        toolState.setMaskPaint(false);
-        toolState.disarmWave6Tools();
-        view.setActiveTab("select");
+        editor.closeTool();
+        editor.openTab("select");
       },
     },
-    {
-      id: "tool:gizmo-translate",
-      title: "Transform: Move Gizmo",
-      category: "Tool",
-      keywords: "move translate gizmo transform position",
-      shortcut: "T",
-      run: () => {
-        toolState.setSculpt(null);
-        toolState.setMaskPaint(false);
-        toolState.disarmWave6Tools();
-        ctx.onSetMode("translate");
-        view.setActiveTab("select");
-      },
-    },
-    {
-      id: "tool:gizmo-rotate",
-      title: "Transform: Rotate Gizmo",
-      category: "Tool",
-      keywords: "rotate spin angle gizmo transform",
-      shortcut: "R",
-      run: () => {
-        toolState.setSculpt(null);
-        toolState.setMaskPaint(false);
-        toolState.disarmWave6Tools();
-        ctx.onSetMode("rotate");
-        view.setActiveTab("select");
-      },
-    },
-    {
-      id: "tool:gizmo-scale",
-      title: "Transform: Scale Gizmo",
-      category: "Tool",
-      keywords: "scale resize gizmo transform",
-      shortcut: "S",
-      run: () => {
-        toolState.setSculpt(null);
-        toolState.setMaskPaint(false);
-        toolState.disarmWave6Tools();
-        ctx.onSetMode("scale");
-        view.setActiveTab("select");
-      },
-    },
+    ...GIZMO_COMMANDS.map(
+      (g): CommandPaletteItem => ({
+        id: `tool:gizmo-${g.mode}`,
+        title: g.label,
+        category: "Tool",
+        keywords: g.keywords,
+        shortcut: g.shortcut,
+        run: () => editor.showGizmo(g.mode),
+      }),
+    ),
     {
       id: "tool:select-box",
       title: "Select: Box Face Selection",
       category: "Tool",
       keywords: "select face marquee box frustum extract split delete",
-      run: () => {
-        toolState.setSculpt(null);
-        toolState.setMaskPaint(false);
-        toolState.updateWave6((prev) => ({
-          ...prev,
-          select: { ...prev.select, activeTool: "box" },
-          deform: { ...prev.deform, activeTool: null },
-          printPrep: { ...prev.printPrep, activeTool: null },
-        }));
-        view.setActiveTab("select");
-      },
+      run: () => selectFaces("box"),
     },
     {
       id: "tool:select-lasso",
       title: "Select: Lasso Face Selection",
       category: "Tool",
       keywords: "select face lasso freehand polygon extract split",
-      run: () => {
-        toolState.setSculpt(null);
-        toolState.setMaskPaint(false);
-        toolState.updateWave6((prev) => ({
-          ...prev,
-          select: { ...prev.select, activeTool: "lasso" },
-          deform: { ...prev.deform, activeTool: null },
-          printPrep: { ...prev.printPrep, activeTool: null },
-        }));
-        view.setActiveTab("select");
-      },
+      run: () => selectFaces("lasso"),
     },
     {
       id: "tool:select-brush",
       title: "Select: Brush Face Selection",
       category: "Tool",
       keywords: "select face brush paint sphere grow shrink",
-      run: () => {
-        toolState.setSculpt(null);
-        toolState.setMaskPaint(false);
-        toolState.updateWave6((prev) => ({
-          ...prev,
-          select: { ...prev.select, activeTool: "brush" },
-          deform: { ...prev.deform, activeTool: null },
-          printPrep: { ...prev.printPrep, activeTool: null },
-        }));
-        view.setActiveTab("select");
-      },
+      run: () => selectFaces("brush"),
     },
     {
       id: "tool:select-criteria",
@@ -364,204 +293,105 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       category: "Tool",
       keywords:
         "select face criteria area facing camera overhang self intersecting degenerate sliver orientation inverted boundary sharp dihedral contact touching components",
-      run: () => {
-        view.setActiveTab("select");
-      },
+      run: () => void editor.commandBus.dispatch("select:criteria", { openTool: "faceSelect" }),
     },
     {
       id: "tool:extrude-faces",
       title: "Mesh Edit: Extrude Faces",
       category: "Tool",
       keywords: "extrude faces selection push pull pocket boss wall normal direction distance",
-      run: () => {
-        view.setActiveTab("edit");
-      },
+      run: () => editor.openTool("extrude"),
     },
     {
       id: "tool:extrude-base",
       title: "Mesh Edit: Extrude Base",
       category: "Tool",
       keywords: "extrude base boundary loop open surface solid flat plane cap pedestal floor",
-      run: () => {
-        view.setActiveTab("edit");
-      },
-    },
-    {
-      id: "tool:deform-ffd",
-      title: "Deform: FFD Lattice",
-      category: "Tool",
-      keywords: "deform ffd freeform lattice cage control points",
-      run: () => {
-        toolState.updateWave6((prev) => ({
-          ...prev,
-          deform: { ...prev.deform, algorithm: "ffd" },
-        }));
-        view.setActiveTab("sculpt");
-      },
-    },
-    {
-      id: "tool:deform-arap",
-      title: "Deform: ARAP Surface",
-      category: "Tool",
-      keywords: "deform arap rigid anchor handle protect",
-      run: () => {
-        toolState.updateWave6((prev) => ({
-          ...prev,
-          deform: { ...prev.deform, algorithm: "arap" },
-        }));
-        view.setActiveTab("sculpt");
-      },
-    },
-    {
-      id: "tool:deform-kelvinlet",
-      title: "Deform: Kelvinlets",
-      category: "Tool",
-      keywords: "deform kelvinlet grab pinch twist scale elastic",
-      run: () => {
-        toolState.updateWave6((prev) => ({
-          ...prev,
-          deform: { ...prev.deform, algorithm: "kelvinlet" },
-        }));
-        view.setActiveTab("sculpt");
-      },
-    },
-    {
-      id: "tool:deform-xpbd",
-      title: "Deform: XPBD Elastic / Cloth",
-      category: "Tool",
-      keywords: "deform xpbd cloth elastic self collision gravity",
-      run: () => {
-        toolState.updateWave6((prev) => ({
-          ...prev,
-          deform: { ...prev.deform, algorithm: "xpbd" },
-        }));
-        view.setActiveTab("sculpt");
-      },
+      run: () => editor.openTool("extrude"),
     },
     {
       id: "tool:print-lattice",
       title: "Print Prep: Lattice Infill",
       category: "Tool",
       keywords: "lattice infill gyroid schwarz diamond minimal surface lightweight fill cavity hollow walls cell print prep",
-      run: () => {
-        view.setActiveTab("edit");
-      },
+      run: () => editor.openTool("lattice"),
     },
     {
       id: "tool:print-drain-hole",
       title: "Print Prep: Punch Drain Hole",
       category: "Tool",
       keywords: "hollow drain hole resin plug chamfer print prep",
-      run: () => {
-        toolState.setSculpt(null);
-        toolState.setMaskPaint(false);
-        toolState.updateWave6((prev) => ({
-          ...prev,
-          select: { ...prev.select, activeTool: null },
-          deform: { ...prev.deform, activeTool: null },
-          printPrep: { ...prev.printPrep, activeTool: "drainHole" },
-        }));
-        view.setActiveTab("edit");
-      },
+      run: () => editor.openTool("drain", "drainHole"),
     },
     {
       id: "tool:print-place-stamp",
       title: "Print Prep: Surface Stamp (Place Mesh)",
       category: "Tool",
       keywords: "place mesh stamp surface align peg boss normal",
-      run: () => {
-        toolState.setSculpt(null);
-        toolState.setMaskPaint(false);
-        toolState.updateWave6((prev) => ({
-          ...prev,
-          select: { ...prev.select, activeTool: null },
-          deform: { ...prev.deform, activeTool: null },
-          printPrep: { ...prev.printPrep, activeTool: "placeStamp" },
-        }));
-        view.setActiveTab("edit");
-      },
+      run: () => editor.openTool("stamp", "placeStamp"),
     },
     {
       id: "tool:repair-wrap",
       title: "Repair: Wrap in a Closed Envelope",
       category: "Tool",
       keywords: "repair wrap envelope watertight closed manifold gap hole voxel remesh broken scan merge parts",
-      run: () => {
-        view.setActiveTab("repair");
-      },
+      run: () => void editor.commandBus.dispatch("repair:wrap", { openTool: "repair" }),
     },
     {
       id: "tool:points-panel",
       title: "Points: Point Cloud & Surface Reconstruction",
       category: "Tool",
       keywords: "points cloud xyz ply pcd pts sor ror voxel normals poisson bpa reconstruct",
-      run: () => {
-        view.setActiveTab("align");
-      },
+      run: () => editor.openTool("points"),
     },
     {
       id: "tool:collision-rules",
       title: "Collision: Inter-Object Response Rules",
       category: "Tool",
       keywords: "collision response rigid cut soft deform passthrough rule drag",
-      run: () => {
-        view.setActiveTab("align");
-      },
+      run: () => void editor.commandBus.dispatch("collision:rules", { openTool: "collision" }),
     },
     {
       id: "tool:inspect-primitive-fit",
       title: "Inspect: Fit Primitive & Align Datum",
       category: "Tool",
       keywords: "inspect fit primitive plane sphere cylinder cone datum align",
-      run: () => {
-        view.setActiveTab("inspect");
-      },
+      run: () => void editor.commandBus.dispatch("inspect:primitive-fit", { openTool: "inspectMetrology" }),
     },
     {
       id: "tool:inspect-contours",
       title: "Inspect: Section Contours & SVG/DXF",
       category: "Tool",
       keywords: "inspect contours slice svg dxf perimeter area",
-      run: () => {
-        view.setActiveTab("inspect");
-      },
+      run: () => void editor.commandBus.dispatch("inspect:contours", { openTool: "inspectMetrology" }),
     },
     {
       id: "tool:inspect-maps",
       title: "Inspect: Deviation, Overhang & Quality Maps",
       category: "Tool",
       keywords: "inspect color map heatmap curvature thickness deviation tolerance reference overhang support build direction critical angle triangle quality aspect ratio minimum angle sliver",
-      run: () => openMeshTool("inspect", "inspectMaps"),
+      run: () => editor.openTool("inspectMaps"),
     },
     {
       id: "tool:inspect-geodesic",
       title: "Inspect: Geodesic Distance, Surface Path & Trim",
       category: "Tool",
       keywords: "geodesic surface distance source iso line contour path shortest length loop trim split cut curve",
-      run: () => {
-        view.setActiveTab("inspect");
-        focusElement("[data-inspect-geodesic]");
-      },
+      run: () => void editor.commandBus.dispatch("inspect:surface", { openTool: "inspectMetrology" }),
     },
     {
       id: "tool:inspect-ruler",
       title: "Inspect: Measure Ruler",
       category: "Tool",
       keywords: "inspect ruler measure distance two points",
-      run: () => {
-        view.setActiveTab("inspect");
-        toolState.setInspectTool("ruler");
-      },
+      run: () => editor.openTool("inspect", "ruler"),
     },
     {
       id: "tool:inspect-angle",
       title: "Inspect: Measure Angle",
       category: "Tool",
       keywords: "inspect angle measure three points vertex degrees",
-      run: () => {
-        view.setActiveTab("inspect");
-        toolState.setInspectTool("angle");
-      },
+      run: () => editor.openTool("inspect", "angle"),
     },
     {
       id: "action:object-info-box",
@@ -588,10 +418,7 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       title: "Inspect: Section Cut Plane",
       category: "Tool",
       keywords: "inspect section cut slice cross",
-      run: () => {
-        view.setActiveTab("inspect");
-        toolState.setInspectTool("section");
-      },
+      run: () => editor.openTool("inspectSection", "section"),
     },
     {
       id: "action:reset-view",
@@ -642,70 +469,7 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
     },
   );
 
-  // Headless placement commands execute directly through `editor.commands.transform`;
-  // interactive surface picks dispatch via `commandBus` to arm viewport picking (#256).
-  const runnerBusy = editor.runner.busy;
-  const selectionLocked = selection !== null && items.some((i) => i.mesh === selection && i.locked);
-  for (const c of PLACEMENT_COMMANDS) {
-    const headlessCmd =
-      c.action === "origin-center"
-        ? editor.commands.transform.moveToOriginCenter
-        : c.action === "origin-bottom"
-          ? editor.commands.transform.moveToOriginBottom
-          : c.action === "apply-transform"
-            ? editor.commands.transform.applyTransform
-            : undefined;
-    const isDisabled =
-      headlessCmd !== undefined
-        ? selection === null || !headlessCmd.canExecute(selection)
-        : selection === null || runnerBusy || selectionLocked;
-    cmds.push({
-      id: `placement:${c.action}`,
-      title: c.label,
-      category: "Tool",
-      keywords: c.keywords,
-      disabled: isDisabled,
-      run: () => {
-        view.setActiveTab("select");
-        if (headlessCmd !== undefined) {
-          if (selection !== null) {
-            void headlessCmd.execute(selection);
-          }
-        } else {
-          editor.commandBus.dispatch(`placement:${c.action}`, { openTool: "transform" });
-        }
-      },
-    });
-  }
-
-  // Headless align commands execute directly through `editor.commands.transform`;
-  // landmark picking dispatches via `commandBus` to toggle UI picking mode (#253).
-  for (const c of ALIGN_COMMANDS) {
-    const isMultistage = c.action === "multistage-run";
-    const isSymmetry = c.action === "symmetry-detect";
-    const isDisabled = isMultistage
-      ? items.length < c.meshes || !editor.commands.transform.multistageAlign.canExecute()
-      : isSymmetry
-        ? items.length < c.meshes || !editor.commands.transform.detectSymmetry.canExecute(selection ?? undefined)
-        : items.length < c.meshes || runnerBusy;
-    cmds.push({
-      id: `align:${c.action}`,
-      title: c.label,
-      category: "Tool",
-      keywords: c.keywords,
-      disabled: isDisabled,
-      run: () => {
-        view.setActiveTab("align");
-        if (isMultistage) {
-          void editor.commands.transform.multistageAlign.execute();
-        } else if (isSymmetry) {
-          void editor.commands.transform.detectSymmetry.execute(selection ?? undefined);
-        } else {
-          editor.commandBus.dispatch(`align:${c.action}`, { openTool: "align" });
-        }
-      },
-    });
-  }
+  cmds.push(...transformCommands(editor));
 
   // Denoise and Delaunay flips execute directly through `editor.commands.repair` (#264).
   for (const c of SURFACE_CLEANUP_COMMANDS) {
@@ -717,7 +481,7 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       keywords: c.keywords,
       disabled: selection === null || !cmd.canExecute({ mesh: selection }),
       run: () => {
-        view.setActiveTab("repair");
+        editor.openTool("repair");
         if (selection !== null) {
           void (c.op === "denoise"
             ? editor.commands.repair.denoise.execute({ mesh: selection })
@@ -733,21 +497,16 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       title: `Select Object: ${item.name}`,
       category: "Object",
       keywords: `object mesh ${item.name} ${item.volumeId !== null ? "ct volume" : ""} ${item.locked ? "locked" : ""}`,
-      run: () => {
-        ctx.onSelectItem(item.mesh);
-        if (item.volumeId !== null) {
-          view.setActiveTab("volume");
-        }
-      },
+      run: () => ctx.onSelectItem(item.mesh),
     });
     cmds.push({
       id: `lock:${item.id}`,
       title: `${item.locked ? "Unlock" : "Lock"} Object: ${item.name}`,
       category: "Object",
       keywords: `lock unlock protect freeze ${item.name}`,
-      disabled: !editor.commands.scene.setLocked.canExecute(!item.locked, item.mesh),
+      disabled: !editor.commands.scene.setLocked.canExecute(!item.locked, [item.mesh]),
       run: () => {
-        editor.commands.scene.setLocked.execute(!item.locked, item.mesh);
+        editor.commands.scene.setLocked.execute(!item.locked, [item.mesh]);
       },
     });
   }

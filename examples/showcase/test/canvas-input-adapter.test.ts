@@ -6,14 +6,19 @@
 // - Multi-touch 2nd finger cancels active capture and isolates per-viewport FingerTrackers
 // - Wheel consumption and non-drag ContextMenu dispatch
 // - Lazy 3D world ray computation
+// - A viewport that is detached and attached again, as React's strict mode does
 import type { MeshHandle, Scene } from "fast-mesh-wasm";
 import { createSceneStore } from "fast-mesh-wasm/store";
+import { act, createElement, StrictMode, useEffect } from "react";
+import { createRoot } from "react-dom/client";
 import * as THREE from "three";
-import type { TrackballControls } from "three/addons/controls/TrackballControls.js";
+import { TrackballControls } from "three/addons/controls/TrackballControls.js";
 import { describe, expect, it, vi } from "vitest";
 import { Editor, type PointerDispatchContext, type PointerRay } from "../src/editor-core";
 import { CanvasInputAdapter } from "../src/viewport/ux/canvas-input-adapter";
 import { ThreeViewportAdapter } from "../src/viewport/ux/three-viewport-adapter";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 function createMockScene(): Scene {
   let nextId = 0;
@@ -216,6 +221,101 @@ describe("CanvasInputAdapter & ThreeViewportAdapter", () => {
     detach();
     editor.dispose();
     canvas.remove();
+  });
+
+  it("lets a second finger pinch at once where a tool has taken the first at its press", () => {
+    const { editor, canvas, camera, adapter } = makeSetup();
+    canvas.setPointerCapture = () => {};
+    canvas.releasePointerCapture = () => {};
+    const orbit = new TrackballControls(camera, canvas);
+    orbit.staticMoving = true;
+    orbit.handleResize();
+    const detach = editor.scene.attach(adapter);
+    const unbind = adapter.bindViewport({ canvas, getCamera: () => camera, orbit });
+    editor.pointer.register({
+      id: "drag-tool",
+      layer: "modal",
+      onPointer: (s, { isCaptured }) => {
+        if (isCaptured) {
+          return "consume";
+        }
+        return s.phase === "down" && !s.isExtraFinger ? "capture" : "pass";
+      },
+    });
+    const finger = (type: string, pointerId: number, clientX: number, clientY: number) => {
+      const touch = { clientX, clientY, pointerId, pointerType: "touch", isPrimary: pointerId === 1 };
+      canvas.dispatchEvent(pointerEvent(type, touch));
+      orbit.update();
+    };
+    const seen = () => camera.position.clone().sub(orbit.target);
+
+    finger("pointerdown", 1, 100, 100);
+    finger("pointermove", 1, 160, 100);
+    expect(camera.position.toArray()).toEqual([0, 0, 5]);
+
+    // From 100 apart to 200: nearer, and not turned.
+    finger("pointerdown", 2, 260, 100);
+    expect(camera.position.toArray()).toEqual([0, 0, 5]);
+    finger("pointermove", 1, 110, 100);
+    finger("pointermove", 2, 310, 100);
+    const pinched = seen();
+    expect(pinched.length()).toBeLessThan(4);
+    expect(pinched.angleTo(new THREE.Vector3(0, 0, 1))).toBeCloseTo(0, 6);
+
+    // The finger that stays turns the camera on from there.
+    finger("pointerup", 1, 110, 100);
+    finger("pointermove", 2, 312, 100);
+    expect(seen().length()).toBeCloseTo(pinched.length(), 6);
+    expect(seen().angleTo(pinched)).toBeGreaterThan(0);
+    expect(seen().angleTo(pinched)).toBeLessThan(0.1);
+    finger("pointerup", 2, 312, 100);
+
+    unbind();
+    detach();
+    orbit.dispose();
+    editor.dispose();
+    canvas.remove();
+  });
+
+  it("takes the pointer away from what holds it, or waits to, when its canvas goes", () => {
+    const { editor, canvas, camera, fakeOrbit, adapter } = makeSetup();
+    const detach = editor.scene.attach(adapter);
+    const unbind = adapter.bindViewport({ canvas, getCamera: () => camera, orbit: fakeOrbit });
+    const heard: string[] = [];
+    let waiting: PointerDispatchContext | null = null;
+    editor.pointer.register({
+      id: "tool",
+      layer: "modal",
+      onPointer: (s, ctx) => {
+        heard.push(`${s.pointerId} ${s.phase}${ctx.isCaptured ? " held" : ""}`);
+        if (s.phase === "down" && s.pointerId === 2) {
+          waiting = ctx;
+          return "pass";
+        }
+        return s.phase === "down" ? "capture" : "consume";
+      },
+    });
+    canvas.dispatchEvent(pointerEvent("pointerdown", { clientX: 200, clientY: 150, pointerId: 2, pointerType: "pen" }));
+    canvas.dispatchEvent(pointerEvent("pointerdown", { clientX: 200, clientY: 150, pointerId: 1 }));
+    expect(editor.scene.camera.navigationLocked).toBe(true);
+
+    unbind();
+    expect(heard).toEqual(["2 down", "1 down", "2 cancel", "1 cancel held"]);
+    expect(editor.pointer.activeCapture).toBeNull();
+    expect(editor.scene.camera.navigationLocked).toBe(false);
+    expect(waiting!.isPointerActive()).toBe(false);
+    expect(waiting!.claimCapture()).toBe(false);
+
+    // Nothing is left to let go of on another canvas.
+    const next = makeCanvas();
+    const rebind = adapter.bindViewport({ canvas: next, getCamera: () => camera, orbit: fakeOrbit });
+    next.dispatchEvent(pointerEvent("pointermove", { clientX: 210, clientY: 150, pointerId: 1 }));
+    expect(heard.at(-1)).toBe("1 move");
+    rebind();
+    detach();
+    editor.dispose();
+    canvas.remove();
+    next.remove();
   });
 
   it("isolates per-viewport FingerTrackers across two concurrent CanvasInputAdapters", () => {
@@ -437,6 +537,32 @@ describe("CanvasInputAdapter & ThreeViewportAdapter", () => {
     second.canvas.remove();
   });
 
+  it("tells where its camera is and how it sees, while a canvas is bound", () => {
+    const { editor, canvas, camera, fakeOrbit, adapter } = makeSetup();
+    const detach = editor.scene.attach(adapter);
+    expect(editor.scene.camera.pose()).toBeNull();
+    const unbind = adapter.bindViewport({ canvas, getCamera: () => camera, orbit: fakeOrbit });
+    camera.position.set(4, 0, 0);
+    camera.lookAt(0, 0, 0);
+    const near = (v: readonly number[]) => v.map((x) => expect.closeTo(x, 6));
+    const pose = editor.scene.camera.pose()!;
+    expect(pose).toMatchObject({
+      position: [4, 0, 0],
+      direction: near([-1, 0, 0]),
+      right: near([0, 0, -1]),
+      up: near([0, 1, 0]),
+      fov: 45,
+    });
+    // What it looks at is in the middle of the picture.
+    const middle = new THREE.Vector3(0, 0, 0).applyMatrix4(new THREE.Matrix4().fromArray([...pose.viewProjection]));
+    expect([middle.x, middle.y]).toEqual(near([0, 0]));
+    unbind();
+    expect(editor.scene.camera.pose()).toBeNull();
+    detach();
+    editor.dispose();
+    canvas.remove();
+  });
+
   it("restores orbit.enabled = true when bindViewport() cleanup runs while navigationLock is held", () => {
     const { editor, canvas, camera, fakeOrbit, adapter } = makeSetup();
     const detach = editor.scene.attach(adapter);
@@ -533,5 +659,65 @@ describe("CanvasInputAdapter & ThreeViewportAdapter", () => {
     detach();
     editor.dispose();
     canvas.remove();
+  });
+
+  describe("attached, detached and attached again", () => {
+    const setup = () => {
+      const all = makeSetup();
+      const { editor, canvas, camera, fakeOrbit, adapter } = all;
+      const taps = vi.fn(() => true);
+      editor.pointer.register({ id: "tap", layer: "default", onTap: taps });
+      return {
+        ...all,
+        taps,
+        attach: () => editor.scene.attach(adapter),
+        bind: () => adapter.bindViewport({ canvas, getCamera: () => camera, orbit: fakeOrbit }),
+        tap: () => {
+          canvas.dispatchEvent(pointerEvent("pointerdown", { clientX: 200, clientY: 150 }));
+          canvas.dispatchEvent(pointerEvent("pointerup", { clientX: 200, clientY: 150 }));
+        },
+      };
+    };
+
+    // The canvas is there before the viewport is attached, or after it, as in the app.
+    for (const order of ["bind first", "attach first"]) {
+      it(`takes input in React's strict mode, which does that to every effect: ${order}`, async () => {
+        const { taps, attach, bind, tap, fakeOrbit, editor, canvas } = setup();
+        const Attached = () => (useEffect(attach, []), null);
+        const Bound = () => (useEffect(bind, []), null);
+        const [first, second] = order === "bind first" ? [Bound, Attached] : [Attached, Bound];
+        const root = createRoot(document.createElement("div"));
+        const show = (...parts: (() => null)[]) =>
+          act(async () => root.render(createElement(StrictMode, null, ...parts.map((part) => createElement(part)))));
+        await show(first);
+        await show(first, second);
+        tap();
+        expect(taps).toHaveBeenCalledTimes(1);
+
+        await act(async () => root.unmount());
+        tap();
+        expect(taps).toHaveBeenCalledTimes(1);
+        expect(fakeOrbit.enabled).toBe(true);
+        editor.dispose();
+        canvas.remove();
+      });
+    }
+
+    it("keeps the canvas it is bound to", () => {
+      const { taps, attach, bind, tap, editor, canvas } = setup();
+      const unbind = bind();
+      attach()();
+      tap();
+      expect(taps).not.toHaveBeenCalled();
+      const detach = attach();
+      tap();
+      expect(taps).toHaveBeenCalledTimes(1);
+      unbind();
+      tap();
+      expect(taps).toHaveBeenCalledTimes(1);
+      detach();
+      editor.dispose();
+      canvas.remove();
+    });
   });
 });

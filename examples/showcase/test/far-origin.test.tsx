@@ -26,11 +26,12 @@ import { createRoot } from "react-dom/client";
 import * as THREE from "three";
 import type { Item } from "../src/editor-core/state/types";
 import { EditorProvider } from "../src/editor-core/react";
+import { InspectMetrologyTool } from "../src/features/inspect/tools/inspect-metrology-tool";
 import { SurfacePathLayer } from "../src/features/inspect/ui/SurfacePathLayer";
 import { createTestEditor } from "./helpers/editor-harness";
-import { pathSegments, pickFromHit, startPath, surfacePathOf, traceLeg, extendPath } from "../src/features/inspect/ux/surface-paths";
+import { pathSegments, pickFromHit, startPath, traceLeg, extendPath } from "../src/features/inspect/ux/surface-paths";
 import { exportContourSlicesDxf, sliceCurves } from "../src/editor-core/commands/inspect";
-import { executePlaceStampAtHit } from "../src/features/mesh-edit/ux/print-prep-ops";
+import { DEFAULT_STAMP, executePlaceStampAtHit } from "../src/features/mesh-edit/ux/surface-stamp";
 import {
   buildContourSegmentsGeometry,
   buildPointCloudGeometry,
@@ -41,7 +42,7 @@ import {
 } from "../src/features/points/ui/MetrologyOverlaysLayer";
 import { computePointCloudBounds, parsePointCloudFileContent, sampleMeshToPointCloud } from "../src/features/points/ux/point-cloud";
 import { runConvexHull } from "../src/engine/workbench-ops";
-import { unpackPointCloudLocal } from "../src/engine/wave6-wasm-lazy";
+import { unpackPointCloudLocal } from "../src/engine/packed-point-cloud";
 import { blobbySphere, roundedBox } from "../src/io/demo";
 import { bounds } from "../src/io/mesh-data";
 import { drawOrigin } from "../src/shared/ux/draw-origin";
@@ -205,8 +206,15 @@ describe("what is drawn far away", () => {
     await act(async () => editor.document.setMetrology({ contourSlices: { mesh: item.mesh, slices }, showContoursOverlay: true }));
     expect(at()).toContain(drawOrigin(FAR).join());
     moved.mockClear();
-    await act(async () => editor.document.setMetrology({ fittedPrimitive: { mesh: item.mesh, report: fitted }, showPrimitiveOverlay: true }));
+    const fittedPrimitive = { mesh: item.mesh, report: fitted, matrix: scene.matrix4(item.mesh) };
+    await act(async () => editor.document.setMetrology({ fittedPrimitive, showPrimitiveOverlay: true }));
     expect(at()).toContain(drawOrigin(FAR).join());
+    moved.mockClear();
+    await act(async () => {
+      store.setPlacement(item.mesh, { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [5000, 0, 0] });
+      store.commitFrame();
+    });
+    expect(at()).toContain(drawOrigin([FAR[0] + 5000, FAR[1], FAR[2]]).join());
   });
 
   it("surface paths", async () => {
@@ -237,7 +245,7 @@ describe("what is drawn far away", () => {
       root.render(
         <SceneProvider store={store}>
           <EditorProvider editor={editor}>
-            <SurfacePathLayer store={store} />
+            <SurfacePathLayer />
           </EditorProvider>
         </SceneProvider>,
       ),
@@ -249,9 +257,10 @@ describe("what is drawn far away", () => {
     const group = added.mock.contexts[added.mock.calls.findIndex((c) => c.length === 6)] as THREE.Group;
     added.mockRestore();
     const at = () => group.children.slice(1, 4).map((l) => l.position.toArray());
-    await act(async () => surfacePathOf(editor).set({ mesh: far.item.mesh, path: far.path }));
+    const tool = editor.toolbox.get(InspectMetrologyTool)!;
+    await act(async () => tool.path["patch"]({ mesh: far.item.mesh, path: far.path }));
     expect(at()).toEqual([around, around, around]);
-    await act(async () => surfacePathOf(editor).set({ mesh: near.item.mesh, path: near.path }));
+    await act(async () => tool.path["patch"]({ mesh: near.item.mesh, path: near.path }));
     expect(at()).toEqual([ZERO, ZERO, ZERO]);
   });
 });
@@ -329,16 +338,15 @@ describe("scene stamps far from their own zero", () => {
         store,
         app: editor.document,
         target: target.mesh,
+        targetName: target.name,
         hitPoint: [1, 0.5, 4],
         hitNormal: [0, 0, 1],
-        placeParams: {
-          ...editor.toolState.getSnapshot().wave6.printPrep.placeParams,
+        params: {
+          ...DEFAULT_STAMP,
           stampSource: "sceneMesh",
-          stampMeshId: stamp.id,
+          stampMesh: stamp.mesh,
           mode: "keepSeparate",
           embedDepth: 0,
-          twistDeg: 0,
-          uniformScale: 1,
         },
       });
       return worldPositions(scene, res.added!);

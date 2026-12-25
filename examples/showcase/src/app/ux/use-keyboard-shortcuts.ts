@@ -10,12 +10,13 @@ import { useEditor } from "../../editor-core/react";
 import type { GizmoMode } from "../../editor-core/state/types";
 import { cameraPresetForKey } from "../../features/view/ux/navigation-hud";
 
+const GIZMO_KEYS: Readonly<Record<string, GizmoMode | undefined>> = { t: "translate", r: "rotate", s: "scale" };
+
 export function useKeyboardShortcuts(opts: {
   selection: MeshHandle | null;
   undo: () => void;
   redo: () => void;
   focusOn: (mesh: MeshHandle) => void;
-  setMode: Dispatch<SetStateAction<GizmoMode>>;
   onToggleHideSelected?: () => void;
   helpOpen: boolean;
   setHelpOpen: Dispatch<SetStateAction<boolean>>;
@@ -27,7 +28,6 @@ export function useKeyboardShortcuts(opts: {
     undo,
     redo,
     focusOn,
-    setMode,
     onToggleHideSelected,
     helpOpen,
     setHelpOpen,
@@ -81,22 +81,11 @@ export function useKeyboardShortcuts(opts: {
           setHelpOpen(false);
         } else if (tourStep !== null) {
           endTour();
-        } else if (editor.pointer.dismiss()) {
-          // Highest-priority armed viewport interaction disarmed (#307).
-        } else if (v.activeTool !== null) {
-          editor.closeTool();
-        } else {
+        } else if (!editor.toolbox.back()) {
           editor.clearSelection();
         }
-      } else if (key === "t") {
-        editor.pointer.disarmForGizmoMode();
-        setMode("translate");
-      } else if (key === "r") {
-        editor.pointer.disarmForGizmoMode();
-        setMode("rotate");
-      } else if (key === "s") {
-        editor.pointer.disarmForGizmoMode();
-        setMode("scale");
+      } else if (GIZMO_KEYS[key] !== undefined) {
+        editor.showGizmo(GIZMO_KEYS[key], "key");
       } else if (key === "f" && selection !== null) {
         focusOn(selection);
       } else if (key === "h" && selection !== null && onToggleHideSelected !== undefined) {
@@ -116,7 +105,6 @@ export function useKeyboardShortcuts(opts: {
     helpOpen,
     tourStep,
     endTour,
-    setMode,
     setHelpOpen,
     onToggleHideSelected,
   ]);

@@ -1,10 +1,10 @@
 // Headless 3D pointer & interaction router.
 // Provides:
-// - Layered priority dispatch (`modal` > `handle` > `default`) with legacy `bind(owner, fn)` support
+// - Layered priority dispatch (`modal` > `handle` > `default`)
 // - Synchronous `"capture"` and deferred/async `ctx.claimCapture()` for Worker BVH raycasts
 // - Normalized `Tap`, `Wheel`, and `ContextMenu` dispatch
 // - Automatic `NavigationLock` acquisition during active pointer capture
-// - Drag/stroke guards (`dragging`, `stroking`, `strokeLanding`, `afterStroke`)
+// - The `dragging` flag of 3D handles
 // Zero React, DOM, Three.js, or WebAssembly glue imports.
 import type { Vec3 } from "../api.js";
 import { reportListenerError } from "../core.js";
@@ -85,7 +85,7 @@ export type InteractionLayer = "modal" | "handle" | "default";
 export type PointerDecision = "pass" | "consume" | "capture";
 
 /** Reason an active pointer capture was forcibly revoked. */
-export type CaptureLostReason = "cancel" | "multitouch" | "owner-changed" | "unregister" | "dispose";
+export type CaptureLostReason = "cancel" | "multitouch" | "unregister" | "dispose";
 
 /** Snapshot of the currently captured pointer gesture. */
 export interface PointerCaptureInfo {
@@ -115,16 +115,11 @@ export interface PointerDispatchContext {
 }
 
 /** Declarative layered interaction handler registered on {@link PointerRouter}. */
-export interface InteractionHandler<TOwner extends string = string> {
+export interface InteractionHandler {
   readonly id: string;
   readonly layer: InteractionLayer;
   /** Higher values run earlier within the same layer (default: `0`). */
   readonly priority?: number;
-  /**
-   * When defined, this handler only receives events while `router.activeOwner === owner`.
-   * Omit for owner-independent handlers (such as 3D handles or default mesh selection).
-   */
-  readonly owner?: TOwner | null;
   /** Optional dynamic guard evaluated before dispatch. */
   readonly enabled?: () => boolean;
   /** Whether holding pointer capture locks camera navigation (default: `true`). */
@@ -136,24 +131,21 @@ export interface InteractionHandler<TOwner extends string = string> {
   onCaptureLost?(reason: CaptureLostReason): void;
 }
 
-/** Return `true` to consume the pointer event and suppress default mesh selection. */
-export type PointerHandler = (sample: PointerSample) => boolean | void;
-
 const LAYER_RANK: Readonly<Record<InteractionLayer, number>> = {
   modal: 0,
   handle: 1,
   default: 2,
 };
 
-interface RegisteredHandler<TOwner extends string> {
+interface RegisteredHandler {
   readonly order: number;
-  readonly handler: InteractionHandler<TOwner>;
+  readonly handler: InteractionHandler;
   readonly cleanupSignal?: () => void;
 }
 
-interface ActiveCapture<TOwner extends string> {
+interface ActiveCapture {
   readonly pointerId: number;
-  readonly entry: RegisteredHandler<TOwner>;
+  readonly entry: RegisteredHandler;
   readonly deferred: boolean;
   readonly releaseLock: ReleaseLock;
 }
@@ -173,30 +165,23 @@ function normalizeDecision(result: PointerDecision | boolean | void): PointerDec
 /**
  * Routes pointer, tap, wheel, and context-menu events through a layered priority
  * chain (`modal` > `handle` > `default`), manages pointer capture + `NavigationLock`,
- * and coordinates drag/brush-stroke state with history commands.
+ * and says whether a 3D handle is being dragged.
  */
-export class PointerRouter<TOwner extends string = string> {
-  readonly #getActiveOwner: () => TOwner | null;
-  readonly #handlers = new Set<RegisteredHandler<TOwner>>();
+export class PointerRouter {
+  readonly #handlers = new Set<RegisteredHandler>();
   readonly #dragListeners = new Set<ListenerEntry<(dragging: boolean) => void>>();
   readonly #captureListeners = new Set<ListenerEntry<(capture: PointerCaptureInfo | null) => void>>();
   readonly #activePointers = new Set<number>();
   readonly #suppressedTaps = new Set<number>();
-  #navigationLock: NavigationLock | null = null;
-  #capture: ActiveCapture<TOwner> | null = null;
+  #navigationLock: NavigationLock | null;
+  #capture: ActiveCapture | null = null;
   #nextOrder = 1;
   #dragging = false;
-  #stroking = false;
-  #strokeLanding: Promise<void> | null = null;
+  #multiTouch = false;
   #disposed = false;
 
-  constructor(getActiveOwner: () => TOwner | null = () => null, navigationLock: NavigationLock | null = null) {
-    this.#getActiveOwner = getActiveOwner;
+  constructor(navigationLock: NavigationLock | null = null) {
     this.#navigationLock = navigationLock;
-  }
-
-  get activeOwner(): TOwner | null {
-    return this.#getActiveOwner();
   }
 
   get activeCapture(): PointerCaptureInfo | null {
@@ -214,12 +199,12 @@ export class PointerRouter<TOwner extends string = string> {
     return this.#dragging;
   }
 
-  get stroking(): boolean {
-    return this.#stroking;
-  }
-
-  get strokeLanding(): Promise<void> | null {
-    return this.#strokeLanding;
+  /**
+   * Whether the fingers on the viewport move the camera: from the second
+   * finger's press until one finger presses alone, or a mouse or a pen comes.
+   */
+  get multiTouch(): boolean {
+    return this.#multiTouch;
   }
 
   /** Connects a {@link NavigationLock} so active pointer captures automatically pause camera navigation. */
@@ -241,11 +226,6 @@ export class PointerRouter<TOwner extends string = string> {
     }
   }
 
-  setStroking(stroking: boolean, landing: Promise<void> | null = this.#strokeLanding): void {
-    this.#stroking = stroking;
-    this.#strokeLanding = landing;
-  }
-
   onDragChange(listener: (dragging: boolean) => void, signal?: AbortSignal): () => void {
     return this.#addListener(this.#dragListeners, listener, signal);
   }
@@ -256,31 +236,10 @@ export class PointerRouter<TOwner extends string = string> {
   }
 
   /**
-   * Runs a history command unless a brush stroke is currently held down (ignored).
-   * Once released, waits for any in-flight `strokeLanding` promise before running.
-   */
-  afterStroke(run: () => void): void {
-    if (this.#disposed || this.#stroking) {
-      return;
-    }
-    if (this.#strokeLanding !== null) {
-      const pending = this.#strokeLanding;
-      void pending.then(() => {
-        if (this.#strokeLanding === pending) {
-          this.#strokeLanding = null;
-        }
-        this.afterStroke(run);
-      });
-      return;
-    }
-    run();
-  }
-
-  /**
    * Registers a layered {@link InteractionHandler} (supports `modal` / `handle` / `default`,
    * tap, wheel, context menu, and sync/async pointer capture).
    */
-  register(handler: InteractionHandler<TOwner>, signal?: AbortSignal): () => void {
+  register(handler: InteractionHandler, signal?: AbortSignal): () => void {
     if (this.#disposed || signal?.aborted) {
       return () => {};
     }
@@ -293,7 +252,7 @@ export class PointerRouter<TOwner extends string = string> {
         this.#endCapture("unregister", true);
       }
     };
-    const entry: RegisteredHandler<TOwner> = {
+    const entry: RegisteredHandler = {
       order: this.#nextOrder++,
       handler,
       cleanupSignal: signal ? () => signal.removeEventListener("abort", unregister) : undefined,
@@ -303,25 +262,12 @@ export class PointerRouter<TOwner extends string = string> {
     return unregister;
   }
 
-  /** Legacy helper: registers a modal pointer handler scoped to `owner` (or `null` for idle mode). */
-  bind(owner: TOwner | null, handler: PointerHandler, signal?: AbortSignal): () => void {
-    return this.register(
-      {
-        id: `bind:${owner ?? "idle"}`,
-        layer: "modal",
-        owner,
-        onPointer: (sample) => handler(sample),
-      },
-      signal,
-    );
-  }
-
   /** Returns `true` if tap dispatch has been suppressed for `pointerId` (e.g. captured or consumed). */
   isTapSuppressed(pointerId = 0): boolean {
     return this.#suppressedTaps.has(pointerId);
   }
 
-  /** Forcibly cancels any active pointer capture and notifies the owner via `onCaptureLost`. */
+  /** Forcibly cancels any active pointer capture and tells its handler via `onCaptureLost`. */
   cancelActiveCapture(reason: CaptureLostReason = "cancel"): void {
     if (this.#capture !== null) {
       this.#endCapture(reason, true);
@@ -338,6 +284,9 @@ export class PointerRouter<TOwner extends string = string> {
     }
     const pointerId = sample.pointerId ?? 0;
 
+    if (sample.phase === "down" || sample.pointerType !== "touch") {
+      this.#multiTouch = sample.isExtraFinger === true;
+    }
     if (sample.phase === "down") {
       this.#activePointers.add(pointerId);
       this.#suppressedTaps.delete(pointerId);
@@ -367,9 +316,8 @@ export class PointerRouter<TOwner extends string = string> {
       return decision;
     }
 
-    const owner = this.activeOwner;
     for (const entry of this.#orderedHandlers()) {
-      if (!this.#isEligible(entry, owner) || entry.handler.onPointer === undefined) {
+      if (!this.#isEligible(entry) || entry.handler.onPointer === undefined) {
         continue;
       }
       const ctx = this.#makeContext(pointerId, entry);
@@ -412,9 +360,8 @@ export class PointerRouter<TOwner extends string = string> {
     if (this.#suppressedTaps.delete(pointerId)) {
       return false;
     }
-    const owner = this.activeOwner;
     for (const entry of this.#orderedHandlers()) {
-      if (!this.#isEligible(entry, owner) || entry.handler.onTap === undefined) {
+      if (!this.#isEligible(entry) || entry.handler.onTap === undefined) {
         continue;
       }
       try {
@@ -433,9 +380,8 @@ export class PointerRouter<TOwner extends string = string> {
     if (this.#disposed) {
       return false;
     }
-    const owner = this.activeOwner;
     for (const entry of this.#orderedHandlers()) {
-      if (!this.#isEligible(entry, owner) || entry.handler.onWheel === undefined) {
+      if (!this.#isEligible(entry) || entry.handler.onWheel === undefined) {
         continue;
       }
       try {
@@ -454,9 +400,8 @@ export class PointerRouter<TOwner extends string = string> {
     if (this.#disposed) {
       return false;
     }
-    const owner = this.activeOwner;
     for (const entry of this.#orderedHandlers()) {
-      if (!this.#isEligible(entry, owner) || entry.handler.onContextMenu === undefined) {
+      if (!this.#isEligible(entry) || entry.handler.onContextMenu === undefined) {
         continue;
       }
       try {
@@ -494,8 +439,7 @@ export class PointerRouter<TOwner extends string = string> {
     this.#suppressedTaps.clear();
     this.#navigationLock = null;
     this.#dragging = false;
-    this.#stroking = false;
-    this.#strokeLanding = null;
+    this.#multiTouch = false;
   }
 
   #addListener<T>(set: Set<ListenerEntry<T>>, listener: T, signal?: AbortSignal): () => void {
@@ -515,7 +459,7 @@ export class PointerRouter<TOwner extends string = string> {
     return off;
   }
 
-  #orderedHandlers(): RegisteredHandler<TOwner>[] {
+  #orderedHandlers(): RegisteredHandler[] {
     return [...this.#handlers].sort((a, b) => {
       const layerDiff = LAYER_RANK[a.handler.layer] - LAYER_RANK[b.handler.layer];
       if (layerDiff !== 0) {
@@ -529,22 +473,16 @@ export class PointerRouter<TOwner extends string = string> {
     });
   }
 
-  #isEligible(entry: RegisteredHandler<TOwner>, activeOwner: TOwner | null): boolean {
-    if (entry.handler.owner !== undefined && entry.handler.owner !== activeOwner) {
+  #isEligible({ handler }: RegisteredHandler): boolean {
+    try {
+      return handler.enabled?.() ?? true;
+    } catch (err) {
+      reportListenerError(err);
       return false;
     }
-    if (entry.handler.enabled !== undefined) {
-      try {
-        return entry.handler.enabled();
-      } catch (err) {
-        reportListenerError(err);
-        return false;
-      }
-    }
-    return true;
   }
 
-  #makeContext(pointerId: number, entry: RegisteredHandler<TOwner>): PointerDispatchContext {
+  #makeContext(pointerId: number, entry: RegisteredHandler): PointerDispatchContext {
     return {
       isCaptured: this.#capture?.entry === entry && this.#capture.pointerId === pointerId,
       claimCapture: () => {
@@ -552,11 +490,9 @@ export class PointerRouter<TOwner extends string = string> {
           this.#disposed ||
           !this.#activePointers.has(pointerId) ||
           !this.#handlers.has(entry) ||
-          this.#capture !== null
+          this.#capture !== null ||
+          !this.#isEligible(entry)
         ) {
-          return false;
-        }
-        if (!this.#isEligible(entry, this.activeOwner)) {
           return false;
         }
         this.#beginCapture(pointerId, entry, true);
@@ -575,7 +511,7 @@ export class PointerRouter<TOwner extends string = string> {
     };
   }
 
-  #beginCapture(pointerId: number, entry: RegisteredHandler<TOwner>, deferred: boolean): void {
+  #beginCapture(pointerId: number, entry: RegisteredHandler, deferred: boolean): void {
     if (this.#capture !== null) {
       this.#endCapture("cancel", true);
     }

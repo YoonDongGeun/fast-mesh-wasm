@@ -3,24 +3,24 @@
 // (#236): Hollow Mesh, Lattice Infill (#265), Drain Hole and Surface Stamp (a built-in, text or
 // scene stamp; text since #260). Sections bind directly to `editor.commands.modeling.*`.
 import { useScene, useSelection } from "fast-mesh-wasm/react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { cutRangeAlong, hullMeshName, simplifyTargetFor } from "../../../editor-core/commands";
 import {
   useCommandRunner,
   useDocument,
   useEditor,
-  useEditorStore,
-  useToolState,
+  useStoreSlice,
+  useUnlock,
   useView,
 } from "../../../editor-core/react";
 import { extractLiveMeshData } from "../../../engine/workbench-ops";
 import { hullSources } from "../../../shared/domain/repair-metrics";
+import { LockedNote } from "../../../shared/ui/LockedNote";
 import { computeLocalExtents } from "../../transform/ux/transform-math";
 import { localToWorld } from "../ux/batch-boolean";
-import { usePrintPrepOps } from "../ux/use-print-prep-ops";
+import { useHollow } from "../ux/use-hollow";
 import { BatchBooleanSection } from "./BatchBooleanSection";
 import { ExtrudeSection } from "./ExtrudeSection";
-import { findCenterSurfaceHit } from "./HollowPlaceToolsLayer";
 import { IsotropicRemeshSection } from "./IsotropicRemeshSection";
 import { LatticeSection } from "./LatticeSection";
 import { ModelingBooleanSection } from "./ModelingBooleanSection";
@@ -45,19 +45,22 @@ export type ModelingToolId =
   | "drain"
   | "stamp";
 
+/** What makes a new mesh, or says itself which of its meshes is locked. */
+const LEAVES_ACTIVE: ReadonlySet<ModelingToolId | null> = new Set(["boolean", "batchBoolean", "convexHull"]);
+
 export function ModelingPanel(props: { tool?: ModelingToolId | null }) {
   const { tool = null } = props;
   const editor = useEditor();
+  const unlock = useUnlock();
   const cmd = editor.commands.modeling;
-  const m = useEditorStore(cmd.state, (s) => s);
+  const m = useStoreSlice(cmd.state, (s) => s);
   const runner = useCommandRunner(editor);
   const store = useScene();
   const [selection] = useSelection();
   const items = useDocument((s) => s.items);
   const multi = useDocument((s) => s.multi);
   const units = useView((s) => s.units);
-  const preview = useToolState((s) => s.planeCutPreview);
-  const prep = usePrintPrepOps({ store, findCenterHit: findCenterSurfaceHit });
+  const hollow = useHollow();
 
   const selectedItem = selection === null ? null : (items.find((i) => i.mesh === selection) ?? null);
   const activeItem = selectedItem ?? items[0] ?? null;
@@ -110,37 +113,6 @@ export function ModelingPanel(props: { tool?: ModelingToolId | null }) {
   const show = (id: ModelingToolId): boolean => tool === null || tool === id;
   const showHeading = tool === null;
 
-  const lastPostedOffset = useRef<number | null>(null);
-
-  // Sync interactive 3D Plane Cut preview with ModelingPanel state.
-  useEffect(() => {
-    if (tool !== "planeCut" || activeItem === null) {
-      return;
-    }
-    lastPostedOffset.current = m.cutOffset;
-    editor.toolState.setPlaneCutPreview({
-      mesh: activeItem.mesh,
-      axis: m.cutAxis,
-      offset: m.cutOffset,
-      customNormal: [...m.cutCustomNormal] as [number, number, number],
-    });
-  }, [editor, tool, activeItem, m.cutAxis, m.cutOffset, m.cutCustomNormal]);
-
-  useEffect(() => {
-    if (tool === "planeCut" && preview !== null && preview.offset !== lastPostedOffset.current) {
-      lastPostedOffset.current = preview.offset;
-      cmd.patch({ cutOffset: preview.offset });
-    }
-  }, [tool, preview, cmd]);
-
-  useEffect(() => {
-    return () => {
-      if (tool === "planeCut") {
-        editor.toolState.setPlaneCutPreview(null);
-      }
-    };
-  }, [editor, tool]);
-
   return (
     <section className="panel modeling-panel" aria-label="Modeling & Resampling" data-panel="modeling">
       {showHeading ? (
@@ -153,6 +125,7 @@ export function ModelingPanel(props: { tool?: ModelingToolId | null }) {
         <p className="muted">Load or duplicate a mesh to enable CSG, plane cut, offset, shell, and resampling.</p>
       ) : (
         <>
+          <LockedNote item={LEAVES_ACTIVE.has(tool) ? null : activeItem} onUnlock={unlock} />
           {/* ---- 1. Boolean CSG ---- */}
           {show("boolean") ? (
             <ModelingBooleanSection items={items} activeItem={activeItem} showHeading={showHeading} />
@@ -178,7 +151,7 @@ export function ModelingPanel(props: { tool?: ModelingToolId | null }) {
           ) : null}
 
           {/* ---- Extrude Faces & Base (#262) ---- */}
-          {show("extrude") ? <ExtrudeSection store={store} activeItem={activeItem} units={units} /> : null}
+          {show("extrude") ? <ExtrudeSection activeItem={activeItem} units={units} /> : null}
 
           {/* ---- Convex Hull ---- */}
           {show("convexHull") ? (
@@ -223,7 +196,7 @@ export function ModelingPanel(props: { tool?: ModelingToolId | null }) {
             <ModelingHollowSection
               activeItem={activeItem}
               units={units}
-              prep={prep}
+              hollow={hollow}
               disabled={disabled}
               showHeading={showHeading}
             />
@@ -231,12 +204,7 @@ export function ModelingPanel(props: { tool?: ModelingToolId | null }) {
 
           {/* ---- 5b. Lattice Infill (#265) ---- */}
           {show("lattice") ? (
-            <LatticeSection
-              store={store}
-              activeItem={activeItem}
-              units={units}
-              disabled={disabled || prep.prepBusy !== null}
-            />
+            <LatticeSection store={store} activeItem={activeItem} units={units} disabled={disabled} />
           ) : null}
 
           {/* ---- 6. Print Prep — Drain Hole ---- */}
@@ -244,7 +212,6 @@ export function ModelingPanel(props: { tool?: ModelingToolId | null }) {
             <ModelingDrainSection
               activeItem={activeItem}
               units={units}
-              prep={prep}
               disabled={disabled}
               showHeading={showHeading}
             />
@@ -256,17 +223,9 @@ export function ModelingPanel(props: { tool?: ModelingToolId | null }) {
               items={items}
               activeItem={activeItem}
               units={units}
-              prep={prep}
               disabled={disabled}
               showHeading={showHeading}
             />
-          ) : null}
-
-          {prep.prepBusy !== null ? <p className="muted busy">{prep.prepBusy}...</p> : null}
-          {prep.prepReport !== null ? (
-            <p className={prep.prepReport.error ? "report error" : "report"} data-modeling-print-prep-report>
-              <strong>{prep.prepReport.label}:</strong> {prep.prepReport.text}
-            </p>
           ) : null}
         </>
       )}

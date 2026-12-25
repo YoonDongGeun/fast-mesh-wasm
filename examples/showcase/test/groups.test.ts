@@ -1,16 +1,9 @@
-// The pure parts of named mesh groups: ticking, creating, colouring,
-// dropping members on removal and the members still listed.
+// The pure parts of named mesh groups: creating, colouring, dropping members on
+// removal and the members still listed.
 import { describe, expect, it } from "vitest";
-import { createGroup, dropMember, liveMembers, removeGroup, setColored, toggleCheck } from "../src/features/collision/ux/groups";
+import { createGroup, dropMember, liveMembers, removeGroup, setColored } from "../src/features/collision/ux/groups";
 
 describe("named groups", () => {
-  it("toggle_check_keeps_list_order", () => {
-    expect(toggleCheck([], ["a", "b", "c"], "b", true)).toEqual(["b"]);
-    expect(toggleCheck(["b"], ["a", "b", "c"], "a", true)).toEqual(["a", "b"]);
-    expect(toggleCheck(["a", "b"], ["a", "b", "c"], "a", false)).toEqual(["b"]);
-    expect(toggleCheck(["b"], ["a", "b", "c"], "b", true)).toEqual(["b"]);
-  });
-
   it("create_group_names_and_dedupes", () => {
     const g = createGroup([], 0, "  ", "Group 1", ["b", "a", "b"]);
     expect(g).toEqual([{ id: 0, name: "Group 1", members: ["b", "a"], colored: false }]);

@@ -80,9 +80,10 @@
 //! - Local space: [`Scene::bvh`] (current BVHs only),
 //!   [`Scene::relative_transform`], [`Scene::world_to_local`] and
 //!   [`Scene::local_to_world`].
-//! - World queries, in world `f64` coordinates: [`Scene::raycast`],
-//!   [`Scene::closest_point`] and [`Scene::closest_point_on`], and between
-//!   two meshes [`Scene::intersects`], [`Scene::mesh_distance`] and
+//! - World queries, in world `f64` coordinates: [`Scene::raycast`] and
+//!   [`Scene::raycast_on`], [`Scene::closest_point`] and
+//!   [`Scene::closest_point_on`], and between two meshes
+//!   [`Scene::intersects`], [`Scene::mesh_distance`] and
 //!   [`Scene::triangles_near`]. Each maps into mesh-local space, runs the
 //!   Phase 3 query and maps the result back; bounds are rounded outward to
 //!   `f32` and results filtered against the exact bound. Queries over all

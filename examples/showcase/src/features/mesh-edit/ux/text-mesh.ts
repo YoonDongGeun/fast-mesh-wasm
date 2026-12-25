@@ -33,7 +33,7 @@ import {
   weld,
 } from "../../../shared/domain/contour-extrude";
 import { glyphContours, type TypefaceFont } from "./text-font";
-import { type TextParams, textParamsProblem } from "./text-params";
+import type { TextParams } from "./text-params";
 
 export {
   glyphRegions,

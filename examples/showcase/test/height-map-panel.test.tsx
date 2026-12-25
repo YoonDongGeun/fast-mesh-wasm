@@ -17,25 +17,24 @@ import { Editor } from "../src/editor-core";
 import { EditorProvider } from "../src/editor-core/react";
 import { CreatePrimitiveDialog } from "../src/features/home/ui/CreatePrimitiveDialog";
 import { ExportPanel } from "../src/features/home/ui/ExportPanel";
-import { createDialogOf } from "../src/features/home/ux/create-dialog-state";
 import { ReliefDialog } from "../src/features/mesh-edit/ui/ReliefDialog";
 import { TextDialog } from "../src/features/mesh-edit/ui/TextDialog";
-import { reliefDialogOf } from "../src/features/mesh-edit/ux/relief-dialog-state";
+import { ReliefTool } from "../src/features/mesh-edit/tools/relief-tool";
 import { reliefCommands } from "../src/features/mesh-edit/ux/relief-commands";
 import { reliefTriangles } from "../src/features/mesh-edit/ux/relief";
-import { textDialogOf } from "../src/features/mesh-edit/ux/text-dialog-state";
 import { useReliefDrop } from "../src/features/mesh-edit/ux/use-relief-drop";
 import { MAX_CODE, heightMapFile } from "../src/io/height-image";
 import { decodePng, encodePng16 } from "../src/io/png";
 import { MeshToolStrip } from "../src/editors/mesh/MeshToolStrip";
+import { ALL_TOOLS, addTools, WhileOpen } from "./helpers/tools";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 // The lazily loaded module is the web build initialised below (the Node entry
 // reads its wasm from disk, which jsdom's URLs do not name).
-vi.mock("../src/engine/wave6-wasm-lazy", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../src/engine/wave6-wasm-lazy")>();
-  return { ...actual, ensureWave6Wasm: () => import("../../../packages/fast-mesh-wasm/dist/web.js") };
+vi.mock("../src/engine/local-wasm", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/engine/local-wasm")>();
+  return { ...actual, localWasm: () => import("../../../packages/fast-mesh-wasm/dist/web.js") };
 });
 
 beforeAll(() =>
@@ -56,7 +55,8 @@ async function mount(
 ): Promise<{ editor: Editor; store: SceneStore; scene: Scene; container: HTMLElement }> {
   const scene = new Scene();
   const store = createSceneStore(scene);
-  const editor = new Editor({ store, followStore: false, trackHistory: false  });
+  const editor = new Editor({ store, followStore: false, trackHistory: false });
+  addTools(editor, ...ALL_TOOLS);
   setup?.(editor, store);
   const container = document.createElement("div");
   document.body.appendChild(container);
@@ -99,6 +99,8 @@ function choose(select: HTMLSelectElement, value: string): void {
   Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(select, value);
   select.dispatchEvent(new Event("change", { bubbles: true }));
 }
+
+const relief = (editor: Editor) => editor.toolbox.get(ReliefTool)!.getSnapshot();
 
 const box = (size: [number, number, number]) => generatePrimitive({ kind: "box", size });
 
@@ -240,9 +242,9 @@ describe("export panel", () => {
 
 describe("image to relief dialog", () => {
   const dialogs = () => [
-    createElement(ReliefDialog, { key: "r" }),
-    createElement(TextDialog, { key: "t" }),
-    createElement(CreatePrimitiveDialog, { key: "c" }),
+    createElement(WhileOpen, { tool: "relief", key: "r" }, createElement(ReliefDialog)),
+    createElement(WhileOpen, { tool: "text", key: "t" }, createElement(TextDialog)),
+    createElement(WhileOpen, { tool: "create", key: "c" }, createElement(CreatePrimitiveDialog)),
   ];
   const toolstrip = (editor: Editor) => {
     editor.view.setActiveTab("edit");
@@ -284,9 +286,9 @@ describe("image to relief dialog", () => {
     await until(() => {
       expect(status(container)).toMatch(/triangles/);
       expect(status(container)).not.toMatch(/updating/);
-      expect(reliefDialogOf(editor).getSnapshot().preview).not.toBeNull();
+      expect(relief(editor).preview).not.toBeNull();
     });
-    return reliefDialogOf(editor).getSnapshot().preview!.mesh.indices.length / 3;
+    return relief(editor).preview!.mesh.indices.length / 3;
   }
 
   it("opens from the shelf, previews live in the display unit, and creates one undoable closed mesh", async () => {
@@ -312,7 +314,7 @@ describe("image to relief dialog", () => {
     await act(async () => type(q<HTMLInputElement>(dialog, '[data-relief-rotation="x"]'), "-90"));
     await previewed(editor, container);
     expect(status(dialog)).toContain("21 × 11 samples · 2 in × 1 in × 0.6 in");
-    const preview = reliefDialogOf(editor).getSnapshot().preview!;
+    const preview = relief(editor).preview!;
     expect(preview.centre[1]).toBeCloseTo(25.4, 9);
     expect(preview.rotationDeg).toEqual([-90, 0, 0]);
 
@@ -341,7 +343,7 @@ describe("image to relief dialog", () => {
 
   it("takes the size, height and place from a height map's JSON, and says when it is not one", async () => {
     const { editor, container } = await mount(dialogs);
-    await act(async () => reliefDialogOf(editor).open());
+    await act(async () => editor.openTool("relief"));
     const png = await greyPng(21, 11, (c) => c / 20);
     const frame = {
       width: 21,
@@ -362,7 +364,7 @@ describe("image to relief dialog", () => {
     expect(param(dialog, "maxHeight").value).toBe("6");
     expect(q<HTMLInputElement>(dialog, '[data-relief-centre="x"]').value).toBe("25");
     expect(Number(q<HTMLInputElement>(dialog, '[data-relief-centre="z"]').value)).toBe(15);
-    expect(reliefDialogOf(editor).getSnapshot().preview!.centre).toEqual([25, 0, 15]);
+    expect(relief(editor).preview!.centre).toEqual([25, 0, 15]);
 
     // Another image: the JSON does not fit it. No JSON at all: no note.
     const other = await greyPng(7, 7, () => 0.5);
@@ -379,7 +381,7 @@ describe("image to relief dialog", () => {
 
   it("reports unreadable files and bad values, keeps its place in the stack of dialogs, and closes on Escape", async () => {
     const { editor, container } = await mount(dialogs);
-    await act(async () => reliefDialogOf(editor).open());
+    await act(async () => editor.openTool("relief"));
     const dialog = panelOf(container);
     await pick(container, [file(["mesh"], "part.stl", "")]);
     expect(status(dialog)).toMatch(/Choose an image/);
@@ -391,25 +393,27 @@ describe("image to relief dialog", () => {
     await previewed(editor, container);
     await act(async () => type(param(dialog, "base"), "0"));
     expect(status(dialog)).toMatch(/base thickness must be above zero/i);
-    expect(reliefDialogOf(editor).getSnapshot().preview).toBeNull();
+    expect(relief(editor).preview).toBeNull();
     await act(async () => type(param(dialog, "base"), "1"));
     await act(async () => type(param(dialog, "samples"), "10"));
     expect(status(dialog)).toMatch(/whole number from 2 to 9/);
 
     // The dialogs share a place: opening any closes the others.
-    await act(async () => createDialogOf(editor).open());
-    expect(reliefDialogOf(editor).getSnapshot().open).toBe(false);
-    await act(async () => reliefDialogOf(editor).open());
-    expect(createDialogOf(editor).getSnapshot().open).toBe(false);
-    await act(async () => textDialogOf(editor).open());
-    expect(reliefDialogOf(editor).getSnapshot().open).toBe(false);
-    await act(async () => reliefDialogOf(editor).open());
-    expect(textDialogOf(editor).getSnapshot().open).toBe(false);
+    const shown = () => [...container.querySelectorAll("[data-panel]")].map((p) => p.getAttribute("data-panel"));
+    await act(async () => editor.openTool("create"));
+    expect(shown()).toEqual(["create-primitive"]);
+    await act(async () => editor.openTool("relief"));
+    expect(shown()).toEqual(["image-to-relief"]);
+    await act(async () => editor.openTool("text"));
+    expect(shown()).toEqual(["text-tool"]);
+    await act(async () => editor.openTool("relief"));
+    expect(shown()).toEqual(["image-to-relief"]);
 
     await act(async () => {
       panelOf(container).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     });
-    expect(reliefDialogOf(editor).getSnapshot()).toMatchObject({ open: false, files: null, preview: null });
+    expect(editor.toolbox.getSnapshot().tool).toBeNull();
+    expect(relief(editor)).toEqual({ files: null, preview: null });
     expect(editor.document.getSnapshot().items).toHaveLength(0);
   });
 
@@ -425,18 +429,19 @@ describe("image to relief dialog", () => {
     const stl = file(["x"], "a.stl", "");
     await act(async () => drop([stl]));
     expect(loaded).toEqual([[stl]]);
-    expect(reliefDialogOf(editor).getSnapshot().open).toBe(false);
+    expect(editor.toolbox.getSnapshot().tool).toBeNull();
 
     const first = file([await greyPng(9, 5, (c) => c / 8)], "first.png", "image/png");
     await act(async () => drop([first, stl]));
     expect(loaded).toEqual([[stl], [stl]]);
     await previewed(editor, container);
     expect(q(container, "[data-relief-image]").textContent).toContain("first.png · 9 × 5 px");
-    const { session } = reliefDialogOf(editor).getSnapshot();
+    // The second image goes into the same dialog.
+    const dialog = panelOf(container);
     const second = file([await greyPng(5, 9, (_, r) => r / 8)], "second.png", "image/png");
     await act(async () => drop([second]));
     await until(() => expect(q(container, "[data-relief-image]").textContent).toContain("second.png · 5 × 9 px"));
-    expect(reliefDialogOf(editor).getSnapshot().session).toBe(session);
+    expect(panelOf(container)).toBe(dialog);
     expect(loaded).toHaveLength(2);
   });
 });
@@ -444,12 +449,13 @@ describe("image to relief dialog", () => {
 describe("command palette", () => {
   it("opens the dialog and shows the export section", async () => {
     const { editor } = await mount(() => []);
-    const commands = reliefCommands(editor.view, editor);
+    const commands = reliefCommands(editor);
     expect(commands.map((c) => c.id)).toEqual(["action:image-to-relief", "action:export-height-map"]);
     commands[0].run();
-    expect(reliefDialogOf(editor).getSnapshot().open).toBe(true);
+    expect(editor.toolbox.getSnapshot().tool).toBe("relief");
     editor.view.setActiveTab("inspect");
     commands[1].run();
-    expect(editor.view.getSnapshot().activeTab).toBe("home");
+    expect(editor.view.getSnapshot().activeTab).toBe("print");
+    expect(editor.toolbox.getSnapshot().tool).toBe("export");
   });
 });

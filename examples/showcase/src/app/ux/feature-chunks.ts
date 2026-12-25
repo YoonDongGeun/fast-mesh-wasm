@@ -3,20 +3,18 @@
 // The panels and layers they bring are in app/ui/feature-parts.tsx.
 //
 // Once the page is up and idle, and the mesh it boots onto is here, every chunk
-// loads, one after another: a tab opens with its panel in place, and every panel
-// is mounted as before (hidden ones too). A tab's chunks load at once when it is
-// hovered, focused or opened.
+// loads, one after another: a tool opens with its panel in place. A tab's chunks
+// load at once when it is hovered, focused or opened.
 import { useEffect } from "react";
 import { useEditor, useView } from "../../editor-core/react";
 import type { EditorView } from "../../editor-core/state/editor-view";
-import type { WorkbenchTab } from "../../editor-core/state/types";
+import type { ToolTab } from "../../editor-core/tool-catalog";
 import { LazyChunk } from "../../shared/ux/lazy-chunk";
 
 /** The chunks, in the order they load while the page is idle: the first screen's, then what a loaded mesh is for. */
 export const featureChunks = {
   buildPlate: new LazyChunk("build plate", () => import("../../features/build-plate/ui/build-plate-chunk")),
   home: new LazyChunk("home", () => import("../../features/home/ui/home-chunk")),
-  ct: new LazyChunk("volume", () => import("../../features/ct/ui/ct-chunk")),
   select: new LazyChunk("select", () => import("../../features/select/ui/select-chunk")),
   transform: new LazyChunk("transform", () => import("../../features/transform/ui/transform-chunk")),
   meshRepair: new LazyChunk("mesh repair", () => import("../../features/mesh-repair/ui/mesh-repair-chunk")),
@@ -28,23 +26,28 @@ export const featureChunks = {
   sculpt: new LazyChunk("sculpt", () => import("../../features/sculpt/ui/sculpt-chunk")),
 };
 
-/** The chunks of each tab's panels and of the tools its shelf arms. */
-const TAB_CHUNKS: Readonly<Record<WorkbenchTab, readonly LazyChunk[]>> = {
-  home: [featureChunks.buildPlate, featureChunks.home],
+/** The chunks of each tab's tools and their panels. */
+const TAB_CHUNKS: Readonly<Record<ToolTab, readonly LazyChunk[]>> = {
   select: [featureChunks.select, featureChunks.transform],
   repair: [featureChunks.meshRepair],
   edit: [featureChunks.meshEdit, featureChunks.polylines],
   sculpt: [featureChunks.sculpt],
   align: [featureChunks.points, featureChunks.transform, featureChunks.collision],
-  volume: [featureChunks.ct],
   inspect: [featureChunks.inspect, featureChunks.polylines, featureChunks.points],
+  print: [featureChunks.meshEdit, featureChunks.buildPlate, featureChunks.home],
 };
 
 /** Loads `tab`'s chunks now (failed ones again). */
-export function preloadTab(tab: WorkbenchTab): void {
+export function preloadTab(tab: ToolTab): void {
   for (const chunk of TAB_CHUNKS[tab]) {
     void chunk.load();
   }
+}
+
+/** Loads what the page starts with: its first tab, and the build plate, which may have been left on. */
+export function preloadFirstScreen(): void {
+  preloadTab("select");
+  void featureChunks.buildPlate.load();
 }
 
 /** Loads every chunk, one after another: together they would take the connections of what else the page fetches. */

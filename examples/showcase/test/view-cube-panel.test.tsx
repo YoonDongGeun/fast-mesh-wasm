@@ -12,7 +12,13 @@ import { useKeyboardShortcuts } from "../src/app/ux/use-keyboard-shortcuts";
 import { EditorProvider } from "../src/editor-core/react";
 import { ViewportNavigationHud } from "../src/features/view/ui/ViewCube";
 import { cameraPresetForKey, nextScaleIndicator, scaleGridBackground } from "../src/features/view/ux/navigation-hud";
-import { defaultSettings, parseSettings, settingsFromSnapshot } from "../src/shared/ux/settings";
+import {
+  defaultSettings,
+  loadSettings,
+  parseSettings,
+  saveSettings,
+  settingsFromSnapshot,
+} from "../src/shared/ux/settings";
 import { createTestEditor } from "./helpers/editor-harness";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -152,8 +158,8 @@ describe("navigation cube settings", () => {
     editor.view.setScaleIndicator("grid");
     editor.view.setShowAxisBasis(false);
     editor.view.toggleCameraProjection();
-    const stored = JSON.parse(JSON.stringify(settingsFromSnapshot({ ...editor.view.getSnapshot(), ...editor.toolState.getSnapshot() }))) as unknown;
-    const back = new EditorView(parseSettings(stored)).getSnapshot();
+    saveSettings(settingsFromSnapshot(editor.view.getSnapshot()));
+    const back = new EditorView(loadSettings()).getSnapshot();
     expect([back.scaleIndicator, back.showAxisBasis, back.cameraProjection]).toEqual(["grid", false, "orthographic"]);
 
     // An older document (no such fields) or a bad value takes the defaults.
@@ -202,7 +208,6 @@ function KeysOnly() {
     undo: noop,
     redo: noop,
     focusOn: noop,
-    setMode: noop,
     helpOpen: false,
     setHelpOpen: noop,
     tourStep: null,

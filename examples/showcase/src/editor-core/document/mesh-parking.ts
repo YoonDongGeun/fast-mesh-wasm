@@ -11,7 +11,6 @@ import {
   renameGroup,
   restoreMember,
   setColored,
-  toggleCheck,
 } from "../../shared/domain/groups";
 import type { Polyline, PolylineDisplay } from "../../shared/domain/polyline";
 import type { CollisionMode } from "../../shared/domain/view-types";
@@ -213,8 +212,8 @@ export function detachItemFromCollisionAndGroup(
 export function dropItemFromMeta(
   slice: {
     items: readonly Item[];
-    checks: readonly MeshHandle[];
     multi: readonly MeshHandle[];
+    selectedFaces: Readonly<Record<number, Uint32Array>>;
     meshGroups: readonly NamedGroup<MeshHandle>[];
   },
   item: Item,
@@ -223,16 +222,21 @@ export function dropItemFromMeta(
   items: readonly Item[];
   collision: CollisionPair;
   group: GroupSetup;
-  checks: readonly MeshHandle[];
   multi: readonly MeshHandle[];
+  selectedFaces: Readonly<Record<number, Uint32Array>>;
   meshGroups: readonly NamedGroup<MeshHandle>[];
 } {
+  let { selectedFaces } = slice;
+  if (item.id in selectedFaces) {
+    const { [item.id]: _gone, ...others } = selectedFaces;
+    selectedFaces = others;
+  }
   return {
     items: slice.items.filter((i) => i !== item),
     collision: detached.collision,
     group: detached.group,
-    checks: slice.checks.filter((m) => m !== item.mesh),
     multi: slice.multi.filter((m) => m !== item.mesh),
+    selectedFaces,
     meshGroups: dropMember(slice.meshGroups, item.mesh),
   };
 }
@@ -269,16 +273,6 @@ export function updateGroupMemberInMeta(
     ? items.map((i) => i.mesh).filter((m) => m === mesh || members.includes(m))
     : members.filter((m) => m !== mesh);
   return { members: next, pairs };
-}
-
-export function toggleCheckInMeta(
-  checks: readonly MeshHandle[],
-  items: readonly Item[],
-  mesh: MeshHandle,
-  on: boolean,
-): readonly MeshHandle[] {
-  const order = items.map((i) => i.mesh);
-  return toggleCheck(checks, order, mesh, on);
 }
 
 export function createGroupInMeta(

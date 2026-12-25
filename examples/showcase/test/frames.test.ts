@@ -15,15 +15,16 @@ import { legFromSurfacePath, pickFromHit } from "../src/features/inspect/ux/surf
 import { computeHitPointAndWorldNormal } from "../src/features/mesh-edit/ux/surface-orientation";
 import { worldExtent } from "../src/features/mesh-repair/ux/wrap";
 import { keepSection } from "../src/features/polylines/ux/polyline-actions";
-import { grabLocalDelta } from "../src/features/sculpt/ux/sculpt";
-import { buildScreenSelectOptions } from "../src/features/select/ux/screen-select";
+import { grabLocalDelta } from "../src/features/sculpt/ux/sculpt-math";
+import { screenSelectOptions } from "../src/features/select/ux/screen-select";
 import { landmarkPairs, landmarkResiduals, planeToLocal, planeToWorld } from "../src/features/transform/ux/align-tools";
-import { applyTransform, readPlacedMesh } from "../src/features/transform/ux/placement-helpers";
-import { keptTranslation, moveToOrigin, worldBounds } from "../src/features/transform/ux/placement-math";
+import { applyTransform, readPlacedMesh } from "../src/engine/ops/placement-ops";
+import { keptTranslation, moveToOrigin, worldBounds, worldPoint } from "../src/features/transform/ux/placement-math";
 import { placementToValues, scaleFactor, valuesToPlacement } from "../src/features/transform/ux/transform-math";
 import { drawOrigin } from "../src/shared/ux/draw-origin";
 import { worldCenter } from "../src/shared/ux/mesh-center";
-import { createTestEditor } from "./helpers/editor-harness";
+import { poseOf } from "../src/viewport/ux/three-viewport-adapter";
+import { asEdit, createTestEditor } from "./helpers/editor-harness";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -107,9 +108,9 @@ interface Harness {
 function open(): Harness {
   const scene = new Scene();
   const store = createSceneStore(scene);
-  const { editor } = createTestEditor();
-  cleanups.push(editor.document.follow(store));
+  const { editor } = createTestEditor({ store });
   cleanups.push(() => {
+    editor.dispose();
     store.dispose();
     scene.free();
   });
@@ -260,7 +261,7 @@ describe("one world, however it is stored (#289)", () => {
       const camera = new THREE.PerspectiveCamera(45, 1.3, 0.1, 50);
       camera.position.set(...add(put.at, [4, -3, 2.5]));
       camera.lookAt(...add(put.at, [0.1, 0, 0]));
-      const options = buildScreenSelectOptions(camera, true, true);
+      const options = screenSelectOptions(poseOf(camera), { visibleOnly: true, backfaceCull: true });
       const shape = { kind: "rect", minNdc: [-0.31, -0.27], maxNdc: [0.43, 0.39] } as const;
       const got = h.scene.selectFacesScreen(mesh, shape, options);
       expect(got.length).toBeGreaterThan(10);
@@ -285,10 +286,12 @@ describe("one world, however it is stored (#289)", () => {
         movingPoints: [[p[30], p[31], p[32]] as Vec3],
         fixedPoints: [LUMP.points[10]],
       } as unknown as Parameters<typeof landmarkPairs>[0];
-      const [pair] = landmarkPairs(set, m, h.scene.matrix4(b));
+      const [pair] = landmarkPairs(set);
+      const source = worldPoint(m, ...pair.source);
+      const target = worldPoint(h.scene.matrix4(b), ...pair.target);
       const [residual] = landmarkResiduals(set, m, h.scene.matrix4(b));
-      expect(residual).toBeCloseTo(Math.hypot(...sub(pair.source as Vec3, pair.target as Vec3)), 9);
-      return [...sub(world.point, put.at), ...world.normal, ...sub(pair.source as Vec3, put.at), ...(pair.target as Vec3)];
+      expect(residual).toBeCloseTo(Math.hypot(...sub(source, target)), 9);
+      return [...sub(world.point, put.at), ...world.normal, ...sub(source, put.at), ...target];
     });
   });
 
@@ -361,7 +364,7 @@ describe("apply transform far from a mesh's origin (#289)", () => {
       h.scene.clearHistory();
       const before = h.scene.placement(mesh);
       const world = model(h.scene, mesh, put.at);
-      expect(await applyTransform(h.store, mesh)).toBe(true);
+      expect(await asEdit(h.editor, () => applyTransform(h.store, mesh))).toBe(true);
       h.store.commitFrame();
       const after = h.scene.placement(mesh);
       expect(after.rotation).toEqual(IDENTITY);
@@ -370,7 +373,7 @@ describe("apply transform far from a mesh's origin (#289)", () => {
       const kept = put.at === FAR && (!put.centred || put.turned || put.scale[0] !== 1);
       expect(after.translation.some((c) => c !== 0), JSON.stringify(put)).toBe(kept);
       expect(off(model(h.scene, mesh, put.at), world)).toBeLessThan(2e-6);
-      expect(await applyTransform(h.store, mesh)).toBe(false);
+      expect(await asEdit(h.editor, () => applyTransform(h.store, mesh))).toBe(false);
       h.store.undo();
       h.store.commitFrame();
       expect(h.scene.placement(mesh)).toEqual(before);

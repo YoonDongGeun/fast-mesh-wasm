@@ -1,5 +1,5 @@
 // Primitive fitting and datum alignment commands backed by `EditorDocument.metrology`.
-// Relies on `CommandRunner` (`skipEmpty: true`) for Rust 0-change suppression.
+// An edit in which the engine changed nothing leaves no undo step (see `Edits`).
 import type {
   FittedPrimitive,
   FittedPrimitiveReport,
@@ -8,14 +8,18 @@ import type {
   PrimitiveKindInput,
   Vec3,
 } from "fast-mesh-wasm";
+import { askInPlace } from "../../../engine/ops/ask-in-place";
+import { fitAt } from "../../../shared/domain/primitive-fit";
 import type { Item } from "../../document/editor-document";
+import { mayChange } from "../../lock-guard";
 import { type AsyncEditorCommand, type CommandContext, defineAsyncCommand } from "../define-command";
 
 export interface PrimitiveFitCommandDeps {
   readonly host: Pick<CommandContext, "store" | "document" | "runner">;
   isDisposed(): boolean;
   resolveLiveTarget(mesh?: MeshHandle): Item | null;
-  resolveMutableTarget(mesh?: MeshHandle): Item | null;
+  /** The mesh a command is to change: {@link resolveLiveTarget}, but none while another command runs. */
+  resolveTarget(mesh?: MeshHandle): Item | null;
 }
 
 export interface FitPrimitiveCommandOptions {
@@ -26,6 +30,7 @@ export interface FitPrimitiveCommandOptions {
 
 export interface AlignToFittedPrimitiveCommandOptions {
   readonly mesh?: MeshHandle;
+  /** In world coordinates, as the mesh lies now; by default the one that was fitted to it. */
   readonly primitive?: FittedPrimitive;
   readonly targetAxis?: Readonly<Vec3>;
   readonly targetOrigin?: Readonly<Vec3>;
@@ -41,7 +46,21 @@ export interface InspectPrimitiveFitCommands {
 }
 
 export function createPrimitiveFitCommands(deps: PrimitiveFitCommandDeps): InspectPrimitiveFitCommands {
-  const { host, isDisposed, resolveLiveTarget, resolveMutableTarget } = deps;
+  const { host, isDisposed, resolveLiveTarget, resolveTarget } = deps;
+
+  /** The primitive that was fitted to a mesh, where the mesh lies now. */
+  const fittedTo = (mesh: MeshHandle): FittedPrimitive | null => {
+    const fit = host.document.getSnapshot().metrology.fittedPrimitive;
+    return fit?.mesh === mesh ? fitAt(fit, host.store.scene.matrix4(mesh)).report.primitive : null;
+  };
+
+  const resolveAlign = (options?: AlignToFittedPrimitiveCommandOptions): Item | null => {
+    const target = resolveTarget(options?.mesh);
+    if (target === null || typeof host.store.scene.inspect?.alignToFittedPrimitive !== "function") {
+      return null;
+    }
+    return options?.primitive !== undefined || fittedTo(target.mesh) !== null ? target : null;
+  };
 
   return {
     fitPrimitive: defineAsyncCommand({
@@ -53,21 +72,21 @@ export function createPrimitiveFitCommands(deps: PrimitiveFitCommandDeps): Inspe
         typeof host.store.scene.inspect?.fitPrimitive === "function",
       execute: async (options) => {
         const target = resolveLiveTarget(options?.mesh);
-        const inspectDomain = host.store.scene.inspect;
-        if (host.runner.busy || target === null || typeof inspectDomain?.fitPrimitive !== "function") {
+        if (host.runner.busy || target === null || typeof host.store.scene.inspect?.fitPrimitive !== "function") {
           return undefined;
         }
         return host.runner.run(
           { id: "inspect:fit-primitive", label: "Fit Primitive", detail: target.name, recordHistory: false },
           async (ctx) => {
-            const report = await Promise.resolve(
-              inspectDomain.fitPrimitive!(target.mesh, { kind: options?.kind ?? "auto" }),
+            const { mesh } = target;
+            const { answer: report, matrix } = await askInPlace(host.store, mesh, () =>
+              host.store.scene.inspect!.fitPrimitive!(mesh, { kind: options?.kind ?? "auto" }),
             );
-            if (ctx.signal.aborted || isDisposed() || !host.store.getSnapshot().meshes.has(target.mesh)) {
+            if (ctx.signal.aborted || isDisposed() || !host.store.getSnapshot().meshes.has(mesh)) {
               return undefined;
             }
             host.document.setMetrology({
-              fittedPrimitive: { mesh: target.mesh, report },
+              fittedPrimitive: { mesh, report, matrix },
               showPrimitiveOverlay: options?.showOverlay ?? true,
             });
             return report;
@@ -79,22 +98,10 @@ export function createPrimitiveFitCommands(deps: PrimitiveFitCommandDeps): Inspe
     alignToFittedPrimitive: defineAsyncCommand({
       id: "inspect:align-to-fitted-primitive",
       label: "Align to Fitted Primitive",
-      canExecute: (options) => {
-        const target = resolveMutableTarget(options?.mesh);
-        const primitive =
-          options?.primitive ?? host.document.getSnapshot().metrology.fittedPrimitive?.report.primitive ?? null;
-        return (
-          target !== null &&
-          primitive !== null &&
-          typeof host.store.scene.inspect?.alignToFittedPrimitive === "function"
-        );
-      },
+      canExecute: (options) => mayChange(resolveAlign(options)),
       execute: async (options) => {
-        const target = resolveMutableTarget(options?.mesh);
-        const primitive =
-          options?.primitive ?? host.document.getSnapshot().metrology.fittedPrimitive?.report.primitive ?? null;
-        const inspectDomain = host.store.scene.inspect;
-        if (target === null || primitive === null || typeof inspectDomain?.alignToFittedPrimitive !== "function") {
+        const target = resolveAlign(options);
+        if (target === null) {
           return undefined;
         }
         return host.runner.run(
@@ -102,16 +109,19 @@ export function createPrimitiveFitCommands(deps: PrimitiveFitCommandDeps): Inspe
             id: "inspect:align-to-fitted-primitive",
             label: "Align to Fitted Primitive",
             detail: target.name,
-            recordHistory: true,
+            changes: [target.mesh],
           },
           async (ctx) => {
-            const placement = await Promise.resolve(
-              inspectDomain.alignToFittedPrimitive!(
-                target.mesh,
-                primitive,
-                options?.targetAxis ?? [0, 0, 1],
-                options?.targetOrigin ?? [0, 0, 0],
-              ),
+            const primitive = options?.primitive ?? fittedTo(target.mesh);
+            if (primitive === null) {
+              ctx.markNoOp();
+              return undefined;
+            }
+            const placement = await host.store.scene.inspect!.alignToFittedPrimitive!(
+              target.mesh,
+              primitive,
+              options?.targetAxis ?? [0, 0, 1],
+              options?.targetOrigin ?? [0, 0, 0],
             );
             if (ctx.signal.aborted || isDisposed()) {
               return undefined;

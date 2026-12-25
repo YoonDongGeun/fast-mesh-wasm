@@ -7,18 +7,27 @@
 import type { MeshHandle, Scene } from "fast-mesh-wasm";
 import { useMeshDisplay } from "fast-mesh-wasm/react";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
+import { useRef } from "react";
 import type { Readouts } from "../../../editor-core/state/readouts";
 import type { CollisionPair, Item } from "../../../editor-core/document/types";
-import { useEditor } from "../../../editor-core/react";
+import {
+  useCommandRunner,
+  useDocument,
+  useEditor,
+  useRegisterCommands,
+  useStoreSlice,
+  useUnlock,
+} from "../../../editor-core/react";
+import { LockedNote } from "../../../shared/ui/LockedNote";
 import { formatLength, formatLengthValue, fromDisplayLength, type LengthUnit, rangeToDisplay, toDisplayLength } from "../../../shared/ux/units";
 import {
   type CollisionControllerState,
   useCollisionControllerState,
   useOptionalCollisionController,
 } from "../ux/collision-controller";
-import { formatDistance, summarizeCollisionStepReport } from "../ux/collision-math";
+import { formatDistance } from "../ux/collision-math";
+import { collisionRulesOf, NUDGE } from "../ux/collision-rules";
 import {
-  type CollisionRulesState,
   CUT_BACKEND_OPTIONS,
   CUT_TRIGGER_OPTIONS,
   DISTANCE_BACKEND_OPTIONS,
@@ -26,7 +35,7 @@ import {
   MODE_OPTIONS,
   ROLE_OPTIONS,
   SOFT_SOLVER_OPTIONS,
-} from "../ux/use-collision-rules";
+} from "../ux/rule-options";
 import type { PairContactState } from "../ux/use-pair-contact";
 import { GroupMode } from "./GroupMode";
 
@@ -48,22 +57,27 @@ function CollisionPanelView(props: {
   controller: CollisionControllerState;
 }) {
   const { scene, controller } = props;
-  const { toolState, view } = useEditor();
-  const { items, pair, mode, group, units, heatmap, pairContact, groupContact, rules } = controller;
+  const { document, view } = useEditor();
+  const { items, pair, mode, group, units, heatmap, pairContact, groupContact } = controller;
   const { scale, step, depth, gap, tolerance, toleranceMax: tolMax, fast, softness, heat, set } = heatmap;
 
   return (
     <section className="panel" aria-label="Collision" data-tour="collision">
       <h2>Collision</h2>
       <div className="modes" role="group" aria-label="Collision mode">
-        <button type="button" data-mode="pair" aria-pressed={mode === "pair"} onClick={() => toolState.setCollisionMode("pair")}>
+        <button
+          type="button"
+          data-mode="pair"
+          aria-pressed={mode === "pair"}
+          onClick={() => document.setCollisionMode("pair")}
+        >
           Pair
         </button>
         <button
           type="button"
           data-mode="group"
           aria-pressed={mode === "group"}
-          onClick={() => toolState.setCollisionMode("group")}
+          onClick={() => document.setCollisionMode("group")}
         >
           Group
         </button>
@@ -136,7 +150,7 @@ function CollisionPanelView(props: {
       ) : (
         <GroupMode scene={scene} items={items} group={group} heat={heat} groupContact={groupContact} />
       )}
-      <InterObjectRulesSection rules={rules} unit={units} />
+      <InterObjectRulesSection items={items} pair={pair} unit={units} />
     </section>
   );
 }
@@ -193,36 +207,28 @@ function RuleRange(props: {
   );
 }
 
-/** Wave 6 inter-object collision response rules, pair overrides, and step probe. */
-function InterObjectRulesSection(props: {
-  rules: CollisionRulesState;
-  unit: LengthUnit;
-}) {
-  const { rules, unit } = props;
-  const {
-    collision,
-    stiffness,
-    contactMargin,
-    activePair,
-    activePairMode,
-    applyCollisionPatch,
-    applyCompliance,
-    applyRecovery,
-    applyStiffness,
-    applyContactMargin,
-    setPairOverride,
-    clearPairOverride,
-    canNudge,
-    nudging,
-    nudgeError,
-    lastReport,
-    nudgeBTowardA,
-  } = rules;
-
-  const marginRange = rangeToDisplay({ min: 0, max: 10, step: 0.05, value: contactMargin }, unit);
+/** How meshes answer when one is moved into another: for all, for the picked pair, and a step to try it. */
+function InterObjectRulesSection(props: { items: readonly Item[]; pair: CollisionPair; unit: LengthUnit }) {
+  const { items, pair, unit } = props;
+  const editor = useEditor();
+  const unlock = useUnlock();
+  const { document } = editor;
+  const { busy, activeLabel } = useCommandRunner();
+  const rule = useDocument((s) => s.collisionRule);
+  const rules = collisionRulesOf(editor);
+  const { nudged, groups, pairs } = useStoreSlice(rules, (s) => s);
+  const modes = [rule.mode, ...Object.values(groups), ...Object.values(pairs)];
+  const spares = items.some((i) => i.locked) && modes.some((mode) => mode === "cut" || mode === "softDeform");
+  const a = items.find((i) => i.mesh === pair.a);
+  const b = items.find((i) => i.mesh === pair.b);
+  const picked = a !== undefined && b !== undefined && a !== b ? ([a, b] as const) : null;
+  const pairMode = picked === null ? undefined : rules.pairMode(...picked);
+  const margin = rangeToDisplay({ min: 0, max: 10, step: 0.05, value: rule.contactMargin }, unit);
+  const ref = useRef<HTMLDivElement>(null);
+  useRegisterCommands({ "collision:rules": () => ref.current?.scrollIntoView({ block: "start" }) });
 
   return (
-    <div className="ops" data-collision-rules>
+    <div ref={ref} className="ops" data-collision-rules>
       <div className="panel-head">
         <h3>Inter-Object Response Rules</h3>
       </div>
@@ -230,28 +236,30 @@ function InterObjectRulesSection(props: {
       <RuleSelect
         label="Default Response"
         control="default-mode"
-        value={collision.mode}
+        value={rule.mode}
         options={MODE_OPTIONS}
-        onChange={(mode) => applyCollisionPatch({ mode })}
+        onChange={(mode) => document.setCollisionRule({ mode })}
       />
+      {spares ? (
+        <p className="muted small" data-collision-locked>
+          Locked meshes stay whole: they are neither cut nor pressed.
+        </p>
+      ) : null}
 
-      {activePair ? (
+      {picked !== null ? (
         <div className="ops">
           <RuleSelect
             label="Pair A↔B Rule"
             control="pair-mode"
-            value={activePairMode ?? "default"}
-            options={[
-              { value: "default", label: `Use Default (${collision.mode})` },
-              ...MODE_OPTIONS,
-            ]}
-            onChange={(mode) => setPairOverride(activePair[0], activePair[1], mode)}
+            value={pairMode ?? "default"}
+            options={[{ value: "default", label: `Use Default (${rule.mode})` }, ...MODE_OPTIONS]}
+            onChange={(mode) => rules.setPairMode(...picked, mode === "default" ? null : mode)}
           />
           <button
             type="button"
             data-collision-pair-clear
-            disabled={activePairMode === undefined}
-            onClick={() => clearPairOverride(activePair[0], activePair[1])}
+            disabled={pairMode === undefined}
+            onClick={() => rules.setPairMode(...picked, null)}
           >
             Clear Override
           </button>
@@ -265,44 +273,44 @@ function InterObjectRulesSection(props: {
         <RuleSelect
           label="Role"
           control="role"
-          value={collision.role}
+          value={rule.role}
           options={ROLE_OPTIONS}
-          onChange={(role) => applyCollisionPatch({ role })}
+          onChange={(role) => document.setCollisionRule({ role })}
         />
         <RuleSelect
           label="Distance Backend"
           control="distance-backend"
-          value={collision.distanceBackend}
+          value={rule.distanceBackend}
           options={DISTANCE_BACKEND_OPTIONS}
-          onChange={(distanceBackend) => applyCollisionPatch({ distanceBackend })}
+          onChange={(distanceBackend) => document.setCollisionRule({ distanceBackend })}
         />
         <RuleSelect
           label="Cut Method"
           control="cut-backend"
-          value={collision.cutBackend}
+          value={rule.cutMethod}
           options={CUT_BACKEND_OPTIONS}
-          onChange={(cutBackend) => applyCollisionPatch({ cutBackend })}
+          onChange={(cutMethod) => document.setCollisionRule({ cutMethod })}
         />
         <RuleSelect
           label="Cut Trigger"
           control="cut-trigger"
-          value={collision.cutTrigger}
+          value={rule.cutTrigger}
           options={CUT_TRIGGER_OPTIONS}
-          onChange={(cutTrigger) => applyCollisionPatch({ cutTrigger })}
+          onChange={(cutTrigger) => document.setCollisionRule({ cutTrigger })}
         />
         <RuleSelect
           label="Soft Solver"
           control="soft-solver"
-          value={collision.softSolver}
+          value={rule.softSolver}
           options={SOFT_SOLVER_OPTIONS}
-          onChange={(softSolver) => applyCollisionPatch({ softSolver })}
+          onChange={(softSolver) => document.setCollisionRule({ softSolver })}
         />
         <RuleSelect
           label="Material Memory"
           control="memory"
-          value={collision.materialMemory}
+          value={rule.materialMemory}
           options={MEMORY_OPTIONS}
-          onChange={(materialMemory) => applyCollisionPatch({ materialMemory })}
+          onChange={(materialMemory) => document.setCollisionRule({ materialMemory })}
         />
 
         <RuleRange
@@ -311,9 +319,9 @@ function InterObjectRulesSection(props: {
           min={0}
           max={1}
           step={0.01}
-          value={collision.compliance}
-          displayValue={formatDistance(collision.compliance)}
-          onChange={applyCompliance}
+          value={rule.compliance}
+          displayValue={formatDistance(rule.compliance)}
+          onChange={(compliance) => document.setCollisionRule({ compliance })}
         />
         <RuleRange
           label="Soft Stiffness"
@@ -321,9 +329,9 @@ function InterObjectRulesSection(props: {
           min={0}
           max={2}
           step={0.05}
-          value={stiffness}
-          displayValue={formatDistance(stiffness)}
-          onChange={applyStiffness}
+          value={rule.stiffness}
+          displayValue={formatDistance(rule.stiffness)}
+          onChange={(stiffness) => document.setCollisionRule({ stiffness })}
         />
         <RuleRange
           label="Elastic Recovery"
@@ -331,27 +339,27 @@ function InterObjectRulesSection(props: {
           min={0}
           max={1}
           step={0.05}
-          value={collision.recoveryRate}
-          displayValue={formatDistance(collision.recoveryRate)}
-          onChange={applyRecovery}
+          value={rule.recoveryRate}
+          displayValue={formatDistance(rule.recoveryRate)}
+          onChange={(recoveryRate) => document.setCollisionRule({ recoveryRate })}
         />
         <RuleRange
           label="Contact Margin"
           control="margin"
-          min={marginRange.min}
-          max={marginRange.max}
-          step={marginRange.step}
-          value={toDisplayLength(contactMargin, unit)}
-          displayValue={formatLength(contactMargin, unit)}
-          onChange={applyContactMargin}
+          min={margin.min}
+          max={margin.max}
+          step={margin.step}
+          value={toDisplayLength(rule.contactMargin, unit)}
+          displayValue={formatLength(rule.contactMargin, unit)}
+          onChange={(shown) => document.setCollisionRule({ contactMargin: fromDisplayLength(shown, unit) })}
         />
 
         <label className="check">
           <input
             type="checkbox"
             data-collision-rigid-slide
-            checked={collision.rigidSlide}
-            onChange={(e) => applyCollisionPatch({ rigidSlide: e.currentTarget.checked })}
+            checked={rule.rigidSlide}
+            onChange={(e) => document.setCollisionRule({ rigidSlide: e.currentTarget.checked })}
           />
           Rigid slide along contact
         </label>
@@ -360,32 +368,33 @@ function InterObjectRulesSection(props: {
           <input
             type="checkbox"
             data-collision-self-guard
-            checked={collision.preventSelfIntersection}
-            onChange={(e) => applyCollisionPatch({ preventSelfIntersection: e.currentTarget.checked })}
+            checked={rule.selfCollisionGuard}
+            onChange={(e) => document.setCollisionRule({ selfCollisionGuard: e.currentTarget.checked })}
           />
           Prevent self-intersection
         </label>
       </details>
 
-      {activePair && (
+      {picked !== null ? (
         <div className="ops">
+          <LockedNote item={picked[1]} onUnlock={unlock} />
           <button
             type="button"
             data-collision-nudge
-            disabled={nudging || !canNudge}
-            onClick={() => void nudgeBTowardA()}
+            disabled={busy || picked[1].locked}
+            onClick={() => void rules.nudge(...picked)}
           >
-            {nudging ? "Nudging..." : "Nudge B toward A"}
+            {activeLabel === NUDGE ? "Nudging..." : NUDGE}
           </button>
         </div>
-      )}
-
-      {(lastReport || collision.lastStepSummary) && (
+      ) : null}
+      {nudged === null ? null : nudged.failed ? (
+        <p className="warn small">{nudged.text}</p>
+      ) : (
         <p className="report small" data-collision-report>
-          {collision.lastStepSummary ?? (lastReport ? summarizeCollisionStepReport(lastReport) : "")}
+          {nudged.text}
         </p>
       )}
-      {nudgeError && <p className="warn small">{nudgeError}</p>}
     </div>
   );
 }

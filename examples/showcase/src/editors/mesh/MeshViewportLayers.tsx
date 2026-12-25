@@ -2,85 +2,59 @@
 // slots (`renderSceneLayers` and `renderMeshOverlays`). Keeps `viewport/` free of
 // `features/` and `app/ui/feature-parts` imports while keeping this file free of Three.js/R3F.
 import type { Scene } from "fast-mesh-wasm";
-import { useScene, useStoreSelector } from "fast-mesh-wasm/react";
-import { meshState } from "fast-mesh-wasm/store";
+import { useScene } from "fast-mesh-wasm/react";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
-import { useToolState } from "../../editor-core/react";
 import {
   AlignToolsLayer,
   BuildPlateLayer,
   CreatePreviewLayer,
   DeformHandlesLayer,
   FaceSelectionLayer,
-  HollowPlaceToolsLayer,
   InspectLayers,
   LatticePreviewLayer,
   LatticeSeeThrough,
-  MaskLayer,
   MetrologyOverlaysLayer,
   PlacementPicksLayer,
+  PlaneCutPreviewLayer,
   PolylineLayer,
   ReliefPreviewLayer,
   SculptLayer,
   SculptMaskOverlay,
+  SegmentCutLayer,
+  SurfaceClickLayer,
   SurfacePathLayer,
   TextPreviewLayer,
 } from "../../app/ui/feature-parts";
 import { SceneSlices } from "../../features/ct/ui/SceneSlices";
 import { SceneVolume } from "../../features/ct/ui/SceneVolume";
-import { PlaneCutPreviewLayer } from "../../features/mesh-edit/ui/PlaneCutPreviewLayer";
-import { SegmentCutLayer } from "../../features/mesh-edit/ui/SegmentCutLayer";
 import { RepairOverlays } from "../../features/mesh-repair/ui/RepairOverlaysLayer";
-import { useMaskPaintDisarm, useMaskTracker } from "../../features/sculpt/ux/use-mask-tracker";
 import type { ViewportMeshContext, ViewportSceneContext } from "../../viewport/ui/Viewport";
 
 /** Renders all mesh-editor scene layers (sculpt/mask, CT, inspect, modeling, overlays) inside `<Viewport />`. */
 export function MeshViewportSceneLayers(ctx: ViewportSceneContext) {
-  const { scene, loader, items, selection } = ctx;
+  const { scene, loader, items } = ctx;
   const store = useScene();
-  const sculpt = useToolState((s) => s.sculpt);
-  const sculptRemesh = useToolState((s) => s.sculptRemesh);
-  const sculptLiveRemesh = useToolState((s) => s.sculptLiveRemesh);
-  const maskPaint = useToolState((s) => s.maskPaint);
-  const visMask = useStoreSelector((s) =>
-    items.map((i) => (!i.locked && meshState(s, i.mesh).desired.visible ? "1" : "0")).join(""),
-  );
-  const hasEligibleMesh = visMask.includes("1");
-
-  useMaskPaintDisarm({ maskPaint, selection, items, hasEligibleMesh });
-  const maskTracker = useMaskTracker(scene, store);
-
   return (
     <>
-      {sculpt !== null ? (
-        <SculptLayer
-          scene={scene}
-          sculpt={sculpt}
-          remesh={sculptRemesh}
-          liveRemesh={sculptLiveRemesh}
-          maskTracker={maskTracker}
-        />
-      ) : null}
-      {/* Mask paint owns the pointer while armed (like sculpt, it disarms the gizmo's claim); sculpt wins when both arm. */}
-      {maskPaint && sculpt === null ? <MaskLayer scene={scene} maskTracker={maskTracker} /> : null}
+      <SculptLayer />
       <SceneSlices loader={loader} scene={scene} />
       <SceneVolume loader={loader} scene={scene} />
       <InspectLayers scene={scene} items={items} />
-      <FaceSelectionLayer store={store} />
-      <DeformHandlesLayer store={store} />
+      <FaceSelectionLayer />
+      <DeformHandlesLayer />
       <MetrologyOverlaysLayer store={store} />
-      <HollowPlaceToolsLayer store={store} />
       <LatticePreviewLayer store={store} />
-      <PlacementPicksLayer store={store} />
-      <AlignToolsLayer store={store} />
-      <SurfacePathLayer store={store} />
+      <PlacementPicksLayer />
+      <AlignToolsLayer />
+      <SurfacePathLayer />
       <PolylineLayer />
       <CreatePreviewLayer />
       <TextPreviewLayer />
       <BuildPlateLayer />
       <ReliefPreviewLayer />
-      <PlaneCutPreviewLayer items={items} />
-      <SegmentCutLayer items={items} scene={scene} />
+      <PlaneCutPreviewLayer />
+      <SegmentCutLayer />
+      <SurfaceClickLayer />
     </>
   );
 }

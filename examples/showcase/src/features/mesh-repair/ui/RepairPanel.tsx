@@ -6,7 +6,17 @@
 import type { Scene } from "fast-mesh-wasm";
 import { useScene, useSelection } from "fast-mesh-wasm/react";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
-import { useDocument, useEditor, useEditorStore, useToolState, useView } from "../../../editor-core/react";
+import { useRef } from "react";
+import {
+  useDocument,
+  useEditor,
+  useRegisterCommands,
+  useStoreSlice,
+  useUnlock,
+  useView,
+} from "../../../editor-core/react";
+import { unfold } from "../../../shared/ux/unfold";
+import { LockedNote } from "../../../shared/ui/LockedNote";
 import { useRepairAnalysis } from "../ux/use-repair-analysis";
 import { holeTargetsOf, useRepairLoopPicks } from "../ux/use-repair-loop-picks";
 import { useRepairRunner } from "../ux/use-repair-runner";
@@ -27,14 +37,15 @@ import { WrapSection } from "./WrapSection";
 export function RepairPanel(props: { scene: Scene | WorkerScene; inDrawer?: boolean }) {
   const { scene, inDrawer = false } = props;
   const editor = useEditor();
+  const unlock = useUnlock();
   const store = useScene();
   const [selection] = useSelection();
   const items = useDocument((s) => s.items);
   const item = items.find((i) => i.mesh === selection) ?? null;
   const mesh = item?.mesh ?? null;
   const units = useView((s) => s.units);
-  const repairAnalysis = useToolState((snap) => snap.repairAnalysis);
-  const weldTolerance = useEditorStore(editor.commands.repair.state, (s) => s.weldTolerance);
+  const repairAnalysis = useDocument((s) => s.repairAnalysis);
+  const weldTolerance = useStoreSlice(editor.commands.repair.state, (s) => s.weldTolerance);
 
   const runner = useRepairRunner(mesh);
   const live = useRepairAnalysis({
@@ -46,6 +57,8 @@ export function RepairPanel(props: { scene: Scene | WorkerScene; inDrawer?: bool
   });
   const picks = useRepairLoopPicks({ scene, mesh, items, analysis: live.analysis });
   const cleanup = useSurfaceCleanup({ store, item, units, runner, live });
+  const wrapRef = useRef<HTMLDetailsElement>(null);
+  useRegisterCommands({ "repair:wrap": () => unfold(wrapRef.current) });
 
   const s = live.analysis?.mesh === mesh ? live.analysis.summary : null;
   const rawLoops = repairAnalysis?.mesh === mesh ? repairAnalysis.analysis.loops : [];
@@ -60,7 +73,7 @@ export function RepairPanel(props: { scene: Scene | WorkerScene; inDrawer?: bool
     );
   }
 
-  const disabled = runner.busy !== null;
+  const disabled = runner.busy !== null || item.locked;
   const issueTags = collectHealthIssues(s, live.selfIntersects);
   const hasIssues = issueTags.length > 0;
   const refreshAnalysis = () => {
@@ -75,6 +88,7 @@ export function RepairPanel(props: { scene: Scene | WorkerScene; inDrawer?: bool
         </header>
       ) : null}
 
+      <LockedNote item={item} onUnlock={unlock} />
       <RepairHealthBanner
         item={item}
         summary={s}
@@ -164,10 +178,17 @@ export function RepairPanel(props: { scene: Scene | WorkerScene; inDrawer?: bool
           />
         </details>
 
-        <details className="inspect-accordion">
+        <details ref={wrapRef} className="inspect-accordion">
           <summary>Wrap Envelope</summary>
           <div className="ops">
-            <WrapSection store={store} items={items} activeItem={item} units={units} disabled={disabled} />
+            {/* The envelope is a mesh of its own. */}
+            <WrapSection
+              store={store}
+              items={items}
+              activeItem={item}
+              units={units}
+              disabled={runner.busy !== null}
+            />
           </div>
         </details>
       </div>

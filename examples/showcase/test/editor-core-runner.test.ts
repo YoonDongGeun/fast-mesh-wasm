@@ -6,7 +6,7 @@ import type { EditorCommand } from "fast-mesh-wasm/editor";
 import { createSceneStore } from "fast-mesh-wasm/store";
 import { act, createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { useCommandRunner, useEditor, useEditorStore } from "../src/editor-core/react";
+import { useCommandRunner, useEditor, useStoreSlice } from "../src/editor-core/react";
 import { createTestEditor, renderWithEditor } from "./helpers/editor-harness";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -222,7 +222,7 @@ describe("Editor runner, selection getters, undo guard, and command registry", (
     expect(editor.commandBus.dispatch("repair:denoise")).toBe(false);
   });
 
-  it("wires useCommandRunner and useEditorStore React helpers", async () => {
+  it("wires useCommandRunner and useStoreSlice React helpers", async () => {
     let latestBusy = false;
     let latestLabel: string | null = null;
     let latestTab = "";
@@ -231,7 +231,7 @@ describe("Editor runner, selection getters, undo guard, and command registry", (
       const ed = useEditor();
       const snap = useCommandRunner();
       const nullSnap = useCommandRunner(null);
-      const tab = useEditorStore(ed.view, (s) => s.activeTab);
+      const tab = useStoreSlice(ed.view, (s) => s.activeTab);
       latestBusy = snap.busy;
       latestLabel = snap.activeLabel;
       latestTab = `${tab}:${nullSnap.busy}`;
@@ -243,7 +243,7 @@ describe("Editor runner, selection getters, undo guard, and command registry", (
 
     expect(latestBusy).toBe(false);
     expect(latestLabel).toBeNull();
-    expect(latestTab).toBe("home:false");
+    expect(latestTab).toBe("select:false");
 
     let resolveRun!: () => void;
     let runPromise!: Promise<void | undefined>;

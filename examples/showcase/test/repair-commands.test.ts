@@ -283,7 +283,7 @@ describe("RepairCommands", () => {
     // 4. wrap creates a new mesh (non-destructive -> allowed even on locked source)
     const solid = addMesh(editor, "WrapSource", makeBoxGeometry(5, 5, 5));
     editor.select(solid.mesh);
-    editor.commands.scene.setLocked.execute(true, solid.mesh);
+    editor.commands.scene.setLocked.execute(true, [solid.mesh]);
     expect(repair.wrap.canExecute()).toBe(true);
     const itemsBeforeWrap = editor.document.getSnapshot().items.length;
     const cursorWrap = historySnapshot(editor).cursor;
@@ -346,7 +346,7 @@ describe("RepairCommands", () => {
     expect(countLiveTriangles(editor, two.mesh)).toBe(beforeBridge);
 
     // Locked blocks all destructive in-place repair commands.
-    editor.commands.scene.setLocked.execute(true, two.mesh);
+    editor.commands.scene.setLocked.execute(true, [two.mesh]);
     expect(repair.autoRepair.canExecute()).toBe(false);
     expect(repair.runOp.canExecute({ op: "orient" })).toBe(false);
     expect(repair.fillAllHoles.canExecute()).toBe(false);

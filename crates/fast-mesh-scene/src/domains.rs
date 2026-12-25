@@ -891,6 +891,15 @@ pub trait SceneInspectOps {
         opts: &SceneRayOptions,
     ) -> Result<Option<SceneRayHit>>;
 
+    /// Casts a world-space ray across the meshes `ids` alone.
+    fn raycast_on(
+        &mut self,
+        ids: &[MeshId],
+        origin: [f64; 3],
+        dir: [f64; 3],
+        opts: &SceneRayOptions,
+    ) -> Result<Option<SceneRayHit>>;
+
     /// Finds the closest surface point across the scene to world point `p`.
     fn closest_point(
         &mut self,
@@ -1044,6 +1053,16 @@ impl SceneInspectOps for Scene {
         opts: &SceneRayOptions,
     ) -> Result<Option<SceneRayHit>> {
         Scene::raycast(self, origin, dir, opts)
+    }
+
+    fn raycast_on(
+        &mut self,
+        ids: &[MeshId],
+        origin: [f64; 3],
+        dir: [f64; 3],
+        opts: &SceneRayOptions,
+    ) -> Result<Option<SceneRayHit>> {
+        Scene::raycast_on(self, ids, origin, dir, opts)
     }
 
     fn closest_point(

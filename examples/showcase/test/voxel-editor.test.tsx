@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Engine } from "../src/app/App";
 import type { Loader } from "../src/io/loader";
 import type { VolumePayload } from "../src/io/protocol";
+import { inspect } from "../src/editor-core/state/readouts";
 import { VoxelEditorWorkspace, VoxelTopTools } from "../src/editors/voxel/VoxelEditor";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -170,11 +171,11 @@ describe("VoxelEditorWorkspace", () => {
 
     // Wheel event on axial slice steps slice index
     const axialCanvas = container.querySelector('[data-slice="axial"] canvas') as HTMLCanvasElement;
-    const beforeSlice = editor.toolState.getSnapshot().volumeMpr?.slices.axial ?? 0;
+    const beforeSlice = editor.view.getSnapshot().volumeMpr?.slices.axial ?? 0;
     await act(async () => {
       axialCanvas.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: 100 }));
     });
-    expect(editor.toolState.getSnapshot().volumeMpr?.slices.axial).toBe(beforeSlice + 1);
+    expect(editor.view.getSnapshot().volumeMpr?.slices.axial).toBe(beforeSlice + 1);
 
     // Extract Mesh to Scene -> adds mesh and shows "Open in Mesh →" CTA
     const extractBtn = container.querySelector('[data-action="voxel-extract-mesh"]') as HTMLButtonElement;
@@ -189,5 +190,53 @@ describe("VoxelEditorWorkspace", () => {
       goMeshBtn.click();
     });
     expect(editor.view.getSnapshot().activeEditor).toBe("mesh");
+  });
+
+  it("draws a slice when something it shows has changed, and not again and again", async () => {
+    let drawn = 0;
+    const context = {
+      fillStyle: "",
+      fillRect: () => {},
+      putImageData: () => {
+        if (++drawn > 30) {
+          throw new Error("drawn again and again");
+        }
+      },
+    };
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation((() => context) as never);
+    vi.stubGlobal("ImageData", class {});
+    cleanups.push(() => void vi.unstubAllGlobals());
+    const store = createSceneStore(createMockScene());
+    const { editor } = createTestEditor();
+    editor.view.setActiveEditor("voxel");
+    editor.document.addMesh(store, {
+      name: "Head CT",
+      positions: Float64Array.from([0, 0, 0, 1, 0, 0, 0, 1, 0]),
+      indices: Uint32Array.from([0, 1, 2]),
+      center: [0, 0, 0],
+      radius: 1,
+      volumeId: "vol-1",
+      preset: "Bone",
+    });
+    const loader = { fetchVolume: vi.fn().mockResolvedValue(makePayload("vol-1")) } as unknown as Loader;
+    const ctx = makeContext(editor, store, loader);
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    cleanups.push(async () => {
+      await act(async () => root.unmount());
+      container.remove();
+      store.dispose();
+    });
+    const workspace = createElement(EditorProvider, { editor }, createElement(VoxelEditorWorkspace, ctx));
+    await act(async () => root.render(createElement(SceneProvider, { store }, workspace)));
+    expect(container.querySelectorAll(".voxel-pane-slice").length).toBe(3);
+    expect(inspect.slices.ready).toBe(true);
+
+    drawn = 0;
+    const canvas = container.querySelector('[data-slice="axial"] canvas')!;
+    await act(async () => void canvas.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: 100 })));
+    // The other two show where it is.
+    expect(drawn).toBe(3);
   });
 });

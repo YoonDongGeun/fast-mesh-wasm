@@ -6,9 +6,9 @@
 // orientation) run here, in slices over a snapshot of the mesh's buffers
 // (`face-criteria.ts`), following the engine's definitions where it has one.
 import type { AdjacencyKind, MeshHandle, SceneLike, Vec3 } from "fast-mesh-wasm";
+import type { CameraPose } from "fast-mesh-wasm/editor";
 import {
   buildEdgeAdjacency,
-  type CameraPose,
   expandToComponents,
   type MeshGeometry,
   type Pause,

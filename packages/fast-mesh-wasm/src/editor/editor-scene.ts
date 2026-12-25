@@ -14,6 +14,19 @@ export interface CameraFocusBox {
   readonly radius: number;
 }
 
+/** Where a camera is and how it sees, in world coordinates. The directions are unit vectors. */
+export interface CameraPose {
+  readonly position: Readonly<Vec3>;
+  /** Where it looks. */
+  readonly direction: Readonly<Vec3>;
+  readonly right: Readonly<Vec3>;
+  readonly up: Readonly<Vec3>;
+  /** The vertical field of view, in degrees; `null` for a parallel projection. */
+  readonly fov: number | null;
+  /** World to normalized device coordinates: a 4 × 4 matrix, column by column. */
+  readonly viewProjection: readonly number[];
+}
+
 /** Camera control contract implemented by the active 3D viewport. */
 export interface CameraPort<TPreset = string, TStep = unknown> {
   focusOn(mesh: MeshHandle, dir?: Readonly<Vec3>): void;
@@ -22,6 +35,8 @@ export interface CameraPort<TPreset = string, TStep = unknown> {
   requestPreset?(preset: TPreset): void;
   requestDirection?(dir: Readonly<Vec3>, up: Readonly<Vec3>): void;
   requestStep?(step: TStep): void;
+  /** Where the camera is now; `null` while there is none. */
+  pose?(): CameraPose | null;
   /** Optional hook synchronized with `CameraBridge.navigationLock`. */
   setNavigationEnabled?(enabled: boolean): void;
 }
@@ -104,6 +119,11 @@ export class CameraBridge<TPreset = string, TStep = unknown> {
     this.active?.requestStep?.(step);
   }
 
+  /** Where the camera is now, for tools that measure on the screen; `null` without a viewport. */
+  pose(): CameraPose | null {
+    return this.active?.pose?.() ?? null;
+  }
+
   dispose(): void {
     this.navigationLock.dispose();
     for (const entry of this.#ports) {
@@ -119,7 +139,10 @@ export interface ViewportRenderer<TPreset = string, TStep = unknown> {
   readonly camera?: CameraPort<TPreset, TStep>;
   /** Called when attached to `EditorScene`; may return a detach cleanup callback. */
   attach?(scene: EditorScene<TPreset, TStep>): (() => void) | void;
-  /** Releases renderer-owned GPU resources on detach or editor dispose. */
+  /**
+   * Releases renderer-owned GPU resources on detach or editor dispose. The same
+   * renderer may be attached again after it: React's strict mode does that.
+   */
   dispose(): void;
 }
 

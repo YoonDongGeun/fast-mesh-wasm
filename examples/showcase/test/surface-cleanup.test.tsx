@@ -16,7 +16,6 @@ import { generatePrimitive, init, Scene } from "../../../packages/fast-mesh-wasm
 import type { Item } from "../src/editor-core/state/types";
 import { RepairPanel } from "../src/features/mesh-repair/ui/RepairPanel";
 import {
-  cleanupRegion,
   denoiseIterationsInput,
   denoiseStrengthInput,
   describeDelaunayFlips,
@@ -27,7 +26,6 @@ import {
   SURFACE_CLEANUP_COMMANDS,
   surfaceReadouts,
 } from "../src/features/mesh-repair/ux/surface-cleanup";
-import { writeMeshFaceSelection } from "../src/features/select/ux/face-selection-ops";
 import { buildCommandPaletteItems } from "../src/shell/ux/command-registry";
 import type { Editor } from "../src/editor-core";
 import { EditorProvider } from "../src/editor-core/react";
@@ -55,15 +53,6 @@ describe("surface cleanup fields and text", () => {
     expect(["", "0", "0.35", "7"].map(denoiseStrengthInput)).toEqual([0.5, 0.05, 0.35, 1]);
     expect(["", "0", "60.5", "900"].map(featureAngleInput)).toEqual([45, 1, 60.5, 180]);
     expect(["", "-3", "0", "12", "120"].map(dihedralLimitInput)).toEqual([10, 0, 0, 12, 90]);
-  });
-
-  it("limits the region to live selected faces, only when asked", () => {
-    const indices = Uint32Array.from([0, 1, 2, 0, 0, 0, 2, 1, 3]);
-    const selected = Uint32Array.from([0, 1, 2, 7]);
-    expect(cleanupRegion(indices, selected, false)).toBeUndefined();
-    expect(Array.from(cleanupRegion(indices, selected, true) ?? [])).toEqual([0, 2]);
-    // Asked for, with nothing selected: nothing, not the whole mesh.
-    expect(cleanupRegion(indices, undefined, true)).toHaveLength(0);
   });
 
   it("reports what each run did, in the display unit and world lengths", () => {
@@ -257,13 +246,30 @@ describe("Denoise and Delaunay flips in the repair panel", () => {
     expect([button("denoise").disabled, button("delaunayFlips").disabled]).toEqual([true, true]);
 
     // The first two rows of cells.
-    act(() => writeMeshFaceSelection(editor.toolState, item.id, Uint32Array.from({ length: 24 }, (_, t) => t)));
+    act(() => editor.document.setSelectedFaces(item.id, Uint32Array.from({ length: 24 }, (_, t) => t)));
     expect(box.parentElement?.textContent).toContain("(24)");
     await press(panel, "delaunayFlips");
     expect(report(panel)).toContain("Delaunay flips:");
     const after = indicesOf(scene, item.mesh);
     expect(after.slice(72)).toEqual(start.slice(72));
     expect(after.slice(0, 72)).not.toEqual(start.slice(0, 72));
+  });
+
+  it("has another change of the mesh clear the report, also after a repair that was refused", async () => {
+    const { store, editor, item, panel } = mountPanel("Sheet", shearedGrid(6));
+    await press(panel, "delaunayFlips");
+    expect(report(panel)).toContain("Delaunay flips:");
+    const drag = editor.edits.begin({ label: "Drag" });
+    await press(panel, "selectiveHeal");
+    drag!.cancel();
+    await flush();
+    expect(report(panel)).toContain("Delaunay flips:");
+    await act(async () => {
+      await editor.runner.run({ label: "Other" }, async () => store.repair(item.mesh, { op: "subdivide", iterations: 1 }));
+      store.commitFrame();
+    });
+    await flush();
+    expect(report(panel)).toBe("");
   });
 
   it("is offered on the ribbon shelf's and the palette's lists", async () => {
@@ -278,7 +284,6 @@ describe("Denoise and Delaunay flips in the repair panel", () => {
       ortho: false,
       units: "mm" as const,
       onSelectItem: noop,
-      onSetMode: noop,
       onResetView: noop,
       onUndo: noop,
       onRedo: noop,

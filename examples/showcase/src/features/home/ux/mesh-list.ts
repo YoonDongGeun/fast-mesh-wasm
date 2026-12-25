@@ -1,25 +1,19 @@
-// The mesh list's behaviour: the large-file thresholds from the URL and the
-// heavy meshes past them, each load's phase label, the group folder of each
-// mesh, a row's live triangle count and its name click, the selected mesh's
-// duplicate and mirror actions, and the import scale as typed.
+// The scene tree's list behaviour: the large-file thresholds from the URL, each
+// load's phase label, a row's live triangle count and its name click, and the
+// import scale as typed.
 import type { MeshHandle } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { useEffect, useState } from "react";
-import { BIG_FILE_DEFAULTS, estimateMeshBytes, parseBigFileParams } from "../../../io/big-file";
+import { BIG_FILE_DEFAULTS, parseBigFileParams } from "../../../io/big-file";
 import type { EditorDocument } from "../../../editor-core/document/editor-document";
 import type { Item } from "../../../editor-core/document/types";
-import { useEditorStore } from "../../../editor-core/react";
+import { useStoreSlice } from "../../../editor-core/react";
 import type { EditorView } from "../../../editor-core/state/editor-view";
 import type { Job } from "../../../editor-core/state/types";
 import { selectMesh } from "../../../shared/domain/selection";
-import { duplicateMesh, type MirrorAxis, mirrorMesh } from "../../../engine/workbench-ops";
 import { type ImportScale, importScaleFromFactor, importScaleOf, isImportUnit, parseImportScale } from "../../../shared/ux/units";
 
 export type MeshRowSelectionPort = Pick<EditorDocument, "getSnapshot" | "setMulti">;
-export type MeshActionsDocumentPort = Pick<
-  EditorDocument,
-  "getSnapshot" | "addMesh" | "removeMesh" | "listMesh" | "adoptSceneMesh" | "syncMeshes" | "setMulti"
->;
 export type ImportScaleViewPort = Pick<EditorView, "getSnapshot" | "subscribe" | "setImportScale">;
 
 /** A load's phase as the list shows it. */
@@ -46,25 +40,6 @@ export function bigFileParams(): { warnTriangles: number; decimateTriangles: num
   }
 }
 
-/** The meshes of at least `warnTriangles`, in list order, and their estimated memory in bytes. */
-export function heavyMeshes<T extends { triangles: number }>(items: readonly T[], warnTriangles: number): { heavy: T[]; bytes: number } {
-  const heavy = items.filter((i) => i.triangles >= warnTriangles);
-  return { heavy, bytes: heavy.reduce((n, i) => n + estimateMeshBytes(i.triangles), 0) };
-}
-
-/** Each grouped mesh's folder: the group it is a member of (the last listed, when several). */
-export function meshGroupIndex<M>(
-  groups: readonly { id: number; name: string; members: readonly M[] }[],
-): Map<M, { id: number; name: string }> {
-  const map = new Map<M, { id: number; name: string }>();
-  for (const g of groups) {
-    for (const m of g.members) {
-      map.set(m, { id: g.id, name: g.name });
-    }
-  }
-  return map;
-}
-
 /** "12,288" or "1.05 M". */
 export function formatCount(n: number): string {
   return n >= 1_000_000 ? `${(n / 1_000_000).toFixed(2)} M` : n.toLocaleString("en");
@@ -81,12 +56,23 @@ export function countTriangles(idx: ArrayLike<number>): number {
   return n;
 }
 
+/** The mesh's triangles as the scene has them, or as many as were loaded while it has none (they are on their way). */
+function trianglesNow(store: SceneStore, item: Item): number {
+  try {
+    const indices = store.scene.views(item.mesh).indices();
+    return indices.length === 0 ? item.triangles : countTriangles(indices);
+  } catch {
+    return item.triangles; // Removed meanwhile: its row goes too.
+  }
+}
+
 /**
- * The mesh's live triangle count: as loaded, then recounted from the scene's
- * index view whenever its triangles change (repairs, their undo).
+ * How many triangles the mesh has: counted as it is first shown (about 2 ms a
+ * million), and again whenever they change (repairs, their undo). Another mesh
+ * takes another component, or another `key`.
  */
 export function useTriangleCount(store: SceneStore, item: Item): number {
-  const [count, setCount] = useState(item.triangles);
+  const [count, setCount] = useState(() => trianglesNow(store, item));
   useEffect(
     () =>
       store.scene.onChanges((changes) => {
@@ -121,40 +107,6 @@ export function clickRow(
 }
 
 /**
- * The selected mesh's actions: duplicate it, or mirror it across the chosen
- * axis (`mirrorBusy` until the mirror lands).
- */
-export function useMeshActions(
-  store: SceneStore,
-  document: MeshActionsDocumentPort,
-  selected: Item | null,
-): {
-  mirrorAxis: MirrorAxis;
-  setMirrorAxis: (axis: MirrorAxis) => void;
-  mirrorBusy: boolean;
-  duplicate: () => void;
-  mirror: () => void;
-} {
-  const [mirrorAxis, setMirrorAxis] = useState<MirrorAxis>("x");
-  const [mirrorBusy, setMirrorBusy] = useState(false);
-  return {
-    mirrorAxis,
-    setMirrorAxis,
-    mirrorBusy,
-    duplicate: () => {
-      if (selected) {
-        duplicateMesh(store, document, selected);
-      }
-    },
-    mirror: () => {
-      if (!selected) return;
-      setMirrorBusy(true);
-      void mirrorMesh(store, selected.mesh, mirrorAxis).finally(() => setMirrorBusy(false));
-    },
-  };
-}
-
-/**
  * The import scale control: a unit picked, or a factor as typed (`draft`
  * while the field has focus). An unusable factor is `invalid` and not
  * applied.
@@ -167,7 +119,7 @@ export function useImportScaleDraft(view: ImportScaleViewPort): {
   typeFactor: (text: string) => void;
   endEdit: () => void;
 } {
-  const scale = useEditorStore(view, (s) => s.importScale);
+  const scale = useStoreSlice(view, (s) => s.importScale);
   // The factor as typed: an unusable one shows as invalid and is not applied.
   const [draft, setDraft] = useState<string | null>(null);
   return {

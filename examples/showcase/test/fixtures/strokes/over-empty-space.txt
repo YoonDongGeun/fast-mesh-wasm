@@ -1,0 +1,25 @@
+    0 pressed on nothing
+  176 off the ball and back
+  188 repair A inflate center=[0.1714 0.4408 0.8788] radius=0.3 falloff=smooth strength=0.01 method=averageNormal
+  212 repair A inflate center=[0.1735 0.4399 0.8898] radius=0.3 falloff=smooth strength=0.003 method=averageNormal
+  220 repair A inflate center=[0.1718 0.452 0.881] radius=0.3 falloff=smooth strength=0.01 method=averageNormal
+  220 repair A inflate center=[0.1701 0.464 0.8722]
+  220 repair A inflate center=[0.1685 0.476 0.8635]
+  220 repair A inflate center=[0.1668 0.4881 0.8547]
+  220 repair A inflate center=[0.1651 0.5001 0.8459]
+  220 repair A inflate center=[0.1634 0.5122 0.8371]
+  220 repair A inflate center=[0.1617 0.5242 0.8284]
+  220 repair A inflate center=[0.16 0.5363 0.8196]
+  220 repair A inflate center=[0.1583 0.5483 0.8108]
+  220 repair A inflate center=[0.1566 0.5604 0.802]
+  220 repair A inflate center=[0.1549 0.5724 0.7933]
+  220 repair A inflate center=[0.1532 0.5845 0.7845]
+  220 repair A inflate center=[0.1515 0.5965 0.7757]
+  220 repair A inflate center=[0.1498 0.6085 0.7669]
+  220 repair A inflate center=[0.1481 0.6206 0.7582]
+  220 repair A inflate center=[0.1464 0.6326 0.7494]
+  220 repair A inflate center=[0.1447 0.6447 0.7406]
+  220 repair A inflate center=[0.143 0.6567 0.7318]
+  220 repair A inflate center=[0.1413 0.6688 0.723]
+  220 repair A inflate center=[0.1396 0.6808 0.7143]
+  220 repair A inflate center=[0.1379 0.6929 0.7055]

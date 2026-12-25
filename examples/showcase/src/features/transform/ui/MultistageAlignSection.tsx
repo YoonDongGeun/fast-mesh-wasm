@@ -1,7 +1,7 @@
 // Coarse + ICP multistage registration section for `AlignPanel`.
 import type { MeshHandle } from "fast-mesh-wasm";
 import { type MutableRefObject, useState } from "react";
-import { useEditor, useEditorStore } from "../../../editor-core/react";
+import { useEditor, useStoreSlice } from "../../../editor-core/react";
 import { formatLength, type LengthUnit } from "../../../shared/ux/units";
 import {
   type AlignStage,
@@ -30,13 +30,13 @@ export function MultistageAlignSection(props: MultistageAlignSectionProps) {
   const { units, resolvedMoving, resolvedFixed, movingLocked, anyBusy, runnerBusy, canRun, runRef, onBusyChange } = props;
   const editor = useEditor();
   const transformState = editor.commands.transform.state;
-  const maxIterations = useEditorStore(transformState, (s) => s.maxIterations);
-  const overlap = useEditorStore(transformState, (s) => s.overlap);
-  const maxDistance = useEditorStore(transformState, (s) => s.maxDistance);
-  const rawCoarseMethod = useEditorStore(transformState, (s) => s.coarseMethod);
+  const maxIterations = useStoreSlice(transformState, (s) => s.maxIterations);
+  const overlap = useStoreSlice(transformState, (s) => s.overlap);
+  const maxDistance = useStoreSlice(transformState, (s) => s.maxDistance);
+  const rawCoarseMethod = useStoreSlice(transformState, (s) => s.coarseMethod);
   const coarseMethod: "orientedBoundingBox" | "pcaCentroid" =
     rawCoarseMethod === "pcaCentroid" ? "pcaCentroid" : "orientedBoundingBox";
-  const objective = useEditorStore(transformState, (s) => s.objective);
+  const objective = useStoreSlice(transformState, (s) => s.objective);
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

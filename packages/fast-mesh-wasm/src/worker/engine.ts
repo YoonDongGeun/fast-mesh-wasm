@@ -30,6 +30,7 @@ import {
   meshAdds,
   type MeshChange,
   type MeshHandle,
+  openStep,
   type RepairOp,
   Scene,
   type SectionHandle,
@@ -871,8 +872,8 @@ class Engine {
    * Whether `req` must see the background adds landed first: it names one
    * of their meshes, or a deferred field measured on or to one (building
    * it needs the mesh), adds or removes a mesh (slots are allocated in
-   * arrival order), or queries every mesh (`raycast`, `closestPoint`
-   * without a mesh, `findContacts` without pairs).
+   * arrival order), or queries every mesh (`raycast` and `closestPoint`
+   * without theirs, `findContacts` without pairs).
    */
   #dependsOnAdds(req: Request): boolean {
     switch (req.kind) {
@@ -946,12 +947,12 @@ class Engine {
           source?: ClientId;
           target?: ClientId;
           field?: ClientId;
-          options?: { mesh?: ClientId };
+          options?: { mesh?: ClientId; meshes?: ClientId[] };
           pairs?: [ClientId, ClientId][];
         };
         switch (req.name) {
           case "raycast":
-            return true;
+            return a.options?.meshes === undefined || this.#pending(...a.options.meshes);
           case "fieldStatus":
           case "fieldNearest":
           case "fieldTargetStatus":
@@ -1571,10 +1572,11 @@ class Engine {
 
   /**
    * Whether a repair list runs one operation per chunk, inside a history
-   * step: one undo step, reverted when an operation fails, like the list
-   * call. Only where that is the same as the list call: more than one
-   * operation, no drag holding a step open, and no redo steps (the first
-   * recorded operation would drop them even if a later one fails).
+   * step (its own, or the one the caller holds open): one undo step,
+   * reverted when an operation fails, like the list call. Only where that is
+   * the same as the list call: more than one operation, no drag holding a
+   * step open, and no redo steps (the first recorded operation would drop
+   * them even if a later one fails).
    */
   #inSteps(req: Extract<Request, { kind: "edit" | "repair" }>): boolean {
     return (
@@ -1585,7 +1587,6 @@ class Engine {
         return name === "captureRestSizes" || name === "captureStrokeState";
       }) &&
       this.#drag === undefined &&
-      this.#stepDepth === 0 &&
       !this.#scene.canRedo()
     );
   }
@@ -1595,7 +1596,14 @@ class Engine {
     const mesh = this.#mesh(req.id);
     const ops = req.payload as RepairOp[];
     const reports: unknown[] = [];
-    s.beginStep();
+    // A step the caller holds open also has what came before this list, such
+    // as the earlier dabs of a stroke: only the list itself is ever reverted.
+    const held = this.#stepDepth > 0;
+    if (held) {
+      openStep(s).mark();
+    } else {
+      s.beginStep();
+    }
     try {
       for (let k = 0; k < ops.length; k++) {
         if (k > 0) {
@@ -1607,11 +1615,17 @@ class Engine {
       }
     } catch (e) {
       if (!isPoison(e)) {
-        s.cancelStep();
+        if (held) {
+          openStep(s).revertToMark();
+        } else {
+          s.cancelStep();
+        }
       }
       throw e;
     }
-    s.endStep();
+    if (!held) {
+      s.endStep();
+    }
     if (req.qid !== undefined) {
       b.replies.push({ qid: req.qid, ok: true, value: reports });
     }
@@ -2572,7 +2586,9 @@ class Engine {
     switch (name) {
       case "raycast": {
         const a = args as QueryMap["raycast"]["args"];
-        const hit = s.raycast(a.origin, a.direction, a.options);
+        // An undo before it may have taken some of its meshes: they are not in the way any more.
+        const there = a.options?.meshes?.filter((id) => this.#meshes.has(id) && !this.#parked.has(id));
+        const hit = s.raycast(a.origin, a.direction, { ...a.options, meshes: there && this.#meshList(there) });
         return hit === null ? null : { ...hit, mesh: this.#meshId(hit.mesh) };
       }
       case "closestPoint": {

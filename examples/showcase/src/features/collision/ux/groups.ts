@@ -9,5 +9,4 @@ export {
   renameGroup,
   restoreMember,
   setColored,
-  toggleCheck,
 } from "../../../shared/domain/groups";

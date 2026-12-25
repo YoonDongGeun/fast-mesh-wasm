@@ -1,16 +1,13 @@
-// The select panel's criteria (#258): the criterion picked, its settings,
-// and the two actions. "Select faces" runs the criterion on the active mesh
-// and combines its faces with the selection by the combine mode; "Expand to
-// components" grows the selection to the whole components it touches. Both
-// go through the panel's one-action-at-a-time runner.
-import type { SceneStore } from "fast-mesh-wasm/store";
+// The select panel's criteria (#258): the criterion picked, its settings, and
+// the two actions. "Select faces" runs the criterion on the mesh the panel is
+// about; "Expand to components" grows the selection to the whole components it
+// touches.
 import { useState } from "react";
+import { selectedFacesOf } from "../../../editor-core/document/selected-faces";
 import type { Item } from "../../../editor-core/document/types";
-import { useEditor } from "../../../editor-core/react";
-import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
-import { commitFaceSelection, isItemVisible } from "./face-selection-ops";
-import { EMPTY_U32, sanitizeSelectedTriangles } from "./face-sets";
-import { cameraPoseOf } from "./screen-select";
+import { useEditor, useTool } from "../../../editor-core/react";
+import { FaceSelectTool } from "../tools/face-select-tool";
+import { isItemVisible } from "./face-selection-ops";
 import {
   type CriteriaParams,
   criterionLabel,
@@ -20,59 +17,46 @@ import {
   findFacesByCriterion,
 } from "./select-criteria";
 
-type RunAction = (label: string, fn: () => Promise<string> | string) => Promise<void>;
+/** Runs an action on the mesh the panel is about, and tells what it returns. */
+type RunAction = (label: string, action: (item: Item) => string | Promise<string>) => void;
 
-export function useSelectCriteria(
-  store: SceneStore,
-  actions: { activeItem: Item | null; runAction: RunAction },
-) {
-  const { document, toolState } = useEditor();
-  const runtime = useViewportRuntime();
+export function useSelectCriteria(run: RunAction) {
+  const editor = useEditor();
+  const { store } = editor;
+  const tool = useTool(FaceSelectTool);
   const [criterion, setCriterion] = useState<FaceCriterion>("area");
   const [params, setParams] = useState<CriteriaParams>(DEFAULT_CRITERIA_PARAMS);
-  const { activeItem, runAction } = actions;
 
   const patchParams = (patch: Partial<CriteriaParams>) => setParams((prev) => ({ ...prev, ...patch }));
 
   const onSelectByCriterion = () => {
-    if (!activeItem) return;
     const label = criterionLabel(criterion);
-    // The mode and settings as clicked; the selection it combines with as it lands.
-    const { combineMode, adjacency } = toolState.getSnapshot().wave6.select;
-    const others = document
-      .getSnapshot()
-      .items.filter((it) => it.id !== activeItem.id && isItemVisible(store, it.mesh))
-      .map((it) => it.mesh);
-    const camera = runtime.camera === null ? null : cameraPoseOf(runtime.camera);
-    void runAction(label, async () => {
-      const incoming = await findFacesByCriterion(criterion, params, {
+    run(label, async (item) => {
+      const others = editor.document
+        .getSnapshot()
+        .items.filter((other) => other.mesh !== item.mesh && isItemVisible(store, other.mesh));
+      const found = await findFacesByCriterion(criterion, params, {
         scene: store.scene,
-        mesh: activeItem.mesh,
-        others,
-        camera,
-        adjacency,
+        mesh: item.mesh,
+        others: others.map((other) => other.mesh),
+        camera: editor.scene.camera.pose(),
+        adjacency: tool.getSnapshot().adjacency,
       });
-      const combined = commitFaceSelection(toolState, store, activeItem, incoming, combineMode);
-      return `${label}: ${incoming.length} faces matched (${combined.length} selected).`;
+      const selected = tool.take(item.mesh, found);
+      return `${label}: ${found.length} faces matched (${selected.length} selected).`;
     });
   };
 
-  const onExpandToComponents = () => {
-    if (!activeItem) return;
-    void runAction("Expand to components", async () => {
-      const indices = store.scene.views(activeItem.mesh).indices();
-      const current = sanitizeSelectedTriangles(
-        indices,
-        toolState.getSnapshot().wave6.select.selectedByMesh[activeItem.id] ?? EMPTY_U32,
-      );
-      if (current.length === 0) {
+  const onExpandToComponents = () =>
+    run("Expand to components", async (item) => {
+      const selected = selectedFacesOf(editor, item);
+      if (selected.length === 0) {
         return "Nothing selected to expand.";
       }
-      const grown = await expandSelectionToComponents(store.scene, activeItem.mesh, current);
-      const combined = commitFaceSelection(toolState, store, activeItem, grown, "replace");
-      return `Expanded to components (${combined.length} faces).`;
+      const grown = await expandSelectionToComponents(store.scene, item.mesh, selected);
+      tool.put(item.mesh, grown);
+      return `Expanded to components (${grown.length} faces).`;
     });
-  };
 
   return { criterion, setCriterion, params, patchParams, onSelectByCriterion, onExpandToComponents };
 }

@@ -1,5 +1,5 @@
 // Pure Mesh Healer defect detection, buffer counts, and before/after delta
-// formatting shared across `editor-core/commands/repair-commands.ts` and
+// formatting shared across `editor-core/commands/repair/` and
 // `features/mesh-repair/` without upward or circular imports.
 import type { Analysis, MeshHandle } from "fast-mesh-wasm";
 import type { AnalysisSummary } from "./repair-metrics";

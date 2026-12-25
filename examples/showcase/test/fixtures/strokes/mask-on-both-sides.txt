@@ -1,0 +1,5 @@
+   20 verticesInSphere A center=[0.1826 0.2907 0.9365] radius=0.25
+   20 verticesInSphere A center=[0.1826 -0.2907 0.9365]
+   28 verticesInSphere A center=[0.2303 0.2667 0.9325]
+   28 verticesInSphere A center=[0.2303 -0.2667 0.9325]
+   97 mask of 46

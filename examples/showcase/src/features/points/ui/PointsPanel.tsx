@@ -3,7 +3,7 @@
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { useSyncExternalStore } from "react";
 import type { Item } from "../../../editor-core/document/types";
-import { useDocument, useEditor, useView } from "../../../editor-core/react";
+import { useDocument, useView } from "../../../editor-core/react";
 import { LengthInput } from "../../../shared/ui/LengthInput";
 import { formatPoint } from "../../../shared/ux/units";
 import { computePointCloudBounds } from "../ux/point-cloud";
@@ -15,7 +15,6 @@ export interface PointsPanelProps {
 
 /** Point Cloud import, filtering, normal estimation & surface reconstruction panel. */
 export function PointsPanel({ store }: PointsPanelProps) {
-  const { document } = useEditor();
   const items = useDocument((s) => s.items);
   const unit = useView((s) => s.units);
   const metrology = useDocument((s) => s.metrology);
@@ -29,7 +28,7 @@ export function PointsPanel({ store }: PointsPanelProps) {
   const cloud = metrology.pointCloud;
   const bounds = cloud === null ? null : computePointCloudBounds(cloud);
 
-  const ops = usePointCloudOps(document, store, activeItem, cloud);
+  const ops = usePointCloudOps(store, activeItem, cloud);
   const {
     sorK,
     sorStdRatio,
@@ -331,7 +330,7 @@ export function PointsPanel({ store }: PointsPanelProps) {
             disabled={busy || cloud === null || cloud.count < 4 || !canReconstruct}
             onClick={() => void ops.onReconstruct()}
           >
-            {busy ? "Working..." : "Reconstruct"}
+            {ops.reconstructing ? "Working..." : "Reconstruct"}
           </button>
         </div>
       </div>
@@ -347,7 +346,7 @@ export function PointsPanel({ store }: PointsPanelProps) {
           disabled={busy || cloud === null || cloud.count < 4 || !canHull}
           onClick={() => void ops.onConvexHull()}
         >
-          {busy ? "Working..." : "Convex Hull"}
+          {ops.hulling ? "Working..." : "Convex Hull"}
         </button>
       </div>
 

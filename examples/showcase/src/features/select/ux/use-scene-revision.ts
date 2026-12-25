@@ -1,21 +1,18 @@
-// A counter that bumps on every non-empty batch of scene changes, so face
-// selection views re-read mesh indices (live triangle counts, highlight
-// geometry) after edits, undo and redo.
+// A counter that goes up with every batch of scene changes, for components that
+// read a mesh's buffers: after edits, undo and redo they read them again.
 import type { SceneStore } from "fast-mesh-wasm/store";
-import { type Dispatch, type SetStateAction, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 
-/** The scene's change revision and its setter (a local edit can bump it at once). */
-export function useSceneRevision(store: SceneStore): [number, Dispatch<SetStateAction<number>>] {
+export function useSceneRevision(store: SceneStore): number {
   const [revision, setRevision] = useState(0);
-
-  useEffect(() => {
-    const unsub = store.scene.onChanges((changes) => {
-      if (changes.length > 0) {
-        setRevision((r) => r + 1);
-      }
-    });
-    return unsub;
-  }, [store]);
-
-  return [revision, setRevision];
+  useEffect(
+    () =>
+      store.scene.onChanges((changes) => {
+        if (changes.length > 0) {
+          setRevision((r) => r + 1);
+        }
+      }),
+    [store],
+  );
+  return revision;
 }

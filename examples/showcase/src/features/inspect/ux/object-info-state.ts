@@ -2,9 +2,8 @@
 // whether it is open, the bounding box and normals overlays, and the angle
 // measure's picked points. Display state only: none of it is undoable or
 // persisted, like the ruler.
+import { ExternalStore } from "fast-mesh-wasm/editor";
 import type { EditorDocument } from "../../../editor-core/document/editor-document";
-import { useEditorStore } from "../../../editor-core/react";
-import { ExternalStore } from "../../../editor-core/state/external-store";
 import type { Vec3 } from "../../../io/mesh-data";
 import type { InfoSpace } from "./object-info";
 
@@ -16,7 +15,7 @@ export interface ObjectInfoHost {
 export type NormalsMode = "off" | "face" | "vertex";
 
 export interface ObjectInfoState {
-  /** Whether the info box at the bottom of the left sidebar is expanded. */
+  /** Whether the info box at the foot of the left panel is unfolded. */
   open: boolean;
   /** The frame the info box's bounding box numbers and the bounding box overlay use. */
   space: InfoSpace;
@@ -31,7 +30,7 @@ export interface ObjectInfoState {
 }
 
 export const DEFAULT_OBJECT_INFO: ObjectInfoState = {
-  open: true,
+  open: false,
   space: "world",
   showBox: false,
   normals: "off",
@@ -77,9 +76,4 @@ export function objectInfoOf(host: ObjectInfoHost): ObjectInfoStore {
     objectInfoStores.set(key, store);
   }
   return store;
-}
-
-/** Subscribes a React component to a slice of `host`'s object info state. */
-export function useObjectInfoState<T>(host: ObjectInfoHost, select: (snap: ObjectInfoState) => T): T {
-  return useEditorStore(objectInfoOf(host), select);
 }

@@ -19,7 +19,6 @@ afterEach(async () => {
 describe("ScrubInput & LengthInput", () => {
   it("adjusts value by horizontal pointer drag, clamps bounds, and supports Shift/Alt modifiers", async () => {
     const onChange = vi.fn();
-    const onCommit = vi.fn();
     const container = document.createElement("div");
     document.body.appendChild(container);
     let root: Root;
@@ -36,7 +35,6 @@ describe("ScrubInput & LengthInput", () => {
           sensitivity: 4,
           unit: "mm",
           onChange,
-          onCommit,
           presets: [
             { label: "2mm", value: 2 },
             { label: "20mm", value: 20 },
@@ -60,7 +58,6 @@ describe("ScrubInput & LengthInput", () => {
       bar.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, clientX: 140, pointerId: 1 }));
     });
     expect(onChange).toHaveBeenCalledWith(20);
-    expect(onCommit).toHaveBeenCalledWith(20);
 
     // Huge drag clamps at max 50
     await act(async () => {
@@ -76,6 +73,59 @@ describe("ScrubInput & LengthInput", () => {
       presetBtn.click();
     });
     expect(onChange).toHaveBeenLastCalledWith(2);
+  });
+
+  it("wraps each change in its gesture, and changes nothing when that does not start", async () => {
+    const calls: string[] = [];
+    let lets = true;
+    const gesture = {
+      start: () => {
+        calls.push("start");
+        return lets;
+      },
+      end: (completed: boolean) => calls.push(completed ? "end" : "cut short"),
+    };
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const onChange = (v: number) => calls.push(String(v));
+    await act(async () =>
+      root.render(
+        createElement(ScrubInput, { value: 10, step: 1, onChange, gesture, presets: [{ label: "2mm", value: 2 }] }),
+      ),
+    );
+    cleanups.push(() => container.remove());
+    const bar = container.querySelector(".scrub-bar") as HTMLElement;
+    const pointer = (type: string, clientX: number) =>
+      act(async () => {
+        bar.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, clientX, pointerId: 1 }));
+      });
+    const said = () => calls.splice(0).join(" ");
+
+    await act(async () => (container.querySelector(".scrub-preset-btn") as HTMLButtonElement).click());
+    expect(said()).toBe("start 2 end");
+
+    await pointer("pointerdown", 100);
+    await pointer("pointermove", 101); // Not a drag yet.
+    await pointer("pointermove", 103);
+    expect(said()).toBe("start 11");
+    await pointer("pointermove", 108);
+    await pointer("pointercancel", 0);
+    expect(said()).toBe("12 cut short");
+
+    lets = false;
+    await pointer("pointerdown", 100);
+    await pointer("pointermove", 120);
+    await pointer("pointermove", 140);
+    await pointer("pointerup", 140);
+    await act(async () => (container.querySelector(".scrub-preset-btn") as HTMLButtonElement).click());
+    expect(said()).toBe("start start");
+
+    lets = true;
+    await pointer("pointerdown", 100);
+    await pointer("pointermove", 120);
+    await act(async () => root.unmount());
+    expect(said()).toBe("start 15 cut short");
   });
 
   it("converts mm <-> inches seamlessly in LengthInput while keeping native input accessible", async () => {

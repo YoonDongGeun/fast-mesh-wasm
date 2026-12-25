@@ -32,6 +32,7 @@ function createMockScene(): Scene {
   return {
     addMesh: () => ({ __mesh: ++nextId }) as unknown as MeshHandle,
     removeMesh: () => {},
+    matrix4: () => new Float64Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]),
     onChanges: () => () => {},
     onHistory: () => () => {},
     onPermanent: () => () => {},
@@ -227,8 +228,8 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
     expect(popoverInBody).not.toBeNull();
   });
 
-  it("splits Inspect into 4 focused tool tiles and scopes InspectPanel controls by focus prop", async () => {
-    const { InspectPanel } = await import("../src/features/inspect/ui/InspectPanel");
+  it("splits Inspect into 4 tools, each with a panel of its own", async () => {
+    const { MeasurePanel } = await import("../src/features/inspect/ui/MeasurePanel");
     const mockScene = {
       ...createMockScene(),
       onChanges: () => () => {},
@@ -262,7 +263,7 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
               "div",
               null,
               createElement(MeshToolStrip, {}),
-              createElement(InspectPanel, { scene: mockScene, focus: "measure" }),
+              createElement(MeasurePanel, { scene: mockScene }),
             ),
           ),
         ),
@@ -286,9 +287,9 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
     await act(async () => {
       secBtn.click();
     });
-    expect(editor.view.getSnapshot().activeTool).toBe("inspectSection");
+    expect(editor.toolbox.getSnapshot().tool).toBe("inspectSection");
 
-    // Focused Measure view shows ruler/angle/query cards without Primitive Fit or Contour Slices clutter
+    // The Measure panel has the cards of its own tool, and nothing of the others.
     expect(container.querySelector('[data-action="inspect-ruler"]')).not.toBeNull();
     expect(container.querySelector('[data-action="inspect-angle"]')).not.toBeNull();
     expect(container.querySelector('[data-action="inspect-query"]')).not.toBeNull();
@@ -397,7 +398,6 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
 
     const onClose = vi.fn();
     const onOpenTool = vi.fn();
-    const onSetMode = vi.fn();
     const windowEscSpy = vi.fn();
     window.addEventListener("keydown", windowEscSpy);
 
@@ -422,7 +422,6 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
               shadingMode: "smooth",
               hasHidden: false,
               isIsolated: false,
-              onSetMode,
               onOpenTool,
               onCreateAnalyzeGroup: vi.fn(),
               onOpenBoolean: vi.fn(),
@@ -557,9 +556,11 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
     expect(editor.document.getSnapshot().items[0].name).toBe("UpperArch");
   });
 
-  it("shows Sculpt Quick Controls in ViewportContextMenu when sculpting is armed and updates brush/topology/exit", async () => {
+  it("shows the brushes in ViewportContextMenu while one is on, and changes brush, size, mesh mode, or puts it down", async () => {
     const { ViewportContextMenu } = await import("../src/editors/mesh/ViewportContextMenu");
-    const { sculptBrush } = await import("../src/features/sculpt/ux/sculpt");
+    const { featureChunks } = await import("../src/app/ux/feature-chunks");
+    const { SculptTool } = await import("../src/features/sculpt/tools/sculpt-tool");
+    await featureChunks.sculpt.load();
     const store = createSceneStore(createMockScene());
     const { editor } = createTestEditor({ store, followStore: false, trackHistory: false  });
     const item = editor.document.addMesh(store, {
@@ -571,7 +572,12 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
       volumeId: null,
       preset: null,
     });
-    editor.toolState.setSculpt(sculptBrush("inflate", item.mesh, 0.24, 0.4, "smooth"));
+    const sculpt = editor.toolbox.get(SculptTool)!;
+    const press = async (action: string) => {
+      const button = document.body.querySelector<HTMLButtonElement>(`[data-action="vp-ctx-sculpt-${action}"]`)!;
+      await act(async () => button.click());
+    };
+    editor.openTool("sculpt", "inflate");
 
     const container = document.createElement("div");
     document.body.appendChild(container);
@@ -595,7 +601,6 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
               shadingMode: "smooth",
               hasHidden: false,
               isIsolated: false,
-              onSetMode: vi.fn(),
               onOpenTool: vi.fn(),
               onCreateAnalyzeGroup: vi.fn(),
               onOpenBoolean: vi.fn(),
@@ -623,27 +628,19 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
 
     expect(document.body.querySelector("[data-ctx-sculpt-block]")).not.toBeNull();
 
-    // Switch brush to Smooth
-    const smoothBtn = document.body.querySelector('[data-action="vp-ctx-sculpt-brush-smooth"]') as HTMLButtonElement;
-    expect(smoothBtn).not.toBeNull();
-    await act(async () => smoothBtn.click());
-    expect(editor.toolState.getSnapshot().sculpt?.tool).toBe("smooth");
-    expect(editor.toolState.getSnapshot().sculpt?.op).toBe("smooth");
+    await press("brush-smooth");
+    expect(editor.toolbox.getSnapshot()).toEqual({ tool: "sculpt", subTool: "smooth" });
 
-    // Switch radius preset to XL (0.5 * radius 2 = 1.0)
-    const xlBtn = document.body.querySelector('[data-action="vp-ctx-sculpt-radius-xl"]') as HTMLButtonElement;
-    await act(async () => xlBtn.click());
-    expect(editor.toolState.getSnapshot().sculpt?.radius).toBeCloseTo(1, 3);
+    // XL is half of the mesh's radius, which is 2.
+    await press("radius-xl");
+    expect(sculpt.radiusOn(item.mesh)).toBeCloseTo(1, 3);
 
-    // Switch topology to Dyntopo
-    const dyntopoBtn = document.body.querySelector('[data-action="vp-ctx-sculpt-topo-dyntopo"]') as HTMLButtonElement;
-    await act(async () => dyntopoBtn.click());
-    expect(editor.toolState.getSnapshot().sculptDyntopo).toBe(true);
+    await press("topo-dyntopo");
+    expect(sculpt.getSnapshot().dyntopo).toBe(true);
+    expect(onClose).toHaveBeenCalledTimes(3);
 
-    // Exit Sculpt disarms brush and emits toast
-    const exitBtn = document.body.querySelector('[data-action="vp-ctx-sculpt-exit"]') as HTMLButtonElement;
-    await act(async () => exitBtn.click());
-    expect(editor.toolState.getSnapshot().sculpt).toBeNull();
+    await press("exit");
+    expect(editor.toolbox.getSnapshot()).toEqual({ tool: "sculpt", subTool: null });
     expect(editor.view.getSnapshot().toast?.message).toContain("Exited Sculpt");
   });
 
@@ -666,7 +663,7 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
     editor.view.setRightVisible(false);
     expect(editor.view.getSnapshot().rightVisible).toBe(false);
     editor.openTool("boolean");
-    expect(editor.view.getSnapshot().activeTool).toBe("boolean");
+    expect(editor.toolbox.getSnapshot().tool).toBe("boolean");
     expect(editor.view.getSnapshot().rightVisible).toBe(true);
   });
 

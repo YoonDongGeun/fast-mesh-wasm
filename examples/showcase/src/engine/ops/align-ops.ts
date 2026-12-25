@@ -1,4 +1,5 @@
 // Rigid ICP, landmark, multistage registration, and reflection symmetry plane detection.
+// What moves a mesh runs inside the caller's edit.
 import type {
   CoarseAlignMethod,
   IcpObjective,
@@ -11,7 +12,7 @@ import type {
   SymmetryPlaneReport,
 } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
-import { applyPlacementToStore, inOneStep } from "./mesh-snapshot";
+import { applyPlacementToStore } from "./mesh-snapshot";
 
 /** The scene's alignment domain, or a throw when the engine has none. */
 function alignDomain(store: SceneStore): NonNullable<SceneLike["align"]> {
@@ -21,10 +22,7 @@ function alignDomain(store: SceneStore): NonNullable<SceneLike["align"]> {
   return store.scene.align;
 }
 
-/**
- * Rigid ICP registration (`scene.align.register`) applied through `store.setPlacement`
- * so alignment commits as a single undoable placement step.
- */
+/** Rigid ICP registration (`scene.align.register`), applied through `store.setPlacement`. */
 export async function runIcpAlign(params: {
   store: SceneStore;
   moving: MeshHandle;
@@ -51,7 +49,7 @@ export async function runIcpAlign(params: {
 /**
  * Landmark alignment (`scene.align.alignByLandmarks`, #253): moves `moving` so
  * its world `pairs[i].source` points best meet the `target` ones (rigid, or with
- * a uniform scale), as one undo step.
+ * a uniform scale).
  */
 export async function runLandmarkAlign(params: {
   store: SceneStore;
@@ -62,7 +60,7 @@ export async function runLandmarkAlign(params: {
 }): Promise<LandmarkAlignment> {
   const { store, moving, fixed, pairs, allowScaling } = params;
   const align = alignDomain(store);
-  return inOneStep(store, null, async () => await align.alignByLandmarks(moving, fixed, pairs, allowScaling));
+  return await align.alignByLandmarks(moving, fixed, pairs, allowScaling);
 }
 
 /** Both stages of a coarse + ICP run (#253). */
@@ -74,8 +72,7 @@ export interface MultistageAlignResult {
 /**
  * Coarse pre-alignment, then ICP (`scene.align.registerMultistage` twice, #253):
  * the coarse stage alone (no ICP iterations) and then ICP from its pose with
- * no coarse stage, so each stage reports its own RMSE. Both placements land in
- * one history step, so one undo puts the mesh back.
+ * no coarse stage, so each stage reports its own RMSE.
  */
 export async function runMultistageAlign(params: {
   store: SceneStore;
@@ -90,11 +87,9 @@ export async function runMultistageAlign(params: {
   const { store, moving, fixed, coarseMethod, objective, maxIterations, overlap, maxDistance } = params;
   const align = alignDomain(store);
   const shared = { objective, overlap, ...(maxDistance !== undefined && maxDistance > 0 ? { maxDistance } : {}) };
-  return inOneStep(store, null, async () => {
-    const coarse = await align.registerMultistage(moving, fixed, { ...shared, coarseMethod, maxIterations: 0 });
-    const fine = await align.registerMultistage(moving, fixed, { ...shared, coarseMethod: "none", maxIterations });
-    return { coarse, fine };
-  });
+  const coarse = await align.registerMultistage(moving, fixed, { ...shared, coarseMethod, maxIterations: 0 });
+  const fine = await align.registerMultistage(moving, fixed, { ...shared, coarseMethod: "none", maxIterations });
+  return { coarse, fine };
 }
 
 /** The mesh's dominant reflection symmetry plane in world space (`scene.align.detectSymmetryPlane`, #253). */

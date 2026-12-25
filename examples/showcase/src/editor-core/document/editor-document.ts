@@ -1,19 +1,29 @@
 // Single source of truth for document metadata and all per-mesh derived state:
-// items, mesh groups, multi-selection, check ticks, polylines, collision/group pairs,
-// symmetry plane, surfaceField (+ overlay values, activeField, lastFieldSummary),
-// metrology (all 8 fields), boolPair, and alignPair.
+// items, mesh groups, multi-selection, sculpt mask, polylines, collision/group pairs
+// and rule, repair analysis, symmetry plane, surfaceField (+ overlay values, activeField, lastFieldSummary),
+// metrology (all 8 fields), boolPair, alignPair, ruler, section plane and clip box.
 // Removing a mesh clears every dependent handle atomically in ONE state notification.
 // Zero React, Three.js, DOM, `features/`, `viewport/`, `shell/`, or `app/` imports.
-import type { MeshHandle } from "fast-mesh-wasm";
+import type { CollisionRule, MeshHandle } from "fast-mesh-wasm";
+import { ExternalStore } from "fast-mesh-wasm/editor";
 import type { PermanentStep, SceneStore } from "fast-mesh-wasm/store";
 import type { LoadedMesh } from "../../io/protocol";
+import { DEFAULT_COLLISION_RULE } from "../../shared/domain/collision-rule";
+import { planeToLocal, planeToWorld } from "../../shared/domain/placement-math";
 import type { Polyline, PolylineDisplay } from "../../shared/domain/polyline";
 import { PolylineHistory } from "../../shared/domain/polyline-history";
+import { fitAt } from "../../shared/domain/primitive-fit";
+import type { SculptMask } from "../../shared/domain/sculpt-types";
 import { formatBytes } from "../../shared/ux/format";
 import { meshOrigin } from "../../shared/ux/mesh-center";
 import { NO_IMPORT_SCALE } from "../../shared/ux/units";
-import { ExternalStore } from "../state/external-store";
-import type { CollisionMode, DiagnosticShadingMode, SurfaceFieldOverlayData, SurfaceFieldState } from "../state/types";
+import type {
+  CollisionMode,
+  DiagnosticShadingMode,
+  RepairAnalysis,
+  SurfaceFieldOverlayData,
+  SurfaceFieldState,
+} from "../state/types";
 import {
   addMembersToGroup,
   computeBoundingRadius,
@@ -32,19 +42,22 @@ import {
   setGroupColoredInMeta,
   setPolylineDisplayInMeta,
   setPolylinesInMeta,
-  toggleCheckInMeta,
   updateGroupMemberInMeta,
 } from "./mesh-parking";
 import type {
+  ActiveColorbarLegend,
   ActiveSurfaceFieldRef,
   AlignPair,
   BoolPair,
+  ClipBox,
   CollisionPair,
   DocumentMetrologyState,
   EditorDocumentSnapshot,
   FieldSummary,
   GroupSetup,
+  InspectSection,
   Item,
+  Ruler,
   SymmetryPlaneShown,
 } from "./types";
 
@@ -64,8 +77,6 @@ export type {
 export interface EditorDocumentOptions {
   /** Callback notified when an engine history step exceeds the undo memory budget. */
   readonly onHistoryNotice?: (text: string | null) => void;
-  /** Reads the active collision mode (`"pair"` clears partner coloring on removal). */
-  readonly getCollisionMode?: () => CollisionMode;
 }
 
 const EMPTY_ACTIVE_FIELD: ActiveSurfaceFieldRef = { mesh: null, field: null, target: null };
@@ -86,13 +97,19 @@ export function createInitialMetrologyState(): DocumentMetrologyState {
 export function createInitialEditorDocument(): EditorDocumentSnapshot {
   return {
     items: [],
-    checks: [],
     meshGroups: [],
     multi: [],
+    selectedFaces: {},
+    sculptMask: null,
+    sculptMaskShown: true,
+    sculptMaskNotice: null,
     polylines: [],
     polylineSelection: [],
+    collisionMode: "pair",
     collision: { a: null, b: null },
     group: { members: [], pairs: "all" },
+    collisionRule: DEFAULT_COLLISION_RULE,
+    repairAnalysis: null,
     symmetry: null,
     surfaceField: {
       mode: "none",
@@ -109,6 +126,10 @@ export function createInitialEditorDocument(): EditorDocumentSnapshot {
     metrology: createInitialMetrologyState(),
     boolPair: { target: null, source: null },
     alignPair: { moving: null, fixed: null },
+    ruler: null,
+    inspectSection: null,
+    clipBox: null,
+    activeColorbar: null,
   };
 }
 
@@ -171,7 +192,11 @@ function computeRemovedDependentsPatch(
         }
       : m;
 
+  const maskHit = snap.sculptMask?.mesh === mesh;
+
   return {
+    ...(maskHit ? { sculptMask: null, sculptMaskNotice: null } : {}),
+    repairAnalysis: snap.repairAnalysis?.mesh === mesh ? null : snap.repairAnalysis,
     symmetry: snap.symmetry?.mesh === mesh ? null : snap.symmetry,
     surfaceField,
     surfaceFieldValues: fieldInvalidated || snap.surfaceFieldValues?.mesh === mesh ? null : snap.surfaceFieldValues,
@@ -201,8 +226,7 @@ export class EditorDocument extends ExternalStore<EditorDocumentSnapshot> {
   /** Meshes out of the list that undo or redo can bring back (see {@link EditorDocument.follow}). */
   readonly #parked = new Map<MeshHandle, ParkedItem>();
   readonly #pendingDetaches = new Map<MeshHandle, { collision: CollisionPair; group: GroupSetup }>();
-  #onHistoryNotice?: (text: string | null) => void;
-  #getCollisionMode: () => CollisionMode;
+  readonly #onHistoryNotice?: (text: string | null) => void;
   #autoPick = true;
   #autoGroup = true;
   #nextItem = 0;
@@ -214,22 +238,16 @@ export class EditorDocument extends ExternalStore<EditorDocumentSnapshot> {
   constructor(options: EditorDocumentOptions = {}) {
     super(createInitialEditorDocument());
     this.#onHistoryNotice = options.onHistoryNotice;
-    this.#getCollisionMode = options.getCollisionMode ?? (() => "pair");
-  }
-
-  /** Connects optional workspace/tool callbacks (used when stores are composed together). */
-  configure(options: EditorDocumentOptions): void {
-    if (options.onHistoryNotice !== undefined) {
-      this.#onHistoryNotice = options.onHistoryNotice;
-    }
-    if (options.getCollisionMode !== undefined) {
-      this.#getCollisionMode = options.getCollisionMode;
-    }
   }
 
   /** Internal coordinator hook for applying document patch transitions atomically. */
   applyPatch(update: Partial<EditorDocumentSnapshot>): void {
     this.patch(update);
+  }
+
+  /** The entry of `mesh` in the list, if it has one. */
+  itemOf(mesh: MeshHandle): Item | undefined {
+    return this.getSnapshot().items.find((i) => i.mesh === mesh);
   }
 
   /** Subscribes sidecar stores to clean up ephemeral tool state when an item leaves the scene. */
@@ -254,7 +272,7 @@ export class EditorDocument extends ExternalStore<EditorDocumentSnapshot> {
       return;
     }
     const nameOf = (mesh: MeshHandle) =>
-      (this.getSnapshot().items.find((i) => i.mesh === mesh) ?? this.#parked.get(mesh)?.item)?.name;
+      (this.itemOf(mesh) ?? this.#parked.get(mesh)?.item)?.name;
     this.#onHistoryNotice(formatPermanentNotice(step, nameOf, store.historyBudget));
   }
 
@@ -401,11 +419,7 @@ export class EditorDocument extends ExternalStore<EditorDocumentSnapshot> {
       const meshes = store.getSnapshot().meshes;
       const snap = this.getSnapshot();
       const hasMesh = (handle: MeshHandle) => meshes.has(handle);
-      const { collision, group, clearColoringOn } = detachItemFromCollisionAndGroup(
-        { collision: snap.collision, collisionMode: this.#getCollisionMode(), group: snap.group },
-        item.mesh,
-        hasMesh,
-      );
+      const { collision, group, clearColoringOn } = detachItemFromCollisionAndGroup(snap, item.mesh, hasMesh);
       if (clearColoringOn !== null) {
         store.setDisplay(clearColoringOn, { coloring: null });
       }
@@ -497,21 +511,28 @@ export class EditorDocument extends ExternalStore<EditorDocumentSnapshot> {
     }
   }
 
-  toggleCheck(mesh: MeshHandle, on: boolean): void {
-    const snap = this.getSnapshot();
-    this.patch({ checks: toggleCheckInMeta(snap.checks, snap.items, mesh, on) });
+  /** Chooses these triangles of an item's mesh, and no others. */
+  setSelectedFaces(itemId: number, faces: Uint32Array): void {
+    this.patch({ selectedFaces: { ...this.getSnapshot().selectedFaces, [itemId]: faces } });
   }
 
-  createGroup(name: string, members?: readonly MeshHandle[]): void {
-    const snap = this.getSnapshot();
-    const targets = members ?? snap.checks;
-    if (targets.length === 0) {
-      return;
+  /** Protects these vertices and no others, or none. `notice` says why, where nobody asked for that. */
+  setSculptMask(sculptMask: SculptMask | null, sculptMaskNotice: string | null = null): void {
+    this.patch({ sculptMask, sculptMaskNotice });
+  }
+
+  setSculptMaskShown(sculptMaskShown: boolean): void {
+    this.patch({ sculptMaskShown });
+  }
+
+  createGroup(name: string, members: readonly MeshHandle[]): void {
+    if (members.length > 0) {
+      const { meshGroups } = this.getSnapshot();
+      this.patch({ meshGroups: createGroupInMeta(meshGroups, this.#nextGroup++, name, members) });
     }
-    const id = this.#nextGroup++;
-    this.patch({ meshGroups: createGroupInMeta(snap.meshGroups, id, name, targets) });
   }
 
+  /** Returns the group's id, or `null` when fewer than two of `members` are listed. */
   createAnalyzeGroup(members: readonly MeshHandle[], name?: string): number | null {
     const snap = this.getSnapshot();
     const id = this.#nextGroup;
@@ -583,6 +604,16 @@ export class EditorDocument extends ExternalStore<EditorDocumentSnapshot> {
 
   // ── Collision & group pair mutators ──
 
+  setCollisionMode(collisionMode: CollisionMode): void {
+    if (this.getSnapshot().collisionMode !== collisionMode) {
+      this.patch({ collisionMode });
+    }
+  }
+
+  setCollisionRule(patch: Partial<CollisionRule>): void {
+    this.patch({ collisionRule: { ...this.getSnapshot().collisionRule, ...patch } });
+  }
+
   pick(side: keyof CollisionPair, mesh: MeshHandle | null): void {
     this.#autoPick = false;
     this.patch({ collision: { ...this.getSnapshot().collision, [side]: mesh } });
@@ -604,6 +635,10 @@ export class EditorDocument extends ExternalStore<EditorDocumentSnapshot> {
   }
 
   // ── Single-source-of-truth per-mesh derived state mutators ──
+
+  setRepairAnalysis(repairAnalysis: RepairAnalysis | null): void {
+    this.patch({ repairAnalysis });
+  }
 
   setSymmetry(symmetry: SymmetryPlaneShown | null): void {
     this.patch({ symmetry });
@@ -633,11 +668,45 @@ export class EditorDocument extends ExternalStore<EditorDocumentSnapshot> {
     this.patch({ metrology: next });
   }
 
+  /**
+   * A mesh got other coordinates of its own and lies where it did (Apply
+   * Transform): its world matrix was `from` and is `to`. What is kept with it
+   * stays where it is too.
+   */
+  keepInPlace(mesh: MeshHandle, from: ArrayLike<number>, to: ArrayLike<number>): void {
+    const { metrology, symmetry } = this.getSnapshot();
+    if (symmetry?.mesh === mesh) {
+      const { point, normal } = planeToWorld(from, symmetry.point, symmetry.normal);
+      this.setSymmetry({ ...symmetry, ...planeToLocal(to, point, normal) });
+    }
+    const fit = metrology.fittedPrimitive;
+    if (fit?.mesh === mesh) {
+      this.setMetrology({ fittedPrimitive: { ...fitAt(fit, from), matrix: to } });
+    }
+  }
+
   setBoolPair(patch: Partial<BoolPair>): void {
     this.patch({ boolPair: { ...this.getSnapshot().boolPair, ...patch } });
   }
 
   setAlignPair(patch: Partial<AlignPair>): void {
     this.patch({ alignPair: { ...this.getSnapshot().alignPair, ...patch } });
+  }
+
+  setRuler(ruler: Ruler | null): void {
+    this.patch({ ruler });
+  }
+
+  /** Says which section plane of the scene is the one that is shown and moved. */
+  setInspectSection(inspectSection: InspectSection | null): void {
+    this.patch({ inspectSection });
+  }
+
+  setClipBox(clipBox: ClipBox | null): void {
+    this.patch({ clipBox });
+  }
+
+  setActiveColorbar(activeColorbar: ActiveColorbarLegend | null): void {
+    this.patch({ activeColorbar });
   }
 }

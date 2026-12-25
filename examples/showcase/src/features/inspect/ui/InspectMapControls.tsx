@@ -3,7 +3,7 @@
 // selected mesh with its legend and readouts. Behaviour is in
 // `ux/use-inspect-maps.ts`, the math and wording in `ux/inspect-maps.ts`.
 import type { MeshHandle } from "fast-mesh-wasm";
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { COLORMAPS } from "../../../editor-core/commands/inspect";
 import type { Item } from "../../../editor-core/document/editor-document";
 import { useEditor } from "../../../editor-core/react";
@@ -33,17 +33,18 @@ export function InspectMapControls(props: {
   items: readonly Item[];
   selection: MeshHandle | null;
   unit: LengthUnit;
-  /** Turns the surface field off before a map takes the overlay. */
-  onTakeOverlay: () => void;
 }) {
-  const { items, selection, unit, onTakeOverlay } = props;
+  const { items, selection, unit } = props;
   const editor = useEditor();
-  const maps = useInspectMaps(items, selection, onTakeOverlay);
+  const maps = useInspectMaps(items, selection);
   const { settings, report, style, busy, error, target, reference } = maps;
   const nameOf = (m: MeshHandle | null) => (m === null ? null : (items.find((i) => i.mesh === m)?.name ?? null));
   const mapped = report?.request.mesh ?? null;
   const refExclude = mapped ?? target;
-  const legend = report !== null && style !== null ? inspectMapLegend(report, style, unit) : null;
+  const legend = useMemo(
+    () => (report !== null && style !== null ? inspectMapLegend(report, style, unit) : null),
+    [report, style, unit],
+  );
   const lines =
     report === null
       ? []
@@ -52,14 +53,13 @@ export function InspectMapControls(props: {
 
   useEffect(() => {
     if (legend === null || report === null) {
-      editor.toolState.setActiveColorbar(null);
+      editor.document.setActiveColorbar(null);
       return;
     }
     const meta = COLORMAPS.find((c) => c.id === legend.map) ?? COLORMAPS[0];
-    const title =
-      INSPECT_MAP_KINDS.find((k) => k.kind === report.kind)?.label ?? "Color Map";
+    const title = INSPECT_MAP_KINDS.find((k) => k.kind === report.kind)?.label ?? "Color Map";
     const verticalGradient = meta.gradient.replace("90deg", "to top");
-    editor.toolState.setActiveColorbar({
+    editor.document.setActiveColorbar({
       title,
       unit: report.kind === "deviation" ? unit : report.kind === "overhang" ? "°" : "",
       gradient: verticalGradient,

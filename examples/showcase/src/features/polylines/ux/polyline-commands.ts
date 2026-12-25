@@ -1,16 +1,8 @@
 // The command palette's polyline entries (#268): each presses its button in
-// the polyline panel (or the Inspect panel's Keep buttons), so the panel's
-// fields and reports are the one path.
+// the panel that has it, so the panel's fields and reports are the one path.
 import type { CommandPaletteItem, Editor } from "../../../editor-core";
-import type { EditorDocument } from "../../../editor-core/document/editor-document";
-import type { EditorView } from "../../../editor-core/state/editor-view";
-import type { WorkbenchTab } from "../../../editor-core/state/types";
+import type { ToolId } from "../../../editor-core/tool-catalog";
 import { activePolylines } from "./polyline-list";
-
-export interface PolylineCommandHost {
-  readonly document: Pick<EditorDocument, "getSnapshot">;
-  readonly view: Pick<EditorView, "getSnapshot" | "setActiveTab">;
-}
 
 /** A tool's palette entry: the button it presses, and what it works on. */
 interface PolylineCommand {
@@ -30,22 +22,35 @@ export const POLYLINE_COMMANDS: readonly PolylineCommand[] = [
   { action: "export-dxf", title: "Polyline: Export DXF", keywords: "export dxf save file drawing" },
 ];
 
-/** The Keep buttons of the Inspect panel (`data-action`). */
-const KEEP_COMMANDS: readonly PolylineCommand[] = [
-  { action: "inspect-keep-contours", title: "Polyline: Keep Section Contours", keywords: "keep contour slice loop object" },
-  { action: "section-keep", title: "Polyline: Keep Section Plane Contours", keywords: "keep section plane cut contour object" },
-  { action: "path-keep", title: "Polyline: Keep Surface Path", keywords: "keep path geodesic loop object" },
+/** The Keep buttons (`data-action`), and the tool whose panel each is in. */
+const KEEP_COMMANDS: readonly (PolylineCommand & { tool: ToolId })[] = [
+  {
+    action: "inspect-keep-contours",
+    tool: "inspectMetrology",
+    title: "Polyline: Keep Section Contours",
+    keywords: "keep contour slice loop object",
+  },
+  {
+    action: "section-keep",
+    tool: "inspectSection",
+    title: "Polyline: Keep Section Plane Contours",
+    keywords: "keep section plane cut contour object",
+  },
+  {
+    action: "path-keep",
+    tool: "inspectMetrology",
+    title: "Polyline: Keep Surface Path",
+    keywords: "keep path geodesic loop object",
+  },
 ];
 
 const WORDS = "polyline curve line";
 
-export function polylineCommands(host: PolylineCommandHost, editor?: Editor): CommandPaletteItem[] {
-  const s = host.document.getSnapshot();
+export function polylineCommands({ commandBus, document }: Editor): CommandPaletteItem[] {
+  const s = document.getSnapshot();
   const none = activePolylines(s).length === 0;
-  const show = (tab: WorkbenchTab) => {
-    // The panel shows on both tabs: stay on the one that is open.
-    const now = host.view.getSnapshot().activeTab;
-    host.view.setActiveTab(tab === "edit" && now === "inspect" ? now : tab);
+  const press = (action: string, tool: ToolId) => () => {
+    commandBus.dispatch(`polyline:${action}`, { openTool: tool });
   };
   return [
     {
@@ -53,10 +58,7 @@ export function polylineCommands(host: PolylineCommandHost, editor?: Editor): Co
       title: "Polylines: Simplify, Offset, Tube, Extrude",
       category: "Tool",
       keywords: `${WORDS} panel contour path objects`,
-      run: () => {
-        show("edit");
-        editor?.commandBus.dispatch("polyline:panel", { openTool: "polylines" });
-      },
+      run: press("panel", "polylines"),
     },
     ...POLYLINE_COMMANDS.map(
       (c): CommandPaletteItem => ({
@@ -65,10 +67,7 @@ export function polylineCommands(host: PolylineCommandHost, editor?: Editor): Co
         category: "Tool",
         keywords: `${WORDS} ${c.keywords}`,
         disabled: c.action.startsWith("export") ? s.polylines.length === 0 : none,
-        run: () => {
-          show("edit");
-          editor?.commandBus.dispatch(`polyline:${c.action}`, { openTool: "polylines" });
-        },
+        run: press(c.action, "polylines"),
       }),
     ),
     ...KEEP_COMMANDS.map(
@@ -77,10 +76,7 @@ export function polylineCommands(host: PolylineCommandHost, editor?: Editor): Co
         title: c.title,
         category: "Action",
         keywords: `${WORDS} ${c.keywords}`,
-        run: () => {
-          show("inspect");
-          editor?.commandBus.dispatch(`polyline:${c.action}`, { openTool: "inspect" });
-        },
+        run: press(c.action, c.tool),
       }),
     ),
   ];

@@ -1,25 +1,21 @@
 // Headless external store for viewport, display preferences, and app shell UI state:
 // theme, sidebars, wireframe/shading, gizmo mode, camera requests,
-// scale indicator, axis basis, heatmap display sliders, units, decimate-on-load,
-// simple mode, build plate, active editor/tab/tool, toasts, command palette,
-// load jobs, and history timeline UI. Zero React, DOM, or Three.js imports.
+// scale indicator, axis basis, heatmap display sliders, defect marks, volume view,
+// units, decimate-on-load, simple mode, build plate, active editor and tab, toasts,
+// command palette, load jobs, and history timeline UI. Zero React, DOM, or Three.js imports.
 import type { MeshHandle } from "fast-mesh-wasm";
-import type { CameraPort } from "fast-mesh-wasm/editor";
+import { type CameraPort, ExternalStore } from "fast-mesh-wasm/editor";
 import { type BuildPlate, DEFAULT_BUILD_PLATE } from "../../shared/domain/build-plate";
 import {
   clampSidebarWidth,
   defaultSettings,
-  type PersistedSnapshot,
   type ScaleIndicator,
-  settingsFromSnapshot,
   type ShowcaseSettings,
   type ShowcaseTheme,
 } from "../../shared/ux/settings";
 import { type ImportScale, type LengthUnit, NO_IMPORT_SCALE } from "../../shared/ux/units";
-import { ExternalStore } from "./external-store";
+import type { ToolTab } from "../tool-catalog";
 import type {
-  ActiveToolId,
-  AppSnapshot,
   CameraDirectionRequest,
   CameraPreset,
   CameraPresetRequest,
@@ -29,19 +25,22 @@ import type {
   DiagnosticShadingMode,
   FocusRequest,
   GizmoMode,
+  HealerOverlayKind,
   HeatmapParams,
   HistoryStackState,
   HistoryStackStep,
   Job,
+  RepairOverlayKind,
   ViewPrefsSlice,
-  WorkbenchTab,
+  VolumeMpr,
 } from "./types";
 
 export interface EditorViewSnapshot extends ViewPrefsSlice {
+  /** How the CT volume is looked at, in the scene and in the slice views alike; `null` with none open. */
+  readonly volumeMpr: VolumeMpr | null;
   readonly buildPlate: BuildPlate;
   readonly activeEditor: string;
-  readonly activeTab: WorkbenchTab;
-  readonly activeTool: ActiveToolId | null;
+  readonly activeTab: ToolTab;
   readonly toast: { id: number; message: string; kind: "info" | "success" | "warn" } | null;
   readonly commandPaletteOpen: boolean;
   readonly jobs: readonly Job[];
@@ -49,6 +48,12 @@ export interface EditorViewSnapshot extends ViewPrefsSlice {
   readonly historyOpen: boolean;
   readonly historyNotice: { readonly text: string } | null;
 }
+
+const ALL_HEALER_OVERLAYS: Readonly<Record<HealerOverlayKind, boolean>> = {
+  selfIntersections: true,
+  inverted: true,
+  slivers: true,
+};
 
 export function createInitialViewPrefsSlice(initial: ShowcaseSettings): ViewPrefsSlice {
   return {
@@ -72,56 +77,14 @@ export function createInitialViewPrefsSlice(initial: ShowcaseSettings): ViewPref
     edgeSoftness: initial.edgeSoftness,
     heatmapParams: initial.heatmap === null ? null : { ...initial.heatmap },
     heatmapFast: initial.heatmapFast,
+    repairOverlays: { ...initial.repairOverlays },
+    healerOverlays: ALL_HEALER_OVERLAYS,
     units: initial.defaultUnits,
     defaultUnits: initial.defaultUnits,
     importScale: NO_IMPORT_SCALE,
     decimateOnLoad: initial.decimateOnLoad,
     simpleMode: false,
   };
-}
-
-/** Projects a persisted `ShowcaseSettings` document onto the corresponding snapshot patch. */
-export function applySettings(settings: ShowcaseSettings): Partial<AppSnapshot> {
-  return {
-    theme: settings.theme,
-    leftVisible: settings.leftVisible,
-    rightVisible: settings.rightVisible,
-    leftWidth: settings.leftWidth,
-    rightWidth: settings.rightWidth,
-    wireframe: settings.wireframe,
-    edgeSoftness: settings.edgeSoftness,
-    repairOverlays: { ...settings.repairOverlays },
-    collisionMode: settings.collisionMode,
-    heatmapParams: settings.heatmap === null ? null : { ...settings.heatmap },
-    heatmapFast: settings.heatmapFast,
-    decimateOnLoad: settings.decimateOnLoad,
-    sculptRemesh: settings.sculptEvenOut,
-    sculptLiveRemesh: settings.sculptLiveRemesh,
-    sculptDyntopo: settings.sculptDyntopo,
-    sculptDyntopoMode: settings.sculptDyntopoMode,
-    sculptDyntopoDetail: settings.sculptDyntopoDetail,
-    maskRadius: settings.maskRadius,
-    sculptMethods: { ...settings.sculptMethods },
-    sculptGrabPoisson: settings.sculptGrabPoisson,
-    sculptFilter: { ...settings.sculptFilter },
-    sculptSymmetry: { ...settings.sculptSymmetry },
-    units: settings.defaultUnits,
-    defaultUnits: settings.defaultUnits,
-    importScale: NO_IMPORT_SCALE,
-    shadingMode: "smooth",
-    creaseAngleDeg: 35,
-    healerOverlays: { selfIntersections: true, inverted: true, slivers: true },
-    sculptPinToActive: false,
-    cameraProjection: settings.cameraProjection,
-    scaleIndicator: settings.scaleIndicator,
-    showAxisBasis: settings.showAxisBasis,
-    buildPlate: { ...settings.buildPlate },
-  };
-}
-
-/** Collects the persisted display settings from a snapshot (or compatible subset). */
-export function settingsSnapshot(snap: PersistedSnapshot): ShowcaseSettings {
-  return settingsFromSnapshot(snap);
 }
 
 export function wireframePatch(
@@ -163,6 +126,9 @@ export function nextCameraStepRequest(
   return { ...step, n: (prev?.n ?? 0) + 1 };
 }
 
+/** How many rows the History panel keeps: the oldest go first. */
+export const HISTORY_ROWS = 100;
+
 export function pushHistoryStepInMeta(
   cur: HistoryStackState,
   id: number,
@@ -177,12 +143,8 @@ export function pushHistoryStepInMeta(
     ...(detail === undefined ? {} : { detail }),
     at: now,
   };
-  const combined = [...base, nextStep];
-  const trimmed = combined.length > 100 ? combined.slice(combined.length - 100) : combined;
-  return {
-    steps: trimmed,
-    cursor: trimmed.length,
-  };
+  const steps = [...base, nextStep].slice(-HISTORY_ROWS);
+  return { steps, cursor: steps.length };
 }
 
 export function moveHistoryCursorInMeta(cur: HistoryStackState, delta: number): HistoryStackState | null {
@@ -209,10 +171,10 @@ export { clampSidebarWidth };
 export function createInitialEditorView(initial: ShowcaseSettings = defaultSettings()): EditorViewSnapshot {
   return {
     ...createInitialViewPrefsSlice(initial),
+    volumeMpr: null,
     buildPlate: { ...DEFAULT_BUILD_PLATE, ...initial.buildPlate },
     activeEditor: "mesh",
-    activeTab: "home",
-    activeTool: null,
+    activeTab: "select",
     toast: null,
     commandPaletteOpen: false,
     jobs: [],
@@ -224,7 +186,6 @@ export function createInitialEditorView(initial: ShowcaseSettings = defaultSetti
 
 export class EditorView extends ExternalStore<EditorViewSnapshot> {
   #nextHistoryStep = 1;
-  #pendingHistoryLabel: { label: string; detail?: string } | null = null;
 
   constructor(initial: ShowcaseSettings = defaultSettings()) {
     super(createInitialEditorView(initial));
@@ -364,6 +325,27 @@ export class EditorView extends ExternalStore<EditorViewSnapshot> {
     this.patch({ heatmapFast: fast });
   }
 
+  /** Marks the defects of a kind on the analysed mesh, or not. */
+  setRepairOverlay(kind: RepairOverlayKind, on: boolean): void {
+    const { repairOverlays } = this.getSnapshot();
+    if (repairOverlays[kind] !== on) {
+      this.patch({ repairOverlays: { ...repairOverlays, [kind]: on } });
+    }
+  }
+
+  /** The same for one of the healer's own kinds (#235). */
+  setHealerOverlay(kind: HealerOverlayKind, on: boolean): void {
+    const { healerOverlays } = this.getSnapshot();
+    if (healerOverlays[kind] !== on) {
+      this.patch({ healerOverlays: { ...healerOverlays, [kind]: on } });
+    }
+  }
+
+  /** Sets how the CT volume is looked at; `null` once none is. */
+  setVolumeMpr(volumeMpr: VolumeMpr | null): void {
+    this.patch({ volumeMpr });
+  }
+
   /** The display unit picked by hand: this project's, and the default from here on. */
   setUnits(units: LengthUnit): void {
     this.patch({ units, defaultUnits: units });
@@ -408,6 +390,8 @@ export class EditorView extends ExternalStore<EditorViewSnapshot> {
       edgeSoftness: settings.edgeSoftness,
       heatmapParams: settings.heatmap === null ? null : { ...settings.heatmap },
       heatmapFast: settings.heatmapFast,
+      repairOverlays: { ...settings.repairOverlays },
+      healerOverlays: ALL_HEALER_OVERLAYS,
       decimateOnLoad: settings.decimateOnLoad,
       units: settings.defaultUnits,
       defaultUnits: settings.defaultUnits,
@@ -428,34 +412,30 @@ export class EditorView extends ExternalStore<EditorViewSnapshot> {
     }
   }
 
-  /** Sets the active workspace ribbon tab (#228). */
-  setActiveTab(activeTab: WorkbenchTab): void {
+  /** Shows a category of tools. */
+  setActiveTab(activeTab: ToolTab): void {
     if (this.getSnapshot().activeTab !== activeTab) {
       this.patch({ activeTab });
     }
   }
 
-  /** Updates the active single-tool drawer id in the Mesh Editor (`null` when collapsed). */
-  setActiveTool(activeTool: ActiveToolId | null): void {
-    if (this.getSnapshot().activeTool !== activeTool) {
-      this.patch({ activeTool });
+  /** Shows the mesh editor, and `tab` with the panel on the right; `null` leaves those two as they are. */
+  showTool(tab: ToolTab | null): void {
+    const { activeEditor, activeTab, rightVisible } = this.getSnapshot();
+    if (activeEditor !== "mesh" || (tab !== null && (activeTab !== tab || !rightVisible))) {
+      this.patch(tab === null ? { activeEditor: "mesh" } : { activeEditor: "mesh", activeTab: tab, rightVisible: true });
     }
-  }
-
-  /** Sets `activeTool` and atomically reveals `rightVisible` when `tool !== null`. */
-  openTool(tool: ActiveToolId | null): void {
-    const snap = this.getSnapshot();
-    const needReveal = tool !== null && !snap.rightVisible;
-    if (snap.activeTool === tool && !needReveal) {
-      return;
-    }
-    this.patch(needReveal ? { activeTool: tool, rightVisible: true } : { activeTool: tool });
   }
 
   /** Displays a transient bottom-left action toast in the workspace. */
   showToast(message: string, kind: "info" | "success" | "warn" = "info"): void {
     const id = (this.getSnapshot().toast?.id ?? 0) + 1;
     this.patch({ toast: { id, message, kind } });
+  }
+
+  /** The toast of an action that failed. */
+  showFailure(label: string, error: unknown): void {
+    this.showToast(`${label} failed: ${error instanceof Error ? error.message : String(error)}`, "warn");
   }
 
   /** Dismisses the active action toast (optionally only if its id matches). */
@@ -500,25 +480,20 @@ export class EditorView extends ExternalStore<EditorViewSnapshot> {
     }
   }
 
+  /** Keeps at most `count` of the undone steps: the engine dropped the others. */
+  trimHistoryRedo(count: number): void {
+    const { steps, cursor } = this.getSnapshot().historyStack;
+    if (steps.length > cursor + count) {
+      this.patch({ historyStack: { steps: steps.slice(0, cursor + count), cursor } });
+    }
+  }
+
   /** Clears the history timeline (e.g. when a new project resets scene history). */
   resetHistoryStack(): void {
-    this.#pendingHistoryLabel = null;
     const { steps, cursor } = this.getSnapshot().historyStack;
     if (steps.length > 0 || cursor !== 0) {
       this.patch({ historyStack: { steps: [], cursor: 0 } });
     }
-  }
-
-  /** Registers an explicit label/detail override for the currently closing coalesced history step. */
-  setPendingHistoryLabel(label: string, detail?: string): void {
-    this.#pendingHistoryLabel = detail === undefined ? { label } : { label, detail };
-  }
-
-  /** Reads and clears any pending coalesced history step label override. */
-  consumePendingHistoryLabel(): { label: string; detail?: string } | null {
-    const pending = this.#pendingHistoryLabel;
-    this.#pendingHistoryLabel = null;
-    return pending;
   }
 
   /** Expands or collapses the bottom history stack tray. */

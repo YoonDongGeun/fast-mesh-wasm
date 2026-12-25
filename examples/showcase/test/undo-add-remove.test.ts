@@ -3,7 +3,7 @@ import type { Editor } from "../src/editor-core";
 // Undoable adds and removals in the showcase (#269): the tools that add or
 // replace meshes, and the app state following undo and redo (the list, the
 // selection, the collision pair, the groups), on the sync `Scene` and on a
-// Worker. The mesh list's Remove button: undo-remove-panel.test.tsx.
+// Worker. The scene tree's Remove button: undo-remove-panel.test.tsx.
 import { Worker } from "node:worker_threads";
 import { type MeshHandle, Scene } from "fast-mesh-wasm";
 import { createSceneStore, type SceneStore } from "fast-mesh-wasm/store";
@@ -14,7 +14,7 @@ import { duplicateMesh, runBooleanCsg, runConvexHull, runPlaneCut } from "../src
 import { restoreMember } from "../src/features/collision/ux/groups";
 import { collectProject, restoreProject } from "../src/io/project";
 import { selectMesh } from "../src/features/select/ux/selection";
-import { createTestEditor } from "./helpers/editor-harness";
+import { asEdit, createTestEditor } from "./helpers/editor-harness";
 
 const cleanups: (() => void | Promise<void>)[] = [];
 afterEach(async () => {
@@ -51,9 +51,9 @@ interface Harness {
 async function local(): Promise<Harness> {
   const scene = new Scene();
   const store = createSceneStore(scene);
-  const { editor } = createTestEditor();
-  cleanups.push(editor.document.follow(store));
+  const { editor } = createTestEditor({ store });
   cleanups.push(() => {
+    editor.dispose();
     store.dispose();
     scene.free();
   });
@@ -69,9 +69,9 @@ async function local(): Promise<Harness> {
 async function worker(): Promise<Harness> {
   const scene = await createWorkerScene({ createWorker: () => new NodeWorker() });
   const store = createSceneStore(scene);
-  const { editor } = createTestEditor();
-  cleanups.push(editor.document.follow(store));
+  const { editor } = createTestEditor({ store });
   cleanups.push(() => {
+    editor.dispose();
     store.dispose();
     scene.terminate();
   });
@@ -162,9 +162,7 @@ describe("the app state", () => {
       [a.mesh, b.mesh],
       [b.mesh, c.mesh],
     ]);
-    editor.document.toggleCheck(a.mesh, true);
-    editor.document.toggleCheck(b.mesh, true);
-    editor.document.createGroup("Pair");
+    editor.document.createGroup("Pair", [a.mesh, b.mesh]);
     const before = editor.document.getSnapshot();
     expect(before.meshGroups[0].members).toEqual([a.mesh, b.mesh]);
     editor.document.removeMesh(store, b);
@@ -187,7 +185,7 @@ describe("the app state", () => {
     const h = await local();
     const { store, editor } = h;
     const [a, b, c] = ["A", "B", "C"].map((n, k) => addBox(h, n, [1.5 * k, 0, 0]));
-    editor.toolState.setCollisionMode("pair");
+    editor.document.setCollisionMode("pair");
     store.setDisplay(a.mesh, { coloring: { distanceTo: b.mesh, maxDistance: 5, range: [0, 1], map: "turbo" } });
     store.setDisplay(b.mesh, { coloring: { distanceTo: a.mesh, maxDistance: 5, range: [0, 1], map: "turbo" } });
     await h.settle();
@@ -316,7 +314,9 @@ for (const [mode, open] of [
       const b = addBox(h, "B", [1, 0, 0]);
       await h.settle();
 
-      const kept = runBooleanCsg({ store, app: editor.document, target: a, source: b, op: "union", keepOriginals: true });
+      const kept = asEdit(editor, () =>
+        runBooleanCsg({ store, app: editor.document, target: a, source: b, op: "union", keepOriginals: true }),
+      );
       await h.settle();
       const r = await kept;
       await h.settle();
@@ -333,7 +333,9 @@ for (const [mode, open] of [
       store.undo();
       await h.settle();
 
-      const replaced = runBooleanCsg({ store, app: editor.document, target: a, source: b, op: "subtract", keepOriginals: false });
+      const replaced = asEdit(editor, () =>
+        runBooleanCsg({ store, app: editor.document, target: a, source: b, op: "subtract", keepOriginals: false }),
+      );
       for (let k = 0; k < 4; k++) {
         await h.settle();
       }
@@ -359,7 +361,7 @@ for (const [mode, open] of [
       const a = addBox(h, "A");
       await h.settle();
 
-      const hull = runConvexHull({ store, app: editor.document, name: "A hull", sources: [a] });
+      const hull = asEdit(editor, () => runConvexHull({ store, app: editor.document, name: "A hull", sources: [a] }));
       await h.settle();
       const made = (await hull).item;
       await h.settle();
@@ -372,8 +374,9 @@ for (const [mode, open] of [
       store.undo();
       await h.settle();
 
-      const copy = duplicateMesh(store, editor.document, a);
+      const copied = asEdit(editor, async () => duplicateMesh(store, editor.document, a));
       await h.settle();
+      const copy = await copied;
       expect(names(editor)).toEqual(["A", "A copy"]);
       store.undo();
       await h.settle();
@@ -386,7 +389,7 @@ for (const [mode, open] of [
       store.undo();
       await h.settle();
 
-      const cut = runPlaneCut({ store, mesh: a.mesh, axis: "x", offset: 0, cap: true, keepSide: "+" });
+      const cut = asEdit(editor, () => runPlaneCut({ store, mesh: a.mesh, axis: "x", offset: 0, cap: true, keepSide: "+" }));
       for (let k = 0; k < 4; k++) {
         await h.settle();
       }
@@ -420,7 +423,9 @@ for (const [mode, open] of [
         preset: null,
       });
       await h.settle();
-      const failed = runBooleanCsg({ store, app: editor.document, target: a, source: open1, op: "union", keepOriginals: true });
+      const failed = asEdit(editor, () =>
+        runBooleanCsg({ store, app: editor.document, target: a, source: open1, op: "union", keepOriginals: true }),
+      );
       failed.catch(() => {});
       await h.settle();
       await expect(failed).rejects.toThrow();

@@ -6,8 +6,11 @@ import {
   runExtrudeBase,
   runExtrudeFaces,
 } from "../../../engine/workbench-ops";
+import { sanitizeSelectedTriangles } from "../../../shared/domain/face-sets";
 import { hullSources } from "../../../shared/domain/repair-metrics";
 import type { Item } from "../../document/editor-document";
+import { facesToChange, selectedFacesOf } from "../../document/selected-faces";
+import { mayChange } from "../../lock-guard";
 import { type AsyncEditorCommand, defineAsyncCommand } from "../define-command";
 import {
   describeExtrudeBase,
@@ -17,8 +20,7 @@ import {
   liveItems,
   resolveLiveItem,
   resolveLiveItems,
-  resolveMutableTarget,
-  sanitizeLiveTriangles,
+  resolveTarget,
   signedAxisVector,
 } from "./format";
 import {
@@ -58,30 +60,25 @@ export function createHullExtrudeCommands(deps: ModelingCommandDeps): ModelingHu
     return sources.length === 0 ? null : sources;
   };
 
+  /** The faces given, or else those selected, that the mesh has now. */
+  const facesOf = (target: Item, given: ExtrudeFacesCommandOptions["triangles"]): Uint32Array =>
+    given === undefined
+      ? selectedFacesOf(host, target)
+      : sanitizeSelectedTriangles(host.store.scene.views(target.mesh).indices(), given);
+
   const resolveExtrudeFacesArgs = (
     options?: ExtrudeFacesCommandOptions,
-  ): { target: Item; triangles: Uint32Array; distance: number; direction: FaceDirection } | null => {
-    const target = resolveMutableTarget(host, options?.mesh);
+  ): { target: Item; distance: number; direction: FaceDirection } | null => {
+    const target = resolveTarget(host, options?.mesh);
     if (target === null) {
       return null;
     }
     const snap = state.getSnapshot();
     const distance = options?.distance ?? snap.extrudeFacesDistance;
     const direction = options?.direction ?? snap.extrudeFacesDirection;
-    const raw = options?.triangles ?? host.toolState.getSnapshot().wave6.select.selectedByMesh[target.id];
-    if (raw === undefined || raw.length === 0) {
-      return null;
-    }
-    let triangles: Uint32Array;
-    try {
-      triangles = sanitizeLiveTriangles(host.store.scene.views(target.mesh).indices(), raw);
-    } catch {
-      return null;
-    }
-    if (extrudeFacesBlocked(triangles.length, distance)) {
-      return null;
-    }
-    return { target, triangles, distance, direction };
+    return extrudeFacesBlocked(facesOf(target, options?.triangles).length, distance)
+      ? null
+      : { target, distance, direction };
   };
 
   return {
@@ -95,7 +92,7 @@ export function createHullExtrudeCommands(deps: ModelingCommandDeps): ModelingHu
           return undefined;
         }
         const name = options?.name ?? hullMeshName(sources);
-        return runStep("modeling:convex-hull", "Convex hull", name, async () => {
+        return runStep({ id: "modeling:convex-hull", label: "Convex hull", detail: name, changes: [] }, async () => {
           const r = await runConvexHull({ store: host.store, app: host.document, name, sources });
           return { value: r, text: describeHull({ ...r, name: r.item.name }) };
         });
@@ -105,9 +102,9 @@ export function createHullExtrudeCommands(deps: ModelingCommandDeps): ModelingHu
     extrudeBase: defineAsyncCommand({
       id: "modeling:extrude-base",
       label: "Extrude base",
-      canExecute: (options) => resolveMutableTarget(host, options?.mesh) !== null,
+      canExecute: (options) => mayChange(resolveTarget(host, options?.mesh)),
       execute: async (options) => {
-        const target = resolveMutableTarget(host, options?.mesh);
+        const target = resolveTarget(host, options?.mesh);
         if (target === null) {
           return undefined;
         }
@@ -121,7 +118,13 @@ export function createHullExtrudeCommands(deps: ModelingCommandDeps): ModelingHu
           loops: (options?.allLoops ?? snap.extrudeAllLoops) ? "all" : "largest",
           refine: options?.refine ?? snap.extrudeRefine,
         };
-        return runStep("modeling:extrude-base", "Extrude base", target.name, async () => {
+        const step = {
+          id: "modeling:extrude-base",
+          label: "Extrude base",
+          detail: target.name,
+          changes: [target.mesh],
+        };
+        return runStep(step, async () => {
           const r = await runExtrudeBase({ store: host.store, mesh: target.mesh, options: extrudeOptions });
           return { value: r, text: describeExtrudeBase(r, direction, host.view.getSnapshot().units) };
         });
@@ -131,20 +134,28 @@ export function createHullExtrudeCommands(deps: ModelingCommandDeps): ModelingHu
     extrudeFaces: defineAsyncCommand({
       id: "modeling:extrude-faces",
       label: "Extrude faces",
-      canExecute: (options) => resolveExtrudeFacesArgs(options) !== null,
+      canExecute: (options) => mayChange(resolveExtrudeFacesArgs(options)?.target),
       execute: async (options) => {
         const resolved = resolveExtrudeFacesArgs(options);
         if (resolved === null) {
           return undefined;
         }
-        return runStep("modeling:extrude-faces", "Extrude faces", resolved.target.name, async () => {
+        const { target, distance, direction } = resolved;
+        const step = {
+          id: "modeling:extrude-faces",
+          label: "Extrude faces",
+          detail: target.name,
+          changes: [target.mesh],
+        };
+        return runStep(step, async () => {
+          const given = options?.triangles;
           const r = await runExtrudeFaces({
             store: host.store,
-            mesh: resolved.target.mesh,
-            triangles: resolved.triangles,
-            options: buildExtrudeFacesOptions(resolved.distance, resolved.direction),
+            mesh: target.mesh,
+            triangles: given === undefined ? facesToChange(host, target) : facesOf(target, given),
+            options: buildExtrudeFacesOptions(distance, direction),
           });
-          return { value: r, text: describeExtrudeFaces(r, resolved.distance, host.view.getSnapshot().units) };
+          return { value: r, text: describeExtrudeFaces(r, distance, host.view.getSnapshot().units) };
         });
       },
     }),

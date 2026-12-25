@@ -1,6 +1,6 @@
 // Analysis details list, 3D repair overlay toggles, and health issue
 // summary collection for the Repair panel.
-import { useEditor, useToolState } from "../../../editor-core/react";
+import { useEditor, useView } from "../../../editor-core/react";
 import { REPAIR_OVERLAY_KINDS, type RepairOverlayKind } from "../../../editor-core/state/types";
 import { formatLength, type LengthUnit } from "../../../shared/ux/units";
 import { type AnalysisSummary, overlayIssueCounts, plural } from "../ux/repair-summary";
@@ -129,7 +129,7 @@ const OVERLAY_LABELS: Record<RepairOverlayKind, string> = {
 export function RepairOverlayToggles(props: { summary: AnalysisSummary }) {
   const { summary: s } = props;
   const editor = useEditor();
-  const kinds = useToolState((snap) => snap.repairOverlays);
+  const kinds = useView((snap) => snap.repairOverlays);
   const counts = overlayIssueCounts(s);
   return (
     <fieldset className="overlays" data-overlays>
@@ -144,7 +144,7 @@ export function RepairOverlayToggles(props: { summary: AnalysisSummary }) {
             type="checkbox"
             data-overlay={kind}
             checked={kinds[kind]}
-            onChange={(e) => editor.toolState.setRepairOverlay(kind, e.currentTarget.checked)}
+            onChange={(e) => editor.view.setRepairOverlay(kind, e.currentTarget.checked)}
           />
           <span
             aria-hidden="true"

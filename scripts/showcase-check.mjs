@@ -18,6 +18,8 @@
 //   MPR state and the scene overlay, its surface hidden for the volume.
 // - demo: the demo button loads A, B and C, listed and drawn; the scene is
 //   idle. (The boot head is removed after, for a pristine A/B/C stage.)
+// - idle: with nothing done to it, React changes nothing on the page, however
+//   many frames the canvas draws (a listener of the scene runs on every frame).
 // - glsl: bindMesh's fragment shading run on the GPU (a float render target,
 //   read back) for constant quads at a contact heatmap's knots, range ends,
 //   +-tolerance, far, -far, NaN and random values, and for built-in maps with
@@ -87,6 +89,7 @@
 // - volume-preset: the Vessels preset plus MIP switch the rendering.
 // - volume-planes: the Planes checkbox hides and shows the slice planes.
 // - volume-slices: the Slices tab renders axial/coronal/sagittal views.
+// - volume-idle: with nothing done to it, the Voxel editor draws nothing again.
 // - volume-overlay: the floating viewport toolbar steers the same preset,
 //   tab and Scene switch (the main scene's volume follows the preset),
 //   and hides for a mesh without a volume.
@@ -131,6 +134,16 @@
 //   A move changes no picture and starts no redraw.
 // - previews-empty: a weld that removes every triangle replaces the old picture
 //   with the empty state, reading 0 triangles; Undo brings a picture back.
+// - toolbox-*: on a fresh page, one tool is open at a time, by real drags on
+//   A: with a brush on, closing its panel (toolbox-close) or opening another
+//   tool (toolbox-switch) turns it off, so the drag turns the camera and edits
+//   nothing, and opening Sculpt again brings the brush back; the face brush
+//   selects although a sculpt brush was on (toolbox-face-brush). The palette's
+//   tool entries open their panels (toolbox-palette); the Print tab shows its
+//   own tools with no panel open (toolbox-tabs). Esc turns off the ruler, then
+//   closes its panel, then deselects (toolbox-esc). Hiding the panel
+//   (toolbox-hidden) and a visit to the Voxel editor (toolbox-voxel) keep the
+//   brush. A dialog closes the open tool, and Esc closes it (toolbox-dialog).
 // - local: a short pass with ?local (the synchronous Scene on the main
 //   thread): the demo meshes, the heatmap readouts, the Group mode's
 //   per-pair readouts (depths from `fieldNearest`), Fill holes on C and undo.
@@ -488,6 +501,30 @@ try {
     await waitFor(`__showcase.selected() === ${q(name)}`, 10_000);
   };
 
+  // Counts what React changes on the page: it calls this hook in its release build too.
+  await browser.send("Page.addScriptToEvaluateOnNewDocument", {
+    source: `
+      window.__commits = 0;
+      window.__REACT_DEVTOOLS_GLOBAL_HOOK__ = {
+        supportsFiber: true, renderers: new Map(), inject: () => 1, checkDCE() {}, setStrictMode() {},
+        onScheduleFiberRoot() {}, onCommitFiberUnmount() {}, onPostCommitFiberRoot() {},
+        onCommitFiberRoot() { window.__commits++; },
+      };`,
+  });
+  /** Waits for half a second without a change by React; the changes in the last one looked at. */
+  const idleCommits = async () => {
+    let commits = 0;
+    for (const t = Date.now(); Date.now() - t < 10_000; ) {
+      await page("window.__commits = 0");
+      await sleep(500);
+      commits = await page("window.__commits");
+      if (commits === 0) {
+        break;
+      }
+    }
+    return commits;
+  };
+
   const query = threads === undefined ? "" : `?threads=${threads}`;
   await browser.goto(`http://127.0.0.1:${port}/${query}`, SHOWCASE_READY);
 
@@ -531,6 +568,10 @@ try {
   await selectRow(A);
   await clickOn("[data-action=view-reset]");
   await sleep(300);
+
+  // ---- idle: a frame that changes nothing makes React do nothing ----
+  const idle = await idleCommits();
+  verdict("idle", idle === 0, `${idle} change(s) by React in half a second`);
 
   // ---- glsl: the fragment shading on the GPU against its reference ----
   {
@@ -1175,6 +1216,10 @@ try {
       ? JSON.stringify(await hook("slices()"))
       : `axial=${nav.axial} sagittal=${nav.sagittal} coronal=${nav.coronal}`,
   );
+
+  // ---- volume-idle: the slice views are drawn once for what they show ----
+  const volumeIdle = await idleCommits();
+  verdict("volume-idle", volumeIdle === 0, `${volumeIdle} change(s) by React in half a second`);
 
   // ---- volume-overlay: switch to Mesh Editor and steer shared MPR via floating overlay ----
   await ensureEditor("mesh");
@@ -2084,6 +2129,165 @@ try {
     20_000,
   );
   verdict("previews-empty", typeof emptied === "string" && backAgain === true, `emptied: ${q(emptied ?? null)}; back after Undo: ${backAgain === true}`);
+  }
+
+  // ---- toolbox-*: one tool is open at a time ----
+  {
+  await browser.goto(`http://127.0.0.1:${port}/`, SHOWCASE_READY);
+  await waitFor(`__showcase.items().length === 3 && __showcase.items().every((m) => m.drawn)`, 60_000);
+  await selectRow(A);
+  const shape = () => page(`__showcase.positions(${q(A)}).join()`);
+  const camera = () => page(`JSON.stringify(__showcase.cameraPose().position)`);
+  const drawer = () => page(`document.querySelector("[data-tool-drawer]")?.dataset.toolDrawer ?? null`);
+  const drawerIs = (tool) =>
+    waitFor(`(document.querySelector("[data-tool-drawer]")?.dataset.toolDrawer ?? null) === ${q(tool)} && document.querySelector("[data-lazy-panel]") === null`, 10_000);
+  const inflate = '[data-action="sculpt-tool-inflate"]';
+  const pressed = (selector) => page(`document.querySelector(${q(selector)})?.getAttribute("aria-pressed") === "true"`);
+  const brushOn = async () => {
+    await openTool("sculpt", "sculpt");
+    if (!(await pressed(inflate))) {
+      await clickOn(inflate);
+    }
+    return (await waitFor(`document.querySelector(${q(inflate)})?.getAttribute("aria-pressed") === "true"`, 10_000)) === true;
+  };
+  const press = async (key, code, keyCode, modifiers = 0) => {
+    const init = { key, code, windowsVirtualKeyCode: keyCode, modifiers };
+    await browser.send("Input.dispatchKeyEvent", { type: "rawKeyDown", ...init });
+    await browser.send("Input.dispatchKeyEvent", { type: "keyUp", ...init });
+    await sleep(100);
+  };
+  const esc = () => press("Escape", "Escape", 27);
+  /** Drags over A beside the gizmo. Says whether A's vertices changed and whether the camera turned; puts both back. */
+  const dragOverA = async () => {
+    await clickOn("[data-action=view-reset]");
+    await sleep(700);
+    const centre = await hook(`screenPoint(${q(A)})`);
+    const [x, y] = [centre.x - 70, centre.y + 70];
+    const [shapeBefore, cameraBefore] = [await shape(), await camera()];
+    await mouse("mouseMoved", x, y, { button: "none" });
+    await sleep(150);
+    await mouse("mousePressed", x, y, { buttons: 1 });
+    for (let i = 1; i <= 15; i++) {
+      await mouse("mouseMoved", x + 4 * i, y + (i % 4), { buttons: 1 });
+      await sleep(16);
+    }
+    await mouse("mouseReleased", x + 60, y, { buttons: 0 });
+    await waitFor(`__showcase.status().status === "idle"`, 5000);
+    await sleep(300);
+    const edits = (await shape()) !== shapeBefore;
+    const turns = (await camera()) !== cameraBefore;
+    for (let i = 0; i < 20 && (await shape()) !== shapeBefore; i++) {
+      await clickOn("[data-action=undo]");
+      await sleep(50);
+    }
+    return { edits, turns };
+  };
+  const did = ({ edits, turns }) => `the drag ${edits ? "sculpts" : turns ? "turns the camera" : "does nothing"}`;
+
+  const armed = await brushOn();
+  const withBrush = await dragOverA();
+  await closeDrawer();
+  const afterClose = await dragOverA();
+  await openTool("sculpt", "sculpt");
+  const backOn = await waitFor(`document.querySelector(${q(inflate)})?.getAttribute("aria-pressed") === "true"`, 5000);
+  verdict(
+    "toolbox-close",
+    armed && withBrush.edits && !withBrush.turns && !afterClose.edits && afterClose.turns && backOn === true,
+    `with the brush ${did(withBrush)}; its panel closed, ${did(afterClose)}; opened again, the brush is on ${backOn === true}`,
+  );
+
+  await brushOn();
+  await openTool("edit", "boolean");
+  const inBoolean = await dragOverA();
+  verdict("toolbox-switch", !inBoolean.edits && inBoolean.turns, `with Boolean open after a brush, ${did(inBoolean)}`);
+
+  await brushOn();
+  await openTool("select", "faceSelect");
+  await clickOn("[data-select-tool=brush]");
+  const inFaces = await dragOverA();
+  const painted = await page(`Number(document.querySelector("[data-select-readout]")?.dataset.selectCount ?? 0)`);
+  await clickOn("[data-select-action=clear]");
+  verdict(
+    "toolbox-face-brush",
+    painted > 0 && !inFaces.edits && !inFaces.turns,
+    `${painted} faces selected by the brush, and ${inFaces.edits ? "the mesh was sculpted" : "the mesh is as it was"}`,
+  );
+
+  await closeDrawer();
+  const fromPalette = async (id, words) => {
+    await press("k", "KeyK", 75, 2);
+    await waitFor(`document.activeElement?.matches("[data-command-search-input]")`, 5000);
+    await browser.send("Input.insertText", { text: words });
+    await waitFor(`document.querySelector("[data-command-id='${id}']") !== null`, 5000);
+    await clickOn(`[data-command-id='${id}']`);
+  };
+  const entries = [
+    ["tool:select-box", "box face", "faceSelect"],
+    ["tool:select-criteria", "criteria", "faceSelect"],
+    ["tool:extrude-faces", "extrude", "extrude"],
+    ["tool:deform-ffd", "ffd", "deform"],
+    ["tool:print-drain-hole", "drain", "drain"],
+    ["tool:print-lattice", "lattice", "lattice"],
+  ];
+  const wrong = [];
+  for (const [id, words, tool] of entries) {
+    await fromPalette(id, words);
+    if ((await drawerIs(tool)) !== true) {
+      wrong.push(`${id} opened ${await drawer()}`);
+    }
+    await closeDrawer();
+  }
+  verdict("toolbox-palette", wrong.length === 0, wrong.length > 0 ? wrong.join("; ") : `${entries.length} entries open their panels`);
+
+  const buttonsOf = async (tab) => {
+    await clickOn(`[data-ribbon-tab=${q(tab)}]`);
+    await sleep(200);
+    return page(`[...document.querySelectorAll("[data-tool-btn]")].map((b) => b.dataset.toolBtn).join(" ")`);
+  };
+  const printButtons = await buttonsOf("print");
+  verdict(
+    "toolbox-tabs",
+    printButtons.includes("hollow") && !printButtons.includes("faceSelect") && (await drawer()) === null,
+    `with no panel open, Print shows: ${printButtons}`,
+  );
+
+  await selectRow(A);
+  await openTool("inspect", "inspect");
+  await clickOn("[data-action=inspect-ruler]");
+  const steps = [];
+  for (let i = 0; i < 4; i++) {
+    const on = (await pressed("[data-action=inspect-ruler]")) ? "ruler" : ((await drawer()) ?? (await hook("selected()")) ?? "nothing");
+    steps.push(on);
+    await esc();
+  }
+  verdict("toolbox-esc", q(steps) === q(["ruler", "inspect", A, "nothing"]), `Esc by Esc: ${steps.join(" > ")}`);
+
+  await selectRow(A);
+  await brushOn();
+  await clickOn("[data-action=toggle-right]");
+  await waitFor(`document.querySelector("[data-tool-drawer]") === null`, 5000);
+  const hidden = await dragOverA();
+  await clickOn("[data-action=toggle-right]");
+  const shown = (await drawerIs("sculpt")) === true && (await pressed(inflate));
+  verdict("toolbox-hidden", hidden.edits && !hidden.turns && shown, `with the panel hidden, ${did(hidden)}; shown again, the brush is on ${shown}`);
+
+  await ensureEditor("voxel");
+  await ensureEditor("mesh");
+  const voxelBack = (await drawerIs("sculpt")) === true && (await pressed(inflate));
+  verdict("toolbox-voxel", voxelBack, `back from the Voxel editor, the brush is on ${voxelBack}`);
+
+  await fromPalette("action:create-primitive", "create");
+  const dialogUp = await waitFor(`document.querySelector("[data-action=create-primitive-confirm]") !== null`, 10_000);
+  const drawerGone = (await drawer()) === null;
+  const inDialog = await dragOverA();
+  await esc();
+  const dialogDown = await waitFor(`document.querySelector("[data-action=create-primitive-confirm]") === null`, 5000);
+  const stillA = (await hook("selected()")) === A;
+  verdict(
+    "toolbox-dialog",
+    dialogUp === true && drawerGone && !inDialog.edits && dialogDown === true && stillA,
+    `Create closes the Sculpt panel ${drawerGone}; ${did(inDialog)}; Esc closes the dialog ${dialogDown === true} and keeps the selection ${stillA}`,
+  );
   }
 
   // ---- remove-last, permanent: the only mesh leaves ----

@@ -600,10 +600,6 @@ impl Scene {
         }
 
         self.history.reserve()?;
-        entry
-            .stroke
-            .reserve_for_moved(entry.mesh.vertex_slots(), max_moved)?;
-
         let stroke_active = entry.stroke.epoch != 0;
         let (report, prepared, patch) = {
             let mut tx = entry.mesh.begin_edit();
@@ -628,6 +624,9 @@ impl Scene {
             } else {
                 None
             };
+            entry
+                .stroke
+                .reserve_for_moved(tx.mesh().vertex_slots(), report.vertices.len() + max_moved)?;
             let patch = tx.commit()?;
             (report, prepared, patch)
         };
@@ -635,6 +634,7 @@ impl Scene {
         if patch.is_empty() {
             return Ok(report);
         }
+        entry.stroke.forget(&patch.changes().vertices_added);
         if let Some(prep) = &prepared {
             entry
                 .stroke
@@ -721,6 +721,8 @@ impl Scene {
         let (masks, mask_count) = dab.symmetry().active_masks();
 
         self.begin_step();
+        // An id in the lists of `agg` is to stand for one vertex.
+        self.history.keep_apart();
         let res = (|| -> Result<(DyntopoPatch, DabReport)> {
             for &bits in &masks[..mask_count] {
                 let c = reflect_vec(bits, base_center);
@@ -740,6 +742,7 @@ impl Scene {
 
             Ok((agg, dab_report))
         })();
+        self.history.fold_apart(&mut self.entries);
         let end_res = self.end_step();
         let report = res?;
         end_res?;
@@ -1705,6 +1708,312 @@ mod tests {
             assert!(s.dab(id, &pull).unwrap().moved > 0);
             s.compact(id).unwrap();
             assert_eq!(s.dab(id, &zero_snap_probe).unwrap(), DabReport::default());
+        }
+    }
+
+    /// A slot that one edit of a step made and another gave up serves again
+    /// within the step: the vertex in it then did not begin the stroke where
+    /// the one before it did.
+    #[test]
+    fn a_vertex_in_a_used_slot_has_no_stroke_start_of_the_one_before() {
+        use fast_mesh_ops::sculpt::DyntopoMode;
+
+        let mut s = Scene::new(SceneOptions::default());
+        let manual = MeshOptions {
+            mode: UpdateMode::Manual,
+            ..Default::default()
+        };
+        let id = s.add_mesh(symmetric_terrain(8), manual).unwrap();
+        s.capture_stroke_state(id, false).unwrap();
+        for k in 0..12 {
+            let brush = Brush {
+                center: [(k % 5) as f32 * 0.4 - 0.8, (k % 3) as f32 * 0.5 - 0.5, 0.0],
+                radius: 1.0,
+                falloff: Falloff::Smooth,
+                strength: 0.01,
+            };
+            let options = DyntopoOptions {
+                mode: DyntopoMode::SplitCollapse,
+                detail_size: if k % 2 == 0 { 0.2 } else { 0.7 },
+                min_detail_ratio: 0.6,
+                max_detail_ratio: 1.2,
+                equalize_valence: false,
+                smooth_tangent: false,
+            };
+            let dab = Dab::Inflate(InflateOptions {
+                brush,
+                ..Default::default()
+            });
+            s.dyntopo_dab(id, &dab, &options).unwrap();
+            s.update(id).unwrap();
+        }
+        let before = s.mesh(id).unwrap().positions().to_vec();
+        let hair = Dab::Grab(GrabOptions {
+            brush: Brush {
+                center: [0.0, 0.0, 0.0],
+                radius: 2.0,
+                falloff: Falloff::Smooth,
+                strength: 1.0,
+            },
+            direction: [0.0, 0.0, 0.01],
+            from_stroke: true,
+            ..Default::default()
+        });
+        assert!(s.dab(id, &hair).unwrap().moved > 0);
+        let mesh = s.mesh(id).unwrap();
+        let sideways = (0..before.len())
+            .filter(|&v| mesh.is_vertex_alive(v as VertexId))
+            .map(|v| {
+                let (p, q) = (mesh.positions()[v], before[v]);
+                (p[0] - q[0]).hypot(p[1] - q[1])
+            })
+            .fold(0.0, f32::max);
+        assert!(sideways < 0.1, "a vertex went {sideways} sideways");
+    }
+
+    /// One dab refines, moves and refines again, and tells of all of it in one
+    /// list each: an id in them is one vertex or triangle.
+    #[test]
+    fn the_lists_of_a_dyntopo_dab_name_nothing_twice() {
+        use fast_mesh_ops::sculpt::DyntopoMode;
+
+        let once = |ids: &[u32]| {
+            let mut ids = ids.to_vec();
+            ids.sort_unstable();
+            ids.windows(2).all(|w| w[0] != w[1])
+        };
+        let options = DyntopoOptions {
+            mode: DyntopoMode::SplitCollapse,
+            detail_size: 0.25,
+            min_detail_ratio: 0.6,
+            max_detail_ratio: 1.33,
+            equalize_valence: true,
+            smooth_tangent: false,
+        };
+        let mut s = Scene::new(SceneOptions::default());
+        let id = s
+            .add_mesh(symmetric_terrain(8), MeshOptions::default())
+            .unwrap();
+        s.begin_step();
+        for k in 0..40 {
+            let dab = Dab::Inflate(InflateOptions {
+                brush: Brush {
+                    center: [(k % 7) as f32 * 0.4 - 1.2, (k % 5) as f32 * 0.5 - 1.0, 0.0],
+                    radius: 1.0,
+                    falloff: Falloff::Smooth,
+                    strength: 0.3,
+                },
+                ..Default::default()
+            });
+            let (told, _) = s.dyntopo_dab(id, &dab, &options).unwrap();
+            let mesh = s.mesh(id).unwrap();
+            assert!(once(&told.new_vertices), "{k}");
+            assert!(once(&told.removed_vertices), "{k}");
+            assert!(once(&told.created_triangles), "{k}");
+            assert!(once(&told.removed_triangles), "{k}");
+            let there = |v: &&u32| mesh.is_vertex_alive(**v);
+            assert_eq!(told.removed_vertices.iter().find(there), None, "{k}");
+            let there = |t: &&u32| mesh.is_triangle_alive(**t);
+            assert_eq!(told.removed_triangles.iter().find(there), None, "{k}");
+        }
+        // Between two dabs the slots are given back all the same.
+        let mesh = s.mesh(id).unwrap();
+        assert!(mesh.vertex_slots() < 2 * mesh.vertex_count());
+        s.end_step().unwrap();
+    }
+
+    const ALL_MODES: [UpdateMode; 3] = [UpdateMode::Eager, UpdateMode::Lazy, UpdateMode::Manual];
+
+    /// The vertices that a refinement splits off and those that it smooths both
+    /// count as moved by the stroke.
+    #[test]
+    fn a_refinement_that_smooths_has_room_for_all_that_it_moves() {
+        for detail_size in [0.1, 0.2, 0.3] {
+            let options = DyntopoOptions {
+                detail_size,
+                smooth_tangent: true,
+                ..Default::default()
+            };
+            let mut s = Scene::new(SceneOptions::default());
+            let id = s
+                .add_mesh(symmetric_terrain(8), MeshOptions::default())
+                .unwrap();
+            s.capture_stroke_state(id, false).unwrap();
+            let told = s.apply_dyntopo(id, [0.0; 3], 2.5, &options).unwrap();
+            assert!(told.splits > 0 && told.smoothed > 0, "{detail_size}");
+        }
+    }
+
+    /// Pulls the middle of [`symmetric_terrain`] to `z` above where the stroke
+    /// began.
+    fn pull_to(z: f32) -> Dab {
+        Dab::Grab(GrabOptions {
+            brush: Brush {
+                center: [0.0; 3],
+                radius: 2.0,
+                falloff: Falloff::Smooth,
+                strength: 1.0,
+            },
+            direction: [0.0, 0.0, z],
+            from_stroke: true,
+            ..Default::default()
+        })
+    }
+
+    /// Edits of a stroke that came to nothing leave it as it was at the mark:
+    /// it goes on from where it began.
+    #[test]
+    fn a_stroke_goes_on_after_a_cancel_to_the_mark() {
+        type Edits<'a> = &'a dyn Fn(&mut Scene, MeshId);
+        let stroke = |mode, taken_back: Option<Edits>| {
+            let mut s = Scene::new(SceneOptions::default());
+            let options = MeshOptions {
+                mode,
+                ..Default::default()
+            };
+            let id = s.add_mesh(symmetric_terrain(8), options).unwrap();
+            let slots = s.mesh(id).unwrap().vertex_slots();
+            s.capture_stroke_state(id, false).unwrap();
+            s.begin_step();
+            for z in [1.0, 3.0] {
+                s.dab(id, &pull_to(z)).unwrap();
+            }
+            if let Some(edits) = taken_back {
+                s.mark_step();
+                edits(&mut s, id);
+                s.cancel_step_to_mark().unwrap();
+            }
+            s.dab(id, &pull_to(1.0)).unwrap();
+            s.end_step().unwrap();
+            bits(&s, id)[..slots].to_vec()
+        };
+        let refine = DyntopoOptions {
+            detail_size: 0.2,
+            ..Default::default()
+        };
+        let edits: [(&str, Edits); 7] = [
+            ("none", &|_, _| {}),
+            ("a move", &|s, id| {
+                s.edit(id, |tx| tx.set_positions(&[0], &[[0.0, 0.0, 9.0]]))
+                    .unwrap()
+            }),
+            ("a removal", &|s, id| {
+                s.edit(id, |tx| tx.remove_triangles(&[0])).unwrap()
+            }),
+            ("a dab", &|s, id| {
+                assert!(s.dab(id, &pull_to(5.0)).unwrap().moved > 0);
+            }),
+            ("a dab beside it", &|s, id| {
+                let dab = Dab::Inflate(InflateOptions {
+                    brush: Brush {
+                        center: [2.0, 2.0, 0.0],
+                        radius: 1.5,
+                        falloff: Falloff::Smooth,
+                        strength: 0.5,
+                    },
+                    ..Default::default()
+                });
+                assert!(s.dab(id, &dab).unwrap().moved > 0);
+            }),
+            ("a refinement", &|s, id| {
+                let report = s.apply_dyntopo(id, [0.0; 3], 1.5, &refine).unwrap();
+                assert!(report.splits > 0);
+            }),
+            ("all of them", &|s, id| {
+                s.dab(id, &pull_to(5.0)).unwrap();
+                s.apply_dyntopo(id, [0.0; 3], 1.5, &refine).unwrap();
+                s.edit(id, |tx| tx.remove_triangles(&[0])).unwrap();
+                s.dab(id, &pull_to(2.0)).unwrap();
+            }),
+        ];
+        for mode in ALL_MODES {
+            let plain = stroke(mode, None);
+            for (name, edits) in edits {
+                let same = stroke(mode, Some(edits)) == plain;
+                assert!(same, "{mode:?}: the stroke after {name}");
+            }
+        }
+    }
+
+    /// Without a mark in the step, or with another stroke begun since, there
+    /// is no stroke to go back to.
+    #[test]
+    fn a_cancel_to_the_mark_brings_no_other_stroke_back() {
+        for mode in ALL_MODES {
+            let mut s = Scene::new(SceneOptions::default());
+            let options = MeshOptions {
+                mode,
+                ..Default::default()
+            };
+            let id = s.add_mesh(symmetric_terrain(8), options).unwrap();
+            let lift = |s: &mut Scene| {
+                s.edit(id, |tx| {
+                    let up = |p: &[f32; 3]| [p[0], p[1], p[2] + 1.0];
+                    let to: Vec<_> = tx.mesh().positions().iter().map(up).collect();
+                    let ids: Vec<_> = (0..to.len() as VertexId).collect();
+                    tx.set_positions(&ids, &to)
+                })
+                .unwrap();
+            };
+            // What a stroke that is still on would snap back.
+            let left = |s: &mut Scene| s.dab(id, &pull_to(0.0)).unwrap().moved;
+
+            // A stroke of the same step, and no mark but one of the step before.
+            s.begin_step();
+            s.capture_stroke_state(id, false).unwrap();
+            s.dab(id, &pull_to(1.0)).unwrap();
+            s.mark_step();
+            s.end_step().unwrap();
+            s.begin_step();
+            lift(&mut s);
+            s.cancel_step_to_mark().unwrap();
+            assert_eq!(left(&mut s), 0, "{mode:?}: a mark of another step");
+            s.end_step().unwrap();
+
+            // Another stroke since the mark, from where the edits had brought it.
+            s.capture_stroke_state(id, false).unwrap();
+            s.begin_step();
+            s.dab(id, &pull_to(1.0)).unwrap();
+            s.mark_step();
+            lift(&mut s);
+            s.capture_stroke_state(id, false).unwrap();
+            s.dab(id, &pull_to(1.0)).unwrap();
+            s.cancel_step_to_mark().unwrap();
+            assert_eq!(left(&mut s), 0, "{mode:?}: a stroke begun since the mark");
+            s.end_step().unwrap();
+
+            // A stroke that had ended before the mark.
+            s.capture_stroke_state(id, false).unwrap();
+            s.begin_step();
+            s.dab(id, &pull_to(1.0)).unwrap();
+            lift(&mut s);
+            s.mark_step();
+            lift(&mut s);
+            s.cancel_step_to_mark().unwrap();
+            assert_eq!(left(&mut s), 0, "{mode:?}: a stroke that had ended");
+            s.end_step().unwrap();
+        }
+    }
+
+    /// The undo of a topology edit brings back the channels that the edit
+    /// dropped, but not a stroke.
+    #[test]
+    fn an_undo_brings_no_stroke_back_in_any_mode() {
+        for mode in ALL_MODES {
+            let mut s = Scene::new(SceneOptions::default());
+            let options = MeshOptions {
+                mode,
+                ..Default::default()
+            };
+            let id = s.add_mesh(symmetric_terrain(8), options).unwrap();
+            s.capture_stroke_state(id, false).unwrap();
+            for z in [1.0, 3.0] {
+                s.dab(id, &pull_to(z)).unwrap();
+            }
+            s.edit(id, |tx| tx.remove_triangles(&[0])).unwrap();
+            s.undo().unwrap();
+            let left = s.dab(id, &pull_to(0.0)).unwrap().moved;
+            assert_eq!(left, 0, "{mode:?}");
         }
     }
 

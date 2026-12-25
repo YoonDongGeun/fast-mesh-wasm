@@ -1,11 +1,12 @@
-// Composes headless transform and alignment commands backed by `EditorDocument`
-// (`symmetry`, `alignPair`) and `TransformStateStore` (zero `#reconcileHandles`).
+// The commands that place, align and mirror meshes. The symmetry plane and the
+// pair to align are in `EditorDocument`, the numbers of the panels and their last
+// reports in `TransformStateStore`.
 import type { LandmarkAlignment, MeshHandle, PlacementInput, RegisterResult } from "fast-mesh-wasm";
+import type { ExternalStore } from "fast-mesh-wasm/editor";
 import type { MultistageAlignResult } from "../../../engine/workbench-ops";
 import type { SymmetryPlaneShown } from "../../../shared/domain/align-types";
 import type { UpAxis } from "../../../shared/domain/placement-math";
 import type { Item } from "../../document/editor-document";
-import type { ExternalStore } from "../../state/external-store";
 import type { AsyncEditorCommand, SyncEditorCommand } from "../define-command";
 import { createTransformAlignCommands } from "./align";
 import { createTransformPlacementCommands } from "./placement";
@@ -72,13 +73,7 @@ export class TransformCommands {
       },
       resolveLiveItem,
       resolveLiveTarget,
-      resolveMutableTarget: (mesh?: MeshHandle): Item | null => {
-        if (host.runner.busy) {
-          return null;
-        }
-        const target = resolveLiveTarget(mesh);
-        return target === null || target.locked ? null : target;
-      },
+      resolveTarget: (mesh) => (host.runner.busy ? null : resolveLiveTarget(mesh)),
     };
 
     const align = createTransformAlignCommands(deps);
@@ -122,7 +117,7 @@ export class TransformCommands {
   }
 }
 
-export { pickDistinctMesh, resolveMesh } from "./format";
+export { type AlignMeshes, alignMeshes, pickDistinctMesh, resolveMesh } from "./format";
 export {
   createInitialTransformState,
   type IcpAlignCommandOptions,

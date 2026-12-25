@@ -1,11 +1,13 @@
 import type { Editor } from "../src/editor-core";
+import type { Item } from "../src/editor-core/document/types";
 // @vitest-environment jsdom
 // The object info box's wiring (#257) on the real engine: the selected
 // mesh's numbers are the SDK's (counts, area, volume) in the unit setting;
 // the world/local toggle; a placement move, an edit and their undo refresh
 // it once they settle; a collapsed box reads nothing; the overlay controls
 // set the app state; the quality report downloads with the shown map's
-// readouts; and the angle tool's clicks and its readout in the inspect panel.
+// readouts, all of the mesh as it is by then; and the angle's readout in the
+// Measure panel.
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -17,15 +19,14 @@ vi.mock("fast-mesh-wasm", async () => {
 import { init, Scene } from "fast-mesh-wasm";
 import { SceneProvider } from "fast-mesh-wasm/react";
 import { createSceneStore, type SceneStore } from "fast-mesh-wasm/store";
-import { act } from "react";
+import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { EditorProvider } from "../src/editor-core/react";
-import { InspectPanel } from "../src/features/inspect/ui/InspectPanel";
+import { ColorMapsPanel } from "../src/features/inspect/ui/ColorMapsPanel";
+import { MeasurePanel } from "../src/features/inspect/ui/MeasurePanel";
 import { createTestEditor } from "./helpers/editor-harness";
 import { ObjectInfoBox } from "../src/features/inspect/ui/ObjectInfoBox";
-import { inspectMapProbe } from "../src/features/inspect/ux/use-inspect-maps";
 import { objectInfoOf } from "../src/features/inspect/ux/object-info-state";
-import { landInspectVertexPick } from "../src/features/inspect/ux/pick-vertex";
 import {
   LARGE_MEASURE_DELAY_MS,
   LARGE_MESH_TRIANGLES,
@@ -33,8 +34,6 @@ import {
   objectInfoProbe,
 } from "../src/features/inspect/ux/use-object-info";
 import { formatArea, formatLength, formatPoint, formatVolume } from "../src/shared/ux/units";
-import { useMeshClick } from "../src/viewport/ux/use-selection-clicks";
-import { view } from "../src/viewport/ux/view";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -83,20 +82,16 @@ function box(lo: [number, number, number], hi: [number, number, number]): { posi
   return { positions: Float64Array.from(p), indices: Uint32Array.from(t) };
 }
 
+function addPart(editor: Editor, store: SceneStore, name: string): Item {
+  const about = { center: [2, 1, 0.5] as [number, number, number], radius: Math.hypot(2, 1, 0.5) };
+  return editor.document.addMesh(store, { name, ...box([0, 0, 0], [4, 2, 1]), ...about, volumeId: null, preset: null });
+}
+
 function setup() {
   const scene = new Scene();
   const store = createSceneStore(scene);
-  const { editor } = createTestEditor();
-  const data = box([0, 0, 0], [4, 2, 1]);
-  const a = editor.document.addMesh(store, {
-    name: "part",
-    positions: data.positions,
-    indices: data.indices,
-    center: [2, 1, 0.5],
-    radius: Math.hypot(2, 1, 0.5),
-    volumeId: null,
-    preset: null,
-  });
+  const { editor } = createTestEditor({ store });
+  const a = addPart(editor, store, "part");
   store.select(a.mesh);
   store.commitFrame();
   cleanups.push(() => {
@@ -105,28 +100,62 @@ function setup() {
   return { scene, store, editor, a };
 }
 
-function mount(editor: Editor, store: SceneStore, scene: Scene, withInspect = false): HTMLElement {
+/** Renders `node`, until `close` or the end of the test. */
+function render(editor: Editor, store: SceneStore, node: ReactNode): { host: HTMLElement; close: () => void } {
   const host = document.createElement("div");
   document.body.appendChild(host);
   const root: Root = createRoot(host);
   act(() => {
     root.render(
       <SceneProvider store={store}>
-        <EditorProvider editor={editor}>
-          <ObjectInfoBox scene={scene} />
-          {withInspect ? <InspectPanel scene={scene} /> : null}
-        </EditorProvider>
+        <EditorProvider editor={editor}>{node}</EditorProvider>
       </SceneProvider>,
     );
   });
-  cleanups.push(() => {
+  const close = () => {
     act(() => {
       root.unmount();
     });
     host.remove();
-    editor.dispose();
+  };
+  cleanups.push(close);
+  return { host, close };
+}
+
+function mount(editor: Editor, store: SceneStore, scene: Scene, withMeasure = false): HTMLElement {
+  objectInfoOf(editor).set({ open: true });
+  cleanups.push(() => editor.dispose());
+  return render(
+    editor,
+    store,
+    <>
+      <ObjectInfoBox />
+      {withMeasure ? <MeasurePanel scene={scene} /> : null}
+    </>,
+  ).host;
+}
+
+/** Shows a map on the selected mesh, in the Color Maps panel. Returns how to close that. */
+async function showMap(editor: Editor, store: SceneStore, kind: "deviation" | "quality"): Promise<() => void> {
+  const { host, close } = render(editor, store, <ColorMapsPanel />);
+  await click(q(host, `[data-inspect-map-kind="${kind}"]`));
+  await click(q(host, '[data-action="inspect-map-show"]'));
+  expect(editor.document.getSnapshot().surfaceFieldValues).not.toBeNull();
+  return close;
+}
+
+/** Catches what the page downloads. */
+function catchDownloads(): Blob[] {
+  const { createObjectURL, revokeObjectURL } = URL;
+  const blobs: Blob[] = [];
+  URL.createObjectURL = (blob: Blob) => `blob:${blobs.push(blob)}`;
+  URL.revokeObjectURL = () => {};
+  const clicked = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  cleanups.push(() => {
+    Object.assign(URL, { createObjectURL, revokeObjectURL });
+    clicked.mockRestore();
   });
-  return host;
+  return blobs;
 }
 
 const q = <T extends Element = HTMLElement>(host: HTMLElement, selector: string): T => {
@@ -289,14 +318,11 @@ describe("object info box (#257)", () => {
     expect(value(host, "volume")).toBe("none (open mesh)");
     expect(objectInfoProbe.topologyBuilds).toBe(builds + 1);
 
-    view.stroking = true;
-    try {
-      await edit(9);
-      await settle(3 * OBJECT_INFO_REFRESH_MS);
-      expect(value(host, "max")).toBe(formatPoint([8, 2, 1], "mm"));
-    } finally {
-      view.stroking = false;
-    }
+    const stroke = editor.edits.begin({ label: "Stroke" });
+    await edit(9);
+    await settle(3 * OBJECT_INFO_REFRESH_MS);
+    expect(value(host, "max")).toBe(formatPoint([8, 2, 1], "mm"));
+    void stroke?.commit();
     await settle();
     expect(value(host, "max")).toBe(formatPoint([9, 2, 1], "mm"));
   });
@@ -332,7 +358,7 @@ describe("object info box (#257)", () => {
     // A brush in hand: the stroke's change waits, and the box says so.
     const measured = value(host, "area");
     const refreshes = objectInfoProbe.refreshes;
-    await act(async () => editor.toolState.setMaskPaint(true));
+    await act(async () => editor.openTool("sculpt", "mask"));
     expect(host.textContent).toContain("once the brush is put down");
     await act(async () => {
       scene.edit(big.mesh, [{ op: "setPositions", vertices: [0], positions: Float64Array.from([-50, 0, 0]) }]);
@@ -341,7 +367,7 @@ describe("object info box (#257)", () => {
     await settle(LARGE_MEASURE_DELAY_MS + 300);
     expect(value(host, "min")).toBe(formatPoint([0, 0, 0], "mm"));
     expect(objectInfoProbe.refreshes).toBe(refreshes);
-    await act(async () => editor.toolState.setMaskPaint(false));
+    await act(async () => editor.toolbox.back());
     await settle();
     expect(value(host, "min")).toBe(formatPoint([-50, 0, 0], "mm"));
     // Until it is measured again the last area shows, dimmed.
@@ -379,36 +405,12 @@ describe("object info box (#257)", () => {
     const { scene, store, editor } = setup();
     const host = mount(editor, store, scene);
     await settle(20);
-    const blobs: Blob[] = [];
-    const created = vi.fn((b: Blob) => {
-      blobs.push(b);
-      return "blob:report";
-    });
-    const savedCreate = URL.createObjectURL;
-    const savedRevoke = URL.revokeObjectURL;
-    URL.createObjectURL = created as typeof URL.createObjectURL;
-    URL.revokeObjectURL = () => {};
-    const clicked = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
-    const savedMap = inspectMapProbe.shown;
-    inspectMapProbe.shown = {
-      kind: "quality",
-      mesh: "part",
-      reference: null,
-      readout: { past: 0, total: 12, min: 2, max: 2, mean: 2 },
-      params: { metric: "aspectRatio", threshold: 10 },
-      range: [1, 10],
-      band: null,
-    };
-    cleanups.push(() => {
-      URL.createObjectURL = savedCreate;
-      URL.revokeObjectURL = savedRevoke;
-      clicked.mockRestore();
-      inspectMapProbe.shown = savedMap;
-    });
+    await showMap(editor, store, "quality");
+    const blobs = catchDownloads();
 
     await click(q(host, '[data-action="object-info-report-csv"]'));
     await settle(20);
-    expect(created).toHaveBeenCalledTimes(1);
+    expect(blobs).toHaveLength(1);
     expect(objectInfoProbe.lastReport).toMatchObject({ format: "csv", fileName: "part-quality.csv" });
     const csv = await blobs[0].text();
     expect(csv).toContain("Object,Triangles,12,");
@@ -425,74 +427,69 @@ describe("object info box (#257)", () => {
     expect(blobs[1].type).toBe("text/html");
   });
 
-  it("the angle tool's clicks snap to vertices in the world, never select, and a fourth starts again", async () => {
+  it("reports the mesh as it is, not as the repair panel and the map found it before", async () => {
     const { scene, store, editor, a } = setup();
-    const host = document.createElement("div");
-    const root: Root = createRoot(host);
-    cleanups.push(() => act(() => root.unmount()));
-    const onPick = vi.fn();
-    let onClick: ReturnType<typeof useMeshClick> | null = null;
-    function Clicker(props: { tool: "angle" | null }) {
-      onClick = useMeshClick({
-        mesh: a.mesh,
-        scene,
-        tool: props.tool,
-        picking: false,
-        sculpted: false,
-        suppressClick: false,
-        onPick,
-        onPickPoint: () => {},
-        onInspectPick: (tool, origin, dir) => landInspectVertexPick(editor, scene, tool, origin, dir),
-      });
-      return null;
-    }
-    const show = (tool: "angle" | null) => act(() => root.render(<EditorProvider editor={editor}><Clicker tool={tool} /></EditorProvider>));
-    /** A click looking down at the top face, at world `x, y`. */
-    const clickAt = async (x: number, y: number) => {
-      await act(async () => {
-        onClick!({
-          stopPropagation() {},
-          delta: 0,
-          nativeEvent: { shiftKey: false },
-          ray: { origin: { x, y, z: 50 }, direction: { x: 0, y: 0, z: -1 } },
-        } as never);
-        await new Promise((r) => setTimeout(r, 0));
-      });
-    };
-    // Moved, so the points must be in the world, not the mesh's frame.
-    store.setPlacement(a.mesh, { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [10, 0, 0] });
-    store.commitFrame();
-    show("angle");
-    await clickAt(13.9, 0.05);
-    await clickAt(10.1, 0.02);
-    await clickAt(10.05, 1.95);
-    expect(objectInfoOf(editor).getSnapshot().angle).toEqual([
-      [14, 0, 1],
-      [10, 0, 1],
-      [10, 2, 1],
-    ]);
-    // A miss changes nothing; a fourth click starts a new angle.
-    await clickAt(99, 99);
-    expect(objectInfoOf(editor).getSnapshot().angle).toHaveLength(3);
-    await clickAt(13.9, 1.95);
-    expect(objectInfoOf(editor).getSnapshot().angle).toEqual([[14, 2, 1]]);
-    expect(onPick).not.toHaveBeenCalled();
-    // Undoing the move leaves the picked point where it is.
-    store.undo();
-    store.commitFrame();
-    expect(objectInfoOf(editor).getSnapshot().angle).toEqual([[14, 2, 1]]);
-    // Disarmed, a click selects as before.
-    show(null);
-    await clickAt(1, 1);
-    expect(onPick).toHaveBeenCalledTimes(1);
+    const host = mount(editor, store, scene);
+    (await showMap(editor, store, "quality"))();
+    // What the repair panel leaves behind, with self-intersections looked for.
+    const analysis = scene.inspect.analyze(a.mesh, { selfIntersection: true });
+    editor.document.setRepairAnalysis({ mesh: a.mesh, analysis });
+    await act(async () => {
+      scene.edit(a.mesh, [{ op: "removeTriangles", triangles: [0, 1] }]);
+      store.commitFrame();
+    });
+    await settle();
+    const blobs = catchDownloads();
+    await click(q(host, '[data-action="object-info-report-csv"]'));
+    await settle(20);
+    const csv = await blobs[0].text();
+    expect(csv).toContain("Object,Triangles,10,");
+    expect(csv).toContain("Repair analysis,Clean,no,");
+    expect(csv).toContain("Repair analysis,Holes,1,");
+    expect(csv).toContain("Repair analysis,Self-intersections,no,");
+    expect(csv).toContain("Inspect map,Triangles measured,10,");
   });
 
-  it("reads the angle out in the inspect panel", async () => {
+  it("leaves a map out of the report that other colours took the place of", async () => {
+    const { scene, store, editor } = setup();
+    const host = mount(editor, store, scene);
+    (await showMap(editor, store, "quality"))();
+    const blobs = catchDownloads();
+    await click(q(host, '[data-action="object-info-report-csv"]'));
+    await settle(20);
+    expect(await blobs[0].text()).toContain("Inspect map,Mapped mesh,part,");
+    await act(async () => void (await editor.commands.inspect.applySurfaceField.execute({ mode: "meanCurvature" })));
+    expect(editor.document.getSnapshot().surfaceField.mode).toBe("meanCurvature");
+    await click(q(host, '[data-action="object-info-report-csv"]'));
+    await settle(20);
+    expect(await blobs[1].text()).not.toContain("Inspect map");
+  });
+
+  it("reports the rest when the reference of the map is gone", async () => {
+    const { scene, store, editor } = setup();
+    const reference = addPart(editor, store, "design");
+    const host = mount(editor, store, scene);
+    (await showMap(editor, store, "deviation"))();
+    const blobs = catchDownloads();
+    await click(q(host, '[data-action="object-info-report-csv"]'));
+    await settle(20);
+    expect(await blobs[0].text()).toContain("Inspect map,Reference mesh,design,");
+    await act(async () => editor.document.removeMesh(store, reference));
+    expect(editor.document.getSnapshot().surfaceFieldValues).not.toBeNull();
+    await click(q(host, '[data-action="object-info-report-csv"]'));
+    await settle(20);
+    const csv = await blobs[1].text();
+    expect(csv).toContain("Repair analysis,Clean,yes,");
+    expect(csv).not.toContain("Inspect map");
+  });
+
+  it("reads the angle out in the Measure panel", async () => {
     const { scene, store, editor } = setup();
     const host = mount(editor, store, scene, true);
-    await act(async () => editor.toolState.setInspectTool("angle"));
+    await click(q(host, '[data-action="inspect-angle"]'));
     expect(q(host, '[data-action="inspect-angle"]').getAttribute("aria-pressed")).toBe("true");
-    expect(q(host, '[data-readout="angle"]').textContent).toContain("Click three vertices");
+    expect(host.textContent).toContain("Click three vertices");
+    expect(host.querySelector('[data-readout="angle"]')).toBeNull();
     await act(async () => objectInfoOf(editor).set({ angle: [[4, 0, 0]] }));
     expect(q(host, '[data-readout="angle"]').textContent).toContain("1 of 3 points");
     await act(async () =>

@@ -10,7 +10,6 @@ import {
   pickOtherMesh,
   simplifyTargetFor,
 } from "../src/editor-core";
-import { inOneStep } from "../src/engine/ops/mesh-snapshot";
 
 function makeBoxGeometry(
   hx: number,
@@ -396,7 +395,7 @@ describe("ModelingCommands", () => {
     const a = addBox(editor, "LockedA", { cx: 0 });
     const b = addBox(editor, "UnlockedB", { cx: 3 });
 
-    editor.commands.scene.setLocked.execute(true, a.mesh);
+    editor.commands.scene.setLocked.execute(true, [a.mesh]);
     editor.select(a.mesh, false);
     editor.select(b.mesh, true);
 
@@ -432,7 +431,7 @@ describe("ModelingCommands", () => {
     expect(editor.document.getSnapshot().items).toHaveLength(2);
 
     // convexHull never mutates source meshes -> allowed even when sources are locked.
-    editor.commands.scene.setLocked.execute(true, b.mesh);
+    editor.commands.scene.setLocked.execute(true, [b.mesh]);
     expect(modeling.convexHull.canExecute({ sources: [a.mesh, b.mesh] })).toBe(true);
     await modeling.convexHull.execute({ sources: [a.mesh, b.mesh] });
     expect(editor.document.getSnapshot().items).toHaveLength(3);
@@ -442,39 +441,30 @@ describe("ModelingCommands", () => {
     expect(editor.document.getSnapshot().items).toHaveLength(2);
   });
 
-  it("unsubscribes onHistory when store.beginStep throws inside runInOneStep", async () => {
+  it("reports a step that cannot be opened, and leaves no edit behind", async () => {
     const { editor, store } = makeSceneEditor();
     const modeling = editor.commands.modeling;
     const box = addBox(editor, "BeginThrow");
     editor.select(box.mesh);
 
-    const unsubSpy = vi.fn();
-    const origOnHistory = store.onHistory.bind(store);
-    const onHistorySpy = vi.spyOn(store, "onHistory").mockImplementation((listener) => {
-      const realUnsub = origOnHistory(listener);
-      return () => {
-        unsubSpy();
-        realUnsub();
-      };
-    });
     const beginStepSpy = vi.spyOn(store, "beginStep").mockImplementationOnce(() => {
       throw new Error("Simulated beginStep failure");
     });
 
     try {
       await modeling.planeCut.execute({ axis: "y", offset: 0 });
-      expect(onHistorySpy).toHaveBeenCalledTimes(1);
-      expect(unsubSpy).toHaveBeenCalledTimes(1);
       expect(editor.busy).toBe(false);
+      expect(editor.edits.current).toBeNull();
       expect(modeling.state.getSnapshot().report?.error).toBe(true);
       expect(modeling.state.getSnapshot().report?.text).toContain("Simulated beginStep failure");
+      await modeling.planeCut.execute({ axis: "y", offset: 0 });
+      expect(modeling.state.getSnapshot().report?.error).not.toBe(true);
     } finally {
       beginStepSpy.mockRestore();
-      onHistorySpy.mockRestore();
     }
   });
 
-  it("cancels an open runInOneStep step immediately on editor.dispose() without double-cancelling", async () => {
+  it("cancels the open step immediately on editor.dispose(), once", async () => {
     const { editor, store } = makeSceneEditor();
     const modeling = editor.commands.modeling;
     const box = addBox(editor, "DisposeMidCut");
@@ -532,10 +522,7 @@ describe("ModelingCommands", () => {
     expect(historySnapshot(editor).steps).toHaveLength(stepsEmpty);
 
     // Select two faces on the box.
-    editor.toolState.updateWave6((w) => ({
-      ...w,
-      select: { ...w.select, selectedByMesh: { ...w.select.selectedByMesh, [box.id]: new Uint32Array([0, 1]) } },
-    }));
+    editor.document.setSelectedFaces(box.id, new Uint32Array([0, 1]));
     const beforeTris = countLiveTriangles(editor, box.mesh);
 
     // Locked mesh -> blocked.
@@ -561,22 +548,6 @@ describe("ModelingCommands", () => {
     editor.undo();
     expect(countLiveTriangles(editor, box.mesh)).toBe(beforeTris);
     expect(historySnapshot(editor).cursor).toBe(cursorBefore);
-  });
-
-  it("inOneStep does not call store.cancelStep when store.beginStep throws", async () => {
-    const { store } = makeSceneEditor();
-    const cancelSpy = vi.spyOn(store, "cancelStep");
-    const beginSpy = vi.spyOn(store, "beginStep").mockImplementationOnce(() => {
-      throw new Error("beginStep exploded");
-    });
-
-    try {
-      await expect(inOneStep(store, null, async () => 42)).rejects.toThrow("beginStep exploded");
-      expect(cancelSpy).toHaveBeenCalledTimes(0);
-    } finally {
-      beginSpy.mockRestore();
-      cancelSpy.mockRestore();
-    }
   });
 
   it("cancels boolean, batchBoolean, and planeCut cleanly on editor.dispose() without double-cancelling", async () => {

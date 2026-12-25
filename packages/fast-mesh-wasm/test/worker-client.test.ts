@@ -919,6 +919,32 @@ describe("WorkerScene", () => {
     expect(() => scene.commitFrame()).toThrow(/terminated/);
   });
 
+  it("raycast_over_the_named_meshes_alone", async () => {
+    const { scene } = await start();
+    const s = sphere([0, 0, 0]);
+    const t = sphere([3, 0, 0]);
+    const a = scene.addMesh(s.positions, s.indices);
+    const b = scene.addMesh(t.positions, t.indices);
+    const onA = scene.addMesh(s.positions, s.indices, { undoable: true });
+    const meets = async (meshes: readonly MeshHandle[], maxDistance?: number) =>
+      (await scene.inspect.raycast([-5, 0, 0.01], [1, 0, 0], { meshes, maxDistance }))?.mesh ?? null;
+    expect(await meets([a, b, onA])).toBe(a);
+    expect(await meets([b, onA])).toBe(onA);
+    expect(await meets([b])).toBe(b);
+    expect(await meets([b], 5)).toBeNull();
+    expect(await meets([])).toBeNull();
+    await settle(scene);
+
+    // Asked while the undo of its add is on its way: it is not in the way any more.
+    scene.undo();
+    expect(scene.has(onA)).toBe(true);
+    expect(await meets([b, onA])).toBe(b);
+    await settle(scene);
+    await expect(meets([b, onA])).rejects.toMatchObject({ code: "UNKNOWN_MESH" });
+    await expect(meets(b as never)).rejects.toMatchObject({ code: "INVALID_ARGUMENT" });
+    await expect(meets([{} as MeshHandle])).rejects.toMatchObject({ code: "INVALID_ARGUMENT" });
+  });
+
   it("three_adapter_works_on_worker_scene", async () => {
     const { scene } = await start();
     const s = sphere([0, 0, 0]);

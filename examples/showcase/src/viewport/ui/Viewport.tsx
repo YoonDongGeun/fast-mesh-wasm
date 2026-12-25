@@ -4,7 +4,7 @@
 // the store's frames. Colourings are drawn with fragment shading, so the
 // heatmap's boundaries are crisp, softened by the collision panel's slider.
 // With `hoverable` (Group mode) the vertex under the pointer is tracked in
-// `view.hover`, for the hover tip: through the engine's BVH raycast
+// `runtime.hover`, for the hover tip: through the engine's BVH raycast
 // (`scene.raycast`, async on the Worker), one at a time and at most every
 // HOVER_PERIOD_MS, never three's per-triangle `Mesh.raycast`. This file
 // composes the generic 3D scene; how it behaves (clicks, gizmo, camera,
@@ -20,9 +20,15 @@ import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import * as THREE from "three";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import type { Loader } from "../../io/loader";
-import { getInteractionCapabilitiesFromMask, getInteractionMask } from "../../editor-core/pointer-router";
 import { evaluateOverlayColor } from "../../engine/workbench-ops";
-import { EditorProvider, useDocument, useEditor, useToolState, useView } from "../../editor-core/react";
+import {
+  EditorProvider,
+  useDocument,
+  useEditor,
+  useToolTarget,
+  useToolViewport,
+  useView,
+} from "../../editor-core/react";
 import type { FocusRequest, GizmoMode, Item } from "../../editor-core/state/types";
 import {
   getMeshDisplayRegistry,
@@ -41,7 +47,7 @@ import { useViewportRuntime, ViewportRuntimeProvider } from "../ux/viewport-runt
 import { useCameraRequests, useOrbitCamera } from "../ux/use-camera-controller";
 import { useGizmoDrag, useMeshBindings } from "../ux/use-gizmo";
 import { useHoverRay } from "../ux/use-hover-ray";
-import { useMeshClick, usePressTracker, useSelectionClicks, useViewportSelectionTap } from "../ux/use-selection-clicks";
+import { useViewportSelectionTap } from "../ux/use-selection-clicks";
 
 export type { GizmoMode };
 
@@ -80,14 +86,6 @@ export function Viewport(props: {
   const focus = useView((s) => s.focusRequest);
   const resetView = useView((s) => s.resetViewTick);
   const edgeSoftness = useView((s) => s.edgeSoftness);
-  const brushPick = useToolState((s) => s.brushPick);
-  const picking = brushPick !== null && brushPick.point === null ? brushPick.mesh : null;
-  const onPickPoint = useCallback(
-    (mesh: MeshHandle, point: readonly [number, number, number]) =>
-      editor.toolState.setBrushPick({ mesh, point: [point[0], point[1], point[2]] }),
-    [editor],
-  );
-  const sculptMesh = useToolState((s) => s.sculpt?.mesh ?? null);
   const wireframe = useView((s) => s.wireframe);
   const store = useScene();
   const runtime = useViewportRuntime();
@@ -98,28 +96,19 @@ export function Viewport(props: {
   useEffect(() => editor.scene.attach(adapter), [adapter, editor]);
   const [selection, select] = useSelection();
   const multi = useDocument((s) => s.multi);
-  // Unified viewport interaction ownership (#307): primitive bitmask keeps
-  // `useSyncExternalStore` stable while aggregating capabilities across armed tools.
-  const interactionMask = useToolState(getInteractionMask);
-  const interaction = useMemo(() => getInteractionCapabilitiesFromMask(interactionMask), [interactionMask]);
-  const { onPick } = useSelectionClicks({
-    select,
-    selection,
-    ownsPointer: interaction.ownsPointer,
-    preservesSelectionOnClick: interaction.preservesSelectionOnClick,
-  });
+  const tool = useToolViewport();
+  const toolTarget = useToolTarget();
   const theme = useView((s) => s.theme);
-  const mpr = useToolState((s) => s.volumeMpr);
-  // The mesh shown as the scene volume instead of its surface, if any.
-  // Sculpting shows the surface: the armed mesh drops out of volume mode.
-  const volumeMesh = resolveVolumeDisplayMesh(items, selection, mpr, sculptMesh);
+  const mpr = useView((s) => s.volumeMpr);
+  // The mesh shown as the scene volume instead of its surface, if any: not
+  // the one whose surface a tool works on.
+  const volumeMesh = resolveVolumeDisplayMesh(items, selection, mpr, toolTarget);
   useViewportSelectionTap({
     store,
-    scene,
     select,
     volumeMesh,
-    ownsPointer: interaction.ownsPointer,
-    preservesSelectionOnClick: interaction.preservesSelectionOnClick,
+    ownsPointer: tool.takesClicks,
+    preservesSelectionOnClick: tool.keepsSelection,
   });
   const { bindings, onBind } = useMeshBindings();
   const selected = selection === null ? null : (bindings.get(selection) ?? null);
@@ -147,13 +136,7 @@ export function Viewport(props: {
           volumeShown={item.mesh === volumeMesh}
           secondary={item.mesh !== selection && multi.includes(item.mesh)}
           edgeSoftness={edgeSoftness}
-          onPick={onPick}
           onBind={onBind}
-          picking={picking === item.mesh}
-          onPickPoint={onPickPoint}
-          scene={scene}
-          sculpted={sculptMesh === item.mesh}
-          suppressClick
           wireframe={wireframe}
           bound={bindings.get(item.mesh) ?? null}
           renderOverlays={renderMeshOverlays}
@@ -163,14 +146,14 @@ export function Viewport(props: {
       <Controls
         adapter={adapter}
         items={items}
-        bound={interaction.suppressesGizmo || selectedItem?.locked ? null : selected}
+        bound={tool.hidesGizmo || selectedItem?.locked ? null : selected}
         mode={mode}
         focus={focus}
         resetView={resetView}
         radiusOf={radiusOf}
       />
       {hoverable ? <HoverRay scene={scene} /> : null}
-      <PickCursor picking={interaction.showsPickCursor} />
+      <PickCursor picking={tool.crosshair} />
       {renderSceneLayers?.({ scene, loader, items, selection, bindings, volumeMesh, radiusOf })}
     </ViewportRuntimeProvider>
   );
@@ -194,7 +177,7 @@ function FrameDriver() {
   return null;
 }
 
-/** A crosshair while a brush-center pick is armed. */
+/** A crosshair while a tool takes points of the meshes. */
 function PickCursor(props: { picking: boolean }) {
   const gl = useThree((s) => s.gl);
   useEffect(() => {
@@ -206,7 +189,7 @@ function PickCursor(props: { picking: boolean }) {
   return null;
 }
 
-/** A mesh drawn with `<FastMesh>`: click to select it, or to land an armed brush-center pick. */
+/** A mesh drawn with `<FastMesh>`. */
 function MeshView(props: {
   item: Item;
   selected: boolean;
@@ -215,15 +198,7 @@ function MeshView(props: {
   /** Shift-clicked after the primary: dimmer, and a Join source. */
   secondary: boolean;
   edgeSoftness: number;
-  onPick: (mesh: MeshHandle, additive: boolean) => void;
   onBind: (mesh: MeshHandle, bound: MeshBinding | null) => void;
-  picking: boolean;
-  onPickPoint: (mesh: MeshHandle, point: readonly [number, number, number]) => void;
-  scene: Scene | WorkerScene;
-  /** The sculpt brush is armed on this mesh: clicks paint, they never select or pick. */
-  sculpted: boolean;
-  /** True while sculpting or mask painting owns pointer clicks on this mesh. */
-  suppressClick: boolean;
   /** Lay the wireframe overlay over the shaded solid. */
   wireframe: boolean;
   /** The mesh's binding, once `<FastMesh onBind>` delivers it. */
@@ -236,20 +211,12 @@ function MeshView(props: {
     volumeShown,
     secondary,
     edgeSoftness,
-    onPick,
     onBind,
-    picking,
-    onPickPoint,
-    scene,
-    sculpted,
-    suppressClick,
     wireframe,
     bound,
     renderOverlays,
   } = props;
   const { document: doc } = useEditor();
-  // The armed inspect tool, if any: ruler and query clicks land here instead of selecting.
-  const tool = useToolState((s) => s.inspectTool);
   const globalShading = useView((s) => s.shadingMode);
   const creaseAngleDeg = useView((s) => s.creaseAngleDeg);
   const storeVisible = useStoreSelector((s) => meshState(s, item.mesh).desired.visible);
@@ -320,16 +287,6 @@ function MeshView(props: {
       }
     }
   });
-  const onClick = useMeshClick({
-    mesh: item.mesh,
-    scene,
-    tool,
-    picking,
-    sculpted,
-    suppressClick,
-    onPick,
-    onPickPoint,
-  });
   return (
     <>
       <FastMesh
@@ -338,9 +295,6 @@ function MeshView(props: {
         shading="fragment"
         edgeSoftness={edgeSoftness}
         visible={display.surfaceVisible}
-        // While sculpting this mesh or mask-painting the selected mesh a click means nothing
-        // here, and listening for one costs a per-triangle three raycast on every press and release.
-        onClick={sculpted || suppressClick ? undefined : onClick}
         onBind={(b) => onBind(item.mesh, b)}
       />
       {renderOverlays?.({ item, binding: bound, selected })}
@@ -415,7 +369,7 @@ function SurfaceFieldOverlay(props: { item: Item; bound: MeshBinding | null }) {
   return null;
 }
 
-/** The vertex under the pointer, into `view.hover` (`useHoverRay`), while Group mode hovers. */
+/** The vertex under the pointer, into `runtime.hover` (`useHoverRay`), while Group mode hovers. */
 function HoverRay(props: { scene: Scene | WorkerScene }) {
   useHoverRay(props.scene);
   return null;

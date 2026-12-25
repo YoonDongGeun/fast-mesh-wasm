@@ -314,6 +314,38 @@ pub struct SceneSurfacePathPoint {
     pub barycentric: [f32; 3],
 }
 
+/// Adds the mesh `id` to the candidates in `order` when the ray enters its
+/// padded world box within the bounds. `d` is a unit vector.
+fn push_ray_candidate(
+    order: &mut Vec<RayCandidate>,
+    id: MeshId,
+    e: &mut Entry,
+    origin: [f64; 3],
+    d: [f64; 3],
+    opts: &SceneRayOptions,
+) -> Result<()> {
+    // Empty meshes hold nothing: skip them before mapping the point, which
+    // may be out of f32 range in their local space.
+    let (wbox, mag) = cached_world_box(e);
+    if wbox.is_empty() {
+        return Ok(());
+    }
+    let lo = local_point(e, origin)?;
+    let dl = unscale_direction(&e.placement, d);
+    let dl32 = dl.map(|c| c as f32);
+    let err_dir = norm(std::array::from_fn(|k| f64::from(dl32[k]) - dl[k]));
+    let pad = query_pad(&e.placement, mag, &wbox, origin, lo.p, lo.err, err_dir);
+    if let Some(enter) = wbox.ray_enter(origin, d, pad, opts.min_t, opts.max_t) {
+        order.try_reserve(1).map_err(|_| oom())?;
+        let ray = Ray {
+            origin: lo.p,
+            dir: dl32,
+        };
+        order.push((enter, id, ray));
+    }
+    Ok(())
+}
+
 impl Scene {
     /// The nearest hit of a world ray over every mesh, with
     /// `opts.min_t <= t <= opts.max_t` in world distance. Equal `t` goes to
@@ -345,7 +377,40 @@ impl Scene {
         dir: [f64; 3],
         opts: &SceneRayOptions,
     ) -> Result<Option<SceneRayHit>> {
+        self.raycast_among(None, origin, dir, opts)
+    }
+
+    /// [`Scene::raycast`] over the meshes `ids` alone, in any order: the
+    /// others are neither hit nor in the way, not even one that lies exactly
+    /// on one of these. Without any there is no hit. Only the BVHs of these
+    /// meshes are brought up to date (§15.4).
+    ///
+    /// # Errors
+    /// [`SceneError::UnknownMesh`] for a stale id; then as for
+    /// [`Scene::raycast`], with [`SceneError::StaleBvh`] only for a stale
+    /// Manual mesh among these.
+    pub fn raycast_on(
+        &mut self,
+        ids: &[MeshId],
+        origin: [f64; 3],
+        dir: [f64; 3],
+        opts: &SceneRayOptions,
+    ) -> Result<Option<SceneRayHit>> {
+        self.raycast_among(Some(ids), origin, dir, opts)
+    }
+
+    /// The raycast over the meshes `only`, or over all of them.
+    fn raycast_among(
+        &mut self,
+        only: Option<&[MeshId]>,
+        origin: [f64; 3],
+        dir: [f64; 3],
+        opts: &SceneRayOptions,
+    ) -> Result<Option<SceneRayHit>> {
         self.drop_field_unit();
+        for &id in only.unwrap_or_default() {
+            self.entry(id)?;
+        }
         check_finite(origin, "ray origin must be finite")?;
         let d = unit_dir(dir)?;
         if opts.min_t.is_nan() || opts.max_t.is_nan() || opts.min_t > opts.max_t {
@@ -353,45 +418,38 @@ impl Scene {
                 "min_t and max_t must not be NaN, and min_t must not exceed max_t",
             ));
         }
-        self.prepare(None)?;
+        self.prepare(only)?;
         // The order buffer is reused across calls: taken out here and put
         // back cleared below, so queries after the first do not allocate.
         let mut order = std::mem::take(&mut self.order_ray);
-        let result = self.raycast_inner(&mut order, origin, d, opts);
+        let result = self.raycast_inner(&mut order, only, origin, d, opts);
         order.clear();
         self.order_ray = order;
         result
     }
 
-    /// [`Scene::raycast`] past its checks, over the reused `order` buffer.
+    /// [`Scene::raycast_among`] past its checks, over the reused `order`
+    /// buffer.
     fn raycast_inner(
         &mut self,
         order: &mut Vec<RayCandidate>,
+        only: Option<&[MeshId]>,
         origin: [f64; 3],
         d: [f64; 3],
         opts: &SceneRayOptions,
     ) -> Result<Option<SceneRayHit>> {
         // Broadphase: the meshes whose padded world box the ray enters within
         // the bounds, nearest entry first.
-        for (id, e) in self.entries.iter_mut() {
-            // Empty meshes hold nothing: skip them before mapping the
-            // point, which may be out of f32 range in their local space.
-            let (wbox, mag) = cached_world_box(e);
-            if wbox.is_empty() {
-                continue;
+        match only {
+            None => {
+                for (id, e) in self.entries.iter_mut() {
+                    push_ray_candidate(order, id, e, origin, d, opts)?;
+                }
             }
-            let lo = local_point(e, origin)?;
-            let dl = unscale_direction(&e.placement, d);
-            let dl32 = dl.map(|c| c as f32);
-            let err_dir = norm(std::array::from_fn(|k| f64::from(dl32[k]) - dl[k]));
-            let pad = query_pad(&e.placement, mag, &wbox, origin, lo.p, lo.err, err_dir);
-            if let Some(enter) = wbox.ray_enter(origin, d, pad, opts.min_t, opts.max_t) {
-                order.try_reserve(1).map_err(|_| oom())?;
-                let ray = Ray {
-                    origin: lo.p,
-                    dir: dl32,
-                };
-                order.push((enter, id, ray));
+            Some(ids) => {
+                for &id in ids {
+                    push_ray_candidate(order, id, self.entry_mut(id)?, origin, d, opts)?;
+                }
             }
         }
         if order.len() > 1 {
@@ -1455,6 +1513,49 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn raycast_on_sees_the_named_meshes_alone() {
+        let mut scene = Scene::new(SceneOptions::default());
+        // Three walls one behind the other, and a copy that lies on the middle one.
+        let ids: Vec<MeshId> = [1.0, 2.0, 3.0, 2.0]
+            .into_iter()
+            .map(|x| {
+                scene
+                    .add_mesh(wall(x, 1.0), MeshOptions::default())
+                    .unwrap()
+            })
+            .collect();
+        let [near, middle, far, copy] = ids[..] else {
+            unreachable!()
+        };
+        let (o, x) = ([0.0, 0.1, 0.2], [2.0, 0.0, 0.0]);
+        let all = SceneRayOptions::default();
+        let mut hit = |named: &[MeshId], opts: &SceneRayOptions| {
+            let hit = scene.raycast_on(named, o, x, opts).unwrap();
+            hit.map(|h| (h.mesh, h.t))
+        };
+        assert_eq!(hit(&[near, middle, far, copy], &all), Some((near, 1.0)));
+        assert_eq!(hit(&[copy, far, middle, near], &all), Some((near, 1.0)));
+        // Those that are not named are not in the way, a coincident one neither.
+        assert_eq!(hit(&[far], &all), Some((far, 3.0)));
+        assert_eq!(hit(&[far, copy], &all), Some((copy, 2.0)));
+        // Equal distances go to the lower id, in whatever order they are named.
+        assert_eq!(hit(&[copy, middle, copy], &all), Some((middle, 2.0)));
+        assert_eq!(hit(&[], &all), None);
+        let bounded = SceneRayOptions {
+            max_t: 2.5,
+            ..SceneRayOptions::default()
+        };
+        assert_eq!(hit(&[far], &bounded), None);
+
+        scene.remove_mesh(middle).unwrap();
+        assert_eq!(
+            scene.raycast_on(&[copy, middle], o, x, &all).err(),
+            Some(SceneError::UnknownMesh)
+        );
+        assert!(scene.raycast_on(&[copy], o, x, &all).unwrap().is_some());
+    }
+
+    #[test]
     fn closest_point_matches_phase3() {
         let (mut scene, ids) = three_cubes();
         let c2 = to_world(
@@ -1751,7 +1852,9 @@ pub(crate) mod tests {
                 .err(),
             stale
         );
+        assert_eq!(scene.raycast_on(&[lazy, manual], o, x, &ray).err(), stale);
         // Queries naming only other meshes still run.
+        assert!(scene.raycast_on(&[lazy], o, x, &ray).unwrap().is_some());
         assert!(scene.closest_point_on(lazy, o, &near).unwrap().is_some());
         assert_eq!(scene.intersects(lazy, lazy), Ok(true));
         // Once updated, the Manual mesh takes part again.

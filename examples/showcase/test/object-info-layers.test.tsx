@@ -29,7 +29,7 @@ import { objectInfoOf, type ObjectInfoState } from "../src/features/inspect/ux/o
 import { MAX_NORMAL_LINES } from "../src/features/inspect/ux/overlay-geometry";
 import { OBJECT_INFO_REFRESH_MS, objectInfoProbe } from "../src/features/inspect/ux/use-object-info";
 import { formatLength } from "../src/shared/ux/units";
-import { setDragging, view } from "../src/viewport/ux/view";
+import { defaultViewportRuntime as view } from "../src/viewport/ux/viewport-runtime";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -100,7 +100,7 @@ function boxMesh(): { positions: Float64Array; indices: Uint32Array } {
 async function setup(patch: Partial<ObjectInfoState>) {
   const scene = new Scene();
   const store = createSceneStore(scene);
-  const { editor } = createTestEditor();
+  const { editor } = createTestEditor({ store });
   const data = boxMesh();
   const item = editor.document.addMesh(store, {
     name: "part",
@@ -168,7 +168,7 @@ async function setup(patch: Partial<ObjectInfoState>) {
     await act(async () => root.unmount());
     editor.dispose();
     view.bindings = new Map();
-    setDragging(false);
+    view.setDragging(false);
     bound.dispose();
     store.dispose();
   });
@@ -227,7 +227,7 @@ function gizmo(scene: Scene, bound: ReturnType<typeof bindMesh>) {
   const setHeld = (held: boolean) => {
     controls.dragging = held;
     controls.dispatchEvent({ type: "dragging-changed", value: held });
-    setDragging(held);
+    view.setDragging(held);
   };
   return {
     press: () => setHeld(true),

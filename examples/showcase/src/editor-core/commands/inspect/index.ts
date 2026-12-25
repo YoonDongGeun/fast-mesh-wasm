@@ -1,5 +1,5 @@
-// Composes headless inspect & metrology commands directly over `EditorDocument`
-// (zero duplicate `ExternalStore`, zero `#reconcileHandles`).
+// The commands that inspect a mesh: surface fields, contours, measuring, fitted
+// primitives. What they find is kept in `EditorDocument`.
 import type { ContourSlice, FittedPrimitiveReport, MeasureResult, MeshHandle, Placement } from "fast-mesh-wasm";
 import type { AppliedSurfaceField } from "../../../engine/workbench-ops";
 import type { FieldSummary, Item } from "../../document/editor-document";
@@ -63,13 +63,7 @@ export class InspectCommands {
       isDisposed: () => this.#disposed,
       resolveLiveItem,
       resolveLiveTarget,
-      resolveMutableTarget: (mesh?: MeshHandle): Item | null => {
-        if (host.runner.busy) {
-          return null;
-        }
-        const target = resolveLiveTarget(mesh);
-        return target === null || target.locked ? null : target;
-      },
+      resolveTarget: (mesh?: MeshHandle) => (host.runner.busy ? null : resolveLiveTarget(mesh)),
     };
 
     this.#surfaceField = createSurfaceFieldCommands(deps);

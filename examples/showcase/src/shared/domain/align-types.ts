@@ -10,8 +10,6 @@ export interface LandmarkSet {
   fixed: MeshHandle;
   movingPoints: readonly Vec3[];
   fixedPoints: readonly Vec3[];
-  /** Whether canvas clicks add points (Esc stops it and keeps the points). */
-  picking: boolean;
 }
 
 /** A detected symmetry plane, kept in its mesh's local render frame. */

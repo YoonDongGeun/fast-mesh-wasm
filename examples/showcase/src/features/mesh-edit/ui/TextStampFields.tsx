@@ -2,20 +2,20 @@
 // Text: the text, its letter height, depth and letter spacing in the
 // display unit (the same text the Text dialog edits), and a line saying
 // what the stamp will do to the surface with the section's settings.
-import { useEditor, useToolState, useView } from "../../../editor-core/react";
+import { useEditor, useStoreSlice, useTool, useView } from "../../../editor-core/react";
 import { LengthInput } from "../../../shared/ui/LengthInput";
+import { StampTool } from "../tools/stamp-tool";
 import { textParamsProblem } from "../ux/text-mesh";
 import { textStampEffect } from "../ux/text-stamp";
-import { textDialogOf } from "../ux/text-dialog-state";
-import { updateText } from "../ux/use-text-tool";
 
 export function TextStampFields() {
   const editor = useEditor();
-  const place = useToolState((s) => s.wave6.printPrep.placeParams);
+  const tool = useTool(StampTool);
+  const stamp = useStoreSlice(tool, (s) => s);
   const units = useView((s) => s.units);
-  const t = place.text;
+  const t = stamp.text;
   const problem = textParamsProblem(t);
-  const effect = problem === null ? textStampEffect(place, units) : null;
+  const effect = problem === null ? textStampEffect(stamp, units) : null;
   const note = problem ?? effect?.text ?? null;
   return (
     <div data-modeling-place-text>
@@ -27,7 +27,7 @@ export function TextStampFields() {
             spellCheck={false}
             value={t.text}
             data-modeling-place-text-value
-            onChange={(e) => updateText(editor.toolState, { text: e.currentTarget.value })}
+            onChange={(e) => tool.setText({ text: e.currentTarget.value })}
           />
         </label>
         <label className="field">
@@ -37,7 +37,7 @@ export function TextStampFields() {
             unit={units}
             min={0}
             data-modeling-place-text-size
-            onMm={(mm) => updateText(editor.toolState, { size: mm })}
+            onMm={(mm) => tool.setText({ size: mm })}
           />
         </label>
       </div>
@@ -49,7 +49,7 @@ export function TextStampFields() {
             unit={units}
             min={0}
             data-modeling-place-text-depth
-            onMm={(mm) => updateText(editor.toolState, { depth: mm })}
+            onMm={(mm) => tool.setText({ depth: mm })}
           />
         </label>
         <label className="field">
@@ -59,10 +59,10 @@ export function TextStampFields() {
             unit={units}
             min={0}
             data-modeling-place-text-spacing
-            onMm={(mm) => updateText(editor.toolState, { spacing: mm })}
+            onMm={(mm) => tool.setText({ spacing: mm })}
           />
         </label>
-        <button type="button" data-modeling-place-text-dialog onClick={() => textDialogOf(editor).open()}>
+        <button type="button" data-modeling-place-text-dialog onClick={() => editor.openTool("text")}>
           Text…
         </button>
       </div>

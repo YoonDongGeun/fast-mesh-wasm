@@ -5,7 +5,6 @@ import type { MeshHandle, Vec3 } from "fast-mesh-wasm";
 import { describe, expect, it } from "vitest";
 import type { Item } from "../src/editor-core/state/types";
 import {
-  ALIGN_COMMANDS,
   addLandmark,
   completePairs,
   formatNormal,
@@ -40,7 +39,6 @@ const close = (a: readonly number[], b: readonly number[], digits = 9) => {
 describe("landmark pairs", () => {
   it("alternates_moving_then_fixed_and_counts_complete_pairs", () => {
     let set = startLandmarks(moving, fixed);
-    expect(set.picking).toBe(true);
     expect(nextLandmarkSide(set)).toBe("moving");
     set = addLandmark(set, [1, 0, 0]);
     expect(nextLandmarkSide(set)).toBe("fixed");
@@ -73,14 +71,14 @@ describe("landmark pairs", () => {
 
   it("prompts_for_the_side_and_pair_number", () => {
     let set = startLandmarks(moving, fixed);
-    expect(landmarkPrompt(set, "A", "B")).toBe("Pair 1: click a point on the moving mesh (A).");
+    expect(landmarkPrompt(set, "A", "B")).toBe("Pair 1: click a point on the moving mesh (A)");
     set = addLandmark(set, [0, 0, 0]);
-    expect(landmarkPrompt(set, "A", "B")).toBe("Pair 1: click the matching point on the fixed mesh (B).");
+    expect(landmarkPrompt(set, "A", "B")).toBe("Pair 1: click the matching point on the fixed mesh (B)");
     set = addLandmark(set, [0, 0, 0]);
-    expect(landmarkPrompt(set, "A", "B")).toBe("Pair 2: click a point on the moving mesh (A).");
+    expect(landmarkPrompt(set, "A", "B")).toBe("Pair 2: click a point on the moving mesh (A)");
   });
 
-  it("puts_complete_pairs_in_the_world_and_measures_them", () => {
+  it("pairs_the_points_that_have_a_match_and_measures_them_in_the_world", () => {
     let set = startLandmarks(moving, fixed);
     for (const [m, f] of [
       [
@@ -99,11 +97,13 @@ describe("landmark pairs", () => {
       set = addLandmark(addLandmark(set, m), f);
     }
     set = addLandmark(set, [9, 9, 9]); // an unmatched point is left out
+    expect(landmarkPairs(set)).toEqual([
+      { source: [0, 0, 0], target: [1, 0, 0] },
+      { source: [1, 0, 0], target: [2, 0, 0] },
+      { source: [0, 1, 0], target: [1, 1, 0] },
+    ]);
     // The moving mesh sits 1 along +X, its origin at (5, 0, 0): local p is world p + (6, 0, 0).
     const movingMatrix = placementMatrix({ rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [1, 0, 0] }, [5, 0, 0]);
-    const pairs = landmarkPairs(set, movingMatrix, IDENTITY);
-    expect(pairs).toHaveLength(3);
-    expect(pairs[0]).toEqual({ source: [6, 0, 0], target: [1, 0, 0] });
     expect(landmarkResiduals(set, movingMatrix, IDENTITY)).toEqual([5, 5, 5]);
     expect(landmarkResiduals(set, IDENTITY, IDENTITY)).toEqual([1, 1, 1]);
   });
@@ -261,9 +261,5 @@ describe("reports and picks", () => {
     expect(resolveMesh(items, other, fixed)).toBe(fixed);
     expect(resolveMesh(items, null, other)).toBe(moving);
     expect(resolveMesh([], null, null)).toBeNull();
-  });
-
-  it("names_a_panel_action_per_command", () => {
-    expect(ALIGN_COMMANDS.map((c) => c.action)).toEqual(["landmarks-pick", "multistage-run", "symmetry-detect"]);
   });
 });

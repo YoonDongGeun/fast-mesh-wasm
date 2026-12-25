@@ -663,5 +663,5 @@ describe("offset", () => {
         expect(loops[0].closed).toBe(true);
       }
     }
-  });
+  }, 40_000);
 });

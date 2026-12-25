@@ -8,11 +8,11 @@ import type {
   MeshHandle,
   RegisterResult,
 } from "fast-mesh-wasm";
+import { ExternalStore } from "fast-mesh-wasm/editor";
 import type { MultistageAlignResult } from "../../../engine/workbench-ops";
 import type { SymmetryPlaneShown } from "../../../shared/domain/align-types";
 import type { SignedAxis, UpAxis } from "../../../shared/domain/placement-math";
 import type { Item } from "../../document/editor-document";
-import { ExternalStore } from "../../state/external-store";
 import type { CommandContext } from "../define-command";
 
 /** Narrow structural host satisfied by `Editor`. */
@@ -56,6 +56,7 @@ export interface MultistageAlignCommandOptions {
 }
 
 export interface LandmarkAlignCommandOptions {
+  /** Each point in the coordinates of its own mesh (`source` of the moving one, `target` of the fixed one). */
   readonly pairs: readonly LandmarkPair[];
   readonly moving?: MeshHandle;
   readonly fixed?: MeshHandle;
@@ -99,7 +100,8 @@ export interface TransformCommandDeps {
   liveItems(): Item[];
   resolveLiveItem(mesh: MeshHandle | null | undefined): Item | null;
   resolveLiveTarget(mesh?: MeshHandle): Item | null;
-  resolveMutableTarget(mesh?: MeshHandle): Item | null;
+  /** The mesh a command is to change: {@link resolveLiveTarget}, but none while another command runs. */
+  resolveTarget(mesh?: MeshHandle): Item | null;
 }
 
 export function errorMessage(error: unknown): string {

@@ -1,0 +1,5 @@
+   76 repair A captureStrokeState onlyIfMissing=false
+   92 repair A grab center=[-0.0684 0.173 0.9805] direction=[0.1707 -0.1569 0] radius=0.3 falloff=smooth strength=1 method=sphere fromStroke=true adaptiveReach=true
+  100 repair A grab center=[-0.0684 0.173 0.9805] direction=[0.3413 -0.2523 0]
+  116 repair A grab center=[-0.0684 0.173 0.9805] direction=[0.512 -0.2608 0]
+  132 repair A grab center=[-0.0684 0.173 0.9805] direction=[0.6827 -0.2078 0]

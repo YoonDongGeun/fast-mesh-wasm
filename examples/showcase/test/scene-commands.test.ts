@@ -233,7 +233,7 @@ describe("SceneCommands", () => {
 
     // Add a locked third item; remove on all 3 skips locked item and removes the 2 unlocked in 1 step.
     const itemC = addTet(editor, "LockedC");
-    editor.commands.scene.setLocked.execute(true, itemC.mesh);
+    editor.commands.scene.setLocked.execute(true, [itemC.mesh]);
     editor.select(itemA.mesh, false);
     editor.select(copy!.mesh, true);
     editor.select(itemC.mesh, true);
@@ -261,11 +261,8 @@ describe("SceneCommands", () => {
     const b = addTet(editor, "B");
     const c = addTet(editor, "C");
 
-    // createGroup with explicit members
     editor.commands.scene.createGroup.execute("Upper", [a.mesh, b.mesh]);
-    // createGroup defaulting to checks
-    editor.document.toggleCheck(c.mesh, true);
-    editor.commands.scene.createGroup.execute("Lower");
+    editor.commands.scene.createGroup.execute("Lower", [c.mesh]);
 
     const groupsAfterCreate = editor.document.getSnapshot().meshGroups;
     expect(groupsAfterCreate).toHaveLength(2);

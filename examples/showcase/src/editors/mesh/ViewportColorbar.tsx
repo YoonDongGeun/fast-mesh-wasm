@@ -1,7 +1,7 @@
 // Persistent floating 3D Viewport Distance / Color Map Colorbar Legend (#299):
 // Displays calibrated numeric scale ticks whenever an Analyze Group heatmap,
 // Collision Pair/Group heatmap, or Inspect Color Map is active.
-import { useDocument, useToolState, useView } from "../../editor-core/react";
+import { useDocument, useEditor, useStoreSlice, useView } from "../../editor-core/react";
 import { meshScale } from "../../features/collision/ux/collision-math";
 import { liveMembers } from "../../features/collision/ux/groups";
 import { formatLengthValue } from "../../shared/ux/units";
@@ -10,12 +10,12 @@ const CONTACT_GRADIENT =
   "linear-gradient(to top, #b91c1c 0%, #ef4444 25%, #f8fafc 50%, #22c55e 75%, #2563eb 100%)";
 
 export function ViewportColorbar() {
-  const activeColorbar = useToolState((s) => s.activeColorbar);
-  const activeTool = useView((s) => s.activeTool);
+  const activeColorbar = useDocument((s) => s.activeColorbar);
+  const activeTool = useStoreSlice(useEditor().toolbox, (s) => s.tool);
   const items = useDocument((s) => s.items);
   const meshGroups = useDocument((s) => s.meshGroups);
   const collision = useDocument((s) => s.collision);
-  const collisionMode = useToolState((s) => s.collisionMode);
+  const collisionMode = useDocument((s) => s.collisionMode);
   const group = useDocument((s) => s.group);
   const heatmap = useView((s) => s.heatmapParams);
   const units = useView((s) => s.units);

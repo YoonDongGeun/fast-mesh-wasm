@@ -1,7 +1,7 @@
 // Primary 1-click Auto Heal CTA, quick repair icon cards, and advanced
 // auto-heal preset controls (#295), bound directly to `editor.commands.repair`.
 import type { AutoRepairPreset, MeshHandle, SelfIntersectionMode } from "fast-mesh-wasm";
-import { useEditor, useEditorStore } from "../../../editor-core/react";
+import { useEditor, useStoreSlice } from "../../../editor-core/react";
 import { Icon } from "../../../shared/ui/Icons";
 import {
   type AnalysisSummary,
@@ -20,7 +20,7 @@ export function RepairQuickActionsSection(props: {
   const { mesh, summary: s, checkSelfIntersections, onAfterAutoRepair, disabled } = props;
   const editor = useEditor();
   const cmd = editor.commands.repair;
-  const options = useEditorStore(cmd.state, (snap) => snap);
+  const options = useStoreSlice(cmd.state, (snap) => snap);
 
   return (
     <div className="ops repair-auto-card">

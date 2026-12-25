@@ -1,5 +1,5 @@
-// Composes headless repair commands backed by `EditorDocument`, `RepairStateStore`,
-// and `CommandRunner` (zero manual Rust 0-change `markNoOp()` guards).
+// The commands that repair meshes. The numbers they go by and their last reports
+// are in `RepairStateStore`, the analysis they start from in `EditorDocument`.
 import type {
   AutoRepairReport,
   BridgeStats,
@@ -10,10 +10,10 @@ import type {
   RepairOp,
   RepairReport,
 } from "fast-mesh-wasm";
+import type { ExternalStore } from "fast-mesh-wasm/editor";
 import type { WrapRunResult } from "../../../engine/workbench-ops";
 import { hullSources } from "../../../shared/domain/repair-metrics";
 import type { Item } from "../../document/editor-document";
-import type { ExternalStore } from "../../state/external-store";
 import { inspect } from "../../state/readouts";
 import type { AsyncEditorCommand } from "../define-command";
 import { createAutoRepairCommand } from "./auto-repair";
@@ -34,6 +34,7 @@ import {
   type RepairCommandState,
   type RepairReportLine,
   RepairStateStore,
+  type RepairStep,
   type WrapCommandOptions,
   type WrapSizing,
 } from "./state";
@@ -81,7 +82,7 @@ export class RepairCommands {
       units: () => host.view.getSnapshot().units,
       resolveTarget: (mesh) => this.#resolveTarget(mesh),
       resolveWrapSources: (handles) => this.#resolveWrapSources(handles),
-      run: (id, label, detailTarget, fn) => this.#run(id, label, detailTarget, fn),
+      run: (step, fn) => this.#run(step, fn),
     };
 
     const opsAndHoles = createRepairOpsAndHolesCommands(deps);
@@ -139,8 +140,7 @@ export class RepairCommands {
 
   #resolveTarget(mesh?: MeshHandle): Item | null {
     if (this.#host.runner.busy) return null;
-    const target = mesh !== undefined ? this.#resolveLiveItem(mesh) : this.#resolveLiveItem(this.#host.selectedItem?.mesh);
-    return target === null || target.locked ? null : target;
+    return this.#resolveLiveItem(mesh !== undefined ? mesh : this.#host.selectedItem?.mesh);
   }
 
   #resolveWrapSources(handles?: readonly MeshHandle[]): Item[] | null {
@@ -185,20 +185,19 @@ export class RepairCommands {
   }
 
   #run<T>(
-    id: string,
-    label: string,
-    detailTarget: Item,
+    { id, label, target, changes }: RepairStep,
     fn: () => Promise<{ value: T; reportMesh: MeshHandle; line: string; healerDelta?: HealerDeltaLine }>,
   ): Promise<T | undefined> {
     return this.#host.runner.run(
       {
         id,
         label,
-        detail: detailTarget.name,
+        detail: target.name,
+        changes,
         onError: (err) => {
           if (!this.#disposed) {
             const line = `${label} failed: ${errorMessage(err)}`;
-            this.#state.update({ report: { mesh: detailTarget.mesh, line, failed: true }, healerDelta: null });
+            this.#state.update({ report: { mesh: target.mesh, line, failed: true }, healerDelta: null });
             inspect.repair.report = line;
           }
         },

@@ -3,18 +3,16 @@
 // section's contours out to DXF/SVG and the collision summary out to CSV,
 // each failure kept as the panel's message.
 //
-// Mesh encoding reuses `load/export`'s `exportMeshBytes`/`downloadMesh` (the
-// #104 encoders); contours and the report reuse `load/report`'s pure builders
+// Mesh encoding reuses `io/export`'s `exportMeshBytes`/`downloadMesh` (the
+// #104 encoders); contours and the report reuse `io/report`'s pure builders
 // (unit-tested, no `document`). The row and contour builders here are shared
 // with the test hook's headless exports.
-import type { MeshHandle, Scene, SectionPlane } from "fast-mesh-wasm";
+import type { MeshHandle, Scene } from "fast-mesh-wasm";
 import { useScene, useSelection } from "fast-mesh-wasm/react";
-import type { SceneStore } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useState } from "react";
-import type { Item } from "../../../editor-core/document/types";
-import { useDocument, useToolState, useView } from "../../../editor-core/react";
-import type { InspectSection } from "../../../editor-core/state/types";
+import type { InspectSection, Item } from "../../../editor-core/document/types";
+import { useDocument, useView } from "../../../editor-core/react";
 import { downloadMesh, type MeshExportFormat } from "../../../io/export";
 import {
   type CollisionCsvRow,
@@ -91,7 +89,7 @@ export function useExportActions(
 } {
   const store = useScene();
   const items = useDocument((s) => s.items);
-  const section = useToolState((s) => s.inspectSection);
+  const section = useDocument((s) => s.inspectSection);
   const pair = useDocument((s) => s.collision);
   const units = useView((s) => s.units);
   const [selection] = useSelection();

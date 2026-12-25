@@ -89,29 +89,20 @@ describe("EditorRegistry & Editor switching", () => {
     expect(getEditor("pointcloud")).toBeUndefined();
   });
 
-  it("tracks activeEditor, activeTool toggle, and clears planeCutPreview when leaving planeCut via Editor", () => {
+  it("tracks activeEditor and toggles the open tool", () => {
     const { editor } = createTestEditor();
     expect(editor.view.getSnapshot().activeEditor).toBe("mesh");
-    expect(editor.view.getSnapshot().activeTool).toBeNull();
+    expect(editor.toolbox.getSnapshot().tool).toBeNull();
 
     editor.view.setActiveEditor("voxel");
     expect(editor.view.getSnapshot().activeEditor).toBe("voxel");
 
     editor.toggleTool("planeCut");
-    expect(editor.view.getSnapshot().activeTool).toBe("planeCut");
+    expect(editor.toolbox.getSnapshot().tool).toBe("planeCut");
 
-    editor.toolState.setPlaneCutPreview({
-      mesh: {} as never,
-      axis: "z",
-      offset: 4,
-      customNormal: [0, 0, 1],
-    });
-    expect(editor.toolState.getSnapshot().planeCutPreview?.offset).toBe(4);
-
-    // Toggling the same tool closes it and clears planeCutPreview via ToolManager
+    // Toggling the same tool closes it.
     editor.toggleTool("planeCut");
-    expect(editor.view.getSnapshot().activeTool).toBeNull();
-    expect(editor.toolState.getSnapshot().planeCutPreview).toBeNull();
+    expect(editor.toolbox.getSnapshot().tool).toBeNull();
     editor.dispose();
   });
 

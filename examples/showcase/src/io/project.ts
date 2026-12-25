@@ -596,13 +596,24 @@ export function collectProject(store: SceneStore, app: ProjectAppPort): ProjectD
  * Reopens a project doc: replaces every mesh, section and kept polyline with the doc's.
  * Source volumes are not stored (tens of megabytes), so reopened meshes keep
  * their isosurface geometry but lose their volume link (`volumeId`).
+ *
+ * Nothing brings the old session back, so this is no edit: the undo history
+ * starts over. Call it when no edit is open or landing (`edits.whenIdle`).
  */
 export function restoreProject(store: SceneStore, app: ProjectAppPort, doc: ProjectDoc): void {
+  store.clearHistory();
+  try {
+    replaceSession(store, app, doc);
+  } finally {
+    // Placing the meshes was a step each: undoing one would only misplace it.
+    store.clearHistory();
+  }
+}
+
+function replaceSession(store: SceneStore, app: ProjectAppPort, doc: ProjectDoc): void {
   for (const item of [...app.getSnapshot().items]) {
     app.removeMesh(store, item, { undoable: false });
   }
-  // Nor can undo bring back a mesh removed before.
-  (store.scene as { clearHistory?: () => void }).clearHistory?.();
   for (const section of [...store.getSnapshot().sections.keys()]) {
     store.removeSection(section);
   }

@@ -1,5 +1,5 @@
 use crate::channel::Channel;
-use crate::column::ColumnPatch;
+use crate::column::{ColumnPatch, try_reserve_exact};
 use crate::{Mesh, Result, StoreError, TriangleId, VertexId};
 
 /// What an edit, undo or redo changed. All lists are sorted and free of duplicates.
@@ -175,6 +175,11 @@ fn difference(a: &[u32], b: &[u32]) -> Vec<u32> {
         .collect()
 }
 
+/// Elements of both `a` and `b` (both sorted, duplicate-free).
+fn common(a: &[u32], b: &[u32]) -> Vec<u32> {
+    difference(a, &difference(a, b))
+}
+
 /// Net added and removed slots of two consecutive change sets, plus the slots that
 /// were removed and then added again.
 fn merge_slots(
@@ -185,7 +190,7 @@ fn merge_slots(
 ) -> (Vec<u32>, Vec<u32>, Vec<u32>) {
     let added = union(&difference(add1, rem2), &difference(add2, rem1));
     let removed = union(&difference(rem1, add2), &difference(rem2, add1));
-    let reborn = difference(rem1, &difference(rem1, add2));
+    let reborn = common(rem1, add2);
     (added, removed, reborn)
 }
 
@@ -408,6 +413,108 @@ impl Patch {
         Ok(self.changes.clone().inverted())
     }
 
+    /// Takes in `later`, the patch of the edit made right after this one, so that
+    /// this patch does both at once; `later` is left empty. For edits that are
+    /// undone and redone together: apart, each keeps every value it wrote, however
+    /// often the same one is written.
+    ///
+    /// Slots that this patch created and `later` removed go back to the free lists
+    /// of `mesh` at once, as if both were one transaction: neither the undo nor the
+    /// redo of the merged patch needs them.
+    ///
+    /// Returns `false`, with both patches as before, when one would hold more than
+    /// twice what the two hold: an edit in between that was undone leaves its new
+    /// slots behind, and one patch would have a value for each of them.
+    ///
+    /// Call it while both patches are applied, or both undone, and before either is
+    /// released (see [`Patch::release`]).
+    ///
+    /// # Errors
+    /// [`StoreError::PatchMismatch`] when one is of another mesh or `later` does not
+    /// follow this patch, [`StoreError::StalePatch`] when the mesh was compacted
+    /// since, and [`StoreError::OutOfMemory`]. Both patches are then as before.
+    pub fn merge(&mut self, later: &mut Patch, mesh: &mut Mesh) -> Result<bool> {
+        if self.mesh_uid != mesh.uid || later.mesh_uid != mesh.uid {
+            return Err(StoreError::PatchMismatch);
+        }
+        if self.epoch != mesh.epoch || later.epoch != mesh.epoch {
+            return Err(StoreError::StalePatch);
+        }
+        if later.base_revision != self.revision {
+            return Err(StoreError::PatchMismatch);
+        }
+        if self.gap_bytes(later) > self.byte_size() + later.byte_size() {
+            return Ok(false);
+        }
+        // Phase A (the only fallible step): the merged vectors, or room for them.
+        let positions = self.positions.prepare_merge(&later.positions)?;
+        let triangles = self.triangles.prepare_merge(&later.triangles)?;
+        let vertex_live = self.vertex_live.prepare_merge(&later.vertex_live)?;
+        let triangle_live = self.triangle_live.prepare_merge(&later.triangle_live)?;
+        let vertex_refs = self.vertex_refs.prepare_merge(&later.vertex_refs)?;
+        let mut channels = Vec::new();
+        try_reserve_exact(&mut channels, later.channel_data.len())?;
+        for (id, p) in &later.channel_data {
+            let mine = self.channel_data.iter_mut().find(|(i, _)| i == id);
+            channels.push(match mine {
+                Some((_, mine)) => mine.prepare_merge(p)?,
+                None => None,
+            });
+        }
+        try_reserve_exact(&mut self.channel_data, later.channel_data.len())?;
+        try_reserve_exact(&mut later.dropped_channels, self.dropped_channels.len())?;
+
+        // Phase B: from here on nothing can fail.
+        self.positions
+            .merge(std::mem::take(&mut later.positions), positions);
+        self.triangles
+            .merge(std::mem::take(&mut later.triangles), triangles);
+        self.vertex_live
+            .merge(std::mem::take(&mut later.vertex_live), vertex_live);
+        self.triangle_live
+            .merge(std::mem::take(&mut later.triangle_live), triangle_live);
+        self.vertex_refs
+            .merge(std::mem::take(&mut later.vertex_refs), vertex_refs);
+        for ((id, p), prepared) in later.channel_data.drain(..).zip(channels) {
+            match self.channel_data.iter_mut().find(|(i, _)| *i == id) {
+                Some((_, mine)) => mine.merge(p, prepared),
+                None => self.channel_data.push((id, p)),
+            }
+        }
+        // An undo brings them back in this order: a channel dropped later may have
+        // the name of one dropped earlier, which is then the one that stays.
+        later.dropped_channels.append(&mut self.dropped_channels);
+        self.dropped_channels = std::mem::take(&mut later.dropped_channels);
+        self.dropped_bytes += std::mem::take(&mut later.dropped_bytes);
+        let changes = std::mem::take(&mut later.changes);
+        mesh.release_vertices(&common(
+            &self.changes.vertices_added,
+            &changes.vertices_removed,
+        ));
+        mesh.release_triangles(&common(
+            &self.changes.triangles_added,
+            &changes.triangles_removed,
+        ));
+        self.changes.merge(&changes);
+        self.revision = later.revision;
+        later.base_revision = later.revision;
+        Ok(true)
+    }
+
+    /// The bytes that a merge with `later` adds to what the two hold.
+    fn gap_bytes(&self, later: &Patch) -> usize {
+        let channels = later.channel_data.iter().map(|(id, p)| {
+            let mine = self.channel_data.iter().find(|(i, _)| i == id);
+            mine.map_or(0, |(_, mine)| mine.gap_bytes(p))
+        });
+        self.positions.gap_bytes(&later.positions)
+            + self.triangles.gap_bytes(&later.triangles)
+            + self.vertex_live.gap_bytes(&later.vertex_live)
+            + self.triangle_live.gap_bytes(&later.triangle_live)
+            + self.vertex_refs.gap_bytes(&later.vertex_refs)
+            + channels.sum::<usize>()
+    }
+
     /// Returns the slots this patch reserves to the mesh's free lists, for a patch
     /// that is dropped without being undone or redone again: the removed slots for
     /// [`PatchSide::Undoable`], the created slots for [`PatchSide::Redoable`].
@@ -465,7 +572,7 @@ impl Patch {
 #[cfg(test)]
 mod tests {
     use crate::column::fail_allocations_after;
-    use crate::{ChangeSet, ChannelDesc, Mesh, PatchSide, StoreError};
+    use crate::{ChangeSet, ChannelDesc, Mesh, Patch, PatchSide, StoreError};
 
     fn quad() -> Mesh {
         Mesh::from_buffers(
@@ -535,6 +642,183 @@ mod tests {
                 ("d".to_string(), vec![1, 2])
             ]
         );
+    }
+
+    /// Two edits of a quad with a channel `c` and UVs, in a row: the second
+    /// removes a vertex and a triangle the first made, takes back a move and
+    /// drops the UVs.
+    fn two_edits() -> (Mesh, Patch, Patch) {
+        let mut m = quad();
+        m.add_channel(ChannelDesc::source("c", 1)).unwrap();
+        m.add_uvs(&[0., 0., 1., 0., 1., 1., 0., 1.]).unwrap();
+        let mut tx = m.begin_edit();
+        let v = tx.add_vertices(&[[5.; 3], [6.; 3]]).unwrap();
+        let t = tx.add_triangles(&[[0, 1, v[0]], [1, 2, v[1]]]).unwrap();
+        tx.set_positions(&[2, 0], &[[7.; 3], [8.; 3]]).unwrap();
+        tx.write_channel("c", &[3], &[3.]).unwrap();
+        let first = tx.commit().unwrap();
+        assert_eq!((&v[..], &t[..]), (&[4, 5][..], &[2, 3][..]));
+        let mut tx = m.begin_edit();
+        tx.remove_triangles(&[2, 0]).unwrap();
+        tx.remove_vertices(&[4]).unwrap();
+        tx.set_positions(&[2, 1], &[[1., 1., 0.], [9.; 3]]).unwrap();
+        tx.write_channel("c", &[1, 3], &[1., 4.]).unwrap();
+        tx.drop_channel("uv").unwrap();
+        let second = tx.commit().unwrap();
+        (m, first, second)
+    }
+
+    /// What of a mesh can be read, dead slots included.
+    #[derive(Debug, PartialEq)]
+    struct Contents {
+        positions: Vec<[f32; 3]>,
+        triangles: Vec<[u32; 3]>,
+        c: Vec<f32>,
+        uvs: Option<Vec<f32>>,
+    }
+
+    fn contents(m: &Mesh) -> Contents {
+        Contents {
+            positions: m.positions().to_vec(),
+            triangles: m.triangles().to_vec(),
+            c: m.channel("c").unwrap().to_vec(),
+            uvs: m.uvs().map(<[f32]>::to_vec),
+        }
+    }
+
+    #[test]
+    fn merging_two_patches_does_both_at_once() {
+        let (mut m, mut first, mut second) = two_edits();
+        let bytes = first.byte_size() + second.byte_size();
+        let (base, revision) = (first.base_revision(), second.revision());
+        let after = contents(&m);
+        assert!(m.free_vertex_slots().is_empty() && m.free_triangle_slots().is_empty());
+        assert_eq!(first.merge(&mut second, &mut m), Ok(true));
+        assert!(second.is_empty() && second.changes().is_empty());
+        assert_eq!(second.byte_size(), 0);
+        assert!(first.byte_size() < bytes);
+        assert_eq!((first.base_revision(), first.revision()), (base, revision));
+        // Made and removed again: of use to nobody.
+        assert_eq!(m.free_vertex_slots(), &[4]);
+        assert_eq!(m.free_triangle_slots(), &[2]);
+        let c = first.changes();
+        assert_eq!(
+            (&c.vertices_added[..], &c.vertices_removed[..]),
+            (&[5][..], &[][..])
+        );
+        assert_eq!(
+            (&c.triangles_added[..], &c.triangles_removed[..]),
+            (&[3][..], &[0][..])
+        );
+        assert_eq!(c.vertices_moved, vec![0, 1, 2]);
+        assert_eq!(c.channels_toggled, vec!["uv".to_string()]);
+
+        first.revert(&mut m).unwrap();
+        assert_eq!((m.vertex_count(), m.triangle_count()), (4, 2));
+        assert_eq!(m.position(2), Some([1., 1., 0.]));
+        assert_eq!(m.position(1), Some([1., 0., 0.]));
+        assert_eq!(&m.channel("c").unwrap()[..4], &[0.; 4]);
+        assert_eq!(&m.uvs().unwrap()[..8], &[0., 0., 1., 0., 1., 1., 0., 1.]);
+        first.apply(&mut m).unwrap();
+        assert_eq!(contents(&m), after);
+        first.release(&mut m, PatchSide::Undoable);
+        assert_eq!(m.free_triangle_slots(), &[2, 0]);
+        assert_eq!(m.channels.len(), 1, "the dropped channel is gone for good");
+    }
+
+    #[test]
+    fn a_merged_patch_brings_back_the_channel_that_was_there_first() {
+        let mut m = quad();
+        m.add_uvs(&[1.; 8]).unwrap();
+        let drop = |m: &mut Mesh| {
+            let mut tx = m.begin_edit();
+            tx.drop_channel("uv").unwrap();
+            tx.commit().unwrap()
+        };
+        let mut first = drop(&mut m);
+        m.add_uvs(&[2.; 8]).unwrap();
+        let mut second = drop(&mut m);
+        assert_eq!(first.merge(&mut second, &mut m), Ok(true));
+        first.revert(&mut m).unwrap();
+        assert_eq!(m.uvs(), Some(&[1.; 8][..]));
+        assert_eq!(m.channels.len(), 1);
+        first.apply(&mut m).unwrap();
+        assert_eq!(m.uvs(), None);
+    }
+
+    #[test]
+    fn only_patches_in_a_row_on_one_mesh_merge() {
+        let (mut m, mut first, mut second) = two_edits();
+        let mismatch = Err(StoreError::PatchMismatch);
+        assert_eq!(second.merge(&mut first, &mut m), mismatch);
+        assert_eq!(first.merge(&mut second, &mut quad()), mismatch);
+        let (_, _, mut other) = two_edits();
+        assert_eq!(first.merge(&mut other, &mut m), mismatch);
+        m.compact().unwrap();
+        let stale = Err(StoreError::StalePatch);
+        assert_eq!(first.merge(&mut second, &mut m), stale);
+    }
+
+    /// An edit in between that was undone leaves its slots behind. One patch
+    /// for both others would hold a value for each of them.
+    #[test]
+    fn patches_with_much_in_between_that_was_undone_stay_apart() {
+        for (undone, one) in [(0, true), (2, true), (1000, false)] {
+            let mut m = quad();
+            m.add_channel(ChannelDesc::source("c", 1)).unwrap();
+            let lift = |m: &mut Mesh, z: f32| {
+                let mut tx = m.begin_edit();
+                tx.set_positions(&[0, 1, 2], &[[0., 0., z], [1., 0., z], [1., 1., z]])
+                    .unwrap();
+                tx.write_channel("c", &[3], &[z]).unwrap();
+                tx.commit().unwrap()
+            };
+            let mut first = lift(&mut m, 1.);
+            let mut tx = m.begin_edit();
+            tx.add_vertices(&vec![[5.; 3]; undone]).unwrap();
+            let between = tx.commit().unwrap();
+            between.revert(&mut m).unwrap();
+            between.release(&mut m, PatchSide::Redoable);
+            let mut second = lift(&mut m, 2.);
+            let bytes = first.byte_size() + second.byte_size();
+            let after = contents(&m);
+
+            assert_eq!(first.merge(&mut second, &mut m), Ok(one), "{undone}");
+            assert_eq!(second.is_empty(), one, "{undone}");
+            assert!(first.byte_size() + second.byte_size() <= 2 * bytes);
+            second.revert(&mut m).unwrap();
+            assert_eq!(m.position(0).unwrap()[2], if one { 2. } else { 1. });
+            first.revert(&mut m).unwrap();
+            assert_eq!(m.position(0), Some([0.; 3]));
+            first.apply(&mut m).unwrap();
+            second.apply(&mut m).unwrap();
+            assert_eq!(contents(&m), after);
+        }
+    }
+
+    #[test]
+    fn a_merge_that_runs_out_of_memory_leaves_both_patches() {
+        for k in 0.. {
+            let (mut m, mut first, mut second) = two_edits();
+            let bytes = (first.byte_size(), second.byte_size());
+            let after = contents(&m);
+            fail_allocations_after(Some(k));
+            let result = first.merge(&mut second, &mut m);
+            fail_allocations_after(None);
+            if result.is_ok() {
+                assert!(k > 0);
+                break;
+            }
+            assert_eq!(result, Err(StoreError::OutOfMemory));
+            assert_eq!((first.byte_size(), second.byte_size()), bytes);
+            assert!(m.free_vertex_slots().is_empty() && m.free_triangle_slots().is_empty());
+            second.revert(&mut m).unwrap();
+            first.revert(&mut m).unwrap();
+            assert_eq!((m.vertex_count(), m.triangle_count()), (4, 2));
+            first.apply(&mut m).unwrap();
+            second.apply(&mut m).unwrap();
+            assert_eq!(contents(&m), after);
+        }
     }
 
     /// Lengths of every column that must stay aligned with the slot counts.

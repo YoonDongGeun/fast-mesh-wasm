@@ -19,6 +19,8 @@
 //! and releases them as its own history rules say, and so knows each patch's
 //! size. The shadow's free slots must equal the scene mesh's after every
 //! action, which checks slot release on eviction, redo drops and removal.
+//! Edits of one mesh in a row in a step are folded into one patch, in the
+//! model as in the Scene and at the same moments.
 //!
 //! After most actions `take_changes` is checked against the data the model
 //! had at the previous call: added and removed ids exactly, every slot whose
@@ -104,6 +106,8 @@ enum Action {
     Begin,
     End,
     Cancel,
+    Mark,
+    CancelToMark,
     Undo,
     Redo,
     SetMode(u8, UpdateMode),
@@ -158,6 +162,8 @@ fn action() -> impl Strategy<Value = Action> {
         2 => Just(Action::Begin),
         2 => Just(Action::End),
         1 => Just(Action::Cancel),
+        1 => Just(Action::Mark),
+        1 => Just(Action::CancelToMark),
         3 => Just(Action::Undo),
         2 => Just(Action::Redo),
         2 => (any::<u8>(), mode()).prop_map(|(m, mode)| Action::SetMode(m, mode)),
@@ -540,6 +546,30 @@ impl Entry {
 
 type Step = Vec<Entry>;
 
+/// Folds `later` into `first` when both are edits of one mesh.
+fn fold(first: &mut Entry, later: &mut Entry, meshes: &mut [ModelMesh]) -> bool {
+    match (first, later) {
+        (
+            Entry::Edit {
+                mesh, after, patch, ..
+            },
+            Entry::Edit {
+                mesh: other,
+                after: last,
+                patch: later,
+                ..
+            },
+        ) if mesh == other => {
+            let folded = patch.merge(later, &mut meshes[*mesh].shadow).unwrap();
+            if folded {
+                *after = last.clone();
+            }
+            folded
+        }
+        _ => false,
+    }
+}
+
 struct ModelMesh {
     id: MeshId,
     live: bool,
@@ -590,6 +620,8 @@ struct Model {
     undo: Vec<Step>,
     redo: Vec<Step>,
     open: Step,
+    /// How many entries the open step had when it was marked last.
+    mark: usize,
     depth: u32,
     budget: usize,
 }
@@ -668,6 +700,7 @@ impl Model {
         }
         self.drop_redo();
         self.open.push(e);
+        self.fold_last(true);
         if self.depth == 0 {
             self.close();
         } else {
@@ -675,11 +708,53 @@ impl Model {
         }
     }
 
+    /// Folds the open step's last entry into the one before, and again, while
+    /// both came after the mark; with `pays`, while the earlier holds at most
+    /// twice what the later does.
+    fn fold_last(&mut self, pays: bool) {
+        while self.open.len() >= self.mark + 2 {
+            let [.., first, later] = &mut self.open[..] else {
+                return;
+            };
+            if pays && first.bytes() > 2 * later.bytes() || !fold(first, later, &mut self.meshes) {
+                return;
+            }
+            self.open.pop();
+        }
+    }
+
+    /// Marks the open step; what came before is folded as if it had no mark.
+    fn set_mark(&mut self) {
+        self.fold_last(false);
+        self.mark = 0;
+        self.fold_last(true);
+        self.mark = self.open.len();
+    }
+
+    /// Reverts and discards what the open step got since its mark.
+    fn cancel_to_mark(&mut self) {
+        let tail = self.open.split_off(self.mark);
+        self.run_step(&tail, true);
+        self.release(&tail, PatchSide::Redoable);
+    }
+
+    /// Takes the open step, whatever its depth.
+    fn take_open(&mut self) -> Step {
+        self.depth = 0;
+        self.mark = 0;
+        std::mem::take(&mut self.open)
+    }
+
     /// Closes the open step, whatever its depth; an empty one is dropped.
     fn close(&mut self) {
-        self.depth = 0;
-        if !self.open.is_empty() {
-            let step = std::mem::take(&mut self.open);
+        let mut step = self.take_open();
+        for k in (1..step.len()).rev() {
+            let (head, tail) = step.split_at_mut(k);
+            if fold(&mut head[k - 1], &mut tail[0], &mut self.meshes) {
+                step.remove(k);
+            }
+        }
+        if !step.is_empty() {
             self.undo.push(step);
             self.evict();
         }
@@ -690,15 +765,14 @@ impl Model {
     /// stack. False when there is nothing to undo.
     fn undo(&mut self) -> bool {
         if !self.open.is_empty() {
-            let step = std::mem::take(&mut self.open);
-            self.depth = 0;
+            let step = self.take_open();
             self.run_step(&step, true);
             self.redo.push(step);
             self.evict();
             self.evict_redo();
             return true;
         }
-        self.depth = 0;
+        self.take_open();
         let Some(step) = self.undo.pop() else {
             return false;
         };
@@ -713,7 +787,7 @@ impl Model {
             self.close();
             return false;
         };
-        self.depth = 0;
+        self.take_open();
         self.run_step(&step, false);
         self.undo.push(step);
         true
@@ -721,8 +795,7 @@ impl Model {
 
     /// Reverts and discards the open step.
     fn cancel(&mut self) {
-        let step = std::mem::take(&mut self.open);
-        self.depth = 0;
+        let step = self.take_open();
         self.run_step(&step, true);
         self.release(&step, PatchSide::Redoable);
     }
@@ -794,6 +867,8 @@ impl Model {
         let mut undo = std::mem::take(&mut self.undo);
         let mut redo = std::mem::take(&mut self.redo);
         let mut open = std::mem::take(&mut self.open);
+        let stays = |e: &&Entry| e.mesh() != mesh || edits_only && matches!(e, Entry::Place { .. });
+        self.mark = open[..self.mark].iter().filter(stays).count();
         let shadow = &mut self.meshes[mesh].shadow;
         let mut drop_from = |step: &mut Step, side: PatchSide| {
             step.retain(|e| {
@@ -1185,6 +1260,9 @@ fn single(mesh: &Mesh, t: u32) -> (Mesh, Bvh) {
     (m, b)
 }
 
+/// Where a ray meets a mesh: which one, its triangle, how far along, the point.
+type Met = (MeshId, u32, f64, [f64; 3]);
+
 /// The world queries, over the meshes the model says are live.
 fn check_queries(scene: &mut Scene, model: &mut Model, seed: u64) -> Result<(), TestCaseError> {
     let mut rng = Lcg(seed);
@@ -1225,7 +1303,12 @@ fn check_queries(scene: &mut Scene, model: &mut Model, seed: u64) -> Result<(), 
     let unit = dir.map(|c| c / n);
 
     for (min_t, max_t) in [(0.0, f64::INFINITY), (0.5, 6.0)] {
-        let mut want: Option<(MeshId, u32, f64, [f64; 3])> = None;
+        // Where the ray meets each mesh, and the nearest of some of them.
+        let mut met: Vec<Option<Met>> = Vec::new();
+        let nearest = |met: &[Option<Met>]| {
+            let by_t = |a: &Met, b: &Met| a.2.total_cmp(&b.2).then(a.0.cmp(&b.0));
+            met.iter().flatten().copied().min_by(by_t)
+        };
         for (k, f) in fresh.iter().enumerate() {
             let mesh = scene.mesh(f.id).unwrap();
             let o = mesh.origin();
@@ -1240,13 +1323,13 @@ fn check_queries(scene: &mut Scene, model: &mut Model, seed: u64) -> Result<(), 
                 max_t: max_t as f32,
                 cull: Cull::None,
             };
-            if let Some(h) = raycast(mesh, &f.bvh, &ray, &opts).unwrap() {
+            let hit = raycast(mesh, &f.bvh, &ray, &opts).unwrap();
+            met.push(hit.map(|h| {
                 let t = f64::from(h.t);
-                if want.is_none_or(|w| t < w.2) {
-                    want = Some((f.id, h.triangle, t, to_world(&placements[k], o, h.point)));
-                }
-            }
+                (f.id, h.triangle, t, to_world(&placements[k], o, h.point))
+            }));
         }
+        let want = nearest(&met);
         let opts = SceneRayOptions {
             min_t,
             max_t,
@@ -1258,6 +1341,21 @@ fn check_queries(scene: &mut Scene, model: &mut Model, seed: u64) -> Result<(), 
         } else {
             let got = got.unwrap().map(|h| (h.mesh, h.hit.triangle, h.t, h.point));
             prop_assert_eq!(got, want, "ray {:?} {:?}", origin, dir);
+        }
+        // What is behind that, by the names of the other meshes: only their
+        // BVHs have to be current.
+        let others: Vec<usize> = (0..ids.len())
+            .rev()
+            .filter(|&k| want.is_none_or(|w| w.0 != ids[k]))
+            .collect();
+        let named: Vec<MeshId> = others.iter().map(|&k| ids[k]).collect();
+        let got = scene.raycast_on(&named, origin, dir, &opts);
+        if others.iter().any(|&k| stale(model, live[k])) {
+            prop_assert!(matches!(got, Err(SceneError::StaleBvh(_))), "{got:?}");
+        } else {
+            let got = got.unwrap().map(|h| (h.mesh, h.hit.triangle, h.t, h.point));
+            let want = nearest(&others.iter().map(|&k| met[k]).collect::<Vec<_>>());
+            prop_assert_eq!(got, want, "raycast_on {:?}", named);
         }
     }
 
@@ -1685,6 +1783,19 @@ fn apply(scene: &mut Scene, model: &mut Model, action: &Action) -> Result<(), Te
                 model.cancel();
             }
         }
+        Action::Mark => {
+            scene.mark_step();
+            model.set_mark();
+        }
+        Action::CancelToMark => {
+            let r = scene.cancel_step_to_mark();
+            if model.depth == 0 {
+                prop_assert!(matches!(r, Err(SceneError::StepNotOpen)), "{r:?}");
+            } else {
+                prop_assert!(r.is_ok(), "{r:?}");
+                model.cancel_to_mark();
+            }
+        }
         Action::Undo => {
             // With eviction on, this is where a wrong step count shows: the
             // scene undoes when the model has nothing left, or the other way.
@@ -1810,6 +1921,7 @@ proptest! {
             undo: Vec::new(),
             redo: Vec::new(),
             open: Vec::new(),
+            mark: 0,
             depth: 0,
             budget,
         };

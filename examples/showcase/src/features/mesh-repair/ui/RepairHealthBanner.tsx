@@ -1,5 +1,5 @@
 // Health summary banner with 1-click 3D overlay highlight badges (#295).
-import { useEditor, useToolState } from "../../../editor-core/react";
+import { useEditor, useView } from "../../../editor-core/react";
 import type { Item } from "../../../editor-core/state/types";
 import type { AnalysisSummary } from "../ux/repair-summary";
 
@@ -24,8 +24,8 @@ export function RepairHealthBanner(props: {
     onToggleSelfIntersections,
   } = props;
   const editor = useEditor();
-  const repairOverlays = useToolState((snap) => snap.repairOverlays);
-  const healerOverlays = useToolState((snap) => snap.healerOverlays);
+  const repairOverlays = useView((snap) => snap.repairOverlays);
+  const healerOverlays = useView((snap) => snap.healerOverlays);
 
   const hasIssues = issueCount > 0;
   const nmCount = s ? s.nonManifoldEdges + s.nonManifoldVertices + s.pinchVertices : 0;
@@ -71,7 +71,7 @@ export function RepairHealthBanner(props: {
             data-repair-health-badge="holes"
             aria-pressed={repairOverlays.holes}
             title="Toggle 3D hole boundary highlight overlay"
-            onClick={() => editor.toolState.setRepairOverlay("holes", !repairOverlays.holes)}
+            onClick={() => editor.view.setRepairOverlay("holes", !repairOverlays.holes)}
           >
             <span className="repair-badge-label">Holes</span>
             <strong className="repair-badge-val">{s.holes.length}</strong>
@@ -82,7 +82,7 @@ export function RepairHealthBanner(props: {
             data-repair-health-badge="nonManifold"
             aria-pressed={repairOverlays.nonManifold}
             title="Toggle 3D non-manifold highlight overlay"
-            onClick={() => editor.toolState.setRepairOverlay("nonManifold", !repairOverlays.nonManifold)}
+            onClick={() => editor.view.setRepairOverlay("nonManifold", !repairOverlays.nonManifold)}
           >
             <span className="repair-badge-label">Non-Manifold</span>
             <strong className="repair-badge-val">{nmCount}</strong>
@@ -97,7 +97,7 @@ export function RepairHealthBanner(props: {
               if (!checkSelfIntersections) {
                 onToggleSelfIntersections(true);
               }
-              editor.toolState.setHealerOverlay("selfIntersections", !healerOverlays.selfIntersections);
+              editor.view.setHealerOverlay("selfIntersections", !healerOverlays.selfIntersections);
             }}
           >
             <span className="repair-badge-label">Self-Int</span>
@@ -111,7 +111,7 @@ export function RepairHealthBanner(props: {
             data-repair-health-badge="degenerate"
             aria-pressed={repairOverlays.degenerate}
             title="Toggle 3D degenerate triangle highlight overlay"
-            onClick={() => editor.toolState.setRepairOverlay("degenerate", !repairOverlays.degenerate)}
+            onClick={() => editor.view.setRepairOverlay("degenerate", !repairOverlays.degenerate)}
           >
             <span className="repair-badge-label">Degenerate</span>
             <strong className="repair-badge-val">{degCount}</strong>
@@ -122,7 +122,7 @@ export function RepairHealthBanner(props: {
             data-repair-health-badge="shells"
             aria-pressed={repairOverlays.components}
             title="Toggle 3D disconnected shell highlight overlay"
-            onClick={() => editor.toolState.setRepairOverlay("components", !repairOverlays.components)}
+            onClick={() => editor.view.setRepairOverlay("components", !repairOverlays.components)}
           >
             <span className="repair-badge-label">Shells</span>
             <strong className="repair-badge-val">{shellCount}</strong>

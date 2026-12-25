@@ -12,12 +12,12 @@ import {
 } from "../../../editor-core/commands/inspect";
 import type { Item } from "../../../editor-core/document/editor-document";
 import { useCommandRunner, useDocument, useEditor, useRegisterCommands } from "../../../editor-core/react";
-import { ensureWave6Wasm } from "../../../engine/wave6-wasm-lazy";
+import { localWasm } from "../../../engine/local-wasm";
 import { downloadReportText, reportFileName } from "../../../io/report";
 import { LengthInput } from "../../../shared/ui/LengthInput";
 import { formatArea, formatLength, type LengthUnit } from "../../../shared/ux/units";
 import { worldCenter } from "../../../shared/ux/mesh-center";
-import { describeKept, keepCurves } from "../../polylines/ux/polyline-actions";
+import { describeKept, EDIT_POLYLINES, keepCurves } from "../../polylines/ux/polyline-actions";
 import { AXIS_NORMAL } from "../ux/section-clip";
 
 function safeTriggerDownload(text: string, fileName: string, mime: string): void {
@@ -109,7 +109,7 @@ export function ContourSliceControls(props: {
     setError(null);
     try {
       const text =
-        format === "svg" ? (await ensureWave6Wasm()).sliceContoursExport(slices, "svg") : exportContourSlicesDxf(slices);
+        format === "svg" ? (await localWasm()).sliceContoursExport(slices, "svg") : exportContourSlicesDxf(slices);
       const stem = `${targetItem?.name ?? "contours"}-section`;
       const fileName = reportFileName(stem, format);
       const mime = format === "svg" ? "image/svg+xml" : "application/dxf";
@@ -126,11 +126,11 @@ export function ContourSliceControls(props: {
     }
     setError(null);
     setKept(null);
-    try {
-      setKept(describeKept(keepCurves(editor.document, store, sliceCurves(slices), `${targetItem?.name ?? "Mesh"} contour`)));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    }
+    const name = `${targetItem?.name ?? "Mesh"} contour`;
+    const onError = (e: unknown) => setError(e instanceof Error ? e.message : String(e));
+    editor.runner.runSync({ label: EDIT_POLYLINES, detail: name, changes: [], onError }, () =>
+      setKept(describeKept(keepCurves(editor.document, store, sliceCurves(slices), name))),
+    );
   };
 
   const onClear = () => {
@@ -290,7 +290,7 @@ export function ContourSliceControls(props: {
             <button
               type="button"
               data-action="inspect-keep-contours"
-              disabled={totals.loops === 0}
+              disabled={anyBusy || totals.loops === 0}
               title="Keep every loop as a polyline object of the scene"
               onClick={onKeep}
             >
