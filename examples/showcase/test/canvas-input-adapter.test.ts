@@ -272,6 +272,47 @@ describe("CanvasInputAdapter & ThreeViewportAdapter", () => {
     canvas.remove();
   });
 
+  it("takes the pointer away from what holds it, or waits to, when its canvas goes", () => {
+    const { editor, canvas, camera, fakeOrbit, adapter } = makeSetup();
+    const detach = editor.scene.attach(adapter);
+    const unbind = adapter.bindViewport({ canvas, getCamera: () => camera, orbit: fakeOrbit });
+    const heard: string[] = [];
+    let waiting: PointerDispatchContext | null = null;
+    editor.pointer.register({
+      id: "tool",
+      layer: "modal",
+      onPointer: (s, ctx) => {
+        heard.push(`${s.pointerId} ${s.phase}${ctx.isCaptured ? " held" : ""}`);
+        if (s.phase === "down" && s.pointerId === 2) {
+          waiting = ctx;
+          return "pass";
+        }
+        return s.phase === "down" ? "capture" : "consume";
+      },
+    });
+    canvas.dispatchEvent(pointerEvent("pointerdown", { clientX: 200, clientY: 150, pointerId: 2, pointerType: "pen" }));
+    canvas.dispatchEvent(pointerEvent("pointerdown", { clientX: 200, clientY: 150, pointerId: 1 }));
+    expect(editor.scene.camera.navigationLocked).toBe(true);
+
+    unbind();
+    expect(heard).toEqual(["2 down", "1 down", "2 cancel", "1 cancel held"]);
+    expect(editor.pointer.activeCapture).toBeNull();
+    expect(editor.scene.camera.navigationLocked).toBe(false);
+    expect(waiting!.isPointerActive()).toBe(false);
+    expect(waiting!.claimCapture()).toBe(false);
+
+    // Nothing is left to let go of on another canvas.
+    const next = makeCanvas();
+    const rebind = adapter.bindViewport({ canvas: next, getCamera: () => camera, orbit: fakeOrbit });
+    next.dispatchEvent(pointerEvent("pointermove", { clientX: 210, clientY: 150, pointerId: 1 }));
+    expect(heard.at(-1)).toBe("1 move");
+    rebind();
+    detach();
+    editor.dispose();
+    canvas.remove();
+    next.remove();
+  });
+
   it("isolates per-viewport FingerTrackers across two concurrent CanvasInputAdapters", () => {
     const a = makeSetup();
     const b = makeSetup();
