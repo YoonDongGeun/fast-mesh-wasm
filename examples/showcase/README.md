@@ -136,7 +136,12 @@ pnpm --filter fast-mesh-wasm-example-showcase dev   # or: build, then preview
   240 ms (none with reduced motion) and land exactly; a press on the canvas stops one. Under the
   cube: the scale indicator (a ruler, a screen grid of the same step, or none), the XYZ axis basis,
   and perspective or orthographic projection, which persist with the other display settings.
-- **Object info.** The box at the bottom of the left sidebar (it folds) reads the selected mesh: its
+- **Locks.** A locked mesh (the lock in its row, or *Lock* in its menu) keeps its shape and its place,
+  whatever would change them: a tool, a command, a repair, or a mesh that collides with it. The panel
+  says so and offers to unlock it. Its name, colour, visibility and groups can still be changed, and
+  it can be measured, coloured and copied. Every edit names the meshes it changes, and the editor
+  refuses to open one that names a locked mesh (`src/editor-core/lock-guard.ts`).
+- **Object info.** The box at the foot of the left panel, folded at first, reads the selected mesh: its
   triangles, vertices, edges, components, area and volume (`scene.inspect.measure`), average edge
   length, and bounding box along the world's axes or the mesh's own. It draws that box with its
   dimensions, and the face or vertex normals (at most 20,000 lines, a sample on a large mesh). The

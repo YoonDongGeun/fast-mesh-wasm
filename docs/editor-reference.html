@@ -1294,7 +1294,7 @@
 
         <!-- Middle: the only way to change the document -->
         <g class="pg-card key" transform="translate(600 254)">
-          <title>editor.edits.begin()으로 열고 commit()이나 cancel()로 닫습니다. 엔진의 이력 단계를 여닫는 곳은 여기뿐입니다.</title>
+          <title>editor.edits.begin()으로 열고 commit()이나 cancel()로 닫습니다. 엔진의 이력 단계를 여닫는 곳은 여기뿐입니다. 잠긴 메시를 바꾸려는 편집은 열리지 않습니다.</title>
           <rect class="pg-body" width="400" height="450" rx="14" />
           <path class="pg-head" d="M0 96V14Q0 0 14 0H386Q400 0 400 14V96Z" />
           <text x="200" y="33" class="pg-kind">editor.edits</text>
@@ -1600,7 +1600,7 @@
           <text x="188" y="192" class="if-method">useDocument · useView · useTool</text>
         </g>
         <g class="if-card key" transform="translate(612 236)">
-          <title>BaseEditorCore가 도구 상자, 편집, 명령 실행, 포인터 입력, 종료 정리를 갖습니다. 쇼케이스의 Editor(129줄)는 여기에 문서, 뷰, 명령 목록을 더합니다.</title>
+          <title>BaseEditorCore가 도구 상자, 편집, 명령 실행, 포인터 입력, 종료 정리를 갖습니다. 쇼케이스의 Editor(131줄)는 여기에 문서, 뷰, 명령 목록을 더합니다.</title>
           <rect class="if-body" width="376" height="226" rx="14" />
           <path class="if-head" d="M0 100V14Q0 0 14 0H362Q376 0 376 14V100Z" />
           <text x="188" y="34" class="if-kind">«abstract»</text>
@@ -2042,21 +2042,21 @@
         [21, 'component', 'MeshEditorWorkspace', '메시 작업 화면', 'panels · viewport', 'examples/showcase/src/editors/mesh/MeshEditor.tsx:43', 'web'],
 
         // The editor
-        [2, 'class', 'Editor', '에디터 진입점 (129줄)', 'document · view · commands', 'examples/showcase/src/editor-core/editor.ts:34', 'editor', 'key'],
-        [3, 'abstract', 'BaseEditorCore', 'SDK 공통 코어', 'toolbox · edits · runner', 'packages/fast-mesh-wasm/src/editor/editor-core.ts:63', 'editor', 'key'],
+        [2, 'class', 'Editor', '에디터 진입점 (131줄)', 'document · view · commands', 'examples/showcase/src/editor-core/editor.ts:35', 'editor', 'key'],
+        [3, 'abstract', 'BaseEditorCore', 'SDK 공통 코어', 'toolbox · edits · runner', 'packages/fast-mesh-wasm/src/editor/editor-core.ts:65', 'editor', 'key'],
         [4, 'class', 'CommandBus', '팔레트·단축키 실행', 'register() · dispatch()', 'examples/showcase/src/editor-core/command-bus.ts:35', 'editor'],
         [12, 'class', 'EditorDocument', '문서와 선택', 'items · meshGroups · multi', 'examples/showcase/src/editor-core/document/editor-document.ts:223', 'editor', 'key'],
         [13, 'class', 'EditorView', '화면과 패널', 'activeTab · shadingMode', 'examples/showcase/src/editor-core/state/editor-view.ts:187', 'editor', 'key'],
         [14, 'class', 'ToolBox', '도구를 하나만 엽니다', 'open() · back() · close()', 'packages/fast-mesh-wasm/src/editor/toolbox.ts:46', 'editor', 'key'],
-        [22, 'class', 'CommandRunner', '명령 실행 · 잠금', 'run() · runSync() · busy', 'packages/fast-mesh-wasm/src/editor/command-runner.ts:84', 'editor'],
-        [23, 'interface', 'EditorCommand', '한 번에 끝나는 기능', 'canExecute() · execute()', 'packages/fast-mesh-wasm/src/editor/command-runner.ts:10', 'editor', 'contract'],
+        [22, 'class', 'CommandRunner', '명령을 하나씩 실행', 'run() · runSync() · busy', 'packages/fast-mesh-wasm/src/editor/command-runner.ts:87', 'editor'],
+        [23, 'interface', 'EditorCommand', '한 번에 끝나는 기능', 'canExecute() · execute()', 'packages/fast-mesh-wasm/src/editor/command-runner.ts:11', 'editor', 'contract'],
         [24, 'abstract', 'Tool', '도구의 규격', 'input · subTools · onOpen()', 'packages/fast-mesh-wasm/src/editor/tool.ts:17', 'editor', 'contract'],
-        [32, 'class', 'Edits', '편집을 여는 곳', 'begin() · whenIdle()', 'packages/fast-mesh-wasm/src/editor/edits.ts:175', 'editor', 'key'],
-        [33, 'interface', 'Edit', '되돌릴 수 있는 변경', 'commit() · cancel()', 'packages/fast-mesh-wasm/src/editor/edits.ts:48', 'editor', 'contract'],
+        [32, 'class', 'Edits', '편집을 여는 곳', 'begin() · whenIdle()', 'packages/fast-mesh-wasm/src/editor/edits.ts:187', 'editor', 'key'],
+        [33, 'interface', 'Edit', '되돌릴 수 있는 변경', 'commit() · cancel()', 'packages/fast-mesh-wasm/src/editor/edits.ts:54', 'editor', 'contract'],
         [34, 'abstract', 'ShowcaseTool', '이 앱 도구의 부모', 'settings · hint · targetMesh', 'examples/showcase/src/editor-core/showcase-tool.ts:43', 'editor'],
         [42, 'class', 'ShowcasePointerRouter', '포인터 입력 분배', 'modal > handle > default', 'examples/showcase/src/editor-core/pointer-router.ts:22', 'editor', 'key'],
         [43, 'class', 'InputGroup', '입력의 우선순위', 'slots · bindSlot()', 'packages/fast-mesh-wasm/src/editor/input-group.ts:40', 'editor'],
-        [44, 'class', 'EditorScene', '장면·카메라 연결', 'camera · cleanup · attach()', 'packages/fast-mesh-wasm/src/editor/editor-scene.ts:147', 'editor'],
+        [44, 'class', 'EditorScene', '장면·카메라 연결', 'camera · cleanup · attach()', 'packages/fast-mesh-wasm/src/editor/editor-scene.ts:150', 'editor'],
 
         // The renderer
         [5, 'interface', 'ViewportRenderer', '렌더러 연결 규격', 'id · camera? · attach()', 'packages/fast-mesh-wasm/src/editor/editor-scene.ts:137', 'renderer', 'contract'],
@@ -2071,7 +2071,7 @@
         // The engine
         [7, 'class', 'SceneStore', '장면 상태와 이력', 'scene · selection · undo()', 'packages/fast-mesh-wasm/src/store/store.ts:104', 'wasm', 'key-wasm'],
         [8, 'interface', 'SceneLike', '엔진 공통 인터페이스', 'SceneDomainsLike', 'packages/fast-mesh-wasm/src/scene-like.ts:66', 'wasm', 'contract'],
-        [17, 'interface', 'StepHost', '이력 단계의 규격', 'beginStep() · endStep()', 'packages/fast-mesh-wasm/src/editor/edits.ts:12', 'wasm', 'contract'],
+        [17, 'interface', 'StepHost', '이력 단계의 규격', 'beginStep() · endStep()', 'packages/fast-mesh-wasm/src/editor/edits.ts:13', 'wasm', 'contract'],
         [18, 'class', 'WorkerScene', '백그라운드 Worker 연결', 'implements SceneLike', 'packages/fast-mesh-wasm/src/worker/client.ts:547', 'wasm'],
         [27, 'function', 'runEngine', 'Worker 요청 처리', 'runEngine(port, opts)', 'packages/fast-mesh-wasm/src/worker/engine.ts:227', 'wasm'],
         [28, 'function', 'serveEngine', 'Worker 시작 진입점', 'serveEngine(endpoint)', 'packages/fast-mesh-wasm/src/worker/engine.ts:263', 'wasm'],
@@ -2103,7 +2103,7 @@
           count: '8개 · 파일 6개',
           desc: '자동 복구 · 홀 채움 · 랩 · 디노이즈 · 플립',
           files: 'auto-repair · ops-and-holes · cleanup-and-wrap',
-          source: 'examples/showcase/src/editor-core/commands/repair/index.ts:41',
+          source: 'examples/showcase/src/editor-core/commands/repair/index.ts:42',
         },
         {
           id: 'transform',
@@ -2428,14 +2428,14 @@
       }
 
       const sharedSpecs = [
-        { x: 548, y: 244, h: 168, cls: 'key', kind: 'class', name: 'Editor', purpose: '에디터 진입점 (129줄)', api: 'document · view · commands', source: 'examples/showcase/src/editor-core/editor.ts:34' },
-        { x: 884, y: 244, h: 168, cls: 'key', kind: 'abstract', name: 'BaseEditorCore', purpose: '공통 코어 (SDK)', api: 'toolbox · edits · runner', source: 'packages/fast-mesh-wasm/src/editor/editor-core.ts:63' },
-        { x: 1220, y: 244, h: 168, cls: 'editor', kind: 'class', name: 'CommandRunner', purpose: '명령을 하나씩 실행', api: 'run() · runSync() · busy', source: 'packages/fast-mesh-wasm/src/editor/command-runner.ts:84' },
-        { x: 1556, y: 244, h: 168, cls: 'contract', kind: 'interface', name: 'EditorCommand', purpose: '한 번에 끝나는 기능', api: 'canExecute() · execute()', source: 'packages/fast-mesh-wasm/src/editor/command-runner.ts:10' },
+        { x: 548, y: 244, h: 168, cls: 'key', kind: 'class', name: 'Editor', purpose: '에디터 진입점 (131줄)', api: 'document · view · commands', source: 'examples/showcase/src/editor-core/editor.ts:35' },
+        { x: 884, y: 244, h: 168, cls: 'key', kind: 'abstract', name: 'BaseEditorCore', purpose: '공통 코어 (SDK)', api: 'toolbox · edits · runner', source: 'packages/fast-mesh-wasm/src/editor/editor-core.ts:65' },
+        { x: 1220, y: 244, h: 168, cls: 'editor', kind: 'class', name: 'CommandRunner', purpose: '명령을 하나씩 실행', api: 'run() · runSync() · busy', source: 'packages/fast-mesh-wasm/src/editor/command-runner.ts:87' },
+        { x: 1556, y: 244, h: 168, cls: 'contract', kind: 'interface', name: 'EditorCommand', purpose: '한 번에 끝나는 기능', api: 'canExecute() · execute()', source: 'packages/fast-mesh-wasm/src/editor/command-runner.ts:11' },
         // The first of the second row is drawn below: the three stores.
         { x: 884, y: 520, h: 168, cls: 'editor', kind: 'class', name: 'ToolBox', purpose: '도구를 하나만 엽니다', api: 'open() · back() · close()', source: 'packages/fast-mesh-wasm/src/editor/toolbox.ts:46' },
-        { x: 1220, y: 520, h: 168, cls: 'key', kind: 'class', name: 'Edits', purpose: '편집을 여는 유일한 곳', api: 'begin() · whenIdle()', source: 'packages/fast-mesh-wasm/src/editor/edits.ts:175' },
-        { x: 1556, y: 520, h: 168, cls: 'contract', kind: 'interface', name: 'Edit', purpose: '되돌릴 수 있는 변경 하나', api: 'commit() · cancel()', source: 'packages/fast-mesh-wasm/src/editor/edits.ts:48' },
+        { x: 1220, y: 520, h: 168, cls: 'key', kind: 'class', name: 'Edits', purpose: '편집을 여는 유일한 곳', api: 'begin() · whenIdle()', source: 'packages/fast-mesh-wasm/src/editor/edits.ts:187' },
+        { x: 1556, y: 520, h: 168, cls: 'contract', kind: 'interface', name: 'Edit', purpose: '되돌릴 수 있는 변경 하나', api: 'commit() · cancel()', source: 'packages/fast-mesh-wasm/src/editor/edits.ts:54' },
         { x: 548, y: 808, h: 168, cls: 'editor', kind: 'class', name: 'ShowcasePointerRouter', smallName: true, purpose: '포인터 입력 분배', api: 'modal > handle > default', source: 'examples/showcase/src/editor-core/pointer-router.ts:22' },
         { x: 884, y: 808, h: 168, cls: 'contract', kind: 'abstract', name: 'Tool', purpose: '설정과 입력을 가진 도구', api: 'input · subTools · onOpen()', source: 'packages/fast-mesh-wasm/src/editor/tool.ts:17' },
         { x: 1220, y: 808, h: 168, cls: 'wasm', kind: 'class', name: 'SceneStore', purpose: '장면 상태와 이력', api: 'beginStep() · endStep()', source: 'packages/fast-mesh-wasm/src/store/store.ts:104' },

@@ -935,6 +935,7 @@
           <h3>편집의 규칙</h3>
           <ul>
             <li>편집으로 바꾸는 것은 메시의 모양, 추가와 삭제, 배치, 이름, 잠금, 색, 음영 설정, 그룹, 폴리라인입니다.</li>
+            <li>편집을 열 때 모양과 배치를 바꾸거나 지울 메시를 적습니다(<code>changes</code>). 그 가운데 잠긴 메시가 있으면 편집이 열리지 않고, 까닭을 알림으로 보입니다.</li>
             <li>확정한 편집 하나는 실행 취소 한 번이고, History 창의 한 줄입니다.</li>
             <li>편집은 한 번에 하나만 열립니다. 앞의 편집이 이력에 들어갈 때까지 다음 편집은 기다립니다.</li>
             <li>취소했거나, 실패했거나, 바뀐 것이 없으면 이력에 남지 않습니다.</li>
@@ -1682,6 +1683,9 @@
       <p class="prose table-note">
         명령이 실행 중이면 새로 들어온 <code>run()</code>, <code>runSync()</code>, 실행 취소를 모두 무시합니다. 어느 쪽이 편집을 열지 않는 명령이어도 같습니다. 무시할 때 따로 알리지 않습니다. <code>canExecute()</code>&#8288;는 명령이 실행 중인지는 보지만 편집이 열려 있는지는 보지 않습니다. 그래서 끄는 도중에는 버튼이 켜져 있어도 누른 것이 무시됩니다.
       </p>
+      <p class="prose table-note">
+        잠긴 메시를 바꾸려는 편집은 어느 칸이든 열리지 않습니다. 이때는 까닭을 알림으로 보입니다. 기다리던 편집은 차례가 왔을 때 확인하므로, 기다리는 사이에 잠근 메시도 바뀌지 않습니다.
+      </p>
     </section>
 
     <section class="chapter" id="boundaries">
@@ -1708,7 +1712,7 @@
         </div>
         <div class="guard-box">
           <h4>편집</h4>
-          <p>쇼케이스는 이력 단계를 직접 여닫지 않습니다. 편집을 열 때는 도구나 화면이 살아 있는 동안의 신호(<code>signal</code>)를 꼭 넘깁니다. History 창의 줄은 이력 알림으로만 더합니다. 이름, 색, 잠금, 그룹은 명령에서만 바꿉니다. 예외는 새로 더한 메시에 이름과 색을 붙이는 파일 셋입니다. 메시를 더하고 지우는 파일과 엔진을 바꾸는 파일은 목록에 적어 두었습니다.</p>
+          <p>쇼케이스는 이력 단계를 직접 여닫지 않습니다. 편집을 열 때는 도구나 화면이 살아 있는 동안의 신호(<code>signal</code>)와 바꿀 메시(<code>changes</code>)를 꼭 넘깁니다. 바꾸는 메시가 없으면 없다고 적습니다. History 창의 줄은 이력 알림으로만 더합니다. 이름, 색, 잠금, 그룹은 명령에서만 바꿉니다. 예외는 새로 더한 메시에 이름과 색을 붙이는 파일 셋입니다. 메시를 더하고 지우는 파일과 엔진을 바꾸는 파일은 목록에 적어 두었습니다.</p>
           <div class="guard-src">edit-boundaries.test.ts</div>
         </div>
         <div class="guard-box">
@@ -1728,7 +1732,7 @@
         </div>
         <div class="guard-box">
           <h4>닿지 않는 파일</h4>
-          <p>모든 파일은 <code>main.tsx</code>에서 따라가 닿아야 합니다. 예외로 적어 둔 파일은 <code>ObjectInfoBox.tsx</code> 하나입니다. <code class="nb">engine/ops/</code>&#8288;에서는 임시 <code>Scene</code>을 새로 만들지 않습니다.</p>
+          <p>모든 파일은 <code>main.tsx</code>에서 따라가 닿아야 합니다. 예외는 없습니다. <code class="nb">engine/ops/</code>&#8288;에서는 임시 <code>Scene</code>을 새로 만들지 않습니다.</p>
           <div class="guard-src">architecture-boundaries.test.ts</div>
         </div>
         <div class="guard-box">
@@ -1785,7 +1789,7 @@
               <td><code>ExternalStore</code>, <code>ReadableStore</code>. 구독할 수 있는 저장소의 바탕입니다</td>
             </tr>
             <tr>
-              <td rowspan="8" class="group-cell"><strong>쇼케이스 에디터</strong><br/><span class="mono path-base">examples/<wbr/>showcase/<wbr/>src/<wbr/><span class="nb">editor-core/</span></span></td>
+              <td rowspan="9" class="group-cell"><strong>쇼케이스 에디터</strong><br/><span class="mono path-base">examples/<wbr/>showcase/<wbr/>src/<wbr/><span class="nb">editor-core/</span></span></td>
               <td class="mono file-cell">editor.ts</td>
               <td><code>Editor</code>. 문서, 뷰, 도구, 편집, 명령을 묶습니다</td>
             </tr>
@@ -1803,6 +1807,11 @@
               
               <td class="mono file-cell"><span class="nb">tool-catalog.ts</span>&nbsp;· <span class="nb">showcase-tool.ts</span></td>
               <td>도구의 이름과 탭, 도구의 공통 부모</td>
+            </tr>
+            <tr>
+              
+              <td class="mono file-cell"><span class="nb">lock-guard.ts</span></td>
+              <td>잠긴 메시를 바꾸는 편집을 거절하고 까닭을 알립니다</td>
             </tr>
             <tr>
               
@@ -1918,7 +1927,7 @@
       </div>
       <p class="prose table-note">
         <strong>실행:</strong> "바로"는 부르면 끝나고 값을 돌려줍니다(<code>runSync</code>). "기다림"은 엔진의 답이 이력에 들어갈 때까지 실행 중이며 Promise를 돌려줍니다(<code>run</code>).
-        <strong>잠긴 메시:</strong> "막음"이면 잠긴 메시에는 실행할 수 없습니다. "조건"은 하는 일에 적었습니다.
+        <strong>잠긴 메시:</strong> "막음"이면 잠긴 메시에는 실행할 수 없습니다. "조건"은 하는 일에 적었습니다. 막는 것은 편집이 열릴 때 한 곳에서 하고, <code>canExecute()</code>&#8288;는 버튼을 끄는 데만 씁니다.
       </p>
       <p class="prose table-note">
         패널과 도구가 직접 하는 일도 있습니다. 도형 만들기, 구멍 뚫기, 도장, 글자, 조각으로 나누기, 폴리라인 편집, 빌드 플레이트 배치 같은 일은
@@ -2024,7 +2033,7 @@
     "edits": {
       "title": "편집 — Edits",
       "path": "packages/<wbr/><span class=\"nb\">fast-mesh-wasm/<\/span><wbr/>src/<wbr/>editor/<wbr/>edits.ts",
-      "desc": "<code>begin()<\/code>&#8288;이 이력 단계를 열고, <code>commit()<\/code>&#8288;이나 <code>cancel()<\/code>&#8288;이 닫습니다. 한 번에 하나만 열리며, 앞의 편집이 아직 반영 중이면 다음 편집은 <code>ready<\/code>를 기다립니다. 쇼케이스에는 이력 단계를 직접 여닫는 코드가 없습니다."
+      "desc": "<code>begin()<\/code>&#8288;이 이력 단계를 열고, <code>commit()<\/code>&#8288;이나 <code>cancel()<\/code>&#8288;이 닫습니다. 한 번에 하나만 열리며, 앞의 편집이 아직 반영 중이면 다음 편집은 <code>ready<\/code>를 기다립니다. 잠긴 메시를 바꾸는 편집은 열리지 않습니다. 쇼케이스에는 이력 단계를 직접 여닫는 코드가 없습니다."
     },
     "commands": {
       "title": "명령 — ShowcaseCommands와 CommandRunner",
@@ -2268,7 +2277,7 @@
     "Edits": {
       "title": "Edits",
       "path": "packages/<wbr/><span class=\"nb\">fast-mesh-wasm/<\/span><wbr/>src/<wbr/>editor/<wbr/>edits.ts",
-      "desc": "편집을 열고, 줄 세우고, 끝냅니다. 에디터에서 이력 단계를 여닫는 곳은 여기뿐입니다. <code>whenIdle()<\/code>&#8288;은 앞의 일이 모두 끝난 뒤에 할 일을 줄에 넣습니다. 실행 취소, 프로젝트 열기가 이 줄을 씁니다."
+      "desc": "편집을 열고, 줄 세우고, 끝냅니다. 에디터에서 이력 단계를 여닫는 곳은 여기뿐입니다. 에디터가 준 <code>mayEdit<\/code>가 거절하면 열지 않습니다. <code>whenIdle()<\/code>&#8288;은 앞의 일이 모두 끝난 뒤에 할 일을 줄에 넣습니다. 실행 취소, 프로젝트 열기가 이 줄을 씁니다."
     },
     "CommandRunner": {
       "title": "CommandRunner",
