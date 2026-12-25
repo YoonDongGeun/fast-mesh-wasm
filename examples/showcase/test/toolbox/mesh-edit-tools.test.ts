@@ -151,8 +151,15 @@ describe("Segment & Cut", () => {
       text: expect.stringMatching(/^Split into 2 meshes \(\d+ \+ \d+ tris · "Crate \(Part B\)"\)$/),
       error: false,
     });
-    expect(toast()).toBe(`${tool.getSnapshot().report!.text} (Ctrl+Z to undo)`);
+    const { report } = tool.getSnapshot();
+    expect(toast()).toBe(`${report!.text} (Ctrl+Z to undo)`);
     expect(points()).toEqual([]);
+
+    // Refused while something is dragged: how the last one went still stands.
+    const drag = w.editor.edits.begin({ label: "Drag" });
+    expect(await tool.cut("Refused", "Refused", async () => "done")).toBeUndefined();
+    expect(tool.getSnapshot().report).toBe(report);
+    drag!.cancel();
 
     click(0.2, -0.5);
     click(0.2, 0.5);

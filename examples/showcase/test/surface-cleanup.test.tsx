@@ -255,6 +255,23 @@ describe("Denoise and Delaunay flips in the repair panel", () => {
     expect(after.slice(0, 72)).not.toEqual(start.slice(0, 72));
   });
 
+  it("has another change of the mesh clear the report, also after a repair that was refused", async () => {
+    const { store, editor, item, panel } = mountPanel("Sheet", shearedGrid(6));
+    await press(panel, "delaunayFlips");
+    expect(report(panel)).toContain("Delaunay flips:");
+    const drag = editor.edits.begin({ label: "Drag" });
+    await press(panel, "selectiveHeal");
+    drag!.cancel();
+    await flush();
+    expect(report(panel)).toContain("Delaunay flips:");
+    await act(async () => {
+      await editor.runner.run({ label: "Other" }, async () => store.repair(item.mesh, { op: "subdivide", iterations: 1 }));
+      store.commitFrame();
+    });
+    await flush();
+    expect(report(panel)).toBe("");
+  });
+
   it("is offered on the ribbon shelf's and the palette's lists", async () => {
     const { editor, item } = mountPanel("Scan", noisyCube(2, 0));
     expect(SURFACE_CLEANUP_COMMANDS.map((c) => c.op)).toEqual(["denoise", "delaunayFlips"]);

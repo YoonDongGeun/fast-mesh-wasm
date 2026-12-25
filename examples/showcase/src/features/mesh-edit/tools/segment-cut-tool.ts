@@ -68,9 +68,11 @@ export class SegmentCutTool extends ShowcaseTool<SegmentCutState> {
     if (item === undefined) {
       return undefined;
     }
-    this.patch({ report: null });
     const onError = (err: unknown) => this.fail(failed, err);
-    return runner.run({ label, detail: item.name, onError }, () => run(document.itemOf(item.mesh) ?? item));
+    return runner.run({ label, detail: item.name, onError }, () => {
+      this.patch({ report: null });
+      return run(document.itemOf(item.mesh) ?? item);
+    });
   }
 
   /** Reports a cut that is done. */

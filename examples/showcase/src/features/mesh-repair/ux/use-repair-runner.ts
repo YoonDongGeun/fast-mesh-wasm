@@ -96,8 +96,6 @@ export function useRepairRunner(mesh: MeshHandle | null) {
       return;
     }
     const target = mesh;
-    clearTimeout(own.current.timer);
-    own.current.pending = true;
     await editor.runner.run(
       {
         id,
