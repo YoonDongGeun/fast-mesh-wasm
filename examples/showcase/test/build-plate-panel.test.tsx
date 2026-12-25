@@ -254,7 +254,6 @@ describe("Build Plate panel (#266)", () => {
       ortho: false,
       units: "mm" as const,
       onSelectItem: () => {},
-      onSetMode: () => {},
       onResetView: () => {},
       onUndo: () => {},
       onRedo: () => {},

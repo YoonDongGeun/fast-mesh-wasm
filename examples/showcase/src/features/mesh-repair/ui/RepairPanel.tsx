@@ -6,7 +6,16 @@
 import type { Scene } from "fast-mesh-wasm";
 import { useScene, useSelection } from "fast-mesh-wasm/react";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
-import { useDocument, useEditor, useEditorStore, useToolState, useView } from "../../../editor-core/react";
+import { useRef } from "react";
+import {
+  useDocument,
+  useEditor,
+  useEditorStore,
+  useRegisterCommands,
+  useToolState,
+  useView,
+} from "../../../editor-core/react";
+import { unfold } from "../../../shared/ux/unfold";
 import { useRepairAnalysis } from "../ux/use-repair-analysis";
 import { holeTargetsOf, useRepairLoopPicks } from "../ux/use-repair-loop-picks";
 import { useRepairRunner } from "../ux/use-repair-runner";
@@ -46,6 +55,8 @@ export function RepairPanel(props: { scene: Scene | WorkerScene; inDrawer?: bool
   });
   const picks = useRepairLoopPicks({ scene, mesh, items, analysis: live.analysis });
   const cleanup = useSurfaceCleanup({ store, item, units, runner, live });
+  const wrapRef = useRef<HTMLDetailsElement>(null);
+  useRegisterCommands({ "repair:wrap": () => unfold(wrapRef.current) });
 
   const s = live.analysis?.mesh === mesh ? live.analysis.summary : null;
   const rawLoops = repairAnalysis?.mesh === mesh ? repairAnalysis.analysis.loops : [];
@@ -164,7 +175,7 @@ export function RepairPanel(props: { scene: Scene | WorkerScene; inDrawer?: bool
           />
         </details>
 
-        <details className="inspect-accordion">
+        <details ref={wrapRef} className="inspect-accordion">
           <summary>Wrap Envelope</summary>
           <div className="ops">
             <WrapSection store={store} items={items} activeItem={item} units={units} disabled={disabled} />

@@ -208,7 +208,6 @@ function KeysOnly() {
     undo: noop,
     redo: noop,
     focusOn: noop,
-    setMode: noop,
     helpOpen: false,
     setHelpOpen: noop,
     tourStep: null,

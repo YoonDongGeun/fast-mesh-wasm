@@ -10,20 +10,14 @@ export function ViewportHud(props: {
   wireframe: boolean;
   selection: MeshHandle | null;
   hasItems: boolean;
-  onSetMode: (mode: GizmoMode) => void;
   onResetView: () => void;
   onFocusSelection: () => void;
   onLoadDemo: () => void;
 }) {
-  const { mode, wireframe, selection, hasItems, onSetMode, onResetView, onFocusSelection, onLoadDemo } = props;
+  const { mode, wireframe, selection, hasItems, onResetView, onFocusSelection, onLoadDemo } = props;
   const editor = useEditor();
   const shadingMode = useView((s) => s.shadingMode);
   const ortho = useView((s) => s.cameraProjection === "orthographic");
-
-  const pickGizmo = (next: GizmoMode) => {
-    editor.leaveSubTool((viewport) => viewport.hidesGizmo);
-    onSetMode(next);
-  };
 
   return (
     <>
@@ -53,7 +47,7 @@ export function ViewportHud(props: {
             type="button"
             className="hud-btn"
             aria-pressed={mode === "translate"}
-            onClick={() => pickGizmo("translate")}
+            onClick={() => editor.showGizmo("translate")}
             title="Move (T)"
           >
             <Icon name="move" size={14} />
@@ -63,7 +57,7 @@ export function ViewportHud(props: {
             type="button"
             className="hud-btn"
             aria-pressed={mode === "rotate"}
-            onClick={() => pickGizmo("rotate")}
+            onClick={() => editor.showGizmo("rotate")}
             title="Rotate (R)"
           >
             <Icon name="rotate" size={14} />
@@ -74,7 +68,7 @@ export function ViewportHud(props: {
             className="hud-btn"
             data-action="mode-scale"
             aria-pressed={mode === "scale"}
-            onClick={() => pickGizmo("scale")}
+            onClick={() => editor.showGizmo("scale")}
             title="Scale (S)"
           >
             <Icon name="scale" size={14} />

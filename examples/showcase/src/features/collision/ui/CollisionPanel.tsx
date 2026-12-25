@@ -7,9 +7,10 @@
 import type { MeshHandle, Scene } from "fast-mesh-wasm";
 import { useMeshDisplay } from "fast-mesh-wasm/react";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
+import { useRef } from "react";
 import type { Readouts } from "../../../editor-core/state/readouts";
 import type { CollisionPair, Item } from "../../../editor-core/document/types";
-import { useEditor } from "../../../editor-core/react";
+import { useEditor, useRegisterCommands } from "../../../editor-core/react";
 import { formatLength, formatLengthValue, fromDisplayLength, type LengthUnit, rangeToDisplay, toDisplayLength } from "../../../shared/ux/units";
 import {
   type CollisionControllerState,
@@ -220,9 +221,11 @@ function InterObjectRulesSection(props: {
   } = rules;
 
   const marginRange = rangeToDisplay({ min: 0, max: 10, step: 0.05, value: contactMargin }, unit);
+  const ref = useRef<HTMLDivElement>(null);
+  useRegisterCommands({ "collision:rules": () => ref.current?.scrollIntoView({ block: "start" }) });
 
   return (
-    <div className="ops" data-collision-rules>
+    <div ref={ref} className="ops" data-collision-rules>
       <div className="panel-head">
         <h3>Inter-Object Response Rules</h3>
       </div>

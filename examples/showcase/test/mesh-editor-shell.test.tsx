@@ -398,7 +398,6 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
 
     const onClose = vi.fn();
     const onOpenTool = vi.fn();
-    const onSetMode = vi.fn();
     const windowEscSpy = vi.fn();
     window.addEventListener("keydown", windowEscSpy);
 
@@ -423,7 +422,6 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
               shadingMode: "smooth",
               hasHidden: false,
               isIsolated: false,
-              onSetMode,
               onOpenTool,
               onCreateAnalyzeGroup: vi.fn(),
               onOpenBoolean: vi.fn(),
@@ -603,7 +601,6 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
               shadingMode: "smooth",
               hasHidden: false,
               isIsolated: false,
-              onSetMode: vi.fn(),
               onOpenTool: vi.fn(),
               onCreateAnalyzeGroup: vi.fn(),
               onOpenBoolean: vi.fn(),

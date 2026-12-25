@@ -5,7 +5,6 @@ import { useScene, useSelection } from "fast-mesh-wasm/react";
 import { preloadTab } from "../../app/ux/feature-chunks";
 import { useCommandRunner, useDocument, useEditor, useStoreSlice, useView } from "../../editor-core/react";
 import {
-  isPanelTool,
   type PanelToolId,
   SIMPLE_TOOLS,
   TOOL_CATALOG,
@@ -46,18 +45,6 @@ export function MeshTopTools({ editor }: EditorContextProps) {
     );
   }
 
-  /** A category with one tool opens it. An open tool of another category gives way to the first of this one. */
-  const pickCategory = (tab: ToolTab) => {
-    preloadTab(tab);
-    const tools = toolsOf(tab);
-    const { tool } = editor.toolbox.getSnapshot();
-    if (tools.length === 1 || (tool !== null && isPanelTool(tool) && !tools.includes(tool))) {
-      editor.openTool(tools[0]);
-    } else {
-      editor.view.setActiveTab(tab);
-    }
-  };
-
   return (
     <nav className="top-tools-group" role="tablist" aria-label="Mesh tool categories">
       {MESH_CATEGORIES.map((cat) => (
@@ -68,7 +55,7 @@ export function MeshTopTools({ editor }: EditorContextProps) {
           data-ribbon-tab={cat.id}
           aria-selected={current === cat.id}
           onPointerEnter={() => preloadTab(cat.id)}
-          onClick={() => pickCategory(cat.id)}
+          onClick={() => editor.openTab(cat.id)}
         >
           <Icon name={cat.icon} size={14} />
           <span>{cat.label}</span>

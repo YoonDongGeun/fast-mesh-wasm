@@ -53,7 +53,6 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
   const items = useDocument((s) => s.items);
   const mode = useView((s) => s.gizmoMode);
   const wireframe = useView((s) => s.wireframe);
-  const onSetMode = useCallback((next: typeof mode) => view.setGizmoMode(next), [view]);
   const onResetView = useCallback(() => editor.scene.camera.resetView(), [editor]);
   const onFocus = useCallback(
     (
@@ -246,7 +245,6 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
           <ViewportQuickBar
             mode={mode}
             wireframe={wireframe}
-            onSetMode={onSetMode}
             onResetView={onResetView}
           />
           <ViewportColorbar />
@@ -257,7 +255,6 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
             wireframe={wireframe}
             selection={selection}
             hasItems={items.length > 0}
-            onSetMode={onSetMode}
             onResetView={onResetView}
             onFocusSelection={() => {
               if (selection !== null) onFocus(selection);
@@ -279,7 +276,6 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
               shadingMode={shadingMode}
               hasHidden={hiddenCount > 0}
               isIsolated={isMenuIsolated}
-              onSetMode={onSetMode}
               onOpenTool={(tool) => openToolForTargets(tool, vpMenu.targets)}
               onCreateAnalyzeGroup={() => {
                 const name = editor.commands.scene.createAnalyzeGroup.execute(vpMenu.targets.map((t) => t.mesh));

@@ -79,7 +79,6 @@ describe("Wave 6 Shell, CommandPalette & Lazy Wasm Safety", () => {
 
     const container = document.createElement("div");
     document.body.appendChild(container);
-    const onSetMode = vi.fn();
     let root: Root;
     const engine: Engine = { mode: "local", scene: mockScene, threads: () => 1, isolated: false };
     const loader = {} as Loader;
@@ -107,7 +106,6 @@ describe("Wave 6 Shell, CommandPalette & Lazy Wasm Safety", () => {
               createElement(MeshToolStrip, {}),
               createElement(ViewportQuickBar, {mode: "translate",
                 wireframe: false,
-                onSetMode,
                 onResetView: () => {},
               }),
               createElement(FaceSelectionMarquee),
@@ -161,7 +159,7 @@ describe("Wave 6 Shell, CommandPalette & Lazy Wasm Safety", () => {
     await act(async () => {
       scaleBtn.click();
     });
-    expect(onSetMode).toHaveBeenCalledWith("scale");
+    expect(editor.view.getSnapshot().gizmoMode).toBe("scale");
     expect(editor.toolbox.getSnapshot()).toEqual({ tool: "faceSelect", subTool: null });
 
     // Switch to Sculpt -> Deform tool button & DeformPanel ARAP algorithm
@@ -211,7 +209,6 @@ describe("Wave 6 Shell, CommandPalette & Lazy Wasm Safety", () => {
       ortho: false,
       units: "mm",
       onSelectItem: () => {},
-      onSetMode,
       onResetView: () => {},
       onUndo: () => {},
       onRedo: () => {},

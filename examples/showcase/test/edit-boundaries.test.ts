@@ -2,33 +2,8 @@
 // commands are run by `editor.runner`. These rules look at the source for code
 // that goes past them. Whether a call is made while an edit is open they cannot
 // see: `editor-core/history-watch.ts` watches that while the app runs.
-import { readdirSync, readFileSync } from "node:fs";
-import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
-
-const SRC = new URL("../src/", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
-
-/** Every source file by its path under src/, without its comments. */
-const SOURCES: ReadonlyMap<string, string> = new Map(
-  walk(SRC).map((file) => [
-    relative(SRC, file).replace(/\\/g, "/"),
-    readFileSync(file, "utf8")
-      .replace(/\/\*[\s\S]*?\*\//g, "")
-      .replace(/(^|\s)\/\/[^\n]*/g, "$1"),
-  ]),
-);
-
-function walk(dir: string): string[] {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    const full = join(dir, entry.name);
-    if (entry.isDirectory()) {
-      return entry.name.startsWith("__") ? [] : walk(full);
-    }
-    return /\.tsx?$/.test(entry.name) && !/\.test\./.test(entry.name) ? [full] : [];
-  });
-}
-
-const filesWith = (pattern: RegExp): string[] => [...SOURCES].flatMap(([file, text]) => (pattern.test(text) ? [file] : []));
+import { filesWith } from "./helpers/sources";
 
 /**
  * Functions that change the engine's scene and that nothing else is called.

@@ -10,7 +10,7 @@ import type { Engine } from "../engine/types";
 import type { Loader } from "../io/loader";
 import { Editor } from "../editor-core";
 import { EditorProvider, useDocument, useView } from "../editor-core/react";
-import type { FocusRequest, GizmoMode } from "../editor-core/state/types";
+import type { FocusRequest } from "../editor-core/state/types";
 import { MESH_EXTENSIONS } from "../io/mesh-extensions";
 import { getEditor, useEditors, type EditorContextProps } from "../shell/editors/registry";
 import { CommandPalette } from "../shell/ui/CommandPalette";
@@ -46,13 +46,6 @@ function AppShellContent(props: { engine: Engine; loader: Loader; editorCore: Ed
   const store = useScene();
   const [selection, select] = useSelection();
   const { canUndo, canRedo, undo, redo } = useUndoRedo();
-  const setMode = useCallback(
-    (next: GizmoMode | ((prev: GizmoMode) => GizmoMode)) => {
-      const resolved = typeof next === "function" ? next(editorCore.view.getSnapshot().gizmoMode) : next;
-      editorCore.view.setGizmoMode(resolved);
-    },
-    [editorCore],
-  );
   const focusOn = useCallback(
     (
       mesh: MeshHandle | null,
@@ -101,7 +94,6 @@ function AppShellContent(props: { engine: Engine; loader: Loader; editorCore: Ed
     undo,
     redo,
     focusOn,
-    setMode,
     onToggleHideSelected: toggleHideSelected,
     helpOpen,
     setHelpOpen,
@@ -154,7 +146,6 @@ function AppShellContent(props: { engine: Engine; loader: Loader; editorCore: Ed
           editorCore.select(mesh, false);
           focusOn(mesh);
         }}
-        onSetMode={setMode}
         onResetView={requestResetView}
         onUndo={undo}
         onRedo={redo}

@@ -342,7 +342,6 @@ describe("the polyline panel", () => {
         ortho: false,
         units: "mm",
         onSelectItem: () => {},
-        onSetMode: () => {},
         onResetView: () => {},
         onUndo: () => {},
         onRedo: () => {},

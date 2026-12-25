@@ -135,7 +135,6 @@ export function SceneTreeGroupsSection(props: SceneTreeGroupsSectionProps) {
                   onClick={() => {
                     editor.toolState.setCollisionMode("group");
                     editor.document.setGroup({ members: live, pairs: "all" });
-                    editor.view.setActiveTab("align");
                     editor.openTool("collision");
                   }}
                 >

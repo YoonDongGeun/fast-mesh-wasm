@@ -61,7 +61,6 @@ describe("the mesh editor's shell (#228)", () => {
     editor.openTool("sculpt", null);
     const container = document.createElement("div");
     document.body.appendChild(container);
-    const onSetMode = vi.fn();
     let root: Root;
     const engine: Engine = { mode: "local", scene, threads: () => 1, isolated: false };
     const loader = {} as Loader;
@@ -94,7 +93,6 @@ describe("the mesh editor's shell (#228)", () => {
               createElement(MeshToolStrip, {}),
               createElement(ViewportQuickBar, {mode: "translate",
               wireframe: false,
-              onSetMode,
               onResetView: () => {},
             }),
               createElement(SculptPanel),
@@ -149,7 +147,7 @@ describe("the mesh editor's shell (#228)", () => {
     await act(async () => {
       scaleBtn.click();
     });
-    expect(onSetMode).toHaveBeenCalledWith("scale");
+    expect(editor.view.getSnapshot().gizmoMode).toBe("scale");
     expect(editor.toolbox.getSnapshot()).toEqual({ tool: "sculpt", subTool: null });
   });
 });

@@ -50,7 +50,6 @@ describe("CommandPalette & hierarchical scene tree state (#235)", () => {
       ortho: false,
       units: "mm",
       onSelectItem: selectSpy,
-      onSetMode: vi.fn(),
       onResetView: vi.fn(),
       onUndo: vi.fn(),
       onRedo: vi.fn(),
@@ -129,7 +128,6 @@ describe("CommandPalette & hierarchical scene tree state (#235)", () => {
         ortho: false,
         units: "mm",
         onSelectItem: vi.fn(),
-        onSetMode: vi.fn(),
         onResetView: vi.fn(),
         onUndo: vi.fn(),
         onRedo: vi.fn(),
@@ -161,8 +159,8 @@ describe("CommandPalette & hierarchical scene tree state (#235)", () => {
     expect(editor.toolbox.getSnapshot().tool).toBeNull();
     originBottom.run();
 
-    // Runs synchronously through editor.commands.transform.moveToOriginBottom without opening the drawer.
-    expect(editor.toolbox.getSnapshot().tool).toBeNull();
+    // It needs no mounted panel. The tool whose panel shows the report is open afterwards.
+    expect(editor.toolbox.getSnapshot()).toEqual({ tool: "placement", subTool: null });
     const t = store.scene.placement(item.mesh).translation;
     expect(t[0]).toBeCloseTo(-0.5, 5);
     expect(t[1]).toBeCloseTo(-0.5, 5);

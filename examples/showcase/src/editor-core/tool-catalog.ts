@@ -350,6 +350,16 @@ export function toolsOf(tab: ToolTab): readonly PanelToolId[] {
   return TOOL_IDS.filter((tool): tool is PanelToolId => toolEntry(tool).tab === tab);
 }
 
+/**
+ * The tool that a tab opens while `open` is open: its only one, or its first in
+ * place of another tab's. `null` where the user is to choose, or has chosen.
+ */
+export function tabOpens(tab: ToolTab, open: ToolId | null): PanelToolId | null {
+  const tools = toolsOf(tab);
+  const givesWay = open !== null && isPanelTool(open) && !tools.includes(open);
+  return tools.length === 1 || givesWay ? tools[0] : null;
+}
+
 /** Whether a brush that moves the surface is on: the mask's only marks it. */
 export function isBrushOn({ tool, subTool }: ToolBoxState<ToolId>): boolean {
   return tool === "sculpt" && subTool !== null && subTool !== "mask";

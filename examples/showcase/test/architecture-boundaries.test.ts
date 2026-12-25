@@ -700,6 +700,29 @@ describe("showcase architecture boundaries", () => {
     expect(violations).toEqual([]);
   });
 
+  it("keeps the tools free of React, R3F and the DOM: panels and 3D layers draw what they hold", () => {
+    const violations: string[] = [];
+    for (const file of allFiles) {
+      const rel = relPath(file);
+      if (!/^features\/[\w-]+\/tools\//.test(rel)) {
+        continue;
+      }
+      const src = readFileSync(file, "utf8");
+      for (const spec of collectImports(src)) {
+        if (/^(react|react-dom|@react-three\/|fast-mesh-wasm\/(react|r3f|three)|three\/)/.test(spec) || /\/ui\//.test(spec)) {
+          violations.push(`${rel}: forbidden import "${spec}"`);
+        }
+      }
+      // Here `document` is the editor's, taken out of `this.editor`; the page's is known by what is asked of it.
+      const own = /(?<!\.)\bdocument\b(?!\s*\??\.\s*(?:create|query|getElement|body|head|activeElement|documentElement))/g;
+      const domMatch = findForbiddenDomGlobal(stripComments(src).replace(own, "doc"));
+      if (domMatch !== null) {
+        violations.push(`${rel}: forbidden DOM global reference "${domMatch}"`);
+      }
+    }
+    expect(violations).toEqual([]);
+  });
+
   it("forbids direct editor.pointer.register() calls in features/ and viewport/ (use editor.pointer.{modal,handles,scene} slots)", () => {
     const violations: string[] = [];
     for (const file of allFiles) {

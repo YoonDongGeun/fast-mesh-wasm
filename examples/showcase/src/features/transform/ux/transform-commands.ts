@@ -1,16 +1,22 @@
 // The command palette's placement and alignment entries (#256, #253): those that
 // need clicks open their tool for them, the others run at once.
-import type { CommandPaletteItem, Editor } from "../../../editor-core";
+import { type CommandPaletteItem, type Editor, openToolWith } from "../../../editor-core";
+import type { PlacementTool } from "../tools/placement-tool";
 import type { PlacementWayId } from "./placement-ways";
 
 export function transformCommands(editor: Editor): CommandPaletteItem[] {
-  const { document, runner, selectedItem, view } = editor;
+  const { document, runner, selectedItem } = editor;
   const { transform } = editor.commands;
   const fewerThanTwo = document.getSnapshot().items.length < 2;
-  const at = (tab: "select" | "align", command: { canExecute(): boolean; execute(): unknown }) => ({
+  /** The tool runs it, as its panel's button does, so the panel says how it went. */
+  const place = (command: { canExecute(): boolean }, run: (tool: PlacementTool) => unknown) => ({
+    disabled: !command.canExecute(),
+    run: () => openToolWith<PlacementTool>(editor, "placement", (tool) => void run(tool)),
+  });
+  const align = (command: { canExecute(): boolean; execute(): unknown }) => ({
     disabled: !command.canExecute(),
     run: () => {
-      view.setActiveTab(tab);
+      editor.openTool("align");
       void command.execute();
     },
   });
@@ -23,13 +29,13 @@ export function transformCommands(editor: Editor): CommandPaletteItem[] {
       id: "placement:origin-center",
       title: "Placement: Move Centre to Origin",
       keywords: "placement move origin centre center bounding box zero",
-      ...at("select", transform.moveToOriginCenter),
+      ...place(transform.moveToOriginCenter, (tool) => tool.toOrigin("center")),
     },
     {
       id: "placement:origin-bottom",
       title: "Placement: Move Bottom Centre to Origin",
       keywords: "placement move origin bottom floor base zero",
-      ...at("select", transform.moveToOriginBottom),
+      ...place(transform.moveToOriginBottom, (tool) => tool.toOrigin("bottom")),
     },
     {
       id: "placement:lay-flat",
@@ -53,7 +59,7 @@ export function transformCommands(editor: Editor): CommandPaletteItem[] {
       id: "placement:apply-transform",
       title: "Placement: Apply Transform",
       keywords: "placement apply bake freeze transform reset identity vertices",
-      ...at("select", transform.applyTransform),
+      ...place(transform.applyTransform, (tool) => tool.applyTransform()),
     },
     {
       id: "align:landmarks-pick",
@@ -66,13 +72,13 @@ export function transformCommands(editor: Editor): CommandPaletteItem[] {
       id: "align:multistage-run",
       title: "Align: Coarse + ICP",
       keywords: "align register coarse icp multistage bounding box principal axes",
-      ...at("align", transform.multistageAlign),
+      ...align(transform.multistageAlign),
     },
     {
       id: "align:symmetry-detect",
       title: "Align: Detect Symmetry Plane",
       keywords: "align symmetry plane mirror reflect detect",
-      ...at("align", transform.detectSymmetry),
+      ...align(transform.detectSymmetry),
     },
   ];
   return entries.map((entry) => ({ ...entry, category: "Tool" }));

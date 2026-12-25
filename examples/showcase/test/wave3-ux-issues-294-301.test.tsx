@@ -384,7 +384,6 @@ describe("#295, #296, #297, #298, #299 — Mesh Editor UX Overhaul Panels & View
     addBoxItem(scene, store, editor, "B.stl");
     store.select(a.mesh);
 
-    const onSetMode = vi.fn();
     const onResetView = vi.fn();
     const host = await mount(
       createElement(
@@ -396,8 +395,8 @@ describe("#295, #296, #297, #298, #299 — Mesh Editor UX Overhaul Panels & View
           createElement(
             "div",
             null,
-            createElement(ViewportQuickBar, {mode: "translate", wireframe: false, onSetMode, onResetView }),
-            createElement(TransformPanel, { mode: "translate", onMode: onSetMode }),
+            createElement(ViewportQuickBar, { mode: "translate", wireframe: false, onResetView }),
+            createElement(TransformPanel, { mode: "translate", onMode: () => {} }),
             createElement(AlignPanel),
           ),
         ),
@@ -407,7 +406,7 @@ describe("#295, #296, #297, #298, #299 — Mesh Editor UX Overhaul Panels & View
     await act(async () => {
       (host.querySelector('[data-vqb-action="rotate"]') as HTMLButtonElement).click();
     });
-    expect(onSetMode).toHaveBeenCalledWith("rotate");
+    expect(editor.view.getSnapshot().gizmoMode).toBe("rotate");
 
     await act(async () => {
       (host.querySelector('[data-vqb-action="segment"]') as HTMLButtonElement).click();
@@ -599,7 +598,6 @@ describe("#300 & #301 — Voxel HU Presets / Crosshair Readouts & Quick Tool Sea
       ortho: false,
       units: "mm",
       onSelectItem: vi.fn(),
-      onSetMode: vi.fn(),
       onResetView: vi.fn(),
       onUndo: vi.fn(),
       onRedo: vi.fn(),

@@ -277,7 +277,6 @@ describe("Denoise and Delaunay flips in the repair panel", () => {
       ortho: false,
       units: "mm" as const,
       onSelectItem: noop,
-      onSetMode: noop,
       onResetView: noop,
       onUndo: noop,
       onRedo: noop,

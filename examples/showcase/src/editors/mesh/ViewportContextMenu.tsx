@@ -27,7 +27,6 @@ export interface ViewportContextMenuProps {
   shadingMode: DiagnosticShadingMode;
   hasHidden: boolean;
   isIsolated: boolean;
-  onSetMode: (mode: GizmoMode) => void;
   onOpenTool: (tool: ToolId) => void;
   onCreateAnalyzeGroup: () => void;
   onOpenBoolean: () => void;
@@ -62,7 +61,6 @@ export function ViewportContextMenu(props: ViewportContextMenuProps) {
     shadingMode,
     hasHidden,
     isIsolated,
-    onSetMode,
     onOpenTool,
     onCreateAnalyzeGroup,
     onOpenBoolean,
@@ -168,8 +166,7 @@ export function ViewportContextMenu(props: ViewportContextMenuProps) {
                 data-action={`vp-ctx-mode-${m}`}
                 title={`${label} (${key})`}
                 onClick={() => {
-                  editor.leaveSubTool((viewport) => viewport.hidesGizmo);
-                  onSetMode(m);
+                  editor.showGizmo(m);
                   onClose();
                 }}
               >

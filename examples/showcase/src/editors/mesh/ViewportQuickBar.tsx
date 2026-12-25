@@ -8,18 +8,13 @@ import type { GizmoMode } from "../../viewport/ui/Viewport";
 export function ViewportQuickBar(props: {
   mode: GizmoMode;
   wireframe: boolean;
-  onSetMode: (mode: GizmoMode) => void;
   onResetView: () => void;
 }) {
-  const { mode, wireframe, onSetMode, onResetView } = props;
+  const { mode, wireframe, onResetView } = props;
   const editor = useEditor();
   const activeTool = useStoreSlice(editor.toolbox, (s) => s.tool);
   const { hidesGizmo } = useToolViewport();
 
-  const activateGizmo = (next: GizmoMode) => {
-    editor.leaveSubTool((viewport) => viewport.hidesGizmo);
-    onSetMode(next);
-  };
   /** The brush that was on last, or the first. */
   const activateBrush = () => editor.openTool("sculpt", editor.toolbox.lastSubTool("sculpt") ?? "inflate");
 
@@ -47,7 +42,7 @@ export function ViewportQuickBar(props: {
         data-vqb-action="move"
         aria-pressed={!hidesGizmo && mode === "translate"}
         title="Move Gizmo (T)"
-        onClick={() => activateGizmo("translate")}
+        onClick={() => editor.showGizmo("translate")}
       >
         <Icon name="move" size={14} />
         <span>Move</span>
@@ -58,7 +53,7 @@ export function ViewportQuickBar(props: {
         data-vqb-action="rotate"
         aria-pressed={!hidesGizmo && mode === "rotate"}
         title="Rotate Gizmo (R)"
-        onClick={() => activateGizmo("rotate")}
+        onClick={() => editor.showGizmo("rotate")}
       >
         <Icon name="rotate" size={14} />
         <span>Rotate</span>
@@ -69,7 +64,7 @@ export function ViewportQuickBar(props: {
         data-vqb-action="scale"
         aria-pressed={!hidesGizmo && mode === "scale"}
         title="Scale Gizmo (S)"
-        onClick={() => activateGizmo("scale")}
+        onClick={() => editor.showGizmo("scale")}
       >
         <Icon name="scale" size={14} />
         <span>Scale</span>

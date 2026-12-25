@@ -340,7 +340,7 @@ describe("all of them", () => {
       });
       expect(toolHint(toolbox, false)).toMatch(/ · Esc stops$/);
     }
-    w.editor.leaveSubTool((viewport) => viewport.gizmoKeysLeave);
+    w.editor.showGizmo("rotate", "key");
     expect(toolbox.getSnapshot()).toEqual({ tool: "faceSelect", subTool: null });
     expect(toolViewport(toolbox).takesClicks).toBe(false);
     // The way last used is on again when the panel is opened.

@@ -133,15 +133,16 @@ describe("the tool that is on", () => {
   });
 
   it("loses its sub-tool to the gizmo only if that is in the gizmo's way", () => {
-    const { editor, dispose } = createTestEditor({ tools: [FaceSelect] });
+    const { editor, view, dispose } = createTestEditor({ tools: [FaceSelect] });
     editor.openTool("faceSelect", "crease");
-    editor.leaveSubTool((v) => v.hidesGizmo);
+    editor.showGizmo("rotate");
     expect(editor.toolbox.getSnapshot().subTool).toBe("crease");
     editor.openTool("faceSelect", "box");
-    editor.leaveSubTool((v) => v.gizmoKeysLeave);
+    editor.showGizmo("scale", "key");
     expect(editor.toolbox.getSnapshot()).toEqual({ tool: "faceSelect", subTool: null });
-    editor.leaveSubTool(() => true);
+    editor.showGizmo("scale");
     expect(editor.toolbox.getSnapshot().tool).toBe("faceSelect");
+    expect(view.getSnapshot().gizmoMode).toBe("scale");
     dispose();
   });
 });

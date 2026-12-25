@@ -106,7 +106,7 @@ export function ToolDrawer({ editor, engine }: EditorContextProps) {
           scene: engine.scene,
           store,
           mode,
-          onMode: (next) => editor.view.setGizmoMode(next),
+          onMode: (next) => editor.showGizmo(next),
         })}
       </div>
     </aside>

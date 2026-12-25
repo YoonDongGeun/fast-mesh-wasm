@@ -11,11 +11,11 @@ import { createShowcaseCommands, type ShowcaseCommands } from "./commands";
 import { EditorDocument, type Item } from "./document/editor-document";
 import { installHistoryTracker } from "./history-stack";
 import { ShowcasePointerRouter } from "./pointer-router";
-import { allTools, type ShowcaseTool, type ShowcaseToolBox, type ToolViewport, toolViewport } from "./showcase-tool";
+import { allTools, type ShowcaseTool, type ShowcaseToolBox, toolViewport } from "./showcase-tool";
 import { EditorTools } from "./state/editor-tools";
 import { createViewCameraPort, EditorView } from "./state/editor-view";
-import type { CameraPreset, CameraStep } from "./state/types";
-import { isPanelTool, type ToolId, type ToolMap, toolEntry } from "./tool-catalog";
+import type { CameraPreset, CameraStep, GizmoMode } from "./state/types";
+import { isPanelTool, tabOpens, type ToolId, type ToolMap, type ToolTab, toolEntry } from "./tool-catalog";
 
 /** What an editor shows: the scene, the screen and the tools. Each is a store of its own. */
 export interface EditorState {
@@ -53,9 +53,7 @@ export class Editor extends BaseEditorCore<EditorState, ToolMap, CameraPreset, C
       store: options.store,
       pointer: new ShowcasePointerRouter(),
       onAfterCancel: () => doc.syncMeshes(options.store),
-      runnerOptions: {
-        onError: (err, opts) => view.showFailure(opts.label, err),
-      },
+      runnerOptions: { onError: (err, opts) => view.showFailure(opts.label, err) },
     });
     this.view = view;
     this.toolState = toolState;
@@ -81,16 +79,14 @@ export class Editor extends BaseEditorCore<EditorState, ToolMap, CameraPreset, C
 
   get selectedItem(): Item | null {
     const mesh = this.selectedMesh;
-    return mesh === null ? null : (this.document.getSnapshot().items.find((i) => i.mesh === mesh) ?? null);
+    return mesh === null ? null : (this.document.itemOf(mesh) ?? null);
   }
 
   get selectedItems(): readonly Item[] {
-    const { items, multi } = this.document.getSnapshot();
     const primary = this.selectedMesh;
     if (primary === null) return [];
-    const byMesh = new Map(items.map((i) => [i.mesh, i]));
-    const unique = [...new Set(multi[0] !== primary ? [primary] : multi)];
-    return unique.flatMap((h) => { const item = byMesh.get(h); return item ? [item] : []; });
+    const { multi } = this.document.getSnapshot();
+    return [...new Set(multi[0] === primary ? multi : [primary])].flatMap((mesh) => this.document.itemOf(mesh) ?? []);
   }
 
   select(mesh: MeshHandle | null, additive = false): void {
@@ -111,9 +107,20 @@ export class Editor extends BaseEditorCore<EditorState, ToolMap, CameraPreset, C
     else this.openTool(tool);
   }
 
-  /** Turns the sub-tool off if the viewport is such while it is on: so the gizmo takes back what it took. */
-  leaveSubTool(when: (viewport: ToolViewport) => boolean): void {
-    if (this.toolbox.getSnapshot().subTool !== null && when(toolViewport(this.toolbox))) this.toolbox.back();
+  /** What a tab does: shows its tools, and opens the one that `tabOpens` names. */
+  openTab(tab: ToolTab): void {
+    const tool = tabOpens(tab, this.toolbox.getSnapshot().tool);
+    if (tool !== null) return this.openTool(tool);
+    this.view.setActiveEditor("mesh");
+    this.view.setActiveTab(tab);
+  }
+
+  /** What the gizmo's buttons and keys do. A sub-tool that hides it goes off; by a key, only one that says so. */
+  showGizmo(mode: GizmoMode, by: "button" | "key" = "button"): void {
+    const { hidesGizmo, gizmoKeysLeave } = toolViewport(this.toolbox);
+    const leaves = by === "key" ? gizmoKeysLeave : hidesGizmo;
+    if (leaves && this.toolbox.getSnapshot().subTool !== null) this.toolbox.back();
+    this.view.setGizmoMode(mode);
   }
 
   /** Every saved setting back to its default; the stored ones too, for the tools that have yet to come. */

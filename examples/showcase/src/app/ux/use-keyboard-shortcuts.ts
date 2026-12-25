@@ -17,7 +17,6 @@ export function useKeyboardShortcuts(opts: {
   undo: () => void;
   redo: () => void;
   focusOn: (mesh: MeshHandle) => void;
-  setMode: Dispatch<SetStateAction<GizmoMode>>;
   onToggleHideSelected?: () => void;
   helpOpen: boolean;
   setHelpOpen: Dispatch<SetStateAction<boolean>>;
@@ -29,7 +28,6 @@ export function useKeyboardShortcuts(opts: {
     undo,
     redo,
     focusOn,
-    setMode,
     onToggleHideSelected,
     helpOpen,
     setHelpOpen,
@@ -87,8 +85,7 @@ export function useKeyboardShortcuts(opts: {
           editor.clearSelection();
         }
       } else if (GIZMO_KEYS[key] !== undefined) {
-        editor.leaveSubTool((viewport) => viewport.gizmoKeysLeave);
-        setMode(GIZMO_KEYS[key]);
+        editor.showGizmo(GIZMO_KEYS[key], "key");
       } else if (key === "f" && selection !== null) {
         focusOn(selection);
       } else if (key === "h" && selection !== null && onToggleHideSelected !== undefined) {
@@ -108,7 +105,6 @@ export function useKeyboardShortcuts(opts: {
     helpOpen,
     tourStep,
     endTour,
-    setMode,
     setHelpOpen,
     onToggleHideSelected,
   ]);

@@ -30,7 +30,6 @@ export interface CommandPaletteContext {
   ortho: boolean;
   units: "mm" | "in";
   onSelectItem: (mesh: MeshHandle) => void;
-  onSetMode: (mode: GizmoMode) => void;
   onResetView: () => void;
   onUndo: () => void;
   onRedo: () => void;
@@ -83,6 +82,17 @@ const CAMERA_PRESETS: readonly { preset: CameraPreset; label: string; shortcut: 
   { preset: "bottom", label: "Camera: Bottom View", shortcut: "Shift+7" },
 ];
 
+const GIZMO_COMMANDS: readonly { mode: GizmoMode; label: string; keywords: string; shortcut: string }[] = [
+  {
+    mode: "translate",
+    label: "Transform: Move Gizmo",
+    keywords: "move translate gizmo transform position",
+    shortcut: "T",
+  },
+  { mode: "rotate", label: "Transform: Rotate Gizmo", keywords: "rotate spin angle gizmo transform", shortcut: "R" },
+  { mode: "scale", label: "Transform: Scale Gizmo", keywords: "scale resize gizmo transform", shortcut: "S" },
+];
+
 const SCULPT_TOOLS: readonly { tool: BrushId; label: string; keywords: string }[] = [
   { tool: "inflate", label: "Sculpt: Inflate Brush", keywords: "sculpt inflate push dent brush" },
   { tool: "smooth", label: "Sculpt: Smooth Brush", keywords: "sculpt smooth taubin relax brush" },
@@ -100,7 +110,7 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
   const cmds: CommandPaletteItem[] = [];
 
   for (const [tab, { title, keywords }] of Object.entries(TABS) as [ToolTab, (typeof TABS)[ToolTab]][]) {
-    cmds.push({ id: `tab:${tab}`, title, category: "Tab", keywords, run: () => view.setActiveTab(tab) });
+    cmds.push({ id: `tab:${tab}`, title, category: "Tab", keywords, run: () => editor.openTab(tab) });
   }
 
   for (const s of SHADING_COMMANDS) {
@@ -242,46 +252,20 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       category: "Tool",
       keywords: "sculpt exit stop disarm select pointer gizmo",
       run: () => {
-        editor.leaveSubTool((viewport) => viewport.hidesGizmo);
-        view.setActiveTab("select");
+        editor.closeTool();
+        editor.openTab("select");
       },
     },
-    {
-      id: "tool:gizmo-translate",
-      title: "Transform: Move Gizmo",
-      category: "Tool",
-      keywords: "move translate gizmo transform position",
-      shortcut: "T",
-      run: () => {
-        editor.leaveSubTool((viewport) => viewport.hidesGizmo);
-        ctx.onSetMode("translate");
-        view.setActiveTab("select");
-      },
-    },
-    {
-      id: "tool:gizmo-rotate",
-      title: "Transform: Rotate Gizmo",
-      category: "Tool",
-      keywords: "rotate spin angle gizmo transform",
-      shortcut: "R",
-      run: () => {
-        editor.leaveSubTool((viewport) => viewport.hidesGizmo);
-        ctx.onSetMode("rotate");
-        view.setActiveTab("select");
-      },
-    },
-    {
-      id: "tool:gizmo-scale",
-      title: "Transform: Scale Gizmo",
-      category: "Tool",
-      keywords: "scale resize gizmo transform",
-      shortcut: "S",
-      run: () => {
-        editor.leaveSubTool((viewport) => viewport.hidesGizmo);
-        ctx.onSetMode("scale");
-        view.setActiveTab("select");
-      },
-    },
+    ...GIZMO_COMMANDS.map(
+      (g): CommandPaletteItem => ({
+        id: `tool:gizmo-${g.mode}`,
+        title: g.label,
+        category: "Tool",
+        keywords: g.keywords,
+        shortcut: g.shortcut,
+        run: () => editor.showGizmo(g.mode),
+      }),
+    ),
     {
       id: "tool:select-box",
       title: "Select: Box Face Selection",
@@ -316,27 +300,21 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       title: "Mesh Edit: Extrude Faces",
       category: "Tool",
       keywords: "extrude faces selection push pull pocket boss wall normal direction distance",
-      run: () => {
-        view.setActiveTab("edit");
-      },
+      run: () => editor.openTool("extrude"),
     },
     {
       id: "tool:extrude-base",
       title: "Mesh Edit: Extrude Base",
       category: "Tool",
       keywords: "extrude base boundary loop open surface solid flat plane cap pedestal floor",
-      run: () => {
-        view.setActiveTab("edit");
-      },
+      run: () => editor.openTool("extrude"),
     },
     {
       id: "tool:print-lattice",
       title: "Print Prep: Lattice Infill",
       category: "Tool",
       keywords: "lattice infill gyroid schwarz diamond minimal surface lightweight fill cavity hollow walls cell print prep",
-      run: () => {
-        view.setActiveTab("edit");
-      },
+      run: () => editor.openTool("lattice"),
     },
     {
       id: "tool:print-drain-hole",
@@ -357,27 +335,21 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       title: "Repair: Wrap in a Closed Envelope",
       category: "Tool",
       keywords: "repair wrap envelope watertight closed manifold gap hole voxel remesh broken scan merge parts",
-      run: () => {
-        view.setActiveTab("repair");
-      },
+      run: () => void editor.commandBus.dispatch("repair:wrap", { openTool: "repair" }),
     },
     {
       id: "tool:points-panel",
       title: "Points: Point Cloud & Surface Reconstruction",
       category: "Tool",
       keywords: "points cloud xyz ply pcd pts sor ror voxel normals poisson bpa reconstruct",
-      run: () => {
-        view.setActiveTab("align");
-      },
+      run: () => editor.openTool("points"),
     },
     {
       id: "tool:collision-rules",
       title: "Collision: Inter-Object Response Rules",
       category: "Tool",
       keywords: "collision response rigid cut soft deform passthrough rule drag",
-      run: () => {
-        view.setActiveTab("align");
-      },
+      run: () => void editor.commandBus.dispatch("collision:rules", { openTool: "collision" }),
     },
     {
       id: "tool:inspect-primitive-fit",
@@ -509,7 +481,7 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       keywords: c.keywords,
       disabled: selection === null || !cmd.canExecute({ mesh: selection }),
       run: () => {
-        view.setActiveTab("repair");
+        editor.openTool("repair");
         if (selection !== null) {
           void (c.op === "denoise"
             ? editor.commands.repair.denoise.execute({ mesh: selection })
