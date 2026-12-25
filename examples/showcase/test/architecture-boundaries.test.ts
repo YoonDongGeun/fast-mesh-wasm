@@ -448,7 +448,7 @@ describe("showcase architecture boundaries", () => {
     expect(violations).toEqual([]);
   });
 
-  it("has zero runtime import circular dependencies and zero type-only SCCs > 4 across all of src/", () => {
+  it("has no circular imports; only types may go round, in a tool with its sub-tools and in groups of three elsewhere", () => {
     const knownFiles = new Set(allFiles.map((f) => relPath(f)));
     const runtimeAdj = new Map<string, Set<string>>();
     const allAdj = new Map<string, Set<string>>();
@@ -472,9 +472,11 @@ describe("showcase architecture boundaries", () => {
     }
 
     const runtimeCycles = findTarjanSccs(runtimeAdj, 2);
-    const largeTypeSccs = findTarjanSccs(allAdj, 5);
+    const largeTypeSccs = findTarjanSccs(allAdj, 4);
+    // A tool makes its sub-tools, and they work for it: one unit, in the `tools/` of one feature.
+    const isOneTool = (scc: string[]) => new Set(scc.map(dirname)).size === 1 && dirname(scc[0]).endsWith("/tools");
     expect(runtimeCycles).toEqual([]);
-    expect(largeTypeSccs).toEqual([]);
+    expect(largeTypeSccs.filter((scc) => !isOneTool(scc))).toEqual([]);
   });
 
   it("forbids temporary new Scene() instances inside engine/ops/", () => {
