@@ -2,7 +2,6 @@
 // `InputGroup` slots on `editor.pointer`.
 import type { InputGroup, SlotInteractionHandler } from "fast-mesh-wasm/editor";
 import { useEffect, useRef } from "react";
-import type { InteractionKind } from "../../editor-core/pointer-router";
 import { useViewportRuntime } from "./viewport-runtime";
 
 export interface UseInputSlotOptions {
@@ -20,14 +19,13 @@ export interface UseInputSlotOptions {
 }
 
 /**
- * Binds a `SlotInteractionHandler<InteractionKind>` to a declared slot on an
- * `InputGroup`. Handler callbacks always read the latest closure without
- * re-registering listeners.
+ * Binds a handler to a declared slot on an `InputGroup`. Handler callbacks
+ * always read the latest closure without re-registering listeners.
  */
 export function useInputSlot<TSlot extends string>(
-  group: InputGroup<TSlot, InteractionKind>,
+  group: InputGroup<TSlot>,
   slot: TSlot,
-  handler: SlotInteractionHandler<InteractionKind>,
+  handler: SlotInteractionHandler,
   options: UseInputSlotOptions = {},
 ): void {
   const { active = true, ignoreDragGuard = false } = options;
@@ -40,10 +38,8 @@ export function useInputSlot<TSlot extends string>(
       return;
     }
 
-    const proxy: SlotInteractionHandler<InteractionKind> = {
+    const proxy: SlotInteractionHandler = {
       ...(handler.id !== undefined ? { id: handler.id } : {}),
-      ...(handler.owner !== undefined ? { owner: handler.owner } : {}),
-      ...(handler.inheritOwner !== undefined ? { inheritOwner: handler.inheritOwner } : {}),
       ...(handler.locksNavigation !== undefined ? { locksNavigation: handler.locksNavigation } : {}),
       enabled: () => {
         if ((!ignoreDragGuard && runtime.dragging) || runtime.multiTouch) {
@@ -51,7 +47,9 @@ export function useInputSlot<TSlot extends string>(
         }
         return handlerRef.current.enabled?.() ?? true;
       },
-      ...(handler.onPointer !== undefined ? { onPointer: (sample, ctx) => handlerRef.current.onPointer?.(sample, ctx) } : {}),
+      ...(handler.onPointer !== undefined
+        ? { onPointer: (sample, ctx) => handlerRef.current.onPointer?.(sample, ctx) }
+        : {}),
       ...(handler.onTap !== undefined ? { onTap: (sample) => handlerRef.current.onTap?.(sample) } : {}),
       ...(handler.onWheel !== undefined ? { onWheel: (sample) => handlerRef.current.onWheel?.(sample) } : {}),
       ...(handler.onContextMenu !== undefined
@@ -63,5 +61,5 @@ export function useInputSlot<TSlot extends string>(
     };
 
     return group.bindSlot(slot, proxy);
-  }, [active, group, handler.id, handler.inheritOwner, handler.locksNavigation, handler.owner, ignoreDragGuard, runtime, slot]);
+  }, [active, group, handler.id, handler.locksNavigation, ignoreDragGuard, runtime, slot]);
 }

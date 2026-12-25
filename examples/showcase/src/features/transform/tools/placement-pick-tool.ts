@@ -3,7 +3,7 @@
 // off and places the mesh.
 import type { MeshHandle, RayHit } from "fast-mesh-wasm";
 import type { ToolInput } from "fast-mesh-wasm/editor";
-import { follow, ShowcaseTool } from "../../../editor-core/showcase-tool";
+import { ShowcaseTool, watch } from "../../../editor-core/showcase-tool";
 import { localHitNormal, localHitPoint } from "../../../engine/ops/surface-raycast";
 import { PLACEMENT_WAYS, type PlacementWay, type PlacementWayId, type Spot } from "../ux/placement-ways";
 import type { PlacementTool } from "./placement-tool";
@@ -40,7 +40,7 @@ export class PlacementPickTool extends ShowcaseTool<PlacementPickState> {
     const mesh = this.#placement.target;
     this.patch({ mesh });
     this.#placement.clearReport();
-    follow(signal, [store, document], () => {
+    watch(signal, [store, document], () => {
       if (this.#placement.target !== mesh) {
         toolbox.back();
       }

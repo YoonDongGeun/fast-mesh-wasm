@@ -7,7 +7,7 @@ import type { Scene } from "fast-mesh-wasm";
 import { useSelection } from "fast-mesh-wasm/react";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { Fragment, useEffect, useState } from "react";
-import { useDocument, useEditor, useToolState, useView } from "../../../editor-core/react";
+import { useDocument, useEditor, useSubTool, useView } from "../../../editor-core/react";
 import {
   formatArea,
   formatLength,
@@ -41,7 +41,7 @@ export function ObjectInfoBox(props: { scene: Scene | WorkerScene }) {
   const settings = useObjectInfoState(editor, (s) => s);
   const unit = useView((s) => s.units);
   const item = items.find((i) => i.mesh === selection) ?? null;
-  const brush = useToolState((s) => s.sculpt !== null || s.maskPaint);
+  const brush = useSubTool("sculpt") !== null;
   const { info, measuring } = useObjectInfo(scene, item?.mesh ?? null, settings.open);
   const [message, setMessage] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);

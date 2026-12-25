@@ -85,7 +85,7 @@ export function useSectionDrag(camera: THREE.Camera, gl: THREE.WebGLRenderer, gi
         if (sample.button !== 0 || sample.isExtraFinger || dragRef.current !== null || shown === null) {
           return "pass";
         }
-        if (editor.toolState.getSnapshot().sculpt !== null || toolViewport(editor.toolbox).blocksHandles) {
+        if (toolViewport(editor.toolbox).blocksHandles) {
           return "pass";
         }
         const ray = sample.ray?.() ?? null;

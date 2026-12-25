@@ -22,7 +22,7 @@ import {
 } from "../src/engine/workbench-ops";
 import { nudgeOffset } from "../src/features/collision/ux/collision-math";
 import { addSection, fitWorldBox, removeSection, sectionCenter, sectionReadout } from "../src/features/inspect/ux/section-clip";
-import { applyDyntopoRoi } from "../src/features/sculpt/ux/sculpt";
+import { applyDyntopoRoi } from "../src/features/sculpt/ux/sculpt-remesh";
 import { computeSceneBounds } from "../src/features/view/ux/camera";
 import { blobbySphere } from "../src/io/demo";
 import { buildProjectDoc, collectProject, parseProjectDoc, type ProjectDoc, restoreProject } from "../src/io/project";

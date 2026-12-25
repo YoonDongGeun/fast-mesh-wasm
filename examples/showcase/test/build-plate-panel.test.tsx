@@ -26,7 +26,13 @@ import { DEFAULT_BUILD_PLATE } from "../src/features/build-plate/ux/plate";
 import { readPlacedMesh } from "../src/features/transform/ux/placement-helpers";
 import { worldBounds } from "../src/features/transform/ux/placement-math";
 import { selectMesh } from "../src/features/select/ux/selection";
-import { defaultSettings, parseSettings, settingsFromSnapshot } from "../src/shared/ux/settings";
+import {
+  defaultSettings,
+  loadSettings,
+  parseSettings,
+  saveSettings,
+  settingsFromSnapshot,
+} from "../src/shared/ux/settings";
 import { buildCommandPaletteItems } from "../src/shell/ux/command-registry";
 import { tabMatchesSlot } from "../src/shell/ux/workbench-tabs";
 import { EditorProvider } from "../src/editor-core/react";
@@ -143,7 +149,8 @@ describe("Build Plate panel (#266)", () => {
     await act(async () => editor.view.setBuildPlate({ visible: true }));
     expect(field("visible").checked).toBe(true);
 
-    const stored = parseSettings(JSON.parse(JSON.stringify(settingsFromSnapshot({ ...editor.view.getSnapshot(), ...editor.toolState.getSnapshot() }))));
+    saveSettings(settingsFromSnapshot({ ...editor.view.getSnapshot(), ...editor.toolState.getSnapshot() }));
+    const stored = loadSettings();
     expect(stored.buildPlate).toEqual(editor.view.getSnapshot().buildPlate);
     expect(new EditorView(stored).getSnapshot().buildPlate).toEqual(stored.buildPlate);
     expect(parseSettings({ version: 1 }).buildPlate).toEqual(defaultSettings().buildPlate);

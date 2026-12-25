@@ -7,6 +7,7 @@ import type { Item } from "../../src/editor-core/document/types";
 import { MeshToolStrip } from "../../src/editors/mesh/MeshToolStrip";
 import { ViewportSelectionBar } from "../../src/editors/mesh/ViewportSelectionBar";
 import { DeformTool } from "../../src/features/sculpt/tools/deform-tool";
+import { SculptTool } from "../../src/features/sculpt/tools/sculpt-tool";
 import { DeformPanel } from "../../src/features/sculpt/ui/DeformPanel";
 import { SculptPanel } from "../../src/features/sculpt/ui/SculptPanel";
 import { SelectPanel } from "../../src/features/select/ui/SelectPanel";
@@ -122,8 +123,8 @@ it("the sculpt toolbox: Remesh ROI", async () => {
     positions: Float64Array.of(-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0),
     indices: Uint32Array.of(0, 1, 2, 0, 2, 3),
   });
-  w.editor.toolState.setSculptDyntopo(true);
-  w.editor.toolState.setSculptDyntopoDetail(0.08);
+  w.editor.toolbox.get(SculptTool)!.set({ dyntopo: true, dyntopoDetail: 0.08 });
+  w.editor.openTool("sculpt", null);
   await expectOneEditPerClick(w, <SculptPanel />, '[data-action="sculpt-dyntopo-apply"]', {
     label: "Remesh ROI",
     detail: "Plate",

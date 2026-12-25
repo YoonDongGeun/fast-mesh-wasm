@@ -20,11 +20,11 @@ describe("Editor 3-store separation (EditorDocument / EditorView / EditorTools)"
     toolState.subscribe(onTools);
 
     // 1. Mutate EditorTools only -> Document and View stay silent.
-    toolState.setMaskPaint(true);
+    toolState.setCollisionMode("group");
     expect(onTools).toHaveBeenCalledTimes(1);
     expect(onDoc).toHaveBeenCalledTimes(0);
     expect(onView).toHaveBeenCalledTimes(0);
-    expect(toolState.getSnapshot().maskPaint).toBe(true);
+    expect(toolState.getSnapshot().collisionMode).toBe("group");
 
     // 2. Mutate EditorView display pref -> Document and EditorTools stay silent.
     view.setGizmoMode("rotate");

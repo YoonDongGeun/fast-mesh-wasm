@@ -16,6 +16,7 @@ import { raycastVisibleSurface } from "../engine/ops/surface-raycast";
 import type { ShowcaseSettings } from "../shared/ux/settings";
 import type { Item } from "./document/types";
 import type { Editor } from "./editor";
+import { Pace } from "./pace";
 import { toolEntry, type ToolId, type ToolMap } from "./tool-catalog";
 
 /** How the viewport differs from usual while a tool is on. */
@@ -37,6 +38,9 @@ export interface PickOptions extends Pick<RaycastOptions, "cull"> {
   readonly accept?: (mesh: MeshHandle) => boolean;
 }
 
+/** About one frame: nobody sees the pointer followed more closely. */
+const FRAME_MS = 16;
+
 export abstract class ShowcaseTool<TState extends object = object> extends Tool<TState> {
   override readonly subTools: readonly ShowcaseTool[] = [];
   /** What it leaves out stays as usual. A sub-tool that is on has the last word. */
@@ -45,10 +49,10 @@ export abstract class ShowcaseTool<TState extends object = object> extends Tool<
   #life: AbortSignal = AbortSignal.abort();
   /** The last click was answered. */
   #answered: Promise<void> = Promise.resolve();
-  /** Where the pointer is, while it is over the viewport with nothing pressed. */
-  #over: PointerRay | null = null;
-  /** The life of the tool in which `hover` still waits for an answer. */
-  #hovering: AbortSignal | null = null;
+  /** What `follow` was last asked to go after. */
+  #followed: PointerRay | null = null;
+  /** For whatever goes after the pointer: once a frame, and only for where it is by then. */
+  readonly pace = new Pace(FRAME_MS);
 
   constructor(
     readonly editor: Editor,
@@ -73,7 +77,7 @@ export abstract class ShowcaseTool<TState extends object = object> extends Tool<
     return null;
   }
 
-  /** The mesh it works on. */
+  /** The mesh whose surface it works on now: that is what the viewport shows of it, and not the volume it came from. */
   targetMesh(): MeshHandle | null {
     return null;
   }
@@ -107,6 +111,24 @@ export abstract class ShowcaseTool<TState extends object = object> extends Tool<
     return true;
   }
 
+  /** Finds what a press meets, as `pick` does, for `lateDragInput`: `null` as well where the engine cannot say. */
+  protected find(press: PointerSample, answer: (hit: RayHit | null) => void, options?: PickOptions): void {
+    const ray = press.ray?.() ?? null;
+    if (ray === null) {
+      answer(null);
+      return;
+    }
+    const question = async () => {
+      try {
+        return await this.meets(ray, options);
+      } catch (err) {
+        answer(null);
+        throw err;
+      }
+    };
+    this.ask(question, answer);
+  }
+
   /** Asks the engine, in turn, and hands the answer to `land`, unless the tool was left by then. */
   protected ask<T>(question: () => T | Promise<T>, land: (answer: T) => void | Promise<void>): void {
     const life = this.#life;
@@ -137,45 +159,45 @@ export abstract class ShowcaseTool<TState extends object = object> extends Tool<
     });
   }
 
-  /**
-   * Tells `show` what the pointer is over, found as for a click: `null` for
-   * nothing, and while it is pressed or away. One question at a time, and the
-   * next for where the pointer is by then.
-   */
+  /** Tells `show` what the pointer is over, and `null` while it is away or something is pressed. */
   protected hover(sample: PointerSample, show: (hit: RayHit | null) => void, options?: PickOptions): void {
-    if (sample.phase !== "move" && sample.phase !== "leave") {
-      return;
-    }
-    const free = sample.phase === "move" && !sample.isExtraFinger && (sample.buttons ?? 0) === 0;
-    this.#over = free ? (sample.ray?.() ?? null) : null;
-    if (this.#over === null) {
-      show(null);
-    } else if (this.#hovering !== this.#life) {
-      void this.#followPointer(show, options);
+    if (sample.phase === "move" || sample.phase === "leave") {
+      const isFree = sample.phase === "move" && !sample.isExtraFinger && (sample.buttons ?? 0) === 0;
+      this.follow(isFree ? sample : null, show, options);
+    } else {
+      // Pressed: that is where it is now.
+      this.#followed = null;
     }
   }
 
-  async #followPointer(show: (hit: RayHit | null) => void, options?: PickOptions): Promise<void> {
+  /**
+   * Goes after the pointer, pressed or not: tells `show` what a click would meet
+   * there, `null` for nothing, and at once for no `sample`. It goes on once
+   * `show` is done, to where the pointer is by then.
+   */
+  protected follow(
+    sample: PointerSample | null,
+    show: (hit: RayHit | null) => void | Promise<unknown>,
+    options?: PickOptions,
+  ): void {
+    const ray = sample?.ray?.() ?? null;
+    this.#followed = ray;
+    if (ray === null) {
+      show(null);
+      return;
+    }
     const life = this.#life;
-    this.#hovering = life;
-    let asked: PointerRay | null = null;
-    while (!life.aborted && this.#over !== null && this.#over !== asked) {
-      asked = this.#over;
-      try {
-        const hit = await this.meets(asked, options);
-        if (!life.aborted && this.#over !== null) {
-          show(hit);
-        }
-      } catch {
-        // A mesh went away meanwhile.
-        if (!life.aborted) {
-          show(null);
-        }
+    const isLost = () => life.aborted || this.#followed === null;
+    this.pace.take(async () => {
+      if (isLost()) {
+        return;
       }
-    }
-    if (this.#hovering === life) {
-      this.#hovering = null;
-    }
+      // A mesh may go away meanwhile.
+      const hit = await this.meets(ray, options).catch(() => null);
+      if (!isLost()) {
+        await show(hit);
+      }
+    });
   }
 
   /** The first surface in the way of a ray, past hidden meshes and those not accepted. */
@@ -205,13 +227,19 @@ export function allTools(toolbox: ShowcaseToolBox): readonly ShowcaseTool[] {
 }
 
 /** Runs `run` whenever one of the stores changes, until the signal aborts. */
-export function follow(
+export function watch(
   signal: AbortSignal,
   stores: readonly Pick<ReadableStore<unknown>, "subscribe">[],
   run: () => void,
 ): void {
+  // A store may still tell a listener that has just left.
+  const hear = () => {
+    if (!signal.aborted) {
+      run();
+    }
+  };
   for (const store of stores) {
-    signal.addEventListener("abort", store.subscribe(run), { once: true });
+    signal.addEventListener("abort", store.subscribe(hear), { once: true });
   }
 }
 
@@ -234,6 +262,11 @@ export function toolHint(toolbox: ShowcaseToolBox, coarse: boolean): string | nu
   const { tool } = toolbox.getSnapshot();
   const own = toolbox.activeSubTool?.hint(coarse) ?? toolbox.activeTool?.hint(coarse);
   return own ?? (tool === null ? null : (toolEntry(tool).hint ?? null));
+}
+
+/** The mesh whose surface the tool that is on works on; `null` when none is on or it has none. */
+export function toolTarget({ activeTool, activeSubTool }: ShowcaseToolBox): MeshHandle | null {
+  return activeSubTool?.targetMesh() ?? activeTool?.targetMesh() ?? null;
 }
 
 /**

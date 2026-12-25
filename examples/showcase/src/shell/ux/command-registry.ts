@@ -20,9 +20,9 @@ import { textCommands } from "../../features/mesh-edit/ux/text-commands";
 import { polylineCommands } from "../../features/polylines/ux/polyline-commands";
 import { SURFACE_CLEANUP_COMMANDS } from "../../features/mesh-repair/ux/surface-cleanup-commands";
 import { deformCommands } from "../../features/sculpt/ux/deform-commands";
-import { sculptBrush, type BrushId } from "../../features/sculpt/ux/sculpt";
 import { transformCommands } from "../../features/transform/ux/transform-commands";
 import { objectInfoOf } from "../../features/inspect/ux/object-info-state";
+import type { BrushId } from "../../shared/domain/sculpt-types";
 
 export type { CommandPaletteItem };
 
@@ -85,7 +85,7 @@ const SCULPT_TOOLS: readonly { tool: BrushId; label: string; keywords: string }[
 /** Every command for `ctx`, in registry order (the palette ranks them per query). */
 export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPaletteItem[] {
   const { editor, items, selection } = ctx;
-  const { view, toolState } = editor;
+  const { view } = editor;
   const cmds: CommandPaletteItem[] = [];
 
   for (const t of TAB_LABELS) {
@@ -120,38 +120,18 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
   }
 
   const selectFaces = (way: SubToolOf<"faceSelect">) => {
-    toolState.setSculpt(null);
-    toolState.setMaskPaint(false);
     editor.openTool("faceSelect", way);
   };
 
   const eligible = ctx.eligibleItems ?? items.filter((i) => !i.locked);
-  const sculptTarget =
-    (selection !== null ? eligible.find((i) => i.mesh === selection) : undefined) ?? eligible[0] ?? null;
-
   for (const st of SCULPT_TOOLS) {
     cmds.push({
       id: `sculpt:${st.tool}`,
       title: st.label,
       category: "Tool",
       keywords: st.keywords,
-      disabled: sculptTarget === null,
-      run: () => {
-        if (sculptTarget === null) return;
-        editor.openTool("sculpt");
-        const snap = toolState.getSnapshot();
-        const cur = snap.sculpt;
-        const radius = cur?.mesh === sculptTarget.mesh ? cur.radius : sculptTarget.radius * 0.15;
-        const strength = st.tool === "smooth" ? 0.5 : radius * 0.2;
-        toolState.setSculpt(
-          sculptBrush(st.tool, sculptTarget.mesh, radius, strength, "smooth", {
-            methods: snap.sculptMethods,
-            grabPoisson: snap.sculptGrabPoisson,
-            filter: snap.sculptFilter,
-            symmetry: snap.sculptSymmetry,
-          }),
-        );
-      },
+      disabled: eligible.length === 0,
+      run: () => editor.openTool("sculpt", st.tool),
     });
   }
 
@@ -257,8 +237,6 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       category: "Tool",
       keywords: "sculpt exit stop disarm select pointer gizmo",
       run: () => {
-        toolState.setSculpt(null);
-        toolState.setMaskPaint(false);
         editor.leaveSubTool((viewport) => viewport.hidesGizmo);
         view.setActiveTab("select");
       },
@@ -270,8 +248,6 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       keywords: "move translate gizmo transform position",
       shortcut: "T",
       run: () => {
-        toolState.setSculpt(null);
-        toolState.setMaskPaint(false);
         editor.leaveSubTool((viewport) => viewport.hidesGizmo);
         ctx.onSetMode("translate");
         view.setActiveTab("select");
@@ -284,8 +260,6 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       keywords: "rotate spin angle gizmo transform",
       shortcut: "R",
       run: () => {
-        toolState.setSculpt(null);
-        toolState.setMaskPaint(false);
         editor.leaveSubTool((viewport) => viewport.hidesGizmo);
         ctx.onSetMode("rotate");
         view.setActiveTab("select");
@@ -298,8 +272,6 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       keywords: "scale resize gizmo transform",
       shortcut: "S",
       run: () => {
-        toolState.setSculpt(null);
-        toolState.setMaskPaint(false);
         editor.leaveSubTool((viewport) => viewport.hidesGizmo);
         ctx.onSetMode("scale");
         view.setActiveTab("select");

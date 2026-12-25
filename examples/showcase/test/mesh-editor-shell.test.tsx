@@ -558,9 +558,11 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
     expect(editor.document.getSnapshot().items[0].name).toBe("UpperArch");
   });
 
-  it("shows Sculpt Quick Controls in ViewportContextMenu when sculpting is armed and updates brush/topology/exit", async () => {
+  it("shows the brushes in ViewportContextMenu while one is on, and changes brush, size, mesh mode, or puts it down", async () => {
     const { ViewportContextMenu } = await import("../src/editors/mesh/ViewportContextMenu");
-    const { sculptBrush } = await import("../src/features/sculpt/ux/sculpt");
+    const { featureChunks } = await import("../src/app/ux/feature-chunks");
+    const { SculptTool } = await import("../src/features/sculpt/tools/sculpt-tool");
+    await featureChunks.sculpt.load();
     const store = createSceneStore(createMockScene());
     const { editor } = createTestEditor({ store, followStore: false, trackHistory: false  });
     const item = editor.document.addMesh(store, {
@@ -572,7 +574,12 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
       volumeId: null,
       preset: null,
     });
-    editor.toolState.setSculpt(sculptBrush("inflate", item.mesh, 0.24, 0.4, "smooth"));
+    const sculpt = editor.toolbox.get(SculptTool)!;
+    const press = async (action: string) => {
+      const button = document.body.querySelector<HTMLButtonElement>(`[data-action="vp-ctx-sculpt-${action}"]`)!;
+      await act(async () => button.click());
+    };
+    editor.openTool("sculpt", "inflate");
 
     const container = document.createElement("div");
     document.body.appendChild(container);
@@ -624,27 +631,19 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
 
     expect(document.body.querySelector("[data-ctx-sculpt-block]")).not.toBeNull();
 
-    // Switch brush to Smooth
-    const smoothBtn = document.body.querySelector('[data-action="vp-ctx-sculpt-brush-smooth"]') as HTMLButtonElement;
-    expect(smoothBtn).not.toBeNull();
-    await act(async () => smoothBtn.click());
-    expect(editor.toolState.getSnapshot().sculpt?.tool).toBe("smooth");
-    expect(editor.toolState.getSnapshot().sculpt?.op).toBe("smooth");
+    await press("brush-smooth");
+    expect(editor.toolbox.getSnapshot()).toEqual({ tool: "sculpt", subTool: "smooth" });
 
-    // Switch radius preset to XL (0.5 * radius 2 = 1.0)
-    const xlBtn = document.body.querySelector('[data-action="vp-ctx-sculpt-radius-xl"]') as HTMLButtonElement;
-    await act(async () => xlBtn.click());
-    expect(editor.toolState.getSnapshot().sculpt?.radius).toBeCloseTo(1, 3);
+    // XL is half of the mesh's radius, which is 2.
+    await press("radius-xl");
+    expect(sculpt.radiusOn(item.mesh)).toBeCloseTo(1, 3);
 
-    // Switch topology to Dyntopo
-    const dyntopoBtn = document.body.querySelector('[data-action="vp-ctx-sculpt-topo-dyntopo"]') as HTMLButtonElement;
-    await act(async () => dyntopoBtn.click());
-    expect(editor.toolState.getSnapshot().sculptDyntopo).toBe(true);
+    await press("topo-dyntopo");
+    expect(sculpt.getSnapshot().dyntopo).toBe(true);
+    expect(onClose).toHaveBeenCalledTimes(3);
 
-    // Exit Sculpt disarms brush and emits toast
-    const exitBtn = document.body.querySelector('[data-action="vp-ctx-sculpt-exit"]') as HTMLButtonElement;
-    await act(async () => exitBtn.click());
-    expect(editor.toolState.getSnapshot().sculpt).toBeNull();
+    await press("exit");
+    expect(editor.toolbox.getSnapshot()).toEqual({ tool: "sculpt", subTool: null });
     expect(editor.view.getSnapshot().toast?.message).toContain("Exited Sculpt");
   });
 

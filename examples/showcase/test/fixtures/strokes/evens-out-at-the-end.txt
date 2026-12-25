@@ -26,17 +26,17 @@
    76 repair A inflate center=[0.2284 -0.0352 0.972]
    76 repair A inflate center=[0.2414 -0.0413 0.9677]
    76 repair A inflate center=[0.2544 -0.0474 0.9634]
-   76 repair A inflate center=[0.2674 -0.0536 0.9591]
+   76 repair A inflate center=[0.2674 -0.0535 0.9591]
    76 repair A inflate center=[0.2804 -0.0597 0.9548]
    76 repair A inflate center=[0.2934 -0.0658 0.9505]
    76 repair A inflate center=[0.3064 -0.0719 0.9462]
    76 repair A inflate center=[0.3194 -0.078 0.9419]
-   76 repair A inflate center=[0.3324 -0.0842 0.9376]
+   76 repair A inflate center=[0.3324 -0.0841 0.9376]
    76 repair A remesh center=[0.132 0.0444 0.9763] radius=0.8412 maxRounds=4 targetLength=0.1666
   284 repair A captureStrokeState onlyIfMissing=false
-  292 repair A grab center=[-0.0512 0.1706 1.0511] direction=[0.0818 -0.0793 0] radius=0.3 falloff=smooth strength=1 method=sphere fromStroke=true adaptiveReach=true
-  300 repair A grab center=[-0.0512 0.1706 1.0511] direction=[0.1636 -0.1504 0]
-  316 repair A grab center=[-0.0512 0.1706 1.0511] direction=[0.3272 -0.2419 0]
-  332 repair A grab center=[-0.0512 0.1706 1.0511] direction=[0.4908 -0.25 0]
-  348 repair A grab center=[-0.0512 0.1706 1.0511] direction=[0.6544 -0.1992 0]
-  348 repair A remesh center=[0.3169 0.006 1.0511] radius=2.3272 maxRounds=4 targetLength=0.1666
+  292 repair A grab center=[-0.0512 0.1706 1.0511] direction=[0.0842 -0.0816 0] radius=0.3 falloff=smooth strength=1 method=sphere fromStroke=true adaptiveReach=true
+  300 repair A grab center=[-0.0512 0.1706 1.0511] direction=[0.1684 -0.1548 0]
+  316 repair A grab center=[-0.0512 0.1706 1.0511] direction=[0.3367 -0.2489 0]
+  332 repair A grab center=[-0.0512 0.1706 1.0511] direction=[0.5051 -0.2572 0]
+  348 repair A grab center=[-0.0512 0.1706 1.0511] direction=[0.6734 -0.205 0]
+  348 repair A remesh center=[0.3276 0.0012 1.0511] radius=2.3948 maxRounds=4 targetLength=0.1666

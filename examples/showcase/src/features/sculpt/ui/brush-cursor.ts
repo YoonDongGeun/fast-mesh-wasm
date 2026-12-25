@@ -2,9 +2,6 @@
 // with a small circle that shows which way the brush will move the surface.
 import * as THREE from "three";
 
-/** Where the direction marker sits along the normal, as a share of the radius. */
-export const NORMAL_MARKER = 0.6;
-
 const Z = new THREE.Vector3(0, 0, 1);
 const MARKER = "direction-marker";
 const LINK = "direction-link";
@@ -46,6 +43,15 @@ export function makeBrushCursor(color: number): THREE.Group {
   }
   group.visible = false;
   return group;
+}
+
+export function disposeBrushCursor(cursor: THREE.Group): void {
+  cursor.removeFromParent();
+  for (const child of cursor.children) {
+    const { geometry, material } = child as THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
+    geometry.dispose();
+    material.dispose();
+  }
 }
 
 /**
@@ -103,20 +109,4 @@ export function setBrushDirection(cursor: THREE.Group, offset: readonly [number,
   const line = link.geometry.getAttribute("position") as THREE.BufferAttribute;
   line.setXYZ(1, at.x, at.y, at.z);
   line.needsUpdate = true;
-}
-
-/** Eases the last normal toward `next`, so the disc does not snap at every triangle of a coarse mesh. */
-export function easeNormal(
-  last: readonly [number, number, number] | null,
-  next: readonly [number, number, number],
-  share = 0.35,
-): [number, number, number] {
-  if (last === null) {
-    return [next[0], next[1], next[2]];
-  }
-  const x = last[0] + (next[0] - last[0]) * share;
-  const y = last[1] + (next[1] - last[1]) * share;
-  const z = last[2] + (next[2] - last[2]) * share;
-  const length = Math.hypot(x, y, z);
-  return length === 0 ? [next[0], next[1], next[2]] : [x / length, y / length, z / length];
 }

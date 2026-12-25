@@ -1,12 +1,15 @@
 // Press-and-hold sculpt stroke scheduler: dab interpolation, and the order of what goes to the engine.
-import type { RepairOp } from "fast-mesh-wasm";
-import { dabOperation, type SculptBrush } from "./sculpt-brush";
+import type { RepairOp, Vec3 } from "fast-mesh-wasm";
 import { DAB_SHARE, dabSpacing, TELEPORT_RADII } from "./sculpt-math";
 
-/** What a stroke may be given besides its brush and the engine. */
+/** What a stroke needs to know of a brush. */
+export interface StrokeBrush {
+  readonly radius: number;
+  /** One dab at `center` with `share` of the strength; `tangent` is the way the stroke goes, once it goes anywhere. */
+  dab(center: Vec3, share: number, tangent?: Readonly<Vec3>): RepairOp;
+}
+
 export interface StrokeOptions {
-  /** Says no to a dab (the mask): it is left out, and the path goes on past it. */
-  blocked?: (at: readonly [number, number, number], radius: number) => boolean;
   /** Once aborted the stroke asks nothing more of the engine; what was due counts as failed. */
   signal?: AbortSignal;
 }
@@ -20,9 +23,7 @@ export interface StrokeOptions {
  * wait, and go together when it lands, so a slow scene lags but leaves no gaps.
  */
 export class SculptStroke {
-  readonly #brush: () => SculptBrush;
   readonly #apply: (ops: readonly RepairOp[]) => Promise<unknown>;
-  readonly #blocked: (at: readonly [number, number, number], radius: number) => boolean;
   readonly #signal: AbortSignal | undefined;
   #last: [number, number, number] | null = null;
   #lastTangent: [number, number, number] | undefined = undefined;
@@ -45,19 +46,9 @@ export class SculptStroke {
    */
   readonly done: Promise<void>;
 
-  /**
-   * `brush` is read live, per dab: pass a getter and the brush inputs stay
-   * adjustable mid-stroke (a plain brush is read as-is). `apply` gets the dabs
-   * that came due, in order, one or more at a time.
-   */
-  constructor(
-    brush: SculptBrush | (() => SculptBrush),
-    apply: (ops: readonly RepairOp[]) => Promise<unknown>,
-    { blocked = () => false, signal }: StrokeOptions = {},
-  ) {
-    this.#brush = typeof brush === "function" ? brush : () => brush;
+  /** `apply` gets the dabs that came due, in order, one or more at a time. */
+  constructor(apply: (ops: readonly RepairOp[]) => Promise<unknown>, { signal }: StrokeOptions = {}) {
     this.#apply = apply;
-    this.#blocked = blocked;
     this.#signal = signal;
     this.done = new Promise<void>((resolve, reject) => {
       this.#settle = { resolve, reject };
@@ -81,14 +72,19 @@ export class SculptStroke {
    * spacing from the last one: `skipped` when it is under a spacing away,
    * `ended` once the stroke closed. With `force` (the hold-still buildup,
    * which goes by time and not by distance) one dab lands right there with
-   * `share` of the strength, or `busy` while one is in flight. Past `TELEPORT_RADII` radii it starts over
-   * at `center`, as after `lift`.
+   * `share` of the strength, or `busy` while one is in flight. Past
+   * `TELEPORT_RADII` radii it starts over at `center`, as after `lift`.
+   * The brush is that of this call: it may change while the stroke goes on.
    */
-  dab(center: readonly [number, number, number], force = false, share = 1): "stamped" | "skipped" | "busy" | "ended" {
+  dab(
+    brush: StrokeBrush,
+    center: Readonly<Vec3>,
+    force = false,
+    share = 1,
+  ): "stamped" | "skipped" | "busy" | "ended" {
     if (this.#ended) {
       return "ended";
     }
-    const brush = this.#brush();
     const at: [number, number, number] = [center[0], center[1], center[2]];
     if (force || this.#last === null) {
       if (force && this.#inFlight > 0) {
@@ -164,19 +160,11 @@ export class SculptStroke {
     }
   }
 
-  #stamp(
-    brush: SculptBrush,
-    at: [number, number, number],
-    share: number,
-    tangent?: readonly [number, number, number],
-  ): void {
+  #stamp(brush: StrokeBrush, at: Vec3, share: number, tangent?: Readonly<Vec3>): void {
     this.#last = at;
-    if (this.#blocked(at, brush.radius)) {
-      return;
-    }
     this.#dabs++;
     this.#cover(at);
-    this.#queue.push(dabOperation(brush, at, share, tangent));
+    this.#queue.push(brush.dab(at, share, tangent));
   }
 
   /**
@@ -295,12 +283,12 @@ export class SculptStroke {
   }
 
   /**
-   * The stamped dabs' bounding sphere, grown by twice the brush radius: the
+   * The stamped dabs' bounding sphere, grown by twice the brush `radius`: the
    * region a stroke-end remesh should even out. The extra margin covers
    * hold-buildup growth past the dab centers (a spike outgrows its ball).
    * `null` before the first dab.
    */
-  bounds(): { center: [number, number, number]; radius: number } | null {
+  bounds(radius: number): { center: [number, number, number]; radius: number } | null {
     if (this.#min === null || this.#max === null) {
       return null;
     }
@@ -312,7 +300,7 @@ export class SculptStroke {
     const dx = this.#max[0] - this.#min[0];
     const dy = this.#max[1] - this.#min[1];
     const dz = this.#max[2] - this.#min[2];
-    const grown = Math.sqrt(dx * dx + dy * dy + dz * dz) / 2 + 2 * this.#brush().radius;
+    const grown = Math.sqrt(dx * dx + dy * dy + dz * dz) / 2 + 2 * radius;
     return { center, radius: grown };
   }
 

@@ -4,7 +4,7 @@
 import type { MeshHandle } from "fast-mesh-wasm";
 import type { Item } from "../../../editor-core/document/types";
 import type { Editor } from "../../../editor-core/editor";
-import { follow, ShowcaseTool } from "../../../editor-core/showcase-tool";
+import { ShowcaseTool, watch } from "../../../editor-core/showcase-tool";
 import type { SubToolOf } from "../../../editor-core/tool-catalog";
 import { LineCutTool } from "./line-cut-tool";
 import { SeedSplitTool } from "./seed-split-tool";
@@ -40,7 +40,7 @@ export class SegmentCutTool extends ShowcaseTool<SegmentCutState> {
     const { document, store, toolbox } = this.editor;
     this.patch({ report: null });
     this.#takeMesh();
-    follow(signal, [store, document], () => {
+    watch(signal, [store, document], () => {
       if (this.#takeMesh()) {
         toolbox.open("segmentCut", this.initialSubTool());
       }

@@ -76,20 +76,38 @@ describe("a press that the engine is asked about", () => {
     expect(router.activeCapture).toBeNull();
   });
 
-  it.each([
-    ["it met nothing", null],
-    ["what it met cannot be taken hold of", "ball"],
-  ])("is the camera's when %s", (_, what) => {
-    grab = () => null;
+  it("is the camera's when it met nothing, and may be a click", () => {
     send("down");
     expect(send("move", 3)).toBe("consume");
-    answer(what);
+    answer(null);
     expect(router.activeCapture).toBeNull();
     expect(send("move", 5)).toBe("pass");
     expect(send("up", 5)).toBe("pass");
     expect(router.isTapSuppressed(1)).toBe(false);
     // Nor does the next move without a press wait for anything.
     expect(send("move", 6)).toBe("pass");
+  });
+
+  it.each([
+    ["cannot be taken hold of", () => null],
+    [
+      "is gone",
+      () => {
+        throw new Error("gone");
+      },
+    ],
+  ])("is the camera's when what it met %s", (_, none) => {
+    grab = none;
+    send("down");
+    send("move", 3);
+    try {
+      answer();
+    } catch (err) {
+      expect(err).toEqual(new Error("gone"));
+    }
+    expect(router.activeCapture).toBeNull();
+    expect(send("move", 5)).toBe("pass");
+    expect(send("up", 5)).toBe("pass");
   });
 
   it("is called off when the pointer was taken away meanwhile", () => {
@@ -102,7 +120,7 @@ describe("a press that the engine is asked about", () => {
   it.each([
     ["is there", []],
     ["came and went", [2, 1]],
-  ])("is called off when a second finger %s", (_, lifted) => {
+  ])("takes hold of nothing when a second finger %s", (_, lifted) => {
     const finger = (pointerId: number, isExtraFinger = false) => ({ pointerType: "touch", pointerId, isExtraFinger });
     send("down", 0, finger(1));
     send("down", 90, finger(2, true));
@@ -110,7 +128,7 @@ describe("a press that the engine is asked about", () => {
       send("up", 0, finger(id, id === 2));
     }
     answer();
-    expect(log).toEqual(["grab ball", "cancel"]);
+    expect(log).toEqual([]);
     expect(router.activeCapture).toBeNull();
   });
 

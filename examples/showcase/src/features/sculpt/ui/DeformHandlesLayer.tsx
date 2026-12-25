@@ -6,7 +6,7 @@ import { useScene } from "fast-mesh-wasm/react";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useEditor, useStoreSlice, useTool } from "../../../editor-core/react";
-import { follow } from "../../../editor-core/showcase-tool";
+import { watch } from "../../../editor-core/showcase-tool";
 import { meshMatrix } from "../../../viewport/ux/mesh-matrix";
 import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 import { DeformTool, type DeformView } from "../tools/deform-tool";
@@ -54,7 +54,7 @@ function Rig() {
   useLayoutEffect(() => {
     const life = new AbortController();
     const redraw = () => invalidate();
-    follow(life.signal, [tool, tool.cage, tool.dragged, toolbox, document, store], redraw);
+    watch(life.signal, [tool, tool.cage, tool.dragged, toolbox, document, store], redraw);
     const off = store.scene.onChanges(() => {
       revision.current++;
       redraw();

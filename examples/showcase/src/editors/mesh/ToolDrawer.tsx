@@ -1,7 +1,6 @@
 // The panel of the open tool, floating on the right of the viewport. Nothing
 // shows without one, so the viewport stays wide open.
-import type { MeshHandle } from "fast-mesh-wasm";
-import { useScene, useSelection } from "fast-mesh-wasm/react";
+import { useScene } from "fast-mesh-wasm/react";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import type { ReactNode } from "react";
 import { useEditor, useStoreSlice, useView } from "../../editor-core/react";
@@ -20,19 +19,18 @@ import {
   PointsPanel,
   PolylinePanel,
   RepairPanel,
+  SculptPanel,
   SectionPanel,
   SegmentCutPanel,
   SelectPanel,
   TransformPanel,
 } from "../../app/ui/feature-parts";
-import { SculptPanel } from "../../features/sculpt/ui/SculptPanel";
 import type { EditorContextProps } from "../../shell/editors/registry";
 import { Icon } from "../../shared/ui/Icons";
 
 interface PanelContext {
   readonly scene: EditorContextProps["engine"]["scene"];
   readonly store: SceneStore;
-  readonly selection: MeshHandle | null;
   readonly mode: GizmoMode;
   readonly onMode: (mode: GizmoMode) => void;
 }
@@ -57,11 +55,7 @@ const PANELS: Readonly<Record<PanelToolId, (c: PanelContext) => ReactNode>> = {
   drain: () => <ModelingPanel tool="drain" />,
   stamp: () => <ModelingPanel tool="stamp" />,
   polylines: () => <PolylinePanel />,
-  sculpt: (c) => (
-    <div className="sculpt-drawer-stack">
-      <SculptPanel selection={c.selection} />
-    </div>
-  ),
+  sculpt: () => <SculptPanel />,
   deform: () => <DeformPanel />,
   align: () => <AlignPanel />,
   collision: (c) => <CollisionPanel scene={c.scene} />,
@@ -83,7 +77,6 @@ export function useShownPanel(): PanelToolId | null {
 
 export function ToolDrawer({ editor, engine }: EditorContextProps) {
   const store = useScene();
-  const [selection] = useSelection();
   const mode = useView((s) => s.gizmoMode);
   const tool = useShownPanel();
   if (tool === null) {
@@ -112,7 +105,6 @@ export function ToolDrawer({ editor, engine }: EditorContextProps) {
         {PANELS[tool]({
           scene: engine.scene,
           store,
-          selection,
           mode,
           onMode: (next) => editor.view.setGizmoMode(next),
         })}

@@ -25,9 +25,9 @@
   284 repair A smooth center=[0.1876 0.0878 0.9795]
   480 grab
   492 repair A captureStrokeState onlyIfMissing=false
-  500 repair A grab center=[0.049 0.1439 0.9897] direction=[0.072 -0.0288 0] radius=0.3 falloff=smooth strength=1 method=kelvinlet poisson=0.4 fromStroke=true adaptiveReach=true filter=kind=peaksOnly threshold=0.05 contrast=0.5
-  508 repair A grab center=[0.049 0.1439 0.9897] direction=[0.1439 -0.0576 0]
-  524 repair A grab center=[0.049 0.1439 0.9897] direction=[0.2879 -0.1152 0]
+  500 repair A grab center=[0.049 0.1439 0.9897] direction=[0.0737 -0.0295 0] radius=0.3 falloff=smooth strength=1 method=kelvinlet poisson=0.4 fromStroke=true adaptiveReach=true filter=kind=peaksOnly threshold=0.05 contrast=0.5
+  508 repair A grab center=[0.049 0.1439 0.9897] direction=[0.1474 -0.059 0]
+  524 repair A grab center=[0.049 0.1439 0.9897] direction=[0.2948 -0.1179 0]
   720 twist
   732 repair A twist center=[0.0489 0.1439 0.9896] radius=0.3 falloff=smooth strength=0.1667 method=kelvinlet filter=kind=peaksOnly threshold=0.05 contrast=0.5
   740 repair A twist center=[0.0629 0.1383 0.9892]
@@ -36,7 +36,7 @@
   740 repair A twist center=[0.1046 0.1215 0.988]
   740 repair A twist center=[0.1185 0.1159 0.9876]
   764 repair A twist center=[0.1324 0.1103 0.9868]
-  764 repair A twist center=[0.1463 0.1047 0.9859]
-  764 repair A twist center=[0.1602 0.0991 0.9851]
-  764 repair A twist center=[0.1741 0.0935 0.9843]
-  764 repair A twist center=[0.188 0.0879 0.9835]
+  764 repair A twist center=[0.1463 0.1047 0.986]
+  764 repair A twist center=[0.1602 0.0991 0.9852]
+  764 repair A twist center=[0.1741 0.0935 0.9844]
+  764 repair A twist center=[0.188 0.0879 0.9836]

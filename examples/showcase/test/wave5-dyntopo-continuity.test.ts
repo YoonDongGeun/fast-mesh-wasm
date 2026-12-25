@@ -7,13 +7,10 @@ import { afterEach, describe, expect, it } from "vitest";
 import { SETTINGS_VERSION, parseSettings } from "../src/shared/ux/settings";
 import { makeBrushCursor, setBrushDyntopoIndicator } from "../src/features/sculpt/ui/brush-cursor";
 import { MaskLiveTracker } from "../src/features/sculpt/ux/mask-protect";
-import {
-  applyDyntopoRoi,
-  buildDyntopoOptions,
-  dyntopoCursorRatio,
-  sculptBrush,
-  SculptStroke,
-} from "../src/features/sculpt/ux/sculpt";
+import { brushOperation } from "../src/features/sculpt/ux/sculpt-brush";
+import { applyDyntopoRoi, buildDyntopoOptions, dyntopoCursorRatio } from "../src/features/sculpt/ux/sculpt-remesh";
+import { DEFAULT_SCULPT } from "../src/features/sculpt/ux/sculpt-settings";
+import { SculptStroke, type StrokeBrush } from "../src/features/sculpt/ux/sculpt-stroke";
 
 function openCylinder(slices = 12, radius = 1) {
   const positions: number[] = [];
@@ -151,18 +148,23 @@ describe("Showcase Wave 5 Wasm Scene integration (#210 & #212)", () => {
 
     const opts = buildDyntopoOptions("constant-detail", 0.08, item.radius);
     const edit = editor.edits.begin({ label: "Stroke" });
-    const stroke = new SculptStroke(
-      () => sculptBrush("inflate", item.mesh, 0.45, 0.35, "smooth"),
-      async (ops) => {
-        for (const op of ops) {
-          await scene.dyntopoDab(item.mesh, op as SculptBrushOp, opts);
-        }
+    const radius = 0.45;
+    const brush: StrokeBrush = {
+      radius,
+      dab: (center, share) => {
+        const effect = { op: "inflate", strength: 0.35 * radius * share, method: "averageNormal" } as const;
+        return brushOperation(DEFAULT_SCULPT, center, radius, effect);
       },
-    );
+    };
+    const stroke = new SculptStroke(async (ops) => {
+      for (const op of ops) {
+        await scene.dyntopoDab(item.mesh, op as SculptBrushOp, opts);
+      }
+    });
 
-    stroke.dab([0, 0, 0], true);
+    stroke.dab(brush, [0, 0, 0], true);
     await stroke.flush();
-    stroke.dab([0.1, 0, 0], true);
+    stroke.dab(brush, [0.1, 0, 0], true);
     await stroke.flush();
     stroke.end();
     await edit?.commit(stroke.done);

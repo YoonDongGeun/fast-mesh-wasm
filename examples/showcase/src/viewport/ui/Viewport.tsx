@@ -20,9 +20,16 @@ import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import * as THREE from "three";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import type { Loader } from "../../io/loader";
-import { getInteractionCapabilitiesFromMask, getInteractionMask } from "../../editor-core/pointer-router";
 import { evaluateOverlayColor } from "../../engine/workbench-ops";
-import { EditorProvider, useDocument, useEditor, useToolState, useToolViewport, useView } from "../../editor-core/react";
+import {
+  EditorProvider,
+  useDocument,
+  useEditor,
+  useToolState,
+  useToolTarget,
+  useToolViewport,
+  useView,
+} from "../../editor-core/react";
 import type { FocusRequest, GizmoMode, Item } from "../../editor-core/state/types";
 import {
   getMeshDisplayRegistry,
@@ -80,7 +87,6 @@ export function Viewport(props: {
   const focus = useView((s) => s.focusRequest);
   const resetView = useView((s) => s.resetViewTick);
   const edgeSoftness = useView((s) => s.edgeSoftness);
-  const sculptMesh = useToolState((s) => s.sculpt?.mesh ?? null);
   const wireframe = useView((s) => s.wireframe);
   const store = useScene();
   const runtime = useViewportRuntime();
@@ -91,25 +97,20 @@ export function Viewport(props: {
   useEffect(() => editor.scene.attach(adapter), [adapter, editor]);
   const [selection, select] = useSelection();
   const multi = useDocument((s) => s.multi);
-  // Unified viewport interaction ownership (#307): primitive bitmask keeps
-  // `useSyncExternalStore` stable while aggregating capabilities across armed tools.
-  const interactionMask = useToolState(getInteractionMask);
-  const interaction = useMemo(() => getInteractionCapabilitiesFromMask(interactionMask), [interactionMask]);
   const tool = useToolViewport();
-  const ownsPointer = interaction.ownsPointer || tool.takesClicks;
-  const preservesSelectionOnClick = interaction.preservesSelectionOnClick || tool.keepsSelection;
+  const toolTarget = useToolTarget();
   const theme = useView((s) => s.theme);
   const mpr = useToolState((s) => s.volumeMpr);
-  // The mesh shown as the scene volume instead of its surface, if any.
-  // Sculpting shows the surface: the armed mesh drops out of volume mode.
-  const volumeMesh = resolveVolumeDisplayMesh(items, selection, mpr, sculptMesh);
+  // The mesh shown as the scene volume instead of its surface, if any: not
+  // the one whose surface a tool works on.
+  const volumeMesh = resolveVolumeDisplayMesh(items, selection, mpr, toolTarget);
   useViewportSelectionTap({
     store,
     scene,
     select,
     volumeMesh,
-    ownsPointer,
-    preservesSelectionOnClick,
+    ownsPointer: tool.takesClicks,
+    preservesSelectionOnClick: tool.keepsSelection,
   });
   const { bindings, onBind } = useMeshBindings();
   const selected = selection === null ? null : (bindings.get(selection) ?? null);
@@ -147,14 +148,14 @@ export function Viewport(props: {
       <Controls
         adapter={adapter}
         items={items}
-        bound={interaction.suppressesGizmo || tool.hidesGizmo || selectedItem?.locked ? null : selected}
+        bound={tool.hidesGizmo || selectedItem?.locked ? null : selected}
         mode={mode}
         focus={focus}
         resetView={resetView}
         radiusOf={radiusOf}
       />
       {hoverable ? <HoverRay scene={scene} /> : null}
-      <PickCursor picking={interaction.showsPickCursor || tool.crosshair} />
+      <PickCursor picking={tool.crosshair} />
       {renderSceneLayers?.({ scene, loader, items, selection, bindings, volumeMesh, radiusOf })}
     </ViewportRuntimeProvider>
   );

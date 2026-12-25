@@ -202,8 +202,8 @@ describe("the page's static imports", () => {
     expect(page.has("editors/mesh/SceneTreePanel.tsx")).toBe(true);
   });
 
-  it("leave the feature chunks and the test hook out", () => {
-    const lazy = [...page].filter((f) => /-chunk\.ts$/.test(f) && f.startsWith("features/"));
+  it("leave the feature chunks, their tools and the test hook out", () => {
+    const lazy = [...page].filter((f) => /^features\/.*(-chunk\.ts$|\/tools\/)/.test(f));
     expect(lazy).toEqual([]);
     for (const file of [
       "app/testing/test-hook.ts",
@@ -230,7 +230,6 @@ describe("the page's static imports", () => {
       "features/transform/ux/align-tools.ts",
       "io/height-image.ts",
       "io/parse.ts",
-      "features/sculpt/ux/use-sculpt-stroke.ts",
     ]) {
       expect(existsSync(join(src, file)), `${file} is there`).toBe(true);
       expect(page.has(file), `${file} is not in the page's chunk`).toBe(false);

@@ -25,7 +25,11 @@ export const ExportPanel = lazyPanel(featureChunks.home, (m) => m.ExportPanel, {
 export const SelectPanel = lazyPanel(featureChunks.select, (m) => m.SelectPanel, { title: "Select", height: 822 });
 export const DeformPanel = lazyPanel(featureChunks.sculpt, (m) => m.DeformPanel, {
   title: "Free-Form Deformation",
-  height: 510,
+  height: 556,
+});
+export const SculptPanel = lazyPanel(featureChunks.sculpt, (m) => m.SculptPanel, {
+  title: "Sculpt Brushes",
+  height: 452,
 });
 export const ModelingPanel = lazyPanel(featureChunks.meshEdit, (m) => m.ModelingPanel, {
   title: "Modeling & Resampling",
@@ -79,6 +83,7 @@ export const VolumePanel = lazyPanel(featureChunks.ct, (m) => m.VolumePanel, {
 
 export const HoverTip = lazyPart(featureChunks.collision, (m) => m.HoverTip);
 export const FaceSelectionMarquee = lazyPart(featureChunks.select, (m) => m.FaceSelectionMarquee);
+export const SculptMenu = lazyPart(featureChunks.sculpt, (m) => m.SculptMenu);
 
 /** A dialog shows while its tool is open. */
 const useDialogOf = (tool: DialogToolId) => () => {
@@ -109,7 +114,6 @@ export const FaceSelectionLayer = lazyPart(featureChunks.select, (m) => m.FaceSe
 export const InspectLayers = lazyPart(featureChunks.inspect, (m) => m.InspectLayers);
 export const LatticePreviewLayer = lazyPart(featureChunks.meshEdit, (m) => m.LatticePreviewLayer);
 export const LatticeSeeThrough = lazyPart(featureChunks.meshEdit, (m) => m.LatticeSeeThrough);
-export const MaskLayer = lazyPart(featureChunks.sculpt, (m) => m.MaskLayer);
 export const MetrologyOverlaysLayer = lazyPart(featureChunks.points, (m) => m.MetrologyOverlaysLayer);
 export const PlacementPicksLayer = lazyPart(featureChunks.transform, (m) => m.PlacementPicksLayer);
 export const PlaneCutPreviewLayer = lazyPart(featureChunks.meshEdit, (m) => m.PlaneCutPreviewLayer);

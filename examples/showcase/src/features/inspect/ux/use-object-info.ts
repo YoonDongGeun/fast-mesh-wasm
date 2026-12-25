@@ -167,10 +167,10 @@ export function watchMesh(
   };
 }
 
-/** Whether a sculpt or mask brush is armed. */
-function brushArmed(host: ObjectInfoReadHost): boolean {
-  const s = readToolState(host).getSnapshot();
-  return s.sculpt !== null || s.maskPaint;
+/** Whether a brush or the mask is on. */
+function isSculpting({ toolbox }: Editor): boolean {
+  const { tool, subTool } = toolbox.getSnapshot();
+  return tool === "sculpt" && subTool !== null;
 }
 
 /** The scale of a column-major 4x4's linear part (its column lengths), to 9 digits: rotations keep it. */
@@ -204,7 +204,7 @@ export function useObjectInfo(
     let measuredKey: string | null = null;
     let measureTimer: ReturnType<typeof setTimeout> | undefined;
     const large = () => topology !== null && topology.triangles > LARGE_MESH_TRIANGLES;
-    const hold = () => large() && brushArmed(editor);
+    const hold = () => large() && isSculpting(editor);
 
     const refresh = (kind: MeshChangeKind) => {
       const n = ++seq;
@@ -238,7 +238,7 @@ export function useObjectInfo(
         if (!alive || n !== seq) {
           return;
         }
-        if (large() && (brushArmed(editor) || editor.edits.current !== null || runtime.dragging)) {
+        if (large() && (isSculpting(editor) || editor.edits.current !== null || runtime.dragging)) {
           measureTimer = setTimeout(measure, LARGE_MEASURE_DELAY_MS);
           return;
         }

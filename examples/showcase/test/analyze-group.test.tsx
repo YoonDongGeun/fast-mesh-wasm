@@ -11,7 +11,6 @@ import { SceneTreePanel } from "../src/editors/mesh/SceneTreePanel";
 import { createTestEditor } from "./helpers/editor-harness";
 import { GroupMode } from "../src/features/collision/ui/GroupMode";
 import { contactHeatmap } from "fast-mesh-wasm/store";
-import { SculptPanel } from "../src/features/sculpt/ui/SculptPanel";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -172,58 +171,6 @@ describe("Shift-Select Right-Click Analyze Groups & Sculpt Topology Modes", () =
     expect(displaySpy).toHaveBeenCalledWith(scan.mesh, { visible: true });
   });
 
-  it("switches clearly between Vertex Only, Edge Split, and Dyntopo sculpt modes", async () => {
-    const mock = createAnalyzeMockScene();
-    const store = createSceneStore(mock.scene);
-    const { editor, document: doc, toolState, dispose } = createTestEditor({ store, followStore: false, trackHistory: false });
-    const item = addSampleMesh(doc, store, "SculptTarget.stl");
-    const container = document.createElement("div");
-    document.body.appendChild(container);
-    let root: Root;
-
-    await act(async () => {
-      root = createRoot(container);
-      root.render(
-        createElement(
-          SceneProvider,
-          { store },
-          createElement(EditorProvider, { editor }, createElement(SculptPanel, { selection: item.mesh })),
-        ),
-      );
-    });
-    cleanups.push(async () => {
-      await act(async () => root.unmount());
-      container.remove();
-      dispose();
-      store.dispose();
-    });
-
-    const vertexBtn = container.querySelector('[data-action="sculpt-topology-vertex"]') as HTMLButtonElement;
-    const splitBtn = container.querySelector('[data-action="sculpt-topology-split"]') as HTMLButtonElement;
-    const dyntopoBtn = container.querySelector('[data-action="sculpt-topology-dyntopo"]') as HTMLButtonElement;
-
-    await act(async () => {
-      dyntopoBtn.click();
-    });
-    expect(toolState.getSnapshot().sculptDyntopo).toBe(true);
-    expect(dyntopoBtn.getAttribute("aria-pressed")).toBe("true");
-
-    await act(async () => {
-      splitBtn.click();
-    });
-    expect(toolState.getSnapshot().sculptDyntopo).toBe(false);
-    expect(toolState.getSnapshot().sculptLiveRemesh).toBe(true);
-    expect(splitBtn.getAttribute("aria-pressed")).toBe("true");
-
-    await act(async () => {
-      vertexBtn.click();
-    });
-    expect(toolState.getSnapshot().sculptDyntopo).toBe(false);
-    expect(toolState.getSnapshot().sculptLiveRemesh).toBe(false);
-    expect(toolState.getSnapshot().sculptRemesh).toBe(false);
-    expect(vertexBtn.getAttribute("aria-pressed")).toBe("true");
-  });
-
   it("handles Analyze Distance banner, overlapping Analyze Groups, and Tune drawer handoff without SceneStore collision errors", async () => {
     const mock = createAnalyzeMockScene();
     const store = createSceneStore(mock.scene);
@@ -334,76 +281,5 @@ describe("Shift-Select Right-Click Analyze Groups & Sculpt Topology Modes", () =
       `showcase-named-${afterSecond[1].id}`,
       expect.objectContaining({ meshes: [upper.mesh, scan.mesh] }),
     );
-  });
-
-  it("defaults sculpt to Vertex Only with averageNormal inflate and supports radius presets, co-directed filter, and Reset to Defaults", async () => {
-    const mock = createAnalyzeMockScene();
-    const store = createSceneStore(mock.scene);
-    const { editor, document: doc, toolState, dispose } = createTestEditor({ store, followStore: false, trackHistory: false });
-    const item = addSampleMesh(doc, store, "Tooth.stl");
-
-    expect(toolState.getSnapshot().sculptLiveRemesh).toBe(false);
-    expect(toolState.getSnapshot().sculptDyntopo).toBe(false);
-    expect(toolState.getSnapshot().sculptMethods.inflate).toBe("averageNormal");
-
-    const container = document.createElement("div");
-    document.body.appendChild(container);
-    let root: Root;
-
-    await act(async () => {
-      root = createRoot(container);
-      root.render(
-        createElement(
-          SceneProvider,
-          { store },
-          createElement(EditorProvider, { editor }, createElement(SculptPanel, { selection: item.mesh })),
-        ),
-      );
-    });
-    cleanups.push(async () => {
-      await act(async () => root.unmount());
-      container.remove();
-      dispose();
-      store.dispose();
-    });
-
-    // Arm Inflate card
-    const inflateBtn = container.querySelector('[data-action="sculpt-tool-inflate"]') as HTMLButtonElement;
-    await act(async () => {
-      inflateBtn.click();
-    });
-    expect(toolState.getSnapshot().sculpt?.tool).toBe("inflate");
-
-    // Click radius preset pill -> updates armed brush radius
-    const presets = [...container.querySelectorAll('[data-action="sculpt-radius-preset"]')] as HTMLButtonElement[];
-    expect(presets.length).toBe(4);
-    const firstVal = Number(presets[0].dataset.preset);
-    await act(async () => {
-      presets[0].click();
-    });
-    expect(toolState.getSnapshot().sculpt?.radius).toBeCloseTo(firstVal, 5);
-
-    // Toggle "Edit Only Co-directed Surface" -> sets normalAngle filter
-    const coDirected = container.querySelector('[data-action="sculpt-codirected"]') as HTMLInputElement;
-    await act(async () => {
-      coDirected.click();
-    });
-    expect(toolState.getSnapshot().sculptFilter.kind).toBe("normalAngle");
-
-    // Enable Edge Split, then click Reset to Defaults -> restores Vertex Only + averageNormal + none filter
-    const splitBtn = container.querySelector('[data-action="sculpt-topology-split"]') as HTMLButtonElement;
-    await act(async () => {
-      splitBtn.click();
-    });
-    expect(toolState.getSnapshot().sculptLiveRemesh).toBe(true);
-
-    const resetBtn = container.querySelector('[data-action="sculpt-reset-defaults"]') as HTMLButtonElement;
-    await act(async () => {
-      resetBtn.click();
-    });
-    expect(toolState.getSnapshot().sculptLiveRemesh).toBe(false);
-    expect(toolState.getSnapshot().sculptDyntopo).toBe(false);
-    expect(toolState.getSnapshot().sculptMethods.inflate).toBe("averageNormal");
-    expect(toolState.getSnapshot().sculptFilter.kind).toBe("none");
   });
 });

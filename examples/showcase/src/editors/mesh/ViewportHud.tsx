@@ -21,8 +21,6 @@ export function ViewportHud(props: {
   const ortho = useView((s) => s.cameraProjection === "orthographic");
 
   const pickGizmo = (next: GizmoMode) => {
-    editor.toolState.setSculpt(null);
-    editor.toolState.setMaskPaint(false);
     editor.leaveSubTool((viewport) => viewport.hidesGizmo);
     onSetMode(next);
   };

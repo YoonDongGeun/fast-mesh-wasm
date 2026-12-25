@@ -266,18 +266,6 @@ describe("Editor domain slices (#308)", () => {
     editor.toggleTool("repair");
     expect(editor.toolbox.getSnapshot().tool).toBeNull();
 
-    toolState.setSculptDyntopoDetail(5);
-    expect(toolState.getSnapshot().sculptDyntopoDetail).toBe(2);
-    toolState.setSculptGrabPoisson(-1);
-    expect(toolState.getSnapshot().sculptGrabPoisson).toBe(0);
-    toolState.setSculptFilter({ kind: "peaksOnly", threshold: 2, contrast: -1, maxAngleDeg: 250 });
-    expect(toolState.getSnapshot().sculptFilter).toEqual({
-      kind: "peaksOnly",
-      threshold: 1,
-      contrast: 0,
-      maxAngleDeg: 180,
-    });
-
     doc.setSurfaceField({ mode: "thickness", mesh: item.mesh });
     toolState.focusDefect(item.mesh, [1, 2, 3], 0.5);
     view.showToast("Saved", "success");

@@ -326,7 +326,7 @@ describe("object info box (#257)", () => {
     // A brush in hand: the stroke's change waits, and the box says so.
     const measured = value(host, "area");
     const refreshes = objectInfoProbe.refreshes;
-    await act(async () => editor.toolState.setMaskPaint(true));
+    await act(async () => editor.openTool("sculpt", "mask"));
     expect(host.textContent).toContain("once the brush is put down");
     await act(async () => {
       scene.edit(big.mesh, [{ op: "setPositions", vertices: [0], positions: Float64Array.from([-50, 0, 0]) }]);
@@ -335,7 +335,7 @@ describe("object info box (#257)", () => {
     await settle(LARGE_MEASURE_DELAY_MS + 300);
     expect(value(host, "min")).toBe(formatPoint([0, 0, 0], "mm"));
     expect(objectInfoProbe.refreshes).toBe(refreshes);
-    await act(async () => editor.toolState.setMaskPaint(false));
+    await act(async () => editor.toolbox.back());
     await settle();
     expect(value(host, "min")).toBe(formatPoint([-50, 0, 0], "mm"));
     // Until it is measured again the last area shows, dimmed.

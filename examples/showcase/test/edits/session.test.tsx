@@ -10,13 +10,14 @@ import { ModelingPanel } from "../../src/features/mesh-edit/ui/ModelingPanel";
 import { PointsPanel } from "../../src/features/points/ui/PointsPanel";
 import { createSyntheticSphereCloud } from "../../src/features/points/ux/point-cloud";
 import { DeformTool } from "../../src/features/sculpt/tools/deform-tool";
+import { SculptTool } from "../../src/features/sculpt/tools/sculpt-tool";
+import { SculptLayer } from "../../src/features/sculpt/ui/BrushLayers";
 import { DeformPanel } from "../../src/features/sculpt/ui/DeformPanel";
-import { DEFAULT_STRENGTHS, sculptBrush } from "../../src/features/sculpt/ux/sculpt";
 import { SelectPanel } from "../../src/features/select/ui/SelectPanel";
 import { TransformPanel } from "../../src/features/transform/ui/TransformPanel";
 import { HistoryBar } from "../../src/shell/ui/HistoryBar";
 import { mountPanel, type Panel, stateOf } from "../helpers/one-edit";
-import { ball, Brushes } from "../helpers/stroke-script";
+import { ball } from "../helpers/stroke-script";
 import { openViewport } from "../helpers/viewport-rig";
 import { allDone, createWorkerEditor, type WorkerEditor } from "../helpers/worker-editor";
 
@@ -42,7 +43,7 @@ async function inPanel(node: ReactNode, work: (panel: Panel) => Promise<unknown>
 }
 
 it("keeps History and the engine together through every kind of edit, and goes to any point of it", async () => {
-  const { document: doc, toolState } = w.editor;
+  const { document: doc } = w.editor;
   const sphere = doc.addMesh(w.store, {
     name: "Ball",
     ...ball(),
@@ -90,15 +91,10 @@ it("keeps History and the engine together through every kind of edit, and goes t
     }),
   );
 
-  const brush = sculptBrush("clay", sphere.mesh, 0.3, DEFAULT_STRENGTHS.clay, "smooth", {
-    methods: toolState.getSnapshot().sculptMethods,
-    grabPoisson: toolState.getSnapshot().sculptGrabPoisson,
-    filter: toolState.getSnapshot().sculptFilter,
-    symmetry: toolState.getSnapshot().sculptSymmetry,
-  });
+  w.editor.toolbox.get(SculptTool)!.setSize(0.3);
   await step(["Sculpt · Clay (Vertex)", "Sculpt · Clay (Vertex)"], async () => {
-    const view = await openViewport(w, [sphere], <Brushes scene={w.scene} store={w.store} />);
-    act(() => toolState.setSculpt(brush));
+    const view = await openViewport(w, [sphere], <SculptLayer />);
+    act(() => w.editor.openTool("sculpt", "clay"));
     for (const y of [0.3, -0.3]) {
       await view.move(view.at(-0.5, y, 0.8));
       await view.press(view.at(-0.5, y, 0.8));
@@ -111,7 +107,7 @@ it("keeps History and the engine together through every kind of edit, and goes t
       await view.release(view.at(0.5, y, 0.8));
     }
     await settle();
-    act(() => toolState.setSculpt(null));
+    act(() => w.editor.closeTool());
     await view.close();
   });
 

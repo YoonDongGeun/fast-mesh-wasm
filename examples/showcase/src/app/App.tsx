@@ -9,7 +9,7 @@ import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { Engine } from "../engine/types";
 import type { Loader } from "../io/loader";
 import { Editor } from "../editor-core";
-import { EditorProvider, useDocument, useToolState, useView } from "../editor-core/react";
+import { EditorProvider, useDocument, useView } from "../editor-core/react";
 import type { FocusRequest, GizmoMode } from "../editor-core/state/types";
 import { MESH_EXTENSIONS } from "../io/mesh-extensions";
 import { getEditor, useEditors, type EditorContextProps } from "../shell/editors/registry";
@@ -77,9 +77,6 @@ function AppShellContent(props: { engine: Engine; loader: Loader; editorCore: Ed
   const selectedIsVolume = selectedItem !== null && selectedItem.volumeId !== null;
   const { shellRef, shellStyle } = useDisplaySettings();
 
-  const sculpt = useToolState((s) => s.sculpt);
-  const maskPaint = useToolState((s) => s.maskPaint);
-
   const { load, cancelLoad, loadPhantom, loadSample, loadDemo } = useSceneLoading({
     scene: engine.scene,
     loader,
@@ -101,7 +98,7 @@ function AppShellContent(props: { engine: Engine; loader: Loader; editorCore: Ed
     store.setDisplay(selection, { visible: !vis });
   }, [store, selection]);
 
-  useWorkspaceAutoSwitch({ selection, selectedIsVolume, sculpt, maskPaint });
+  useWorkspaceAutoSwitch({ selection, selectedIsVolume });
   useFeatureChunks();
   useKeyboardShortcuts({
     selection,

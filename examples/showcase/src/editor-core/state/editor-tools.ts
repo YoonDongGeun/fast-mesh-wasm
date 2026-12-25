@@ -1,17 +1,10 @@
 // Headless external store for ephemeral interactive tool session states:
-// sculpt & mask sessions, volume MPR, repair/healer overlays and wave6.
+// collision mode, volume MPR, repair/healer overlays and wave6.
 // Zero React, DOM, or Three.js imports.
-import type { DyntopoMode, MeshHandle } from "fast-mesh-wasm";
+import type { MeshHandle } from "fast-mesh-wasm";
 import { ExternalStore } from "fast-mesh-wasm/editor";
-import type { SculptBrush } from "../../shared/domain/sculpt-types";
 import type { Vec3 } from "../../shared/domain/vec3";
-import {
-  defaultSettings,
-  type SculptFilterSettings,
-  type SculptMethods,
-  type SculptSymmetrySettings,
-  type ShowcaseSettings,
-} from "../../shared/ux/settings";
+import { defaultSettings, type ShowcaseSettings } from "../../shared/ux/settings";
 import {
   type CollisionMode,
   createDefaultWave6State,
@@ -26,19 +19,6 @@ import {
 
 export interface EditorToolsSnapshot {
   readonly collisionMode: CollisionMode;
-  readonly sculpt: SculptBrush | null;
-  readonly maskPaint: boolean;
-  readonly maskRadius: number;
-  readonly sculptRemesh: boolean;
-  readonly sculptLiveRemesh: boolean;
-  readonly sculptDyntopo: boolean;
-  readonly sculptDyntopoMode: DyntopoMode;
-  readonly sculptDyntopoDetail: number;
-  readonly sculptMethods: SculptMethods;
-  readonly sculptGrabPoisson: number;
-  readonly sculptFilter: SculptFilterSettings;
-  readonly sculptSymmetry: SculptSymmetrySettings;
-  readonly sculptPinToActive: boolean;
   readonly volumeMpr: VolumeMpr | null;
   readonly repairOverlays: Record<RepairOverlayKind, boolean>;
   readonly repairAnalysis: RepairAnalysis | null;
@@ -49,54 +29,13 @@ export interface EditorToolsSnapshot {
 
 /** Clears tool-slice references pointing to a removed `item`. */
 export function dropItemFromToolState(
-  slice: Pick<EditorToolsSnapshot, "sculpt" | "repairAnalysis" | "healerFocusRequest">,
+  slice: Pick<EditorToolsSnapshot, "repairAnalysis" | "healerFocusRequest">,
   item: Item,
 ): Partial<EditorToolsSnapshot> {
   return {
-    sculpt: slice.sculpt?.mesh === item.mesh ? null : slice.sculpt,
     repairAnalysis: slice.repairAnalysis?.mesh === item.mesh ? null : slice.repairAnalysis,
     healerFocusRequest: slice.healerFocusRequest?.mesh === item.mesh ? null : slice.healerFocusRequest,
   };
-}
-
-export function clampSculptDyntopoDetail(detail: number): number | null {
-  if (!Number.isFinite(detail)) {
-    return null;
-  }
-  return Math.min(2, Math.max(0.01, detail));
-}
-
-export function clampSculptGrabPoisson(poisson: number): number | null {
-  if (!Number.isFinite(poisson)) {
-    return null;
-  }
-  return Math.min(0.5, Math.max(0, poisson));
-}
-
-export function mergeSculptFilter(
-  cur: SculptFilterSettings,
-  patch: Partial<SculptFilterSettings>,
-): SculptFilterSettings {
-  const kind =
-    patch.kind === "none" ||
-    patch.kind === "peaksOnly" ||
-    patch.kind === "valleysOnly" ||
-    patch.kind === "normalAngle"
-      ? patch.kind
-      : cur.kind;
-  const threshold =
-    patch.threshold !== undefined && Number.isFinite(patch.threshold)
-      ? Math.min(1, Math.max(0, patch.threshold))
-      : cur.threshold;
-  const contrast =
-    patch.contrast !== undefined && Number.isFinite(patch.contrast)
-      ? Math.min(1, Math.max(0, patch.contrast))
-      : cur.contrast;
-  const maxAngleDeg =
-    patch.maxAngleDeg !== undefined && Number.isFinite(patch.maxAngleDeg) && patch.maxAngleDeg > 0
-      ? Math.min(180, patch.maxAngleDeg)
-      : cur.maxAngleDeg;
-  return { kind, threshold, contrast, maxAngleDeg };
 }
 
 export function nextFocusDefectRequest(
@@ -116,19 +55,6 @@ export function nextFocusDefectRequest(
 export function createInitialEditorTools(initial: ShowcaseSettings = defaultSettings()): EditorToolsSnapshot {
   return {
     collisionMode: initial.collisionMode,
-    sculpt: null,
-    maskPaint: false,
-    maskRadius: initial.maskRadius,
-    sculptRemesh: initial.sculptEvenOut,
-    sculptLiveRemesh: initial.sculptLiveRemesh,
-    sculptDyntopo: initial.sculptDyntopo,
-    sculptDyntopoMode: initial.sculptDyntopoMode,
-    sculptDyntopoDetail: initial.sculptDyntopoDetail,
-    sculptMethods: { ...initial.sculptMethods },
-    sculptGrabPoisson: initial.sculptGrabPoisson,
-    sculptFilter: { ...initial.sculptFilter },
-    sculptSymmetry: { ...initial.sculptSymmetry },
-    sculptPinToActive: false,
     volumeMpr: null,
     repairOverlays: { ...initial.repairOverlays },
     repairAnalysis: null,
@@ -158,95 +84,13 @@ export class EditorTools extends ExternalStore<EditorToolsSnapshot> {
     this.patch({
       repairOverlays: { ...settings.repairOverlays },
       collisionMode: settings.collisionMode,
-      sculptRemesh: settings.sculptEvenOut,
-      sculptLiveRemesh: settings.sculptLiveRemesh,
-      sculptDyntopo: settings.sculptDyntopo,
-      sculptDyntopoMode: settings.sculptDyntopoMode,
-      sculptDyntopoDetail: settings.sculptDyntopoDetail,
-      maskRadius: settings.maskRadius,
-      sculptMethods: { ...settings.sculptMethods },
-      sculptGrabPoisson: settings.sculptGrabPoisson,
-      sculptFilter: { ...settings.sculptFilter },
-      sculptSymmetry: { ...settings.sculptSymmetry },
       healerOverlays: { selfIntersections: true, inverted: true, slivers: true },
-      sculptPinToActive: false,
     });
   }
 
   /** Switches the collision panel between the pair and the contact group. */
   setCollisionMode(mode: CollisionMode): void {
     this.patch({ collisionMode: mode });
-  }
-
-  /** Arms the sculpt brush, updates it while armed, or disarms it (`null`). */
-  setSculpt(sculpt: SculptBrush | null): void {
-    this.patch({ sculpt });
-  }
-
-  /** Arms (`true`) or disarms the mask paint. */
-  setMaskPaint(on: boolean): void {
-    this.patch({ maskPaint: on });
-  }
-
-  /** Sets the mask paint radius, in mesh units. */
-  setMaskRadius(radius: number): void {
-    this.patch({ maskRadius: radius });
-  }
-
-  /** Whether a stroke's end remeshes its region. */
-  setSculptRemesh(on: boolean): void {
-    this.patch({ sculptRemesh: on });
-  }
-
-  /** Whether a stroke is remeshed live while it paints. */
-  setSculptLiveRemesh(on: boolean): void {
-    this.patch({ sculptLiveRemesh: on });
-  }
-
-  /** Enables or disables Dynamic Topology during sculpt strokes (#212). */
-  setSculptDyntopo(on: boolean): void {
-    this.patch({ sculptDyntopo: on });
-  }
-
-  /** Sets the Dynamic Topology split/collapse mode (#212). */
-  setSculptDyntopoMode(mode: DyntopoMode): void {
-    this.patch({ sculptDyntopoMode: mode });
-  }
-
-  /** Sets the Dynamic Topology detail ratio clamped to `[0.01, 2]` (#212). */
-  setSculptDyntopoDetail(detail: number): void {
-    const clamped = clampSculptDyntopoDetail(detail);
-    if (clamped !== null) {
-      this.patch({ sculptDyntopoDetail: clamped });
-    }
-  }
-
-  /** Updates per-brush sculpt algorithm selections. */
-  setSculptMethods(patch: Partial<SculptMethods>): void {
-    this.patch({ sculptMethods: { ...this.getSnapshot().sculptMethods, ...patch } });
-  }
-
-  /** Updates the Kelvinlet grab Poisson ratio in `[0, 0.5]`. */
-  setSculptGrabPoisson(poisson: number): void {
-    const clamped = clampSculptGrabPoisson(poisson);
-    if (clamped !== null) {
-      this.patch({ sculptGrabPoisson: clamped });
-    }
-  }
-
-  /** Updates composable surface filter settings clamped to `settings.ts` bounds. */
-  setSculptFilter(patch: Partial<SculptFilterSettings>): void {
-    this.patch({ sculptFilter: mergeSculptFilter(this.getSnapshot().sculptFilter, patch) });
-  }
-
-  /** Updates mirror symmetry axis toggles. */
-  setSculptSymmetry(patch: Partial<SculptSymmetrySettings>): void {
-    this.patch({ sculptSymmetry: { ...this.getSnapshot().sculptSymmetry, ...patch } });
-  }
-
-  /** Sets whether sculpt/mask hover restricts to `selection` (#229). */
-  setSculptPinToActive(sculptPinToActive: boolean): void {
-    this.patch({ sculptPinToActive });
   }
 
   /** Sets or clears (`null`) the linked MPR state. */

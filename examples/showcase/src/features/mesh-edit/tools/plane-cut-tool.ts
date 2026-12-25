@@ -12,7 +12,7 @@ import type {
 import { Quaternion, Vector3 } from "three";
 import type { Item } from "../../../editor-core/document/types";
 import type { Editor } from "../../../editor-core/editor";
-import { follow, ShowcaseTool } from "../../../editor-core/showcase-tool";
+import { ShowcaseTool, watch } from "../../../editor-core/showcase-tool";
 import { buildCutPlane } from "../../../engine/ops/modeling-ops";
 import { worldCenter } from "../../../shared/ux/mesh-center";
 
@@ -44,7 +44,12 @@ const plus = (a: Readonly<Vec3>, b: Readonly<Vec3>, t: number): Vec3 => [
   a[2] + t * b[2],
 ];
 
-function poseFor(scene: Pick<SceneLike, "bounds" | "matrix4">, item: Item, normal: Readonly<Vec3>, offset: number): PlaneCutPose {
+function poseFor(
+  scene: Pick<SceneLike, "bounds" | "matrix4">,
+  item: Item,
+  normal: Readonly<Vec3>,
+  offset: number,
+): PlaneCutPose {
   const middle = worldCenter(scene, item.mesh);
   const size = Math.max(2, item.radius * 2.4);
   const turn = new Quaternion().setFromUnitVectors(new Vector3(0, 0, 1), new Vector3(...normal));
@@ -100,7 +105,7 @@ export class PlaneCutTool extends ShowcaseTool<PlaneCutState> {
   override onOpen(signal: AbortSignal): void {
     super.onOpen(signal);
     const { commands, document, store } = this.editor;
-    follow(signal, [commands.modeling.state, store, document], () => this.#place());
+    watch(signal, [commands.modeling.state, store, document], () => this.#place());
     const off = store.scene.onChanges((changes) => {
       const mesh = this.workItem?.mesh;
       if (changes.some((c) => c.mesh === mesh && (c.placementChanged || c.positions.length > 0))) {

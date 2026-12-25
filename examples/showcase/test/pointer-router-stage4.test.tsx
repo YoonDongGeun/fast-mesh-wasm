@@ -1,10 +1,9 @@
 // @vitest-environment jsdom
 // Stage 4 verification tests:
-// - `useMaskPaint`: deferred async `claimCapture()` on mesh hit locks `orbit.enabled`
-//   via `NavigationLock`, leaves empty-space drags to camera orbit, unlocks on release
-// - `useSculptStroke`: `Ctrl+Wheel` adjusts brush radius and prevents zoom,
-//   deferred async `claimCapture()` starts the stroke with an edit, undo waits
-//   until it has landed, and multi-touch cancels capture & restores navigation cleanly
+// - painting the mask: a press on a mesh takes the pointer late and locks
+//   `orbit.enabled` until the release; one beside it leaves the drag to the camera
+// - a brush: `Ctrl+Wheel` changes its size and does not zoom, a press on a mesh
+//   begins the stroke's edit, and undo waits until that has landed
 import type { MeshHandle, RayHit, Scene } from "fast-mesh-wasm";
 import { SceneProvider } from "fast-mesh-wasm/react";
 import { createSceneStore } from "fast-mesh-wasm/store";
@@ -15,13 +14,11 @@ import type { TrackballControls } from "three/addons/controls/TrackballControls.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Editor } from "../src/editor-core";
 import { EditorProvider } from "../src/editor-core/react";
-import { MaskLiveTracker } from "../src/features/sculpt/ux/mask-protect";
-import { sculptBrush } from "../src/features/sculpt/ux/sculpt";
+import { SculptTool } from "../src/features/sculpt/tools/sculpt-tool";
 import { ThreeViewportAdapter } from "../src/viewport/ux/three-viewport-adapter";
 import { useHoverRay } from "../src/viewport/ux/use-hover-ray";
-import { useMaskPaint } from "../src/features/sculpt/ux/use-mask-paint";
-import { useSculptStroke } from "../src/features/sculpt/ux/use-sculpt-stroke";
 import { ViewportRuntimeProvider } from "../src/viewport/ux/viewport-runtime";
+import { addTools, ALL_TOOLS } from "./helpers/tools";
 
 const mockThreeState = {
   camera: new THREE.PerspectiveCamera(45, 400 / 300, 0.1, 100),
@@ -119,7 +116,8 @@ function makeRig(opts: {
     }),
   } as unknown as Scene;
   const store = createSceneStore(scene);
-  const editor = new Editor({ store  });
+  const editor = new Editor({ store });
+  addTools(editor, ...ALL_TOOLS);
   const canvas = makeCanvas();
   const camera = new THREE.PerspectiveCamera(45, 400 / 300, 0.1, 100);
   camera.position.set(0, 0, 5);
@@ -144,33 +142,11 @@ function makeRig(opts: {
   return { scene, store, editor, canvas, fakeOrbit, adapter, mesh };
 }
 
-describe("Stage 4 PointerRouter integration (useMaskPaint & useSculptStroke)", () => {
-  it("useMaskPaint uses deferred claimCapture on mesh hits and preserves orbit on empty space", async () => {
+describe("Stage 4 PointerRouter integration (the mask, a brush and hovering)", () => {
+  it("painting the mask takes the pointer on a mesh, and leaves it to the camera beside one", async () => {
     let hit: RayHit | null = null;
-    const { scene, store, editor, canvas, fakeOrbit, adapter, mesh } = makeRig({ getHit: () => hit });
-    editor.toolState.setMaskPaint(true);
-    const ball = new THREE.Group();
-    const maskTracker = new MaskLiveTracker(scene, store);
-
-    function Harness() {
-      useMaskPaint({ scene, maskTracker, ball });
-      return null;
-    }
-
-    const host = document.createElement("div");
-    const root = createRoot(host);
-    cleanups.push(() => act(() => root.unmount()));
-    await act(async () => {
-      root.render(
-        <SceneProvider store={store}>
-          <EditorProvider editor={editor}>
-            <ViewportRuntimeProvider runtime={adapter.runtime}>
-              <Harness />
-            </ViewportRuntimeProvider>
-          </EditorProvider>
-        </SceneProvider>,
-      );
-    });
+    const { editor, canvas, fakeOrbit, mesh } = makeRig({ getHit: () => hit });
+    editor.openTool("sculpt", "mask");
 
     // Empty space press -> orbit stays enabled
     hit = null;
@@ -180,12 +156,12 @@ describe("Stage 4 PointerRouter integration (useMaskPaint & useSculptStroke)", (
     expect(editor.pointer.activeCapture).toBeNull();
     canvas.dispatchEvent(pointerEvent("pointerup", { clientX: 20, clientY: 20, pointerId: 1 }));
 
-    // Hit on mesh -> deferred claimCapture locks orbit via NavigationLock and paints mask
+    // Hit on mesh -> late claim locks orbit via NavigationLock and paints the mask
     hit = { mesh, triangle: 0, distance: 5, point: [0.2, 0.2, 0], barycentric: [0.6, 0.2, 0.2] };
     canvas.dispatchEvent(pointerEvent("pointerdown", { clientX: 200, clientY: 150, pointerId: 2 }));
     await flush();
     expect(fakeOrbit.enabled).toBe(false);
-    expect(editor.pointer.activeCapture).toEqual({ pointerId: 2, handlerId: "mask-paint", deferred: true });
+    expect(editor.pointer.activeCapture).toEqual({ pointerId: 2, handlerId: "sculpt/mask", deferred: true });
     expect(editor.document.getSnapshot().sculptMask?.mesh).toBe(mesh);
 
     // Release -> unlocks orbit cleanly
@@ -194,55 +170,33 @@ describe("Stage 4 PointerRouter integration (useMaskPaint & useSculptStroke)", (
     expect(editor.pointer.activeCapture).toBeNull();
   });
 
-  it("useSculptStroke routes Ctrl+Wheel, claims the capture late, and holds undo while its edit is open or lands", async () => {
+  it("a brush takes Ctrl+Wheel, claims the capture late, and holds undo while its edit is open or lands", async () => {
     let hit: RayHit | null = null;
     let resolveDab!: (v: { moved: number }) => void;
-    const { scene, store, editor, canvas, fakeOrbit, adapter, mesh } = makeRig({
+    const { store, editor, canvas, fakeOrbit, mesh } = makeRig({
       getHit: () => hit,
       onRepair: () =>
         new Promise<{ moved: number }>((resolve) => {
           resolveDab = resolve;
         }),
     });
-    const brush = sculptBrush("inflate", mesh, 0.3, 0.1, "smooth");
-    editor.toolState.setSculpt(brush);
-    const ball = new THREE.Group();
-    const maskTracker = new MaskLiveTracker(scene, store);
-
-    function Harness() {
-      useSculptStroke({ scene, sculpt: brush, remesh: false, liveRemesh: false, maskTracker, ball });
-      return null;
-    }
-
-    const host = document.createElement("div");
-    const root = createRoot(host);
-    cleanups.push(() => act(() => root.unmount()));
-    await act(async () => {
-      root.render(
-        <SceneProvider store={store}>
-          <EditorProvider editor={editor}>
-            <ViewportRuntimeProvider runtime={adapter.runtime}>
-              <Harness />
-            </ViewportRuntimeProvider>
-          </EditorProvider>
-        </SceneProvider>,
-      );
-    });
+    editor.openTool("sculpt", "inflate");
+    const radiusOn = () => editor.toolbox.get(SculptTool)!.radiusOn(mesh);
 
     // 1. Ctrl+Wheel scales brush radius and prevents default zoom
-    const beforeRadius = editor.toolState.getSnapshot().sculpt!.radius;
+    const beforeRadius = radiusOn();
     const ctrlWheel = new WheelEvent("wheel", { deltaY: -100, ctrlKey: true, cancelable: true });
     canvas.dispatchEvent(ctrlWheel);
     expect(ctrlWheel.defaultPrevented).toBe(true);
-    expect(editor.toolState.getSnapshot().sculpt!.radius).toBeGreaterThan(beforeRadius);
+    expect(radiusOn()).toBeGreaterThan(beforeRadius);
 
-    // 2. Hit on mesh -> deferred claimCapture locks orbit & the stroke's edit is open
+    // 2. Hit on mesh -> late claim locks orbit & the stroke's edit is open
     hit = { mesh, triangle: 0, distance: 5, point: [0.2, 0.2, 0], barycentric: [0.6, 0.2, 0.2] };
     canvas.dispatchEvent(pointerEvent("pointerdown", { clientX: 200, clientY: 150, pointerId: 5 }));
     await flush();
     expect(fakeOrbit.enabled).toBe(false);
     expect(editor.edits.current?.label).toBe("Sculpt · Inflate (Vertex)");
-    expect(editor.pointer.activeCapture).toEqual({ pointerId: 5, handlerId: "sculpt-stroke", deferred: true });
+    expect(editor.pointer.activeCapture).toEqual({ pointerId: 5, handlerId: "sculpt/inflate", deferred: true });
 
     // Undo is ignored while the button is held
     const undo = vi.spyOn(store, "undo").mockImplementation(() => {});

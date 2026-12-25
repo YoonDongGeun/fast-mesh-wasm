@@ -1,4 +1,5 @@
 // Thin React context bridge for `Editor` and its headless domain stores.
+import type { MeshHandle } from "fast-mesh-wasm";
 import type { CommandRunnerSnapshot, ReadableStore, ToolClass } from "fast-mesh-wasm/editor";
 import {
   createContext,
@@ -12,7 +13,14 @@ import {
 } from "react";
 import type { EditorDocumentSnapshot } from "./document/types";
 import type { Editor } from "./editor";
-import { type ShowcaseTool, toolHint, type ToolViewport, toolViewport } from "./showcase-tool";
+import {
+  type ShowcaseTool,
+  type ShowcaseToolBox,
+  toolHint,
+  toolTarget,
+  type ToolViewport,
+  toolViewport,
+} from "./showcase-tool";
 import type { EditorToolsSnapshot } from "./state/editor-tools";
 import type { EditorViewSnapshot } from "./state/editor-view";
 import type { ToolId, ToolMap } from "./tool-catalog";
@@ -88,18 +96,28 @@ export function useToolViewport(): ToolViewport {
 
 /** What the pointer does now, as the present tool says it; `null` when it says nothing. */
 export function useToolHint(coarse: boolean): string | null {
+  return usePresentTool((toolbox) => toolHint(toolbox, coarse));
+}
+
+/** The mesh whose surface the present tool works on; `null` when it has none. */
+export function useToolTarget(): MeshHandle | null {
+  return usePresentTool(toolTarget);
+}
+
+/** What the present tool says, as it says it now: `read` must return the same for as long as nothing changed. */
+function usePresentTool<S>(read: (toolbox: ShowcaseToolBox) => S): S {
   const { document, store, toolbox } = useEditor();
   const on = useStoreSlice(toolbox, (s) => s);
   const subscribe = useCallback(
     (listener: () => void) => {
-      // A tool may name what is selected.
+      // It may go by what is selected.
       const off = [toolbox.activeTool, toolbox.activeSubTool, document, store].map((from) => from?.subscribe(listener));
       return () => off.forEach((stop) => stop?.());
     },
     [document, store, toolbox, on],
   );
-  const getHint = () => toolHint(toolbox, coarse);
-  return useSyncExternalStore(subscribe, getHint, getHint);
+  const getSaid = () => read(toolbox);
+  return useSyncExternalStore(subscribe, getSaid, getSaid);
 }
 
 /** Subscribes to `editor.runner` state (falling back to idle when `editor` is absent). */

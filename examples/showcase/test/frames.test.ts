@@ -15,7 +15,7 @@ import { legFromSurfacePath, pickFromHit } from "../src/features/inspect/ux/surf
 import { computeHitPointAndWorldNormal } from "../src/features/mesh-edit/ux/surface-orientation";
 import { worldExtent } from "../src/features/mesh-repair/ux/wrap";
 import { keepSection } from "../src/features/polylines/ux/polyline-actions";
-import { grabLocalDelta } from "../src/features/sculpt/ux/sculpt";
+import { grabLocalDelta } from "../src/features/sculpt/ux/sculpt-math";
 import { screenSelectOptions } from "../src/features/select/ux/screen-select";
 import { landmarkPairs, landmarkResiduals, planeToLocal, planeToWorld } from "../src/features/transform/ux/align-tools";
 import { applyTransform, readPlacedMesh } from "../src/features/transform/ux/placement-helpers";

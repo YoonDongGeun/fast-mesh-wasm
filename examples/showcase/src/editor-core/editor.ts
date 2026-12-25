@@ -10,7 +10,6 @@ import { CommandBus } from "./command-bus";
 import { createShowcaseCommands, type ShowcaseCommands } from "./commands";
 import { EditorDocument, type Item } from "./document/editor-document";
 import { installHistoryTracker } from "./history-stack";
-import type { InteractionKind } from "./interaction-controller";
 import { ShowcasePointerRouter } from "./pointer-router";
 import { allTools, type ShowcaseTool, type ShowcaseToolBox, type ToolViewport, toolViewport } from "./showcase-tool";
 import { EditorTools } from "./state/editor-tools";
@@ -35,7 +34,7 @@ export interface EditorOptions {
 }
 
 export class Editor
-  extends BaseEditorCore<EditorState, ToolMap, InteractionKind, CameraPreset, CameraStep, ShowcaseTool>
+  extends BaseEditorCore<EditorState, ToolMap, string, CameraPreset, CameraStep, ShowcaseTool>
 {
   readonly document: EditorDocument;
   readonly state: EditorState;
@@ -54,7 +53,7 @@ export class Editor
     });
     super({
       store: options.store,
-      pointer: new ShowcasePointerRouter(toolState),
+      pointer: new ShowcasePointerRouter(),
       onAfterCancel: () => doc.syncMeshes(options.store),
       runnerOptions: {
         onError: (err, opts) => view.showFailure(opts.label, err),
@@ -71,7 +70,6 @@ export class Editor
     if (options.trackHistory !== false) this.onDispose(installHistoryTracker(this.store, this.view));
 
     let prevItems = this.document.getSnapshot().items;
-    let prevOwner = this.pointer.activeOwner;
     this.onDispose(this.document.onItemRemoved((item) => {
       this.toolState.dropItem(item);
       for (const tool of allTools(this.toolbox)) tool.forget(item.mesh);
@@ -79,10 +77,6 @@ export class Editor
     this.onDispose(this.document.subscribe(() => {
       const items = this.document.getSnapshot().items;
       if (items !== prevItems) { prevItems = items; this.scene.cleanup.syncLiveMeshes(items.map((i) => i.mesh)); }
-    }));
-    this.onDispose(this.toolState.subscribe(() => {
-      const nextOwner = this.pointer.activeOwner;
-      if (nextOwner !== prevOwner) { prevOwner = nextOwner; this.pointer.cancelActiveCapture("owner-changed"); }
     }));
     this.commands = createShowcaseCommands(this);
   }
@@ -119,7 +113,7 @@ export class Editor
     else this.openTool(tool);
   }
 
-  /** Turns the sub-tool off if the viewport is such while it is on: the gizmo's keys and buttons take back what it took. */
+  /** Turns the sub-tool off if the viewport is such while it is on: so the gizmo takes back what it took. */
   leaveSubTool(when: (viewport: ToolViewport) => boolean): void {
     if (this.toolbox.getSnapshot().subTool !== null && when(toolViewport(this.toolbox))) this.toolbox.back();
   }

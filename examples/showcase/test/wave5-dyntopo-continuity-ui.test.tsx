@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
-// UI & DOM interaction tests for #210 (G0/G1/G2 hole fill & partial arc bridge)
-// and #212 (Dynamic Topology sculpt toolbox, inspector, and ROI controls).
+// UI & DOM interaction tests for #210 (G0/G1/G2 hole fill & partial arc bridge).
 import type { Analysis, LoopId, MeshHandle, Scene } from "fast-mesh-wasm";
 import { SceneProvider } from "fast-mesh-wasm/react";
 import { createSceneStore } from "fast-mesh-wasm/store";
@@ -11,7 +10,6 @@ import { EditorProvider } from "../src/editor-core/react";
 import { RepairPanel } from "../src/features/mesh-repair/ui/RepairPanel";
 import { createTestEditor } from "./helpers/editor-harness";
 import { selectMesh } from "../src/features/select/ux/selection";
-import { SculptPanel } from "../src/features/sculpt/ui/SculptPanel";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -110,17 +108,6 @@ function createMockScene() {
       arcBVertices: 4,
     };
   });
-  const applyDyntopo = vi.fn(() => {
-    if (stepDepth === 0) undoDepth++;
-    return {
-      splits: 4,
-      collapses: 1,
-      flips: 2,
-      smoothed: 4,
-      newVertices: new Uint32Array([20, 21]),
-      removedVertices: new Uint32Array(),
-    };
-  });
   const beginStep = vi.fn(() => {
     stepDepth++;
   });
@@ -153,7 +140,6 @@ function createMockScene() {
     fillHoleContinuity,
     fillAllHolesContinuity,
     bridgePartialArcs,
-    applyDyntopo,
     beginStep,
     endStep,
     cancelStep,
@@ -166,7 +152,6 @@ function createMockScene() {
       fillHoleContinuity,
       fillAllHolesContinuity,
       bridgePartialArcs,
-      applyDyntopo,
       beginStep,
       endStep,
     },
@@ -189,73 +174,7 @@ function mount(element: React.ReactNode): { host: HTMLDivElement; root: Root } {
   return { host, root };
 }
 
-describe("Showcase Wave 5 UI controls (#210 & #212)", () => {
-  it("renders Dyntopo controls in SculptPanel and wires ROI application", async () => {
-    const { scene, spies } = createMockScene();
-    const store = createSceneStore(scene);
-    cleanups.push(() => store.dispose());
-    const { editor, dispose } = createTestEditor({ store, followStore: false, trackHistory: false  });
-    cleanups.push(dispose);
-    const item = editor.document.addMesh(store, {
-      name: "sphere",
-      positions: new Float64Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1]),
-      indices: new Uint32Array([0, 1, 2, 0, 2, 3]),
-      center: [0, 0, 0],
-      radius: 2,
-      volumeId: null,
-      preset: null,
-    });
-    selectMesh(editor.document, (m) => store.select(m), null, item.mesh, false);
-
-    const { host } = mount(
-      createElement(
-        SceneProvider,
-        { store },
-        createElement(
-          EditorProvider,
-          { editor },
-          createElement(
-            "div",
-            null,
-            createElement(SculptPanel, { selection: item.mesh }),
-          ),
-        ),
-      ),
-    );
-
-    const toggle = host.querySelector<HTMLButtonElement>('[data-action="sculpt-dyntopo"]')!;
-    expect(toggle).not.toBeNull();
-    expect(toggle.getAttribute("aria-pressed")).toBe("false");
-
-    await act(async () => {
-      toggle.click();
-    });
-    expect(toggle.getAttribute("aria-pressed")).toBe("true");
-    expect(editor.toolState.getSnapshot().sculptDyntopo).toBe(true);
-
-    const modeSelect = host.querySelector<HTMLSelectElement>('[data-action="sculpt-dyntopo-mode"]')!;
-    expect(Array.from(modeSelect.options).map((o) => o.textContent)).toEqual([
-      "Brush Relative",
-      "Constant Detail",
-      "Split & Collapse",
-      "Subdivide Only",
-    ]);
-
-    await act(async () => {
-      setNativeValue(modeSelect, "constant-detail");
-    });
-    expect(editor.toolState.getSnapshot().sculptDyntopoMode).toBe("constant-detail");
-
-    const applyBtn = host.querySelector<HTMLButtonElement>('[data-action="sculpt-dyntopo-apply"]')!;
-    await act(async () => {
-      applyBtn.click();
-      await Promise.resolve();
-    });
-    expect(spies.applyDyntopo).toHaveBeenCalledTimes(1);
-    expect(spies.beginStep).toHaveBeenCalledTimes(1);
-    expect(spies.endStep).toHaveBeenCalledTimes(1);
-  });
-
+describe("Showcase Wave 5 UI controls (#210)", () => {
   it("renders G0/G1/G2 continuity fill and partial arc bridge controls in RepairPanel with undo coalescing", async () => {
     const { scene, spies } = createMockScene();
     const store = createSceneStore(scene);

@@ -9,33 +9,33 @@ import { defaultSettings, loadSettings, saveSettings, type ShowcaseSettings } fr
 import { createTestEditor } from "./helpers/editor-harness";
 
 /** Two of the saved settings, for a tool whose sub-tool has one of its own. */
-class Radius extends ShowcaseTool<{ radius: number; note: string }> {
-  readonly id = "mask";
+class Grab extends ShowcaseTool<{ poisson: number; note: string }> {
+  readonly id = "grab";
   constructor(editor: Editor) {
-    super(editor, { radius: 0, note: "" });
+    super(editor, { poisson: 0, note: "" });
   }
-  setRadius(radius: number): void {
-    this.patch({ radius });
+  setPoisson(poisson: number): void {
+    this.patch({ poisson });
   }
   write(note: string): void {
     this.patch({ note });
   }
   override settings(): Partial<ShowcaseSettings> {
-    return { maskRadius: this.getSnapshot().radius };
+    return { sculptGrabPoisson: this.getSnapshot().poisson };
   }
   override applySettings(settings: ShowcaseSettings): void {
-    this.patch({ radius: settings.maskRadius });
+    this.patch({ poisson: settings.sculptGrabPoisson });
   }
 }
 
 class Sculpt extends ShowcaseTool<{ dyntopo: boolean }> {
   readonly id = "sculpt";
-  readonly mask: Radius;
+  readonly grab: Grab;
   override readonly subTools: readonly ShowcaseTool[];
   constructor(editor: Editor) {
     super(editor, { dyntopo: false });
-    this.mask = new Radius(editor);
-    this.subTools = [this.mask];
+    this.grab = new Grab(editor);
+    this.subTools = [this.grab];
   }
   setDyntopo(dyntopo: boolean): void {
     this.patch({ dyntopo });
@@ -78,12 +78,12 @@ describe("the features' tools", () => {
     const sculpt = chunkOf(Sculpt);
     const inspect = chunkOf(Measure);
     installFeatureTools(editor, [sculpt.chunk, inspect.chunk]);
-    editor.openTool("sculpt", "mask");
+    editor.openTool("sculpt", "grab");
     expect(editor.toolbox.activeTool).toBeNull();
 
     await sculpt.arrive();
     expect(editor.toolbox.activeTool).toBeInstanceOf(Sculpt);
-    expect(editor.toolbox.activeSubTool).toBe(editor.toolbox.get(Sculpt)?.mask);
+    expect(editor.toolbox.activeSubTool).toBe(editor.toolbox.get(Sculpt)?.grab);
     await inspect.arrive();
     expect(editor.toolbox.get(Measure)).not.toBeNull();
     expect(editor.toolbox.activeTool).toBeInstanceOf(Sculpt);
@@ -103,7 +103,7 @@ describe("the features' tools", () => {
   });
 
   it("have their saved settings, whatever else was saved before their code came", async () => {
-    saveSettings({ maskRadius: 3, sculptDyntopo: true });
+    saveSettings({ sculptGrabPoisson: 0.3, sculptDyntopo: true });
     const { editor, dispose } = createTestEditor({ tools: [] });
     const { chunk, arrive } = chunkOf(Sculpt);
     installFeatureTools(editor, [chunk]);
@@ -112,7 +112,7 @@ describe("the features' tools", () => {
 
     const sculpt = editor.toolbox.get(Sculpt)!;
     expect(sculpt.getSnapshot().dyntopo).toBe(true);
-    expect(sculpt.mask.getSnapshot().radius).toBe(3);
+    expect(sculpt.grab.getSnapshot().poisson).toBe(0.3);
     dispose();
   });
 
@@ -124,13 +124,13 @@ describe("the features' tools", () => {
     const sculpt = editor.toolbox.get(Sculpt)!;
     expect(localStorage.length).toBe(0);
 
-    sculpt.mask.write("not a setting");
+    sculpt.grab.write("not a setting");
     expect(localStorage.length).toBe(0);
-    sculpt.mask.setRadius(7);
-    expect(loadSettings()).toEqual({ ...defaultSettings(), maskRadius: 7 });
-    saveSettings({ maskRadius: 9 });
+    sculpt.grab.setPoisson(0.1);
+    expect(loadSettings()).toEqual({ ...defaultSettings(), sculptGrabPoisson: 0.1 });
+    saveSettings({ sculptGrabPoisson: 0.2 });
     sculpt.setDyntopo(true);
-    expect(loadSettings()).toEqual({ ...defaultSettings(), maskRadius: 9, sculptDyntopo: true });
+    expect(loadSettings()).toEqual({ ...defaultSettings(), sculptGrabPoisson: 0.2, sculptDyntopo: true });
 
     dispose();
     sculpt.setDyntopo(false);
@@ -138,7 +138,7 @@ describe("the features' tools", () => {
   });
 
   it("go back to the defaults with the rest, also those yet to come", async () => {
-    saveSettings({ maskRadius: 3, sculptDyntopo: true });
+    saveSettings({ sculptGrabPoisson: 0.3, sculptDyntopo: true });
     const early = createTestEditor({ tools: [] });
     const first = chunkOf(Sculpt);
     installFeatureTools(early.editor, [first.chunk]);
@@ -146,17 +146,17 @@ describe("the features' tools", () => {
     early.editor.resetDisplaySettings();
     const sculpt = early.editor.toolbox.get(Sculpt)!;
     expect(sculpt.getSnapshot().dyntopo).toBe(false);
-    expect(sculpt.mask.getSnapshot().radius).toBe(defaultSettings().maskRadius);
+    expect(sculpt.grab.getSnapshot().poisson).toBe(defaultSettings().sculptGrabPoisson);
     expect(loadSettings()).toEqual(defaultSettings());
     early.dispose();
 
-    saveSettings({ maskRadius: 3 });
+    saveSettings({ sculptGrabPoisson: 0.3 });
     const late = createTestEditor({ tools: [] });
     const second = chunkOf(Sculpt);
     installFeatureTools(late.editor, [second.chunk]);
     late.editor.resetDisplaySettings();
     await second.arrive();
-    expect(late.editor.toolbox.get(Sculpt)!.mask.getSnapshot().radius).toBe(defaultSettings().maskRadius);
+    expect(late.editor.toolbox.get(Sculpt)!.grab.getSnapshot().poisson).toBe(defaultSettings().sculptGrabPoisson);
     late.dispose();
   });
 });

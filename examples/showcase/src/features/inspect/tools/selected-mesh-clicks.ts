@@ -2,7 +2,7 @@
 // another mesh is selected; what was clicked is kept until then.
 import type { MeshHandle, RayHit } from "fast-mesh-wasm";
 import type { ToolInput } from "fast-mesh-wasm/editor";
-import { follow, ShowcaseTool } from "../../../editor-core/showcase-tool";
+import { ShowcaseTool, watch } from "../../../editor-core/showcase-tool";
 
 export abstract class SelectedMeshClicks<
   TState extends { readonly mesh: MeshHandle | null },
@@ -32,7 +32,7 @@ export abstract class SelectedMeshClicks<
     super.onOpen(signal);
     const { editor } = this;
     const mesh = editor.selectedMesh;
-    follow(signal, [editor.store], () => {
+    watch(signal, [editor.store], () => {
       if (editor.selectedMesh !== mesh) {
         editor.toolbox.back();
       }

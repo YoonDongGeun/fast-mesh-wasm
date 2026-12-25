@@ -256,6 +256,13 @@ describe("repair summaries", () => {
     expect(describeReport("remesh", { splits: 12, collapses: 2, flips: 1, rounds: 4 })).toBe(
       "Remesh: 12 splits, 2 collapses, 1 flip in 4 rounds",
     );
+    expect(describeReport("flatten", { moved: 12, maxDisplacement: 0.25 }, "mm")).toBe(
+      "Flatten: moved 12 vertices (max 0.25 mm)",
+    );
+    expect(describeReport("crease", { moved: 1, maxDisplacement: 0.1 })).toBe("Crease: moved 1 vertex (max 0.1)");
+    expect(describeReport("clay", { moved: 8, maxDisplacement: 0.5 })).toBe("Clay: moved 8 vertices (max 0.5)");
+    expect(describeReport("twist", { moved: 5, maxDisplacement: 0.3 })).toBe("Twist: moved 5 vertices (max 0.3)");
+    expect(describeReport("captureStrokeState", {})).toBe("Captured stroke state");
     expect(describeReport("bridgeLoops", { trianglesAdded: 8 })).toBe(
       "Bridge loops: added 8 triangles",
     );

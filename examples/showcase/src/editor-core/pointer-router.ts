@@ -1,29 +1,9 @@
-// Showcase specialization of `PointerRouter<InteractionKind>` from `fast-mesh-wasm/editor`.
-// Reads `EditorTools` and `EditorView` directly (zero `app/` imports) and owns
-// the declarative `modal`, `handles`, and `scene` `InputGroup`s.
+// Who hears the pointer when no tool takes it: first the 3D handles that are
+// there whichever tool is open, then what the viewport does by itself. A tool's
+// own input comes before both (see the SDK's `ToolBox`).
 import { InputGroup, PointerRouter } from "fast-mesh-wasm/editor";
-import {
-  dismissActiveInteraction,
-  dismissInteractionKind,
-  getActiveInteraction,
-  getActiveInteractions,
-  getInteractionCapabilities,
-  getInteractionCapabilitiesFromMask,
-  getInteractionMask,
-  getInteractionWorkspaceTarget,
-  type InteractionCapabilities,
-  type InteractionKind,
-} from "./interaction-controller";
-import type { EditorTools, EditorToolsSnapshot } from "./state/editor-tools";
-import type { ToolId } from "./tool-catalog";
 
-/** Priority-ordered modal tool slots (highest precedence first). */
-export const MODAL_INPUT_SLOTS = [
-  "sculpt",
-  "maskPaint",
-] as const;
-
-/** Priority-ordered ownerless 3D handle slots (highest precedence first). */
+/** Priority-ordered 3D handle slots (highest precedence first). */
 export const HANDLE_INPUT_SLOTS = [
   "sectionDrag",
   "sliceDrag",
@@ -36,73 +16,30 @@ export const SCENE_INPUT_SLOTS = [
   "hoverRay",
 ] as const;
 
-export type ModalInputSlot = (typeof MODAL_INPUT_SLOTS)[number];
 export type HandleInputSlot = (typeof HANDLE_INPUT_SLOTS)[number];
 export type SceneInputSlot = (typeof SCENE_INPUT_SLOTS)[number];
 
-export { getInteractionCapabilitiesFromMask, getInteractionMask };
-export type { InteractionCapabilities, InteractionKind };
+export class ShowcasePointerRouter extends PointerRouter {
+  readonly handles = new InputGroup<HandleInputSlot>({
+    id: "showcase-handles",
+    layer: "handle",
+    slots: HANDLE_INPUT_SLOTS,
+  });
+  readonly scene = new InputGroup<SceneInputSlot>({
+    id: "showcase-scene",
+    layer: "default",
+    slots: SCENE_INPUT_SLOTS,
+  });
 
-export class ShowcasePointerRouter extends PointerRouter<InteractionKind> {
-  readonly modal: InputGroup<ModalInputSlot, InteractionKind>;
-  readonly handles: InputGroup<HandleInputSlot, InteractionKind>;
-  readonly scene: InputGroup<SceneInputSlot, InteractionKind>;
-  readonly #toolState: EditorTools;
-
-  constructor(toolState: EditorTools) {
-    super(() => getActiveInteraction(toolState.getSnapshot()));
-    this.#toolState = toolState;
-    this.modal = new InputGroup<ModalInputSlot, InteractionKind>({
-      id: "showcase-modal",
-      layer: "modal",
-      slots: MODAL_INPUT_SLOTS,
-    });
-    this.handles = new InputGroup<HandleInputSlot, InteractionKind>({
-      id: "showcase-handles",
-      layer: "handle",
-      slots: HANDLE_INPUT_SLOTS,
-    });
-    this.scene = new InputGroup<SceneInputSlot, InteractionKind>({
-      id: "showcase-scene",
-      layer: "default",
-      slots: SCENE_INPUT_SLOTS,
-    });
-    this.modal.attach(this);
+  constructor() {
+    super();
     this.handles.attach(this);
     this.scene.attach(this);
   }
 
   override dispose(): void {
     super.dispose();
-    this.modal.dispose();
     this.handles.dispose();
     this.scene.dispose();
-  }
-
-  get activeOwners(): readonly InteractionKind[] {
-    return getActiveInteractions(this.#toolState.getSnapshot());
-  }
-
-  getMask(snap: EditorToolsSnapshot = this.#toolState.getSnapshot()): number {
-    return getInteractionMask(snap);
-  }
-
-  getCapabilities(snap: EditorToolsSnapshot = this.#toolState.getSnapshot()): InteractionCapabilities {
-    return getInteractionCapabilities(snap);
-  }
-
-  /** Dismisses the highest-priority active viewport interaction (Escape key). */
-  dismiss(): boolean {
-    return dismissActiveInteraction(this.#toolState);
-  }
-
-  /** Dismisses a specific active viewport interaction kind if currently armed. */
-  dismissKind(kind: InteractionKind): boolean {
-    return dismissInteractionKind(this.#toolState, kind);
-  }
-
-  /** The tool to open for the active interaction (or a specific kind). */
-  getWorkspaceTarget(kind?: InteractionKind): ToolId | null {
-    return getInteractionWorkspaceTarget(this.#toolState.getSnapshot(), kind);
   }
 }

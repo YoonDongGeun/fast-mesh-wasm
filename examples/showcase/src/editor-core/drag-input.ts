@@ -67,11 +67,13 @@ interface Press {
  * The same where only the engine knows what a press met: `find` asks it, and
  * hands on the answer, `null` for nothing. A press counts however long that
  * takes: the drag goes to where the pointer is by then, or was let go. The view
- * holds still meanwhile, and with nothing to drag the camera makes up for it.
+ * holds still meanwhile, and with nothing to drag the camera makes up for it;
+ * `meanwhile` hears where the pointer goes, for a tool that would ask about that too.
  */
 export function lateDragInput<T>(
   find: (press: PointerSample, answer: (what: T | null) => void) => void,
   grab: (what: T, press: PointerSample) => Drag | null,
+  meanwhile: (sample: PointerSample) => void = () => {},
 ): ToolInput {
   const hand = new Hand();
   let last: Press | null = null;
@@ -86,19 +88,26 @@ export function lateDragInput<T>(
         find(sample, (what) => {
           press.isAnswered = true;
           const now = press.sample;
-          const drag = what === null || now.phase === "cancel" ? null : grab(what, sample);
-          if (drag === null) {
+          if (what === null || now.phase === "cancel") {
             return;
           }
           if (now.phase === "up") {
-            drag.drop(now);
-          } else if (last === press && ctx.claimCapture()) {
-            hand.held = drag;
-            if (now !== sample) {
-              drag.move(now);
+            grab(what, sample)?.drop(now);
+            return;
+          }
+          // Not when a second finger or another press has come meanwhile.
+          if (last !== press || !ctx.claimCapture()) {
+            return;
+          }
+          try {
+            hand.held = grab(what, sample);
+          } finally {
+            if (hand.held === null) {
+              ctx.releaseCapture();
             }
-          } else {
-            drag.cancel();
+          }
+          if (now !== sample) {
+            hand.held?.move(now);
           }
         });
         return "pass";
@@ -107,11 +116,15 @@ export function lateDragInput<T>(
         return "pass";
       }
       last.sample = sample;
-      if (sample.phase === "move") {
-        return last.isAnswered ? "pass" : "consume";
+      if (sample.phase !== "move") {
+        last = null;
+        return "pass";
       }
-      last = null;
-      return "pass";
+      if (last.isAnswered) {
+        return "pass";
+      }
+      meanwhile(sample);
+      return "consume";
     },
     onCaptureLost: hand.drawBack,
   };

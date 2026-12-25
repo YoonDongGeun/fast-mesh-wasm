@@ -1,8 +1,6 @@
 // The persisted display settings (issue #144): the tolerant loader, the
 // round trip through storage, and the tour flag's namespaced key.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { EditorTools } from "../src/editor-core/state/editor-tools";
-import { createTestEditor } from "./helpers/editor-harness";
 import {
   DEFAULT_SIDEBAR_WIDTH,
   defaultSettings,
@@ -59,7 +57,6 @@ describe("parseSettings", () => {
       heatmapFast: true,
       decimateOnLoad: false,
       sculptEvenOut: "eventually",
-      maskRadius: -2,
     });
     expect(s.theme).toBe("light");
     expect(s.leftVisible).toBe(false);
@@ -74,7 +71,6 @@ describe("parseSettings", () => {
     expect(s.heatmapFast).toBe(true);
     expect(s.decimateOnLoad).toBe(false);
     expect(s.sculptEvenOut).toBe(false);
-    expect(s.maskRadius).toBe(0.25);
   });
 
   it("rejects_bad_heatmap", () => {
@@ -242,112 +238,13 @@ describe("settings storage", () => {
   it("collects_a_snapshot", () => {
     const s = settingsFromSnapshot({
       ...defaultSettings(),
-      sculptRemesh: false,
       heatmapParams: { depth: 1, gap: 2, tolerance: 0.5 },
-      sculptMethods: { inflate: "averageNormal", smooth: "hcLaplacian", grab: "geodesic", twist: "kelvinlet" },
-      sculptGrabPoisson: 0.35,
-      sculptFilter: { kind: "valleysOnly", threshold: 0.12, contrast: 0.7, maxAngleDeg: 60 },
-      sculptSymmetry: { x: true, y: false, z: false },
     });
-    expect(s.version).toBe(1);
     expect(s.defaultUnits).toBe("mm");
     expect(s.heatmap).toEqual({ depth: 1, gap: 2, tolerance: 0.5 });
     expect(s.repairOverlays).toEqual({ holes: true, nonManifold: true, degenerate: true, components: true });
-    expect(s.sculptMethods).toEqual({
-      inflate: "averageNormal",
-      smooth: "hcLaplacian",
-      grab: "geodesic",
-      twist: "kelvinlet",
-    });
-    expect(s.sculptGrabPoisson).toBe(0.35);
-    expect(s.sculptFilter).toEqual({ kind: "valleysOnly", threshold: 0.12, contrast: 0.7, maxAngleDeg: 60 });
-    expect(s.sculptSymmetry).toEqual({ x: true, y: false, z: false });
-  });
-
-  it("round_trips_sculpt_settings_through_storage_and_editor_tools", () => {
-    stubStorage();
-    saveSettings({
-      sculptMethods: { inflate: "strokeNormal", smooth: "taubin", grab: "kelvinlet", twist: "kelvinlet" },
-      sculptGrabPoisson: 0.3,
-      sculptFilter: { kind: "normalAngle", threshold: 0.1, contrast: 0.4, maxAngleDeg: 35 },
-      sculptSymmetry: { x: true, y: true, z: false },
-    });
-    const loaded = loadSettings();
-    const { editor, toolState } = createTestEditor({ toolState: new EditorTools(loaded) });
-    expect(toolState.getSnapshot().sculptMethods).toEqual({
-      inflate: "strokeNormal",
-      smooth: "taubin",
-      grab: "kelvinlet",
-      twist: "kelvinlet",
-    });
-    expect(toolState.getSnapshot().sculptGrabPoisson).toBe(0.3);
-    expect(toolState.getSnapshot().sculptFilter).toEqual({
-      kind: "normalAngle",
-      threshold: 0.1,
-      contrast: 0.4,
-      maxAngleDeg: 35,
-    });
-    expect(toolState.getSnapshot().sculptSymmetry).toEqual({ x: true, y: true, z: false });
-
-    toolState.setSculptMethods({ smooth: "cotangent" });
-    toolState.setSculptGrabPoisson(0.15);
-    toolState.setSculptFilter({ kind: "peaksOnly", threshold: 0.25 });
-    toolState.setSculptSymmetry({ z: true });
-    expect(toolState.getSnapshot().sculptMethods.smooth).toBe("cotangent");
-    expect(toolState.getSnapshot().sculptGrabPoisson).toBe(0.15);
-    expect(toolState.getSnapshot().sculptFilter).toMatchObject({ kind: "peaksOnly", threshold: 0.25 });
-    expect(toolState.getSnapshot().sculptSymmetry).toEqual({ x: true, y: true, z: true });
-
-    editor.resetDisplaySettings();
-    const d = defaultSettings();
-    expect(toolState.getSnapshot().sculptMethods).toEqual(d.sculptMethods);
-    expect(toolState.getSnapshot().sculptGrabPoisson).toBe(d.sculptGrabPoisson);
-    expect(toolState.getSnapshot().sculptFilter).toEqual(d.sculptFilter);
-    expect(toolState.getSnapshot().sculptSymmetry).toEqual(d.sculptSymmetry);
-  });
-
-  it("clamps_and_validates_setSculptFilter_and_setSculptGrabPoisson", () => {
-    stubStorage();
-    const toolState = new EditorTools(defaultSettings());
-
-    toolState.setSculptGrabPoisson(Number.NaN);
-    expect(toolState.getSnapshot().sculptGrabPoisson).toBe(0.4);
-    toolState.setSculptGrabPoisson(-0.5);
-    expect(toolState.getSnapshot().sculptGrabPoisson).toBe(0);
-    toolState.setSculptGrabPoisson(0.9);
-    expect(toolState.getSnapshot().sculptGrabPoisson).toBe(0.5);
-
-    toolState.setSculptFilter({ threshold: -1, contrast: 2, maxAngleDeg: 300 });
-    expect(toolState.getSnapshot().sculptFilter).toEqual({
-      kind: "none",
-      threshold: 0,
-      contrast: 1,
-      maxAngleDeg: 180,
-    });
-
-    toolState.setSculptFilter({
-      kind: "badKind" as never,
-      threshold: Number.NaN,
-      contrast: Number.POSITIVE_INFINITY,
-      maxAngleDeg: 0,
-    });
-    expect(toolState.getSnapshot().sculptFilter).toEqual({
-      kind: "none",
-      threshold: 0,
-      contrast: 1,
-      maxAngleDeg: 180,
-    });
-
-    toolState.setSculptFilter({ maxAngleDeg: -15 });
-    expect(toolState.getSnapshot().sculptFilter.maxAngleDeg).toBe(180);
-
-    toolState.setSculptFilter({ maxAngleDeg: Number.NaN, kind: "valleysOnly", threshold: 0.42, contrast: 0.65 });
-    expect(toolState.getSnapshot().sculptFilter).toEqual({
-      kind: "valleysOnly",
-      threshold: 0.42,
-      contrast: 0.65,
-      maxAngleDeg: 180,
-    });
+    // The tools save what is theirs: what they have saved meanwhile must not be written over.
+    expect(Object.keys(s).filter((key) => key.startsWith("sculpt"))).toEqual([]);
   });
 });
 

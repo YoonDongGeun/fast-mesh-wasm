@@ -1,8 +1,7 @@
 // The shell's pure behaviour, apart from its components: the viewport hint
 // (an armed tool speaks first, touch words on a coarse pointer), the boot
-// landing frame for a volume, the command palette's ranking and cap, and
-// the sculpt inspector's dyntopo detail readout. Expected values are
-// written out by hand (1 in = 25.4 mm).
+// landing frame for a volume, and the command palette's ranking and cap.
+// Expected values are written out by hand.
 import { describe, expect, it } from "vitest";
 import { volumeLandingBox } from "../src/app/ux/use-scene-loading";
 import { type HintState, viewportHint } from "../src/app/ux/viewport-hint";
@@ -10,8 +9,6 @@ import type { CommandPaletteItem } from "../src/shell/ux/command-registry";
 import { filterCommands } from "../src/shell/ux/command-search";
 
 const IDLE: HintState = {
-  sculpting: false,
-  maskPaint: false,
   selected: false,
   coarse: false,
 };
@@ -35,17 +32,8 @@ describe("viewport hint", () => {
     );
   });
 
-  it("puts_the_armed_tool_first", () => {
-    const all: HintState = {
-      sculpting: true,
-      maskPaint: true,
-      tool: "Click Point A",
-      selected: true,
-      coarse: true,
-    };
-    expect(viewportHint(all)).toBe("Hover any visible mesh to see brush · drag to sculpt · Esc disarms");
-    expect(viewportHint({ ...all, sculpting: false })).toBe("Hover any visible mesh · drag to paint mask · Esc disarms");
-    expect(viewportHint({ ...all, sculpting: false, maskPaint: false })).toBe("Click Point A");
+  it("lets_the_open_tool_speak_first", () => {
+    expect(viewportHint({ tool: "Click Point A", selected: true, coarse: true })).toBe("Click Point A");
   });
 });
 

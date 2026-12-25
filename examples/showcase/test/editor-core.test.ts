@@ -1,7 +1,7 @@
 // Unit tests for the headless Editor architecture built on `fast-mesh-wasm/editor`:
 // - CleanupRegistry deterministic reverse-order overlay-before-mesh disposal
 // - CameraBridge & EditorScene renderer attachment/detachment
-// - ShowcasePointerRouter exclusive pointer dispatch and drag listeners
+// - ShowcasePointerRouter's input groups and drag listeners
 // - the showcase's own openTool / closeTool over the SDK's ToolBox
 // - Editor full lifecycle teardown (`dispose()`) & EditorCore interface conformance
 // - ThreeViewportAdapter integration with EditorScene
@@ -9,7 +9,6 @@ import { init, type MeshHandle, Scene } from "fast-mesh-wasm";
 import { createSceneStore } from "fast-mesh-wasm/store";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { CameraPreset, CameraStep } from "../src/editor-core/state/types";
-import type { InteractionKind } from "../src/editor-core/interaction-controller";
 import {
   BaseEditorCore,
   CameraBridge,
@@ -17,9 +16,7 @@ import {
   CleanupRegistry,
   Editor,
   type EditorCore,
-  EditorView,
   HANDLE_INPUT_SLOTS,
-  MODAL_INPUT_SLOTS,
   SCENE_INPUT_SLOTS,
   type EditorState,
   type ShowcaseTool,
@@ -118,7 +115,7 @@ describe("CameraBridge", () => {
 describe("Editor lifecycle, ToolBox, PointerRouter, and EditorScene", () => {
   it("satisfies the official EditorCore interface from fast-mesh-wasm/editor", () => {
     const { editor } = makeEditor();
-    const core: EditorCore<EditorState, ToolMap, InteractionKind, CameraPreset, CameraStep, ShowcaseTool> = editor;
+    const core: EditorCore<EditorState, ToolMap, string, CameraPreset, CameraStep, ShowcaseTool> = editor;
     expect(core.store).toBe(editor.store);
     expect(core.state).toBe(editor.state);
     expect(core.scene).toBe(editor.scene);
@@ -130,7 +127,7 @@ describe("Editor lifecycle, ToolBox, PointerRouter, and EditorScene", () => {
     expect(core.disposed).toBe(true);
   });
 
-  it("syncs selection across SceneStore and EditorDocument.multi and routes pointers only to active owner", () => {
+  it("syncs selection across SceneStore and EditorDocument.multi", () => {
     const { editor, store, state } = makeEditor();
     const m1 = store.addMesh(TRI_POS, TRI_IDX);
     const m2 = store.addMesh(TRI_POS, TRI_IDX);
@@ -141,25 +138,6 @@ describe("Editor lifecycle, ToolBox, PointerRouter, and EditorScene", () => {
     editor.select(m2, true);
     expect(store.getSnapshot().selection).toBe(m1);
     expect(state.getSnapshot().multi).toEqual([m1, m2]);
-
-    const idleHandler = vi.fn(() => true);
-    const maskHandler = vi.fn(() => true);
-    editor.pointer.bind(null, idleHandler);
-    editor.pointer.bind("maskPaint", maskHandler);
-
-    const sample = { phase: "down" as const, clientX: 10, clientY: 20, button: 0, shiftKey: false, pointerType: "mouse" };
-    expect(editor.pointer.dispatch(sample)).toBe(true);
-    expect(idleHandler).toHaveBeenCalledTimes(1);
-    expect(maskHandler).toHaveBeenCalledTimes(0);
-
-    editor.toolState.setMaskPaint(true);
-    expect(editor.pointer.activeOwner).toBe("maskPaint");
-    expect(editor.pointer.dispatch(sample)).toBe(true);
-    expect(idleHandler).toHaveBeenCalledTimes(1);
-    expect(maskHandler).toHaveBeenCalledTimes(1);
-
-    expect(editor.pointer.dismiss()).toBe(true);
-    expect(editor.pointer.activeOwner).toBeNull();
 
     editor.dispose();
   });
@@ -211,12 +189,10 @@ describe("Editor lifecycle, ToolBox, PointerRouter, and EditorScene", () => {
     editor.dispose();
   });
 
-  it("extends BaseEditorCore and exposes declarative modal, handles and scene InputGroups on editor.pointer", () => {
+  it("extends BaseEditorCore and exposes the handles and scene InputGroups on editor.pointer", () => {
     const { editor } = makeEditor();
     expect(editor).toBeInstanceOf(BaseEditorCore);
     expect("inputs" in editor).toBe(false);
-    expect(editor.pointer.modal.slots).toEqual(MODAL_INPUT_SLOTS);
-    expect(editor.pointer.modal.slots).toHaveLength(2);
     expect(editor.pointer.handles.slots).toEqual(HANDLE_INPUT_SLOTS);
     expect(editor.pointer.handles.slots).toHaveLength(2);
     expect(editor.pointer.scene.slots).toEqual(SCENE_INPUT_SLOTS);
@@ -237,24 +213,7 @@ describe("Editor lifecycle, ToolBox, PointerRouter, and EditorScene", () => {
       pointerType: "mouse",
     };
 
-    // 1. Modal slots: bind maskPaint before sculpt -> sculpt still runs first.
-    const modalOrder: string[] = [];
-    for (const slot of ["maskPaint", "sculpt"] as const) {
-      editor.pointer.modal.bindSlot(slot, {
-        id: `${slot}-input`,
-        owner: "maskPaint",
-        onPointer: () => {
-          modalOrder.push(slot);
-          return false;
-        },
-      });
-    }
-    editor.toolState.setMaskPaint(true);
-    editor.pointer.dispatch(sample);
-    expect(modalOrder).toEqual(["sculpt", "maskPaint"]);
-    editor.toolState.setMaskPaint(false);
-
-    // 2. Handle slots: bind sliceDrag, sectionDrag -> sectionDrag > sliceDrag.
+    // 1. Handle slots: bind sliceDrag, sectionDrag -> sectionDrag > sliceDrag.
     const handleOrder: string[] = [];
     editor.pointer.handles.bindSlot("sliceDrag", {
       id: "ct-slice-handle",
@@ -273,7 +232,7 @@ describe("Editor lifecycle, ToolBox, PointerRouter, and EditorScene", () => {
     editor.pointer.dispatch(sample);
     expect(handleOrder).toEqual(["sectionDrag", "sliceDrag"]);
 
-    // 3. Scene slots: bind hoverRay, contextMenu, selectionTap -> selectionTap > contextMenu > hoverRay.
+    // 2. Scene slots: bind hoverRay, contextMenu, selectionTap -> selectionTap > contextMenu > hoverRay.
     const scenePointerOrder: string[] = [];
     const sceneTapOrder: string[] = [];
     editor.pointer.scene.bindSlot("hoverRay", {
@@ -319,11 +278,9 @@ describe("Editor lifecycle, ToolBox, PointerRouter, and EditorScene", () => {
 
   it("disposes editor.pointer InputGroups on editor.dispose() so bound slot handlers stop receiving events", () => {
     const { editor } = makeEditor();
-    const modalFn = vi.fn(() => true);
     const handleFn = vi.fn(() => true);
     const sceneFn = vi.fn(() => true);
 
-    editor.pointer.modal.bindSlot("sculpt", { owner: "sculpt", onPointer: modalFn });
     editor.pointer.handles.bindSlot("sectionDrag", { onPointer: handleFn });
     editor.pointer.scene.bindSlot("hoverRay", { onPointer: sceneFn });
 
@@ -333,21 +290,18 @@ describe("Editor lifecycle, ToolBox, PointerRouter, and EditorScene", () => {
 
     editor.dispose();
 
-    expect(editor.pointer.modal.isBound("sculpt")).toBe(false);
     expect(editor.pointer.handles.isBound("sectionDrag")).toBe(false);
     expect(editor.pointer.scene.isBound("hoverRay")).toBe(false);
     expect(editor.pointer.dispatch(sample)).toBe(false);
-    expect(modalFn).not.toHaveBeenCalled();
     expect(handleFn).toHaveBeenCalledTimes(1);
     expect(sceneFn).not.toHaveBeenCalled();
   });
 
-  it("reports 'dispose' (not 'unregister') to active capture and clears all 3 groups on standalone pointer.dispose()", () => {
+  it("reports 'dispose' (not 'unregister') to active capture and clears both groups on standalone pointer.dispose()", () => {
     const { editor } = makeEditor();
     const lostReasons: string[] = [];
     const handleFn = vi.fn(() => "capture" as const);
 
-    editor.pointer.modal.bindSlot("sculpt", { owner: "sculpt", onPointer: () => "pass" });
     editor.pointer.handles.bindSlot("sectionDrag", {
       onPointer: handleFn,
       onCaptureLost: (reason) => lostReasons.push(reason),
@@ -361,7 +315,6 @@ describe("Editor lifecycle, ToolBox, PointerRouter, and EditorScene", () => {
     editor.pointer.dispose();
 
     expect(lostReasons).toEqual(["dispose"]);
-    expect(editor.pointer.modal.isBound("sculpt")).toBe(false);
     expect(editor.pointer.handles.isBound("sectionDrag")).toBe(false);
     expect(editor.pointer.scene.isBound("hoverRay")).toBe(false);
     editor.dispose();

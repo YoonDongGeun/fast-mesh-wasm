@@ -7,7 +7,7 @@ import * as THREE from "three";
 import type { Engine } from "../../engine/types";
 import { inspect } from "../../editor-core/state/readouts";
 import { drawModelPreview, drawRowPreview, meshPreviewStats, redrawMeshPreview } from "../../features/home/ui/mesh-preview";
-import { settingsFromSnapshot } from "../../shared/ux/settings";
+import { loadSettings, settingsFromSnapshot } from "../../shared/ux/settings";
 import { collectProject, parseProjectDoc, restoreProject } from "../../io/project";
 import { type CollisionCsvRow, collisionRowsToCsv, contoursToDxf, contoursToSvg } from "../../io/report";
 import { parseBigFileParams } from "../../io/big-file";
@@ -491,7 +491,10 @@ export function installTestHook(
     /** Whether every mesh draws wireframed. */
     wireframe: () => view.getSnapshot().wireframe,
     /** The persisted display settings, as stored (issue #144). */
-    settings: () => settingsFromSnapshot({ ...view.getSnapshot(), ...toolState.getSnapshot() }),
+    settings: () => ({
+      ...loadSettings(),
+      ...settingsFromSnapshot({ ...view.getSnapshot(), ...toolState.getSnapshot() }),
+    }),
     /** The display unit, its global default, and what loads are assumed to be in. */
     units: () => {
       const { units, defaultUnits, importScale } = view.getSnapshot();

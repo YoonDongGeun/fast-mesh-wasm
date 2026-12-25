@@ -137,26 +137,8 @@ export {
 export { Editor, type EditorOptions, type EditorState } from "./editor";
 export { createLoaderPort, createProjectPort, type IoPortHost } from "./io-adapters";
 export {
-  type ActiveInteraction,
-  dismissActiveInteraction,
-  dismissInteractionKind,
-  getActiveInteraction,
-  getActiveInteractions,
-  getInteractionCapabilities,
-  getInteractionCapabilitiesFromMask,
-  getInteractionMask,
-  getInteractionWorkspaceTarget,
-  INTERACTION_DESCRIPTORS,
-  type InteractionCapabilities,
-  type InteractionDescriptor,
-  type InteractionKind,
-  type InteractionToolsHost,
-} from "./interaction-controller";
-export {
   HANDLE_INPUT_SLOTS,
   type HandleInputSlot,
-  MODAL_INPUT_SLOTS,
-  type ModalInputSlot,
   SCENE_INPUT_SLOTS,
   type SceneInputSlot,
   ShowcasePointerRouter,
@@ -183,6 +165,7 @@ export {
 } from "./state/editor-view";
 export {
   type DialogToolId,
+  isBrushOn,
   isPanelTool,
   type PanelToolId,
   SIMPLE_TOOLS,

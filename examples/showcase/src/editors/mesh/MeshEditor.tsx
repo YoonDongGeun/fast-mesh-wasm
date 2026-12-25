@@ -163,8 +163,6 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
   const hoverMembers = grouped ? members : coloredAnalyzeMembers;
   const leftVisible = useView((s) => s.leftVisible);
   const leftWidth = useView((s) => s.leftWidth);
-  const sculpt = useToolState((s) => s.sculpt);
-  const maskPaint = useToolState((s) => s.maskPaint);
   const toolHint = useToolHint(coarsePointer);
 
   const openToolForTargets = useCallback(
@@ -391,8 +389,6 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
 
           <p className="hint" data-viewport-hint>
             {viewportHint({
-              sculpting: sculpt !== null,
-              maskPaint,
               tool: toolHint,
               selected: selection !== null,
               coarse: coarsePointer,

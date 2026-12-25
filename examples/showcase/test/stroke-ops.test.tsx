@@ -4,7 +4,7 @@
 // their code was reorganised: a change here is a change of the feel, so record
 // again (`vitest -u`) only when that is what you wanted.
 import { describe, expect, it } from "vitest";
-import type { BrushId } from "../src/features/sculpt/ux/sculpt";
+import type { BrushId } from "../src/shared/domain/sculpt-types";
 import { line, recordStroke, type StrokeRig } from "./helpers/stroke-script";
 
 const TOOLS: readonly BrushId[] = [
@@ -173,21 +173,19 @@ const SCRIPTS: Readonly<Record<string, { dabMs?: number; script: (r: StrokeRig) 
   },
   symmetry: {
     script: async (r) => {
-      r.editor.toolState.setSculptSymmetry({ x: true, y: true });
+      r.sculpt.setSymmetry({ x: true, y: true });
       r.arm("inflate");
       await r.drag(line([112, 138], [125, 145], 4));
       await r.wait(150);
-      r.editor.toolState.setSculptLiveRemesh(true);
-      r.editor.toolState.setSculptRemesh(true);
+      r.sculpt.set({ splitsLive: true, evensOut: true });
       await r.drag(line([112, 138], [125, 145], 4));
     },
   },
   "methods and filter": {
     script: async (r) => {
-      const { toolState } = r.editor;
       const [stroke, kelvinlet] = ["strokeNormal", "kelvinlet"] as const;
-      toolState.setSculptMethods({ inflate: stroke, smooth: "taubin", grab: kelvinlet, twist: kelvinlet });
-      toolState.setSculptFilter({ kind: "peaksOnly" });
+      r.sculpt.setMethods({ inflate: stroke, smooth: "taubin", grab: kelvinlet, twist: kelvinlet });
+      r.sculpt.setFilter({ kind: "peaksOnly" });
       for (const tool of ["inflate", "smooth", "grab", "twist"] as const) {
         r.note(tool);
         r.arm(tool);
@@ -198,7 +196,7 @@ const SCRIPTS: Readonly<Record<string, { dabMs?: number; script: (r: StrokeRig) 
   },
   "splits while it stretches": {
     script: async (r) => {
-      r.editor.toolState.setSculptLiveRemesh(true);
+      r.sculpt.set({ splitsLive: true });
       for (const tool of ["inflate", "grab"] as const) {
         r.note(tool);
         r.arm(tool, { strength: tool === "inflate" ? 0.4 : 1 });
@@ -212,7 +210,7 @@ const SCRIPTS: Readonly<Record<string, { dabMs?: number; script: (r: StrokeRig) 
   },
   "evens out at the end": {
     script: async (r) => {
-      r.editor.toolState.setSculptRemesh(true);
+      r.sculpt.set({ evensOut: true });
       r.arm("inflate");
       await r.drag(STROKE);
       await r.wait(200);
@@ -222,7 +220,7 @@ const SCRIPTS: Readonly<Record<string, { dabMs?: number; script: (r: StrokeRig) 
   },
   dyntopo: {
     script: async (r) => {
-      r.editor.toolState.setSculptDyntopo(true);
+      r.sculpt.setMeshMode("dyntopo");
       r.arm("clay");
       await r.drag(STROKE);
     },
@@ -233,9 +231,7 @@ const SCRIPTS: Readonly<Record<string, { dabMs?: number; script: (r: StrokeRig) 
         const m = r.editor.document.getSnapshot().sculptMask;
         r.note(m === null ? "no mask" : `mask of ${m.vertices.length} on ${m.mesh === r.a.mesh ? "A" : "B"}`);
       };
-      const { toolState } = r.editor;
-      toolState.setMaskRadius(0.25);
-      toolState.setMaskPaint(true);
+      r.arm("mask");
       await r.wait(5);
       await r.move([130, 150]);
       await r.wait(60);
@@ -249,7 +245,7 @@ const SCRIPTS: Readonly<Record<string, { dabMs?: number; script: (r: StrokeRig) 
       await r.drag(line([260, 150], [270, 150], 2));
       await r.wait(60);
       mask();
-      toolState.setMaskPaint(false);
+      r.disarm();
       for (const tool of ["inflate", "grab"] as const) {
         r.note(tool);
         r.arm(tool);
@@ -258,7 +254,7 @@ const SCRIPTS: Readonly<Record<string, { dabMs?: number; script: (r: StrokeRig) 
         mask();
       }
       r.note("and split under it");
-      toolState.setSculptLiveRemesh(true);
+      r.sculpt.set({ splitsLive: true });
       r.arm("inflate", { strength: 0.4 });
       await r.drag([...STROKE, ...[...STROKE].reverse()]);
       await r.wait(200);
@@ -267,8 +263,8 @@ const SCRIPTS: Readonly<Record<string, { dabMs?: number; script: (r: StrokeRig) 
   },
   "mask on both sides": {
     script: async (r) => {
-      r.editor.toolState.setSculptSymmetry({ y: true });
-      r.editor.toolState.setMaskPaint(true);
+      r.sculpt.setSymmetry({ y: true });
+      r.arm("mask");
       await r.wait(5);
       await r.drag(line([130, 130], [140, 135], 3));
       await r.wait(60);

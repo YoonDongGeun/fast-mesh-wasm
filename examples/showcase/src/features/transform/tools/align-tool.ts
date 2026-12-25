@@ -2,7 +2,7 @@
 // ways of doing it are commands, and the one that takes clicks is its sub-tool.
 import { alignMeshes } from "../../../editor-core/commands/transform";
 import type { Editor } from "../../../editor-core/editor";
-import { follow, ShowcaseTool } from "../../../editor-core/showcase-tool";
+import { ShowcaseTool, watch } from "../../../editor-core/showcase-tool";
 import { LandmarkTool } from "./landmark-tool";
 
 export class AlignTool extends ShowcaseTool {
@@ -22,7 +22,7 @@ export class AlignTool extends ShowcaseTool {
     super.onOpen(signal);
     const { document, store, toolbox } = this.editor;
     this.landmarks.keepFor(this.#meshes);
-    follow(signal, [store, document], () => {
+    watch(signal, [store, document], () => {
       this.landmarks.keepFor(this.#meshes);
       if (this.#meshes === null && this.landmarks.isOn) {
         toolbox.back();

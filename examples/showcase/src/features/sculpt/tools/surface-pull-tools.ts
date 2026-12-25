@@ -17,13 +17,8 @@ abstract class SurfacePullTool extends ShowcaseTool {
   override readonly viewport = { takesClicks: true, hidesGizmo: true, gizmoKeysLeave: true };
   override readonly input = lateDragInput<RayHit>(
     (press, answer) => {
-      const ray = press.ray?.() ?? null;
       const mesh = this.workItem?.mesh;
-      if (ray === null) {
-        answer(null);
-      } else {
-        this.ask(() => this.meets(ray, { accept: (other) => other === mesh }), answer);
-      }
+      this.find(press, answer, { accept: (other) => other === mesh });
     },
     (hit, press) => {
       const item = this.editor.document.itemOf(hit.mesh);

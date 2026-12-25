@@ -6,8 +6,6 @@
 export const coarsePointer = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
 
 export interface HintState {
-  sculpting: boolean;
-  maskPaint: boolean;
   /** What the open tool says (`useToolHint`). */
   tool?: string | null;
   selected: boolean;
@@ -15,12 +13,6 @@ export interface HintState {
 }
 
 export function viewportHint(s: HintState): string {
-  if (s.sculpting) {
-    return "Hover any visible mesh to see brush · drag to sculpt · Esc disarms";
-  }
-  if (s.maskPaint) {
-    return "Hover any visible mesh · drag to paint mask · Esc disarms";
-  }
   if (typeof s.tool === "string") {
     return s.tool;
   }

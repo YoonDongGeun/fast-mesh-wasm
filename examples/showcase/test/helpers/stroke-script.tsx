@@ -8,7 +8,7 @@ import { context } from "@react-three/fiber";
 import { SceneProvider } from "fast-mesh-wasm/react";
 import { createSceneStore, type SceneStore } from "fast-mesh-wasm/store";
 import { createWorkerScene, type WorkerLike, type WorkerScene } from "fast-mesh-wasm/worker";
-import { act, type ReactElement } from "react";
+import { act } from "react";
 import { createRoot } from "react-dom/client";
 import * as THREE from "three";
 import type { TrackballControls } from "three/addons/controls/TrackballControls.js";
@@ -17,10 +17,10 @@ import { init } from "../../../../packages/fast-mesh-wasm/dist/web.js";
 import { serveEngine } from "../../../../packages/fast-mesh-wasm/dist/worker-engine.js";
 import { Editor } from "../../src/editor-core";
 import type { Item } from "../../src/editor-core/document/types";
-import { EditorProvider, useDocument, useToolState } from "../../src/editor-core/react";
-import { MaskLayer, SculptLayer } from "../../src/features/sculpt/ui/BrushLayers";
-import { DEFAULT_STRENGTHS, sculptBrush, type BrushId } from "../../src/features/sculpt/ux/sculpt";
-import { useMaskPaintDisarm, useMaskTracker } from "../../src/features/sculpt/ux/use-mask-tracker";
+import { EditorProvider } from "../../src/editor-core/react";
+import type { SubToolOf } from "../../src/editor-core/tool-catalog";
+import { SculptTool } from "../../src/features/sculpt/tools/sculpt-tool";
+import { SculptLayer } from "../../src/features/sculpt/ui/BrushLayers";
 import { ThreeViewportAdapter } from "../../src/viewport/ux/three-viewport-adapter";
 import { ViewportRuntimeProvider } from "../../src/viewport/ux/viewport-runtime";
 import { ALL_TOOLS, addTools } from "./tools";
@@ -37,13 +37,14 @@ export type Modifiers = { alt?: boolean; ctrl?: boolean; pointerId?: number; tou
 
 export interface StrokeRig {
   readonly editor: Editor;
+  readonly sculpt: SculptTool;
   readonly store: SceneStore;
   readonly scene: WorkerScene;
   /** Two balls of radius 1 side by side: `a` around page point (130, 150), `b` around (270, 150). */
   readonly a: Item;
   readonly b: Item;
-  /** Arms a brush as the sculpt panel does. */
-  arm(tool: BrushId, over?: { mesh?: Item; radius?: number; strength?: number }): void;
+  /** Turns a brush or the mask on, as the sculpt panel does; the brushes with this radius on A. */
+  arm(tool: SubToolOf<"sculpt">, over?: { radius?: number; strength?: number }): void;
   disarm(): void;
   /** Lets `ms` pass on the made-up clock, frames and answers included. */
   wait(ms: number): Promise<void>;
@@ -177,19 +178,6 @@ let wasm: Promise<unknown> | undefined;
 const immediate = globalThis.setImmediate ?? ((run: () => void) => setTimeout(run, 0));
 const settled = () => new Promise<void>((done) => immediate(done));
 
-/** The brushes as the viewport mounts them. */
-export function Brushes({ scene, store }: { scene: WorkerScene; store: SceneStore }): ReactElement | null {
-  const { sculpt, sculptRemesh, sculptLiveRemesh, maskPaint } = useToolState((s) => s);
-  const items = useDocument((s) => s.items);
-  useMaskPaintDisarm({ maskPaint, selection: store.getSnapshot().selection, items, hasEligibleMesh: true });
-  const maskTracker = useMaskTracker(scene, store);
-  if (sculpt !== null) {
-    const remeshing = { remesh: sculptRemesh, liveRemesh: sculptLiveRemesh };
-    return <SculptLayer scene={scene} sculpt={sculpt} maskTracker={maskTracker} {...remeshing} />;
-  }
-  return maskPaint ? <MaskLayer scene={scene} maskTracker={maskTracker} /> : null;
-}
-
 /**
  * Plays `script` and returns what was sent to the engine meanwhile, a line per
  * operation: when (ms from the start), on which mesh, and what. Raycasts and
@@ -246,12 +234,13 @@ export async function recordStroke(
   addTools(editor, ...ALL_TOOLS);
   const frames = setInterval(() => store.commitFrame(), 8);
   const shape = ball();
+  const placeOf = [-1.2, 1.2];
   const [a, b] = (["A", "B"] as const).map((name, k) =>
     editor.document.addMesh(store, {
       name,
-      positions: shape.positions.map((v, i) => (i % 3 === 0 ? v + (k === 0 ? -1.2 : 1.2) : v)),
+      positions: shape.positions.map((v, i) => (i % 3 === 0 ? v + placeOf[k] : v)),
       indices: shape.indices,
-      center: [k === 0 ? -1.2 : 1.2, 0, 0],
+      center: [placeOf[k], 0, 0],
       radius: 1,
       volumeId: null,
       preset: null,
@@ -273,7 +262,12 @@ export async function recordStroke(
   const unbind = adapter.bindViewport({ canvas, getCamera: () => camera, orbit });
   adapter.runtime.camera = camera;
   adapter.runtime.canvas = canvas;
-  adapter.runtime.bindings = new Map([a, b].map((i) => [i.mesh, { object: new THREE.Mesh() } as never]));
+  const drawn = (k: number) => {
+    const object = new THREE.Mesh();
+    object.position.x = placeOf[k];
+    return { object } as never;
+  };
+  adapter.runtime.bindings = new Map([a, b].map(({ mesh }, k) => [mesh, drawn(k)]));
 
   const three = { camera, gl: { domElement: canvas } };
   const useThreeStore = ((selector: (s: typeof three) => unknown = (s) => s) => selector(three)) as never;
@@ -285,7 +279,7 @@ export async function recordStroke(
         <SceneProvider store={store}>
           <EditorProvider editor={editor}>
             <ViewportRuntimeProvider runtime={adapter.runtime}>
-              <Brushes scene={scene} store={store} />
+              <SculptLayer />
             </ViewportRuntimeProvider>
           </EditorProvider>
         </SceneProvider>
@@ -306,23 +300,23 @@ export async function recordStroke(
     });
   };
   let held = 0;
+  const sculpt = editor.toolbox.get(SculptTool)!;
   const rig: StrokeRig = {
     editor,
+    sculpt,
     store,
     scene,
     a,
     b,
-    arm: (tool, { mesh = a, radius = 0.3, strength = DEFAULT_STRENGTHS[tool] } = {}) => {
-      const s = editor.toolState.getSnapshot();
-      const brush = sculptBrush(tool, mesh.mesh, radius, strength, "smooth", {
-        methods: s.sculptMethods,
-        grabPoisson: s.sculptGrabPoisson,
-        filter: s.sculptFilter,
-        symmetry: s.sculptSymmetry,
-      });
-      act(() => editor.toolState.setSculpt(brush));
-    },
-    disarm: () => act(() => editor.toolState.setSculpt(null)),
+    arm: (tool, { radius = 0.3, strength } = {}) =>
+      act(() => {
+        editor.openTool("sculpt", tool);
+        sculpt.setSize(radius / a.radius);
+        if (tool !== "mask" && strength !== undefined) {
+          sculpt.brush(tool).setStrength(strength);
+        }
+      }),
+    disarm: () => act(() => editor.toolbox.back()),
     wait,
     move: (at, mods) => event("pointermove", at, held, mods),
     press: (at, mods) => {

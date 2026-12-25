@@ -3,7 +3,7 @@
 // A painted protected region the deform brushes leave in place: the mask
 // stores the painted vertex slots, and every dab carries the ones it can
 // reach to the engine, which holds them byte-identical while the free
-// vertices move (see `viewport/mask-protect.ts`).
+// vertices move (see `mask-protect.ts`).
 //
 // The storage contract answers #130's question against #106's selection
 // contract. A selection snapshot pins the mesh's content stamp, so the
@@ -111,52 +111,6 @@ export function checkMask(
   if (!maskUsable(mask, indices, slots)) {
     throw new MaskError("STALE_SELECTION", "the mask predates the mesh's latest topology edit; repaint it");
   }
-}
-
-/**
- * The sphere-brush paint: every live vertex within `radius` of `center`
- * (squared distances, `<=`, like the engine's `brushPick`), ascending. Dead
- * slots and out-of-range ids never paint.
- */
-export function paintMaskIds(
-  positions: ArrayLike<number>,
-  indices: ArrayLike<number>,
-  slots: number,
-  center: readonly [number, number, number],
-  radius: number,
-): Uint32Array {
-  const used = new Uint8Array(slots);
-  for (let t = 0; t + 2 < indices.length; t += 3) {
-    const a = indices[t];
-    const b = indices[t + 1];
-    const c = indices[t + 2];
-    if (a === 0 && b === 0 && c === 0) {
-      continue;
-    }
-    if (a >= 0 && a < slots) {
-      used[a] = 1;
-    }
-    if (b >= 0 && b < slots) {
-      used[b] = 1;
-    }
-    if (c >= 0 && c < slots) {
-      used[c] = 1;
-    }
-  }
-  const r2 = radius * radius;
-  const out: number[] = [];
-  for (let v = 0; v < slots; v++) {
-    if (used[v] === 0) {
-      continue;
-    }
-    const dx = positions[v * 3] - center[0];
-    const dy = positions[v * 3 + 1] - center[1];
-    const dz = positions[v * 3 + 2] - center[2];
-    if (dx * dx + dy * dy + dz * dz <= r2) {
-      out.push(v);
-    }
-  }
-  return Uint32Array.from(out);
 }
 
 /** The sorted union of two ascending id lists (paint accumulates through this). */

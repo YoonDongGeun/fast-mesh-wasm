@@ -13,7 +13,12 @@ export function rayTo(eye: Readonly<Vec3>, at: Readonly<Vec3>): PointerRay {
 }
 
 /** A click. Says whether a tool took it. */
-export function tap(editor: Editor, eye: Readonly<Vec3>, at: Readonly<Vec3>, more: { shiftKey?: boolean } = {}): boolean {
+export function tap(
+  editor: Editor,
+  eye: Readonly<Vec3>,
+  at: Readonly<Vec3>,
+  more: { shiftKey?: boolean; altKey?: boolean } = {},
+): boolean {
   return editor.pointer.dispatchTap({ ...MOUSE, downX: 0, downY: 0, ...more, ray: () => rayTo(eye, at) });
 }
 

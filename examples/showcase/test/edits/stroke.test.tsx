@@ -162,7 +162,7 @@ describe("a stroke is an edit", () => {
 
   it("evens out a stroke drawn while the former one landed", async () => {
     const lines = await recordStroke(async (r) => {
-      r.editor.toolState.setSculptRemesh(true);
+      r.sculpt.set({ evensOut: true });
       r.arm("inflate");
       await r.drag(FIRST);
       await r.press([160, 150]);

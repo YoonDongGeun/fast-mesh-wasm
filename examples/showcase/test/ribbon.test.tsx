@@ -87,6 +87,7 @@ describe("Workbench Tabs & Shell Slot Routing (#228)", () => {
       preset: null,
     });
 
+    editor.openTool("sculpt", null);
     const container = document.createElement("div");
     document.body.appendChild(container);
     const onSetMode = vi.fn();
@@ -125,7 +126,7 @@ describe("Workbench Tabs & Shell Slot Routing (#228)", () => {
               onSetMode,
               onResetView: () => {},
             }),
-              createElement(SculptPanel, { selection: item.mesh }),
+              createElement(SculptPanel),
             ),
           ),
         ),
@@ -167,17 +168,17 @@ describe("Workbench Tabs & Shell Slot Routing (#228)", () => {
     expect(editor.view.getSnapshot().activeTab).toBe("sculpt");
     expect(toolstrip?.querySelector('[data-tool-btn="sculpt"]')).not.toBeNull();
 
-    // Arming sculpt then clicking Scale in ViewportQuickBar disarms sculpt cleanly.
+    // Scale in the ViewportQuickBar puts the brush down.
     await act(async () => {
       inflateBtn?.click();
     });
-    expect(editor.toolState.getSnapshot().sculpt?.tool).toBe("inflate");
+    expect(editor.toolbox.getSnapshot()).toEqual({ tool: "sculpt", subTool: "inflate" });
 
     const scaleBtn = container.querySelector<HTMLButtonElement>('[data-vqb-action="scale"]')!;
     await act(async () => {
       scaleBtn.click();
     });
     expect(onSetMode).toHaveBeenCalledWith("scale");
-    expect(editor.toolState.getSnapshot().sculpt).toBeNull();
+    expect(editor.toolbox.getSnapshot()).toEqual({ tool: "sculpt", subTool: null });
   });
 });

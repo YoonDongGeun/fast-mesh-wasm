@@ -4,7 +4,7 @@
 import type { GeodesicMethod, MeshHandle } from "fast-mesh-wasm";
 import type { CommandRunOptions } from "fast-mesh-wasm/editor";
 import type { Editor } from "../../../editor-core/editor";
-import { follow, ShowcaseTool } from "../../../editor-core/showcase-tool";
+import { ShowcaseTool, watch } from "../../../editor-core/showcase-tool";
 import { surfacePicksChanged } from "../ux/surface-paths";
 import { DistanceMapTool } from "./distance-map-tool";
 import { SurfacePathTool } from "./surface-path-tool";
@@ -43,7 +43,7 @@ export class InspectMetrologyTool extends ShowcaseTool<{ readonly method: Geodes
       );
     }
     this.#keepFor(editor.selectedMesh);
-    follow(signal, [editor.store], () => this.#keepFor(editor.selectedMesh));
+    watch(signal, [editor.store], () => this.#keepFor(editor.selectedMesh));
   }
 
   override onClose(): void {

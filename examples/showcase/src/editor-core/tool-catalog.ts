@@ -2,6 +2,7 @@
 // panel is, and its sub-tools. Plain data, so that the page can offer a tool
 // before the tool's code has been fetched. A tool with settings or pointer input
 // has a class as well, in `features/<area>/tools/`.
+import type { ToolBoxState } from "fast-mesh-wasm/editor";
 import type { IconName } from "../shared/ui/Icons";
 import type { WorkbenchTab } from "./state/types";
 
@@ -348,6 +349,11 @@ const TOOL_IDS = Object.keys(TOOL_CATALOG) as ToolId[];
 /** A tab's tools, in the order of their buttons. */
 export function toolsOf(tab: ToolTab): readonly PanelToolId[] {
   return TOOL_IDS.filter((tool): tool is PanelToolId => toolEntry(tool).tab === tab);
+}
+
+/** Whether a brush that moves the surface is on: the mask's only marks it. */
+export function isBrushOn({ tool, subTool }: ToolBoxState<ToolId>): boolean {
+  return tool === "sculpt" && subTool !== null && subTool !== "mask";
 }
 
 /** The tools of the simple mode, in the order of their buttons. */

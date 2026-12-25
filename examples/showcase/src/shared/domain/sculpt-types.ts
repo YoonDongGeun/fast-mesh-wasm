@@ -1,8 +1,5 @@
 // Pure sculpt brush and mask domain types shared across state and sculpt features.
 import type { MeshHandle } from "fast-mesh-wasm";
-import type { SculptFilterSettings, SculptMethods, SculptSymmetrySettings } from "../ux/settings";
-
-export type SculptOpName = "inflate" | "smooth" | "relax" | "grab" | "flatten" | "crease" | "clay" | "twist";
 
 /** The sculpt brushes, by the name of what each does. */
 export type BrushId =
@@ -18,23 +15,6 @@ export type BrushId =
   | "clay"
   | "clayStrips"
   | "twist";
-
-/** A sculpt brush armed on a mesh (`EditorTools.sculpt`). */
-export interface SculptBrush {
-  mesh: MeshHandle;
-  tool?: BrushId;
-  op: SculptOpName;
-  radius: number;
-  strength: number;
-  falloff: "linear" | "smooth";
-  cycles: number;
-  /** The grab drag vector in local coordinates (the grab tool only). */
-  direction: [number, number, number];
-  methods?: SculptMethods;
-  grabPoisson?: number;
-  filter?: SculptFilterSettings;
-  symmetry?: SculptSymmetrySettings;
-}
 
 /**
  * A painted protected region on one mesh: the masked vertex slots,
