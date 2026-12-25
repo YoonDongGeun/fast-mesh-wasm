@@ -1,4 +1,4 @@
-// The object info box (#257) at the bottom of the left sidebar, collapsible:
+// The object info box (#257) at the foot of the left panel, folded at first:
 // the selected mesh's triangles, vertices, edges, components, area, volume,
 // average edge length and bounding box (world- or local-aligned), the
 // bounding box and normals overlays, and the quality report export. Lengths
@@ -7,7 +7,9 @@ import type { Scene } from "fast-mesh-wasm";
 import { useSelection } from "fast-mesh-wasm/react";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { Fragment, useEffect, useState } from "react";
+import type { Item } from "../../../editor-core/document/types";
 import { useDocument, useEditor, useSubTool, useView } from "../../../editor-core/react";
+import { Icon } from "../../../shared/ui/Icons";
 import {
   formatArea,
   formatLength,
@@ -33,28 +35,58 @@ const NORMALS_MODES: readonly { mode: NormalsMode; label: string; title: string 
   { mode: "vertex", label: "Vertex", title: "One line per vertex, along its normal" },
 ];
 
-export function ObjectInfoBox(props: { scene: Scene | WorkerScene }) {
-  const { scene } = props;
+export function ObjectInfoBox() {
   const editor = useEditor();
   const [selection] = useSelection();
-  const items = useDocument((s) => s.items);
+  const item = useDocument((s) => s.items.find((i) => i.mesh === selection));
+  const open = useObjectInfoState(editor, (s) => s.open);
+  return (
+    <section className="object-info" aria-label="Object info" data-panel="object-info">
+      <button
+        type="button"
+        className="object-info-head"
+        data-action="object-info-toggle"
+        aria-expanded={open}
+        title={open ? "Fold the object info" : "Show the selected mesh's numbers"}
+        onClick={() => objectInfoOf(editor).set({ open: !open })}
+      >
+        <Icon name={open ? "chevronDown" : "chevronRight"} size={12} />
+        Object info
+      </button>
+      {open ? (
+        <div className="object-info-body">
+          {item === undefined ? (
+            <p className="muted small">Select a mesh to see its numbers.</p>
+          ) : (
+            <ObjectInfo key={item.id} item={item} />
+          )}
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+/** What it says of `item`, and what it can draw on it. Only this reads the mesh. */
+function ObjectInfo({ item }: { item: Item }) {
+  const editor = useEditor();
+  const scene = editor.store.scene as Scene | WorkerScene;
   const settings = useObjectInfoState(editor, (s) => s);
   const unit = useView((s) => s.units);
-  const item = items.find((i) => i.mesh === selection) ?? null;
   const brush = useSubTool("sculpt") !== null;
-  const { info, measuring } = useObjectInfo(scene, item?.mesh ?? null, settings.open);
+  const { info, measuring } = useObjectInfo(scene, item.mesh);
   const [message, setMessage] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
-    objectInfoProbe.mesh = info === null ? null : (item?.name ?? null);
+    objectInfoProbe.mesh = info === null ? null : item.name;
     objectInfoProbe.info = info;
+    return () => {
+      objectInfoProbe.mesh = null;
+      objectInfoProbe.info = null;
+    };
   });
 
   const exportReport = (format: "html" | "csv") => {
-    if (item === null) {
-      return;
-    }
     setExporting(true);
     void exportQualityReport(editor, scene, item.mesh, format).then((error) => {
       setMessage(error);
@@ -63,119 +95,103 @@ export function ObjectInfoBox(props: { scene: Scene | WorkerScene }) {
   };
 
   return (
-    <section className="panel object-info" aria-label="Object info" data-panel="object-info">
-      <header className="panel-head">
-        <h2>Object info</h2>
-        <button
-          type="button"
-          className="small"
-          data-action="object-info-toggle"
-          aria-expanded={settings.open}
-          title={settings.open ? "Collapse the object info" : "Show the selected mesh's numbers"}
-          onClick={() => objectInfoOf(editor).set({ open: !settings.open })}
-        >
-          {settings.open ? "Hide" : "Show"}
-        </button>
-      </header>
-      {!settings.open ? null : item === null ? (
-        <p className="muted small">Select a mesh to see its numbers.</p>
+    <>
+      <div className="modes" role="group" aria-label="Info frame">
+        {(["world", "local"] as const).map((space) => (
+          <button
+            key={space}
+            type="button"
+            data-info-space={space}
+            aria-pressed={settings.space === space}
+            title={space === "world" ? "Bounding box along the world axes" : "Bounding box along the mesh's own axes"}
+            onClick={() => objectInfoOf(editor).set({ space })}
+          >
+            {space === "world" ? "World" : "Local"}
+          </button>
+        ))}
+      </div>
+      {info === null ? (
+        <p className="muted small">Reading the mesh…</p>
       ) : (
-        <>
-          <div className="modes" role="group" aria-label="Info frame">
-            {(["world", "local"] as const).map((space) => (
+        <InfoReadouts info={info} measuring={measuring} space={settings.space} unit={unit} />
+      )}
+      {brush && info !== null && info.triangles > LARGE_MESH_TRIANGLES ? (
+        <p className="muted small">Large mesh: the numbers refresh once the brush is put down.</p>
+      ) : null}
+      <div className="object-info-overlays">
+        <label className="check">
+          <input
+            type="checkbox"
+            data-object-info-box
+            checked={settings.showBox}
+            onChange={(e) => objectInfoOf(editor).set({ showBox: e.currentTarget.checked })}
+          />
+          Bounding box
+        </label>
+        <div className="object-info-normals">
+          <span>Normals</span>
+          <div className="modes" role="group" aria-label="Normals overlay">
+            {NORMALS_MODES.map((m) => (
               <button
-                key={space}
+                key={m.mode}
                 type="button"
-                data-info-space={space}
-                aria-pressed={settings.space === space}
-                title={space === "world" ? "Bounding box along the world axes" : "Bounding box along the mesh's own axes"}
-                onClick={() => objectInfoOf(editor).set({ space })}
+                data-normals-mode={m.mode}
+                aria-pressed={settings.normals === m.mode}
+                title={m.title}
+                onClick={() => objectInfoOf(editor).set({ normals: m.mode })}
               >
-                {space === "world" ? "World" : "Local"}
+                {m.label}
               </button>
             ))}
           </div>
-          {info === null ? (
-            <p className="muted small">Reading the mesh…</p>
-          ) : (
-            <InfoReadouts info={info} measuring={measuring} space={settings.space} unit={unit} />
-          )}
-          {brush && info !== null && info.triangles > LARGE_MESH_TRIANGLES ? (
-            <p className="muted small">Large mesh: the numbers refresh once the brush is put down.</p>
-          ) : null}
-          <div className="object-info-overlays">
-            <label className="check">
-              <input
-                type="checkbox"
-                data-object-info-box
-                checked={settings.showBox}
-                onChange={(e) => objectInfoOf(editor).set({ showBox: e.currentTarget.checked })}
-              />
-              Bounding box
-            </label>
-            <div className="modes" role="group" aria-label="Normals overlay">
-              {NORMALS_MODES.map((m) => (
-                <button
-                  key={m.mode}
-                  type="button"
-                  data-normals-mode={m.mode}
-                  aria-pressed={settings.normals === m.mode}
-                  title={m.title}
-                  onClick={() => objectInfoOf(editor).set({ normals: m.mode })}
-                >
-                  {m.mode === "off" ? "Normals off" : m.label}
-                </button>
-              ))}
-            </div>
-            {settings.normals !== "off" ? (
-              <label className="slider">
-                <span className="slider-head">
-                  normal length <output>{formatLength(settings.normalsScale * item.radius, unit)}</output>
-                </span>
-                <input
-                  type="range"
-                  aria-label="Normal length"
-                  data-normals-length
-                  min={NORMALS_SCALE_RANGE.min}
-                  max={NORMALS_SCALE_RANGE.max}
-                  step={NORMALS_SCALE_RANGE.step}
-                  value={settings.normalsScale}
-                  onChange={(e) => objectInfoOf(editor).set({ normalsScale: Number(e.currentTarget.value) })}
-                />
-              </label>
-            ) : null}
-            {settings.normals !== "off" && info !== null && (settings.normals === "face" ? info.triangles : info.vertices) > MAX_NORMAL_LINES ? (
-              <p className="muted small">Large mesh: a sample of {MAX_NORMAL_LINES.toLocaleString("en")} normals shows.</p>
-            ) : null}
-          </div>
-          <div className="row">
-            <button
-              type="button"
-              data-action="object-info-report-html"
-              disabled={exporting}
-              title="Export the info, the repair analysis and the shown map's readouts as an HTML page"
-              onClick={() => exportReport("html")}
-            >
-              Report (HTML)
-            </button>
-            <button
-              type="button"
-              data-action="object-info-report-csv"
-              disabled={exporting}
-              title="Export the info, the repair analysis and the shown map's readouts as CSV"
-              onClick={() => exportReport("csv")}
-            >
-              Report (CSV)
-            </button>
-          </div>
-          {message !== null ? (
-            <p className="error" role="alert">
-              {message}
-            </p>
-          ) : null}
-        </>
-      )}
-    </section>
+        </div>
+        {settings.normals !== "off" ? (
+          <label className="slider">
+            <span className="slider-head">
+              normal length <output>{formatLength(settings.normalsScale * item.radius, unit)}</output>
+            </span>
+            <input
+              type="range"
+              aria-label="Normal length"
+              data-normals-length
+              min={NORMALS_SCALE_RANGE.min}
+              max={NORMALS_SCALE_RANGE.max}
+              step={NORMALS_SCALE_RANGE.step}
+              value={settings.normalsScale}
+              onChange={(e) => objectInfoOf(editor).set({ normalsScale: Number(e.currentTarget.value) })}
+            />
+          </label>
+        ) : null}
+        {settings.normals !== "off" && info !== null && (settings.normals === "face" ? info.triangles : info.vertices) > MAX_NORMAL_LINES ? (
+          <p className="muted small">Large mesh: a sample of {MAX_NORMAL_LINES.toLocaleString("en")} normals shows.</p>
+        ) : null}
+      </div>
+      <div className="object-info-reports">
+        <button
+          type="button"
+          data-action="object-info-report-html"
+          disabled={exporting}
+          title="Export the info, the repair analysis and the shown map's readouts as an HTML page"
+          onClick={() => exportReport("html")}
+        >
+          Report (HTML)
+        </button>
+        <button
+          type="button"
+          data-action="object-info-report-csv"
+          disabled={exporting}
+          title="Export the info, the repair analysis and the shown map's readouts as CSV"
+          onClick={() => exportReport("csv")}
+        >
+          Report (CSV)
+        </button>
+      </div>
+      {message !== null ? (
+        <p className="error" role="alert">
+          {message}
+        </p>
+      ) : null}
+    </>
   );
 }
 

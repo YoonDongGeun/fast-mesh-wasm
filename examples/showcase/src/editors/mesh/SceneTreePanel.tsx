@@ -4,11 +4,13 @@
 // - Active load progress jobs (auto-hides completed loads)
 // - Roomy object rows with double-click Focus, inline Rename, Eye toggle, hover Focus/More
 // - Rich right-click SceneContextMenu (Quick Tools, inline Shading/Opacity, Isolate, Rename, Clone, Mirror, Export)
+// - The selected mesh's numbers (#257), folded at first
 // - Drag-to-resize right border handle + informative selection footer
 import type { MeshHandle } from "fast-mesh-wasm";
 import { useScene, useSelection, useStoreSelector } from "fast-mesh-wasm/react";
 import { meshState } from "fast-mesh-wasm/store";
 import { useEffect, useRef, useState } from "react";
+import { ObjectInfoBox } from "../../app/ui/feature-parts";
 import { useCommandRunner, useDocument, useEditor, useView } from "../../editor-core/react";
 import type { Item } from "../../editor-core/state/types";
 import type { ToolId } from "../../editor-core/tool-catalog";
@@ -424,6 +426,8 @@ export function SceneTreePanel(props: {
           </div>
         ) : null}
       </div>
+
+      <ObjectInfoBox />
 
       <div className="scene-tree-footer">
         <div className="scene-tree-footer-row">

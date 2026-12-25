@@ -15,7 +15,7 @@ export interface ObjectInfoHost {
 export type NormalsMode = "off" | "face" | "vertex";
 
 export interface ObjectInfoState {
-  /** Whether the info box at the bottom of the left sidebar is expanded. */
+  /** Whether the info box at the foot of the left panel is unfolded. */
   open: boolean;
   /** The frame the info box's bounding box numbers and the bounding box overlay use. */
   space: InfoSpace;
@@ -30,7 +30,7 @@ export interface ObjectInfoState {
 }
 
 export const DEFAULT_OBJECT_INFO: ObjectInfoState = {
-  open: true,
+  open: false,
   space: "world",
   showBox: false,
   normals: "off",

@@ -356,6 +356,58 @@ input[type="range"] {
 .analysis.stale {
   opacity: 0.6;
 }
+/* At the foot of the left panel: it takes from the list, up to a part of the height. */
+.object-info {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  max-height: 62%;
+  border-top: 1px solid var(--line);
+}
+.object-info-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.object-info-body {
+  overflow-y: auto;
+  padding: 0 10px 10px;
+}
+.object-info-normals {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 4px 0 8px;
+}
+.object-info-normals .modes {
+  flex: 1;
+  margin: 0;
+}
+.object-info-reports {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+/* Its code is on the way: the heading, as tall as the folded box. */
+.object-info.lazy-panel {
+  padding: 8px 10px;
+}
+.object-info.lazy-panel h2 {
+  margin: 0;
+  font-size: 11px;
+}
+.object-info.lazy-panel .lazy-note {
+  display: none;
+}
 .object-info-readouts {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);

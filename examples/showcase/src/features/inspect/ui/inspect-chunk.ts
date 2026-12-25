@@ -5,5 +5,6 @@ export { ColorMapsPanel } from "./ColorMapsPanel";
 export { InspectLayers } from "./InspectLayers";
 export { MeasurePanel } from "./MeasurePanel";
 export { MetrologyPanel } from "./MetrologyPanel";
+export { ObjectInfoBox } from "./ObjectInfoBox";
 export { SectionPanel } from "./SectionPanel";
 export { SurfacePathLayer } from "./SurfacePathLayer";

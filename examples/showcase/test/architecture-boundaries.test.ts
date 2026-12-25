@@ -610,9 +610,7 @@ describe("showcase architecture boundaries", () => {
 
   it("has no file that the page does not lead to", () => {
     const reached = reachedFrom("main.tsx");
-    // On no screen since #292, but nothing shows its numbers instead.
-    const waiting = ["features/inspect/ui/ObjectInfoBox.tsx"];
-    expect([...SOURCES.keys()].filter((file) => !reached.has(file) && !file.endsWith(".d.ts"))).toEqual(waiting);
+    expect([...SOURCES.keys()].filter((file) => !reached.has(file) && !file.endsWith(".d.ts"))).toEqual([]);
   });
 
   it("keeps the SDK editor free of React, DOM, Three.js, R3F, and WASM imports", () => {

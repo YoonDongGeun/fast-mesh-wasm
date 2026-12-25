@@ -70,6 +70,14 @@ export const PolylinePanel = lazyPanel(featureChunks.polylines, (m) => m.Polylin
   height: 89,
 });
 
+// ---- In the left panel ----
+
+export const ObjectInfoBox = lazyPanel(featureChunks.inspect, (m) => m.ObjectInfoBox, {
+  title: "Object info",
+  height: 33,
+  className: "object-info",
+});
+
 // ---- Over the viewport ----
 
 export const HoverTip = lazyPart(featureChunks.collision, (m) => m.HoverTip);

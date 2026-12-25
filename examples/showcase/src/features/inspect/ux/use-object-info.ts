@@ -6,7 +6,7 @@
 // measure; a placement change only reads the boxes again (and measures when
 // the placement's scale changed). On a large mesh the reads wait until the
 // brush is put down, and the SDK's `measure` for a longer rest, so neither
-// queues ahead of the next stroke. Nothing runs while the box is collapsed.
+// queues ahead of the next stroke.
 import type { MeshChange, MeshHandle, Scene } from "fast-mesh-wasm";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useEffect, useState } from "react";
@@ -161,24 +161,19 @@ function scaleKey(m: ArrayLike<number>): string {
 }
 
 /**
- * The info of `mesh` while `enabled`, kept current: `info` is `null` without
- * a mesh, while collapsed, and once the mesh is removed; `measuring` while
- * the SDK's `measure` runs (the other numbers show meanwhile).
+ * The info of `mesh`, kept current: `info` is `null` until it is read and once
+ * the mesh is removed; `measuring` while the SDK's `measure` runs (the other
+ * numbers show meanwhile).
  */
 export function useObjectInfo(
   scene: Scene | WorkerScene,
-  mesh: MeshHandle | null,
-  enabled: boolean,
+  mesh: MeshHandle,
 ): { info: MeshInfo | null; measuring: boolean } {
   const editor = useEditor();
   const runtime = useViewportRuntime();
   const [state, setState] = useState<{ mesh: MeshHandle; info: MeshInfo; measuring: boolean } | null>(null);
 
   useEffect(() => {
-    if (!enabled || mesh === null) {
-      setState(null);
-      return;
-    }
     let alive = true;
     let seq = 0;
     let topology: MeshTopology | null = null;
@@ -256,7 +251,7 @@ export function useObjectInfo(
       clearTimeout(measureTimer);
       stop();
     };
-  }, [editor, scene, mesh, enabled, runtime]);
+  }, [editor, scene, mesh, runtime]);
 
   const current = state !== null && state.mesh === mesh ? state : null;
   return { info: current?.info ?? null, measuring: current?.measuring ?? false };

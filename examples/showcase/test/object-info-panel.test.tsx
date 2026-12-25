@@ -106,11 +106,12 @@ function mount(editor: Editor, store: SceneStore, scene: Scene, withMeasure = fa
   const host = document.createElement("div");
   document.body.appendChild(host);
   const root: Root = createRoot(host);
+  objectInfoOf(editor).set({ open: true });
   act(() => {
     root.render(
       <SceneProvider store={store}>
         <EditorProvider editor={editor}>
-          <ObjectInfoBox scene={scene} />
+          <ObjectInfoBox />
           {withMeasure ? <MeasurePanel scene={scene} /> : null}
         </EditorProvider>
       </SceneProvider>,
