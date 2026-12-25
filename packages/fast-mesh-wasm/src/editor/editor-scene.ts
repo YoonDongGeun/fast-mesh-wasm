@@ -139,7 +139,10 @@ export interface ViewportRenderer<TPreset = string, TStep = unknown> {
   readonly camera?: CameraPort<TPreset, TStep>;
   /** Called when attached to `EditorScene`; may return a detach cleanup callback. */
   attach?(scene: EditorScene<TPreset, TStep>): (() => void) | void;
-  /** Releases renderer-owned GPU resources on detach or editor dispose. */
+  /**
+   * Releases renderer-owned GPU resources on detach or editor dispose. The same
+   * renderer may be attached again after it: React's strict mode does that.
+   */
   dispose(): void;
 }
 
