@@ -2076,7 +2076,7 @@
         [27, 'function', 'runEngine', 'Worker 요청 처리', 'runEngine(port, opts)', 'packages/fast-mesh-wasm/src/worker/engine.ts:227', 'wasm'],
         [28, 'function', 'serveEngine', 'Worker 시작 진입점', 'serveEngine(endpoint)', 'packages/fast-mesh-wasm/src/worker/engine.ts:263', 'wasm'],
         [37, 'struct', 'WasmScene', 'Rust WASM 메시 엔진', 'wasm-bindgen · Rayon', 'crates/fast-mesh-wasm/src/scene.rs:55', 'wasm'],
-        [38, 'struct', 'History', '변경분 Undo/Redo', 'undo() · redo() · end()', 'crates/fast-mesh-scene/src/history.rs:351', 'wasm', 'key-wasm'],
+        [38, 'struct', 'History', '변경분 Undo/Redo', 'undo() · redo() · end()', 'crates/fast-mesh-scene/src/history.rs:352', 'wasm', 'key-wasm'],
       ];
 
       // The 48 commands, by area.
@@ -2439,7 +2439,7 @@
         { x: 548, y: 808, h: 168, cls: 'editor', kind: 'class', name: 'ShowcasePointerRouter', smallName: true, purpose: '포인터 입력 분배', api: 'modal > handle > default', source: 'examples/showcase/src/editor-core/pointer-router.ts:22' },
         { x: 884, y: 808, h: 168, cls: 'contract', kind: 'abstract', name: 'Tool', purpose: '설정과 입력을 가진 도구', api: 'input · subTools · onOpen()', source: 'packages/fast-mesh-wasm/src/editor/tool.ts:17' },
         { x: 1220, y: 808, h: 168, cls: 'wasm', kind: 'class', name: 'SceneStore', purpose: '장면 상태와 이력', api: 'beginStep() · endStep()', source: 'packages/fast-mesh-wasm/src/store/store.ts:104' },
-        { x: 1556, y: 808, h: 168, cls: 'wasm', kind: 'struct', name: 'History (Rust)', purpose: '변경분 저장 · 되돌리기', api: 'undo() · redo() · end()', source: 'crates/fast-mesh-scene/src/history.rs:351' },
+        { x: 1556, y: 808, h: 168, cls: 'wasm', kind: 'struct', name: 'History (Rust)', purpose: '변경분 저장 · 되돌리기', api: 'undo() · redo() · end()', source: 'crates/fast-mesh-scene/src/history.rs:352' },
       ];
 
       const sourceOf = (name) => nodes.find((node) => node[2] === name)[5];
