@@ -18,7 +18,7 @@ import { inspectMapProbe } from "../src/features/inspect/ux/use-inspect-maps";
 import { blobbySphere } from "../src/io/demo";
 import { formatLength, type LengthUnit } from "../src/shared/ux/units";
 import { hold, type Question } from "./helpers/hold";
-import { mountPanel, type Panel } from "./helpers/one-edit";
+import { mountPanel, type Panel, untilDrawn } from "./helpers/one-edit";
 import { tap } from "./helpers/pointer";
 import { openViewport } from "./helpers/viewport-rig";
 import { createWorkerEditor, type WorkerEditor } from "./helpers/worker-editor";
@@ -54,7 +54,6 @@ beforeEach(async () => {
 
 afterEach(() => w.dispose());
 
-const until = (check: () => void) => act(() => vi.waitFor(check));
 const path = () => tool.path.getSnapshot().path;
 
 /** Clicks on the ball from outside, toward its middle. */
@@ -110,17 +109,17 @@ describe("the panel", () => {
     const farthest = (unit: LengthUnit) => `farthest ${formatLength(tool.sources.shown!.max, unit)}`;
     await press("geodesic-pick");
     await click(UP);
-    await until(() => expect(mapReads()).toContain(`1 source · ${farthest("mm")}`));
+    await untilDrawn(() => expect(mapReads()).toContain(`1 source · ${farthest("mm")}`));
     expect(mapReads()).toContain("edge graph");
     expect(text("[data-inspect-geodesic] .legend-bar")).not.toBeNull();
     await click(DOWN);
-    await until(() => expect(mapReads()).toContain(`2 sources · ${farthest("mm")}`));
+    await untilDrawn(() => expect(mapReads()).toContain(`2 sources · ${farthest("mm")}`));
     await panel.click('[data-geodesic-method="heatMethod"]');
-    await until(() => expect(mapReads()).toContain("heat method"));
+    await untilDrawn(() => expect(mapReads()).toContain("heat method"));
     await act(async () => w.editor.view.setUnits("in"));
     expect(mapReads()).toContain(farthest("in"));
     await press("geodesic-undo");
-    await until(() => expect(mapReads()).toContain("1 source · "));
+    await untilDrawn(() => expect(mapReads()).toContain("1 source · "));
     await press("geodesic-clear");
     expect(mapReads()).toBeNull();
     expect(["geodesic-undo", "geodesic-clear"].map((name) => button(name)!.disabled)).toEqual([true, true]);
@@ -132,21 +131,21 @@ describe("the panel", () => {
     const why = () => text("[data-inspect-geodesic] .report.error");
     await press("geodesic-pick");
     await click(UP);
-    await until(() => expect(asks).toHaveLength(1));
+    await untilDrawn(() => expect(asks).toHaveLength(1));
     expect([computing(), button("geodesic-show")]).toEqual([true, null]);
     await press("geodesic-cancel");
-    await until(() => expect(computing()).toBe(false));
+    await untilDrawn(() => expect(computing()).toBe(false));
     expect([button("geodesic-cancel"), why()]).toEqual([null, null]);
 
     // Asked for again, it shows, and there is nothing left to ask for.
     await press("geodesic-show");
     asks[1].answer();
-    await until(() => expect(mapReads()).not.toBeNull());
+    await untilDrawn(() => expect(mapReads()).not.toBeNull());
     expect(button("geodesic-show")).toBeNull();
 
     vi.mocked(w.scene.inspect.geodesicDistances).mockRejectedValue(new Error("out of memory"));
     await click(SIDE);
-    await until(() => expect(why()).toBe("out of memory"));
+    await untilDrawn(() => expect(why()).toBe("out of memory"));
     expect(mapReads()).toContain("1 source · ");
     expect(button("geodesic-show")).not.toBeNull();
   });
@@ -155,7 +154,7 @@ describe("the panel", () => {
     const field = () => panel.host.querySelector<HTMLInputElement>("[data-geodesic-iso-spacing]")!;
     await press("geodesic-pick");
     await click(UP);
-    await until(() => expect(mapReads()).not.toBeNull());
+    await untilDrawn(() => expect(mapReads()).not.toBeNull());
     expect(field().disabled).toBe(true);
     await panel.click("[data-geodesic-iso]");
     expect([field().disabled, field().value]).toEqual([false, "0.2"]);
@@ -173,21 +172,21 @@ describe("the panel", () => {
     const mapped = () => tool.sources.shown?.request.sources.length ?? 0;
     await press("geodesic-pick");
     await click(UP);
-    await until(() => expect(mapped()).toBe(1));
+    await untilDrawn(() => expect(mapped()).toBe(1));
 
     await panel.click('[data-inspect-map-kind="quality"]');
     await press("inspect-map-show");
-    await until(() => expect(inspectMapProbe.shown?.kind).toBe("quality"));
+    await untilDrawn(() => expect(inspectMapProbe.shown?.kind).toBe("quality"));
     expect([mapped(), mapReads()]).toEqual([0, null]);
     await press("geodesic-show");
     expect(mapped()).toBe(1);
     expect(inspectMapProbe.shown).toBeNull();
 
     await panel.click('[data-inspect-field-mode="meanCurvature"]');
-    await until(() => expect(w.editor.document.getSnapshot().surfaceField.mode).toBe("meanCurvature"));
+    await untilDrawn(() => expect(w.editor.document.getSnapshot().surfaceField.mode).toBe("meanCurvature"));
     expect(mapped()).toBe(0);
     await click(SIDE);
-    await until(() => expect(mapped()).toBe(2));
+    await untilDrawn(() => expect(mapped()).toBe(2));
     expect(w.editor.document.getSnapshot().surfaceField.mode).toBe("none");
   });
 
@@ -198,7 +197,7 @@ describe("the panel", () => {
     async function questionOf(asked: readonly Question[], ask: () => Promise<unknown>): Promise<Question> {
       const n = asked.length;
       await ask();
-      await until(() => expect(asked).toHaveLength(n + 1));
+      await untilDrawn(() => expect(asked).toHaveLength(n + 1));
       return asked[n];
     }
 
@@ -279,9 +278,9 @@ describe("the panel", () => {
     expect(works("path-undo", "path-close", "path-clear", "path-keep")).toEqual([false, false, false, false]);
     await press("path-pick");
     await click(CAP[0]);
-    await until(() => expect(pathReads()).toBe("1 point · click the next point"));
+    await untilDrawn(() => expect(pathReads()).toBe("1 point · click the next point"));
     await click(CAP[1], CAP[2]);
-    await until(() => expect(pathReads()).toBe(`3 points · ${length("mm")}`));
+    await untilDrawn(() => expect(pathReads()).toBe(`3 points · ${length("mm")}`));
     expect(path()!.legs).toHaveLength(2);
     expect(works("path-close", "path-keep", ...CUTS)).toEqual([true, true, false, false, false]);
     await press("path-undo");
@@ -289,9 +288,9 @@ describe("the panel", () => {
     expect(works("path-close")).toEqual([false]);
 
     await click(CAP[2], CAP[3]);
-    await until(() => expect(path()?.points).toHaveLength(4));
+    await untilDrawn(() => expect(path()?.points).toHaveLength(4));
     await press("path-close");
-    await until(() => expect(pathReads()).toBe(`4 points · ${length("mm")} · closed loop`));
+    await untilDrawn(() => expect(pathReads()).toBe(`4 points · ${length("mm")} · closed loop`));
     await act(async () => w.editor.view.setUnits("in"));
     expect(pathReads()).toBe(`4 points · ${length("in")} · closed loop`);
     expect(works("path-close", ...CUTS)).toEqual([false, true, true, true]);
@@ -301,7 +300,7 @@ describe("the panel", () => {
     await act(async () => w.editor.document.setMeshLocked(ball.mesh, false));
 
     await press("path-trim-inside");
-    await until(() => expect(text("[data-path-status]")).toContain("kept the inside"));
+    await untilDrawn(() => expect(text("[data-path-status]")).toContain("kept the inside"));
     expect(pathReads()).toBeNull();
     expect(works(...CUTS)).toEqual([false, false, false]);
   });
@@ -312,17 +311,17 @@ describe("the panel", () => {
     const why = () => text("[data-path-error]");
     await press("path-pick");
     await click(UP);
-    await until(() => expect(path()?.points).toHaveLength(1));
+    await untilDrawn(() => expect(path()?.points).toHaveLength(1));
     expect([tracing(), button("path-cancel")]).toEqual([false, null]);
     await click(SIDE);
-    await until(() => expect(tracing()).toBe(true));
+    await untilDrawn(() => expect(tracing()).toBe(true));
     await press("path-cancel");
-    await until(() => expect(tracing()).toBe(false));
+    await untilDrawn(() => expect(tracing()).toBe(false));
     expect([asks[0].signal.aborted, path()?.points.length, why()]).toEqual([true, 1, null]);
 
     vi.mocked(w.scene.inspect.shortestSurfacePath).mockRejectedValue(new Error("target is not reachable"));
     await click(SIDE);
-    await until(() => expect(why()).toContain("These points are on separate parts of the mesh"));
+    await untilDrawn(() => expect(why()).toContain("These points are on separate parts of the mesh"));
   });
 });
 
@@ -346,7 +345,7 @@ it("draws the points, the path over the surface and through it, its length, and 
 
   await act(async () => w.editor.openTool("inspectMetrology", "path"));
   await click(...CAP.slice(0, 3));
-  await until(() => expect(path()?.points).toHaveLength(3));
+  await untilDrawn(() => expect(path()?.points).toHaveLength(3));
   const segments = path()!.legs.reduce((n, l) => n + l.positions.length / 3 - 1, 0);
   // Just off the surface on both sides, with a wider dark edge under it, and once, faintly, through the mesh.
   // Two balls per point: the dark edge behind, and the point.
@@ -363,7 +362,7 @@ it("draws the points, the path over the surface and through it, its length, and 
     w.editor.openTool("inspectMetrology", "sources");
   });
   await click(UP);
-  await until(() => expect(isoLines()).toBeGreaterThan(0));
+  await untilDrawn(() => expect(isoLines()).toBeGreaterThan(0));
   expect(isoLines()).toBe(tool.sources.getSnapshot().isoLines!.segments.length / 6);
   expect(markers.children).toHaveLength(2 * 4);
   // They belong to the map: another colouring takes them away, and Show map brings them back.

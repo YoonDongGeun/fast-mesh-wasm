@@ -5,7 +5,7 @@ import type { MeshHandle } from "fast-mesh-wasm";
 import { SceneProvider } from "fast-mesh-wasm/react";
 import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { expect } from "vitest";
+import { expect, vi } from "vitest";
 import { EditorProvider } from "../../src/editor-core/react";
 import { allDone, type WorkerEditor } from "./worker-editor";
 
@@ -50,6 +50,19 @@ export async function mountPanel(w: WorkerEditor, node: ReactNode): Promise<Pane
     },
   };
 }
+
+/**
+ * Waits until `check` passes on what is drawn. Never `act(() => vi.waitFor(check))`:
+ * a state that a promise sets inside an `act` is drawn when that `act` ends.
+ */
+export const untilDrawn = (check: () => void) =>
+  vi.waitFor(
+    async () => {
+      await act(async () => new Promise<void>((done) => setTimeout(done, 5)));
+      check();
+    },
+    { interval: 1 },
+  );
 
 /** The mesh's triangles by their corners, in an order of their own: an undo may leave them in other slots. */
 export function trianglesOf(w: WorkerEditor, mesh: MeshHandle): string[] {

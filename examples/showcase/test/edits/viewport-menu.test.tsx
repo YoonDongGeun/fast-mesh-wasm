@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Item } from "../../src/editor-core/document/editor-document";
 import { MeshEditorWorkspace } from "../../src/editors/mesh/MeshEditor";
 import type { EditorContextProps } from "../../src/shell/editors/registry";
-import { mountPanel, type Panel } from "../helpers/one-edit";
+import { mountPanel, type Panel, untilDrawn } from "../helpers/one-edit";
 import { allDone, createWorkerEditor, type WorkerEditor } from "../helpers/worker-editor";
 
 vi.mock("../../src/viewport/ui/Viewport", () => ({ Viewport: () => null }));
@@ -40,7 +40,7 @@ async function choose(action: string): Promise<void> {
     w.editor.pointer.dispatchContextMenu({ clientX: 40, clientY: 40, shiftKey: false, ray: ray as never });
   });
   const button = () => document.querySelector<HTMLButtonElement>(`[data-action="${action}"]`);
-  await act(async () => vi.waitFor(() => expect(button()).not.toBeNull()));
+  await untilDrawn(() => expect(button()).not.toBeNull());
   await act(async () => button()!.click());
 }
 
