@@ -2187,10 +2187,8 @@ impl CommitPlan {
                     parent_queue.push((gp1, w * 0.5));
                 }
             }
-            if stack_count > parent_buf.capacity() {
-                let extra = stack_count - parent_buf.capacity();
-                reserve(&mut parent_buf, extra)?;
-            }
+            // `parent_buf` is empty: the room is counted from its start.
+            reserve(&mut parent_buf, stack_count)?;
         }
 
         // Commit writes atomically while keeping topology-bound stroke channels.

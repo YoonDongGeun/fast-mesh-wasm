@@ -233,6 +233,21 @@ impl StrokeSnapshot {
         Ok(())
     }
 
+    /// Forgets the starts in the slots of `added`, the vertices of an edit. A
+    /// slot that one edit of a step made and another gave up serves again at
+    /// once (see [`fast_mesh_store::Patch::merge`]), and the vertex in it now
+    /// did not begin the stroke where the one before it did.
+    pub(crate) fn forget(&mut self, added: &[VertexId]) {
+        for &v in added {
+            let idx = v as usize;
+            if idx < self.slot_epoch.len() {
+                self.slot_epoch[idx] = 0;
+                self.rest_pos[idx] = [f32::NAN; 3];
+                self.rest_normal[idx] = [f32::NAN; 3];
+            }
+        }
+    }
+
     pub(crate) fn capture_region_with_one_ring(
         &mut self,
         mesh: &Mesh,
@@ -299,7 +314,7 @@ impl StrokeSnapshot {
         mesh.ensure_incidence()?;
         let slots = mesh.vertex_slots();
         self.ensure_slot_len(slots)?;
-        try_reserve_to(&mut self.captured, slots)?;
+        try_reserve_extra(&mut self.captured, slots)?;
 
         let mut flat_pos: Vec<f32> = Vec::new();
         let mut flat_nrm: Vec<f32> = Vec::new();
@@ -1775,6 +1790,7 @@ impl Scene {
         if patch.is_empty() {
             return Ok(report);
         }
+        entry.stroke.forget(&patch.changes().vertices_added);
         if let Some(prep) = &prepared {
             entry
                 .stroke

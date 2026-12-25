@@ -635,6 +635,7 @@ impl Scene {
         if patch.is_empty() {
             return Ok(report);
         }
+        entry.stroke.forget(&patch.changes().vertices_added);
         if let Some(prep) = &prepared {
             entry
                 .stroke
@@ -1706,6 +1707,66 @@ mod tests {
             s.compact(id).unwrap();
             assert_eq!(s.dab(id, &zero_snap_probe).unwrap(), DabReport::default());
         }
+    }
+
+    /// A slot that one edit of a step made and another gave up serves again
+    /// within the step: the vertex in it then did not begin the stroke where
+    /// the one before it did.
+    #[test]
+    fn a_vertex_in_a_used_slot_has_no_stroke_start_of_the_one_before() {
+        use fast_mesh_ops::sculpt::DyntopoMode;
+
+        let mut s = Scene::new(SceneOptions::default());
+        let manual = MeshOptions {
+            mode: UpdateMode::Manual,
+            ..Default::default()
+        };
+        let id = s.add_mesh(symmetric_terrain(8), manual).unwrap();
+        s.capture_stroke_state(id, false).unwrap();
+        for k in 0..12 {
+            let brush = Brush {
+                center: [(k % 5) as f32 * 0.4 - 0.8, (k % 3) as f32 * 0.5 - 0.5, 0.0],
+                radius: 1.0,
+                falloff: Falloff::Smooth,
+                strength: 0.01,
+            };
+            let options = DyntopoOptions {
+                mode: DyntopoMode::SplitCollapse,
+                detail_size: if k % 2 == 0 { 0.2 } else { 0.7 },
+                min_detail_ratio: 0.6,
+                max_detail_ratio: 1.2,
+                equalize_valence: false,
+                smooth_tangent: false,
+            };
+            let dab = Dab::Inflate(InflateOptions {
+                brush,
+                ..Default::default()
+            });
+            s.dyntopo_dab(id, &dab, &options).unwrap();
+            s.update(id).unwrap();
+        }
+        let before = s.mesh(id).unwrap().positions().to_vec();
+        let hair = Dab::Grab(GrabOptions {
+            brush: Brush {
+                center: [0.0, 0.0, 0.0],
+                radius: 2.0,
+                falloff: Falloff::Smooth,
+                strength: 1.0,
+            },
+            direction: [0.0, 0.0, 0.01],
+            from_stroke: true,
+            ..Default::default()
+        });
+        assert!(s.dab(id, &hair).unwrap().moved > 0);
+        let mesh = s.mesh(id).unwrap();
+        let sideways = (0..before.len())
+            .filter(|&v| mesh.is_vertex_alive(v as VertexId))
+            .map(|v| {
+                let (p, q) = (mesh.positions()[v], before[v]);
+                (p[0] - q[0]).hypot(p[1] - q[1])
+            })
+            .fold(0.0, f32::max);
+        assert!(sideways < 0.1, "a vertex went {sideways} sideways");
     }
 
     #[test]
