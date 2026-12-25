@@ -4,11 +4,13 @@ import {
   CommandRunner,
   type CommandRunnerOptions,
   type EditorCommand,
+  type EditOptions,
   type EditorCore,
   Edits,
   type EditsOptions,
   type StepHost,
 } from "../src/editor/index.js";
+import type { MeshHandle } from "../src/handles.js";
 
 function mockHost() {
   const calls: string[] = [];
@@ -390,13 +392,36 @@ describe("CommandRunner", () => {
   });
 });
 
+describe("CommandRunner and what the editor allows", () => {
+  it("runs nothing that it refuses, and is free again; a command that only reads is not asked about", async () => {
+    const locked = 1 as unknown as MeshHandle;
+    const { host, calls } = mockHost();
+    const mayEdit = vi.fn(({ changes = [] }: EditOptions) => !changes.includes(locked));
+    const onError = vi.fn();
+    const runner = new CommandRunner({ edits: new Edits({ host, mayEdit }), onError });
+    const body = vi.fn(async () => "ran");
+    expect(runner.runSync({ label: "Center", changes: [locked] }, body)).toBeUndefined();
+    await expect(runner.run({ label: "Remesh", changes: [locked] }, body)).resolves.toBeUndefined();
+    expect(body).not.toHaveBeenCalled();
+    expect(calls).toEqual([]);
+    expect(onError).not.toHaveBeenCalled();
+    expect(runner.getSnapshot()).toMatchObject({ busy: false, lastError: null });
+
+    mayEdit.mockClear();
+    const measure = { label: "Measure", changes: [locked], recordHistory: false };
+    await expect(runner.run(measure, body)).resolves.toBe("ran");
+    expect(mayEdit).not.toHaveBeenCalled();
+  });
+});
+
 describe("CommandRunner beside the other edits", () => {
   const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
-  function setup() {
+  function setup(options: Pick<EditsOptions, "mayEdit"> = {}) {
     const { host, calls } = mockHost();
     const listeners = new Set<(event: { readonly type: string }) => void>();
     const edits = new Edits({
+      ...options,
       host: {
         ...host,
         onHistory: (listener) => {
@@ -552,6 +577,22 @@ describe("CommandRunner beside the other edits", () => {
     await runner.run({ label: "Fill Holes" }, () => Promise.reject(unknownMesh()));
     expect(onError).toHaveBeenCalledTimes(1);
     expect(runner.getSnapshot().lastError?.message).toBe("unknown mesh");
+  });
+
+  it("does not start a command that waited and is refused by then", async () => {
+    let locked = false;
+    const { runner, calls, onError, landingEdit, land } = setup({ mayEdit: () => !locked });
+    landingEdit();
+    const body = vi.fn(async () => "ran");
+    runner.runSync({ label: "Center" }, body);
+    const filled = runner.run({ label: "Fill Holes" }, body);
+    locked = true;
+    land();
+    await expect(filled).resolves.toBeUndefined();
+    expect(body).not.toHaveBeenCalled();
+    expect(calls).toEqual(["begin:Stroke", "end"]);
+    expect(onError).not.toHaveBeenCalled();
+    expect(runner.busy).toBe(false);
   });
 
   it("drops a command that still waits when disposed", async () => {

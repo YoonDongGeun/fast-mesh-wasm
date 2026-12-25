@@ -746,6 +746,27 @@ describe("EditorCore", () => {
     expect(calls.at(-1)).toBe("cancel");
   });
 
+  it("lets the application refuse a change, of a tool or of a command", () => {
+    const calls: string[] = [];
+    const store = {
+      getSnapshot: () => ({ selection: null }),
+      beginStep: (meta?: { label?: string }) => calls.push(`begin ${meta?.label}`),
+      endStep: () => calls.push("end"),
+      cancelStep: () => calls.push("cancel"),
+    } as unknown as SceneStore;
+    class TestEditor extends BaseEditorCore<null> {
+      readonly state = null;
+      select(): void {}
+      clearSelection(): void {}
+    }
+    const ed = new TestEditor({ store, mayEdit: ({ label }) => label !== "Refused" });
+    expect(ed.edits.begin({ label: "Refused" })).toBeNull();
+    expect(ed.runner.runSync({ label: "Refused" }, () => "ran")).toBeUndefined();
+    expect(ed.runner.runSync({ label: "Rename" }, () => "ran")).toBe("ran");
+    expect(calls).toEqual(["begin Rename", "end"]);
+    ed.dispose();
+  });
+
   it("ignores forged edits and lifetime keys in untyped runnerOptions", () => {
     const storeCalls: string[] = [];
     const mockStore = {

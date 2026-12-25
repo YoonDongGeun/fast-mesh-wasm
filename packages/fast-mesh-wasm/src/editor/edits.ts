@@ -5,6 +5,7 @@
 // former lands, and what waits goes in the order it came. No React, DOM,
 // Three.js, or WebAssembly glue.
 import { reportListenerError } from "../core.js";
+import type { MeshHandle } from "../handles.js";
 import type { HistoryEntry } from "../history.js";
 import type { HistoryStepMeta } from "../store/store-helpers.js";
 
@@ -33,6 +34,11 @@ export interface EditOptions {
   readonly label: string;
   /** A second line for the name, usually the mesh it changes. */
   readonly detail?: string;
+  /**
+   * The meshes there already that it reshapes, moves or removes, for
+   * {@link EditsOptions.mayEdit}: none, when absent.
+   */
+  readonly changes?: readonly MeshHandle[];
   /**
    * Cancels the edit when aborted, unless `commit()` was called by then. Pass
    * the lifetime of the tool or view that owns the edit, so that none stays
@@ -81,6 +87,12 @@ export interface EditsOptions {
   readonly lifetime?: AbortSignal;
   /** Called after the engine took an edit back, to bring what follows the scene in line with it. */
   readonly onAfterCancel?: () => void;
+  /**
+   * Asked of every edit as it opens: `false` keeps it from opening, because a
+   * mesh that it changes is locked, say. Whoever began it learns no reason, so
+   * tell the user here.
+   */
+  readonly mayEdit?: (options: EditOptions) => boolean;
 }
 
 /**
@@ -176,6 +188,7 @@ export class Edits {
   readonly #host: StepHost;
   readonly #lifetime?: AbortSignal;
   readonly #onAfterCancel?: () => void;
+  readonly #mayEdit?: (options: EditOptions) => boolean;
   readonly #actions: EditActions;
   readonly #offHistory: (() => void) | undefined;
   /** What waits, in the order it came: edits, and jobs of {@link whenIdle}. */
@@ -195,6 +208,7 @@ export class Edits {
     this.#host = options.host;
     this.#lifetime = options.lifetime;
     this.#onAfterCancel = options.onAfterCancel;
+    this.#mayEdit = options.mayEdit;
     this.#actions = {
       record: (edit, entry) => this.#record(edit, entry),
       commit: (edit, after) => this.#commit(edit, after),
@@ -231,8 +245,9 @@ export class Edits {
 
   /**
    * Begins an edit: open at once, or waiting (see {@link Edit.ready}) while it
-   * is {@link pending}. Returns `null` when none can begin now: another is
-   * {@link current}, or `signal` is aborted.
+   * is {@link pending}. Returns `null` when it cannot begin: another is
+   * {@link current}, `signal` is aborted, or {@link EditsOptions.mayEdit} refused
+   * it (one that waits is asked about later, and cancelled then).
    */
   begin(options: EditOptions): Edit | null {
     const { signal } = options;
@@ -246,11 +261,16 @@ export class Edits {
       this.#line.push(edit);
       this.#advance();
     } else {
+      let opened = false;
       try {
-        this.#open(edit);
-      } catch (error) {
-        this.#current = null;
-        throw error;
+        opened = this.#open(edit);
+      } finally {
+        if (!opened) {
+          this.#current = null;
+        }
+      }
+      if (!opened) {
+        return null;
       }
     }
     if (signal !== undefined) {
@@ -309,7 +329,11 @@ export class Edits {
     }
   }
 
-  #open(edit: EditRecord): void {
+  /** Opens the step of an edit, unless that is refused; whether it did. */
+  #open(edit: EditRecord): boolean {
+    if (this.#mayEdit?.(edit.options) === false) {
+      return false;
+    }
     const { label, detail } = edit.options;
     this.#head = edit;
     edit.state = "open";
@@ -321,6 +345,7 @@ export class Edits {
       throw error;
     }
     edit.resolveOpened();
+    return true;
   }
 
   #commit(edit: EditRecord, after: Promise<unknown> | undefined): void {
@@ -446,14 +471,15 @@ export class Edits {
   }
 
   #openWaiting(edit: EditRecord): void {
+    let opened = false;
     try {
-      this.#open(edit);
+      opened = this.#open(edit);
     } catch (error) {
       reportListenerError(error);
-      this.#end(edit, "cancelled");
-      return;
     }
-    if (edit.committed) {
+    if (!opened) {
+      this.#end(edit, "cancelled");
+    } else if (edit.committed) {
       // What its owner does on `ready` comes first: that is what it commits.
       void edit.opened.then(() => {
         if (edit.state === "open") {

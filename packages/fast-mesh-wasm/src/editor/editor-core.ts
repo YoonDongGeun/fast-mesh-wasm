@@ -5,7 +5,7 @@ import { reportListenerError } from "../core.js";
 import type { MeshHandle } from "../handles.js";
 import type { SceneStore } from "../store/store.js";
 import { CommandRunner, type CommandRunnerOptions, type EditorCommand } from "./command-runner.js";
-import { Edits } from "./edits.js";
+import { Edits, type EditsOptions } from "./edits.js";
 import { EditorScene } from "./editor-scene.js";
 import { PointerRouter } from "./pointer-router.js";
 import type { Tool } from "./tool.js";
@@ -52,6 +52,8 @@ export interface BaseEditorCoreOptions<TPreset = string, TStep = unknown> {
   readonly runnerOptions?: Omit<CommandRunnerOptions, "edits" | "lifetime">;
   /** Called after the engine took an edit back: bring what follows the scene (a mesh list) in line with it. */
   readonly onAfterCancel?: () => void;
+  /** Asked before anything undoable changes: see {@link EditsOptions.mayEdit}. */
+  readonly mayEdit?: EditsOptions["mayEdit"];
 }
 
 /**
@@ -87,7 +89,7 @@ export abstract class BaseEditorCore<
     this.pointer = options.pointer ?? new PointerRouter();
     this.pointer.attachNavigationLock(this.scene.camera.navigationLock);
     this.toolbox = new ToolBox<TTools, TTool>({ pointer: this.pointer });
-    this.edits = new Edits({ host: this.store, onAfterCancel: options.onAfterCancel });
+    this.edits = new Edits({ host: this.store, onAfterCancel: options.onAfterCancel, mayEdit: options.mayEdit });
     this.runner = new CommandRunner({
       ...options.runnerOptions,
       edits: this.edits,

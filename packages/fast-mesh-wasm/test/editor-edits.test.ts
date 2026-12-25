@@ -2,6 +2,7 @@
 // host that records what it is asked. The real engine: editor-edits-worker.test.ts.
 import { describe, expect, it, vi } from "vitest";
 import { type Edit, Edits, type EditsOptions, type StepHost } from "../src/editor/index.js";
+import type { MeshHandle } from "../src/handles.js";
 import type { HistoryEntry } from "../src/history.js";
 
 const ENTRY: HistoryEntry = { undo: () => {}, redo: () => {} };
@@ -435,6 +436,60 @@ describe("Edits: what begins while another edit is there", () => {
     });
     expect(errors).toEqual(["no step for Second"]);
     expect(second.signal.aborted).toBe(true);
+    expect(calls).toEqual(["begin First", "end", "begin Third"]);
+  });
+});
+
+describe("Edits: what the editor allows", () => {
+  const [LOCKED, FREE] = [1, 2] as unknown as readonly [MeshHandle, MeshHandle];
+
+  function guarded(answers: "now" | "later" = "now") {
+    const locked = new Set([LOCKED]);
+    const asked: string[] = [];
+    const fake = setup(answers, {
+      mayEdit: ({ label, changes = [] }) => {
+        asked.push(label);
+        return !changes.some((mesh) => locked.has(mesh));
+      },
+    });
+    return { ...fake, locked, asked };
+  }
+
+  it("does not open an edit that it refuses, and is free for the next one", () => {
+    const { edits, calls } = guarded();
+    expect(edits.begin({ label: "Refused", changes: [FREE, LOCKED] })).toBeNull();
+    expect(edits.current).toBeNull();
+    expect(edits.begin({ label: "Move", changes: [FREE] })?.ready).toBeNull();
+    expect(calls).toEqual(["begin Move"]);
+  });
+
+  it("asks as the edit opens: what came before it may have changed the answer", async () => {
+    const { edits, calls, undo, answer, locked, asked } = guarded("later");
+    edits.whenIdle(undo);
+    const move = edits.begin({ label: "Move", changes: [LOCKED] });
+    expect(move?.ready).not.toBeNull();
+    expect(asked).toEqual([]);
+    locked.clear();
+    await answer();
+    expect(asked).toEqual(["Move"]);
+    expect(calls).toEqual(["undo", "begin Move"]);
+    expect(edits.current).toBe(move);
+  });
+
+  it("cancels a waiting one that it refuses, sends nothing for it, and goes on", async () => {
+    const { edits, begin, calls } = guarded();
+    const work = deferred();
+    void begin("First").commit(work.promise);
+    const refused = edits.begin({ label: "Refused", changes: [LOCKED] });
+    const outcomes: string[] = [];
+    refused?.onEnd((o) => outcomes.push(o));
+    const { ready } = refused ?? {};
+    const done = refused?.commit();
+    const third = begin("Third");
+    work.resolve();
+    await Promise.all([ready, done, third.ready]);
+    expect(refused?.signal.aborted).toBe(true);
+    expect(outcomes).toEqual(["cancelled"]);
     expect(calls).toEqual(["begin First", "end", "begin Third"]);
   });
 });

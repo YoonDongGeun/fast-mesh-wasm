@@ -3,8 +3,9 @@
 // kept when the command is done, taken back when it fails or did nothing.
 // No React, DOM, Three.js, or WebAssembly glue.
 import { reportListenerError } from "../core.js";
+import type { MeshHandle } from "../handles.js";
 import type { HistoryEntry } from "../history.js";
-import type { Edit, Edits } from "./edits.js";
+import type { Edit, EditOptions, Edits } from "./edits.js";
 
 /** Declarative command contract shared by toolbars, menus, shortcuts, and palettes. */
 export interface EditorCommand<TArgs extends readonly unknown[] = [], TResult = void> {
@@ -30,6 +31,8 @@ export interface CommandRunOptions {
   readonly id?: string;
   readonly label: string;
   readonly detail?: string;
+  /** The meshes that the run changes, as {@link EditOptions.changes}. The run gives `undefined` when its edit is refused. */
+  readonly changes?: readonly MeshHandle[];
   readonly busyLabel?: string;
   /**
    * Default `true`. `false` for a command that leaves nothing to undo (a
@@ -261,17 +264,17 @@ export class CommandRunner {
     }
   }
 
-  /** Begins the run's edit, open or waiting; `false` when a listener of the busy state got in the way. */
+  /** Begins the run's edit, open or waiting; `false` when it is refused, or a listener of the busy state got in the way. */
   #begin(run: ActiveRun): boolean {
     const { signal } = run.controller;
     if (signal.aborted) {
       return false;
     }
-    const { recordHistory, label, detail } = run.options;
+    const { recordHistory, label, detail, changes } = run.options;
     if (recordHistory === false) {
       return true;
     }
-    run.edit = this.#edits.begin({ label, ...(detail === undefined ? {} : { detail }), signal });
+    run.edit = this.#edits.begin({ label, detail, changes, signal });
     return run.edit !== null;
   }
 
