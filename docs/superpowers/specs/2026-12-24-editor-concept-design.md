@@ -3,6 +3,7 @@
 - **작성일**: 2026-12-24
 - **기준 커밋**: `main` `7da0bf8` (#313)
 - **상태**: 승인됨 (2026-12-24)
+- **뒤에 더한 것**: 잠긴 메시는 어느 편집으로도 바뀌지 않는다 (2026-12-25, 6.2절의 `changes`)
 - **함께 읽을 문서**: `2026-12-24-toolbox-design.md`. 켜진 도구와 입력을 다룬다. 이 문서의 내용을 먼저 만들고, 그다음 ToolBox를 만든다.
 
 파일 경로는 따로 적지 않으면 `examples/showcase/src/` 기준이다. "SDK"는 `packages/fast-mesh-wasm/src/editor/`(`fast-mesh-wasm/editor`)를 말한다.
@@ -172,6 +173,7 @@ SDK에 새 파일로 두고 `BaseEditorCore`가 만든다.
 interface EditOptions {
   readonly label: string;          // History에 보일 이름
   readonly detail?: string;        // 덧붙일 말. 대개 메시 이름
+  readonly changes?: readonly MeshHandle[]; // 모양이나 자리를 바꾸거나 지울 메시
   readonly signal?: AbortSignal;   // 끊겼을 때 아직 commit하지 않았으면 취소한다
 }
 
@@ -206,6 +208,7 @@ class Edits {
 - 이미 끝난 편집에 `commit()`이나 `cancel()`을 다시 부르면 아무 일도 없다. `commit()`한 뒤에는 취소할 수 없다. 에디터가 없어지거나 엔진이 단계를 버린 경우만 예외다.
 - 이름은 시작할 때 정한다. 씨앗 분할의 조각 수처럼 이름에 들어가는 값은 열기 전에 센다.
 - 도구와 화면은 `signal`을 꼭 넘긴다. 도구를 떠나거나 화면이 사라졌는데 편집이 열린 채 남는 일을 막는 안전장치다. 지금의 훅은 effect를 정리할 때 끊는 `signal`을, ToolBox로 옮긴 뒤의 도구는 `onOpen`에서 받은 `signal`을 넘긴다. 정리할 때는 먼저 6.7절대로 끝내고, 그다음 `signal`을 끊는다.
+- 잠긴 메시는 편집이 열릴 때 한 곳에서 지킨다. 에디터는 `changes`에 잠긴 메시가 있으면 그 편집을 열지 않고(`mayEdit`) 까닭을 알린다. 그때 `begin`은 `null`을 돌려주고, 기다리던 편집은 차례가 왔을 때 취소된다. 도구와 명령은 잠겼는지 따로 확인하지 않는다.
 - 상태를 구독하는 기능은 넣지 않는다. 지금 필요한 화면이 없다.
 
 사용 예:
