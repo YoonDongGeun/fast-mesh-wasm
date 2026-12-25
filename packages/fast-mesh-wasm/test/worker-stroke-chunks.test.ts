@@ -38,6 +38,16 @@ const dab = (x: number, radius = 0.8): RepairOp => ({
   strength: 0.1,
 });
 const dabs = (n: number, from = 0.4): RepairOp[] => Array.from({ length: n }, (_, k) => dab(from + 0.3 * k));
+/** Pulls the middle to `z` above where the stroke began. */
+const pull = (z: number): RepairOp => ({
+  op: "grab",
+  center: [2, 2, 0],
+  radius: 1,
+  falloff: "smooth",
+  strength: 1,
+  direction: [0, 0, z],
+  fromStroke: true,
+});
 /** Refused by the engine when it runs, not before. */
 const BAD = dab(1, -1);
 
@@ -170,6 +180,18 @@ describe("a list of repairs in an open step", () => {
     store.redo();
     await settle();
     expect(vertices()).toEqual(after(...dabs(3), dab(3)));
+  });
+
+  it("leaves the stroke where it began when it fails", async () => {
+    const start: RepairOp = { op: "captureStrokeState" };
+    await store.repair(mesh, start);
+    store.beginStep();
+    await store.repair(mesh, pull(0.1));
+    await expect(store.repair(mesh, [pull(0.2), BAD])).rejects.toMatchObject({ code: "INVALID_ARGUMENT" });
+    await store.repair(mesh, pull(0.3));
+    store.endStep();
+    await settle();
+    expect(vertices()).toEqual(after(start, pull(0.3)));
   });
 
   it("leaves no step when the only list in it failed", async () => {

@@ -665,8 +665,8 @@ export function geodesicSteps(scene: Scene): GeodesicSteps {
  * - `mark()`: remembers where the open step stands, instead of where it was
  *   marked before.
  * - `revertToMark()`: reverts what it got since, latest first; the step stays
- *   open with the rest. Only edits may have been made since. Throws
- *   `STEP_NOT_OPEN` when none is open.
+ *   open with the rest, and a stroke of the mark goes on. Only edits may have
+ *   been made since. Throws `STEP_NOT_OPEN` when none is open.
  */
 interface OpenStep {
   mark(): void;
