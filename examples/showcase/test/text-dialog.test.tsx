@@ -92,9 +92,10 @@ async function previewed(editor: Editor, dialog: HTMLElement): Promise<number> {
   await vi.waitFor(
     () => {
       const status = q<HTMLElement>(dialog, "[data-text-status]").textContent ?? "";
-      expect(status).toMatch(/triangles/);
       expect(status).not.toMatch(/updating/);
+      // The preview follows the line, a moment later.
       triangles = previewOf(editor)!.mesh.indices.length / 3;
+      expect(status).toContain(`${triangles.toLocaleString("en")} triangles`);
     },
     { timeout: 5000 },
   );

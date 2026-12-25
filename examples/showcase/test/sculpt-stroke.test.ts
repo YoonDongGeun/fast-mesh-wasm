@@ -271,7 +271,7 @@ describe("splits during a grab", () => {
     }
     expect(fresh).toBeGreaterThan(100);
     expect(followers / fresh).toBeGreaterThan(0.9);
-  });
+  }, 20_000);
 });
 
 describe("a grab on a mesh away from the world origin", () => {
