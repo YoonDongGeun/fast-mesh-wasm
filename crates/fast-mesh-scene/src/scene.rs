@@ -3052,6 +3052,35 @@ mod tests {
         assert_valid(&scene, a);
     }
 
+    /// Edits that are taken back leave their slots to the mesh, and nothing to
+    /// the step.
+    #[test]
+    fn a_step_does_not_grow_by_what_it_took_back() {
+        let mut scene = Scene::new(SceneOptions::default());
+        let a = scene.add_mesh(grid(2), MeshOptions::default()).unwrap();
+        lift(&mut scene, a, 0, 0.5);
+        let one = scene.history.bytes();
+        scene.begin_step();
+        lift(&mut scene, a, 0, 1.0);
+        for k in 0..10 {
+            scene.mark_step();
+            scene
+                .edit(a, |tx| tx.add_vertices(&[[5.0; 3]; 1000]))
+                .unwrap();
+            scene.cancel_step_to_mark().unwrap();
+            lift(&mut scene, a, 0, k as f32);
+        }
+        // What came before the first of them, and what came since.
+        assert!(scene.history.bytes() <= one + 3 * one);
+        assert_eq!(scene.end_step(), Ok(true));
+        assert_eq!(scene.history.bytes(), one + 2 * one);
+        scene.undo().unwrap();
+        assert_eq!(z(&scene, a, 0), 0.5);
+        scene.redo().unwrap();
+        assert_eq!(z(&scene, a, 0), 9.0);
+        assert_valid(&scene, a);
+    }
+
     #[test]
     fn new_step_clears_redo() {
         let mut scene = Scene::new(SceneOptions::default());

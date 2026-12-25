@@ -507,23 +507,28 @@ proptest! {
             if patch.is_empty() {
                 continue;
             }
-            match (how, patches.last_mut()) {
-                (0, _) => {
-                    // Taken back at once: its new slots stay behind, free.
-                    patch.revert(&mut m).unwrap();
-                    patch.release(&mut m, PatchSide::Redoable);
-                    prop_assert_eq!(&state(&m), states.last().unwrap());
-                }
-                (1..=3, Some(last)) => {
-                    last.merge(&mut patch, &mut m).unwrap();
+            if *how == 0 {
+                // Taken back at once: its new slots stay behind, free.
+                patch.revert(&mut m).unwrap();
+                patch.release(&mut m, PatchSide::Redoable);
+                prop_assert_eq!(&state(&m), states.last().unwrap());
+            } else {
+                let bytes = patch.byte_size();
+                let last = patches.last_mut().filter(|_| *how < 4);
+                let merged = last.is_some_and(|last| {
+                    let both = last.byte_size() + bytes;
+                    let merged = last.merge(&mut patch, &mut m).unwrap();
+                    assert!(last.byte_size() <= 2 * both);
+                    merged
+                });
+                if merged {
                     prop_assert!(patch.is_empty() && patch.byte_size() == 0);
                     states.pop();
-                    states.push(state(&m));
-                }
-                _ => {
+                } else {
+                    prop_assert_eq!(patch.byte_size(), bytes);
                     patches.push(patch);
-                    states.push(state(&m));
                 }
+                states.push(state(&m));
             }
             check_invariants(&m);
             check_incidence(&m);

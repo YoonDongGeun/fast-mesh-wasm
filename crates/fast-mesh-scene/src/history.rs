@@ -227,12 +227,13 @@ pub(crate) struct Step {
 /// Folds `later` into `first`, the change recorded right before it, when both
 /// are edits of one mesh: the patch then holds each value once, however often
 /// the two wrote it. `later` is left empty, to be dropped. `false`, with both
-/// as they were, for other changes and when memory for it runs out.
+/// as they were, for other changes, when memory for it runs out, and when two
+/// patches are smaller than one (see [`fast_mesh_store::Patch::merge`]).
 fn fold(first: &mut Change, later: &mut Change, entries: &mut SlotMap<Entry>) -> bool {
     match (first, later) {
         (Change::Edit(a, first), Change::Edit(b, later)) if a == b => entries
             .get_any_mut(*a)
-            .is_some_and(|e| first.merge(later, &mut e.mesh).is_ok()),
+            .is_some_and(|e| first.merge(later, &mut e.mesh) == Ok(true)),
         _ => false,
     }
 }

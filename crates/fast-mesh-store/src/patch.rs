@@ -422,6 +422,10 @@ impl Patch {
     /// of `mesh` at once, as if both were one transaction: neither the undo nor the
     /// redo of the merged patch needs them.
     ///
+    /// Returns `false`, with both patches as before, when one would hold more than
+    /// twice what the two hold: an edit in between that was undone leaves its new
+    /// slots behind, and one patch would have a value for each of them.
+    ///
     /// Call it while both patches are applied, or both undone, and before either is
     /// released (see [`Patch::release`]).
     ///
@@ -429,7 +433,7 @@ impl Patch {
     /// [`StoreError::PatchMismatch`] when one is of another mesh or `later` does not
     /// follow this patch, [`StoreError::StalePatch`] when the mesh was compacted
     /// since, and [`StoreError::OutOfMemory`]. Both patches are then as before.
-    pub fn merge(&mut self, later: &mut Patch, mesh: &mut Mesh) -> Result<()> {
+    pub fn merge(&mut self, later: &mut Patch, mesh: &mut Mesh) -> Result<bool> {
         if self.mesh_uid != mesh.uid || later.mesh_uid != mesh.uid {
             return Err(StoreError::PatchMismatch);
         }
@@ -438,6 +442,9 @@ impl Patch {
         }
         if later.base_revision != self.revision {
             return Err(StoreError::PatchMismatch);
+        }
+        if self.gap_bytes(later) > self.byte_size() + later.byte_size() {
+            return Ok(false);
         }
         // Phase A (the only fallible step): the merged vectors, or room for them.
         let positions = self.positions.prepare_merge(&later.positions)?;
@@ -491,7 +498,21 @@ impl Patch {
         self.changes.merge(&changes);
         self.revision = later.revision;
         later.base_revision = later.revision;
-        Ok(())
+        Ok(true)
+    }
+
+    /// The bytes that a merge with `later` adds to what the two hold.
+    fn gap_bytes(&self, later: &Patch) -> usize {
+        let channels = later.channel_data.iter().map(|(id, p)| {
+            let mine = self.channel_data.iter().find(|(i, _)| i == id);
+            mine.map_or(0, |(_, mine)| mine.gap_bytes(p))
+        });
+        self.positions.gap_bytes(&later.positions)
+            + self.triangles.gap_bytes(&later.triangles)
+            + self.vertex_live.gap_bytes(&later.vertex_live)
+            + self.triangle_live.gap_bytes(&later.triangle_live)
+            + self.vertex_refs.gap_bytes(&later.vertex_refs)
+            + channels.sum::<usize>()
     }
 
     /// Returns the slots this patch reserves to the mesh's free lists, for a patch
@@ -672,7 +693,7 @@ mod tests {
         let (base, revision) = (first.base_revision(), second.revision());
         let after = contents(&m);
         assert!(m.free_vertex_slots().is_empty() && m.free_triangle_slots().is_empty());
-        first.merge(&mut second, &mut m).unwrap();
+        assert_eq!(first.merge(&mut second, &mut m), Ok(true));
         assert!(second.is_empty() && second.changes().is_empty());
         assert_eq!(second.byte_size(), 0);
         assert!(first.byte_size() < bytes);
@@ -717,7 +738,7 @@ mod tests {
         let mut first = drop(&mut m);
         m.add_uvs(&[2.; 8]).unwrap();
         let mut second = drop(&mut m);
-        first.merge(&mut second, &mut m).unwrap();
+        assert_eq!(first.merge(&mut second, &mut m), Ok(true));
         first.revert(&mut m).unwrap();
         assert_eq!(m.uvs(), Some(&[1.; 8][..]));
         assert_eq!(m.channels.len(), 1);
@@ -736,6 +757,43 @@ mod tests {
         m.compact().unwrap();
         let stale = Err(StoreError::StalePatch);
         assert_eq!(first.merge(&mut second, &mut m), stale);
+    }
+
+    /// An edit in between that was undone leaves its slots behind. One patch
+    /// for both others would hold a value for each of them.
+    #[test]
+    fn patches_with_much_in_between_that_was_undone_stay_apart() {
+        for (undone, one) in [(0, true), (2, true), (1000, false)] {
+            let mut m = quad();
+            m.add_channel(ChannelDesc::source("c", 1)).unwrap();
+            let lift = |m: &mut Mesh, z: f32| {
+                let mut tx = m.begin_edit();
+                tx.set_positions(&[0, 1, 2], &[[0., 0., z], [1., 0., z], [1., 1., z]])
+                    .unwrap();
+                tx.write_channel("c", &[3], &[z]).unwrap();
+                tx.commit().unwrap()
+            };
+            let mut first = lift(&mut m, 1.);
+            let mut tx = m.begin_edit();
+            tx.add_vertices(&vec![[5.; 3]; undone]).unwrap();
+            let between = tx.commit().unwrap();
+            between.revert(&mut m).unwrap();
+            between.release(&mut m, PatchSide::Redoable);
+            let mut second = lift(&mut m, 2.);
+            let bytes = first.byte_size() + second.byte_size();
+            let after = contents(&m);
+
+            assert_eq!(first.merge(&mut second, &mut m), Ok(one), "{undone}");
+            assert_eq!(second.is_empty(), one, "{undone}");
+            assert!(first.byte_size() + second.byte_size() <= 2 * bytes);
+            second.revert(&mut m).unwrap();
+            assert_eq!(m.position(0).unwrap()[2], if one { 2. } else { 1. });
+            first.revert(&mut m).unwrap();
+            assert_eq!(m.position(0), Some([0.; 3]));
+            first.apply(&mut m).unwrap();
+            second.apply(&mut m).unwrap();
+            assert_eq!(contents(&m), after);
+        }
     }
 
     #[test]

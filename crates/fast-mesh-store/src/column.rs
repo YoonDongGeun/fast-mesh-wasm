@@ -361,6 +361,17 @@ impl<T> Default for ColumnPatch<T> {
 }
 
 impl<T: Copy + Default> ColumnPatch<T> {
+    /// The bytes that a merge with `later` adds to what the two hold: a value
+    /// for each slot that a transaction in between appended, which was undone.
+    pub(crate) fn gap_bytes(&self, later: &Self) -> usize {
+        match later {
+            Self::Sparse { old_len, .. } if !self.is_empty() && !later.is_empty() => {
+                old_len.saturating_sub(self.required_len()) * std::mem::size_of::<T>()
+            }
+            _ => 0,
+        }
+    }
+
     /// What of [`ColumnPatch::merge`] can fail, `later` being the patch of the
     /// next transaction on the column: the two merged, where that takes
     /// vectors of its own, or else the room this patch needs. No value is

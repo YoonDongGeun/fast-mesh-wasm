@@ -560,9 +560,11 @@ fn fold(first: &mut Entry, later: &mut Entry, meshes: &mut [ModelMesh]) -> bool 
                 ..
             },
         ) if mesh == other => {
-            patch.merge(later, &mut meshes[*mesh].shadow).unwrap();
-            *after = last.clone();
-            true
+            let folded = patch.merge(later, &mut meshes[*mesh].shadow).unwrap();
+            if folded {
+                *after = last.clone();
+            }
+            folded
         }
         _ => false,
     }
