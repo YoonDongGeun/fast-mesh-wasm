@@ -220,14 +220,12 @@ export class Edits {
   /**
    * Whether an edit begun now would have to wait: one is landing, something
    * else waits already, or the scene has yet to show what was done before it (an
-   * undo, a move), from which the edit starts.
+   * undo, a move), from which the edit starts. A job of {@link whenIdle} goes
+   * before what came after it, so an edit of its own does not wait for that.
    */
   get pending(): boolean {
-    return (
-      this.#line.length > 0 ||
-      (this.#head !== null && this.#head !== this.#current) ||
-      this.#host.changePending === true
-    );
+    const lands = this.#head !== null && this.#head !== this.#current;
+    return lands || (!this.#inJob && (this.#line.length > 0 || this.#host.changePending === true));
   }
 
   /**
@@ -241,8 +239,7 @@ export class Edits {
       return null;
     }
     const edit = new EditRecord(options, this.#actions);
-    // A job goes before what came after it, so its own edit never waits for that.
-    const waits = this.#head !== null || (!this.#inJob && this.pending);
+    const waits = this.pending;
     this.#current = edit;
     if (waits) {
       this.#line.push(edit);

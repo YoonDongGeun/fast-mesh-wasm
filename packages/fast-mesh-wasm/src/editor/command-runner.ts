@@ -65,6 +65,8 @@ interface ActiveRun {
   noOp: boolean;
   /** The run was asked for before it could start: the scene may have changed since. */
   waited: boolean;
+  /** It has yet to start. */
+  waiting: boolean;
   /** The run that waits while this one, asked for before it, goes first. */
   readonly outer: ActiveRun | null;
 }
@@ -161,7 +163,9 @@ export class CommandRunner {
       const ready = run.edit?.ready ?? null;
       if (ready !== null) {
         run.waited = true;
+        run.waiting = true;
         await ready;
+        run.waiting = false;
         if (run.controller.signal.aborted || run.edit?.signal.aborted) {
           return undefined;
         }
@@ -220,7 +224,9 @@ export class CommandRunner {
       return false;
     }
     const open = options.recordHistory === false ? null : this.#edits.current;
-    if (this.#active === null && open === null) {
+    // In a job of `whenIdle`, a run that waits behind that has yet to have the current edit.
+    const goesFirst = this.#active === null || (this.#active.waiting && this.#edits.current === null);
+    if (goesFirst && open === null) {
       return true;
     }
     if (options.reentrant === "throw") {
@@ -237,6 +243,7 @@ export class CommandRunner {
       edit: null,
       noOp: false,
       waited,
+      waiting: false,
       outer: this.#active,
     };
     this.#active = run;

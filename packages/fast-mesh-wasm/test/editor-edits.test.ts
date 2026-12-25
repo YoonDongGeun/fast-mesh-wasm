@@ -506,9 +506,11 @@ describe("Edits: whenIdle", () => {
     void begin("First").commit(work.promise);
     let landed: Promise<void> | undefined;
     edits.whenIdle(() => {
+      expect(edits.pending).toBe(false);
       const own = begin("Own");
       expect(own.ready).toBeNull();
       landed = own.commit(tick());
+      expect(edits.pending).toBe(true);
     });
     const next = begin("Next");
     work.resolve();

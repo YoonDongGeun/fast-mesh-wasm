@@ -2,6 +2,7 @@
 // of the 3D viewport (#297): instant 1-click mode switches for Select, Move,
 // Rotate, Scale, Brush (Sculpt), Segment, Measure, Wireframe, and Reset Camera.
 import { useEditor, useStoreSlice, useToolViewport } from "../../editor-core/react";
+import type { SculptTool } from "../../features/sculpt/tools/sculpt-tool";
 import { Icon } from "../../shared/ui/Icons";
 import type { GizmoMode } from "../../viewport/ui/Viewport";
 
@@ -15,8 +16,11 @@ export function ViewportQuickBar(props: {
   const activeTool = useStoreSlice(editor.toolbox, (s) => s.tool);
   const { hidesGizmo } = useToolViewport();
 
-  /** The brush that was on last, or the first. */
-  const activateBrush = () => editor.openTool("sculpt", editor.toolbox.lastSubTool("sculpt") ?? "inflate");
+  /** The brush that is on or was last, or the first before any was. */
+  const activateBrush = () => {
+    const sculpt = editor.toolbox.list().find((tool): tool is SculptTool => tool.id === "sculpt");
+    editor.openTool("sculpt", sculpt?.getSnapshot().brush ?? "inflate");
+  };
 
   return (
     <div

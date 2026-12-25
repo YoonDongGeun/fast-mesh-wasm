@@ -482,6 +482,24 @@ describe("CommandRunner beside the other edits", () => {
     expect(runner.busy).toBe(false);
   });
 
+  it("runs a synchronous command at once in a job, before what waits behind that, and gives its value back", async () => {
+    const { edits, runner, calls, landingEdit, land } = setup();
+    landingEdit();
+    const given: unknown[] = [];
+    edits.whenIdle(() => given.push(runner.runSync({ label: "Duplicate" }, () => "the copy")));
+    edits.whenIdle(() => calls.push("undo"));
+    const filled = runner.run({ label: "Fill Holes" }, async () => calls.push("fill"));
+    land();
+    await filled;
+    expect(given).toEqual(["the copy"]);
+    expect(calls).toEqual([
+      ...["begin:Stroke", "end"],
+      ...["begin:Duplicate", "end"],
+      "undo",
+      ...["begin:Fill Holes", "fill", "end"],
+    ]);
+  });
+
   it("starts from what an undo leaves, once the engine has answered it", async () => {
     let answer!: () => void;
     let answered: Promise<void> | null = null;

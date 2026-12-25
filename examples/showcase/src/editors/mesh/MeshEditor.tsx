@@ -278,10 +278,13 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
               isIsolated={isMenuIsolated}
               onOpenTool={(tool) => openToolForTargets(tool, vpMenu.targets)}
               onCreateAnalyzeGroup={() => {
-                const name = editor.commands.scene.createAnalyzeGroup.execute(vpMenu.targets.map((t) => t.mesh));
-                if (name !== undefined) {
-                  view.showToast(`Created analyze group "${name}"`, "success");
-                }
+                const members = vpMenu.targets.map((t) => t.mesh);
+                editor.edits.whenIdle(() => {
+                  const name = editor.commands.scene.createAnalyzeGroup.execute(members);
+                  if (name !== undefined) {
+                    view.showToast(`Created analyze group "${name}"`, "success");
+                  }
+                });
               }}
               onOpenBoolean={() => {
                 if (vpMenu.targets.length === 2) {
@@ -323,12 +326,13 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
                 );
                 view.showToast(locked ? "Transform locked" : "Transform unlocked", "info");
               }}
-              onDuplicate={(item) => {
-                const cloned = editor.commands.scene.duplicate.execute(item.mesh);
-                if (cloned !== undefined) {
-                  view.showToast(`Duplicated "${item.name}"`, "success");
-                }
-              }}
+              onDuplicate={(item) =>
+                editor.edits.whenIdle(() => {
+                  if (editor.commands.scene.duplicate.execute(item.mesh) !== undefined) {
+                    view.showToast(`Duplicated "${item.name}"`, "success");
+                  }
+                })
+              }
               onMirror={(item) => {
                 if (!editor.commands.scene.mirror.canExecute("x", item.mesh)) {
                   return;
