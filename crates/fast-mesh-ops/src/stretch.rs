@@ -315,6 +315,7 @@ pub fn split_stretched(tx: &mut Transaction, options: &StretchOptions) -> Result
             slots,
             tris: work.tris,
             added: work.added,
+            sizes: work.new_sizes,
         };
         // Before the first write, like the rest of the plan.
         reserve(&mut report.vertices, edges.len())?;
@@ -451,25 +452,23 @@ impl Work<'_> {
         }
     }
 
-    fn size(&self, v: u32) -> f32 {
+    /// The rest size of `v`, if one is known.
+    fn size(&self, v: u32) -> Option<f32> {
         let i = v as usize;
-        if i < self.slots {
+        let size = if i < self.slots {
             self.sizes[i]
         } else {
             self.new_sizes[i - self.slots]
-        }
+        };
+        (size.is_finite() && size > 0.0).then_some(size)
     }
 
     /// The length past which `(a, b)` splits; `None` when neither endpoint
     /// has a rest size, so nothing says the edge stretched.
     fn edge_limit(&self, a: u32, b: u32) -> Option<f64> {
-        let usable = |s: f32| s.is_finite() && s > 0.0;
-        let (sa, sb) = (self.size(a), self.size(b));
-        let size = match (usable(sa), usable(sb)) {
-            (true, true) => sa.min(sb),
-            (true, false) => sa,
-            (false, true) => sb,
-            (false, false) => return None,
+        let size = match (self.size(a), self.size(b)) {
+            (Some(a), Some(b)) => a.min(b),
+            (a, b) => a.or(b)?,
         };
         Some(f64::from(size) * self.limit)
     }
@@ -675,7 +674,12 @@ impl Work<'_> {
     ) -> Result<()> {
         let m = (self.slots + self.added.len()) as u32;
         let parents = blend_parents(a, b, self.slots, &self.added)?;
-        let size = self.size(a) / 2.0 + self.size(b) / 2.0;
+        // An unknown size is no size of 0: averaged as one, it would halve the
+        // limit of both halves, which then split again, and so on.
+        let size = match (self.size(a), self.size(b)) {
+            (Some(a), Some(b)) => a / 2.0 + b / 2.0,
+            (a, b) => a.or(b).unwrap_or(0.0),
+        };
         push(&mut self.new_sizes, size)?;
         push(&mut self.edges, (a, b))?;
         push(&mut self.added, NewVert { pos, parents })?;
@@ -727,6 +731,8 @@ struct Plan {
     slots: usize,
     tris: Vec<WorkTri>,
     added: Vec<NewVert>,
+    /// The rest size of each entry of `added`.
+    sizes: Vec<f32>,
 }
 
 impl Plan {
@@ -744,6 +750,8 @@ impl Plan {
         for nv in &self.added {
             ids.push(tx.add_vertex_with_parents(nv.pos, &nv.parents)?);
         }
+        // Interpolated so far, with 0 for a parent without a size.
+        tx.write_channel(REST_SIZE_CHANNEL, &ids, &self.sizes)?;
         let slots = self.slots;
         let resolve = |v: u32| {
             if (v as usize) < slots {

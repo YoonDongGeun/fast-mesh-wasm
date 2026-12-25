@@ -732,6 +732,41 @@ fn a_vertex_of_collapsed_triangles_takes_the_size_of_its_place() {
     assert!(longest_over_limit(&mesh) <= 1.0);
 }
 
+/// A tool that keeps the sizes may wire a vertex that had none. An edge to it
+/// splits by the size of its other end, and the new vertex has that size: half
+/// of it would put both halves past the limit again.
+#[test]
+fn a_vertex_without_a_size_does_not_make_what_is_beside_it_finer() {
+    let mut mesh = grid(4);
+    let fan: Vec<u32> = (0..mesh.triangle_slots() as u32)
+        .filter(|&t| mesh.triangle(t).unwrap().contains(&12))
+        .collect();
+    let corners: Vec<[u32; 3]> = fan.iter().map(|&t| mesh.triangle(t).unwrap()).collect();
+    edit(&mut mesh, |tx| Ok(tx.remove_triangles(&fan)?));
+    capture_rest_sizes(&mut mesh).unwrap();
+    edit(&mut mesh, |tx| {
+        tx.keeping_bound_channels(|tx| tx.add_triangles(&corners))?;
+        Ok(tx.set_positions(&[12], &[[2.0, 2.0, 10.0]])?)
+    });
+    let sizes = |mesh: &Mesh| mesh.channel(REST_SIZE_CHANNEL).unwrap().to_vec();
+    let known = |sizes: Vec<f32>| (0..).zip(sizes).filter(|&(v, _)| v != 12);
+    let least = known(sizes(&mesh)).fold(f32::MAX, |least, (_, size)| least.min(size));
+    assert!(least > 0.0);
+
+    let options = StretchOptions {
+        region: all(),
+        max_splits: 1000,
+        ..StretchOptions::default()
+    };
+    let (report, _) = edit(&mut mesh, |tx| split_stretched(tx, &options));
+    assert!(report.splits > 0);
+    assert_eq!(report.remaining, 0, "{} splits", report.splits);
+    for (v, size) in known(sizes(&mesh)) {
+        assert!(size >= least, "vertex {v}: {size}");
+    }
+    assert_eq!(pass(&mut mesh, all()).splits, 0);
+}
+
 #[test]
 fn capture_replaces_the_rest_shape_without_an_edit() {
     let mut mesh = grid(4);
