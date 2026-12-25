@@ -600,10 +600,6 @@ impl Scene {
         }
 
         self.history.reserve()?;
-        entry
-            .stroke
-            .reserve_for_moved(entry.mesh.vertex_slots(), max_moved)?;
-
         let stroke_active = entry.stroke.epoch != 0;
         let (report, prepared, patch) = {
             let mut tx = entry.mesh.begin_edit();
@@ -628,6 +624,9 @@ impl Scene {
             } else {
                 None
             };
+            entry
+                .stroke
+                .reserve_for_moved(tx.mesh().vertex_slots(), report.vertices.len() + max_moved)?;
             let patch = tx.commit()?;
             (report, prepared, patch)
         };
@@ -1824,6 +1823,26 @@ mod tests {
     }
 
     const ALL_MODES: [UpdateMode; 3] = [UpdateMode::Eager, UpdateMode::Lazy, UpdateMode::Manual];
+
+    /// The vertices that a refinement splits off and those that it smooths both
+    /// count as moved by the stroke.
+    #[test]
+    fn a_refinement_that_smooths_has_room_for_all_that_it_moves() {
+        for detail_size in [0.1, 0.2, 0.3] {
+            let options = DyntopoOptions {
+                detail_size,
+                smooth_tangent: true,
+                ..Default::default()
+            };
+            let mut s = Scene::new(SceneOptions::default());
+            let id = s
+                .add_mesh(symmetric_terrain(8), MeshOptions::default())
+                .unwrap();
+            s.capture_stroke_state(id, false).unwrap();
+            let told = s.apply_dyntopo(id, [0.0; 3], 2.5, &options).unwrap();
+            assert!(told.splits > 0 && told.smoothed > 0, "{detail_size}");
+        }
+    }
 
     /// Pulls the middle of [`symmetric_terrain`] to `z` above where the stroke
     /// began.
