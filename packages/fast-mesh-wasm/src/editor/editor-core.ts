@@ -173,8 +173,9 @@ export abstract class BaseEditorCore<
     }
     this.#disposed = true;
     this.runner.dispose();
-    this.edits.dispose();
+    // As when it is closed, a tool may keep what it is in the middle of.
     this.toolbox.dispose();
+    this.edits.dispose();
     try {
       this.onBeforeDispose();
     } catch (err) {

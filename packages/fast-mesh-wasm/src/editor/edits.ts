@@ -1,8 +1,9 @@
-// Edits: every undoable change, from its start to its commit or cancel. This is
-// the only place that opens and closes history steps, so a committed edit is
-// always one undo step and one entry in a history list. One edit is open at a
-// time; the next one waits while the former lands, and what waits goes in the
-// order it came. No React, DOM, Three.js, or WebAssembly glue.
+// Edits: every undoable change, from its start to its commit or cancel. An
+// editor opens and closes its history steps here and nowhere else, so a
+// committed edit is one undo step and one entry in a history list, or neither if
+// it changed nothing. One edit is open at a time; the next one waits while the
+// former lands, and what waits goes in the order it came. No React, DOM,
+// Three.js, or WebAssembly glue.
 import { reportListenerError } from "../core.js";
 import type { HistoryEntry } from "../history.js";
 import type { HistoryStepMeta } from "../store/store-helpers.js";

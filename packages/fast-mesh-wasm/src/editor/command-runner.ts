@@ -31,7 +31,10 @@ export interface CommandRunOptions {
   readonly label: string;
   readonly detail?: string;
   readonly busyLabel?: string;
-  /** Default `true`. `false` for a command that only reads: it runs without an edit, whatever else is open. */
+  /**
+   * Default `true`. `false` for a command that leaves nothing to undo (a
+   * measurement, a colouring): it runs without an edit, also while one is open.
+   */
   readonly recordHistory?: boolean;
   /** Default `"ignore"`. `"throw"` throws an `Error` when another command is running or an edit is open. */
   readonly reentrant?: "ignore" | "throw";

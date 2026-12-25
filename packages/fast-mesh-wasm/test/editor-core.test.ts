@@ -576,6 +576,35 @@ describe("EditorCore", () => {
     expect(log).toEqual(["draw:pointer", "draw:close", "draw:close", "beforeDispose"]);
   });
 
+  it("lets the open tool keep what it is in the middle of, also when the editor is disposed", () => {
+    const calls: string[] = [];
+    const store = {
+      getSnapshot: () => ({ selection: null }),
+      beginStep: () => calls.push("begin"),
+      endStep: () => calls.push("end"),
+      cancelStep: () => calls.push("cancel"),
+    } as unknown as SceneStore;
+    class TestEditor extends BaseEditorCore<null, { draw: never }> {
+      readonly state = null;
+      select(): void {}
+      clearSelection(): void {}
+    }
+    for (const leave of ["closeTool", "dispose"] as const) {
+      const ed = new TestEditor({ store });
+      class Draw extends Tool {
+        readonly id = "draw";
+        readonly stroke = ed.edits.begin({ label: "Stroke" });
+        override onClose(): void {
+          void this.stroke?.commit();
+        }
+      }
+      ed.toolbox.add(new Draw({}));
+      ed.openTool("draw");
+      ed[leave]();
+      expect(calls.splice(0), leave).toEqual(["begin", "end"]);
+    }
+  });
+
   it("provides BaseEditorCore with navigation lock wiring, command registry, busy/stroke-guarded undo/redo, and ordered idempotent disposal", async () => {
     const meshA = 42 as unknown as MeshHandle;
     const storeCalls: string[] = [];
