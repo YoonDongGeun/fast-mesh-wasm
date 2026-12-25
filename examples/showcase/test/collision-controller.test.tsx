@@ -25,6 +25,8 @@ import {
 import type { Loader } from "../src/io/loader";
 import type { EditorContextProps } from "../src/shell/editors/registry";
 
+vi.mock("../src/features/home/ui/mesh-preview", () => ({ useMeshPreview: () => ({ url: null, empty: false }) }));
+
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const cleanups: (() => Promise<void> | void)[] = [];
