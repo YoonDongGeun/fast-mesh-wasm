@@ -326,6 +326,23 @@ describe("a stroke", () => {
     expect(w.counts()).toEqual(allDone("Sculpt · Inflate (Split)", "Sculpt · Inflate (Dyntopo)"));
   });
 
+  it.each([
+    ["split", "dyntopo", "Split", true],
+    ["vertex", "split", "Vertex", false],
+  ] as const)("begun as %s goes on so when %s is chosen meanwhile", async (first, then, name, splits) => {
+    w.editor.openTool("sculpt", "inflate");
+    tool.setMeshMode(first);
+    pointer("down", [0, 0]);
+    await taken();
+    tool.setMeshMode(then);
+    pointer("move", [0.3, 0.1]);
+    await caughtUp();
+    pointer("up", [0.3, 0.1]);
+    await w.settle();
+    expect(ops.some(({ op }) => op === "splitStretched")).toBe(splits);
+    expect(w.counts()).toEqual(allDone(`Sculpt · Inflate (${name})`));
+  });
+
   it("does not begin on nothing, nor when the press is taken back before the engine has answered", async () => {
     w.editor.openTool("sculpt", "inflate");
     pointer("down", [4, 0]);

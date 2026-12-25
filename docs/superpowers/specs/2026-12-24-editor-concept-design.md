@@ -252,7 +252,7 @@ begin → (기다림) → 열림 ─┬ commit(after) → 반영 중 → 끝: �
 - 앞의 것이 실패하거나 취소돼도 뒤의 것은 이어서 진행한다.
 - `whenIdle`에 넘긴 일은 그 자리에서 끝나야 한다. 편집을 연 채로 돌아오면 안 된다.
 - 기다릴 것이 없으면 `begin`, `runSync`, `whenIdle`, `undo`는 같은 호출 안에서 바로 일한다. 지금도 그렇고, 이것에 기대는 코드와 테스트가 있다.
-- 미룬 `runSync`는 시작할 때 대상 메시가 이미 없으면 아무 일도 하지 않는다. 돌려준 값을 쓰는 곳은 두 곳(복제 뒤의 토스트, 원점으로 옮긴 뒤의 안내 문구)이다. 미뤄지면 동작은 하고 그 문구만 나오지 않는다.
+- 미룬 `runSync`는 시작할 때 대상 메시가 이미 없으면 아무 일도 하지 않는다. 돌려준 값을 쓰는 곳은 세 곳(복제와 분석 그룹을 만든 뒤의 토스트, 원점으로 옮긴 뒤의 안내 문구)이다. 앞의 둘은 `whenIdle` 안에서 명령을 불러서, 미뤄져도 토스트가 나온다. 원점으로 옮기기는 미뤄지면 동작은 하고 그 문구만 나오지 않는다.
 - 무시할 때 따로 알리지 않는다. 지금 `runner.busy`일 때와 같다.
 
 이 규칙은 버릴 코드로 만들어 실제 Worker 엔진에서 확인했다. 시작, 확정, 취소, 실패, 실행 취소, 다시 실행을 60개씩 무작위로 섞어 24번 돌렸고, 멈추거나 History와 엔진이 어긋난 적이 없다.
@@ -318,7 +318,7 @@ History 이름은 화면에 보이는 영어 문구다. 이미 이름이 있는 
 
 | 자리 | 앞으로 | History 이름 |
 |---|---|---|
-| `features/sculpt/ux/use-sculpt-stroke.ts`, `sculpt-stroke.ts` | 메시를 잡은 순간 열고, 손을 떼면 `commit(stroke.done)`. `SculptStroke`는 단계를 모르게 되어 `StrokeSteps` 인자가 없어진다 | 지금과 같다 |
+| `features/sculpt/ux/use-sculpt-stroke.ts`, `sculpt-stroke.ts` | 메시를 잡은 순간 열고, 손을 떼면 `commit(stroke.done)`. `SculptStroke`는 단계를 모르게 되어 `StrokeSteps` 인자가 없어진다 | `Sculpt · Inflate (Vertex)`처럼 브러시의 이름. 지금은 Deflate가 Inflate로, Scrape와 Fill이 Flatten으로, Pinch가 Crease로, Strips가 Clay로, Grab은 `Grab`으로만 나온다 |
 | `viewport/ux/use-gizmo.ts` 이동·회전 | `attachTransformControls`에 `store.scene` 대신, `drag(mesh)`가 편집을 열고 닫는 얇은 객체를 넘긴다 | `Move`, `Rotate` |
 | 같은 파일 크기 | 누를 때 열고, 떼면 `commit(applyMeshScale(...))` | `Scale` |
 | `features/transform/ux/use-transform-fields.ts`, `shared/ui/ScrubInput.tsx`, `LengthInput.tsx` | 6.7절 | `Move`, `Rotate`, `Scale` |

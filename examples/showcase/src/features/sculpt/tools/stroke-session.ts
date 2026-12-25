@@ -30,7 +30,10 @@ import {
 import { MESH_MODE_NAMES, meshModeOf, type SculptSettings } from "../ux/sculpt-settings";
 import { type StrokeBrush, SculptStroke } from "../ux/sculpt-stroke";
 
-/** What a stroke goes by. It asks anew each time: a slider that is moved during a stroke works on. */
+/**
+ * What a stroke goes by. It asks anew each time, so that a slider that is moved
+ * during a stroke works on; only what it does to the triangles is settled at the press.
+ */
 export interface StrokeTool {
   readonly editor: Editor;
   readonly mask: LiveMask;
@@ -66,6 +69,8 @@ export class StrokeSession {
   readonly #tool: StrokeTool;
   readonly #edit: Edit;
   readonly #item: Item;
+  /** What it does to the triangles, which its name in the history says as well. */
+  readonly #mode: Pick<SculptSettings, "dyntopo" | "splitsLive" | "evensOut">;
   readonly #stroke: SculptStroke;
   readonly #over = new AbortController();
   /** Of a grab: where it took hold, and how far around that it has moved the surface. */
@@ -87,7 +92,8 @@ export class StrokeSession {
     this.#tool = tool;
     this.#item = item;
     this.#edit = edit;
-    const { dyntopo, dyntopoMode, dyntopoDetail } = tool.getSnapshot();
+    const { dyntopo, dyntopoMode, dyntopoDetail, splitsLive, evensOut } = tool.getSnapshot();
+    this.#mode = { dyntopo, splitsLive, evensOut };
     const options = dyntopo ? buildDyntopoOptions(dyntopoMode, dyntopoDetail, item.radius) : null;
     this.#stroke = new SculptStroke((ops) => this.#send(ops, options), { signal: edit.signal });
     edit.onEnd((outcome) => {
@@ -159,7 +165,7 @@ export class StrokeSession {
     this.#over.abort();
     this.#countDabs();
     inspect.sculpt.strokes++;
-    const { dyntopo, splitsLive, evensOut } = this.#tool.getSnapshot();
+    const { dyntopo, splitsLive, evensOut } = this.#mode;
     const region = this.#region();
     if (region !== null && !dyntopo) {
       // The last dabs since the triangles were split get their splits too.
@@ -185,7 +191,7 @@ export class StrokeSession {
 
   /** The engine drops them when an edit outdates them: strokes share the shape to measure against until then. */
   #captureRestSizes(): void {
-    if (this.#tool.getSnapshot().splitsLive) {
+    if (this.#mode.splitsLive) {
       void this.#repair({ op: "captureRestSizes", onlyIfMissing: true });
     }
   }
@@ -248,7 +254,7 @@ export class StrokeSession {
   /** Splits the triangles that the dabs have stretched so far, if it is time to. */
   #afterDabs(): void {
     this.#countDabs();
-    const { dyntopo, splitsLive } = this.#tool.getSnapshot();
+    const { dyntopo, splitsLive } = this.#mode;
     const { dabs } = this.#stroke;
     if (this.signal.aborted || dyntopo || !splitsLive) {
       return;
