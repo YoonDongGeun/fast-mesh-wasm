@@ -722,7 +722,7 @@ impl Scene {
 
         self.begin_step();
         // An id in the lists of `agg` is to stand for one vertex.
-        self.history.hold();
+        self.history.keep_apart();
         let res = (|| -> Result<(DyntopoPatch, DabReport)> {
             for &bits in &masks[..mask_count] {
                 let c = reflect_vec(bits, base_center);
@@ -742,7 +742,7 @@ impl Scene {
 
             Ok((agg, dab_report))
         })();
-        self.history.fold_held(&mut self.entries);
+        self.history.fold_apart(&mut self.entries);
         let end_res = self.end_step();
         let report = res?;
         end_res?;

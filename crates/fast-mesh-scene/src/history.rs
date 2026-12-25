@@ -356,8 +356,8 @@ pub(crate) struct History {
     /// Nesting depth of `begin_step`; 0 when no step is open.
     depth: u32,
     /// How many changes the open step had when the operation that runs now
-    /// began, if its edits are to stay apart (see [`History::hold`]).
-    held: Option<usize>,
+    /// began, if its edits are to stay apart (see [`History::keep_apart`]).
+    apart: Option<usize>,
     budget: usize,
     bytes: u64,
     /// Steps dropped as they were made, undone or redone, not taken yet.
@@ -373,7 +373,7 @@ impl History {
             redo: Vec::new(),
             open: Step::default(),
             depth: 0,
-            held: None,
+            apart: None,
             budget,
             bytes: 0,
             permanent: VecDeque::new(),
@@ -498,7 +498,7 @@ impl History {
         self.open.changes.push(change);
         self.bytes -= self.open.bytes;
         self.open.bytes += bytes;
-        while self.held.is_none() && self.open.fold_last(entries, true) {}
+        while self.apart.is_none() && self.open.fold_last(entries, true) {}
         self.bytes += self.open.bytes;
         if self.depth == 0 {
             self.close(entries);
@@ -507,17 +507,17 @@ impl History {
         }
     }
 
-    /// Leaves the edits recorded from now on apart until `fold_held`: for an
+    /// Leaves the edits recorded from now on apart until `fold_apart`: for an
     /// operation of several edits that tells of all of them at once. Folded,
     /// a slot that one of them gives up could serve again in the next one,
     /// and its id would stand for two vertices. Call it with a step open.
-    pub(crate) fn hold(&mut self) {
-        self.held = Some(self.open.changes.len());
+    pub(crate) fn keep_apart(&mut self) {
+        self.apart = Some(self.open.changes.len());
     }
 
-    /// Folds the edits recorded since `hold` as if they were one.
-    pub(crate) fn fold_held(&mut self, entries: &mut SlotMap<Entry>) {
-        let Some(before) = self.held.take() else {
+    /// Folds the edits recorded since `keep_apart` as if they were one.
+    pub(crate) fn fold_apart(&mut self, entries: &mut SlotMap<Entry>) {
+        let Some(before) = self.apart.take() else {
             return;
         };
         self.bytes -= self.open.bytes;
