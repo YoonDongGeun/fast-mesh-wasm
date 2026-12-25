@@ -2,21 +2,14 @@
 // say), and the preview of its relief in the viewport.
 import type { Editor } from "../../../editor-core/editor";
 import { ShowcaseTool } from "../../../editor-core/showcase-tool";
-import type { Vec3 } from "../../../io/mesh-data";
+import type { ShapePreview } from "../../../shared/domain/shape-preview";
 import type { ReliefFiles } from "../ux/relief-files";
-
-/** What the viewport previews: a coarse relief at the dialog's centre and rotation. */
-export interface ReliefPreview {
-  readonly mesh: { readonly positions: Float32Array; readonly indices: Uint32Array };
-  readonly centre: Vec3;
-  /** Euler XYZ degrees. */
-  readonly rotationDeg: Vec3;
-}
 
 export interface ReliefState {
   /** The files last handed to the dialog, if any since it opened. */
   readonly files: ReliefFiles | null;
-  readonly preview: ReliefPreview | null;
+  /** Coarser than the relief will be. */
+  readonly preview: ShapePreview | null;
 }
 
 export class ReliefTool extends ShowcaseTool<ReliefState> {
@@ -35,7 +28,7 @@ export class ReliefTool extends ShowcaseTool<ReliefState> {
     this.patch({ files });
   }
 
-  setPreview(preview: ReliefPreview | null): void {
+  setPreview(preview: ShapePreview | null): void {
     if (preview !== this.getSnapshot().preview) {
       this.patch({ preview });
     }

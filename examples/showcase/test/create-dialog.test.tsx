@@ -17,8 +17,8 @@ import { MeshToolStrip } from "../src/editors/mesh/MeshToolStrip";
 import { createTestEditor } from "./helpers/editor-harness";
 import { WhileOpen } from "./helpers/tools";
 import { CreatePrimitiveDialog } from "../src/features/home/ui/CreatePrimitiveDialog";
-import { buildCreatePreview } from "../src/features/home/ui/CreatePreviewLayer";
 import { CreateTool } from "../src/features/home/tools/create-tool";
+import { buildShapePreview } from "../src/viewport/ui/ShapePreviewModel";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -189,7 +189,7 @@ describe("Create dialog", () => {
   });
 
   it("builds a preview that takes no clicks, with a wireframe on small shapes only", () => {
-    const small = buildCreatePreview({
+    const small = buildShapePreview({
       positions: Float32Array.from([0, 0, 0, 1, 0, 0, 0, 1, 0]),
       indices: Uint32Array.from([0, 1, 2]),
     });
@@ -198,7 +198,7 @@ describe("Create dialog", () => {
     small.root.children[0].raycast({} as never, hits as never);
     expect(hits).toEqual([]);
     small.dispose();
-    const big = buildCreatePreview({ positions: new Float32Array(9), indices: new Uint32Array(3 * 200_001) });
+    const big = buildShapePreview({ positions: new Float32Array(9), indices: new Uint32Array(3 * 200_001) });
     expect(big.root.children).toHaveLength(1);
     big.dispose();
   });

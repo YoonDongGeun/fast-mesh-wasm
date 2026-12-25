@@ -18,6 +18,7 @@ import { type HeightImageInfo, parseHeightMapFile } from "../../../io/height-ima
 import { closeHeightImage, heightImageGrid, openHeightImage } from "../../../io/height-image-client";
 import type { Vec3 } from "../../../io/mesh-data";
 import { ADD_MESH, defaultBaseSize, PREVIEW_DEBOUNCE_MS, uniqueName } from "../../../engine/ops/create-mesh";
+import type { ShapePreview } from "../../../shared/domain/shape-preview";
 import { eulerDegToMat3 } from "../../transform/ux/transform-math";
 import {
   defaultRelief,
@@ -32,7 +33,7 @@ import {
   reliefProblem,
   splitReliefFiles,
 } from "./relief";
-import { type ReliefPreview, ReliefTool } from "../tools/relief-tool";
+import { ReliefTool } from "../tools/relief-tool";
 
 /** The thumbnail's longer side, in samples. */
 const THUMBNAIL = 120;
@@ -70,7 +71,7 @@ export function useReliefTool() {
   const [nameDraft, setNameDraft] = useState<string | null>(null);
   const [centre, setCentre] = useState<Vec3>([0, 0, 0]);
   const [rotationDeg, setRotationDeg] = useState<Vec3>([0, 0, 0]);
-  const [preview, setPreview] = useState<{ key: string; mesh: ReliefPreview["mesh"] } | null>(null);
+  const [preview, setPreview] = useState<{ key: string; mesh: ShapePreview["mesh"] } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reading, setReading] = useState(false);
   /** Counts the images asked for: a later one drops an earlier one's result. */
