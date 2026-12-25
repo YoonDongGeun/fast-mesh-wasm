@@ -1741,6 +1741,7 @@ input[type="range"] {
 }
 
 .align-panel .op > .report,
+.align-panel .op > .locked-note,
 .align-panel .op > .muted {
   flex-basis: 100%;
 }

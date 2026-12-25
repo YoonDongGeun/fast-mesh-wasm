@@ -15,7 +15,7 @@ import { ToolDrawer } from "../../src/editors/mesh/ToolDrawer";
 import { type RepairRunner, useRepairRunner } from "../../src/features/mesh-repair/ux/use-repair-runner";
 import type { SymmetryPlaneShown } from "../../src/shared/domain/align-types";
 import type { EditorContextProps } from "../../src/shell/editors/registry";
-import { mountPanel, type Panel, stateOf } from "../helpers/one-edit";
+import { expectToWaitItsTurn, mountPanel, type Panel, stateOf } from "../helpers/one-edit";
 import { allDone, createWorkerEditor, type WorkerEditor } from "../helpers/worker-editor";
 
 let w: WorkerEditor;
@@ -241,6 +241,14 @@ describe("the drawer of a tool that changes the mesh", () => {
     expect(w.editor.document.itemOf(box.mesh)?.locked).toBe(false);
   });
 
+  it("does not offer to unlock it while a command runs, for nothing would come of that", async () => {
+    lock(box);
+    await open("hollow");
+    await expectToWaitItsTurn(w, panel, "Unlock");
+    await panel.click("Unlock");
+    expect(note()).toBeNull();
+  });
+
   it("is about the mesh its panel is about, also when none is selected", async () => {
     lock(box);
     await open("hollow");
@@ -301,6 +309,28 @@ describe("the drawer of a tool that changes the mesh", () => {
     pair(other, box);
     expect(note()).toBeNull();
     expect(isOff("[data-collision-nudge]")).toBe(false);
+  });
+
+  it("speaks up once for the mesh of the symmetry plane, which is the one that is mirrored", async () => {
+    const MIRROR = '[data-align-action="symmetry-mirror"]';
+    const notes = () =>
+      [...panel.host.querySelectorAll("[data-locked-note]")].map((n) => n.getAttribute("data-locked-note"));
+    await open("align");
+    expect(isOff(MIRROR)).toBe(true);
+    act(() => w.editor.document.setSymmetry({ mesh: other.mesh, ...PLANE }));
+    expect(isOff(MIRROR)).toBe(false);
+    lock(other);
+    expect([notes(), isOff(MIRROR)]).toEqual([["Other"], true]);
+    // Box is the one to move here.
+    lock(box);
+    expect(notes()).toEqual(["Box", "Other"]);
+    act(() => w.store.select(other.mesh));
+    expect(notes()).toEqual(["Other"]);
+    // One mesh is enough for a plane, not to align.
+    act(() => w.editor.document.removeMesh(w.store, box));
+    expect([notes(), isOff(MIRROR)]).toEqual([["Other"], true]);
+    await panel.click("Unlock");
+    expect([notes(), isOff(MIRROR)]).toEqual([[], false]);
   });
 
   it("says that the rules of a collision leave locked meshes whole, where they would not others", async () => {

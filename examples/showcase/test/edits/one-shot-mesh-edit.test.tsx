@@ -23,6 +23,7 @@ import { DrainTool } from "../../src/features/mesh-edit/tools/drain-tool";
 import { StampTool } from "../../src/features/mesh-edit/tools/stamp-tool";
 import { ModelingPanel } from "../../src/features/mesh-edit/ui/ModelingPanel";
 import { SegmentCutPanel } from "../../src/features/mesh-edit/ui/SegmentCutPanel";
+import { AlignPanel } from "../../src/features/transform/ui/AlignPanel";
 import { PlacementPicksLayer } from "../../src/features/transform/ui/PlacementPicksLayer";
 import { PlacementTool } from "../../src/features/transform/tools/placement-tool";
 import type { PlacementWayId } from "../../src/features/transform/ux/placement-ways";
@@ -222,6 +223,16 @@ describe("a click on a mesh", () => {
     expect(report()?.error).toBe(true);
     expect(w.counts()).toEqual(allDone());
     expect(w.editor.view.getSnapshot().toast?.message).toBe(`Align to Axis failed: ${report()!.text}`);
+  });
+});
+
+it("the align panel: Mirror Across Plane", async () => {
+  const { mesh } = w.addCube("Box", 1, [3, 0, 0]);
+  w.editor.document.setSymmetry({ mesh, point: [0, 0, 0], normal: [1, 0, 0], errorRms: 0, score: 1 });
+  await expectOneEditPerClick(w, <AlignPanel />, '[data-align-action="symmetry-mirror"]', {
+    label: "Mirror Across Symmetry",
+    detail: "Box",
+    failAt: [[w.scene, "edit"]],
   });
 });
 

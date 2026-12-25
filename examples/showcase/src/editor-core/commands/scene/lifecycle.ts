@@ -78,7 +78,7 @@ export function createSceneLifecycleCommands(deps: SceneLifecycleDeps): SceneLif
         const unlocked = items.filter((item) => !item.locked);
         // When all are locked it is asked for them all, and refused with the reason.
         const targets = unlocked.length > 0 ? unlocked : items;
-        if (host.runner.busy || targets.length === 0) {
+        if (targets.length === 0) {
           return undefined;
         }
         const label = targets.length === 1 ? "Remove Mesh" : `Remove ${targets.length} Meshes`;

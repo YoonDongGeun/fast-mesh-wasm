@@ -96,6 +96,7 @@ export function AlignPanel() {
           items={items}
           units={units}
           selection={selection}
+          noted={items.length < 2 ? null : resolvedMoving}
           anyBusy={anyBusy}
           onBusyChange={setSymBusy}
         />

@@ -70,6 +70,21 @@ describe("the viewport's context menu", () => {
     expect(toast()).toBe(message);
     expect(w.counts()).toEqual(allDone("Before", row));
   });
+
+  it("removes a mesh also when another command is asked for while that waits its turn", async () => {
+    let land = () => {};
+    void w.editor.edits.begin({ label: "Before" })?.commit(new Promise<void>((resolve) => (land = resolve)));
+    await choose("vp-ctx-remove");
+    const next = w.editor.commands.modeling.subdivide.execute({ mesh: b.mesh });
+    await act(async () => {
+      land();
+      await next;
+      await w.settle();
+    });
+    expect(w.counts()).toEqual(allDone("Remove Mesh", "Subdivide"));
+    expect(w.editor.document.getSnapshot().items.map((i) => i.name)).toEqual(["B.stl"]);
+    expect(toast()).toBe('Removed "A.stl" (Ctrl+Z to undo)');
+  });
 });
 
 describe("the viewport's context menu on a locked mesh", () => {

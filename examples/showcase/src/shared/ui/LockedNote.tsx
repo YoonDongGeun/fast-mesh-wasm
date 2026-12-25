@@ -4,14 +4,15 @@ import { Icon } from "./Icons";
 
 export function LockedNote<T extends { readonly name: string; readonly locked: boolean }>(props: {
   item: T | null | undefined;
-  onUnlock: (item: T) => void;
+  /** `null` while it cannot be done. */
+  onUnlock: ((item: T) => void) | null;
 }) {
   const { item, onUnlock } = props;
   return item?.locked ? (
     <div className="locked-note" role="note" data-locked-note={item.name}>
       <Icon name="lock" size={13} />
       <span>"{item.name}" is locked, so it stays as it is.</span>
-      <button type="button" className="small" onClick={() => onUnlock(item)}>
+      <button type="button" className="small" disabled={onUnlock === null} onClick={() => onUnlock?.(item)}>
         Unlock
       </button>
     </div>

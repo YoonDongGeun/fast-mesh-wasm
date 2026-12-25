@@ -234,6 +234,30 @@ describe("placement", () => {
     expect(toast()).toBeUndefined();
   });
 
+  it("moves to the origin also when another command is asked for while that waits its turn", async () => {
+    const box = await addSelected("Box");
+    const land = moveSlowly(box, [0, 0, 7]);
+    tool.toOrigin("center");
+    const next = w.editor.commands.modeling.subdivide.execute({ mesh: box.mesh });
+    land();
+    await next;
+    await w.settle();
+    expect(w.counts()).toEqual(allDone("Move", "Move to Origin (Center)", "Subdivide"));
+    expect(report()?.text).toBe("Centre moved to the origin (7 mm)");
+  });
+
+  it("says why a mesh that is locked by then does not go to the origin", async () => {
+    const box = await addSelected("Box");
+    const land = moveSlowly(box, [0, 0, 7]);
+    tool.toOrigin("center");
+    w.editor.document.setMeshLocked(box.mesh, true);
+    land();
+    await w.settle();
+    expect(w.counts()).toEqual(allDone("Move"));
+    expect(toast()).toBe('"Box" is locked: unlock it to change it.');
+    expect(report()).toBeNull();
+  });
+
   it("moves to the origin and applies the transform, ending a pick", async () => {
     const box = await addSelected("Box", [3, 0, 0]);
     w.editor.openTool("placement", "layFlat");

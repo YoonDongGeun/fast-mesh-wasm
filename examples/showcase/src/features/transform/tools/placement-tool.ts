@@ -67,7 +67,7 @@ export class PlacementTool extends ShowcaseTool<PlacementState> {
 
   /** Moves the middle of the mesh, or of its bottom, to the origin. */
   toOrigin(anchor: OriginAnchor): void {
-    const { commands, edits, store, view } = this.editor;
+    const { commands, document, edits, store, view } = this.editor;
     const { moveToOriginBottom, moveToOriginCenter, state } = commands.transform;
     const move = anchor === "center" ? moveToOriginCenter : moveToOriginBottom;
     const mesh = this.target;
@@ -77,7 +77,7 @@ export class PlacementTool extends ShowcaseTool<PlacementState> {
     this.#stopPicking();
     // In turn: how far it goes is known once what came before it has landed.
     edits.whenIdle(() => {
-      if (!move.canExecute(mesh)) {
+      if (document.itemOf(mesh) === undefined) {
         return;
       }
       commands.transform.patch({ error: null });

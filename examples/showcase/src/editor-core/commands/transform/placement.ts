@@ -19,7 +19,7 @@ export interface TransformPlacementCommands {
 }
 
 export function createTransformPlacementCommands(deps: TransformCommandDeps): TransformPlacementCommands {
-  const { host, state, isDisposed, resolveTarget } = deps;
+  const { host, state, isDisposed, resolveLiveTarget, resolveTarget } = deps;
 
   const onError = (err: unknown) => {
     if (!isDisposed()) {
@@ -33,7 +33,7 @@ export function createTransformPlacementCommands(deps: TransformCommandDeps): Tr
       label: "Move to Origin (Center)",
       canExecute: (mesh) => mayChange(resolveTarget(mesh)),
       execute: (mesh) => {
-        const target = resolveTarget(mesh);
+        const target = resolveLiveTarget(mesh);
         if (target === null) {
           return undefined;
         }
@@ -60,7 +60,7 @@ export function createTransformPlacementCommands(deps: TransformCommandDeps): Tr
       label: "Move to Origin (Bottom)",
       canExecute: (mesh) => mayChange(resolveTarget(mesh)),
       execute: (mesh, upAxis) => {
-        const target = resolveTarget(mesh);
+        const target = resolveLiveTarget(mesh);
         if (target === null) {
           return undefined;
         }
