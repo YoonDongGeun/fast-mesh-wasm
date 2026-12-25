@@ -707,6 +707,31 @@ fn a_private_index_gives_the_same_result_as_the_cached_one() {
     assert!(sorted(&cached) == sorted(&private));
 }
 
+/// A vertex on collapsed triangles only has no edge to measure. It takes the
+/// size of the vertices it lies on: without one, every split beside it would
+/// halve the size and split again.
+#[test]
+fn a_vertex_of_collapsed_triangles_takes_the_size_of_its_place() {
+    let g = grid(2);
+    let (mut positions, mut triangles) = parts(&g);
+    let middle = g.position(4).unwrap();
+    // Two of them, and a vertex that no triangle uses.
+    positions.extend([middle; 3].concat());
+    triangles.push([4, 9, 10]);
+    let mut mesh = mesh_of(&positions, &triangles);
+    capture_rest_sizes(&mut mesh).unwrap();
+    let sizes = mesh.channel(REST_SIZE_CHANNEL).unwrap();
+    assert!(sizes[4] > 0.0);
+    assert_eq!(sizes[9..12], [sizes[4], sizes[4], 0.0]);
+
+    // One of its corners is pulled away, as beside a mask.
+    let far = [middle[0], middle[1], 3.0 * sizes[4]];
+    edit(&mut mesh, |tx| Ok(tx.set_positions(&[9], &[far])?));
+    let report = pass(&mut mesh, all());
+    assert!((2..40).contains(&report.splits), "{report:?}");
+    assert!(longest_over_limit(&mesh) <= 1.0);
+}
+
 #[test]
 fn capture_replaces_the_rest_shape_without_an_edit() {
     let mut mesh = grid(4);

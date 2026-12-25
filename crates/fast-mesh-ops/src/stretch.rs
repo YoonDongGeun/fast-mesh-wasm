@@ -177,7 +177,8 @@ pub fn capture_rest_sizes(mesh: &mut Mesh) -> Result<()> {
     }
     let mut order: Vec<u32> = Vec::new();
     reserve(&mut order, sizes.len())?;
-    order.extend((0..sizes.len() as u32).filter(|&v| sizes[v as usize] > 0.0));
+    // Also those on collapsed triangles only, which measured nothing.
+    order.extend((0..sizes.len() as u32).filter(|&v| mesh.corner_count(v) > 0));
     // `+ 0.0` folds -0 onto 0: seams are recognised by exact coincidence.
     let key = |v: u32| positions[v as usize].map(|x| (x + 0.0).to_bits());
     order.sort_unstable_by_key(|&v| key(v));
