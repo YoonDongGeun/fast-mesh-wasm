@@ -2,10 +2,10 @@
 // than an angle, or everything that hangs together with it.
 import type { MeshHandle } from "fast-mesh-wasm";
 import type { ToolInput } from "fast-mesh-wasm/editor";
-import { ShowcaseTool } from "../../../editor-core/showcase-tool";
+import { EditorTool } from "../../../editor-core/editor-tool";
 import type { FaceSelectTool } from "./face-select-tool";
 
-abstract class RegionTool<TState extends object = object> extends ShowcaseTool<TState> {
+abstract class RegionTool<TState extends object = object> extends EditorTool<TState> {
   override readonly viewport = { takesClicks: true, hidesGizmo: true, crosshair: true, gizmoKeysLeave: true };
   override readonly input: ToolInput = {
     onTap: (sample) => {

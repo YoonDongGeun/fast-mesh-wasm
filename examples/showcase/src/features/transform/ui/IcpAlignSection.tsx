@@ -1,89 +1,30 @@
-// Rigid ICP registration section for `AlignPanel`: moving/fixed pickers,
-// quick action cards, advanced ICP parameters, and run/report readout.
-import type { MeshHandle, RegisterResult } from "fast-mesh-wasm";
-import { useState } from "react";
-import type { Item } from "../../../editor-core/document/editor-document";
-import { useEditor, useStoreSlice } from "../../../editor-core/react";
+// Which mesh moves onto which, and rigid ICP from where they are, with its
+// settings: Coarse + ICP goes by those too.
+import type { MeshHandle } from "fast-mesh-wasm";
+import { useCommandRunner, useDocument, useEditor, useTool, useToolPanel, useView } from "../../../editor-core/react";
 import { Icon } from "../../../shared/ui/Icons";
 import { LengthInput } from "../../../shared/ui/LengthInput";
-import { formatLength, type LengthUnit } from "../../../shared/ux/units";
+import { ReportLine } from "../../../shared/ui/ReportLine";
+import { AlignTool } from "../tools/align-tool";
+import { formatDistance } from "../ux/align-tools";
 
-const length = (mm: number, units: LengthUnit) => (Number.isFinite(mm) ? formatLength(mm, units) : "Infinity");
-const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+export function IcpAlignSection() {
+  const { document } = useEditor();
+  const tool = useTool(AlignTool);
+  const { icp: fit, maxDistance, maxIterations, overlap, report } = useToolPanel(tool);
+  const { activeId, busy } = useCommandRunner();
+  const items = useDocument((s) => s.items);
+  const units = useView((s) => s.units);
+  const { icp, coarseIcp } = tool.commands;
 
-export interface IcpAlignSectionProps {
-  items: readonly Item[];
-  units: LengthUnit;
-  resolvedMoving: MeshHandle | null;
-  resolvedFixed: MeshHandle | null;
-  movingLocked: boolean;
-  anyBusy: boolean;
-  runnerBusy: boolean;
-  canMulti: boolean;
-  onRunMulti: () => void;
-  onBusyChange: (busy: boolean) => void;
-}
-
-export function IcpAlignSection(props: IcpAlignSectionProps) {
-  const {
-    items,
-    units,
-    resolvedMoving,
-    resolvedFixed,
-    movingLocked,
-    anyBusy,
-    runnerBusy,
-    canMulti,
-    onRunMulti,
-    onBusyChange,
-  } = props;
-  const editor = useEditor();
-  const transformState = editor.commands.transform.state;
-  const maxIterations = useStoreSlice(transformState, (s) => s.maxIterations);
-  const overlap = useStoreSlice(transformState, (s) => s.overlap);
-  const maxDistance = useStoreSlice(transformState, (s) => s.maxDistance);
-
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<RegisterResult | null>(null);
-
-  const indexOf = (mesh: unknown) => items.findIndex((i) => i.mesh === mesh);
-  const canRun =
-    !anyBusy &&
-    resolvedMoving !== null &&
-    resolvedFixed !== null &&
-    resolvedMoving !== resolvedFixed &&
-    editor.commands.transform.icpAlign.canExecute({ moving: resolvedMoving, fixed: resolvedFixed });
-
-  const runIcp = async () => {
-    if (!canRun || resolvedMoving === null || resolvedFixed === null) return;
-    setBusy(true);
-    onBusyChange(true);
-    setError(null);
-    const prevError = editor.runner.getSnapshot().lastError;
-    try {
-      const r = await editor.commands.transform.icpAlign.execute({
-        moving: resolvedMoving,
-        fixed: resolvedFixed,
-        maxIterations: Math.max(1, Math.round(maxIterations)),
-        overlap: Math.max(0.05, Math.min(1, overlap)),
-        maxDistance: maxDistance > 0 ? maxDistance : undefined,
-      });
-      if (r !== undefined) {
-        setResult(r);
-      } else {
-        const nextError = editor.runner.getSnapshot().lastError;
-        if (nextError !== null && nextError !== prevError && nextError.id === "transform:icp-align") {
-          setError(nextError.message);
-        }
-      }
-    } catch (e) {
-      setError(errorText(e));
-    } finally {
-      setBusy(false);
-      onBusyChange(false);
-    }
-  };
+  const indexOf = (mesh: MeshHandle | undefined) => String(items.findIndex((item) => item.mesh === mesh));
+  const meshAt = (index: string) => items[Number(index)]?.mesh ?? null;
+  const options = (role: string) =>
+    items.map((item, index) => (
+      <option key={item.id} value={String(index)}>
+        {item.name} ({role})
+      </option>
+    ));
 
   return (
     <>
@@ -93,15 +34,11 @@ export function IcpAlignSection(props: IcpAlignSectionProps) {
           <select
             aria-label="Moving mesh"
             data-align-moving
-            value={resolvedMoving === null ? "" : String(indexOf(resolvedMoving))}
-            disabled={anyBusy}
-            onChange={(e) => editor.document.setAlignPair({ moving: items[Number(e.currentTarget.value)]?.mesh ?? null })}
+            value={indexOf(tool.pair?.item.mesh)}
+            disabled={busy}
+            onChange={(e) => document.setAlignPair({ moving: meshAt(e.currentTarget.value) })}
           >
-            {items.map((it, idx) => (
-              <option key={it.id} value={String(idx)}>
-                {it.name} (moving)
-              </option>
-            ))}
+            {options("moving")}
           </select>
         </div>
         <div className="picker">
@@ -109,15 +46,11 @@ export function IcpAlignSection(props: IcpAlignSectionProps) {
           <select
             aria-label="Fixed mesh"
             data-align-fixed
-            value={resolvedFixed === null ? "" : String(indexOf(resolvedFixed))}
-            disabled={anyBusy}
-            onChange={(e) => editor.document.setAlignPair({ fixed: items[Number(e.currentTarget.value)]?.mesh ?? null })}
+            value={indexOf(tool.pair?.fixed)}
+            disabled={busy}
+            onChange={(e) => document.setAlignPair({ fixed: meshAt(e.currentTarget.value) })}
           >
-            {items.map((it, idx) => (
-              <option key={it.id} value={String(idx)}>
-                {it.name} (fixed)
-              </option>
-            ))}
+            {options("fixed")}
           </select>
         </div>
 
@@ -127,18 +60,18 @@ export function IcpAlignSection(props: IcpAlignSectionProps) {
             type="button"
             className="primary visual-action-card"
             data-align-run
-            disabled={!canRun || anyBusy}
-            onClick={() => void runIcp()}
+            disabled={!icp.canExecute()}
+            onClick={() => void icp.execute()}
           >
             <Icon name="target" size={16} />
-            <span>{busy || runnerBusy ? "Aligning…" : "Auto ICP Align"}</span>
+            <span>{activeId === icp.id ? "Aligning…" : "Auto ICP Align"}</span>
           </button>
           <button
             type="button"
             className="visual-action-card"
             data-align-card="coarse-icp"
-            disabled={!canMulti || anyBusy || movingLocked}
-            onClick={onRunMulti}
+            disabled={!coarseIcp.canExecute()}
+            onClick={() => void coarseIcp.execute()}
           >
             <Icon name="wand" size={16} />
             <span>Coarse + ICP</span>
@@ -158,11 +91,9 @@ export function IcpAlignSection(props: IcpAlignSectionProps) {
                 aria-label="Max iterations"
                 data-align-iterations
                 value={maxIterations}
-                disabled={anyBusy}
+                disabled={busy}
                 onChange={(e) =>
-                  editor.commands.transform.patch({
-                    maxIterations: Math.max(1, Math.round(Number(e.currentTarget.value) || 1)),
-                  })
+                  tool.set({ maxIterations: Math.max(1, Math.round(Number(e.currentTarget.value) || 1)) })
                 }
               />
             </label>
@@ -176,11 +107,9 @@ export function IcpAlignSection(props: IcpAlignSectionProps) {
                 aria-label="Expected overlap"
                 data-align-overlap
                 value={overlap}
-                disabled={anyBusy}
+                disabled={busy}
                 onChange={(e) =>
-                  editor.commands.transform.patch({
-                    overlap: Math.max(0.05, Math.min(1, Number(e.currentTarget.value) || 1)),
-                  })
+                  tool.set({ overlap: Math.max(0.05, Math.min(1, Number(e.currentTarget.value) || 1)) })
                 }
               />
             </label>
@@ -193,28 +122,23 @@ export function IcpAlignSection(props: IcpAlignSectionProps) {
               min={0}
               mm={maxDistance}
               unit={units}
-              onMm={(mm) => editor.commands.transform.patch({ maxDistance: Math.max(0, mm) })}
+              onMm={(mm) => tool.set({ maxDistance: Math.max(0, mm) })}
             />
           </label>
         </details>
       </div>
 
-      {error !== null ? (
-        <p className="report error" data-align-error>
-          {error}
-        </p>
-      ) : null}
-
-      {result !== null ? (
+      <ReportLine report={report} of={[icp]} />
+      {fit !== null ? (
         <div className="report" data-align-report>
           <div>
-            <strong>Status:</strong> <span data-align-status>{result.status}</span> (
-            {result.converged ? "converged" : "not converged"})
+            <strong>Status:</strong> <span data-align-status>{fit.status}</span> (
+            {fit.converged ? "converged" : "not converged"})
           </div>
           <div>
-            <strong>RMSE:</strong> <span data-align-rmse>{length(result.rmse, units)}</span>
+            <strong>RMSE:</strong> <span data-align-rmse>{formatDistance(fit.rmse, units)}</span>
             {" · "}
-            <strong>Iterations:</strong> <span data-align-iters>{result.iterations}</span>
+            <strong>Iterations:</strong> <span data-align-iters>{fit.iterations}</span>
           </div>
         </div>
       ) : null}

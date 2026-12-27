@@ -7,7 +7,7 @@ import { useThree } from "@react-three/fiber";
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { useEditor } from "../../../editor-core/react";
-import { toolViewport } from "../../../editor-core/showcase-tool";
+import { toolViewport } from "../../../editor-core/editor-tool";
 import type { VolumePayload } from "../../../io/protocol";
 import { useInputSlot } from "../../../viewport/ux/use-input-slot";
 import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";

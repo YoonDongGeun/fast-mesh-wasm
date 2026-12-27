@@ -1,7 +1,5 @@
 // The panel of the open tool, floating on the right of the viewport. Nothing
 // shows without one, so the viewport stays wide open.
-import { useScene } from "fast-mesh-wasm/react";
-import type { SceneStore } from "fast-mesh-wasm/store";
 import type { ReactNode } from "react";
 import { useEditor, useStoreSlice, useView } from "../../editor-core/react";
 import type { GizmoMode } from "../../editor-core/state/types";
@@ -30,7 +28,6 @@ import { Icon } from "../../shared/ui/Icons";
 
 interface PanelContext {
   readonly scene: EditorContextProps["engine"]["scene"];
-  readonly store: SceneStore;
   readonly mode: GizmoMode;
   readonly onMode: (mode: GizmoMode) => void;
 }
@@ -59,13 +56,13 @@ const PANELS: Readonly<Record<PanelToolId, (c: PanelContext) => ReactNode>> = {
   deform: () => <DeformPanel />,
   align: () => <AlignPanel />,
   collision: (c) => <CollisionPanel scene={c.scene} />,
-  points: (c) => <PointsPanel store={c.store} />,
+  points: () => <PointsPanel />,
   inspect: (c) => <MeasurePanel scene={c.scene} />,
   inspectSection: (c) => <SectionPanel scene={c.scene} />,
   inspectMaps: () => <ColorMapsPanel />,
   inspectMetrology: () => <MetrologyPanel />,
   buildPlate: () => <BuildPlatePanel />,
-  export: (c) => <ExportPanel scene={c.scene} />,
+  export: () => <ExportPanel />,
 };
 
 /** The tool whose panel shows; `null` while there is none, it is hidden, or the open tool is a dialog. */
@@ -76,7 +73,6 @@ export function useShownPanel(): PanelToolId | null {
 }
 
 export function ToolDrawer({ editor, engine }: EditorContextProps) {
-  const store = useScene();
   const mode = useView((s) => s.gizmoMode);
   const tool = useShownPanel();
   if (tool === null) {
@@ -104,7 +100,6 @@ export function ToolDrawer({ editor, engine }: EditorContextProps) {
       <div className="tool-drawer-body">
         {PANELS[tool]({
           scene: engine.scene,
-          store,
           mode,
           onMode: (next) => editor.showGizmo(next),
         })}

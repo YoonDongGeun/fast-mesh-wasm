@@ -1,42 +1,41 @@
-// The command palette's placement and alignment entries (#256, #253): those that
-// need clicks open their tool for them, the others run at once.
+// The command palette's placement and alignment entries (#256, #253). They are on the
+// first screen, the tools are not: an entry opens its tool, and has it do the rest.
 import { type CommandPaletteItem, type Editor, openToolWith } from "../../../editor-core";
-import { alignMeshes } from "../../../editor-core/commands/transform";
+import { mayChange } from "../../../editor-core/lock-guard";
+import type { AlignTool } from "../tools/align-tool";
 import type { PlacementTool } from "../tools/placement-tool";
+import { alignMeshes } from "./align-meshes";
 import type { PlacementWayId } from "./placement-ways";
 
 export function transformCommands(editor: Editor): CommandPaletteItem[] {
   const { document, runner, selectedItem, selectedMesh } = editor;
-  const { transform } = editor.commands;
-  const toAlign = alignMeshes(document.getSnapshot(), selectedMesh);
-  /** The tool runs it, as its panel's button does, so the panel says how it went. */
-  const place = (command: { canExecute(): boolean }, run: (tool: PlacementTool) => unknown) => ({
-    disabled: !command.canExecute(),
-    run: () => openToolWith<PlacementTool>(editor, "placement", (tool) => void run(tool)),
-  });
-  const align = (command: { canExecute(): boolean; execute(): unknown }) => ({
-    disabled: !command.canExecute(),
-    run: () => {
-      editor.openTool("align");
-      void command.execute();
-    },
+  const { busy } = runner;
+  const pair = alignMeshes(document.getSnapshot(), selectedMesh);
+  const cannotAlign = busy || pair === null || !mayChange(document.itemOf(pair.moving));
+
+  const place = (command: "center" | "bottom" | "applyTransform") => ({
+    disabled: busy || !mayChange(selectedItem),
+    run: () => openToolWith<PlacementTool>(editor, "placement", (tool) => void tool.commands[command].execute()),
   });
   const pick = (way: PlacementWayId) => ({
-    disabled: selectedItem === null || selectedItem.locked || runner.busy,
+    disabled: busy || !mayChange(selectedItem),
     run: () => editor.openTool("placement", way),
   });
+  const align = (command: "coarseIcp" | "detectSymmetry") => () =>
+    openToolWith<AlignTool>(editor, "align", (tool) => void tool.commands[command].execute());
+
   const entries: readonly Omit<CommandPaletteItem, "category">[] = [
     {
       id: "placement:origin-center",
       title: "Placement: Move Centre to Origin",
       keywords: "placement move origin centre center bounding box zero",
-      ...place(transform.moveToOriginCenter, (tool) => tool.toOrigin("center")),
+      ...place("center"),
     },
     {
       id: "placement:origin-bottom",
       title: "Placement: Move Bottom Centre to Origin",
       keywords: "placement move origin bottom floor base zero",
-      ...place(transform.moveToOriginBottom, (tool) => tool.toOrigin("bottom")),
+      ...place("bottom"),
     },
     {
       id: "placement:lay-flat",
@@ -60,26 +59,28 @@ export function transformCommands(editor: Editor): CommandPaletteItem[] {
       id: "placement:apply-transform",
       title: "Placement: Apply Transform",
       keywords: "placement apply bake freeze transform reset identity vertices",
-      ...place(transform.applyTransform, (tool) => tool.applyTransform()),
+      ...place("applyTransform"),
     },
     {
       id: "align:landmarks-pick",
       title: "Align: Pick Landmark Pairs",
       keywords: "align landmark pairs points pick correspond register",
-      disabled: toAlign === null || document.itemOf(toAlign.moving)?.locked !== false || runner.busy,
+      disabled: cannotAlign,
       run: () => editor.openTool("align", "landmarks"),
     },
     {
       id: "align:multistage-run",
       title: "Align: Coarse + ICP",
       keywords: "align register coarse icp multistage bounding box principal axes",
-      ...align(transform.multistageAlign),
+      disabled: cannotAlign,
+      run: align("coarseIcp"),
     },
     {
       id: "align:symmetry-detect",
       title: "Align: Detect Symmetry Plane",
       keywords: "align symmetry plane mirror reflect detect",
-      ...align(transform.detectSymmetry),
+      disabled: busy || document.getSnapshot().items.length === 0,
+      run: align("detectSymmetry"),
     },
   ];
   return entries.map((entry) => ({ ...entry, category: "Tool" }));

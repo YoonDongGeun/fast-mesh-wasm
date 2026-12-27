@@ -12,7 +12,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Engine } from "../src/app/App";
 import { EditorProvider } from "../src/editor-core/react";
 
-vi.mock("../src/app/ux/feature-chunks", () => ({ preloadTab: () => {} }));
+vi.mock("../src/app/ux/feature-chunks", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/app/ux/feature-chunks")>()),
+  preloadTab: () => {},
+}));
 import { MeshTopTools, MeshToolStrip } from "../src/editors/mesh/MeshToolStrip";
 import { ViewportQuickBar } from "../src/editors/mesh/ViewportQuickBar";
 import { CollisionPanel } from "../src/features/collision/ui/CollisionPanel";
@@ -111,7 +114,7 @@ describe("Shell, CommandPalette & Lazy Wasm Safety", () => {
               createElement(FaceSelectionMarquee),
               createElement(SelectPanel),
               createElement(DeformPanel),
-              createElement(PointsPanel, { store }),
+              createElement(PointsPanel),
               createElement(ModelingPanel),
               createElement(CollisionPanel, { scene: mockScene }),
               createElement(MeasurePanel, { scene: mockScene }),

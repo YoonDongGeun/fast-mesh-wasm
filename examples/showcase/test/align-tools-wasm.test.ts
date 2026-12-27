@@ -30,7 +30,7 @@ import { bounds } from "../src/io/mesh-data";
 import type { LandmarkSet } from "../src/shared/domain/align-types";
 import { worldPoint } from "../src/shared/domain/placement-math";
 import { localHitPoint } from "../src/engine/ops/surface-raycast";
-import { asEdit, createTestEditor } from "./helpers/editor-harness";
+import { asTransaction, createTestEditor } from "./helpers/editor-harness";
 
 const DEMO_TIMEOUT_MS = 60_000;
 const cleanups: (() => void)[] = [];
@@ -115,7 +115,7 @@ describe("align tools on the demo meshes (Scene)", () => {
     const copy = movedCopy(store, editor, demos[0], rotZ(0.6), [3, -2, 1]);
     scene.clearHistory();
     const set = pairsAt(scene, copy, demos[0], [10, 4000, 9000, 15000]);
-    const r = await asEdit(editor, () =>
+    const r = await asTransaction(editor, () =>
       runLandmarkAlign({
         store,
         moving: copy.mesh,
@@ -143,7 +143,7 @@ describe("align tools on the demo meshes (Scene)", () => {
     ] as const) {
       const copy = movedCopy(store, editor, source, [...rotation], [2.5, 1.5, -1]);
       scene.clearHistory();
-      const { coarse, fine } = await asEdit(editor, () =>
+      const { coarse, fine } = await asTransaction(editor, () =>
         runMultistageAlign({
           store,
           moving: copy.mesh,
@@ -169,7 +169,7 @@ describe("align tools on the demo meshes (Scene)", () => {
     const moving = demos[1];
     store.setPlacement(moving.mesh, { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [50, 0, 0] });
     scene.clearHistory();
-    const { coarse, fine } = await asEdit(editor, () =>
+    const { coarse, fine } = await asTransaction(editor, () =>
       runMultistageAlign({
         store,
         moving: moving.mesh,
@@ -275,7 +275,7 @@ describe("align tools on the demo meshes (WorkerScene)", () => {
     await settle(store);
 
     const set = pairsAt(scene, copy, demos[1], [5, 3000, 7000, 11000]);
-    await asEdit(editor, () =>
+    await asTransaction(editor, () =>
       runLandmarkAlign({
         store,
         moving: copy.mesh,
@@ -290,7 +290,7 @@ describe("align tools on the demo meshes (WorkerScene)", () => {
     await settle(store);
     expect(scene.placement(copy.mesh).translation).toEqual([2, 0, 1]);
 
-    const { fine } = await asEdit(editor, () =>
+    const { fine } = await asTransaction(editor, () =>
       runMultistageAlign({
         store,
         moving: copy.mesh,

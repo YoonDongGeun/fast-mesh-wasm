@@ -330,7 +330,7 @@ describe("select panel criteria wiring", () => {
     const container = mount(editor);
     const q = <T extends Element>(sel: string) => container.querySelector<T>(sel)!;
     const selected = () => [...(editor.document.getSnapshot().selectedFaces[item.id] ?? [])];
-    const report = () => container.querySelector("[data-select-report]")?.textContent ?? "";
+    const report = () => container.querySelector("[data-tool-report]")?.textContent ?? "";
     const runCriterion = async (expected: number[]) => {
       const button = q<HTMLButtonElement>('[data-select-action="by-criterion"]');
       click(button);
@@ -342,7 +342,7 @@ describe("select panel criteria wiring", () => {
     // Overhangs with +Z up: the bottom.
     change(q<HTMLSelectElement>("[data-select-criterion]"), "overhang");
     await runCriterion([0, 1]);
-    expect(report()).toMatch(/Overhangs: 2 faces matched \(2 selected\)/);
+    expect(report()).toBe("Overhangs: 2 faces found, 2 selected");
 
     // Add the top (build direction -Z).
     click(q('[data-select-combine="add"]'));
@@ -382,7 +382,7 @@ describe("select panel criteria wiring", () => {
     click(expand);
     await settle(() => !expand.disabled);
     expect(selected()).toEqual(Array.from({ length: 12 }, (_, t) => t));
-    expect(report()).toMatch(/Expanded to components \(12 faces\)/);
+    expect(report()).toBe("Expand to components: 12 faces selected");
   });
 
   it("reads the area threshold in the display unit and reports failures", async () => {
@@ -407,7 +407,7 @@ describe("select panel criteria wiring", () => {
     change(q<HTMLSelectElement>("[data-select-criterion]"), "contact");
     click(button);
     await settle(() => !button.disabled);
-    expect(container.querySelector("[data-select-report]")?.textContent).toMatch(/No other visible mesh/);
+    expect(container.querySelector("[data-tool-report]")?.textContent).toMatch(/No other visible mesh/);
     expect(selected().length).toBe(12);
   });
 });

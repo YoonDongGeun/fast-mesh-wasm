@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // The History rows follow the engine's undo history: a row per step, named by
-// its edit, the cursor moved by undo and redo, and the bar that jumps between
+// its transaction, the cursor moved by undo and redo, and the bar that jumps between
 // them.
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -53,13 +53,13 @@ afterEach(() => {
 
 const moveTo = (x: number) => store.setPlacement(mesh, { translation: [x, 0, 0], rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1] });
 const x = () => scene.placement(mesh).translation[0];
-/** An edit named `label` that moves the mesh to `to`. */
+/** A transaction named `label` that moves the mesh to `to`. */
 const edit = (label: string, to: number, detail?: string) => editor.runner.runSync({ label, detail }, () => moveTo(to));
 const history = () => editor.view.getSnapshot().historyStack;
 const rows = () => history().steps.map(({ label, detail }) => [label, detail]);
 
 describe("the History rows", () => {
-  it("are the steps, named by their edits, and the cursor follows undo and redo", () => {
+  it("are the steps, named by their transactions, and the cursor follows undo and redo", () => {
     edit("Move", 1, "Skull");
     edit("Arrange on Plate", 2);
     expect(rows()).toEqual([["Move", "Skull"], ["Arrange on Plate", undefined]]);
@@ -75,7 +75,7 @@ describe("the History rows", () => {
     expect(history().cursor).toBe(2);
   });
 
-  it("show a step that went past the edits too, so that undo and the rows agree", () => {
+  it("show a step that went past the transactions too, so that undo and the rows agree", () => {
     moveTo(1);
     expect(rows()).toEqual([["Edit", undefined]]);
   });

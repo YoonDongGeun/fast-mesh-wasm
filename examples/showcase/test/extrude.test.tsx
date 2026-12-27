@@ -226,7 +226,7 @@ async function setValue(el: HTMLInputElement | HTMLSelectElement | null, value: 
   });
 }
 
-const reportOf = (panel: Element) => panel.querySelector("[data-extrude-report]");
+const reportOf = (panel: Element) => panel.querySelector('[data-tool-report^="Extrude"]');
 
 describe("the Extrude section", () => {
   it("extrudes the active mesh's selected faces, which stay selected, as one undo step", async () => {

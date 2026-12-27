@@ -14,13 +14,13 @@ import {
 import type { EditorDocumentSnapshot, Item } from "./document/types";
 import type { Editor } from "./editor";
 import {
-  type ShowcaseTool,
-  type ShowcaseToolBox,
+  type EditorTool,
+  type EditorToolBox,
   toolHint,
   toolTarget,
   type ToolViewport,
   toolViewport,
-} from "./showcase-tool";
+} from "./editor-tool";
 import type { EditorViewSnapshot } from "./state/editor-view";
 import type { ToolId, ToolMap } from "./tool-catalog";
 
@@ -64,16 +64,42 @@ export function useView<S>(select: (snap: EditorViewSnapshot) => S): S {
   return useStoreSlice(useEditor().view, select);
 }
 
+/** The selected mesh. */
+export function useSelectedItem(): Item | null {
+  const mesh = useStoreSlice(useEditor().store, (s) => s.selection);
+  return useDocument(({ items }) => items.find((item) => item.mesh === mesh) ?? null);
+}
+
+/** The mesh the panels are about: the selected one, or else the first. */
+export function useWorkItem(): Item | null {
+  const first = useDocument(({ items }) => items[0] ?? null);
+  return useSelectedItem() ?? first;
+}
+
 /**
  * The tool of this class. For the panel and the layers of a tool it is always
- * there: they come with the same code. To follow its settings, `useStoreSlice(tool, …)`.
+ * there: they come with the same code. Its panel follows it by `useToolPanel`,
+ * a layer by `useStoreSlice(tool, …)`.
  */
-export function useTool<T extends ShowcaseTool>(type: ToolClass<T>): T {
+export function useTool<T extends EditorTool>(type: ToolClass<T>): T {
   const tool = useEditor().toolbox.get(type);
   if (tool === null) {
     throw new Error(`the tool of ${type.name} is not in the editor's toolbox`);
   }
   return tool;
+}
+
+/**
+ * The state of a tool, for the panel of it. That is drawn again also when the
+ * document, the selection or the runner changes: those are what the tool goes
+ * by when it says what it works on, and whether its commands are of use.
+ */
+export function useToolPanel<S>(tool: ReadableStore<S>): S {
+  const editor = useEditor();
+  useDocument((s) => s);
+  useStoreSlice(editor.store, (s) => s.selection);
+  useCommandRunner(editor);
+  return useStoreSlice(tool, (s) => s);
 }
 
 /** Which sub-tool of `tool` is on; `null` for none, and while another tool is open. */
@@ -99,7 +125,7 @@ export function useToolTarget(): MeshHandle | null {
 }
 
 /** What the present tool says, as it says it now: `read` must return the same for as long as nothing changed. */
-function usePresentTool<S>(read: (toolbox: ShowcaseToolBox) => S): S {
+function usePresentTool<S>(read: (toolbox: EditorToolBox) => S): S {
   const { document, store, toolbox } = useEditor();
   const on = useStoreSlice(toolbox, (s) => s);
   const subscribe = useCallback(
@@ -118,7 +144,7 @@ function usePresentTool<S>(read: (toolbox: ShowcaseToolBox) => S): S {
 export function useUnlock(): ((item: Item) => void) | null {
   const editor = useEditor();
   const { busy } = useCommandRunner(editor);
-  return busy ? null : (item) => editor.commands.scene.setLocked.execute(false, [item.mesh]);
+  return busy ? null : (item) => editor.commands.setLocked.execute(false, [item.mesh]);
 }
 
 /** Subscribes to `editor.runner` state (falling back to idle when `editor` is absent). */

@@ -1,8 +1,15 @@
-// Create a shape (#259): the dialog's shape, and the preview of it in the
-// viewport while the dialog is open.
-import type { PrimitiveShapeKind } from "fast-mesh-wasm";
+// Create a shape (#259): the dialog's shape, the preview of it in the viewport
+// while the dialog is open, and adding it to the scene.
+import type { PrimitiveMesh, PrimitiveShape, PrimitiveShapeKind } from "fast-mesh-wasm";
 import type { Editor } from "../../../editor-core/editor";
-import { ShowcaseTool } from "../../../editor-core/showcase-tool";
+import { EditorTool } from "../../../editor-core/editor-tool";
+import {
+  ADD_MESH,
+  addPrimitive,
+  allLanded,
+  type CreatePlacement,
+  generateShape,
+} from "../../../engine/ops/create-mesh";
 import type { ShapePreview } from "../../../shared/domain/shape-preview";
 
 export interface CreateState {
@@ -13,8 +20,31 @@ export interface CreateState {
   readonly preview: ShapePreview | null;
 }
 
-export class CreateTool extends ShowcaseTool<CreateState> {
+/** A shape for the scene, and where and as what it lands. */
+export interface ShapeToAdd {
+  readonly shape: PrimitiveShape;
+  readonly place: CreatePlacement;
+  /** The mesh of the shape, if there is one already. */
+  readonly built?: PrimitiveMesh;
+}
+
+export class CreateTool extends EditorTool<CreateState> {
   readonly id = "create";
+  override readonly commands = {
+    create: this.command({
+      label: ADD_MESH,
+      on: (_state, wanted: ShapeToAdd) => wanted,
+      detail: ({ place }) => place.name,
+      changes: () => [],
+      run: async ({ shape, place, built }) => {
+        const { store, document } = this.editor;
+        const mesh = built ?? (await generateShape(store.scene, shape));
+        const added = addPrimitive(store, document, mesh, place);
+        await allLanded(store, document, [added]);
+        return { value: added };
+      },
+    }),
+  };
 
   constructor(editor: Editor) {
     super(editor, { kind: "box", session: 0, preview: null });
@@ -22,6 +52,7 @@ export class CreateTool extends ShowcaseTool<CreateState> {
 
   override onOpen(signal: AbortSignal): void {
     super.onOpen(signal);
+    this.clearReport();
     this.startWith(this.getSnapshot().kind);
   }
 

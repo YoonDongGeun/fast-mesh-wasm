@@ -1,6 +1,8 @@
-// A tool of an editor: what it is set to, the sub-tools it has, and what it
-// does with the pointer while it is on. The `ToolBox` turns it on and off.
+// A tool of an editor: what it is set to, the sub-tools it has, what it does
+// with the pointer while it is on, and its commands. The `ToolBox` turns it on
+// and off.
 // Zero React, DOM, Three.js, or WebAssembly glue imports.
+import type { EditorCommand } from "./command-runner.js";
 import { ExternalStore } from "./external-store.js";
 import type { InteractionHandler } from "./pointer-router.js";
 
@@ -23,6 +25,8 @@ export abstract class Tool<TState extends object = object> extends ExternalStore
    * With sub-tools, the pointer comes here only while one of them is on, and to that one first.
    */
   readonly input: ToolInput | null = null;
+  /** What it does when it is told to, by name: for its panel's buttons, and for whoever goes through the tools. */
+  readonly commands: Readonly<Record<string, EditorCommand<never[], unknown>>> = {};
 
   /** Which sub-tool to start with. `last` was on when the tool was left the last time. */
   initialSubTool(last: string | null): string | null {

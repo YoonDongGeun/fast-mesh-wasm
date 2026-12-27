@@ -1,23 +1,17 @@
 // Print Prep — Drain Hole section of the Modeling & Resampling panel (#236):
 // the numbers of `DrainTool`, and its two ways to punch.
-import { useEditor, useStoreSlice, useSubTool, useTool } from "../../../editor-core/react";
-import type { Item } from "../../../editor-core/document/types";
+import { useEditor, useSubTool, useTool, useToolPanel } from "../../../editor-core/react";
 import { LengthInput } from "../../../shared/ui/LengthInput";
+import { ReportLine } from "../../../shared/ui/ReportLine";
 import { ScrubInput } from "../../../shared/ui/ScrubInput";
-import type { LengthUnit } from "../../../shared/ux/units";
 import { DrainTool } from "../tools/drain-tool";
-import { PrintPrepReport } from "./PrintPrepReport";
+import type { ModelingSectionProps } from "./modeling-section";
 
-export function ModelingDrainSection(props: {
-  activeItem: Item | null;
-  units: LengthUnit;
-  disabled: boolean;
-  showHeading: boolean;
-}) {
-  const { activeItem, units, disabled, showHeading } = props;
+export function ModelingDrainSection({ units, disabled, showHeading }: ModelingSectionProps) {
   const editor = useEditor();
   const tool = useTool(DrainTool);
-  const drain = useStoreSlice(tool, (s) => s);
+  const drain = useToolPanel(tool);
+  const { punch } = tool.commands;
   const picking = useSubTool("drain") !== null;
   return (
     <div className="op modeling-card" data-modeling-drain-section>
@@ -98,18 +92,14 @@ export function ModelingDrainSection(props: {
         </button>
         <button
           type="button"
-          disabled={disabled || activeItem?.locked}
+          disabled={disabled || !punch.canExecute()}
           data-modeling-drain-center
-          onClick={() => {
-            if (activeItem !== null) {
-              void tool.punchCenter(activeItem);
-            }
-          }}
+          onClick={() => void punch.execute()}
         >
           Punch at Center
         </button>
       </div>
-      <PrintPrepReport label="Drain Hole" report={drain.report} />
+      <ReportLine report={drain.report} />
     </div>
   );
 }

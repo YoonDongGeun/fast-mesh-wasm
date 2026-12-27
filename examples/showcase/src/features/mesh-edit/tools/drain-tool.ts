@@ -1,8 +1,8 @@
 // The drain hole (#236): punched where a surface is clicked, or through the
 // middle of the top. Its numbers stay as they were left.
-import type { Item } from "../../../editor-core/document/types";
+import type { MeshHandle } from "fast-mesh-wasm";
 import type { Editor } from "../../../editor-core/editor";
-import { ShowcaseTool } from "../../../editor-core/showcase-tool";
+import { EditorTool } from "../../../editor-core/editor-tool";
 import {
   DEFAULT_DRAIN,
   describeDrainResult,
@@ -11,24 +11,33 @@ import {
   findCenterSurfaceHit,
 } from "../ux/drain-hole";
 import type { SurfacePoint } from "../ux/surface-orientation";
-import { SurfaceClickTool } from "./surface-click-tool";
+import { type SurfaceClick, SurfaceClickTool } from "./surface-click-tool";
 
-export interface DrainState extends DrainParams {
-  /** How the last hole went. */
-  readonly report: { readonly text: string; readonly error: boolean } | null;
-}
-
-export class DrainTool extends ShowcaseTool<DrainState> {
+export class DrainTool extends EditorTool<DrainParams> {
   readonly id = "drain";
   readonly hole = new SurfaceClickTool(this.editor, {
     id: "drainHole",
     hint: "Click mesh surface to punch drain hole · Esc disarms",
-    press: (item, at) => void this.#punch(item, at),
+    press: (click) => void this.commands.punch.execute(click),
   });
   override readonly subTools = [this.hole];
+  override readonly commands = {
+    /** Where a surface was clicked, or through the middle of the top of the mesh. */
+    punch: this.command({
+      label: "Drain Hole",
+      on: (_params, click?: SurfaceClick) => click ?? (this.workItem && { item: this.workItem, at: null }),
+      run: async ({ item: { mesh, name }, at }, params) => {
+        const { store, document: app } = this.editor;
+        const { point: hitPoint, normal: hitNormal } = at === null ? await this.#topOf(mesh) : at();
+        const target = { target: mesh, targetName: name, hitPoint, hitNormal };
+        const done = await executeDrainHoleAtHit({ store, app, ...target, params });
+        return { value: done, text: describeDrainResult(done) };
+      },
+    }),
+  };
 
   constructor(editor: Editor) {
-    super(editor, { ...DEFAULT_DRAIN, report: null });
+    super(editor, DEFAULT_DRAIN);
   }
 
   /** A click changes a mesh at once: none is waited for until it is asked for. */
@@ -38,7 +47,7 @@ export class DrainTool extends ShowcaseTool<DrainState> {
 
   override onOpen(signal: AbortSignal): void {
     super.onOpen(signal);
-    this.patch({ report: null });
+    this.clearReport();
   }
 
   set(change: Partial<DrainParams>): void {
@@ -52,30 +61,11 @@ export class DrainTool extends ShowcaseTool<DrainState> {
     });
   }
 
-  /** Punches through the middle of the top. */
-  punchCenter(item: Item): Promise<void> {
-    return this.#punch(item, async () => {
-      const at = await findCenterSurfaceHit(this.scene, item.mesh);
-      if (at === null) {
-        throw new Error("Could not find a surface point on the active mesh.");
-      }
-      return at;
-    });
-  }
-
-  async #punch({ mesh, name }: Item, where: () => SurfacePoint | Promise<SurfacePoint>): Promise<void> {
-    const { document, runner, store } = this.editor;
-    const params = this.getSnapshot();
-    const onError = (err: unknown) =>
-      this.patch({ report: { text: err instanceof Error ? err.message : String(err), error: true } });
-    const text = await runner.run({ label: "Drain Hole", detail: name, changes: [mesh], onError }, async () => {
-      const { point, normal } = await where();
-      const targetName = document.itemOf(mesh)?.name ?? name;
-      const at = { target: mesh, targetName, hitPoint: point, hitNormal: normal };
-      return describeDrainResult(await executeDrainHoleAtHit({ store, app: document, ...at, params }));
-    });
-    if (text !== undefined) {
-      this.patch({ report: { text, error: false } });
+  async #topOf(mesh: MeshHandle): Promise<SurfacePoint> {
+    const at = await findCenterSurfaceHit(this.scene, mesh);
+    if (at === null) {
+      throw new Error("Could not find a surface point on the active mesh.");
     }
+    return at;
   }
 }

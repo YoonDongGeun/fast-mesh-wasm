@@ -1,5 +1,5 @@
 // Paints the mask: the part of a mesh that the brushes leave as it is. It is no
-// change to the mesh, so no edit; what is painted holds until it is cleared.
+// change to the mesh, so no transaction; what is painted holds until it is cleared.
 import type { MeshHandle, Vec3 } from "fast-mesh-wasm";
 import type { Drag } from "../../../editor-core/drag-input";
 import { reflectCenters, toSymmetry } from "../ux/sculpt-brush";

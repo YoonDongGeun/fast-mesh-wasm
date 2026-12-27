@@ -1,14 +1,12 @@
-// The inspect maps section (#251): deviation from a reference mesh, overhangs
-// against a build direction, and triangle quality, as a colour map on the
-// selected mesh with its legend and readouts. Behaviour is in
-// `ux/use-inspect-maps.ts`, the math and wording in `ux/inspect-maps.ts`.
+// The inspect maps in the Color Maps panel (#251): deviation from a reference
+// mesh, overhangs against a build direction, and triangle quality, on the
+// selected mesh, with the legend and the readout of the one that shows.
+// `InspectMapsTool` finds them; the math and the wording are in `ux/inspect-maps.ts`.
 import type { MeshHandle } from "fast-mesh-wasm";
-import { useEffect, useMemo } from "react";
-import { COLORMAPS } from "../../../editor-core/commands/inspect";
-import type { Item } from "../../../editor-core/document/editor-document";
-import { useEditor } from "../../../editor-core/react";
+import { useMemo } from "react";
+import { useDocument, useSelectedItem, useTool, useToolPanel, useView } from "../../../editor-core/react";
 import { LengthInput } from "../../../shared/ui/LengthInput";
-import type { LengthUnit } from "../../../shared/ux/units";
+import { InspectMapsTool } from "../tools/inspect-maps-tool";
 import {
   type BuildDirectionSource,
   INSPECT_MAP_KINDS,
@@ -16,8 +14,8 @@ import {
   inspectMapReadoutLines,
   type QualityMapMetric,
   QUALITY_METRICS,
+  styleInspectMap,
 } from "../ux/inspect-maps";
-import { useInspectMaps } from "../ux/use-inspect-maps";
 import { FieldLegend } from "./FieldLegend";
 
 /** A typed number, or `null` for an empty or non-finite one (the input keeps its value). */
@@ -29,44 +27,24 @@ function typedNumber(text: string): number | null {
   return Number.isFinite(v) ? v : null;
 }
 
-export function InspectMapControls(props: {
-  items: readonly Item[];
-  selection: MeshHandle | null;
-  unit: LengthUnit;
-}) {
-  const { items, selection, unit } = props;
-  const editor = useEditor();
-  const maps = useInspectMaps(items, selection);
-  const { settings, report, style, busy, error, target, reference } = maps;
-  const nameOf = (m: MeshHandle | null) => (m === null ? null : (items.find((i) => i.mesh === m)?.name ?? null));
-  const mapped = report?.request.mesh ?? null;
-  const refExclude = mapped ?? target;
+export function InspectMapControls() {
+  const tool = useTool(InspectMapsTool);
+  const { settings, busy, error } = useToolPanel(tool);
+  const { reference, shownMap: report } = tool;
+  const items = useDocument((s) => s.items);
+  const item = useSelectedItem();
+  const unit = useView((s) => s.units);
+  const nameOf = (m: MeshHandle) => items.find((i) => i.mesh === m)?.name ?? null;
+  const mapped = report?.request.mesh ?? item?.mesh;
   const legend = useMemo(
-    () => (report !== null && style !== null ? inspectMapLegend(report, style, unit) : null),
-    [report, style, unit],
+    () => (report === null ? null : inspectMapLegend(report, styleInspectMap(report, settings), unit)),
+    [report, settings, unit],
   );
   const lines =
     report === null
       ? []
       : inspectMapReadoutLines(report, unit, report.kind === "deviation" ? nameOf(report.request.reference) : null);
   const needsReference = settings.kind === "deviation" && reference === null;
-
-  useEffect(() => {
-    if (legend === null || report === null) {
-      editor.document.setActiveColorbar(null);
-      return;
-    }
-    const meta = COLORMAPS.find((c) => c.id === legend.map) ?? COLORMAPS[0];
-    const title = INSPECT_MAP_KINDS.find((k) => k.kind === report.kind)?.label ?? "Color Map";
-    const verticalGradient = meta.gradient.replace("90deg", "to top");
-    editor.document.setActiveColorbar({
-      title,
-      unit: report.kind === "deviation" ? unit : report.kind === "overhang" ? "°" : "",
-      gradient: verticalGradient,
-      ticks: [legend.hi, legend.lo],
-      band: legend.band ?? null,
-    });
-  }, [editor, legend, report, unit]);
 
   return (
     <div className="op surface-field-panel" data-inspect-maps tabIndex={-1}>
@@ -80,7 +58,7 @@ export function InspectMapControls(props: {
             aria-pressed={settings.kind === k.kind}
             title={k.title}
             disabled={busy}
-            onClick={() => maps.update({ kind: k.kind })}
+            onClick={() => tool.setMap({ kind: k.kind })}
           >
             {k.label}
           </button>
@@ -99,13 +77,13 @@ export function InspectMapControls(props: {
               onChange={(e) => {
                 const picked = items[Number(e.currentTarget.value)]?.mesh;
                 if (picked !== undefined) {
-                  maps.update({ reference: picked });
+                  tool.setMap({ reference: picked });
                 }
               }}
             >
               {reference === null ? <option value="">No other mesh</option> : null}
               {items
-                .filter((it) => it.mesh !== refExclude)
+                .filter((it) => it.mesh !== mapped)
                 .map((it) => (
                   <option key={it.id} value={String(items.indexOf(it))}>
                     {it.name}
@@ -120,7 +98,7 @@ export function InspectMapControls(props: {
                 data-inspect-map-signed
                 checked={settings.signed}
                 disabled={busy}
-                onChange={(e) => maps.update({ signed: e.currentTarget.checked })}
+                onChange={(e) => tool.setMap({ signed: e.currentTarget.checked })}
               />
               Signed
             </label>
@@ -129,7 +107,7 @@ export function InspectMapControls(props: {
                 type="checkbox"
                 data-inspect-map-tolerance-on
                 checked={settings.toleranceOn}
-                onChange={(e) => maps.update({ toleranceOn: e.currentTarget.checked })}
+                onChange={(e) => tool.setMap({ toleranceOn: e.currentTarget.checked })}
               />
               Tolerance
             </label>
@@ -142,7 +120,7 @@ export function InspectMapControls(props: {
                 mm={settings.tolerance}
                 unit={unit}
                 disabled={!settings.toleranceOn}
-                onMm={(mm) => maps.update({ tolerance: Math.max(0, mm) })}
+                onMm={(mm) => tool.setMap({ tolerance: Math.max(0, mm) })}
               />
             </label>
           </div>
@@ -158,7 +136,7 @@ export function InspectMapControls(props: {
               data-inspect-map-build
               value={settings.buildFrom}
               disabled={busy}
-              onChange={(e) => maps.update({ buildFrom: e.currentTarget.value as BuildDirectionSource })}
+              onChange={(e) => tool.setMap({ buildFrom: e.currentTarget.value as BuildDirectionSource })}
             >
               <option value="worldZ">World +Z</option>
               <option value="viewUp">View up</option>
@@ -178,7 +156,7 @@ export function InspectMapControls(props: {
               onChange={(e) => {
                 const v = typedNumber(e.currentTarget.value);
                 if (v !== null) {
-                  maps.update({ criticalAngleDeg: Math.min(90, Math.max(0, v)) });
+                  tool.setMap({ criticalAngleDeg: Math.min(90, Math.max(0, v)) });
                 }
               }}
             />
@@ -196,7 +174,7 @@ export function InspectMapControls(props: {
               value={settings.metric}
               disabled={busy}
               title={QUALITY_METRICS.find((m) => m.metric === settings.metric)?.title}
-              onChange={(e) => maps.update({ metric: e.currentTarget.value as QualityMapMetric })}
+              onChange={(e) => tool.setMap({ metric: e.currentTarget.value as QualityMapMetric })}
             >
               {QUALITY_METRICS.map((m) => (
                 <option key={m.metric} value={m.metric} title={m.title}>
@@ -219,7 +197,7 @@ export function InspectMapControls(props: {
               onChange={(e) => {
                 const v = typedNumber(e.currentTarget.value);
                 if (v !== null && v >= 0) {
-                  maps.update({ threshold: v });
+                  tool.setMap({ threshold: v });
                 }
               }}
             />
@@ -231,9 +209,9 @@ export function InspectMapControls(props: {
         <button
           type="button"
           data-action="inspect-map-show"
-          disabled={busy || target === null || needsReference}
+          disabled={busy || item === null || needsReference}
           title="Colour the selected mesh by this map"
-          onClick={maps.show}
+          onClick={() => tool.showMap()}
         >
           {busy ? "Computing..." : "Show map"}
         </button>
@@ -242,14 +220,14 @@ export function InspectMapControls(props: {
           data-action="inspect-map-clear"
           disabled={report === null && !busy}
           title="Remove the map from its mesh"
-          onClick={maps.clear}
+          onClick={() => tool.clearMap()}
         >
           Clear
         </button>
       </div>
 
-      {target === null && report === null ? <p className="muted small">Select a mesh to map.</p> : null}
-      {needsReference && target !== null ? (
+      {item === null && report === null ? <p className="muted small">Select a mesh to map.</p> : null}
+      {needsReference && item !== null ? (
         <p className="muted small">Load a second mesh to measure the deviation against.</p>
       ) : null}
 

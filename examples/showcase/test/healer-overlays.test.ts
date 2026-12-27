@@ -1,7 +1,6 @@
 import type { Analysis } from "fast-mesh-wasm";
 import { describe, expect, it } from "vitest";
 import { buildSelectiveHealOps, formatHealerDelta } from "../src/features/mesh-repair/ux/mesh-healer";
-import type { AnalysisSummary } from "../src/features/mesh-repair/ux/repair-summary";
 import { buildHealerOverlayGroup, disposeHealerOverlayGroup } from "../src/features/mesh-repair/ui/healer-overlays";
 import {
   countHealerOverlays,
@@ -11,6 +10,7 @@ import {
   detectSliverTriangles,
   extractDefectHotspots,
 } from "../src/features/mesh-repair/ux/healer-defects";
+import type { AnalysisSummary } from "../src/shared/domain/repair-metrics";
 
 function makeAnalysis(partial: Partial<Analysis> = {}): Analysis {
   return {

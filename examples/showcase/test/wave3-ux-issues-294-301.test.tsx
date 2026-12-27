@@ -19,11 +19,11 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { init, Scene } from "../../../packages/fast-mesh-wasm/dist/web.js";
 import { ViewportColorbar } from "../src/editors/mesh/ViewportColorbar";
 import { ViewportQuickBar } from "../src/editors/mesh/ViewportQuickBar";
-import { ViewportSelectionBar } from "../src/editors/mesh/ViewportSelectionBar";
+import { ViewportSelectionBar } from "../src/features/select/ui/ViewportSelectionBar";
 import { VoxelEditorWorkspace } from "../src/editors/voxel/VoxelEditor";
 import { CollisionPanel } from "../src/features/collision/ui/CollisionPanel";
 import { EditorProvider } from "../src/editor-core/react";
-import { asEdit, createTestEditor } from "./helpers/editor-harness";
+import { asTransaction, createTestEditor } from "./helpers/editor-harness";
 import { ModelingPanel } from "../src/features/mesh-edit/ui/ModelingPanel";
 import { SegmentCutPanel } from "../src/features/mesh-edit/ui/SegmentCutPanel";
 import {
@@ -139,7 +139,7 @@ describe("#294 — 2-Point Segment & Cut (Line Split & Multi-Point Curvature / G
     const origTris = countLive(scene.views(item.mesh).indices());
     const plane = computeScreenLineCutPlane([0, -3, 0], [0, 3, 0], [0, 0, -1])!;
 
-    const { report, addedItem } = await asEdit(editor, () =>
+    const { report, addedItem } = await asTransaction(editor, () =>
       executeLineCut({ store, app: editor.document, item, plane, mode: "split", cap: true }),
     );
     expect(report.keptTriangles).toBeGreaterThan(0);
@@ -201,7 +201,7 @@ describe("#294 — 2-Point Segment & Cut (Line Split & Multi-Point Curvature / G
 
     // Split into 3 individual meshes in 1 atomic Undo step
     const { labels } = curvRes;
-    const created = await asEdit(editor, () =>
+    const created = await asTransaction(editor, () =>
       executeSeedSplit({ store, app: editor.document, item, seeds, labels, keepOriginal: false }),
     );
     expect(created.length).toBe(3);

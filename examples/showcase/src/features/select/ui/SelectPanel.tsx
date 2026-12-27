@@ -10,18 +10,18 @@ import {
   useStoreSlice,
   useSubTool,
   useTool,
+  useToolPanel,
   useUnlock,
-  useView,
 } from "../../../editor-core/react";
+import type { EditorCommand } from "../../../editor-core";
 import type { SubToolOf } from "../../../editor-core/tool-catalog";
 import { trianglesOf } from "../../../engine/ops/live-triangles";
 import { Icon, type IconName } from "../../../shared/ui/Icons";
 import { unfold } from "../../../shared/ux/unfold";
 import { LockedNote } from "../../../shared/ui/LockedNote";
+import { ReportLine } from "../../../shared/ui/ReportLine";
 import { FaceSelectTool } from "../tools/face-select-tool";
-import { useFaceSelectionActions } from "../ux/use-face-selection-actions";
 import { useSceneRevision } from "../ux/use-scene-revision";
-import { useSelectCriteria } from "../ux/use-select-criteria";
 import { useSelectedFaces, useSelectItem } from "../ux/use-selected-faces";
 import { SelectCriteriaSection } from "./SelectCriteriaSection";
 
@@ -78,14 +78,21 @@ function RangeField(props: {
 function ActionButton(props: {
   id: string;
   label: string;
-  disabled: boolean;
+  command: EditorCommand<[], unknown>;
+  /** There is nothing for it to do, as the panel has counted. */
+  isIdle?: boolean;
   className?: string;
   title?: string;
-  onClick: () => void;
 }) {
-  const { id, label, ...button } = props;
+  const { id, label, command, isIdle = false, ...button } = props;
   return (
-    <button type="button" data-select-action={id} {...button}>
+    <button
+      type="button"
+      data-select-action={id}
+      disabled={isIdle || !command.canExecute()}
+      onClick={() => void command.execute()}
+      {...button}
+    >
       {label}
     </button>
   );
@@ -95,12 +102,12 @@ export function SelectPanel() {
   const editor = useEditor();
   const unlock = useUnlock();
   const tool = useTool(FaceSelectTool);
-  const settings = useStoreSlice(tool, (s) => s);
+  const { report, ...settings } = useToolPanel(tool);
+  const { commands } = tool;
   const { radius } = useStoreSlice(tool.brush, (s) => s);
   const { angleDeg } = useStoreSlice(tool.crease, (s) => s);
   const way = useSubTool("faceSelect");
   const { busy } = useCommandRunner();
-  const units = useView((s) => s.units);
   const empty = useDocument((s) => s.items.length === 0);
 
   const item = useSelectItem();
@@ -110,17 +117,11 @@ export function SelectPanel() {
     [editor, item, revision],
   );
   const count = useSelectedFaces(item).length;
-  const maskHere = useDocument(({ sculptMask: mask }) => mask !== null && mask.mesh === item?.mesh && mask.vertices.length > 0);
-
-  const actions = useFaceSelectionActions(item);
-  const { report } = actions;
-  const criteria = useSelectCriteria(actions.run);
   const criteriaRef = useRef<HTMLDetailsElement>(null);
   useRegisterCommands({ "select:criteria": () => unfold(criteriaRef.current) });
 
-  const noFaces = busy || count === 0;
-  const noMesh = busy || total === 0;
-  const locked = item?.locked === true;
+  const noFaces = count === 0;
+  const noMesh = total === 0;
 
   return (
     <section className="panel select-panel select-panel-modern" aria-label="Face Selection" data-panel="select">
@@ -138,11 +139,7 @@ export function SelectPanel() {
       </div>
 
       <LockedNote item={item} onUnlock={unlock} />
-      {report !== null ? (
-        <p className={report.error ? "report error" : "report"} data-select-report data-select-error={report.error}>
-          {report.text}
-        </p>
-      ) : null}
+      <ReportLine report={report} />
 
       <div className="op select-card">
         <div className="select-section-head">
@@ -205,28 +202,18 @@ export function SelectPanel() {
               id="extract"
               label="Extract"
               className="primary"
-              disabled={noFaces}
-              onClick={() => void actions.extract()}
+              command={commands.extract}
+              isIdle={noFaces}
             />
-            <ActionButton
-              id="split"
-              label="Split"
-              disabled={noFaces || locked}
-              onClick={() => void actions.split()}
-            />
+            <ActionButton id="split" label="Split" command={commands.detach} isIdle={noFaces} />
             <ActionButton
               id="delete"
               label="Delete"
               className="danger"
-              disabled={noFaces || locked}
-              onClick={() => void actions.deleteFaces()}
+              command={commands.delete}
+              isIdle={noFaces}
             />
-            <ActionButton
-              id="fill-holes"
-              label="Fill Mesh Holes"
-              disabled={noMesh || locked}
-              onClick={() => void actions.fillMeshHoles()}
-            />
+            <ActionButton id="fill-holes" label="Fill Mesh Holes" command={commands.fillHoles} isIdle={noMesh} />
           </div>
         </div>
       ) : (
@@ -316,46 +303,40 @@ export function SelectPanel() {
           <details className="inspect-accordion" open>
             <summary>Modify Selection</summary>
             <div className="select-modify-grid">
-              <ActionButton id="clear" label="Clear" disabled={noFaces} onClick={actions.clear} />
-              <ActionButton id="invert" label="Invert" disabled={noMesh} onClick={actions.invert} />
-              <ActionButton id="grow" label="Grow" disabled={noFaces} onClick={actions.grow} />
-              <ActionButton id="shrink" label="Shrink" disabled={noFaces} onClick={actions.shrink} />
+              <button
+                type="button"
+                data-select-action="clear"
+                disabled={busy || noFaces}
+                onClick={() => tool.clear()}
+              >
+                Clear
+              </button>
+              <ActionButton id="invert" label="Invert" command={commands.invert} isIdle={noMesh} />
+              <ActionButton id="grow" label="Grow" command={commands.grow} isIdle={noFaces} />
+              <ActionButton id="shrink" label="Shrink" command={commands.shrink} isIdle={noFaces} />
               <ActionButton
                 id="fill-selection-holes"
                 label="Fill Holes"
-                disabled={noFaces}
-                onClick={actions.fillSelectionHoles}
+                command={commands.fillSelection}
+                isIdle={noFaces}
               />
-              <ActionButton id="smooth-boundary" label="Smooth" disabled={noFaces} onClick={actions.smoothBoundary} />
-              <ActionButton
-                id="select-islands"
-                label="Small Islands"
-                disabled={noMesh}
-                onClick={actions.selectIslands}
-              />
+              <ActionButton id="smooth-boundary" label="Smooth" command={commands.smooth} isIdle={noFaces} />
+              <ActionButton id="select-islands" label="Small Islands" command={commands.islands} isIdle={noMesh} />
               <ActionButton
                 id="expand-components"
                 label="Components"
                 title="Grow the selection to the whole components it touches"
-                disabled={noFaces}
-                onClick={criteria.onExpandToComponents}
+                command={commands.expand}
+                isIdle={noFaces}
               />
-              <ActionButton id="to-mask" label="To Mask" disabled={noFaces} onClick={actions.toMask} />
-              <ActionButton id="from-mask" label="From Mask" disabled={busy || !maskHere} onClick={actions.fromMask} />
+              <ActionButton id="to-mask" label="To Mask" command={commands.toMask} isIdle={noFaces} />
+              <ActionButton id="from-mask" label="From Mask" command={commands.fromMask} />
             </div>
           </details>
 
           <details ref={criteriaRef} className="inspect-accordion">
             <summary>Select by Criteria</summary>
-            <SelectCriteriaSection
-              criterion={criteria.criterion}
-              params={criteria.params}
-              unit={units}
-              disabled={noMesh}
-              onCriterion={criteria.setCriterion}
-              onParams={criteria.patchParams}
-              onSelect={criteria.onSelectByCriterion}
-            />
+            <SelectCriteriaSection disabled={busy || noMesh} />
           </details>
         </div>
       ) : null}

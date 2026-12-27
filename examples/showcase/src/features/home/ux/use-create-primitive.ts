@@ -2,19 +2,15 @@
 // shape while the dialog is open, defaults scaled to the scene), the name
 // (the shape's label made unique, until typed), centre and rotation; the
 // live preview, regenerated once edits settle and posed as the centre and
-// rotation change; and Create, which adds the mesh as one edit, selects it and
-// closes the dialog.
+// rotation change; and Create, which adds the mesh, selects it and closes the
+// dialog.
 import type { PrimitiveMesh, PrimitiveShapeKind } from "fast-mesh-wasm";
-import { useScene, useSelection } from "fast-mesh-wasm/react";
+import { useScene } from "fast-mesh-wasm/react";
 import { useEffect, useMemo, useState } from "react";
 import type { Vec3 } from "../../../io/mesh-data";
-import { useCommandRunner, useDocument, useEditor, useTool, useView } from "../../../editor-core/react";
-import { selectMesh } from "../../../shared/domain/selection";
+import { useCommandRunner, useDocument, useEditor, useStoreSlice, useTool, useView } from "../../../editor-core/react";
 import { CreateTool } from "../tools/create-tool";
 import {
-  ADD_MESH,
-  addPrimitive,
-  allLanded,
   defaultBaseSize,
   defaultParams,
   estimateTriangles,
@@ -40,10 +36,11 @@ function withComponent(v: Vec3, axis: number, value: number): Vec3 {
 
 export function useCreatePrimitive(initialKind: PrimitiveShapeKind) {
   const editor = useEditor();
-  const { busy, activeLabel } = useCommandRunner();
+  const { busy, activeId } = useCommandRunner();
   const store = useScene();
-  const [, select] = useSelection();
   const tool = useTool(CreateTool);
+  /** Why the last Create came to nothing. */
+  const failure = useStoreSlice(tool, (s) => (s.report?.error ? s.report.text : null));
   const units = useView((s) => s.units);
   const items = useDocument((s) => s.items);
   // Sized once per opening, from the meshes listed then.
@@ -70,6 +67,7 @@ export function useCreatePrimitive(initialKind: PrimitiveShapeKind) {
       return;
     }
     setError(null);
+    tool.clearReport();
     let stale = false;
     const timer = setTimeout(() => {
       generateShape(store.scene, shape).then(
@@ -90,7 +88,7 @@ export function useCreatePrimitive(initialKind: PrimitiveShapeKind) {
       clearTimeout(timer);
     };
     // `shape` is what `shapeKey` spells.
-  }, [store, shapeKey, problem]);
+  }, [store, tool, shapeKey, problem]);
 
   // The last generated mesh stays up while the next one is made.
   const shown = problem === null ? (generated?.mesh ?? null) : null;
@@ -108,19 +106,12 @@ export function useCreatePrimitive(initialKind: PrimitiveShapeKind) {
     if (problem !== null) {
       return;
     }
-    setError(null);
-    const { document, runner } = editor;
     const { life } = tool;
     const place = { name: name.trim() === "" ? spec.label : name.trim(), centre, rotationDeg };
-    const onError = (e: unknown) => setError(message(e));
-    const item = await runner.run({ label: ADD_MESH, detail: place.name, changes: [], onError }, async () => {
-      const mesh = generated?.key === shapeKey ? generated.mesh : await generateShape(store.scene, shape);
-      const added = addPrimitive(store, document, mesh, place);
-      await allLanded(store, document, [added]);
-      return added;
-    });
-    if (item !== undefined) {
-      selectMesh(document, select, store.getSnapshot().selection, item.mesh, false);
+    const built = generated?.key === shapeKey ? generated.mesh : undefined;
+    const added = await tool.commands.create.execute({ shape, place, built });
+    if (added !== undefined) {
+      editor.select(added.mesh);
       if (!life.aborted) {
         editor.closeTool();
       }
@@ -148,11 +139,11 @@ export function useCreatePrimitive(initialKind: PrimitiveShapeKind) {
     units,
     triangles,
     problem,
-    error,
+    error: error ?? failure,
     /** The preview shows an earlier shape (or none yet) while this one is made. */
     pending: problem === null && generated?.key !== shapeKey,
     busy,
-    creating: activeLabel === ADD_MESH,
+    creating: activeId === tool.commands.create.id,
     create,
     cancel: () => editor.closeTool(),
   };

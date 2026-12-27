@@ -1,11 +1,11 @@
 // Clicks a point of the mesh to have it hold still when the rest is deformed;
 // another click lets it go. A drag turns the camera.
 import type { ToolInput } from "fast-mesh-wasm/editor";
-import { ShowcaseTool } from "../../../editor-core/showcase-tool";
+import { EditorTool } from "../../../editor-core/editor-tool";
 import { nearestCorner } from "../../../engine/ops/surface-raycast";
 import type { DeformTool } from "./deform-tool";
 
-export class PinTool extends ShowcaseTool {
+export class PinTool extends EditorTool {
   override readonly viewport = { takesClicks: true, hidesGizmo: true, gizmoKeysLeave: true };
   override readonly input: ToolInput = {
     onTap: (sample) => {

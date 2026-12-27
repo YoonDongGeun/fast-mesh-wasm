@@ -62,9 +62,7 @@ describe("height map settings", () => {
     expect(viewAxes("front", null)).toEqual({ direction: [0, 0, -1], up: [0, 1, 0] });
     expect(viewAxes("left", null)).toEqual({ direction: [1, 0, 0], up: [0, 1, 0] });
     expect(viewAxes("camera", null)).toBeNull();
-    // Columns right, up, back: looking down -x with z up.
-    const elements = [0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 5, 6, 7, 1];
-    expect(viewAxes("camera", { matrixWorld: { elements } })).toEqual({ direction: [-1, -0, -0], up: [0, 0, 1] });
+    expect(viewAxes("camera", { direction: [-1, 0, 0], up: [0, 0, 1] })).toEqual({ direction: [-1, 0, 0], up: [0, 0, 1] });
   });
 
   it("checks the resolution and the range", () => {

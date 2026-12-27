@@ -1,7 +1,6 @@
 // For what is too dear to compute while the scene still changes: runs it once a
-// burst of changes has paused and no edit, drag or command goes on.
-import type { Editor } from "../../../editor-core";
-import type { ViewportRuntime } from "../../../viewport/ux/viewport-runtime";
+// burst of changes has paused and no transaction, drag or command goes on.
+import type { Editor } from "../../../editor-core/editor";
 
 export interface WhenStill {
   /** Starts the pause over. */
@@ -11,14 +10,15 @@ export interface WhenStill {
 }
 
 /**
- * Calls `run` `ms` after the latest `schedule()`: later while an edit is open
- * or the gizmo is held, or while `hold` says so, and only after the edits that
- * land have landed (they change the scene once more).
+ * Calls `run` `ms` after the latest `schedule()`: later while a transaction is open
+ * or something is dragged, or while `hold` says so, and only after the transactions
+ * that land have landed (they change the scene once more).
  */
 export function whenStill(
-  { editor, runtime, hold = () => false }: { editor: Pick<Editor, "edits">; runtime: ViewportRuntime; hold?: () => boolean },
+  { transactions, pointer }: Pick<Editor, "transactions" | "pointer">,
   ms: number,
   run: () => void,
+  hold = () => false,
 ): WhenStill {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let turn = 0;
@@ -30,10 +30,10 @@ export function whenStill(
     cancel();
     const mine = turn;
     timer = setTimeout(() => {
-      if (editor.edits.current !== null || runtime.dragging || hold()) {
+      if (transactions.current !== null || pointer.dragging || hold()) {
         schedule();
-      } else if (editor.edits.pending) {
-        editor.edits.whenIdle(() => {
+      } else if (transactions.pending) {
+        transactions.whenIdle(() => {
           if (turn === mine) {
             schedule();
           }

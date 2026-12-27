@@ -240,17 +240,18 @@ describe("the panel", () => {
     await press("[data-select-visible-only]");
     await press("[data-select-backface-cull]");
     await range("[data-select-island-max-faces]", "36");
-    expect(tool.getSnapshot()).toEqual({
+    expect(tool.getSnapshot()).toMatchObject({
       combineMode: "add",
       visibleOnly: false,
       backfaceCull: false,
       islandMaxFaces: 36,
       adjacency: "vertex",
+      report: null,
     });
     await range("[data-select-brush-radius]", "0.85");
     await range("[data-select-crease-angle]", "42");
-    expect(tool.brush.getSnapshot()).toEqual({ radius: 0.85 });
-    expect(tool.crease.getSnapshot()).toEqual({ angleDeg: 42 });
+    expect(tool.brush.getSnapshot()).toEqual({ radius: 0.85, report: null });
+    expect(tool.crease.getSnapshot()).toEqual({ angleDeg: 42, report: null });
   });
 
   it("changes which faces are selected", async () => {
@@ -266,7 +267,7 @@ describe("the panel", () => {
       const { selectCount, selectTotal } = container.querySelector<HTMLElement>("[data-select-readout]")!.dataset;
       return `${selectCount} / ${selectTotal}`;
     };
-    const report = () => container.querySelector("[data-select-report]")?.textContent;
+    const report = () => container.querySelector("[data-tool-report]")?.textContent;
     expect(readout()).toBe("0 / 12");
 
     select(2);
@@ -274,27 +275,27 @@ describe("the panel", () => {
     const grown = selected();
     expect(grown.length).toBeGreaterThan(1);
     expect(readout()).toBe(`${grown.length} / 12`);
-    expect(report()).toBe(`Grew selection to ${grown.length} faces.`);
+    expect(report()).toBe(`Grow: ${grown.length} faces selected`);
     await press("shrink");
     expect(selected().length).toBeLessThan(grown.length);
 
     select(2, 3);
     await press("invert");
     expect(selected()).toEqual([0, 1, 4, 5, 6, 7, 8, 9, 10, 11]);
-    expect(report()).toBe("Inverted selection (10 faces).");
+    expect(report()).toBe("Invert: 10 faces selected");
     await press("fill-selection-holes");
     expect(selected()).toHaveLength(12);
     // Its neighbours decide about the one that is missing.
     select(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10);
     await press("smooth-boundary");
-    expect(report()).toBe("Smoothed boundary (12 faces).");
+    expect(report()).toBe("Smooth boundary: 12 faces selected");
 
     // To the mask of the sculpting tools, and back.
     select(2, 3);
     await press("to-mask");
     const mask = editor.document.getSnapshot().sculptMask;
     expect(mask).toMatchObject({ mesh: box.mesh, vertices: Uint32Array.of(4, 5, 6, 7), slots: 8 });
-    expect(report()).toBe("Converted 2 faces to 4 masked vertices.");
+    expect(report()).toBe("Selection to mask: 4 vertices masked, of 2 faces");
     await press("clear");
     expect(selected()).toEqual([]);
     await press("from-mask");
@@ -303,7 +304,7 @@ describe("the panel", () => {
     // The whole cube is one piece of twelve triangles.
     await press("select-islands");
     expect(selected()).toHaveLength(12);
-    expect(report()).toBe("Matched 12 island faces (12 total).");
+    expect(report()).toBe("Small islands: 12 faces found, 12 selected");
   });
 
   it("extracts selected faces into a visible adopted mesh, splits, fills holes, deletes, and clears", async () => {
@@ -337,7 +338,7 @@ describe("the panel", () => {
     const itemsAfterSplit = editor.document.getSnapshot().items;
     expect(itemsAfterSplit).toHaveLength(3);
     const splitItem = itemsAfterSplit[2];
-    expect(splitItem.name).toBe("SourceBox (Split)");
+    expect(splitItem.name).toBe("SourceBox (Detached)");
     expect(meshState(store.getSnapshot(), splitItem.mesh)?.desired.visible).toBe(true);
     expect(liveTriangles(scene, splitItem.mesh)).toBe(2);
     expect(editor.document.getSnapshot().selectedFaces[box.id].length).toBe(0);

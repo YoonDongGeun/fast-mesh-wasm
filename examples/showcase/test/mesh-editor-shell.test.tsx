@@ -5,6 +5,7 @@ import { createSceneStore } from "fast-mesh-wasm/store";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { featureChunks } from "../src/app/ux/feature-chunks";
 import type { Engine } from "../src/engine/types";
 import { Editor } from "../src/editor-core";
 import { EditorProvider } from "../src/editor-core/react";
@@ -352,7 +353,8 @@ describe("Mesh Editor Shell, Editor Switcher & On-Demand ToolDrawer", () => {
       store.dispose();
     });
 
-    // Repair tab in Full Mode shows Mesh Healer + 4 one-click repair buttons
+    // Repair tab in Full Mode shows Mesh Healer + 4 one-click repair buttons, once the code of the repair tool is here
+    await act(async () => void (await featureChunks.meshRepair.load()));
     const repairTab = container.querySelector('[data-ribbon-tab="repair"]') as HTMLButtonElement;
     await act(async () => {
       repairTab.click();

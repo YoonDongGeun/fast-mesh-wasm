@@ -1,5 +1,5 @@
 // Pairwise and N-way Boolean CSG operations across synchronous `Scene` and `WorkerScene`,
-// inside the caller's edit.
+// inside the caller's transaction.
 import type { BooleanMethod, BooleanOp, BooleanOptions, CsgNode, MeshHandle } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { bounds } from "../../io/mesh-data";

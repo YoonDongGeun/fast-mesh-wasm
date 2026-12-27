@@ -1,24 +1,18 @@
 // Print Prep — Surface Stamp (Place Mesh) section of the Modeling & Resampling
 // panel (#236, #260): the settings of `StampTool`.
 import type { PlaceUpAxis } from "fast-mesh-wasm";
-import { useEditor, useStoreSlice, useSubTool, useTool } from "../../../editor-core/react";
-import type { Item } from "../../../editor-core/document/types";
+import { useDocument, useEditor, useStoreSlice, useSubTool, useTool } from "../../../editor-core/react";
 import { LengthInput } from "../../../shared/ui/LengthInput";
+import { ReportLine } from "../../../shared/ui/ReportLine";
 import { ScrubInput } from "../../../shared/ui/ScrubInput";
-import type { LengthUnit } from "../../../shared/ux/units";
 import { StampTool } from "../tools/stamp-tool";
 import type { StampParams } from "../ux/surface-stamp";
+import type { ModelingSectionProps } from "./modeling-section";
 import { TextStampFields } from "./TextStampFields";
 
-export function ModelingStampSection(props: {
-  items: readonly Item[];
-  activeItem: Item | null;
-  units: LengthUnit;
-  disabled: boolean;
-  showHeading: boolean;
-}) {
-  const { items, activeItem, units, disabled, showHeading } = props;
+export function ModelingStampSection({ activeItem, units, disabled, showHeading }: ModelingSectionProps) {
   const editor = useEditor();
+  const items = useDocument((s) => s.items);
   const tool = useTool(StampTool);
   const stamp = useStoreSlice(tool, (s) => s);
   const picking = useSubTool("stamp") !== null;
@@ -149,6 +143,7 @@ export function ModelingStampSection(props: {
           Click Surface to Place Stamp
         </button>
       </div>
+      <ReportLine report={stamp.report} />
     </div>
   );
 }

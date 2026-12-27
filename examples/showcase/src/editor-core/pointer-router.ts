@@ -19,7 +19,7 @@ export const SCENE_INPUT_SLOTS = [
 export type HandleInputSlot = (typeof HANDLE_INPUT_SLOTS)[number];
 export type SceneInputSlot = (typeof SCENE_INPUT_SLOTS)[number];
 
-export class ShowcasePointerRouter extends PointerRouter {
+export class EditorPointerRouter extends PointerRouter {
   readonly handles = new InputGroup<HandleInputSlot>({
     id: "showcase-handles",
     layer: "handle",

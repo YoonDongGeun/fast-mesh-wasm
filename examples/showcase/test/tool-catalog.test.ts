@@ -1,5 +1,5 @@
 // The table of tools: which there are, in which order their buttons show, and
-// that a tool's class has the sub-tools the table names.
+// that each has a class, with the sub-tools the table names.
 import { describe, expect, it } from "vitest";
 import {
   type PanelToolId,
@@ -57,15 +57,11 @@ describe("the tool catalog", () => {
     ]);
   });
 
-  it("names a tool's sub-tools as its class has them", () => {
+  it("has a class for every tool, with the sub-tools it names", () => {
     const { editor, dispose } = createTestEditor();
-    for (const tool of editor.toolbox.list()) {
-      const entry = toolEntry(tool.id as ToolId);
-      expect(entry, tool.id).toBeDefined();
-      if (tool.subTools.length > 0) {
-        expect(tool.subTools.map((t) => t.id), tool.id).toEqual(entry.subTools);
-      }
-    }
+    const made = editor.toolbox.list().map((tool) => [tool.id, tool.subTools.map(({ id }) => id)]);
+    const named = Object.entries(TOOL_CATALOG).map(([id, { subTools }]) => [id, subTools]);
+    expect(Object.fromEntries(made)).toEqual(Object.fromEntries(named));
     dispose();
   });
 });

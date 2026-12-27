@@ -1,22 +1,27 @@
 // The export panel's Height Map section (#267): which meshes, the view they
 // are seen from, the resolution and the heights shown, and the export (a
 // 16-bit PNG and a JSON with its scale and place) with its progress.
-import type { Scene } from "fast-mesh-wasm";
-import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useRef } from "react";
-import type { Item } from "../../../editor-core/document/types";
-import { useRegisterCommands } from "../../../editor-core/react";
+import { useDocument, useRegisterCommands, useTool, useToolPanel, useView } from "../../../editor-core/react";
 import { LengthInput } from "../../../shared/ui/LengthInput";
-import { HEIGHT_MAP_VIEWS, type HeightMapView, MAX_RESOLUTION, MIN_RESOLUTION } from "../ux/height-map-export";
-import { type HeightMapSource, useHeightMapExport } from "../ux/use-height-map-export";
+import { ReportLine } from "../../../shared/ui/ReportLine";
+import { ExportTool, HEIGHT_MAP, type HeightMapSource } from "../tools/export-tool";
+import {
+  HEIGHT_MAP_VIEWS,
+  heightMapProblem,
+  type HeightMapView,
+  MAX_RESOLUTION,
+  MIN_RESOLUTION,
+} from "../ux/height-map-export";
 import "./height-map.css";
 
-export function HeightMapSection(props: { scene: Scene | WorkerScene; picked: Item | null }) {
-  const { picked } = props;
-  const h = useHeightMapExport(props.scene, picked);
-  const { params, units } = h;
-  const busy = h.progress !== null;
-  const status = h.problem !== null ? { text: h.problem, problem: true } : h.report;
+export function HeightMapSection() {
+  const tool = useTool(ExportTool);
+  const { heightMap: params, source, progress, report } = useToolPanel(tool);
+  const units = useView((s) => s.units);
+  const hasMesh = useDocument((s) => s.items.length > 0);
+  const busy = progress !== null;
+  const problem = heightMapProblem(params);
   const exportBtnRef = useRef<HTMLButtonElement>(null);
   useRegisterCommands({
     "action:export-height-map": () => {
@@ -32,11 +37,11 @@ export function HeightMapSection(props: { scene: Scene | WorkerScene; picked: It
           meshes
           <select
             data-height-map="source"
-            value={h.source}
+            value={source}
             disabled={busy}
-            onChange={(e) => h.setSource(e.currentTarget.value as HeightMapSource)}
+            onChange={(e) => tool.set({ source: e.currentTarget.value as HeightMapSource })}
           >
-            <option value="mesh">{picked?.name ?? "The mesh above"}</option>
+            <option value="mesh">{tool.item?.name ?? "The mesh above"}</option>
             <option value="visible">All visible meshes</option>
           </select>
         </label>
@@ -46,7 +51,7 @@ export function HeightMapSection(props: { scene: Scene | WorkerScene; picked: It
             data-height-map="view"
             value={params.view}
             disabled={busy}
-            onChange={(e) => h.setParams({ view: e.currentTarget.value as HeightMapView, range: null })}
+            onChange={(e) => tool.setHeightMap({ view: e.currentTarget.value as HeightMapView })}
           >
             {HEIGHT_MAP_VIEWS.map(([id, label]) => (
               <option key={id} value={id}>
@@ -65,7 +70,7 @@ export function HeightMapSection(props: { scene: Scene | WorkerScene; picked: It
             step={1}
             value={params.resolution}
             disabled={busy}
-            onChange={(e) => h.setParams({ resolution: Number(e.currentTarget.value) })}
+            onChange={(e) => tool.setHeightMap({ resolution: Number(e.currentTarget.value) })}
           />
         </label>
       </div>
@@ -76,7 +81,7 @@ export function HeightMapSection(props: { scene: Scene | WorkerScene; picked: It
             data-height-map="custom-range"
             checked={params.range !== null}
             disabled={busy}
-            onChange={(e) => void h.setCustomRange(e.currentTarget.checked)}
+            onChange={(e) => void tool.setOwnRange(e.currentTarget.checked)}
           />
           Own height range
         </label>
@@ -90,7 +95,7 @@ export function HeightMapSection(props: { scene: Scene | WorkerScene; picked: It
                 mm={params.range[0]}
                 unit={units}
                 disabled={busy}
-                onMm={(mm) => h.setParams({ range: [mm, params.range?.[1] ?? mm] })}
+                onMm={(mm) => tool.setHeightMap({ range: [mm, params.range?.[1] ?? mm] })}
               />
             </label>
             <label className="field">
@@ -101,7 +106,7 @@ export function HeightMapSection(props: { scene: Scene | WorkerScene; picked: It
                 mm={params.range[1]}
                 unit={units}
                 disabled={busy}
-                onMm={(mm) => h.setParams({ range: [params.range?.[0] ?? mm, mm] })}
+                onMm={(mm) => tool.setHeightMap({ range: [params.range?.[0] ?? mm, mm] })}
               />
             </label>
           </>
@@ -112,21 +117,23 @@ export function HeightMapSection(props: { scene: Scene | WorkerScene; picked: It
           ref={exportBtnRef}
           type="button"
           data-action="export-height-map"
-          disabled={!h.ready || busy}
-          onClick={() => void h.run()}
+          disabled={problem !== null || !hasMesh || busy}
+          onClick={() => void tool.saveHeightMap()}
           title="Download an orthographic depth image as a 16-bit PNG, with its scale and origin as JSON"
         >
-          {h.progress === null ? "Export height map" : `Sampling… ${Math.round(100 * h.progress)} %`}
+          {progress === null ? "Export height map" : `Sampling… ${Math.round(100 * progress)} %`}
         </button>
         {busy ? (
-          <button type="button" data-action="cancel-height-map" onClick={h.cancel}>
+          <button type="button" data-action="cancel-height-map" onClick={() => tool.cancelHeightMap()}>
             Cancel
           </button>
         ) : null}
       </div>
-      {status === null ? null : (
-        <p className={status.problem ? "error small" : "muted small"} data-height-map-status role="status">
-          {status.text}
+      {problem === null ? (
+        <ReportLine report={report} of={[HEIGHT_MAP]} />
+      ) : (
+        <p className="error small" data-height-map-problem role="status">
+          {problem}
         </p>
       )}
     </div>

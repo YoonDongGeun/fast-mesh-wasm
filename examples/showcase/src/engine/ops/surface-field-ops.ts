@@ -274,6 +274,7 @@ export async function applySurfaceField(params: {
           range: [lo, hi],
         },
       });
+      store.commitFrame(); // There are values once the engine has been told of the colouring.
       const values = await store.fetchColoringValues(mesh);
       const summary = values ? summarizeFieldValues(values) : null;
       if (autoRange && summary) {

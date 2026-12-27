@@ -25,7 +25,7 @@ import {
   LatticeSeeThrough,
   SEE_THROUGH_OPACITY,
 } from "../src/features/mesh-edit/ui/LatticePreviewLayer";
-import { latticePreviewOf } from "../src/features/mesh-edit/ux/lattice-preview-state";
+import { LatticeTool } from "../src/features/mesh-edit/tools/lattice-tool";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -62,7 +62,9 @@ function box(): { positions: Float64Array; indices: Uint32Array } {
 async function setup() {
   const scene = new Scene();
   const store = createSceneStore(scene);
-  const editor = new Editor({ store, followStore: false, trackHistory: false  });
+  const editor = new Editor({ store, followStore: false, trackHistory: false });
+  const tool = new LatticeTool(editor);
+  editor.toolbox.add(tool);
   const item = editor.document.addMesh(store, { name: "part", ...box(), center: [0, 0, 0], radius: 2, volumeId: null, preset: null });
   store.commitFrame();
   const material = new THREE.MeshStandardMaterial();
@@ -114,16 +116,15 @@ async function setup() {
     store.dispose();
   });
   const walls = () => (world.getObjectByName("lattice-preview") ?? null) as THREE.Mesh | null;
-  return { scene, store, editor, item, material, frame, walls, world };
+  return { scene, store, tool, item, material, frame, walls, world };
 }
 
 it("draws the walls in a see-through mesh, follows it, and puts it back", async () => {
-  const { scene, store, editor, item, material, frame, walls } = await setup();
-  const preview = latticePreviewOf(editor);
+  const { scene, store, tool, item, material, frame, walls } = await setup();
   expect(walls()).toBeNull();
   const built = scene.latticePreview(item.mesh, { cellSize: 1, wallThickness: 0.25, voxelSize: 0.125 });
   expect(built.indices.length).toBeGreaterThan(1000);
-  await act(async () => preview.show({ mesh: item.mesh, walls: built }));
+  await act(async () => tool.show({ mesh: item.mesh, walls: built }));
   await frame();
   expect(walls()?.visible).toBe(true);
   expect(material.opacity).toBe(SEE_THROUGH_OPACITY);
@@ -163,27 +164,26 @@ it("draws the walls in a see-through mesh, follows it, and puts it back", async 
   // A new preview replaces it; none puts the mesh back at its own opacity.
   const old = walls();
   const other = scene.latticePreview(item.mesh, { kind: "diamond", cellSize: 1, wallThickness: 0.25, voxelSize: 0.125 });
-  await act(async () => preview.show({ mesh: item.mesh, walls: other }));
+  await act(async () => tool.show({ mesh: item.mesh, walls: other }));
   await frame();
   expect(walls()).not.toBe(old);
-  await act(async () => preview.show(null));
+  await act(async () => tool.show(null));
   await frame();
   expect(walls()).toBeNull();
   expect(material.opacity).toBe(0.6);
 });
 
 it("shows nothing for a lattice without walls, or a mesh that is gone", async () => {
-  const { scene, store, editor, item, material, frame, walls } = await setup();
-  const preview = latticePreviewOf(editor);
+  const { scene, store, tool, item, material, frame, walls } = await setup();
   const empty = scene.latticePreview(item.mesh, { cellSize: 1, wallThickness: 0.25, shellThickness: 1.5 });
   expect(empty.indices).toHaveLength(0);
-  await act(async () => preview.show({ mesh: item.mesh, walls: empty }));
+  await act(async () => tool.show({ mesh: item.mesh, walls: empty }));
   await frame();
   expect(walls()).toBeNull();
   expect(material.opacity).toBe(1);
 
   const built = scene.latticePreview(item.mesh, { cellSize: 1, wallThickness: 0.25, voxelSize: 0.125 });
-  await act(async () => preview.show({ mesh: item.mesh, walls: built }));
+  await act(async () => tool.show({ mesh: item.mesh, walls: built }));
   await frame();
   expect(walls()?.visible).toBe(true);
   store.removeMesh(item.mesh);

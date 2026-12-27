@@ -4,6 +4,7 @@
 import type { RepairOp } from "fast-mesh-wasm";
 import { type ContactHeatmapOptions, contactHeatmap, type SceneStore } from "fast-mesh-wasm/store";
 import * as THREE from "three";
+import { readSectionContours } from "../../engine/ops/create-mesh";
 import type { Engine } from "../../engine/types";
 import { inspect } from "../../editor-core/state/readouts";
 import { drawModelPreview, drawRowPreview, meshPreviewStats, redrawMeshPreview } from "../../features/home/ui/mesh-preview";
@@ -11,7 +12,7 @@ import { loadSettings, settingsFromSnapshot } from "../../shared/ux/settings";
 import { collectProject, parseProjectDoc, restoreProject } from "../../io/project";
 import { type CollisionCsvRow, collisionRowsToCsv, contoursToDxf, contoursToSvg } from "../../io/report";
 import { parseBigFileParams } from "../../io/big-file";
-import { buildCollisionRows, readSectionContours } from "../../features/home/ux/export-actions";
+import { buildCollisionRows } from "../../features/home/ux/collision-rows";
 import { shadeProbe } from "./shade-probe";
 import { createProjectPort, type Editor } from "../../editor-core";
 import { installHistoryWatch } from "../../editor-core/history-watch";
@@ -22,19 +23,21 @@ import { getSliceQuads } from "../../features/ct/ux/slice-quads-slot";
 import { hasRepairOverlays } from "../../features/mesh-repair/ui/repair-overlays";
 import { hasWireOverlay } from "../../features/view/ui/wire";
 import { rulerDistance } from "../../features/inspect/ux/inspect-tools";
-import { inspectMapProbe } from "../../features/inspect/ux/use-inspect-maps";
+import { describeInspectMap } from "../../features/inspect/ux/inspect-maps";
 import { objectInfoProbe, qualityReportFile, readQualityReport } from "../../features/inspect/ux/use-object-info";
 import { queryProbe } from "../../features/inspect/ux/use-query-readout";
 import { pathLength } from "../../features/inspect/ux/surface-paths";
 import { readWorldBoxes } from "../../features/build-plate/ux/footprint";
 import { curveLength, pointCount } from "../../features/polylines/ux/polyline";
-import { latticePreviewOf } from "../../features/mesh-edit/ux/lattice-preview-state";
+import { LatticeTool } from "../../features/mesh-edit/tools/lattice-tool";
 import { DEFAULT_HEIGHT_MAP, exportHeightMap, frameOptions, type HeightMapView, viewAxes } from "../../features/home/ux/height-map-export";
 import { CreateTool } from "../../features/home/tools/create-tool";
+import { InspectMapsTool } from "../../features/inspect/tools/inspect-maps-tool";
 import { InspectMetrologyTool } from "../../features/inspect/tools/inspect-metrology-tool";
 import { InspectTool } from "../../features/inspect/tools/inspect-tool";
 import { ReliefTool } from "../../features/mesh-edit/tools/relief-tool";
 import { TextTool } from "../../features/mesh-edit/tools/text-tool";
+import { RepairTool } from "../../features/mesh-repair/tools/repair-tool";
 import { AlignTool } from "../../features/transform/tools/align-tool";
 import { PlacementPickTool } from "../../features/transform/tools/placement-pick-tool";
 
@@ -96,7 +99,7 @@ export function installTestHook(
     }),
     /** Exports a height map of the named mesh, without the downloads: the PNG's bytes, the JSON and the pixels that see a surface. */
     heightMap: async (name: string, from: HeightMapView = "top", resolution = DEFAULT_HEIGHT_MAP.resolution) => {
-      const axes = viewAxes(from, runtime().camera);
+      const axes = viewAxes(from, editor.scene.camera.pose());
       if (axes === null) {
         throw new Error("no camera");
       }
@@ -107,8 +110,8 @@ export function installTestHook(
     /** The lattice preview: its triangles (0 with none), and the opacity mesh `name` is drawn with. */
     latticePreview: (name: string) => {
       const material = runtime().bindings.get(find(name).mesh)?.object.material as THREE.Material | undefined;
-      const shown = latticePreviewOf(editor).getSnapshot();
-      return { triangles: (shown?.walls.indices.length ?? 0) / 3, opacity: material?.opacity ?? null };
+      const walls = editor.toolbox.get(LatticeTool)?.getSnapshot().preview?.walls;
+      return { triangles: (walls?.indices.length ?? 0) / 3, opacity: material?.opacity ?? null };
     },
     /** The status bar's notice that an action cannot be undone (#281), or null. */
     historyNotice: () => view.getSnapshot().historyNotice?.text ?? null,
@@ -335,7 +338,9 @@ export function installTestHook(
                 holes: r.analysis.summary.holes.map(({ edges, perimeter }) => ({ edges, perimeter })),
               },
             };
-      return { ...r, analysis };
+      const report = editor.toolbox.get(RepairTool)?.getSnapshot().report?.text ?? null;
+      const { activeId, activeLabel } = editor.runner.getSnapshot();
+      return { ...r, analysis, report, busy: activeId?.startsWith("repair:") ? activeLabel : null };
     },
     /** The sculpt brush: strokes painted, dabs applied, stroke-end and live remeshes, grab drag, and whether the ball shows. */
     sculpt: () => ({ ...inspect.sculpt, maskOverlay: { ...inspect.sculpt.maskOverlay }, dabCost: { maskMs: [...inspect.sculpt.dabCost.maskMs], landMs: [...inspect.sculpt.dabCost.landMs] } }),
@@ -355,15 +360,20 @@ export function installTestHook(
         clip: clipBox,
       };
     },
-    /** The inspect map shown (#251): its kind, mesh, reference, readouts, colour range and band, and how many queries landed. */
+    /** The inspect map shown (#251): its kind, mesh, reference, readouts, colour range and band. */
     inspectMap: () => {
-      const s = inspectMapProbe.shown;
+      const report = editor.toolbox.get(InspectMapsTool)?.shownMap ?? null;
+      const colours = doc.getSnapshot().surfaceFieldValues;
+      if (report === null || colours === null) {
+        return { shown: null };
+      }
+      const { min, max, band } = colours;
       return {
-        runs: inspectMapProbe.runs,
-        shown:
-          s === null
-            ? null
-            : { ...s, readout: { ...s.readout }, range: [...s.range], band: s.band === null ? null : [...s.band] },
+        shown: {
+          ...describeInspectMap(report, nameOf),
+          range: [min, max],
+          band: band == null ? null : [band.lo, band.hi],
+        },
       };
     },
     /** The object info box, its overlays and the angle measure (#257): the numbers shown, the box drawn, normal lines, the angle. */
@@ -559,11 +569,11 @@ export function installTestHook(
     },
     /** The project file JSON of the live session (issue #126). */
     saveProject: () => JSON.stringify(collectProject(store, projectPort)),
-    /** Replaces the session with the project file JSON, once no edit is landing. */
+    /** Replaces the session with the project file JSON, once no transaction is landing. */
     openProject: (json: string) => {
       const project = parseProjectDoc(json);
-      if (!editor.edits.whenIdle(() => restoreProject(store, projectPort, project))) {
-        throw new Error("an edit is open");
+      if (!editor.transactions.whenIdle(() => restoreProject(store, projectPort, project))) {
+        throw new Error("a transaction is open");
       }
     },
     /**

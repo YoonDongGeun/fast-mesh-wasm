@@ -1,18 +1,18 @@
 // The tools come with the code of their features (`tools` in each
 // `features/<area>/ui/<area>-chunk.ts`): each goes into the editor's toolbox as
 // soon as its code is here, set as it was left the last time.
-import type { Editor, ShowcaseToolClass } from "../../editor-core";
+import type { Editor, EditorToolClass } from "../../editor-core";
 import type { LazyChunk } from "../../shared/ux/lazy-chunk";
 import { featureChunks } from "./feature-chunks";
 import { keepToolSettings } from "./kept-settings";
 
 /** What a feature's chunk may bring besides panels and layers. */
 interface FeatureModule {
-  readonly tools?: readonly ShowcaseToolClass[];
+  readonly tools?: readonly EditorToolClass[];
 }
 
 /** Puts a tool into the editor. */
-export function addTool(editor: Editor, Tool: ShowcaseToolClass): void {
+export function addTool(editor: Editor, Tool: EditorToolClass): void {
   const tool = new Tool(editor);
   for (const each of [tool, ...tool.subTools]) {
     editor.onDispose(keepToolSettings(each));

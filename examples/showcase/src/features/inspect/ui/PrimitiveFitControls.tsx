@@ -1,122 +1,39 @@
-// #234 Primitive fitting and datum alignment controls inside the Inspect panel.
-// Binds directly to `EditorDocument.metrology` and `editor.commands.inspect`.
+// Primitive fit and datum in the Metrology panel (#234): the shape that a mesh
+// has, its measures, and the axis that the mesh is put on by it.
 import type { PrimitiveKindInput } from "fast-mesh-wasm";
-import type { SceneStore } from "fast-mesh-wasm/store";
-import { useState } from "react";
-import {
-  DATUM_AXIS_OPTIONS,
-  type DatumAxisKey,
-  PRIMITIVE_KINDS,
-  summarizePrimitiveGeometry,
-} from "../../../editor-core/commands/inspect";
-import type { Item } from "../../../editor-core/document/editor-document";
-import { useCommandRunner, useDocument, useEditor } from "../../../editor-core/react";
-import { formatLength, type LengthUnit } from "../../../shared/ux/units";
+import { useCommandRunner, useDocument, useEditor, useTool, useToolPanel, useView, useWorkItem } from "../../../editor-core/react";
+import { ReportLine } from "../../../shared/ui/ReportLine";
+import { formatLength } from "../../../shared/ux/units";
 import { useFittedPrimitive } from "../../../viewport/ux/use-fitted-primitive";
+import { InspectMetrologyTool } from "../tools/inspect-metrology-tool";
+import { DATUM_AXIS_OPTIONS, type DatumAxisKey, PRIMITIVE_KINDS, summarizePrimitiveGeometry } from "../ux/primitive-fit";
 
-/** #234 Primitive fitting and datum alignment controls inside the Inspect panel. */
-export function PrimitiveFitControls(props: {
-  store: SceneStore;
-  items: readonly Item[];
-  item: Item | null;
-  unit: LengthUnit;
-}) {
-  const { store, items, item, unit } = props;
-  const editor = useEditor();
-  const runner = useCommandRunner(editor);
-  const metrology = useDocument((s) => s.metrology);
-  const [kind, setKind] = useState<PrimitiveKindInput>("auto");
-  const [targetAxis, setTargetAxis] = useState<DatumAxisKey>("posZ");
-  const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  const targetItem = item ?? items[0] ?? null;
-  const canFit = typeof store?.scene?.inspect?.fitPrimitive === "function";
-  const canAlign =
-    targetItem !== null && editor.commands.inspect.alignToFittedPrimitive.canExecute({ mesh: targetItem.mesh });
+export function PrimitiveFitControls() {
+  const { document, store } = useEditor();
+  const tool = useTool(InspectMetrologyTool);
+  const { kind, datumAxis, report } = useToolPanel(tool);
+  const { activeId, busy } = useCommandRunner();
+  const item = useWorkItem();
+  const unit = useView((s) => s.units);
+  const showOverlay = useDocument((s) => s.metrology.showPrimitiveOverlay);
   const fit = useFittedPrimitive(store);
   const fitted = fit?.report ?? null;
-  const fittedItem = items.find(({ mesh }) => mesh === fit?.mesh);
-  const anyBusy = busy || runner.busy;
-
-  const onFit = async () => {
-    if (targetItem === null || !editor.commands.inspect.fitPrimitive.canExecute({ mesh: targetItem.mesh, kind })) {
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    setStatus(null);
-    const prevError = editor.runner.getSnapshot().lastError;
-    try {
-      const report = await editor.commands.inspect.fitPrimitive.execute({
-        mesh: targetItem.mesh,
-        kind,
-        showOverlay: true,
-      });
-      if (report !== undefined) {
-        setStatus(`Fitted ${report.primitive.kind} (${report.inlierCount} inliers)`);
-      } else {
-        const nextError = editor.runner.getSnapshot().lastError;
-        if (nextError !== null && nextError !== prevError && nextError.id === "inspect:fit-primitive") {
-          setError(nextError.message);
-        }
-      }
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const onAlign = async () => {
-    if (targetItem === null || !canAlign) {
-      return;
-    }
-    const axisOpt = DATUM_AXIS_OPTIONS.find((a) => a.id === targetAxis) ?? DATUM_AXIS_OPTIONS[0];
-    setBusy(true);
-    setError(null);
-    const prevError = editor.runner.getSnapshot().lastError;
-    try {
-      const placement = await editor.commands.inspect.alignToFittedPrimitive.execute({
-        mesh: targetItem.mesh,
-        targetAxis: axisOpt.vec,
-        targetOrigin: [0, 0, 0],
-      });
-      if (placement !== undefined) {
-        setStatus(`Aligned ${targetItem.name} datum to ${axisOpt.label}`);
-      } else {
-        const nextError = editor.runner.getSnapshot().lastError;
-        if (nextError !== null && nextError !== prevError && nextError.id === "inspect:align-to-fitted-primitive") {
-          setError(nextError.message);
-        }
-      }
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const onClear = () => {
-    editor.commands.inspect.clearFittedPrimitive();
-    setStatus(null);
-    setError(null);
-  };
+  const fittedItem = useDocument((s) => s.items.find(({ mesh }) => mesh === fit?.mesh));
+  const { fitPrimitive, alignToFit } = tool.commands;
 
   return (
     <div className="op" data-inspect-primitive-fit>
       <div className="op-head">
         <strong>Primitive Fit &amp; Datum</strong>
         {fitted !== null ? (
-          <button type="button" data-action="inspect-fit-clear" onClick={onClear}>
+          <button type="button" data-action="inspect-fit-clear" onClick={() => tool.clearFit()}>
             Clear
           </button>
         ) : null}
       </div>
 
       <p className="muted small">
-        {targetItem === null ? "Load a mesh to fit a geometric primitive." : `Target: ${targetItem.name}`}
+        {item === null ? "Load a mesh to fit a geometric primitive." : `Target: ${item.name}`}
       </p>
 
       <div className="op-row">
@@ -126,8 +43,8 @@ export function PrimitiveFitControls(props: {
             aria-label="Primitive kind"
             data-inspect-fit-kind
             value={kind}
-            disabled={anyBusy}
-            onChange={(e) => setKind(e.currentTarget.value as PrimitiveKindInput)}
+            disabled={busy}
+            onChange={(e) => tool.set({ kind: e.currentTarget.value as PrimitiveKindInput })}
           >
             {PRIMITIVE_KINDS.map((k) => (
               <option key={k} value={k}>
@@ -139,10 +56,10 @@ export function PrimitiveFitControls(props: {
         <button
           type="button"
           data-action="inspect-fit-primitive"
-          disabled={anyBusy || targetItem === null || !canFit}
-          onClick={() => void onFit()}
+          disabled={!fitPrimitive.canExecute()}
+          onClick={() => void fitPrimitive.execute()}
         >
-          {anyBusy ? "Working..." : "Fit"}
+          {activeId === fitPrimitive.id ? "Working..." : "Fit"}
         </button>
       </div>
 
@@ -150,8 +67,8 @@ export function PrimitiveFitControls(props: {
         <input
           type="checkbox"
           data-inspect-fit-overlay
-          checked={metrology.showPrimitiveOverlay}
-          onChange={(e) => editor.document.setMetrology({ showPrimitiveOverlay: e.currentTarget.checked })}
+          checked={showOverlay}
+          onChange={(e) => document.setMetrology({ showPrimitiveOverlay: e.currentTarget.checked })}
         />
         Show datum overlay
       </label>
@@ -168,7 +85,7 @@ export function PrimitiveFitControls(props: {
           {summarizePrimitiveGeometry(fitted.primitive, unit).map((line) => (
             <p key={line}>{line}</p>
           ))}
-          {fittedItem !== undefined && fittedItem !== targetItem ? (
+          {fittedItem !== undefined && fittedItem !== item ? (
             <p className="muted small">Fitted to {fittedItem.name}: select that one to align it.</p>
           ) : null}
         </div>
@@ -180,9 +97,9 @@ export function PrimitiveFitControls(props: {
           <select
             aria-label="Datum target axis"
             data-inspect-align-axis
-            value={targetAxis}
-            disabled={anyBusy || fitted === null}
-            onChange={(e) => setTargetAxis(e.currentTarget.value as DatumAxisKey)}
+            value={datumAxis}
+            disabled={busy || fitted === null}
+            onChange={(e) => tool.set({ datumAxis: e.currentTarget.value as DatumAxisKey })}
           >
             {DATUM_AXIS_OPTIONS.map((a) => (
               <option key={a.id} value={a.id}>
@@ -194,19 +111,14 @@ export function PrimitiveFitControls(props: {
         <button
           type="button"
           data-action="inspect-align-datum"
-          disabled={anyBusy || !canAlign}
-          onClick={() => void onAlign()}
+          disabled={!alignToFit.canExecute()}
+          onClick={() => void alignToFit.execute()}
         >
           Align Datum
         </button>
       </div>
 
-      {status !== null ? <p className="muted small">{status}</p> : null}
-      {error !== null ? (
-        <p className="report error small" role="alert">
-          {error}
-        </p>
-      ) : null}
+      <ReportLine report={report} of={[fitPrimitive, alignToFit]} />
     </div>
   );
 }

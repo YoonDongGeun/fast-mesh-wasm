@@ -13,13 +13,17 @@ export function countLiveTriangles(indices: ArrayLike<number>): number {
   return live;
 }
 
-/** Whether there is any at all: usually the first one tells. */
-export function hasLiveTriangles(indices: ArrayLike<number>): boolean {
-  return indices.length > 0 && Array.prototype.some.call(indices, (vertex: number) => vertex !== 0);
-}
-
 export function trianglesOf(scene: Pick<SceneLike, "views">, mesh: MeshHandle): number {
   return countLiveTriangles(scene.views(mesh).indices());
+}
+
+/** Whether the mesh has any at all, which usually the first one tells. `false` too once it has been removed. */
+export function hasTriangles(scene: Pick<SceneLike, "views">, mesh: MeshHandle): boolean {
+  try {
+    return Array.prototype.some.call(scene.views(mesh).indices(), (vertex: number) => vertex !== 0);
+  } catch {
+    return false;
+  }
 }
 
 /** The vertices that the triangles use, in ascending order. */

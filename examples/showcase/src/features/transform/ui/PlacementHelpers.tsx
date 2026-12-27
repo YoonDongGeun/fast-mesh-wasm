@@ -2,33 +2,39 @@
 // to the origin, lay flat on a face, align a direction to an axis, the 3-2-1
 // datum alignment and apply transform, each one undo step. The ones that need
 // points of the mesh turn on the sub-tool that takes them.
-import type { Item } from "../../../editor-core/document/editor-document";
-import { useCommandRunner, useEditor, useStoreSlice, useSubTool, useTool } from "../../../editor-core/react";
+import type { Item } from "../../../editor-core/document/types";
+import {
+  useCommandRunner,
+  useEditor,
+  useStoreSlice,
+  useSubTool,
+  useTool,
+  useToolPanel,
+} from "../../../editor-core/react";
 import type { SignedAxis, UpAxis } from "../../../shared/domain/placement-math";
+import { ReportLine } from "../../../shared/ui/ReportLine";
 import type { PlacementPickTool } from "../tools/placement-pick-tool";
 import { PlacementTool } from "../tools/placement-tool";
+import { TransformTool } from "../tools/transform-tool";
 import type { PlacementWayId } from "../ux/placement-ways";
 
 const TARGETS: readonly SignedAxis[] = ["+x", "-x", "+y", "-y", "+z", "-z"];
 
-export function PlacementHelpers(props: { selectedItem: Item; onBaked?: () => void }) {
-  const { selectedItem, onBaked } = props;
+export function PlacementHelpers({ selectedItem: { locked, mesh } }: { selectedItem: Item }) {
   const editor = useEditor();
   const placement = useTool(PlacementTool);
-  const { busy } = useCommandRunner(editor);
+  const transform = useTool(TransformTool);
+  const { report, target, up } = useToolPanel(placement);
+  const { activeId, busy } = useCommandRunner();
   const pick = useSubTool("placement");
-  const report = useStoreSlice(placement, (s) => s.report);
-  const { transform } = editor.commands;
-  const up = useStoreSlice(transform.state, (s) => s.upAxis);
-  const target = useStoreSlice(transform.state, (s) => s.alignTargetAxis);
-  const off = selectedItem.locked || busy;
+  const { applyTransform, bottom, center } = placement.commands;
 
   const pickButton = (way: PlacementWayId, action: string, label: string, title: string) => (
     <button
       type="button"
       data-placement-action={action}
       aria-pressed={pick === way}
-      disabled={off}
+      disabled={locked || busy}
       title={title}
       onClick={() => editor.openTool("placement", pick === way ? null : way)}
     >
@@ -46,7 +52,7 @@ export function PlacementHelpers(props: { selectedItem: Item; onBaked?: () => vo
           aria-label="Up axis"
           value={up}
           disabled={pick !== null}
-          onChange={(e) => transform.patch({ upAxis: e.currentTarget.value as UpAxis })}
+          onChange={(e) => placement.set({ up: e.currentTarget.value as UpAxis })}
         >
           <option value="z">+Z</option>
           <option value="y">+Y</option>
@@ -55,18 +61,18 @@ export function PlacementHelpers(props: { selectedItem: Item; onBaked?: () => vo
       <button
         type="button"
         data-placement-action="origin-center"
-        disabled={off}
+        disabled={!center.canExecute()}
         title="Move the bounding box centre to the origin"
-        onClick={() => placement.toOrigin("center")}
+        onClick={() => void center.execute()}
       >
         Centre to Origin
       </button>
       <button
         type="button"
         data-placement-action="origin-bottom"
-        disabled={off}
+        disabled={!bottom.canExecute()}
         title="Move the bounding box's bottom centre to the origin"
-        onClick={() => placement.toOrigin("bottom")}
+        onClick={() => void bottom.execute()}
       >
         Bottom to Origin
       </button>
@@ -78,7 +84,7 @@ export function PlacementHelpers(props: { selectedItem: Item; onBaked?: () => vo
           aria-label="Align to axis"
           value={target}
           disabled={pick !== null}
-          onChange={(e) => transform.patch({ alignTargetAxis: e.currentTarget.value as SignedAxis })}
+          onChange={(e) => placement.set({ target: e.currentTarget.value as SignedAxis })}
         >
           {TARGETS.map((t) => (
             <option key={t} value={t}>
@@ -98,18 +104,14 @@ export function PlacementHelpers(props: { selectedItem: Item; onBaked?: () => vo
       <button
         type="button"
         data-placement-action="apply-transform"
-        disabled={off}
+        disabled={!applyTransform.canExecute()}
         title="Bake the placement into the vertices, so the placement becomes the identity"
-        onClick={() => void placement.applyTransform().then((baked) => (baked ? onBaked?.() : undefined))}
+        onClick={() => void applyTransform.execute().then((isBaked) => isBaked && transform.rebaseScale(mesh))}
       >
-        {busy ? "Applying..." : "Apply Transform"}
+        {activeId === applyTransform.id ? "Applying..." : "Apply Transform"}
       </button>
       {pick !== null ? <PickPrompt tool={placement.picks[pick]} /> : null}
-      {report?.mesh === selectedItem.mesh ? (
-        <p className={report.error ? "report error" : "report"} data-placement-report>
-          {report.text}
-        </p>
-      ) : null}
+      {report?.mesh === mesh ? <ReportLine report={report} /> : null}
     </div>
   );
 }

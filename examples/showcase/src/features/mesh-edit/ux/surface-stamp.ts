@@ -50,7 +50,7 @@ export function stampStance(
   return { normal: alignToNormal ? [normal[0], normal[1], normal[2]] : [0, 0, 1], twistRad: (twistDeg * Math.PI) / 180 };
 }
 
-/** Puts one stamp down. Call it inside an edit. */
+/** Puts one stamp down. Call it inside a transaction. */
 export async function executePlaceStampAtHit(args: {
   store: SceneStore;
   app: Pick<EditorDocument, "adoptSceneMesh">;

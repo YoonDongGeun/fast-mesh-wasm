@@ -86,18 +86,18 @@ export function SceneTreePanel(props: {
   }, [named.groups, soloGroupId]);
 
   const analyze = (targets: readonly Item[]) => {
-    editor.commands.scene.createAnalyzeGroup.execute(targets.map((t) => t.mesh));
+    editor.commands.createAnalyzeGroup.execute(targets.map((t) => t.mesh));
   };
 
   const isolateTargets = (targets: readonly Item[]) => {
     if (editor.runner.busy) return;
-    editor.commands.scene.isolate.execute(targets.map((t) => t.mesh));
+    editor.commands.isolate.execute(targets.map((t) => t.mesh));
     setSoloGroupId(null);
   };
 
   const showAllMeshes = () => {
     if (editor.runner.busy) return;
-    editor.commands.scene.showAll.execute();
+    editor.commands.showAll.execute();
     setSoloGroupId(null);
   };
 
@@ -107,7 +107,7 @@ export function SceneTreePanel(props: {
       showAllMeshes();
       return;
     }
-    editor.commands.scene.isolate.execute(live);
+    editor.commands.isolate.execute(live);
     setSoloGroupId(groupId);
   };
 
@@ -239,11 +239,11 @@ export function SceneTreePanel(props: {
           <button
             type="button"
             className="scene-row-icon"
-            disabled={selectedItem === null || !editor.commands.scene.duplicate.canExecute(selectedItem.mesh)}
+            disabled={selectedItem === null || !editor.commands.duplicate.canExecute(selectedItem.mesh)}
             title="Clone selected mesh"
             onClick={() => {
               if (selectedItem) {
-                editor.commands.scene.duplicate.execute(selectedItem.mesh);
+                editor.commands.duplicate.execute(selectedItem.mesh);
               }
             }}
           >
@@ -252,11 +252,11 @@ export function SceneTreePanel(props: {
           <button
             type="button"
             className="scene-row-icon"
-            disabled={selectedItem === null || !editor.commands.scene.remove.canExecute([selectedItem.mesh])}
+            disabled={selectedItem === null || !editor.commands.remove.canExecute([selectedItem.mesh])}
             title="Remove selected mesh"
             onClick={() => {
               if (selectedItem) {
-                editor.commands.scene.remove.execute([selectedItem.mesh]);
+                editor.commands.remove.execute([selectedItem.mesh]);
               }
             }}
           >
@@ -447,11 +447,11 @@ export function SceneTreePanel(props: {
             <button
               type="button"
               className="small"
-              disabled={selectedItem === null || !editor.commands.scene.duplicate.canExecute(selectedItem.mesh)}
+              disabled={selectedItem === null || !editor.commands.duplicate.canExecute(selectedItem.mesh)}
               data-action="mesh-duplicate"
               onClick={() => {
                 if (selectedItem) {
-                  editor.commands.scene.duplicate.execute(selectedItem.mesh);
+                  editor.commands.duplicate.execute(selectedItem.mesh);
                 }
               }}
               title="Duplicate selected mesh"
@@ -499,7 +499,7 @@ export function SceneTreePanel(props: {
           groups={named.groups}
           onCreateAnalyzeGroup={() => analyze(ctxMenu.targets)}
           onAddToGroup={(groupId) =>
-            editor.commands.scene.addToGroup.execute(
+            editor.commands.addToGroup.execute(
               groupId,
               ctxMenu.targets.map((t) => t.mesh),
             )
@@ -521,7 +521,7 @@ export function SceneTreePanel(props: {
             if (targets.length === 1) {
               const current = store.getSnapshot().meshes.get(targets[0].mesh)?.desired.visible ?? true;
               if (current !== visible) {
-                editor.commands.scene.toggleVisible.execute(targets[0].mesh);
+                editor.commands.toggleVisible.execute(targets[0].mesh);
               }
               return;
             }
@@ -530,7 +530,7 @@ export function SceneTreePanel(props: {
             }
           }}
           onToggleLocked={(targets, locked) => {
-            editor.commands.scene.setLocked.execute(
+            editor.commands.setLocked.execute(
               locked,
               targets.map((t) => t.mesh),
             );
@@ -540,17 +540,17 @@ export function SceneTreePanel(props: {
             setCtxMenu((prev) => (prev ? { ...prev, singleOpacity: opacity } : null));
           }}
           onSetShading={(item, shading) => {
-            editor.commands.scene.setShadingOverride.execute(shading, item.mesh);
+            editor.commands.setShadingOverride.execute(shading, item.mesh);
           }}
           onStartRename={(item) => setRenamingId(item.id)}
           onDuplicate={(item) => {
-            editor.commands.scene.duplicate.execute(item.mesh);
+            editor.commands.duplicate.execute(item.mesh);
           }}
           onMirror={(item) => {
-            void editor.commands.scene.mirror.execute("x", item.mesh);
+            void editor.commands.mirror.execute("x", item.mesh);
           }}
           onRemove={(targets) => {
-            editor.commands.scene.remove.execute(targets.map((t) => t.mesh));
+            editor.commands.remove.execute(targets.map((t) => t.mesh));
           }}
           onClose={() => setCtxMenu(null)}
         />

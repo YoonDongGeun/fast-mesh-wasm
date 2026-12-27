@@ -16,13 +16,13 @@ import {
   type EditorCommand,
   type EditorCore,
   EditorScene,
-  Edits,
   NavigationLock,
   type PointerCaptureInfo,
   PointerRouter,
   type PointerSample,
   Tool,
   ToolBox,
+  TransactionManager,
   type ViewportRenderer,
 } from "../src/editor/index.js";
 import type { MeshHandle } from "../src/handles.js";
@@ -498,7 +498,7 @@ describe("EditorCore", () => {
     type MyTools = { measure: "ruler" | "angle" };
     class MinimalEditor implements EditorCore<{ unit: string }, MyTools> {
       readonly store = {} as SceneStore;
-      readonly edits = new Edits({ host: this.store });
+      readonly transactions = new TransactionManager({ host: this.store });
       readonly state = { unit: "mm" };
       readonly pointer = new PointerRouter();
       readonly scene = new EditorScene();
@@ -593,7 +593,7 @@ describe("EditorCore", () => {
       const ed = new TestEditor({ store });
       class Draw extends Tool {
         readonly id = "draw";
-        readonly stroke = ed.edits.begin({ label: "Stroke" });
+        readonly stroke = ed.transactions.begin({ label: "Stroke" });
         override onClose(): void {
           void this.stroke?.commit();
         }
@@ -706,7 +706,7 @@ describe("EditorCore", () => {
     ]);
   });
 
-  it("undoes and redoes in turn with the edits, and cancels them on dispose", async () => {
+  it("undoes and redoes in turn with the transactions, and cancels them on dispose", async () => {
     const calls: string[] = [];
     const store = {
       getSnapshot: () => ({ selection: null }),
@@ -724,7 +724,7 @@ describe("EditorCore", () => {
     const onAfterCancel = vi.fn();
     const ed = new TestEditor({ store, onAfterCancel });
 
-    const stroke = ed.edits.begin({ label: "Stroke" });
+    const stroke = ed.transactions.begin({ label: "Stroke" });
     ed.undo();
     expect(calls).toEqual(["begin Stroke"]);
     let land!: () => void;
@@ -733,7 +733,7 @@ describe("EditorCore", () => {
     }));
     ed.undo();
     ed.redo();
-    const next = ed.edits.begin({ label: "Next" });
+    const next = ed.transactions.begin({ label: "Next" });
     expect(calls).toEqual(["begin Stroke"]);
     land();
     await next?.ready;
@@ -760,14 +760,14 @@ describe("EditorCore", () => {
       clearSelection(): void {}
     }
     const ed = new TestEditor({ store, mayEdit: ({ label }) => label !== "Refused" });
-    expect(ed.edits.begin({ label: "Refused" })).toBeNull();
+    expect(ed.transactions.begin({ label: "Refused" })).toBeNull();
     expect(ed.runner.runSync({ label: "Refused" }, () => "ran")).toBeUndefined();
     expect(ed.runner.runSync({ label: "Rename" }, () => "ran")).toBe("ran");
     expect(calls).toEqual(["begin Rename", "end"]);
     ed.dispose();
   });
 
-  it("ignores forged edits and lifetime keys in untyped runnerOptions", () => {
+  it("ignores forged transactions and lifetime keys in untyped runnerOptions", () => {
     const storeCalls: string[] = [];
     const mockStore = {
       getSnapshot: () => ({ selection: null }),
@@ -801,10 +801,10 @@ describe("EditorCore", () => {
     const fakeAc = new AbortController();
     const forgedEd = new TestEditor({
       store: mockStore,
-      runnerOptions: { edits: new Edits({ host: fakeHost }), lifetime: fakeAc.signal } as unknown as Omit<
-        CommandRunnerOptions,
-        "edits" | "lifetime"
-      >,
+      runnerOptions: {
+        transactions: new TransactionManager({ host: fakeHost }),
+        lifetime: fakeAc.signal,
+      } as unknown as Omit<CommandRunnerOptions, "transactions" | "lifetime">,
     });
 
     const forgedRuns = vi.fn();

@@ -1,20 +1,38 @@
 // The polyline panel (#268), on the Mesh Edit and Inspect tabs: the selected
-// polylines' name and colour, and the tools that work on them. What the
-// tools do is in `ux/use-polyline-ops.ts` and `ux/polyline-actions.ts`.
-import { useRef } from "react";
-import { useRegisterCommands } from "../../../editor-core/react";
+// polylines' name and colour, and what the polyline tool does with them.
+import type { EditorCommand } from "fast-mesh-wasm/editor";
+import { useMemo, useRef } from "react";
+import {
+  useDocument,
+  useEditor,
+  useRegisterCommands,
+  useTool,
+  useToolPanel,
+  useView,
+} from "../../../editor-core/react";
 import { LengthInput } from "../../../shared/ui/LengthInput";
+import { ReportLine } from "../../../shared/ui/ReportLine";
+import { type PolylineLengths, PolylinesTool } from "../tools/polylines-tool";
 import type { ExtrudeSide } from "../ux/extrude-curves";
 import type { OffsetCorners } from "../ux/offset";
+import type { PolylineDisplay } from "../ux/polyline";
 import { EXPORT_PLANES, type ExportPlane } from "../ux/polyline-export";
 import { cssColor, parseColor } from "../ux/polyline-list";
+import { describeActive } from "../ux/polyline-readout";
 import { TUBE_SIDES } from "../ux/tube";
-import { type PolylineLengths, usePolylineOps } from "../ux/use-polyline-ops";
 import "./polylines.css";
 
 export function PolylinePanel() {
-  const ops = usePolylineOps();
-  const { polylines, active, unit } = ops;
+  const { commands, document } = useEditor();
+  const tool = useTool(PolylinesTool);
+  const { corners, sides, side, plane, report } = useToolPanel(tool);
+  const { simplify, resample, offset, tube, extrude, exportAs } = tool.commands;
+  const { removePolylines } = commands;
+  const polylines = useDocument((s) => s.polylines);
+  const unit = useView((s) => s.units);
+  const { active, lengths } = tool;
+  const readout = useMemo(() => describeActive(active, unit), [active, unit]);
+  const ids = active.map((p) => p.id);
   const none = active.length === 0;
   const panelRef = useRef<HTMLElement>(null);
 
@@ -23,29 +41,16 @@ export function PolylinePanel() {
       panelRef.current?.scrollIntoView({ block: "nearest" });
       panelRef.current?.focus();
     },
-    "polyline:simplify": () => {
-      if (!none) ops.simplify();
-    },
-    "polyline:resample": () => {
-      if (!none) ops.resample();
-    },
-    "polyline:offset": () => {
-      if (!none) ops.offset();
-    },
-    "polyline:tube": () => {
-      if (!none) void ops.tube();
-    },
-    "polyline:extrude": () => {
-      if (!none) void ops.extrude();
-    },
-    "polyline:export-svg": () => {
-      if (polylines.length > 0) ops.exportAs("svg");
-    },
-    "polyline:export-dxf": () => {
-      if (polylines.length > 0) ops.exportAs("dxf");
-    },
+    "polyline:simplify": () => void simplify.execute(),
+    "polyline:resample": () => void resample.execute(),
+    "polyline:offset": () => void offset.execute(),
+    "polyline:tube": () => void tube.execute(),
+    "polyline:extrude": () => void extrude.execute(),
+    "polyline:export-svg": () => void exportAs.execute("svg"),
+    "polyline:export-dxf": () => void exportAs.execute("dxf"),
   });
 
+  const setDisplay = (change: Partial<PolylineDisplay>) => document.setPolylineDisplay(ids, change);
   const length = (key: keyof PolylineLengths, label: string, options: { min?: number; title?: string } = {}) => (
     <label className="field" title={options.title}>
       {label} ({unit})
@@ -53,15 +58,27 @@ export function PolylinePanel() {
         aria-label={`Polyline ${label}`}
         data-polyline-length-input={key}
         min={options.min}
-        mm={ops.lengths[key]}
+        mm={lengths[key]}
         unit={unit}
         disabled={none}
-        onMm={(mm) => ops.setLength(key, mm)}
+        onMm={(mm) => tool.setLength(key, mm)}
       />
     </label>
   );
-  const button = (action: string, label: string, run: () => void, title: string, disabled = none || ops.busy) => (
-    <button type="button" data-polyline-action={action} disabled={disabled} title={title} onClick={run}>
+  const button = <A extends readonly unknown[]>(
+    action: string,
+    label: string,
+    command: EditorCommand<A, unknown>,
+    title: string,
+    ...args: A
+  ) => (
+    <button
+      type="button"
+      data-polyline-action={action}
+      disabled={!command.canExecute(...args)}
+      title={title}
+      onClick={() => void command.execute(...args)}
+    >
       {label}
     </button>
   );
@@ -92,11 +109,11 @@ export function PolylinePanel() {
                     aria-label="Polyline name"
                     data-polyline-name
                     value={active[0].name}
-                    onChange={(e) => ops.setDisplay({ name: e.currentTarget.value })}
+                    onChange={(e) => setDisplay({ name: e.currentTarget.value })}
                   />
                 </div>
               ) : null}
-              {ops.readout.map((line) => (
+              {readout.map((line) => (
                 <p key={line}>{line}</p>
               ))}
             </div>
@@ -113,21 +130,29 @@ export function PolylinePanel() {
                 onChange={(e) => {
                   const color = parseColor(e.currentTarget.value);
                   if (color !== null) {
-                    ops.setDisplay({ color });
+                    setDisplay({ color });
                   }
                 }}
               />
             </label>
-            {button("select-all", "Select all", ops.selectAll, "Select every polyline", false)}
-            {button("remove", "Remove", ops.remove, "Remove the selected polylines (one undo step)")}
+            <button
+              type="button"
+              data-polyline-action="select-all"
+              title="Select every polyline"
+              onClick={() => document.selectPolylines(polylines.map((p) => p.id))}
+            >
+              Select all
+            </button>
+            {button("remove", "Remove", removePolylines, "Remove the selected polylines (one undo step)", ids)}
           </div>
 
           <div className="op" data-polyline-section="simplify">
             <h3>Simplify</h3>
             <div className="op-row">
               {length("tolerance", "tolerance", { min: 0, title: "How far the curve may move from a point it drops" })}
-              {button("simplify", "Simplify", ops.simplify, "Drop the points the curve does without within the tolerance")}
+              {button("simplify", "Simplify", simplify, "Drop the points the curve does without within the tolerance")}
             </div>
+            <ReportLine report={report} of={[simplify]} />
           </div>
 
           <div className="op" data-polyline-section="resample">
@@ -138,8 +163,9 @@ export function PolylinePanel() {
                 min: 0,
                 title: "Detail shorter than this is smoothed away; 0 keeps every point on the curve",
               })}
-              {button("resample", "Resample", ops.resample, "Evenly spaced points of a spline through the (smoothed) curve")}
+              {button("resample", "Resample", resample, "Evenly spaced points of a spline through the (smoothed) curve")}
             </div>
+            <ReportLine report={report} of={[resample]} />
           </div>
 
           <div className="op" data-polyline-section="offset">
@@ -153,16 +179,17 @@ export function PolylinePanel() {
                 <select
                   aria-label="Offset corners"
                   data-polyline-corners
-                  value={ops.corners}
+                  value={corners}
                   disabled={none}
-                  onChange={(e) => ops.setCorners(e.currentTarget.value as OffsetCorners)}
+                  onChange={(e) => tool.set({ corners: e.currentTarget.value as OffsetCorners })}
                 >
                   <option value="round">Round</option>
                   <option value="sharp">Sharp</option>
                 </select>
               </label>
-              {button("offset", "Offset", ops.offset, "Add the curves at this distance from a planar curve")}
+              {button("offset", "Offset", offset, "Add the curves at this distance from a planar curve")}
             </div>
+            <ReportLine report={report} of={[offset]} />
           </div>
 
           <div className="op" data-polyline-section="tube">
@@ -178,13 +205,14 @@ export function PolylinePanel() {
                   min={TUBE_SIDES.min}
                   max={TUBE_SIDES.max}
                   step={1}
-                  value={ops.sides}
+                  value={sides}
                   disabled={none}
-                  onChange={(e) => ops.setSides(Math.round(Number(e.currentTarget.value)))}
+                  onChange={(e) => tool.set({ sides: Math.round(Number(e.currentTarget.value)) })}
                 />
               </label>
-              {button("tube", "Make Tube", ops.tube, "Sweep a circle along each selected polyline into a closed mesh")}
+              {button("tube", "Make Tube", tube, "Sweep a circle along each selected polyline into a closed mesh")}
             </div>
+            <ReportLine report={report} of={[tube]} />
           </div>
 
           <div className="op" data-polyline-section="extrude">
@@ -196,9 +224,9 @@ export function PolylinePanel() {
                 <select
                   aria-label="Extrude side"
                   data-polyline-side
-                  value={ops.side}
+                  value={side}
                   disabled={none}
-                  onChange={(e) => ops.setSide(e.currentTarget.value as ExtrudeSide)}
+                  onChange={(e) => tool.set({ side: e.currentTarget.value as ExtrudeSide })}
                 >
                   <option value="one">One way</option>
                   <option value="both">Both ways</option>
@@ -207,10 +235,11 @@ export function PolylinePanel() {
               {button(
                 "extrude",
                 "Extrude",
-                ops.extrude,
+                extrude,
                 "A solid of the closed planar polylines selected: one inside another is a hole",
               )}
             </div>
+            <ReportLine report={report} of={[extrude]} />
           </div>
 
           <div className="op" data-polyline-section="export">
@@ -221,8 +250,8 @@ export function PolylinePanel() {
                 <select
                   aria-label="Export plane"
                   data-polyline-plane
-                  value={ops.plane}
-                  onChange={(e) => ops.setPlane(e.currentTarget.value as ExportPlane)}
+                  value={plane}
+                  onChange={(e) => tool.set({ plane: e.currentTarget.value as ExportPlane })}
                 >
                   {EXPORT_PLANES.map((p) => (
                     <option key={p.plane} value={p.plane}>
@@ -231,18 +260,14 @@ export function PolylinePanel() {
                   ))}
                 </select>
               </label>
-              {button("export-svg", "SVG", () => ops.exportAs("svg"), "Download as SVG, in millimetres", false)}
-              {button("export-dxf", "DXF", () => ops.exportAs("dxf"), "Download as DXF, in millimetres", false)}
+              {button("export-svg", "SVG", exportAs, "Download as SVG, in millimetres", "svg")}
+              {button("export-dxf", "DXF", exportAs, "Download as DXF, in millimetres", "dxf")}
             </div>
             {none ? <p className="muted small">With none selected, every visible polyline is exported.</p> : null}
+            <ReportLine report={report} of={[exportAs]} />
           </div>
         </>
       )}
-      {ops.report !== null ? (
-        <p className={ops.report.error ? "report error" : "report"} data-polyline-report role="status">
-          {ops.report.text}
-        </p>
-      ) : null}
     </section>
   );
 }

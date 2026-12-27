@@ -5,7 +5,7 @@ import { reportListenerError } from "../core.js";
 import type { MeshHandle } from "../handles.js";
 import type { SceneStore } from "../store/store.js";
 import { CommandRunner, type CommandRunnerOptions, type EditorCommand } from "./command-runner.js";
-import { Edits, type EditsOptions } from "./edits.js";
+import { TransactionManager, type TransactionManagerOptions } from "./transaction-manager.js";
 import { EditorScene } from "./editor-scene.js";
 import { PointerRouter } from "./pointer-router.js";
 import type { Tool } from "./tool.js";
@@ -29,7 +29,7 @@ export interface EditorCore<
   /** Which tool is open. */
   readonly toolbox: ToolBox<TTools, TTool>;
   /** Every undoable change goes through these: the drags of a tool directly, commands by the runner. */
-  readonly edits: Edits;
+  readonly transactions: TransactionManager;
   readonly runner?: CommandRunner;
   /** Aborted when `dispose()` runs; bind timers, listeners, and async work to this signal. */
   readonly lifetime: AbortSignal;
@@ -49,18 +49,18 @@ export interface BaseEditorCoreOptions<TPreset = string, TStep = unknown> {
   readonly store: SceneStore;
   readonly pointer?: PointerRouter;
   readonly scene?: EditorScene<TPreset, TStep>;
-  readonly runnerOptions?: Omit<CommandRunnerOptions, "edits" | "lifetime">;
-  /** Called after the engine took an edit back: bring what follows the scene (a mesh list) in line with it. */
+  readonly runnerOptions?: Omit<CommandRunnerOptions, "transactions" | "lifetime">;
+  /** Called after the engine took a transaction back: bring what follows the scene (a mesh list) in line with it. */
   readonly onAfterCancel?: () => void;
-  /** Asked before anything undoable changes: see {@link EditsOptions.mayEdit}. */
-  readonly mayEdit?: EditsOptions["mayEdit"];
+  /** Asked before anything undoable changes: see {@link TransactionManagerOptions.mayEdit}. */
+  readonly mayEdit?: TransactionManagerOptions["mayEdit"];
 }
 
 /**
  * Reusable abstract base class implementing {@link EditorCore} boilerplate:
  * owns `scene`, `pointer` (with `NavigationLock` auto-attached), `toolbox`,
- * `edits`, `runner`, an `AbortSignal` lifetime, a command registry, `undo()`
- * and `redo()` in turn with the edits, and deterministic idempotent disposal.
+ * `transactions`, `runner`, an `AbortSignal` lifetime, a command registry, `undo()`
+ * and `redo()` in turn with the transactions, and deterministic idempotent disposal.
  */
 export abstract class BaseEditorCore<
   TState = unknown,
@@ -74,7 +74,7 @@ export abstract class BaseEditorCore<
   readonly pointer: PointerRouter;
   readonly scene: EditorScene<TPreset, TStep>;
   readonly toolbox: ToolBox<TTools, TTool>;
-  readonly edits: Edits;
+  readonly transactions: TransactionManager;
   readonly runner: CommandRunner;
 
   readonly #lifetime = new AbortController();
@@ -89,10 +89,14 @@ export abstract class BaseEditorCore<
     this.pointer = options.pointer ?? new PointerRouter();
     this.pointer.attachNavigationLock(this.scene.camera.navigationLock);
     this.toolbox = new ToolBox<TTools, TTool>({ pointer: this.pointer });
-    this.edits = new Edits({ host: this.store, onAfterCancel: options.onAfterCancel, mayEdit: options.mayEdit });
+    this.transactions = new TransactionManager({
+      host: this.store,
+      onAfterCancel: options.onAfterCancel,
+      mayEdit: options.mayEdit,
+    });
     this.runner = new CommandRunner({
       ...options.runnerOptions,
-      edits: this.edits,
+      transactions: this.transactions,
       lifetime: this.lifetime,
     });
   }
@@ -141,19 +145,22 @@ export abstract class BaseEditorCore<
     return this.#commands.get(id);
   }
 
-  /** Undoes the latest edit, once those that land are in the history; ignored while one is open or a command runs. */
+  /**
+   * Undoes the latest transaction, once those that land are in the history;
+   * ignored while one is open or a command runs.
+   */
   undo(): void {
     this.#travel(() => this.store.undo());
   }
 
-  /** Redoes the latest undone edit, in turn as {@link undo}. */
+  /** Redoes the latest undone transaction, in turn as {@link undo}. */
   redo(): void {
     this.#travel(() => this.store.redo());
   }
 
   #travel(go: () => void): void {
     if (!this.runner.busy) {
-      this.edits.whenIdle(go);
+      this.transactions.whenIdle(go);
     }
   }
 
@@ -177,7 +184,7 @@ export abstract class BaseEditorCore<
     this.runner.dispose();
     // As when it is closed, a tool may keep what it is in the middle of.
     this.toolbox.dispose();
-    this.edits.dispose();
+    this.transactions.dispose();
     try {
       this.onBeforeDispose();
     } catch (err) {

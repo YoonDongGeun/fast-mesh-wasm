@@ -3,13 +3,13 @@
 // sessions whenever that code comes.
 import { beforeEach, describe, expect, it } from "vitest";
 import { installFeatureTools } from "../src/app/ux/feature-tools";
-import { type Editor, ShowcaseTool, type ShowcaseToolClass } from "../src/editor-core";
+import { type Editor, EditorTool, type EditorToolClass } from "../src/editor-core";
 import { LazyChunk } from "../src/shared/ux/lazy-chunk";
 import { defaultSettings, loadSettings, saveSettings, type ShowcaseSettings } from "../src/shared/ux/settings";
 import { createTestEditor } from "./helpers/editor-harness";
 
 /** Two of the saved settings, for a tool whose sub-tool has one of its own. */
-class Grab extends ShowcaseTool<{ poisson: number; note: string }> {
+class Grab extends EditorTool<{ poisson: number; note: string }> {
   readonly id = "grab";
   constructor(editor: Editor) {
     super(editor, { poisson: 0, note: "" });
@@ -28,10 +28,10 @@ class Grab extends ShowcaseTool<{ poisson: number; note: string }> {
   }
 }
 
-class Sculpt extends ShowcaseTool<{ dyntopo: boolean }> {
+class Sculpt extends EditorTool<{ dyntopo: boolean }> {
   readonly id = "sculpt";
   readonly grab: Grab;
-  override readonly subTools: readonly ShowcaseTool[];
+  override readonly subTools: readonly EditorTool[];
   constructor(editor: Editor) {
     super(editor, { dyntopo: false });
     this.grab = new Grab(editor);
@@ -48,7 +48,7 @@ class Sculpt extends ShowcaseTool<{ dyntopo: boolean }> {
   }
 }
 
-class Measure extends ShowcaseTool {
+class Measure extends EditorTool {
   readonly id = "inspect";
   constructor(editor: Editor) {
     super(editor, {});
@@ -56,7 +56,7 @@ class Measure extends ShowcaseTool {
 }
 
 /** Code that comes when the test says so. */
-function chunkOf(...tools: ShowcaseToolClass[]): { chunk: LazyChunk; arrive: () => Promise<boolean> } {
+function chunkOf(...tools: EditorToolClass[]): { chunk: LazyChunk; arrive: () => Promise<boolean> } {
   let come!: () => void;
   const coming = new Promise<void>((resolve) => (come = resolve));
   const chunk = new LazyChunk("test", () => coming.then(() => ({ tools })));

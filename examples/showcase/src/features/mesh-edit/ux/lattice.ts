@@ -86,6 +86,18 @@ export function latticeOptions(settings: LatticeSettings, lengths: LatticeLength
   };
 }
 
+/** What the settings come to on a part of that size, and why that makes no lattice, if so. */
+export function latticeFor(settings: LatticeSettings, extent: number) {
+  const lengths = latticeLengths(settings, extent);
+  return { lengths, options: latticeOptions(settings, lengths), problem: latticeProblem(lengths) };
+}
+
+/** Why the engine makes no lattice, without its own preamble. */
+export function latticeError(err: unknown): string {
+  const text = err instanceof Error ? err.message : String(err);
+  return text.replace(/^repair operation failed: (invalid input: )?/, "");
+}
+
 /** A count, in thousands or millions from ten thousand on. */
 function formatCount(n: number): string {
   if (n < 1e4) return Math.round(n).toLocaleString("en");

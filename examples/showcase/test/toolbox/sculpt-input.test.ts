@@ -1,8 +1,8 @@
 // The pointer over what is sculpted (#229): the brush that shows there, what a
 // press takes hold of, and what is done with Alt, with the wheel and with a second
 // finger. The engine is in a real Worker. How whole strokes go, at which moment
-// what is sent, is in `../stroke-ops.test.tsx`; that each is an edit, in
-// `../edits/stroke.test.tsx`.
+// what is sent, is in `../stroke-ops.test.tsx`; that each is a transaction, in
+// `../transactions/stroke.test.tsx`.
 import type { MeshHandle, RayHit, RepairOp, Vec3 } from "fast-mesh-wasm";
 import type { PointerPhase, PointerSample } from "fast-mesh-wasm/editor";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -445,9 +445,9 @@ describe("the mask", () => {
     w.editor.select(large.mesh);
     w.editor.openTool("sculpt", null);
     let land!: () => void;
-    w.editor.edits.begin({ label: "Before" })?.commit(new Promise<void>((resolve) => (land = resolve)));
+    w.editor.transactions.begin({ label: "Before" })?.commit(new Promise<void>((resolve) => (land = resolve)));
     const remesh = vi.spyOn(w.scene, "applyDyntopo").mockResolvedValue({} as never);
-    const done = tool.remeshRoi();
+    const done = tool.commands.remeshRoi.execute();
     const vertices = Uint32Array.from([0, 1, 2]);
     const slots = w.scene.views(large.mesh).positions().length / 3;
     w.editor.document.setSculptMask({ mesh: large.mesh, vertices, slots });

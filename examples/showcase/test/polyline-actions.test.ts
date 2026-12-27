@@ -10,10 +10,11 @@ import { createSceneStore, type SceneStore } from "fast-mesh-wasm/store";
 import { createWorkerScene, type WorkerLike, type WorkerScene } from "fast-mesh-wasm/worker";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Item } from "../src/editor-core/state/types";
-import { sliceCurves } from "../src/editor-core/commands/inspect";
-import { clickedSelection, cssColor, parseColor } from "../src/features/polylines/ux/polyline-list";
+import { sliceCurves } from "../src/features/inspect/ux/contours";
+import { defaultLengths } from "../src/features/polylines/tools/polylines-tool";
+import { activePolylines, clickedSelection, cssColor, parseColor } from "../src/features/polylines/ux/polyline-list";
 import {
-  activePolylines,
+  describeEdit,
   describeKept,
   extrudePolylines,
   keepCurves,
@@ -22,7 +23,6 @@ import {
   nextColor,
   offsetPolylines,
   planarProblemText,
-  removePolylines,
   resamplePolylines,
   simplifyPolylines,
   tubePolylines,
@@ -31,10 +31,9 @@ import { polylinesFile } from "../src/features/polylines/ux/polyline-export";
 import { applyEdit } from "../src/shared/domain/list-edit";
 import { editBytes } from "../src/shared/domain/polyline-history";
 import { curveLength, makeCurve, pointCount, type Polyline, POLYLINE_PALETTE } from "../src/features/polylines/ux/polyline";
-import { defaultLengths, describeEdit } from "../src/features/polylines/ux/use-polyline-ops";
 import { blobbySphere } from "../src/io/demo";
 import { collectProject, parseProjectDoc, restoreProject } from "../src/io/project";
-import { asEdit, createTestEditor } from "./helpers/editor-harness";
+import { asTransaction, createTestEditor } from "./helpers/editor-harness";
 
 const cleanups: (() => void | Promise<void>)[] = [];
 afterEach(async () => {
@@ -210,7 +209,7 @@ describe("editing polylines", () => {
     expect(r.after).toBe(63);
     expect(h.editor.document.getSnapshot().polylines).toHaveLength(1);
     expect(h.editor.document.getSnapshot().polylines[0]).toMatchObject({ id: p.id, name: "Ring" });
-    expect(describeEdit("Resample", r)).toBe(`Resample: ${s.after} points → 63.`);
+    expect(describeEdit(r)).toBe(`${s.after} points → 63`);
     h.store.undo();
     expect(pointCount(h.editor.document.getSnapshot().polylines[0])).toBe(s.after);
     expect(items(h)).toEqual([]);
@@ -231,7 +230,7 @@ describe("editing polylines", () => {
     keepCurves(h.editor.document, h.store, [SQUARE], "Square");
     const c = simplifyPolylines(h.editor.document, h.store, active(h), 0.01);
     expect(c.unchanged).toBe(true);
-    expect(describeEdit("Simplify", c)).toBe("Simplify: nothing to change.");
+    expect(describeEdit(c)).toBe("nothing to change");
     h.store.undo();
     expect(names(h)).toEqual([]);
     expect(() => simplifyPolylines(h.editor.document, h.store, active(h), 0)).toThrow("above zero");
@@ -241,7 +240,7 @@ describe("editing polylines", () => {
     const h = await local();
     const kept = keepCurves(h.editor.document, h.store, [SQUARE, LINE, SQUARE], "Cut");
     h.editor.document.setPolylineDisplay([kept[0].id], { name: "Outline", color: 0x123456, visible: false });
-    removePolylines(h.editor.document, h.store, [kept[1].id, kept[2].id]);
+    h.editor.document.removePolylines(h.store, [kept[1].id, kept[2].id]);
     expect(names(h)).toEqual(["Outline"]);
     expect(h.editor.document.getSnapshot().polylineSelection).toEqual([kept[0].id]);
     h.editor.document.setPolylineDisplay([kept[0].id], { name: "Edge" });
@@ -254,7 +253,7 @@ describe("editing polylines", () => {
     expect(h.editor.document.getSnapshot().polylines[0].color).toBe(0x123456);
     // Nothing to remove: no step.
     h.store.redo();
-    removePolylines(h.editor.document, h.store, [kept[1].id]);
+    h.editor.document.removePolylines(h.store, [kept[1].id]);
     h.store.undo();
     expect(names(h)).toHaveLength(3);
   });
@@ -322,7 +321,7 @@ describe.each([
     const ball = addBall(h);
     await h.settle();
     const kept = keepCurves(h.editor.document, h.store, [SQUARE, LINE], "Cut");
-    const r = await asEdit(h.editor, () => tubePolylines(h.editor.document, h.store, kept, 0.5, 12));
+    const r = await asTransaction(h.editor, () => tubePolylines(h.editor.document, h.store, kept, 0.5, 12));
     expect(r.items.map((i) => i.name)).toEqual(["Cut 1 tube", "Cut 2 tube"]);
     expect(r.triangles).toBe(2 * 12 * 4 + 2 * 12 * 2 + 2 * 12);
     expect(r.folds).toBe(0);
@@ -350,7 +349,7 @@ describe.each([
     const hole = { points: [3, 3, 0, 7, 3, 0, 7, 7, 0, 3, 7, 0], closed: true };
     const high = { points: SQUARE.points.map((v, i) => (i % 3 === 2 ? v + 20 : v)), closed: true };
     const kept = keepCurves(h.editor.document, h.store, [SQUARE, hole, high], "Cut");
-    const r = await asEdit(h.editor, () => extrudePolylines(h.editor.document, h.store, kept, 2, "one", "mm"));
+    const r = await asTransaction(h.editor, () => extrudePolylines(h.editor.document, h.store, kept, 2, "one", "mm"));
     expect(r.items.map((i) => i.name)).toEqual(["Cut 1 extrusion", "Cut 3 extrusion"]);
     const volumes: (number | null)[] = [];
     for (const item of r.items) {
@@ -376,7 +375,7 @@ describe.each([
     const ball = addBall(h);
     h.editor.document.removeMesh(h.store, ball);
     await h.settle();
-    removePolylines(h.editor.document, h.store, [h.editor.document.getSnapshot().polylines[0].id]);
+    h.editor.document.removePolylines(h.store, [h.editor.document.getSnapshot().polylines[0].id]);
     await h.settle();
     expect(names(h)).toEqual(["Line"]);
     for (const want of [["Square", "Line"], ["Square", "Line"], ["Square"], []]) {
@@ -457,7 +456,7 @@ describe.each([
     const h = await make();
     const ball = addBall(h);
     keepCurves(h.editor.document, h.store, [SQUARE, LINE], "Cut");
-    removePolylines(h.editor.document, h.store, [h.editor.document.getSnapshot().polylines[0].id]);
+    h.editor.document.removePolylines(h.store, [h.editor.document.getSnapshot().polylines[0].id]);
     await h.settle();
     h.store.undo();
     await h.settle();
@@ -552,7 +551,7 @@ describe.each([
     addBall(h);
     keepCurves(h.editor.document, h.store, [SQUARE], "Old");
     const doc = parseProjectDoc(JSON.stringify(collectProject(h.store, createProjectPort(h.editor))));
-    removePolylines(h.editor.document, h.store, [h.editor.document.getSnapshot().polylines[0].id]);
+    h.editor.document.removePolylines(h.store, [h.editor.document.getSnapshot().polylines[0].id]);
     h.store.undo();
     restoreProject(h.store, createProjectPort(h.editor), doc);
     await h.settle();
@@ -561,7 +560,7 @@ describe.each([
     h.store.undo();
     await h.settle();
     expect(names(h)).toEqual(["Old"]);
-    removePolylines(h.editor.document, h.store, [h.editor.document.getSnapshot().polylines[0].id]);
+    h.editor.document.removePolylines(h.store, [h.editor.document.getSnapshot().polylines[0].id]);
     h.store.undo();
     await h.settle();
     expect(names(h)).toEqual(["Old"]);
@@ -573,7 +572,7 @@ describe("the engine's restart", () => {
     const h = await worker();
     addBall(h);
     keepCurves(h.editor.document, h.store, [SQUARE], "Square");
-    removePolylines(h.editor.document, h.store, [h.editor.document.getSnapshot().polylines[0].id]);
+    h.editor.document.removePolylines(h.store, [h.editor.document.getSnapshot().polylines[0].id]);
     keepCurves(h.editor.document, h.store, [LINE], "Line");
     await h.settle();
     await h.store.restart();
@@ -686,7 +685,7 @@ describe("projects", () => {
     expect(g.store.getSnapshot().history.canUndo).toBe(false);
     // Only the project's mesh; new edits are undoable from here.
     expect(g.store.getSnapshot().meshes.size).toBe(1);
-    removePolylines(g.editor.document, g.store, [now[0].id]);
+    g.editor.document.removePolylines(g.store, [now[0].id]);
     g.store.undo();
     expect(names(g)).toEqual(["Cut 1", "Edge"]);
   });

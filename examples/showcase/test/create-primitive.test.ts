@@ -5,11 +5,10 @@ import { createTestEditor } from "./helpers/editor-harness";
 import { generatePrimitive, type PrimitiveShape, Scene, type SceneLike } from "fast-mesh-wasm";
 import { createSceneStore } from "fast-mesh-wasm/store";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createPrimitiveCommands } from "../src/features/home/ux/create-commands";
+import { addPrimitive, allLanded } from "../src/engine/ops/create-mesh";
 import { CreateTool } from "../src/features/home/tools/create-tool";
+import { createPrimitiveCommands } from "../src/features/home/ux/create-commands";
 import {
-  addPrimitive,
-  allLanded,
   CREATE_SHAPES,
   defaultBaseSize,
   defaultParams,

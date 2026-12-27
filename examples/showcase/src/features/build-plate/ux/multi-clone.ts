@@ -1,5 +1,5 @@
 // Multi-clone (#266): N copies of a mesh in a grid on the floor or in a line
-// along an axis, inside the caller's edit. The copies take the source's geometry,
+// along an axis, inside the caller's transaction. The copies take the source's geometry,
 // UVs, origin and placement, moved by whole steps: its world box plus the
 // spacing. They are plain meshes: no colouring, lock or source volume. The
 // source stays where it is, as the array's first place; it and its copies

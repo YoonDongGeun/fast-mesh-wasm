@@ -1,6 +1,6 @@
 // The plane cut: a plane through the mesh that is set by the panel's numbers,
 // or pulled along its normal in the viewport. Both change the same numbers,
-// those the cut will be made with (`commands.modeling`).
+// those the cut is made with.
 import type { SceneLike, Vec3 } from "fast-mesh-wasm";
 import type {
   PointerDecision,
@@ -12,8 +12,8 @@ import type {
 import { Quaternion, Vector3 } from "three";
 import type { Item } from "../../../editor-core/document/types";
 import type { Editor } from "../../../editor-core/editor";
-import { ShowcaseTool, watch } from "../../../editor-core/showcase-tool";
-import { buildCutPlane } from "../../../engine/ops/modeling-ops";
+import { EditorTool, watch } from "../../../editor-core/editor-tool";
+import { buildCutPlane, type CutAxis, type CutKeepSide, runPlaneCut } from "../../../engine/ops/modeling-ops";
 import { worldCenter } from "../../../shared/ux/mesh-center";
 
 /** Where the plane is, as a square with a ball in its middle. */
@@ -29,7 +29,19 @@ export interface PlaneCutPose {
   readonly ball: number;
 }
 
-export interface PlaneCutState {
+/** The numbers of the cut. */
+export interface PlaneCutSettings {
+  readonly axis: CutAxis;
+  /** The normal of the plane when `axis` is `"custom"`. */
+  readonly customNormal: Readonly<Vec3>;
+  /** From the origin to the plane, along its normal. */
+  readonly offset: number;
+  /** Whether what is left is closed where it was cut. */
+  readonly cap: boolean;
+  readonly keepSide: CutKeepSide;
+}
+
+export interface PlaneCutState extends PlaneCutSettings {
   /** `null` while the tool is closed, and without a mesh. */
   readonly pose: PlaneCutPose | null;
   /** Whether the pointer is over the plane, or holds it. */
@@ -87,11 +99,33 @@ function alongAxis(at: Readonly<Vec3>, axis: Readonly<Vec3>, { origin, direction
   return Math.abs(denominator) < 1e-6 ? null : (b * dot(direction, between) - c * dot(axis, between)) / denominator;
 }
 
-export class PlaneCutTool extends ShowcaseTool<PlaneCutState> {
+/** How far the offset's slider goes along `axis`: the mesh, and a quarter of it (at least 1) more at each end. */
+export function cutRangeAlong(
+  mesh: { readonly min: readonly number[]; readonly max: readonly number[]; readonly extents: readonly number[] },
+  axis: CutAxis,
+): [number, number] {
+  const k = axis === "x" ? 0 : axis === "y" ? 1 : 2;
+  const more = Math.max(mesh.extents[k] * 0.25, 1);
+  return [mesh.min[k] - more, mesh.max[k] + more];
+}
+
+export class PlaneCutTool extends EditorTool<PlaneCutState> {
   readonly id = "planeCut";
   override readonly input: ToolInput = {
     onPointer: (sample, ctx) => this.#point(sample, ctx),
     onCaptureLost: () => this.#letGo(),
+  };
+  override readonly commands = {
+    cut: this.command({
+      label: "Plane cut",
+      run: async ({ mesh }, { axis, customNormal, offset, cap, keepSide }) => {
+        const { store } = this.editor;
+        const cut = await runPlaneCut({ store, mesh, axis, customNormal, offset, cap, keepSide });
+        const counts = [cut.keptTriangles, cut.removedTriangles, cut.capTriangles];
+        const [kept, removed, capped] = counts.map((count) => count.toLocaleString());
+        return { value: cut, text: `Kept ${kept} tris (removed ${removed}, cap ${capped})` };
+      },
+    }),
   };
   /** What the pose is of: the mesh and the numbers. */
   #basis: readonly unknown[] = [];
@@ -99,13 +133,29 @@ export class PlaneCutTool extends ShowcaseTool<PlaneCutState> {
   #held: { readonly pose: PlaneCutPose; readonly offset: number; readonly at: number } | null = null;
 
   constructor(editor: Editor) {
-    super(editor, { pose: null, grip: "none" });
+    super(editor, {
+      axis: "y",
+      customNormal: [0, 1, 0],
+      offset: 0,
+      cap: true,
+      keepSide: "+",
+      pose: null,
+      grip: "none",
+    });
+  }
+
+  /** Changes the numbers; the plane goes where they say. */
+  set(change: Partial<PlaneCutSettings>): void {
+    this.patch(change);
+    if (this.isOn) {
+      this.#place();
+    }
   }
 
   override onOpen(signal: AbortSignal): void {
     super.onOpen(signal);
-    const { commands, document, store } = this.editor;
-    watch(signal, [commands.modeling.state, store, document], () => this.#place());
+    const { document, store } = this.editor;
+    watch(signal, [store, document], () => this.#place());
     const off = store.scene.onChanges((changes) => {
       const mesh = this.workItem?.mesh;
       if (changes.some((c) => c.mesh === mesh && (c.placementChanged || c.positions.length > 0))) {
@@ -123,15 +173,15 @@ export class PlaneCutTool extends ShowcaseTool<PlaneCutState> {
 
   /** Puts the plane where the cut will be; `moved`: the mesh is not where it was. */
   #place(moved = false): void {
-    const { cutAxis, cutOffset, cutCustomNormal } = this.editor.commands.modeling.state.getSnapshot();
+    const { axis, offset, customNormal } = this.getSnapshot();
     const item = this.workItem;
-    const basis = [item, cutAxis, cutOffset, cutCustomNormal];
+    const basis = [item, axis, offset, customNormal];
     if (!moved && basis.every((value, k) => value === this.#basis[k])) {
       return;
     }
     this.#basis = basis;
-    const { normal } = buildCutPlane(cutAxis, cutOffset, "+", cutCustomNormal);
-    this.patch({ pose: item === null ? null : poseFor(this.scene, item, normal, cutOffset) });
+    const { normal } = buildCutPlane(axis, offset, "+", customNormal);
+    this.patch({ pose: item === null ? null : poseFor(this.scene, item, normal, offset) });
   }
 
   #point(sample: PointerSample, ctx: PointerDispatchContext): PointerDecision {
@@ -143,13 +193,12 @@ export class PlaneCutTool extends ShowcaseTool<PlaneCutState> {
       }
       return "consume";
     }
-    const { pose } = this.getSnapshot();
+    const { offset, pose } = this.getSnapshot();
     const presses = sample.phase === "down" && sample.button === 0 && !sample.isExtraFinger;
     const hovers = sample.phase === "move" && (sample.buttons ?? 0) === 0;
     const ray = presses || hovers ? (sample.ray?.() ?? null) : null;
     const over = pose !== null && ray !== null && meets(ray, pose);
     if (presses && over) {
-      const offset = this.editor.commands.modeling.state.getSnapshot().cutOffset;
       this.#held = { pose, offset, at: alongAxis(pose.centre, pose.normal, ray) ?? 0 };
       this.#grip("held");
       return "capture";
@@ -164,7 +213,7 @@ export class PlaneCutTool extends ShowcaseTool<PlaneCutState> {
     const held = this.#held;
     const now = held === null || ray === null ? null : alongAxis(held.pose.centre, held.pose.normal, ray);
     if (held !== null && now !== null) {
-      this.editor.commands.modeling.patch({ cutOffset: Math.round((held.offset + now - held.at) * 100) / 100 });
+      this.set({ offset: Math.round((held.offset + now - held.at) * 100) / 100 });
     }
   }
 

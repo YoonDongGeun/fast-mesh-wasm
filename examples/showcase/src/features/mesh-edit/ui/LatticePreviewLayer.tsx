@@ -8,9 +8,9 @@ import { meshState, type SceneStore } from "fast-mesh-wasm/store";
 import type { BoundMesh, MeshBinding } from "fast-mesh-wasm/three";
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
-import { useEditor } from "../../../editor-core/react";
+import { useEditor, useStoreSlice, useTool } from "../../../editor-core/react";
 import { DISPLAY_CLAIM_PRIORITY, getMeshDisplayRegistry } from "../../../viewport/ux/mesh-display";
-import { useLatticePreview } from "../ux/lattice-preview-state";
+import { LatticeTool, type ShownLattice } from "../tools/lattice-tool";
 
 /** The opacity of the mesh whose lattice is previewed. */
 export const SEE_THROUGH_OPACITY = 0.18;
@@ -47,10 +47,11 @@ export function placeLatticePreview(root: THREE.Object3D, store: SceneStore, mes
   }
 }
 
+const useShownLattice = (): ShownLattice | null => useStoreSlice(useTool(LatticeTool), (s) => s.preview);
+
 export function LatticePreviewLayer(props: { store: SceneStore }) {
   const { store } = props;
-  const editor = useEditor();
-  const shown = useLatticePreview(editor);
+  const shown = useShownLattice();
   const built = useMemo(
     () => (shown === null || shown.walls.indices.length === 0 ? null : buildLatticePreview(shown.walls)),
     [shown],
@@ -70,7 +71,7 @@ export function LatticeSeeThrough(props: { mesh: MeshHandle; bound: MeshBinding 
   const { mesh, bound } = props;
   const editor = useEditor();
   const store = useScene();
-  const shown = useLatticePreview(editor);
+  const shown = useShownLattice();
   const on = shown !== null && shown.mesh === mesh && shown.walls.indices.length > 0;
   useEffect(() => {
     if (!on) {

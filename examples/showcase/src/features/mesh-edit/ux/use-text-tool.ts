@@ -1,15 +1,13 @@
 // The Text dialog's form (#260): the text and its letter height, depth,
 // spacing and curve detail (`StampTool` keeps them: the stamp writes the same
 // text), the name, centre and rotation of a created mesh; the live preview,
-// rebuilt once edits settle; Create, which adds the text as a mesh in one edit
-// (as the Create dialog adds a shape), selects it and closes the dialog; and
-// Emboss or Engrave, which go on to a click on a surface.
-import { useScene, useSelection } from "fast-mesh-wasm/react";
+// rebuilt once edits settle; Create, which adds the text as a mesh, selects it
+// and closes the dialog; and Emboss or Engrave, which go on to a click on a
+// surface.
 import { useEffect, useState } from "react";
 import type { Vec3 } from "../../../io/mesh-data";
 import { useCommandRunner, useDocument, useEditor, useStoreSlice, useTool, useView } from "../../../editor-core/react";
-import { ADD_MESH, addPrimitive, allLanded, PREVIEW_DEBOUNCE_MS, uniqueName } from "../../../engine/ops/create-mesh";
-import { selectMesh } from "../../select/ux/selection";
+import { PREVIEW_DEBOUNCE_MS, uniqueName } from "../../../engine/ops/create-mesh";
 import { formatLength } from "../../../shared/ux/units";
 import { StampTool, type TextStampMode } from "../tools/stamp-tool";
 import { TextTool } from "../tools/text-tool";
@@ -60,10 +58,10 @@ export function describeTextMesh(mesh: TextMesh, unit: Parameters<typeof formatL
 
 export function useTextTool() {
   const editor = useEditor();
-  const { busy, activeLabel } = useCommandRunner();
-  const store = useScene();
-  const [, select] = useSelection();
+  const { busy, activeId } = useCommandRunner();
   const tool = useTool(TextTool);
+  /** Why the last Create came to nothing. */
+  const failure = useStoreSlice(tool, (s) => (s.report?.error ? s.report.text : null));
   const units = useView((s) => s.units);
   const items = useDocument((s) => s.items);
   const stamp = useTool(StampTool);
@@ -105,6 +103,7 @@ export function useTextTool() {
       return;
     }
     setError(null);
+    tool.clearReport();
     const params = JSON.parse(key) as TextParams;
     const timer = setTimeout(
       () => {
@@ -117,7 +116,7 @@ export function useTextTool() {
       firstBuild ? 0 : PREVIEW_DEBOUNCE_MS,
     );
     return () => clearTimeout(timer);
-  }, [font, key, problem, firstBuild]);
+  }, [tool, font, key, problem, firstBuild]);
 
   // The last built text stays up while the next one is made.
   const shown = problem === null ? (built?.mesh ?? null) : null;
@@ -130,22 +129,12 @@ export function useTextTool() {
     if (problem !== null || font === null) {
       return;
     }
-    setError(null);
-    const { document, runner } = editor;
     const { life } = tool;
     const place = { name: name.trim() === "" ? defaultTextName(text.text) : name.trim(), centre, rotationDeg };
-    const onError = (e: unknown) => setError(message(e));
-    const item = await runner.run({ label: ADD_MESH, detail: place.name, changes: [], onError }, async () => {
-      const mesh = built?.key === key ? built.mesh : buildTextMesh(font, text, { centreZ: true });
-      if (mesh.indices.length === 0) {
-        throw new Error("The text has no letters to build.");
-      }
-      const added = addPrimitive(store, document, mesh, place);
-      await allLanded(store, document, [added]);
-      return added;
-    });
-    if (item !== undefined) {
-      selectMesh(document, select, store.getSnapshot().selection, item.mesh, false);
+    const upToDate = built?.key === key ? built.mesh : undefined;
+    const added = await tool.commands.create.execute({ font, text, place, built: upToDate });
+    if (added !== undefined) {
+      editor.select(added.mesh);
       if (!life.aborted) {
         editor.closeTool();
       }
@@ -160,9 +149,10 @@ export function useTextTool() {
   };
 
   const pending = problem === null && (font === null || built?.key !== key);
+  const wrong = problem ?? error ?? failure;
   let status: { text: string; problem: boolean };
-  if (problem !== null || error !== null) {
-    status = { text: (problem ?? error) as string, problem: true };
+  if (wrong !== null) {
+    status = { text: wrong, problem: true };
   } else if (font === null) {
     status = { text: "Loading the font…", problem: false };
   } else if (built === null) {
@@ -189,7 +179,7 @@ export function useTextTool() {
     ready: problem === null && font !== null,
     pending,
     busy,
-    creating: activeLabel === ADD_MESH,
+    creating: activeId === tool.commands.create.id,
     create,
     placeOnSurface,
     cancel: () => editor.closeTool(),

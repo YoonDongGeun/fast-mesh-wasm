@@ -2,7 +2,7 @@ import type { Editor } from "../src/editor-core";
 import { createTestEditor } from "./helpers/editor-harness";
 // Direct WorkerScene execution tests for boolean CSG, plane cut, and surface-field ops
 // (verifies zero temporary main-thread `new Scene()` fallbacks, and that none opens or
-// closes a history step: the edit they run in does).
+// closes a history step: the transaction they run in does).
 import {
   type CutOptions,
   type CutReport,

@@ -1,5 +1,3 @@
-import { createTestEditor } from "./helpers/editor-harness";
-import type { Editor } from "../src/editor-core";
 // @vitest-environment jsdom
 // Offset, Shell, and Voxel remesh report lines (`describeReport`) and
 // `ModelingPanel` controls (`[data-modeling-offset-*]`, `[data-modeling-shell-*]`).
@@ -9,9 +7,11 @@ import { createSceneStore, type SceneStore } from "fast-mesh-wasm/store";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Editor } from "../src/editor-core";
 import { EditorProvider } from "../src/editor-core/react";
 import { ModelingPanel } from "../src/features/mesh-edit/ui/ModelingPanel";
-import { describeReport } from "../src/features/mesh-repair/ux/repair-summary";
+import { describeReport } from "../src/shared/domain/repair-metrics";
+import { createTestEditor } from "./helpers/editor-harness";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -246,7 +246,7 @@ describe("ModelingPanel Offset & Shell controls", () => {
       distance: -0.75,
       algorithm: "normal",
     });
-    expect(container.querySelector("[data-modeling-report]")?.textContent).toContain(
+    expect(container.querySelector('[data-tool-report="Offset"]')?.textContent).toContain(
       "Offset: moved 4 vertices (max 0.75 mm)",
     );
 
@@ -278,7 +278,7 @@ describe("ModelingPanel Offset & Shell controls", () => {
       distance: 0,
       algorithm: "fhEdt",
     });
-    expect(container.querySelector("[data-modeling-report]")?.textContent).toContain(
+    expect(container.querySelector('[data-tool-report="Offset"]')?.textContent).toContain(
       "Offset: rebuilt 120 triangles, 62 vertices (voxel 0.25 mm)",
     );
 
@@ -332,7 +332,7 @@ describe("ModelingPanel Offset & Shell controls", () => {
     await clickButton(runBtn);
 
     expect(repairSpy).toHaveBeenCalledOnce();
-    expect(container.querySelector("[data-modeling-report]")?.textContent).toContain("Offset: cleared mesh");
+    expect(container.querySelector('[data-tool-report="Offset"]')?.textContent).toContain("Offset: cleared mesh");
   });
 
   it("converts Offset distance, voxelSize, and Shell thickness from inches to mm", async () => {
@@ -359,7 +359,7 @@ describe("ModelingPanel Offset & Shell controls", () => {
       algorithm: "fhEdt",
       voxelSize: 1.27,
     });
-    expect(container.querySelector("[data-modeling-report]")?.textContent).toContain("(voxel 0.05 in)");
+    expect(container.querySelector('[data-tool-report="Offset"]')?.textContent).toContain("(voxel 0.05 in)");
 
     await setInputValue(shellThickness!, "0");
     expect(shellRun?.disabled).toBe(true);
@@ -372,7 +372,7 @@ describe("ModelingPanel Offset & Shell controls", () => {
       op: "shell",
       thickness: 2.54,
     });
-    expect(container.querySelector("[data-modeling-report]")?.textContent).toContain(
+    expect(container.querySelector('[data-tool-report="Shell"]')?.textContent).toContain(
       "Shell: added 4 vertices and 4 triangles",
     );
   });

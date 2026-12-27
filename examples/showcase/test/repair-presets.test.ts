@@ -19,13 +19,9 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { EditorProvider } from "../src/editor-core/react";
-import {
-  buildPresetAutoRepairRequest,
-  describeReport,
-  formatPresetAutoRepairReport,
-  summarize,
-} from "../src/features/mesh-repair/ux/repair-summary";
+import { buildPresetAutoRepairRequest, formatPresetAutoRepairReport } from "../src/features/mesh-repair/ux/auto-repair";
 import { RepairPanel } from "../src/features/mesh-repair/ui/RepairPanel";
+import { describeReport, summarize } from "../src/shared/domain/repair-metrics";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -308,14 +304,15 @@ describe("repair healing summaries & panel presets", () => {
     const sliverBtn = container.querySelector<HTMLButtonElement>('[data-repair-op="cleanupSlivers"]')!;
     const siBtn = container.querySelector<HTMLButtonElement>('[data-repair-op="resolveSelfIntersections"]')!;
     const siMode = container.querySelector<HTMLSelectElement>("[data-si-mode]")!;
+    const report = () => container.querySelector("[data-tool-report]")?.textContent;
 
     await clickButton(manifoldBtn);
     expect(repairSpy).toHaveBeenLastCalledWith(mesh, { op: "makeManifold" });
-    expect(container.querySelector("[data-repair-report]")?.textContent).toContain("Make manifold: removed 1 duplicate");
+    expect(report()).toContain("Make manifold: removed 1 duplicate");
 
     await clickButton(sliverBtn);
     expect(repairSpy).toHaveBeenLastCalledWith(mesh, { op: "cleanupSlivers" });
-    expect(container.querySelector("[data-repair-report]")?.textContent).toContain("Cleanup slivers: collapsed 3 needles");
+    expect(report()).toContain("Cleanup slivers: collapsed 3 needles");
 
     await setSelectValue(siMode, "voxelHeal");
     const voxelInput = container.querySelector<HTMLInputElement>("[data-si-voxel]")!;
@@ -326,7 +323,7 @@ describe("repair healing summaries & panel presets", () => {
       mode: "voxelHeal",
       voxelSize: 0.2,
     });
-    expect(container.querySelector("[data-repair-report]")?.textContent).toContain("(UVs dropped)");
+    expect(report()).toContain("(UVs dropped)");
 
     // Select 3D Print preset + Cut & Stitch override and click Auto repair.
     const presetSelect = container.querySelector<HTMLSelectElement>("[data-repair-preset]")!;
@@ -346,7 +343,7 @@ describe("repair healing summaries & panel presets", () => {
       fair: true,
       voxelSize: 0.2,
     });
-    expect(container.querySelector("[data-repair-report]")?.textContent).toContain("Auto repair (3D Print, one undo step)");
+    expect(report()).toContain("Auto repair (3D Print, one undo step)");
 
     // Toggling Check self-intersections passes selfIntersection: true to analyze.
     const checkBox = container.querySelector<HTMLInputElement>("[data-check-self-intersections]")!;

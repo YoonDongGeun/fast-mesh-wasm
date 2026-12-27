@@ -9,16 +9,16 @@ import type * as THREE from "three";
 import type { LineSegments2 } from "three/addons/lines/LineSegments2.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Item } from "../src/editor-core/document/types";
+import { InspectMapsTool } from "../src/features/inspect/tools/inspect-maps-tool";
 import { InspectMetrologyTool } from "../src/features/inspect/tools/inspect-metrology-tool";
 import { ColorMapsPanel } from "../src/features/inspect/ui/ColorMapsPanel";
 import { MetrologyPanel } from "../src/features/inspect/ui/MetrologyPanel";
 import { SurfacePathLayer } from "../src/features/inspect/ui/SurfacePathLayer";
 import { pathLength, pathSegments } from "../src/features/inspect/ux/surface-paths";
-import { inspectMapProbe } from "../src/features/inspect/ux/use-inspect-maps";
 import { blobbySphere } from "../src/io/demo";
 import { formatLength, type LengthUnit } from "../src/shared/ux/units";
 import { hold, type Question } from "./helpers/hold";
-import { mountPanel, type Panel, untilDrawn } from "./helpers/one-edit";
+import { mountPanel, type Panel, untilDrawn } from "./helpers/one-transaction";
 import { tap } from "./helpers/pointer";
 import { openViewport } from "./helpers/viewport-rig";
 import { createWorkerEditor, type WorkerEditor } from "./helpers/worker-editor";
@@ -55,6 +55,8 @@ beforeEach(async () => {
 afterEach(() => w.dispose());
 
 const path = () => tool.path.getSnapshot().path;
+/** Which of the inspect maps shows. */
+const inspectMap = () => w.editor.toolbox.get(InspectMapsTool)!.shownMap?.kind ?? null;
 
 /** Clicks on the ball from outside, toward its middle. */
 const click = (...dirs: readonly Vec3[]) =>
@@ -176,11 +178,11 @@ describe("the panel", () => {
 
     await panel.click('[data-inspect-map-kind="quality"]');
     await press("inspect-map-show");
-    await untilDrawn(() => expect(inspectMapProbe.shown?.kind).toBe("quality"));
+    await untilDrawn(() => expect(inspectMap()).toBe("quality"));
     expect([mapped(), mapReads()]).toEqual([0, null]);
     await press("geodesic-show");
     expect(mapped()).toBe(1);
-    expect(inspectMapProbe.shown).toBeNull();
+    expect(inspectMap()).toBeNull();
 
     await panel.click('[data-inspect-field-mode="meanCurvature"]');
     await untilDrawn(() => expect(w.editor.document.getSnapshot().surfaceField.mode).toBe("meanCurvature"));
@@ -191,7 +193,7 @@ describe("the panel", () => {
   });
 
   describe("with two maps on their way", () => {
-    const shown = () => inspectMapProbe.shown?.kind ?? (tool.sources.shown === null ? null : "geodesic");
+    const shown = () => inspectMap() ?? (tool.sources.shown === null ? null : "geodesic");
 
     /** What the engine is asked by `ask`, to be answered later. */
     async function questionOf(asked: readonly Question[], ask: () => Promise<unknown>): Promise<Question> {
@@ -236,7 +238,7 @@ describe("the panel", () => {
       }
     });
 
-    it("does not count it as an ask that the one shown is looked for again after an edit", async () => {
+    it("shows the one asked for since, and not the former that is looked for again after an edit", async () => {
       const cube = await act(async () => w.addCube("Cube", 1.2));
       const [distances, deviations] = [hold(w, "geodesicDistances"), hold(w, "meshDeviation")];
       const move = (x: number) =>
@@ -247,10 +249,11 @@ describe("the panel", () => {
           await w.settle();
         });
       for (const order of ["again, geodesic", "geodesic, again", "geodesic, clear, again"]) {
+        await act(async () => w.editor.openTool("inspectMaps"));
         await answer(await questionOf(deviations, () => press("inspect-map-show")));
         expect(shown(), order).toBe("deviation");
+        const again = await questionOf(deviations, () => move((distances.length + 1) / 10));
         const geodesic = await questionOf(distances, clickOne);
-        const again = await questionOf(deviations, () => move(distances.length / 10));
         for (const step of order.split(", ")) {
           await (step === "clear" ? press("geodesic-clear") : answer(step === "again" ? again : geodesic));
         }
@@ -300,7 +303,7 @@ describe("the panel", () => {
     await act(async () => w.editor.document.setMeshLocked(ball.mesh, false));
 
     await press("path-trim-inside");
-    await untilDrawn(() => expect(text("[data-path-status]")).toContain("kept the inside"));
+    await untilDrawn(() => expect(text('[data-tool-report="Trim Along Path"]')).toContain("Kept the inside"));
     expect(pathReads()).toBeNull();
     expect(works(...CUTS)).toEqual([false, false, false]);
   });

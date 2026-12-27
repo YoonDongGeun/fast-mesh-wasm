@@ -1,4 +1,4 @@
-import { asEdit, createTestEditor } from "./helpers/editor-harness";
+import { asTransaction, createTestEditor } from "./helpers/editor-harness";
 // Real WorkerScene integration test for #294 (2-Point Line Cut & Multi-Point Seed Segmentation):
 // Verifies that executeLineCut (split, keepA, keepB), segmentMeshByGeodesic, and executeSeedSplit
 // work off the main thread on WorkerScene and coalesce into 1 atomic Undo/Redo step.
@@ -111,7 +111,9 @@ describe("#294 Segment & Cut on WorkerScene", () => {
 
     // 1. 2-Point Line Cut (Split into 2 meshes) + 1-step Undo
     const plane = computeScreenLineCutPlane([0, -3, 0], [0, 3, 0], [0, 0, -1])!;
-    const splitRes = await asEdit(editor, () => executeLineCut({ store, app: editor.document, item, plane, mode: "split", cap: true }));
+    const splitRes = await asTransaction(editor, () =>
+      executeLineCut({ store, app: editor.document, item, plane, mode: "split", cap: true }),
+    );
     await settle(store);
     expect(splitRes.addedItem).not.toBeNull();
     expect(editor.document.getSnapshot().items.length).toBe(2);
@@ -122,7 +124,9 @@ describe("#294 Segment & Cut on WorkerScene", () => {
     expect(liveTriangles(scene, item.mesh)).toBe(origTris);
 
     // 2. 2-Point Line Cut (Keep Side B) + 1-step Undo
-    const keepBRes = await asEdit(editor, () => executeLineCut({ store, app: editor.document, item, plane, mode: "keepB", cap: true }));
+    const keepBRes = await asTransaction(editor, () =>
+      executeLineCut({ store, app: editor.document, item, plane, mode: "keepB", cap: true }),
+    );
     await settle(store);
     expect(keepBRes.addedItem).toBeNull();
     expect(keepBRes.report.removedTriangles).toBeGreaterThan(0);
@@ -160,7 +164,7 @@ describe("#294 Segment & Cut on WorkerScene", () => {
     expect(curvRes.counts.every((c) => c > 0)).toBe(true);
 
     const { labels } = curvRes;
-    const created = await asEdit(editor, () =>
+    const created = await asTransaction(editor, () =>
       executeSeedSplit({ store, app: editor.document, item, seeds, labels, keepOriginal: false }),
     );
     await settle(store);

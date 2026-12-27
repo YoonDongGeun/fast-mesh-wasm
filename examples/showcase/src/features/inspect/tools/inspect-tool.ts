@@ -6,7 +6,7 @@
 import type { MeshHandle } from "fast-mesh-wasm";
 import type { ToolInput } from "fast-mesh-wasm/editor";
 import type { Editor } from "../../../editor-core/editor";
-import { ShowcaseTool } from "../../../editor-core/showcase-tool";
+import { EditorTool } from "../../../editor-core/editor-tool";
 import type { Vec3 } from "../../../shared/domain/vec3";
 import { nextAnglePoints } from "../ux/angle-measure";
 import { objectInfoOf } from "../ux/object-info-state";
@@ -22,7 +22,7 @@ export interface InspectState {
 }
 
 /** Clicks on the vertices of any mesh. A click beside them changes nothing, not even the selection. */
-class VertexClicks extends ShowcaseTool {
+class VertexClicks extends EditorTool {
   override readonly viewport = { keepsSelection: true };
   override readonly input: ToolInput = {
     onTap: (sample) =>
@@ -47,7 +47,7 @@ class VertexClicks extends ShowcaseTool {
   }
 }
 
-export class InspectTool extends ShowcaseTool<InspectState> {
+export class InspectTool extends EditorTool<InspectState> {
   readonly id = "inspect";
   override readonly subTools = [
     new VertexClicks(

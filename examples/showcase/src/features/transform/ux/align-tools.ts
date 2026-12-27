@@ -17,8 +17,14 @@ import {
   unit,
   worldPoint,
 } from "../../../shared/domain/placement-math";
+import { formatLength, type LengthUnit } from "../../../shared/ux/units";
 
 export { invertAffine, planeToLocal, planeToWorld, transformPlane };
+
+/** How far apart things were left; without anything in reach that is no length. */
+export function formatDistance(mm: number, units: LengthUnit): string {
+  return Number.isFinite(mm) ? formatLength(mm, units) : "Infinity";
+}
 
 /** The fewest pairs a landmark alignment takes. */
 export const MIN_LANDMARK_PAIRS = 3;

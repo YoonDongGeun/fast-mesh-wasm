@@ -9,7 +9,7 @@ import { resolve } from "node:path";
 import type { MeshHandle, SceneLike, WrapPlan } from "fast-mesh-wasm";
 import { SceneProvider } from "fast-mesh-wasm/react";
 import { createSceneStore, type SceneStore } from "fast-mesh-wasm/store";
-import { act, createElement, type ReactElement } from "react";
+import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { init, Scene } from "../../../packages/fast-mesh-wasm/dist/web.js";
@@ -151,23 +151,18 @@ function addBox(store: SceneStore, editor: Editor, name: string, c: [number, num
   return editor.document.addMesh(store, { name, positions, indices, center: c, radius: 2, volumeId: null, preset: null });
 }
 
-function mount(store: SceneStore, editor: Editor, element: () => ReactElement) {
+function mount(store: SceneStore, editor: Editor) {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
-  const render = () =>
-    act(() => {
-      root.render(
-        createElement(SceneProvider, { store }, createElement(EditorProvider, { editor }, element())),
-      );
-    });
-  render();
+  const section = createElement(EditorProvider, { editor }, createElement(WrapSection));
+  act(() => root.render(createElement(SceneProvider, { store }, section)));
   cleanups.push(() => {
     act(() => root.unmount());
     container.remove();
     editor.dispose();
   });
-  return { container, render };
+  return container;
 }
 
 /** Lets the debounced plan run and its promise land. */
@@ -196,15 +191,6 @@ async function type(el: HTMLInputElement | null, value: string): Promise<void> {
 
 const live = (scene: SceneLike, mesh: MeshHandle) => countLiveTriangles(scene.views(mesh).indices());
 
-/** The section on the store's selected mesh. */
-function section(store: SceneStore, editor: Editor) {
-  return () => {
-    const items = editor.document.getSnapshot().items;
-    const activeItem = items.find((i) => i.mesh === store.getSnapshot().selection) ?? null;
-    return createElement(WrapSection, { store, items, activeItem, units: "mm", disabled: false });
-  };
-}
-
 describe("wrap section", () => {
   it("plans the grid, and wraps the selected meshes as a new mesh, one undo step", async () => {
     vi.useFakeTimers();
@@ -216,7 +202,7 @@ describe("wrap section", () => {
     store.commitFrame();
     expect(worldExtent(scene, [a, b])).toBeCloseTo(4.02, 5);
 
-    const { container, render } = mount(store, editor, section(store, editor));
+    const container = mount(store, editor);
     await rest();
     const $ = <T extends Element>(s: string) => container.querySelector<T>(s);
     expect($("[data-wrap-sources]")?.textContent).toContain("2 selected meshes");
@@ -234,13 +220,12 @@ describe("wrap section", () => {
     expect(store.getSnapshot().selection).toBe(wrap.mesh);
     const triangles = live(scene, wrap.mesh);
     expect(triangles).toBeGreaterThan(1000);
-    expect($("[data-wrap-report]")?.textContent).toContain(`${triangles.toLocaleString("en")} triangles`);
-    expect($("[data-wrap-report]")?.textContent).toContain("vertices on the input");
+    expect($("[data-tool-report=Wrap]")?.textContent).toContain(`${triangles.toLocaleString("en")} triangles`);
+    expect($("[data-tool-report=Wrap]")?.textContent).toContain("vertices on the input");
     expect(scene.selfIntersectingTriangles(wrap.mesh)).toHaveLength(0);
     expect(scene.analyze(wrap.mesh).loops).toHaveLength(0);
     // One body: both boxes and the gap between them.
     expect(scene.measure(wrap.mesh).volume).toBeGreaterThan(15.5);
-    render();
     await rest();
     expect($("[data-wrap-sources]")?.textContent).toContain("Wrap of 2 meshes");
 
@@ -252,14 +237,12 @@ describe("wrap section", () => {
     expect(store.getSnapshot().selection).toBeNull();
     expect(live(scene, a.mesh)).toBe(12);
     expect(live(scene, b.mesh)).toBe(12);
-    render();
     await rest();
     store.redo();
     store.commitFrame();
     expect(live(scene, wrap.mesh)).toBe(triangles);
     expect(editor.document.getSnapshot().items).toEqual([a, b, wrap]);
     expect(store.getSnapshot().selection).toBe(wrap.mesh);
-    render();
     await rest();
   });
 
@@ -269,7 +252,7 @@ describe("wrap section", () => {
     const a = addBox(store, editor, "A", [0, 0, 0]);
     store.select(a.mesh);
     store.commitFrame();
-    const { container } = mount(store, editor, section(store, editor));
+    const container = mount(store, editor);
     await rest();
     const $ = <T extends Element>(s: string) => container.querySelector<T>(s);
     expect($<HTMLButtonElement>("[data-wrap-run]")?.disabled).toBe(false);
@@ -319,11 +302,11 @@ describe("wrap section", () => {
     });
     store.select(flat.mesh);
     store.commitFrame();
-    const { container } = mount(store, editor, section(store, editor));
+    const container = mount(store, editor);
     await rest();
     await type(container.querySelector<HTMLInputElement>("[data-wrap-detail]"), "16");
     await click(container.querySelector("[data-wrap-run]"));
-    const report = container.querySelector("[data-wrap-report]");
+    const report = container.querySelector("[data-tool-report=Wrap]");
     expect(report?.className).toContain("error");
     expect(report?.textContent).toContain("encloses no volume");
     expect(editor.document.getSnapshot().items.length).toBe(1);

@@ -3,7 +3,7 @@
 // off and places the mesh.
 import type { MeshHandle, RayHit } from "fast-mesh-wasm";
 import type { ToolInput } from "fast-mesh-wasm/editor";
-import { ShowcaseTool, watch } from "../../../editor-core/showcase-tool";
+import { EditorTool, watch } from "../../../editor-core/editor-tool";
 import { localHitNormal, localHitPoint } from "../../../engine/ops/surface-raycast";
 import { PLACEMENT_WAYS, type PlacementWay, type PlacementWayId, type Spot } from "../ux/placement-ways";
 import type { PlacementTool } from "./placement-tool";
@@ -16,7 +16,7 @@ export interface PlacementPickState {
 
 const NOTHING: PlacementPickState = { mesh: null, spots: [] };
 
-export class PlacementPickTool extends ShowcaseTool<PlacementPickState> {
+export class PlacementPickTool extends EditorTool<PlacementPickState> {
   readonly way: PlacementWay;
   override readonly viewport = { takesClicks: true, hidesGizmo: true, crosshair: true };
   override readonly input: ToolInput = {
@@ -53,7 +53,7 @@ export class PlacementPickTool extends ShowcaseTool<PlacementPickState> {
 
   /** What to click next. */
   get prompt(): string {
-    return this.way.prompt(this.getSnapshot().spots.length, this.#placement.axes);
+    return this.way.prompt(this.getSnapshot().spots.length, this.#placement.getSnapshot());
   }
 
   override hint(): string {
@@ -67,11 +67,12 @@ export class PlacementPickTool extends ShowcaseTool<PlacementPickState> {
       return;
     }
     const all = [...spots, { point: localHitPoint(this.scene, hit), normal }];
+    const { place } = this.#placement.commands;
     if (all.length < this.way.groups.length) {
       this.patch({ spots: all });
-    } else if (!this.editor.runner.busy) {
+    } else if (place.canExecute(this.way, mesh, all)) {
       this.editor.toolbox.back();
-      this.#placement.place(this.way, mesh, all);
+      void place.execute(this.way, mesh, all);
     }
   }
 }

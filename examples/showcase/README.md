@@ -248,13 +248,15 @@ The dev and preview servers send the cross-origin isolation headers (COOP/COEP, 
 
 `src/editor-core/` is the editor without a page: no React, no DOM, no three.js. Its state is the
 `document` (the scene), the `view` (the screen) and the `toolbox` (the open tool), and the scene
-changes only through `commands` and `edits`, so that every change is one step to undo.
+changes only in a transaction (`transactions`): each command runs in one, and each drag is one, so
+that every change is one step to undo.
 [docs/editor-reference.html](../../docs/editor-reference.html) shows how these work together.
 
 `src/features/` has one folder per area. Each has up to three parts:
 
 - `ui/`: what is shown. React panels and viewport layers, and the three.js objects they draw.
-- `tools/`: its tools. Each has its settings, its sub-tools and what they do with the pointer. No React.
+- `tools/`: its tools. A tool's class has all there is to it: its settings, its commands, its
+  sub-tools and what they do with the pointer. No React.
 - `ux/`: how the rest behaves. Engine calls, the math behind them, hooks for the panels. No JSX.
 
 ```
@@ -263,8 +265,9 @@ src/
   app/           App.tsx; ui/ (the parts that load on demand); ux/ (the feature chunks and the tools
                  they bring, kept settings, shortcuts, file drop, loading); testing/
                  (window.__showcase, a chunk of its own)
-  editor-core/   editor.ts; document/ and state/ (what it holds), commands/ (by area), tool-catalog.ts
-                 (every tool, as data), showcase-tool.ts (what the tools have in common)
+  editor-core/   editor.ts; document/ and state/ (what it holds), commands/ (those of no tool: names,
+                 colours, locks, groups, what shows), tool-catalog.ts (every tool, as data),
+                 editor-tool.ts (what the tools have in common)
   editors/       the screens: mesh/ (tool strip, scene tree, tool panel, what floats over the viewport)
                  and voxel/ (CT)
   shell/         top bar, history, status bar, command search, help and tour
@@ -272,7 +275,7 @@ src/
                  LengthInput, chunks and lazy parts
   viewport/      the canvas (ui/Viewport.tsx); ux/: its pointer input, selection clicks, camera and
                  gizmo control, shading modes, wireframe, touch, clip planes
-  engine/        operations on the engine that the commands share, and the lazy wasm loader
+  engine/        operations on the engine that the tools share, and the lazy wasm loader
   io/            loading (parser Worker), DICOM, export, project files, demo meshes, 16-bit PNGs and
                  height images (their own Worker)
   features/
@@ -312,12 +315,46 @@ the editor's toolbox.
   place at about its height, a layer draws nothing, and a dialog can be closed. A chunk that does not
   load (offline, or a newer deploy) says so and offers Retry.
 - **What must not wait for a chunk** is in `index`: the names of the tools (`tool-catalog.ts`), the
-  commands, undo, keyboard shortcuts, the command search's entries. A feature keeps its entries in a
-  file of their own (`transform-commands.ts` beside the tools, say), and one that needs a tool's own
-  code opens the tool and waits for it (`openToolWith`).
+  commands of no tool, undo, keyboard shortcuts, the command search's entries. A feature keeps its
+  entries in a file of their own (`transform-commands.ts` in its `ux/`, say), and one that runs a
+  tool's command opens the tool and waits for its code (`openToolWith`).
 
 `test/lazy-chunk.test.ts` follows the static imports from `main.tsx` and fails if one brings a
 feature chunk back; the build warns when `index` passes 1,000 kB.
+
+### A new tool
+
+1. Its entry in `TOOL_CATALOG` (`editor-core/tool-catalog.ts`): its names, its tab, its sub-tools.
+   Its button comes from there.
+2. Its class in `features/<area>/tools/`, and a line in the list of that folder's `index.ts`.
+3. Its panel in `features/<area>/ui/`, and a line in `editors/mesh/ToolDrawer.tsx`.
+
+The class declares its commands beside its settings. From `offset-tool.ts`, shortened:
+
+```ts
+export class OffsetTool extends EditorTool<OffsetSettings> {
+  readonly id = "offset";
+  override readonly commands = {
+    shell: this.command({
+      label: "Shell", // in the History panel, and before the report
+      on: ({ wall }) => (wall > 0 ? this.workItem : null), // `null`: nothing to do, and the button is off
+      run: async ({ mesh }, { wall }) => {
+        const { store, view } = this.editor;
+        const done = await runShell({ store, mesh, thickness: wall });
+        return { value: done, text: describeReport("shell", done, view.getSnapshot().units) };
+      },
+    }),
+  };
+
+  constructor(editor: Editor) {
+    super(editor, { distance: 0.5, wall: 1 });
+  }
+}
+```
+
+`command` runs it in a transaction, and not while another command runs or the mesh is locked. A
+failure puts everything back, and the report says why. The panel follows the tool with
+`useToolPanel(tool)`, runs `tool.commands.shell.execute()` and shows how it went in a `ReportLine`.
 
 Tests live in `test/`.
 

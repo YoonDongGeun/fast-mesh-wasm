@@ -310,7 +310,7 @@ describe("Inter-Object Collision UI (#194)", () => {
       await Promise.resolve();
     });
 
-    const reportEl = host.querySelector("[data-collision-report]");
+    const reportEl = host.querySelector('[data-tool-report="Nudge B toward A"]');
     expect(reportEl).not.toBeNull();
     expect(reportEl!.textContent).toContain("active pair");
   });

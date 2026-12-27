@@ -333,7 +333,7 @@ export function resetSettings(): ShowcaseSettings {
   return defaultSettings();
 }
 
-/** What is saved of the screen; the tools save their own settings (`ShowcaseTool.settings`). */
+/** What is saved of the screen; the tools save their own settings (`EditorTool.settings`). */
 export interface PersistedSnapshot {
   theme: ShowcaseTheme;
   leftVisible: boolean;

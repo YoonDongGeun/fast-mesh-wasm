@@ -36,7 +36,7 @@ export interface DrainResult {
   readonly report: DrainHoleReport;
 }
 
-/** Punches one hole. Call it inside an edit. */
+/** Punches one hole. Call it inside a transaction. */
 export async function executeDrainHoleAtHit(args: {
   store: SceneStore;
   app: Pick<EditorDocument, "adoptSceneMesh">;

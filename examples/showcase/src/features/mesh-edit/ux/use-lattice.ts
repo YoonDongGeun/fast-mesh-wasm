@@ -1,72 +1,44 @@
-// The lattice section's behaviour (#265): its settings, the grid the engine
-// plans for them (replanned once the settings, the mesh or its selection
-// rest), the preview on a coarse grid while it is on (rebuilt the same way,
-// one at a time), and the fill as one edit, with a one-line report. The
-// engine calls are `engine/workbench-ops.ts`'s `planLattice`,
-// `previewLattice` and `fillLattice`: on the Worker when the scene is there,
-// so the page stays live. A plan reads the whole mesh, and is made only while
-// the section shows.
+// What the lattice section works out about its settings (#265): the grid that
+// the engine plans for them, made again once the settings and the mesh rest,
+// and the walls on a coarse grid, while they are to show. Both read the whole
+// mesh, and are made only while the section shows.
 import type { LatticePlan } from "fast-mesh-wasm";
-import type { SceneStore } from "fast-mesh-wasm/store";
+import { useScene } from "fast-mesh-wasm/react";
 import { useEffect, useRef, useState } from "react";
-import type { Item } from "../../../editor-core/state/types";
-import { useCommandRunner, useEditor } from "../../../editor-core/react";
-import { fillLattice, planLattice, previewLattice } from "../../../engine/workbench-ops";
-import type { LengthUnit } from "../../../shared/ux/units";
+import type { Item } from "../../../editor-core/document/types";
+import { useStoreSlice, useTool } from "../../../editor-core/react";
+import { planLattice, previewLattice } from "../../../engine/workbench-ops";
 import { worldExtent } from "../../../shared/domain/repair-metrics";
-import {
-  DEFAULT_LATTICE_SETTINGS,
-  describeLattice,
-  describeLatticePreview,
-  latticeLengths,
-  latticeOptions,
-  latticeProblem,
-  type LatticeSettings,
-} from "./lattice";
-import { latticePreviewOf } from "./lattice-preview-state";
+import type { LengthUnit } from "../../../shared/ux/units";
+import { LatticeTool } from "../tools/lattice-tool";
+import { describeLatticePreview, latticeError, latticeFor, latticeLengths } from "./lattice";
 
 /** How long the settings and the mesh must rest before the grid is planned again, in ms. */
 export const LATTICE_PLAN_DELAY_MS = 150;
 
 export interface LatticeLine {
-  text: string;
-  error: boolean;
+  readonly text: string;
+  readonly error: boolean;
 }
 
-const FILL = "Fill with Lattice";
+const NO_PLAN: { plan: LatticePlan | null; error: LatticeLine | null } = { plan: null, error: null };
+const NO_PREVIEW: { busy: boolean; line: LatticeLine | null } = { busy: false, line: null };
 
-/** An engine error as a sentence, without the engine's own preamble. */
-function message(e: unknown): string {
-  const text = (e instanceof Error ? e.message : String(e)).replace(/^repair operation failed: (invalid input: )?/, "");
-  return text.charAt(0).toUpperCase() + text.slice(1);
-}
-
-export function useLattice(args: {
-  store: SceneStore;
-  /** The selected mesh, else the first one. */
-  activeItem: Item | null;
-  units: LengthUnit;
-}) {
-  const { store, activeItem, units } = args;
-  const editor = useEditor();
-  const { activeLabel } = useCommandRunner();
-  const shown = latticePreviewOf(editor);
-  const [settings, setSettings] = useState<LatticeSettings>(DEFAULT_LATTICE_SETTINGS);
+export function useLattice(activeItem: Item | null, units: LengthUnit) {
+  const store = useScene();
+  const tool = useTool(LatticeTool);
+  const { settings, isPreviewing } = useStoreSlice(tool, (s) => s);
   const [extent, setExtent] = useState(0);
-  const [plan, setPlan] = useState<{ plan: LatticePlan | null; error: LatticeLine | null }>({ plan: null, error: null });
-  const [previewing, setPreviewing] = useState(false);
-  const [previewBusy, setPreviewBusy] = useState(false);
-  const [previewLine, setPreviewLine] = useState<LatticeLine | null>(null);
-  const [report, setReport] = useState<LatticeLine | null>(null);
+  const [plan, setPlan] = useState(NO_PLAN);
+  const [preview, setPreview] = useState(NO_PREVIEW);
   const [revision, setRevision] = useState(0);
+  const mesh = activeItem?.mesh ?? null;
 
-  const itemRef = useRef(activeItem);
-  itemRef.current = activeItem;
   useEffect(() => {
-    // Once the mesh rests: a drag or a stroke replans at its end.
+    // Once the mesh rests: a drag or a stroke is planned for at its end.
     let timer: ReturnType<typeof setTimeout> | undefined;
     const off = store.scene.onChanges((changes) => {
-      if (changes.some((c) => c.mesh === itemRef.current?.mesh)) {
+      if (changes.some((c) => c.mesh === mesh)) {
         clearTimeout(timer);
         timer = setTimeout(() => setRevision((r) => r + 1), LATTICE_PLAN_DELAY_MS);
       }
@@ -75,162 +47,100 @@ export function useLattice(args: {
       off();
       clearTimeout(timer);
     };
-  }, [store]);
-
-  /** The options on `item` as it is now, or why there are none. */
-  const optionsFor = (item: Item) => {
-    const size = worldExtent(store.scene, [item]);
-    const lengths = latticeLengths(settings, size);
-    return { size, lengths, problem: latticeProblem(lengths), options: latticeOptions(settings, lengths) };
-  };
+  }, [store, mesh]);
 
   // The plan follows the settings and the mesh.
-  const planned = useRef(0);
-  const mesh = activeItem?.mesh ?? null;
   useEffect(() => {
-    const n = ++planned.current;
-    const item = itemRef.current;
-    if (item === null) {
+    if (mesh === null) {
       setExtent(0);
-      setPlan({ plan: null, error: null });
+      setPlan(NO_PLAN);
       return;
     }
-    const timer = setTimeout(() => {
-      const { size, problem, options } = optionsFor(item);
-      setExtent(size);
-      if (problem !== null) {
-        setPlan({ plan: null, error: size > 0 ? { text: problem, error: true } : null });
-        return;
+    let isLatest = true;
+    const make = async () => {
+      try {
+        const size = worldExtent(store.scene, [{ mesh }]);
+        const { problem, options } = latticeFor(settings, size);
+        setExtent(size);
+        if (problem !== null) {
+          setPlan(size > 0 ? { plan: null, error: { text: problem, error: true } } : NO_PLAN);
+          return;
+        }
+        const made = await planLattice({ store, mesh, options });
+        if (isLatest) {
+          setPlan({ plan: made, error: null });
+        }
+      } catch (err) {
+        // A mesh no lattice fits in (an open scan, say) is not the form's fault.
+        if (isLatest) {
+          const why = latticeError(err);
+          setPlan({ plan: null, error: { text: why.charAt(0).toUpperCase() + why.slice(1), error: false } });
+        }
       }
-      planLattice({ store, mesh: item.mesh, options }).then(
-        (p) => {
-          if (n === planned.current) setPlan({ plan: p, error: null });
-        },
-        (e: unknown) => {
-          // A mesh no lattice fits in (an open scan, say) is not the form's fault.
-          if (n === planned.current) setPlan({ plan: null, error: { text: message(e), error: false } });
-        },
-      );
-    }, LATTICE_PLAN_DELAY_MS);
-    return () => clearTimeout(timer);
+    };
+    const timer = setTimeout(() => void make(), LATTICE_PLAN_DELAY_MS);
+    return () => {
+      isLatest = false;
+      clearTimeout(timer);
+    };
   }, [store, mesh, settings, revision]);
 
-  // The preview follows them too while it is on. One runs at a time; what
-  // changed meanwhile starts the next, with the settings it finds then.
-  const running = useRef(false);
-  const again = useRef(false);
-  const wanted = useRef(false);
-  wanted.current = previewing && activeItem !== null;
-  const build = async () => {
-    if (running.current) {
-      again.current = true;
-      return;
-    }
-    running.current = true;
-    setPreviewBusy(true);
-    try {
-      do {
-        again.current = false;
-        const item = itemRef.current;
-        if (!wanted.current || item === null) {
-          break;
-        }
-        const { lengths, problem, options } = buildOptions.current(item);
-        try {
-          if (problem !== null) {
-            throw new Error(problem);
-          }
-          const walls = await previewLattice({ store, mesh: item.mesh, options });
-          if (wanted.current && !again.current && itemRef.current?.mesh === item.mesh) {
-            shown.show({ mesh: item.mesh, walls });
-            const triangles = walls.indices.length / 3;
-            setPreviewLine({ text: describeLatticePreview(walls.plan, triangles, lengths.wall, units), error: false });
-          }
-        } catch (e) {
-          if (wanted.current && !again.current) {
-            shown.show(null);
-            setPreviewLine({ text: `Preview failed: ${message(e)}`, error: true });
-          }
-        }
-      } while (again.current);
-    } finally {
-      running.current = false;
-      setPreviewBusy(false);
-    }
-  };
-  // The latest render's settings, for a run that starts after the next one.
-  const buildOptions = useRef(optionsFor);
-  buildOptions.current = optionsFor;
-  const buildRef = useRef(build);
-  buildRef.current = build;
+  // So do the walls, while they are to show. The engine makes one set at a time.
+  const making = useRef<Promise<void>>(Promise.resolve());
   useEffect(() => {
-    if (!previewing || mesh === null) {
-      shown.show(null);
-      setPreviewLine(null);
+    if (!isPreviewing || mesh === null) {
+      tool.show(null);
+      setPreview(NO_PREVIEW);
       return;
     }
     // Another mesh's walls go at once; this one's stay up meanwhile.
-    if (shown.getSnapshot()?.mesh !== mesh) {
-      shown.show(null);
+    if (tool.getSnapshot().preview?.mesh !== mesh) {
+      tool.show(null);
     }
-    const timer = setTimeout(() => void buildRef.current(), LATTICE_PLAN_DELAY_MS);
-    return () => clearTimeout(timer);
-  }, [shown, previewing, mesh, settings, revision]);
-  // The panel goes: so does the preview.
-  useEffect(
-    () => () => {
-      wanted.current = false;
-      shown.show(null);
-    },
-    [shown],
-  );
-
-  const update = (patch: Partial<LatticeSettings>) => setSettings((s) => ({ ...s, ...patch }));
-
-  const run = async () => {
-    const item = activeItem;
-    if (item === null) {
-      return;
-    }
-    const { problem } = optionsFor(item);
-    if (problem !== null) {
-      setReport({ text: problem, error: true });
-      return;
-    }
-    setReport(null);
-    // The walls it previews are about to be real.
-    setPreviewing(false);
-    const onError = (e: unknown) => setReport({ text: `Lattice failed: ${message(e)}`, error: true });
-    const step = { label: FILL, detail: item.name, onError };
-    const text = await editor.runner.run({ ...step, changes: [item.mesh] }, async () => {
-      // Lengths by default go by the size that the mesh has now.
-      const { lengths, options } = optionsFor(item);
-      const r = await fillLattice({ store, mesh: item.mesh, options });
-      return describeLattice(item.name, settings.kind, r, lengths.shell, units);
-    });
-    if (text !== undefined) {
-      setReport({ text, error: false });
-    }
-  };
+    let isLatest = true;
+    const make = async () => {
+      if (!isLatest) {
+        return;
+      }
+      setPreview((p) => ({ ...p, busy: true }));
+      try {
+        const { lengths, problem, options } = latticeFor(settings, worldExtent(store.scene, [{ mesh }]));
+        if (problem !== null) {
+          throw new Error(problem);
+        }
+        const walls = await previewLattice({ store, mesh, options });
+        if (isLatest) {
+          tool.show({ mesh, walls });
+          const text = describeLatticePreview(walls.plan, walls.indices.length / 3, lengths.wall, units);
+          setPreview({ busy: false, line: { text, error: false } });
+        }
+      } catch (err) {
+        if (isLatest) {
+          tool.show(null);
+          setPreview({ busy: false, line: { text: `Preview failed: ${latticeError(err)}`, error: true } });
+        }
+      }
+    };
+    const timer = setTimeout(() => {
+      making.current = making.current.then(make);
+    }, LATTICE_PLAN_DELAY_MS);
+    return () => {
+      isLatest = false;
+      clearTimeout(timer);
+    };
+  }, [store, tool, isPreviewing, mesh, settings, revision, units]);
+  // The panel goes, and the walls with it.
+  useEffect(() => () => tool.setPreviewing(false), [tool]);
 
   return {
-    settings,
-    update,
     /** The lengths in mm, typed or by default. */
     lengths: latticeLengths(settings, extent),
     /** The voxel size in mm: typed, or the planned one, rounded; `0` before a plan. */
     voxel: settings.voxel ?? Number((plan.plan?.voxelSize ?? 0).toPrecision(4)),
     plan: plan.plan,
     planError: plan.error,
-    previewing,
-    setPreviewing,
-    previewBusy,
-    previewLine,
-    /** Nothing to fill, a plan that failed, or a grid over the limit. */
-    blocked: activeItem === null || plan.error !== null || (plan.plan !== null && !plan.plan.fits),
-    /** The fill runs. */
-    filling: activeLabel === FILL,
-    report,
-    run,
+    preview,
+    /** A plan that failed, or a grid over the limit. */
+    blocked: plan.error !== null || plan.plan?.fits === false,
   };
 }

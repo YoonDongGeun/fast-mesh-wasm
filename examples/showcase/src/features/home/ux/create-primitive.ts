@@ -1,20 +1,14 @@
 // The Create dialog's behaviour (#259): the shapes' parameters (create-shapes.ts,
 // lengths in millimetres, resolutions as counts) with defaults scaled to the
 // scene, the shape they describe for the engine's
-// `generatePrimitive`, their checks and triangle count, the default name,
-// where the generator runs, and adding the result.
+// `generatePrimitive`, their checks and triangle count, the default name, and
+// where the generator runs. `CreateTool` adds the result.
 //
 // Generation runs where the engine does: in the Worker scene's Worker
 // (`WorkerScene.generatePrimitive`, so the page loads no wasm of its own),
 // or on the main thread with `?local` (the module is initialised already).
-//
-// Adding: the mesh is added at the chosen centre, with the rotation baked
-// into the positions, inside the caller's edit.
 import type { PrimitiveShape, PrimitiveShapeKind } from "fast-mesh-wasm";
 import {
-  ADD_MESH,
-  addPrimitive,
-  allLanded,
   type CreatePlacement,
   defaultBaseSize,
   generateShape,
@@ -27,9 +21,6 @@ import {
 import { CREATE_SHAPES, type ShapeSpec, ZERO_OK } from "./create-shapes";
 
 export {
-  ADD_MESH,
-  addPrimitive,
-  allLanded,
   type CreatePlacement,
   defaultBaseSize,
   generateShape,

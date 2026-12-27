@@ -22,6 +22,7 @@ import { createSceneStore, type SceneStore } from "fast-mesh-wasm/store";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { EditorProvider } from "../src/editor-core/react";
+import { InspectMapsTool } from "../src/features/inspect/tools/inspect-maps-tool";
 import { ColorMapsPanel } from "../src/features/inspect/ui/ColorMapsPanel";
 import { MeasurePanel } from "../src/features/inspect/ui/MeasurePanel";
 import { createTestEditor } from "./helpers/editor-harness";
@@ -318,7 +319,7 @@ describe("object info box (#257)", () => {
     expect(value(host, "volume")).toBe("none (open mesh)");
     expect(objectInfoProbe.topologyBuilds).toBe(builds + 1);
 
-    const stroke = editor.edits.begin({ label: "Stroke" });
+    const stroke = editor.transactions.begin({ label: "Stroke" });
     await edit(9);
     await settle(3 * OBJECT_INFO_REFRESH_MS);
     expect(value(host, "max")).toBe(formatPoint([8, 2, 1], "mm"));
@@ -458,14 +459,15 @@ describe("object info box (#257)", () => {
     await click(q(host, '[data-action="object-info-report-csv"]'));
     await settle(20);
     expect(await blobs[0].text()).toContain("Inspect map,Mapped mesh,part,");
-    await act(async () => void (await editor.commands.inspect.applySurfaceField.execute({ mode: "meanCurvature" })));
+    const { applyField } = editor.toolbox.get(InspectMapsTool)!.commands;
+    await act(async () => void (await applyField.execute({ mode: "meanCurvature" })));
     expect(editor.document.getSnapshot().surfaceField.mode).toBe("meanCurvature");
     await click(q(host, '[data-action="object-info-report-csv"]'));
     await settle(20);
     expect(await blobs[1].text()).not.toContain("Inspect map");
   });
 
-  it("reports the rest when the reference of the map is gone", async () => {
+  it("reports the rest when the reference of the map goes while the report is made", async () => {
     const { scene, store, editor } = setup();
     const reference = addPart(editor, store, "design");
     const host = mount(editor, store, scene);
@@ -474,9 +476,10 @@ describe("object info box (#257)", () => {
     await click(q(host, '[data-action="object-info-report-csv"]'));
     await settle(20);
     expect(await blobs[0].text()).toContain("Inspect map,Reference mesh,design,");
-    await act(async () => editor.document.removeMesh(store, reference));
-    expect(editor.document.getSnapshot().surfaceFieldValues).not.toBeNull();
-    await click(q(host, '[data-action="object-info-report-csv"]'));
+    await act(async () => {
+      q(host, '[data-action="object-info-report-csv"]').click();
+      editor.document.removeMesh(store, reference);
+    });
     await settle(20);
     const csv = await blobs[1].text();
     expect(csv).toContain("Repair analysis,Clean,yes,");

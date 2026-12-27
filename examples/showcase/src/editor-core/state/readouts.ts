@@ -77,10 +77,6 @@ export const inspect: {
     /** The mesh analysed (its name) and the summary, `null` before an analysis. */
     analysis: { mesh: string; summary: AnalysisSummary } | null;
     analyses: number;
-    /** The latest repair report line. */
-    report: string | null;
-    /** The op running, if any. */
-    busy: string | null;
     /** The 3D overlay toggles, and how many primitives of each kind it draws. */
     overlays: {
       kinds: { holes: boolean; nonManifold: boolean; degenerate: boolean; components: boolean };
@@ -122,8 +118,6 @@ export const inspect: {
   repair: {
     analysis: null,
     analyses: 0,
-    report: null,
-    busy: null,
     overlays: {
       kinds: { holes: true, nonManifold: true, degenerate: true, components: true },
       counts: { holes: 0, nonManifold: 0, degenerate: 0, components: 0 },

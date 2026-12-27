@@ -2,7 +2,7 @@
 // the line and along the view.
 import type { Vec3 } from "fast-mesh-wasm";
 import type { PointerRay, TapSample, ToolInput } from "fast-mesh-wasm/editor";
-import { ShowcaseTool } from "../../../editor-core/showcase-tool";
+import { EditorTool } from "../../../editor-core/editor-tool";
 import { worldCenter } from "../../../shared/ux/mesh-center";
 import {
   computeScreenLineCutPlane,
@@ -31,10 +31,36 @@ function besideMesh(ray: PointerRay, view: Readonly<Vec3>, at: Readonly<Vec3>): 
   return Number.isFinite(t) && t >= 0 ? [o[0] + t * d[0], o[1] + t * d[1], o[2] + t * d[2]] : null;
 }
 
-export class LineCutTool extends ShowcaseTool<LineCutState> {
+export class LineCutTool extends EditorTool<LineCutState> {
   readonly id = "line";
   override readonly viewport = { takesClicks: true, hidesGizmo: true, crosshair: true };
   override readonly input: ToolInput = { onTap: (sample) => this.#click(sample) };
+  override readonly commands = {
+    /** Cuts along the plane, once there is one. */
+    cut: this.command({
+      label: "2-Point Cut",
+      on: ({ plane }, mode: LineCutMode) => {
+        const { item } = this.#tool;
+        return item === null || plane === null ? null : { item, plane, mode };
+      },
+      labelFor: ({ mode }) => LINE_CUT_LABELS[mode],
+      run: async ({ item, plane, mode }, { cap }) => {
+        const { store, document: app, view } = this.editor;
+        const { report, addedItem } = await executeLineCut({ store, app, item, plane, mode, cap });
+        if (this.getSnapshot().plane === plane) {
+          this.clear();
+        }
+        const [kept, removed] = [report.keptTriangles, report.removedTriangles].map((count) => count.toLocaleString());
+        const added = addedItem === null ? "" : ` · "${addedItem.name}"`;
+        const text =
+          mode === "split"
+            ? `Split into 2 meshes (${kept} + ${removed} tris${added})`
+            : `Kept ${kept} tris (removed ${removed})`;
+        view.showToast(`${text} (Ctrl+Z to undo)`, "success");
+        return { text };
+      },
+    }),
+  };
   readonly #tool: SegmentCutTool;
 
   constructor(tool: SegmentCutTool) {
@@ -66,32 +92,6 @@ export class LineCutTool extends ShowcaseTool<LineCutState> {
     if (this.getSnapshot().points.length > 0) {
       this.patch({ points: [], plane: null });
     }
-  }
-
-  /** Cuts along the plane, if there is one. */
-  async cut(mode: LineCutMode): Promise<void> {
-    const { store, document: app } = this.editor;
-    const { plane, cap } = this.getSnapshot();
-    if (plane === null) {
-      return;
-    }
-    const done = await this.#tool.cut({ label: LINE_CUT_LABELS[mode], failed: "Cut failed" }, (item) =>
-      executeLineCut({ store, app, item, plane, mode, cap }),
-    );
-    if (done === undefined) {
-      return;
-    }
-    if (this.getSnapshot().plane === plane) {
-      this.clear();
-    }
-    const kept = done.report.keptTriangles.toLocaleString();
-    const removed = done.report.removedTriangles.toLocaleString();
-    const added = done.addedItem === null ? "" : ` · "${done.addedItem.name}"`;
-    this.#tool.succeed(
-      mode === "split"
-        ? `Split into 2 meshes (${kept} + ${removed} tris${added})`
-        : `Kept ${kept} tris (removed ${removed})`,
-    );
   }
 
   /** The next end of the line, on what is clicked or beside the mesh at the depth of its middle. */

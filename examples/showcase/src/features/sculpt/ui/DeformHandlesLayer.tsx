@@ -6,7 +6,7 @@ import { useScene } from "fast-mesh-wasm/react";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useEditor, useStoreSlice, useTool } from "../../../editor-core/react";
-import { watch } from "../../../editor-core/showcase-tool";
+import { watch } from "../../../editor-core/editor-tool";
 import { meshMatrix } from "../../../viewport/ux/mesh-matrix";
 import { useViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 import { DeformTool, type DeformView } from "../tools/deform-tool";

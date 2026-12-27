@@ -1,5 +1,5 @@
 // Mesh snapshot extraction, cloning, mirroring, and shared Scene/WorkerScene bridge helpers.
-// What changes the scene runs inside the caller's edit.
+// What changes the scene runs inside the caller's transaction.
 import type { EditOp, MeshHandle, Placement, Scene, SceneLike } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";

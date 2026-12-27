@@ -44,7 +44,7 @@ export function dyntopoCursorRatio(
 
 /**
  * Localized Dyntopo subdivision/cleanup around the mesh's middle (#212). Runs
- * inside the edit of whoever calls it.
+ * inside the transaction of whoever calls it.
  */
 export async function applyDyntopoRoi(params: {
   scene: Pick<SceneLike, "bounds"> & {
@@ -120,7 +120,7 @@ export function liveRemeshDue(dabsSinceLive: number, msSinceLive: number, runnin
  * Undo semantics for sculpt remeshes (the #129 open question): SAME step.
  *
  * Both the live passes and the stroke-end evening-out land inside the
- * stroke's edit, so one Ctrl+Z takes the whole gesture (dabs and density
+ * stroke's transaction, so one Ctrl+Z takes the whole gesture (dabs and density
  * fixes) back. A separate remesh step would fight the stroke: undoing the
  * stroke would leave its splits behind, and undoing the remesh first would
  * strand the dabs on a density they never painted.

@@ -1,9 +1,9 @@
 // The mesh editor's tools: the category tabs in the top bar, and under it the
 // buttons of the category that shows, or of the few tools of simple mode. What
 // there is to show is in the tool catalog.
-import { useScene, useSelection } from "fast-mesh-wasm/react";
+import { QuickRepairButtons } from "../../app/ui/feature-parts";
 import { preloadTab } from "../../app/ux/feature-chunks";
-import { useCommandRunner, useDocument, useEditor, useStoreSlice, useView } from "../../editor-core/react";
+import { useEditor, useStoreSlice, useView } from "../../editor-core/react";
 import {
   type PanelToolId,
   SIMPLE_TOOLS,
@@ -67,28 +67,10 @@ export function MeshTopTools({ editor }: EditorContextProps) {
 
 export function MeshToolStrip() {
   const editor = useEditor();
-  const store = useScene();
-  const [selection] = useSelection();
-  const items = useDocument((s) => s.items);
   const category = useView((s) => s.activeTab);
   const openTool = useStoreSlice(editor.toolbox, (s) => s.tool);
   const simpleMode = useView((s) => s.simpleMode);
-  const { busy, activeId } = useCommandRunner();
   const tools = simpleMode ? SIMPLE_TOOLS : toolsOf(category);
-  const targetMesh = selection ?? items[0]?.mesh ?? null;
-  const cannotRepair = targetMesh === null || busy;
-
-  const runQuickRepair = async (id: string, label: string, op: Parameters<typeof store.repair>[1]) => {
-    if (targetMesh === null) return;
-    const detail = editor.document.itemOf(targetMesh)?.name;
-    const step = { id, label, detail };
-    const report = await editor.runner.run({ ...step, changes: [targetMesh] }, async () =>
-      store.repair(targetMesh, op),
-    );
-    if (report !== undefined) {
-      editor.view.showToast(`${label} applied (Ctrl+Z to undo)`, "success");
-    }
-  };
 
   return (
     <div
@@ -124,61 +106,7 @@ export function MeshToolStrip() {
       {!simpleMode && category === "repair" ? (
         <>
           <span className="mesh-toolstrip-divider" aria-hidden="true" />
-          <div className="mesh-toolstrip-group" aria-label="One-click repair actions">
-            <button
-              type="button"
-              className="mesh-tool-btn"
-              data-action="quick-repair-auto"
-              disabled={cannotRepair}
-              title="One-click Auto Heal (degenerate, orient, manifold & fill holes)"
-              onClick={() =>
-                void runQuickRepair("quick-repair-auto", "Auto Heal", [
-                  { op: "removeDegenerate" },
-                  { op: "orient" },
-                  { op: "makeManifold" },
-                  { op: "fillHoles", fair: true, maxEdges: 1000 },
-                ])
-              }
-            >
-              <Icon name="wand" size={18} />
-              <span>{activeId === "quick-repair-auto" ? "Healing…" : "Auto Heal"}</span>
-            </button>
-            <button
-              type="button"
-              className="mesh-tool-btn"
-              data-action="quick-repair-holes"
-              disabled={cannotRepair}
-              title="Fill all open boundary holes on the selected mesh"
-              onClick={() =>
-                void runQuickRepair("quick-repair-holes", "Fill Holes", { op: "fillHoles", fair: true, maxEdges: 1000 })
-              }
-            >
-              <Icon name="sparkles" size={18} />
-              <span>{activeId === "quick-repair-holes" ? "Filling…" : "Fill Holes"}</span>
-            </button>
-            <button
-              type="button"
-              className="mesh-tool-btn"
-              data-action="quick-repair-orient"
-              disabled={cannotRepair}
-              title="Fix inverted face normals & consistent winding"
-              onClick={() => void runQuickRepair("quick-repair-orient", "Fix Normals", { op: "orient" })}
-            >
-              <Icon name="reset" size={18} />
-              <span>{activeId === "quick-repair-orient" ? "Fixing…" : "Fix Normals"}</span>
-            </button>
-            <button
-              type="button"
-              className="mesh-tool-btn"
-              data-action="quick-repair-manifold"
-              disabled={cannotRepair}
-              title="Remove non-manifold edges and vertices"
-              onClick={() => void runQuickRepair("quick-repair-manifold", "Make Manifold", { op: "makeManifold" })}
-            >
-              <Icon name="check" size={18} />
-              <span>{activeId === "quick-repair-manifold" ? "Cleaning…" : "Make Manifold"}</span>
-            </button>
-          </div>
+          <QuickRepairButtons />
         </>
       ) : null}
 

@@ -2,6 +2,7 @@
 // one asked for last, whichever the engine finds first.
 import type { Editor } from "../../../editor-core/editor";
 import type { SurfaceFieldOverlayData } from "../../../editor-core/state/types";
+import { clearSurfaceField } from "./surface-field";
 
 let asked = 0;
 /** The colours of the maps, with the place of their ask among all. */
@@ -22,7 +23,7 @@ export class MapAsk {
    * the engine is asked: a field found after it was asked for later.
    */
   async makeRoom(signal: AbortSignal): Promise<void> {
-    const { commands, document, runner } = this.#editor;
+    const { document, runner } = this.#editor;
     while (runner.busy) {
       await new Promise<void>((resolve) => {
         const off = runner.subscribe(() => {
@@ -32,7 +33,7 @@ export class MapAsk {
       });
     }
     if (!signal.aborted && document.getSnapshot().surfaceField.mode !== "none") {
-      commands.inspect.clearSurfaceField.execute();
+      clearSurfaceField(this.#editor);
     }
   }
 

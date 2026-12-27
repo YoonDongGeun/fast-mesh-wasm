@@ -16,7 +16,7 @@ export interface StrokeOptions {
 
 /**
  * One press-and-hold stroke: dabs through `apply`, in order. It knows nothing
- * of the history: the edit it belongs to commits with `done`.
+ * of the history: the transaction it belongs to commits with `done`.
  *
  * The dabs lie every spacing along the pointer's path, whatever its event rate
  * and however long a dab takes: those that come due while one is in flight

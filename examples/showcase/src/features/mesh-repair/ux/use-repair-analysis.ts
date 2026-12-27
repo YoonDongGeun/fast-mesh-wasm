@@ -11,40 +11,29 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useEditor } from "../../../editor-core/react";
 import { inspect } from "../../../editor-core/state/readouts";
 import { type AnalysisSummary, MAX_LISTED, summarize } from "../../../shared/domain/repair-metrics";
-
-export { MAX_LISTED };
+import type { RepairTool } from "../tools/repair-tool";
 
 export function useRepairAnalysis(args: {
   scene: Scene | WorkerScene;
   store: SceneStore;
   mesh: MeshHandle | null;
-  /** The weld tolerance the analysis groups coincident vertices by. */
-  weldTolerance: number;
-  /** Called on each triangle change of `mesh`, before its re-analysis is scheduled (stable identity). */
-  onTriangleChange: () => void;
+  /** Its settings say how close vertices count as one, and whether to look for self-intersections. */
+  tool: RepairTool;
 }) {
-  const { scene, store, mesh, weldTolerance, onTriangleChange } = args;
+  const { scene, store, mesh, tool } = args;
   const editor = useEditor();
   const [analysis, setAnalysis] = useState<{ mesh: MeshHandle; summary: AnalysisSummary } | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
-  const [checkSelfIntersections, setCheckSelfIntersections] = useState(false);
   const [selfIntersects, setSelfIntersects] = useState<boolean | null>(null);
   const seq = useRef(0);
-  const weldRef = useRef(weldTolerance);
-  weldRef.current = weldTolerance;
-  const checkSiRef = useRef(checkSelfIntersections);
-  checkSiRef.current = checkSelfIntersections;
 
   const analyze = useCallback(
     async (target: MeshHandle) => {
       const n = ++seq.current;
       setAnalyzing(true);
       try {
-        const a = await scene.analyze(target, {
-          weldTolerance: weldRef.current,
-          maxListed: MAX_LISTED,
-          selfIntersection: checkSiRef.current,
-        });
+        const { weldTolerance, checkSelfIntersections: selfIntersection } = tool.getSnapshot();
+        const a = await scene.analyze(target, { weldTolerance, maxListed: MAX_LISTED, selfIntersection });
         if (n === seq.current) {
           const summary = summarize(a);
           setAnalysis({ mesh: target, summary });
@@ -64,7 +53,7 @@ export function useRepairAnalysis(args: {
         }
       }
     },
-    [scene, editor],
+    [scene, editor, tool],
   );
 
   // Analyse on selection, and again whenever its triangles change (a
@@ -83,7 +72,6 @@ export function useRepairAnalysis(args: {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const off = store.scene.onChanges((changes) => {
       if (changes.some((c) => c.mesh === mesh && !c.removed && (c.indices === "all" || c.indices.length > 0))) {
-        onTriangleChange();
         clearTimeout(timer);
         timer = setTimeout(() => void analyze(mesh), 50);
       }
@@ -92,26 +80,15 @@ export function useRepairAnalysis(args: {
       off();
       clearTimeout(timer);
     };
-  }, [store, mesh, analyze, onTriangleChange]);
+  }, [store, mesh, analyze]);
 
   /** Turns self-intersection detection in the live analysis on or off, and re-analyses. */
   const toggleSelfIntersections = (on: boolean) => {
-    setCheckSelfIntersections(on);
-    checkSiRef.current = on;
+    tool.set({ checkSelfIntersections: on });
     if (mesh !== null) {
       void analyze(mesh);
     }
   };
 
-  return {
-    analysis,
-    analyzing,
-    selfIntersects,
-    setSelfIntersects,
-    checkSelfIntersections,
-    toggleSelfIntersections,
-    analyze,
-  };
+  return { analysis, analyzing, selfIntersects, toggleSelfIntersections, analyze };
 }
-
-export type LiveRepairAnalysis = ReturnType<typeof useRepairAnalysis>;

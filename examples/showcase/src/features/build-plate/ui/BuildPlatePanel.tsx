@@ -1,26 +1,39 @@
 // The Home tab's Build Plate panel (#266): the plate's size, corner and up
 // axis in the display unit, whether it shows, the spacing and options of
 // Arrange, its scope, and its report; then Multi-Clone.
-import { useScene } from "fast-mesh-wasm/react";
-import { useRegisterCommands } from "../../../editor-core/react";
+import { useStoreSelector } from "fast-mesh-wasm/react";
+import {
+  useCommandRunner,
+  useDocument,
+  useEditor,
+  useRegisterCommands,
+  useTool,
+  useToolPanel,
+  useView,
+} from "../../../editor-core/react";
 import { LengthInput } from "../../../shared/ui/LengthInput";
+import { ReportLine } from "../../../shared/ui/ReportLine";
 import type { UpAxis } from "../../transform/ux/placement-math";
-import { depthAxisName } from "../ux/plate";
-import { useBuildPlate } from "../ux/use-build-plate";
+import { BuildPlateTool } from "../tools/build-plate-tool";
+import type { ArrangeScope } from "../ux/arrange";
+import { type BuildPlate, depthAxisName, plateProblem } from "../ux/plate";
 import { MultiCloneSection } from "./MultiCloneSection";
 import "./build-plate.css";
 
 export function BuildPlatePanel() {
-  const store = useScene();
-  const p = useBuildPlate(store);
-  const { plate, units } = p;
-  useRegisterCommands({
-    "action:build-plate-arrange": () => {
-      if (p.ready) {
-        void p.arrange();
-      }
-    },
-  });
+  const { view } = useEditor();
+  const tool = useTool(BuildPlateTool);
+  const { scope, left, report } = useToolPanel(tool);
+  const { arrange } = tool.commands;
+  const plate = useView((s) => s.buildPlate);
+  const units = useView((s) => s.units);
+  const items = useDocument((s) => s.items);
+  // Which meshes show, as a string so that only a change of it renders again.
+  useStoreSelector((s) => items.map((i) => (s.meshes.get(i.mesh)?.desired.visible ? "1" : "0")).join(""));
+  const isArranging = useCommandRunner().activeId === arrange.id;
+  const problem = plateProblem(plate);
+  const set = (change: Partial<BuildPlate>) => view.setBuildPlate(change);
+  useRegisterCommands({ "action:build-plate-arrange": () => void arrange.execute() });
   const depthAxis = depthAxisName(plate.up);
   const corner = `The plate's corner with the lowest X and ${depthAxis}`;
 
@@ -33,7 +46,7 @@ export function BuildPlatePanel() {
             type="checkbox"
             data-build-plate="visible"
             checked={plate.visible}
-            onChange={(e) => p.set({ visible: e.currentTarget.checked })}
+            onChange={(e) => set({ visible: e.currentTarget.checked })}
           />
           Show
         </label>
@@ -41,13 +54,13 @@ export function BuildPlatePanel() {
       <div className="build-plate-fields">
         <label className="field">
           <span>Width X ({units})</span>
-          <LengthInput data-build-plate="width" min={0} mm={plate.width} unit={units} onMm={(width) => p.set({ width })} />
+          <LengthInput data-build-plate="width" min={0} mm={plate.width} unit={units} onMm={(width) => set({ width })} />
         </label>
         <label className="field">
           <span>
             Depth {depthAxis} ({units})
           </span>
-          <LengthInput data-build-plate="depth" min={0} mm={plate.depth} unit={units} onMm={(depth) => p.set({ depth })} />
+          <LengthInput data-build-plate="depth" min={0} mm={plate.depth} unit={units} onMm={(depth) => set({ depth })} />
         </label>
         <label className="field" title={corner}>
           <span>Origin X ({units})</span>
@@ -55,7 +68,7 @@ export function BuildPlatePanel() {
             data-build-plate="origin-x"
             mm={plate.origin[0]}
             unit={units}
-            onMm={(mm) => p.set({ origin: [mm, plate.origin[1]] })}
+            onMm={(mm) => set({ origin: [mm, plate.origin[1]] })}
           />
         </label>
         <label className="field" title={corner}>
@@ -66,7 +79,7 @@ export function BuildPlatePanel() {
             data-build-plate="origin-y"
             mm={plate.origin[1]}
             unit={units}
-            onMm={(mm) => p.set({ origin: [plate.origin[0], mm] })}
+            onMm={(mm) => set({ origin: [plate.origin[0], mm] })}
           />
         </label>
         <label className="field" title="The axis that points away from the plate, which lies where it is 0">
@@ -75,7 +88,7 @@ export function BuildPlatePanel() {
             data-build-plate="up"
             aria-label="Plate up axis"
             value={plate.up}
-            onChange={(e) => p.set({ up: e.currentTarget.value as UpAxis })}
+            onChange={(e) => set({ up: e.currentTarget.value as UpAxis })}
           >
             <option value="z">+Z</option>
             <option value="y">+Y</option>
@@ -88,7 +101,7 @@ export function BuildPlatePanel() {
             min={0}
             mm={plate.spacing}
             unit={units}
-            onMm={(spacing) => p.set({ spacing })}
+            onMm={(spacing) => set({ spacing })}
           />
         </label>
       </div>
@@ -97,7 +110,7 @@ export function BuildPlatePanel() {
           type="checkbox"
           data-build-plate="turn"
           checked={plate.turn}
-          onChange={(e) => p.set({ turn: e.currentTarget.checked })}
+          onChange={(e) => set({ turn: e.currentTarget.checked })}
         />
         Turn by 90° to fit
       </label>
@@ -106,7 +119,7 @@ export function BuildPlatePanel() {
           type="checkbox"
           data-build-plate="keep-clear"
           checked={plate.keepClear}
-          onChange={(e) => p.set({ keepClear: e.currentTarget.checked })}
+          onChange={(e) => set({ keepClear: e.currentTarget.checked })}
         />
         Keep clear of other meshes
       </label>
@@ -114,35 +127,31 @@ export function BuildPlatePanel() {
         <select
           data-build-plate-scope
           aria-label="Meshes to arrange"
-          value={p.scope}
-          disabled={p.arranging}
-          onChange={(e) => p.setScope(e.currentTarget.value as "selected" | "all")}
+          value={scope}
+          disabled={isArranging}
+          onChange={(e) => tool.setScope(e.currentTarget.value as ArrangeScope)}
         >
-          <option value="selected">Selected meshes ({p.selected})</option>
-          <option value="all">All visible meshes ({p.all})</option>
+          <option value="selected">Selected meshes ({tool.targets("selected").length})</option>
+          <option value="all">All visible meshes ({tool.targets("all").length})</option>
         </select>
         <button
           type="button"
           className="primary"
           data-build-plate-action="arrange"
-          disabled={!p.ready}
+          disabled={!arrange.canExecute()}
           title="Pack the meshes' footprints on the plate and rest each on it (one undo step)"
-          onClick={() => void p.arrange()}
+          onClick={() => void arrange.execute()}
         >
-          {p.arranging ? "Arranging…" : "Arrange"}
+          {isArranging ? "Arranging…" : "Arrange"}
         </button>
       </div>
-      {p.problem !== null ? <p className="warn small">{p.problem}</p> : null}
-      {p.report !== null ? (
-        <div className={p.report.error ? "report error" : "report"} data-build-plate-report role="status">
-          {p.report.text}
-          {p.report.left.map((line) => (
-            <p key={line} className="warn small" data-build-plate-left>
-              {line}
-            </p>
-          ))}
-        </div>
-      ) : null}
+      {problem !== null ? <p className="warn small">{problem}</p> : null}
+      <ReportLine report={report} of={[arrange]} />
+      {left.map((line) => (
+        <p key={line} className="warn small" data-build-plate-left>
+          {line}
+        </p>
+      ))}
       <MultiCloneSection />
     </section>
   );

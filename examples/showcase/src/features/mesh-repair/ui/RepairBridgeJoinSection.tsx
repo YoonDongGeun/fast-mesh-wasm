@@ -1,10 +1,16 @@
-// Bridge loops, partial arc bridge, and multi-mesh Join controls for the
-// Repair panel, bound directly to `editor.commands.repair`.
-import { useEditor, useStoreSlice } from "../../../editor-core/react";
-import type { Item } from "../../../editor-core/state/types";
-import { wholeAtLeast, wholeNumber } from "../../../shared/domain/repair-options";
-import type { AnalysisSummary } from "../ux/repair-summary";
-import type { HoleTarget, RepairLoopPicks } from "../ux/use-repair-loop-picks";
+// Two holes of the mesh stitched together, all around or along a part of each,
+// and another mesh joined to it by a hole of each.
+import { useTool, useToolPanel } from "../../../editor-core/react";
+import type { Item } from "../../../editor-core/document/types";
+import type { AnalysisSummary } from "../../../shared/domain/repair-metrics";
+import { RepairTool } from "../tools/repair-tool";
+import { wholeAtLeast, wholeNumber } from "../ux/repair-options";
+import type { HoleTarget } from "../ux/repair-summary";
+import type { RepairLoopPicks } from "../ux/use-repair-loop-picks";
+
+/** What is picked of a list by its index, which is empty before. */
+const picked = <T,>(list: readonly T[] | undefined, index: string): T | null =>
+  index === "" ? null : (list?.[Number(index)] ?? null);
 
 export function RepairBridgeJoinSection(props: {
   item: Item;
@@ -12,41 +18,27 @@ export function RepairBridgeJoinSection(props: {
   summary: AnalysisSummary | null;
   holeTargets: readonly HoleTarget[];
   picks: RepairLoopPicks;
-  onAfterBridgePartialArcs: () => void;
-  onJoin: () => void;
-  disabled: boolean;
+  /** Bridge arc is done, or did nothing. */
+  onDone: () => void;
 }) {
-  const { item, items, summary: s, holeTargets, picks, onAfterBridgePartialArcs, onJoin, disabled } = props;
-  const editor = useEditor();
-  const cmd = editor.commands.repair;
-  const options = useStoreSlice(cmd.state, (snap) => snap);
+  const { item, items, summary: s, holeTargets, picks, onDone } = props;
+  const tool = useTool(RepairTool);
+  const options = useToolPanel(tool);
+  const { bridgeLoops, bridgeArcs, join } = tool.commands;
 
-  const bridgeLoops = () => {
-    const a = s?.holes[Number(picks.bridgeA)] ?? null;
-    const b = s?.holes[Number(picks.bridgeB)] ?? null;
-    if (a !== null && b !== null) {
-      void cmd.runOp.execute({ op: "bridgeLoops", loops: [a.id, b.id], maxEdges: options.loopMax }, item.mesh);
-    }
-  };
+  const loopA = picked(s?.holes, picks.bridgeA);
+  const loopB = picked(s?.holes, picks.bridgeB);
+  const canBridge = loopA !== null && loopB !== null && loopA !== loopB && bridgeLoops.canExecute(loopA.id, loopB.id);
 
-  const bridgePartialArcs = async () => {
-    if (picks.partialA === "" || picks.partialB === "") {
-      return;
-    }
-    const targetA = holeTargets[Number(picks.partialA)];
-    const targetB = holeTargets[Number(picks.partialB)];
-    if (targetA === undefined || targetB === undefined) {
-      return;
-    }
-    await cmd.bridgePartialArcs.execute({
-      mesh: item.mesh,
-      loopAVertices: targetA.vertices ?? [],
-      loopBVertices: targetB.vertices ?? [],
-      loopAIndex: targetA.loopIndex,
-      loopBIndex: targetB.loopIndex,
-    });
-    onAfterBridgePartialArcs();
-  };
+  const edgeA = picked(holeTargets, picks.partialA);
+  const edgeB = picked(holeTargets, picks.partialB);
+  const canBridgeArcs = edgeA !== null && edgeB !== null && bridgeArcs.canExecute(edgeA, edgeB);
+
+  const source = items.find((i) => i.id === picks.joinSource);
+  const into = picked(s?.holes, picks.joinLoopA);
+  const from = picked(picks.sourceSummary?.holes, picks.joinLoopB);
+  const joined = source && into && from ? ([source.mesh, into.id, from.id] as const) : null;
+  const canJoin = joined !== null && join.canExecute(...joined);
 
   return (
     <div className="ops">
@@ -85,9 +77,9 @@ export function RepairBridgeJoinSection(props: {
         <button
           type="button"
           data-repair-op="bridgeLoops"
-          disabled={disabled || picks.bridgeA === "" || picks.bridgeB === "" || picks.bridgeA === picks.bridgeB}
+          disabled={!canBridge}
           title={s === null || s.holes.length < 2 ? "Needs two holes" : "Stitch the two loops with a tube"}
-          onClick={bridgeLoops}
+          onClick={() => void bridgeLoops.execute(loopA!.id, loopB!.id)}
         >
           Bridge
         </button>
@@ -98,7 +90,7 @@ export function RepairBridgeJoinSection(props: {
             min={0}
             step={1}
             value={options.loopMax}
-            onChange={(e) => cmd.patch({ loopMax: wholeAtLeast(e.currentTarget.value, 0) })}
+            onChange={(e) => tool.set({ loopMax: wholeAtLeast(e.currentTarget.value, 0) })}
           />
         </label>
       </div>
@@ -127,7 +119,7 @@ export function RepairBridgeJoinSection(props: {
             min={0}
             step={1}
             value={options.arcAStart}
-            onChange={(e) => cmd.patch({ arcAStart: wholeAtLeast(e.currentTarget.value, 0) })}
+            onChange={(e) => tool.set({ arcAStart: wholeAtLeast(e.currentTarget.value, 0) })}
           />
           <span>-</span>
           <input
@@ -136,7 +128,7 @@ export function RepairBridgeJoinSection(props: {
             min={0}
             step={1}
             value={options.arcAEnd}
-            onChange={(e) => cmd.patch({ arcAEnd: wholeAtLeast(e.currentTarget.value, 0) })}
+            onChange={(e) => tool.set({ arcAEnd: wholeAtLeast(e.currentTarget.value, 0) })}
           />
         </label>
         <label className="field" title="Second boundary loop (may match loop A to split a hole)">
@@ -162,7 +154,7 @@ export function RepairBridgeJoinSection(props: {
             min={0}
             step={1}
             value={options.arcBStart}
-            onChange={(e) => cmd.patch({ arcBStart: wholeAtLeast(e.currentTarget.value, 0) })}
+            onChange={(e) => tool.set({ arcBStart: wholeAtLeast(e.currentTarget.value, 0) })}
           />
           <span>-</span>
           <input
@@ -171,7 +163,7 @@ export function RepairBridgeJoinSection(props: {
             min={0}
             step={1}
             value={options.arcBEnd}
-            onChange={(e) => cmd.patch({ arcBEnd: wholeAtLeast(e.currentTarget.value, 0) })}
+            onChange={(e) => tool.set({ arcBEnd: wholeAtLeast(e.currentTarget.value, 0) })}
           />
         </label>
         <label className="field" title="Cyclic offset along arc B">
@@ -181,7 +173,7 @@ export function RepairBridgeJoinSection(props: {
             data-partial-twist="true"
             step={1}
             value={options.partialTwist}
-            onChange={(e) => cmd.patch({ partialTwist: wholeNumber(e.currentTarget.value) })}
+            onChange={(e) => tool.set({ partialTwist: wholeNumber(e.currentTarget.value) })}
           />
         </label>
         <label className="field" title="Interior bridge subdivisions">
@@ -192,15 +184,15 @@ export function RepairBridgeJoinSection(props: {
             min={0}
             step={1}
             value={options.partialSubdiv}
-            onChange={(e) => cmd.patch({ partialSubdiv: wholeAtLeast(e.currentTarget.value, 0) })}
+            onChange={(e) => tool.set({ partialSubdiv: wholeAtLeast(e.currentTarget.value, 0) })}
           />
         </label>
         <button
           type="button"
           data-repair-op="bridgePartialArcs"
-          disabled={disabled || picks.partialA === "" || picks.partialB === ""}
+          disabled={!canBridgeArcs}
           title="Bridge two partial boundary arcs with undo (#210)"
-          onClick={() => void bridgePartialArcs()}
+          onClick={() => void bridgeArcs.execute(edgeA!, edgeB!).then(onDone)}
         >
           Bridge arc
         </button>
@@ -257,9 +249,9 @@ export function RepairBridgeJoinSection(props: {
         <button
           type="button"
           data-action="join"
-          disabled={disabled || picks.joinSource === "" || picks.joinLoopA === "" || picks.joinLoopB === ""}
+          disabled={!canJoin}
           title="Copy the source into this mesh, bridge the loops, remove the source"
-          onClick={onJoin}
+          onClick={() => void join.execute(...joined!)}
         >
           Join
         </button>

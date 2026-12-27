@@ -1,41 +1,35 @@
 // The surface path in the Metrology panel (#252): its points and length, and
 // what a closed loop is for: to cut one side of the mesh off, or to split it.
-// `SurfacePathTool` takes the clicks.
-import type { Item } from "../../../editor-core/document/types";
+// `SurfacePathTool` takes the clicks, and does the cuts.
 import {
   useCommandRunner,
   useEditor,
   useRegisterCommands,
-  useStoreSlice,
+  useSelectedItem,
   useSubTool,
   useTool,
+  useToolPanel,
   useUnlock,
+  useView,
 } from "../../../editor-core/react";
 import { LockedNote } from "../../../shared/ui/LockedNote";
-import type { LengthUnit } from "../../../shared/ux/units";
+import { ReportLine } from "../../../shared/ui/ReportLine";
 import { InspectMetrologyTool } from "../tools/inspect-metrology-tool";
-import { PATH_CUTS } from "../tools/surface-path-tool";
 import { canClose, pathReadout } from "../ux/surface-paths";
 
-export function SurfacePathControls(props: {
-  /** The selected mesh, which the clicks go to. */
-  item: Item | null;
-  unit: LengthUnit;
-}) {
-  const { item, unit } = props;
+export function SurfacePathControls() {
   const editor = useEditor();
   const unlock = useUnlock();
   const tool = useTool(InspectMetrologyTool).path;
-  const { path, tracing, error, status } = useStoreSlice(tool, (s) => s);
-  const { busy, activeLabel } = useCommandRunner();
+  const { path, tracing, error, report } = useToolPanel(tool);
+  const { activeId } = useCommandRunner();
+  const item = useSelectedItem(); // Which the clicks go to.
+  const unit = useView((s) => s.units);
   const drawing = useSubTool("inspectMetrology") === "path";
   const closed = path?.closed ?? false;
-  const locked = item?.locked ?? false;
-  const canCut = closed && !tracing && !busy && !locked;
-  const canKeep = path !== null && path.legs.length > 0 && !busy;
-  const cutting = activeLabel === PATH_CUTS.trim || activeLabel === PATH_CUTS.split;
   const readout = pathReadout(path, unit);
-  useRegisterCommands({ "polyline:path-keep": () => canKeep && tool.keep() });
+  const { trim, split, keep } = tool.commands;
+  useRegisterCommands({ "polyline:path-keep": () => void keep.execute() });
   return (
     <div className="op surface-field-panel geodesic-panel" data-inspect-path>
       <h3>Surface Path</h3>
@@ -107,36 +101,36 @@ export function SurfacePathControls(props: {
         <button
           type="button"
           data-action="path-trim-inside"
-          disabled={!canCut}
+          disabled={!trim.canExecute("inside")}
           title="Delete the outside of the loop"
-          onClick={() => void tool.trim("inside")}
+          onClick={() => void trim.execute("inside")}
         >
           Keep inside
         </button>
         <button
           type="button"
           data-action="path-trim-outside"
-          disabled={!canCut}
+          disabled={!trim.canExecute("outside")}
           title="Delete the inside of the loop"
-          onClick={() => void tool.trim("outside")}
+          onClick={() => void trim.execute("outside")}
         >
           Keep outside
         </button>
         <button
           type="button"
           data-action="path-split"
-          disabled={!canCut}
+          disabled={!split.canExecute()}
           title="Cut along the loop into two meshes: this one keeps the outside, a new one the inside"
-          onClick={() => void tool.split()}
+          onClick={() => void split.execute()}
         >
           Split
         </button>
         <button
           type="button"
           data-action="path-keep"
-          disabled={!canKeep}
+          disabled={!keep.canExecute()}
           title="Keep the path, open or closed, as a polyline object of the scene"
-          onClick={() => tool.keep()}
+          onClick={() => void keep.execute()}
         >
           Keep as object
         </button>
@@ -150,12 +144,8 @@ export function SurfacePathControls(props: {
         </p>
       )}
       <LockedNote item={closed ? item : null} onUnlock={unlock} />
-      {cutting ? <p className="muted busy">Cutting along the loop...</p> : null}
-      {status === null ? null : (
-        <p className="report" data-path-status>
-          {status}
-        </p>
-      )}
+      {activeId === trim.id || activeId === split.id ? <p className="muted busy">Cutting along the loop...</p> : null}
+      <ReportLine report={report} />
       {error === null ? null : (
         <p className="report error" data-path-error>
           {error}

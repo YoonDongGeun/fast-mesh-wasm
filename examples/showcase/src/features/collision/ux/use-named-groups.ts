@@ -218,6 +218,6 @@ export function useNamedGroups(): {
     groupMetrics,
     setGroupCollisionMode: (groupId, mode) =>
       collisionRulesOf(editor).setGroupMode(groupId, mode === "default" ? null : mode),
-    ungroup: (groupId) => editor.commands.scene.removeGroup.execute(groupId),
+    ungroup: (groupId) => editor.commands.removeGroup.execute(groupId),
   };
 }

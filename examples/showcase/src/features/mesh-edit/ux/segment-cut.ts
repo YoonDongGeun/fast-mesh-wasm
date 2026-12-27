@@ -5,7 +5,7 @@
 //   2. 2+ Point Smart Segmentation: place 2 or more seed points on the mesh surface ->
 //      curvature/concavity-weighted dual-graph watershed (or WASM geodesic Voronoi),
 //      live color-coded partition preview, and 1-click Split into N Meshes.
-// `SegmentCutTool` runs each cut and split as one edit.
+// `SegmentCutTool` runs each cut and split as one transaction.
 import type { CutReport, MeshHandle, Scene, SectionPlane, Vec3 } from "fast-mesh-wasm";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
@@ -580,7 +580,7 @@ export async function segmentMeshByGeodesic(
   return summarizePartition(graph, labels, seeds.length);
 }
 
-/** What each cut's edit is called in the History panel. */
+/** What each cut is called in the History panel. */
 export const LINE_CUT_LABELS: Readonly<Record<LineCutMode, string>> = {
   split: "2-Point Split",
   keepA: "2-Point Cut (Keep A)",
@@ -590,7 +590,7 @@ export const LINE_CUT_LABELS: Readonly<Record<LineCutMode, string>> = {
 export const seedSplitLabel = (parts: number): string => `Segment Split (${parts} parts)`;
 
 /**
- * Executes a 2-point screen-line plane cut on `item`, inside the caller's edit.
+ * Executes a 2-point screen-line plane cut on `item`, inside the caller's transaction.
  * Works on both `Scene` and `WorkerScene`.
  */
 export async function executeLineCut(params: {
@@ -630,7 +630,7 @@ export async function executeLineCut(params: {
 
 /**
  * Splits `item` into individual scene meshes according to `labels` (one mesh per non-empty
- * seed partition), inside the caller's edit.
+ * seed partition), inside the caller's transaction.
  */
 export async function executeSeedSplit(params: {
   store: SceneStore;

@@ -1,4 +1,4 @@
-// One stroke: the edit from the press to the release, and what the engine is
+// One stroke: the transaction from the press to the release, and what the engine is
 // asked for in it, in order. First what the brush starts from, then the dabs
 // with the masked vertices held still, and between and after them the splitting
 // and evening out of the triangles that the dabs have stretched.
@@ -12,7 +12,7 @@ import type {
   Vec3,
   VertexProtection,
 } from "fast-mesh-wasm";
-import type { Edit } from "fast-mesh-wasm/editor";
+import type { Transaction } from "fast-mesh-wasm/editor";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import type { Item } from "../../../editor-core/document/types";
 import type { Editor } from "../../../editor-core/editor";
@@ -69,7 +69,7 @@ function keepCost(costs: number[], ms: number): void {
 
 export class StrokeSession {
   readonly #tool: StrokeTool;
-  readonly #edit: Edit;
+  readonly #transaction: Transaction;
   readonly #item: Item;
   /** What it does to the triangles, which its name in the history says as well. */
   readonly #mode: Pick<SculptSettings, "dyntopo" | "splitsLive" | "evensOut">;
@@ -83,33 +83,34 @@ export class StrokeSession {
   #splitDabs = 0;
   #isSplitting = false;
 
-  /** `null` while a command runs or another edit is open. */
+  /** `null` while a command runs or another transaction is open. */
   static begin(tool: StrokeTool, item: Item, kind: StrokeKind): StrokeSession | null {
     const label = `Sculpt · ${kind.label} (${MESH_MODE_NAMES[meshModeOf(tool.getSnapshot())]})`;
-    const edit = tool.editor.edits.begin({ label, detail: item.name, changes: [item.mesh], signal: tool.life });
-    return edit === null ? null : new StrokeSession(tool, item, kind, edit);
+    const { transactions } = tool.editor;
+    const transaction = transactions.begin({ label, detail: item.name, changes: [item.mesh], signal: tool.life });
+    return transaction === null ? null : new StrokeSession(tool, item, kind, transaction);
   }
 
-  private constructor(tool: StrokeTool, item: Item, { needsStart }: StrokeKind, edit: Edit) {
+  private constructor(tool: StrokeTool, item: Item, { needsStart }: StrokeKind, transaction: Transaction) {
     this.#tool = tool;
     this.#item = item;
-    this.#edit = edit;
+    this.#transaction = transaction;
     const { dyntopo, dyntopoMode, dyntopoDetail, splitsLive, evensOut } = tool.getSnapshot();
     this.#mode = { dyntopo, splitsLive, evensOut };
     const options = dyntopo ? buildDyntopoOptions(dyntopoMode, dyntopoDetail, item.radius) : null;
-    this.#stroke = new SculptStroke((ops) => this.#send(ops, options), { signal: edit.signal });
-    edit.onEnd((outcome) => {
+    this.#stroke = new SculptStroke((ops) => this.#send(ops, options), { signal: transaction.signal });
+    transaction.onEnd((outcome) => {
       // Its step was taken away: a cleared history, a restarted Worker.
       if (outcome === "cancelled") {
         this.end();
       }
     });
-    const { ready } = edit;
+    const { ready } = transaction;
     if (ready === null) {
       this.#captureRestSizes();
     } else {
       // The former stroke lands: what this one paints meanwhile waits behind it.
-      const capture = () => (edit.signal.aborted ? undefined : this.#captureRestSizes());
+      const capture = () => (transaction.signal.aborted ? undefined : this.#captureRestSizes());
       void this.#stroke.pass(() => ready.then(capture));
     }
     if (needsStart) {
@@ -117,7 +118,7 @@ export class StrokeSession {
     }
   }
 
-  /** Aborted once the stroke has ended, be it by the release or because its mesh or its edit went away. */
+  /** Aborted once the stroke has ended, be it by the release or because its mesh or its transaction went away. */
   get signal(): AbortSignal {
     return this.#over.signal;
   }
@@ -159,7 +160,7 @@ export class StrokeSession {
     this.#afterDabs();
   }
 
-  /** Ends it. What was asked for still lands, and then the edit is one step in the history. */
+  /** Ends it. What was asked for still lands, and then the transaction is one step in the history. */
   end(): void {
     if (this.signal.aborted) {
       return;
@@ -175,13 +176,13 @@ export class StrokeSession {
         void this.#split(region);
       }
       // Only after a dab that landed, or one that waits for the former stroke and lands before it.
-      if (evensOut && (this.#stroke.landed || (this.#edit.ready !== null && this.#stroke.dabs > 0))) {
+      if (evensOut && (this.#stroke.landed || (this.#transaction.ready !== null && this.#stroke.dabs > 0))) {
         this.#evenOut(region);
       }
     }
     this.#stroke.end();
     // It lands from here on: undo and the next stroke wait for that.
-    void this.#edit.commit(this.#stroke.done);
+    void this.#transaction.commit(this.#stroke.done);
   }
 
   // ---- What goes to the engine ----

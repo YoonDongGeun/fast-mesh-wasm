@@ -100,7 +100,7 @@ describe("CommandPalette & hierarchical scene tree state (#235)", () => {
     store.dispose();
   });
 
-  it("gates and executes migrated domain commands headlessly via editor.commands without mounting panels", () => {
+  it("offers the tools' commands without their panels: off for a locked mesh, and each opens its tool and runs there", () => {
     const scene = new Scene();
     const store = new SceneStore(scene);
     const { editor } = createTestEditor({ store });
@@ -139,14 +139,14 @@ describe("CommandPalette & hierarchical scene tree state (#235)", () => {
       expect(cmd!.disabled, `${id} should be enabled when unlocked`).toBeFalsy();
     }
 
-    editor.commands.scene.setLocked.execute(true);
+    editor.commands.setLocked.execute(true);
     const locked = build();
     expect(locked.find((c) => c.id === "repair:denoise")?.disabled).toBe(true);
     expect(locked.find((c) => c.id === "placement:origin-bottom")?.disabled).toBe(true);
     expect(locked.find((c) => c.id === "placement:apply-transform")?.disabled).toBe(true);
     expect(locked.find((c) => c.id === "align:symmetry-detect")?.disabled).toBeFalsy();
 
-    editor.commands.scene.setLocked.execute(false);
+    editor.commands.setLocked.execute(false);
     const ready = build();
     const originBottom = ready.find((c) => c.id === "placement:origin-bottom")!;
     expect(editor.toolbox.getSnapshot().tool).toBeNull();

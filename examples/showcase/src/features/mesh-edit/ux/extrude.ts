@@ -40,8 +40,15 @@ export function extrudeFacesBlocked(selected: number, distance: number): boolean
   return selected === 0 || !Number.isFinite(distance) || distance === 0;
 }
 
+/** The fields of Extrude Faces. */
+export interface ExtrudeFacesFields {
+  /** Below 0 the faces go in. */
+  readonly distance: number;
+  readonly direction: FaceDirection;
+}
+
 /** The engine's options for the Extrude Faces fields. */
-export function extrudeFacesOptions(fields: { distance: number; direction: FaceDirection }): ExtrudeFacesOptions {
+export function extrudeFacesOptions(fields: ExtrudeFacesFields): ExtrudeFacesOptions {
   const { distance, direction } = fields;
   if (direction === "region" || direction === "vertex") {
     return { distance, direction };
@@ -49,19 +56,22 @@ export function extrudeFacesOptions(fields: { distance: number; direction: FaceD
   return { distance, direction: signedAxisVector(`+${direction}`) };
 }
 
-/**
- * The engine's options for the Extrude Base fields. `at` is a world
- * coordinate along the axis; the engine measures a height along the opposite
- * of the direction.
- */
-export function extrudeBaseOptions(fields: {
-  direction: SignedAxis;
-  plane: BasePlaneMode;
-  offset: number;
-  at: number;
-  allLoops: boolean;
-  refine: boolean;
-}): ExtrudeBaseOptions {
+/** The fields of Extrude Base. */
+export interface ExtrudeBaseFields {
+  readonly direction: SignedAxis;
+  readonly plane: BasePlaneMode;
+  /** How far past the mesh's furthest point the base is, with `plane` `"below"`. */
+  readonly offset: number;
+  /** The base's world coordinate along the axis, with `plane` `"at"`. */
+  readonly at: number;
+  /** Every open boundary, instead of the largest one. */
+  readonly allLoops: boolean;
+  /** Cap it with triangles of about the size of the mesh's. */
+  readonly refine: boolean;
+}
+
+/** The engine's options for the Extrude Base fields: it measures a height along the opposite of the direction. */
+export function extrudeBaseOptions(fields: ExtrudeBaseFields): ExtrudeBaseOptions {
   const { direction, plane, offset, at, allLoops, refine } = fields;
   return {
     direction: signedAxisVector(direction),

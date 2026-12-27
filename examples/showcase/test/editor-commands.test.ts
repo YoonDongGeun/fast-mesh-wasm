@@ -1,5 +1,5 @@
 // Pure headless Node E2E tests for the unified `Editor` command timeline
-// (`scene`, `modeling`, `repair`, `transform`, `inspect`) on real WASM `Scene`.
+// (the scene's commands and the tools' own) on real WASM `Scene`.
 // Intentionally imports NO React, DOM, or Three.js and uses no jsdom environment.
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -11,6 +11,24 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { Editor } from "../src/editor-core";
 import type { EditorDocument } from "../src/editor-core/document/editor-document";
 import type { Item } from "../src/editor-core/state/types";
+import { InspectMapsTool } from "../src/features/inspect/tools/inspect-maps-tool";
+import { InspectMetrologyTool } from "../src/features/inspect/tools/inspect-metrology-tool";
+import { ExtrudeTool } from "../src/features/mesh-edit/tools/extrude-tool";
+import { PlaneCutTool } from "../src/features/mesh-edit/tools/plane-cut-tool";
+import { SimplifyTool } from "../src/features/mesh-edit/tools/simplify-tool";
+import { RepairTool } from "../src/features/mesh-repair/tools/repair-tool";
+import { PlacementTool } from "../src/features/transform/tools/placement-tool";
+import { addTools } from "./helpers/tools";
+
+const TOOLS = [
+  ExtrudeTool,
+  InspectMapsTool,
+  InspectMetrologyTool,
+  PlacementTool,
+  PlaneCutTool,
+  RepairTool,
+  SimplifyTool,
+] as const;
 
 const cleanups: (() => void)[] = [];
 
@@ -36,6 +54,7 @@ function setup() {
   const scene = new Scene();
   const store = createSceneStore(scene);
   const editor = new Editor({ store });
+  addTools(editor, ...TOOLS);
   cleanups.push(() => {
     editor.dispose();
     store.dispose();
@@ -88,12 +107,27 @@ async function setupWorker() {
   });
   const store = createSceneStore(worker);
   const editor = new Editor({ store });
+  addTools(editor, ...TOOLS);
   cleanups.push(() => {
     editor.dispose();
     store.dispose();
     worker.terminate();
   });
   return { worker, store, state: editor.document, editor };
+}
+
+/** Cuts the selected mesh across y, `offset` away from the origin. */
+async function planeCut(editor: Editor, offset: number, cap: boolean): Promise<void> {
+  const tool = editor.toolbox.get(PlaneCutTool)!;
+  tool.set({ axis: "y", offset, cap });
+  await tool.commands.cut.execute();
+}
+
+/** Leaves so many triangles of the selected mesh. */
+async function simplify(editor: Editor, count: number) {
+  const tool = editor.toolbox.get(SimplifyTool)!;
+  tool.set({ goal: "count", count });
+  return tool.commands.simplify.execute();
 }
 
 async function settleWorker(store: SceneStore, worker: WorkerScene, mesh: MeshHandle): Promise<void> {
@@ -244,14 +278,14 @@ describe("headless editor command timeline E2E", () => {
     snapshots.push(s0);
 
     // 1. Synchronous rename -> lock (Review Focus #1).
-    editor.commands.scene.rename.execute("Crown");
+    editor.commands.rename.execute("Crown");
     expect(editor.busy).toBe(false);
     const s1 = captureSnapshot(editor, scene, sphere.mesh);
     expect(s1).toEqual({ ...s0, name: "Crown" });
     expect(editor.view.getSnapshot().historyStack.cursor).toBe(1);
     snapshots.push(s1);
 
-    editor.commands.scene.setLocked.execute(true);
+    editor.commands.setLocked.execute(true);
     expect(editor.busy).toBe(false);
     const s2 = captureSnapshot(editor, scene, sphere.mesh);
     expect(s2).toEqual({ ...s1, locked: true });
@@ -259,19 +293,19 @@ describe("headless editor command timeline E2E", () => {
     snapshots.push(s2);
 
     // 2. Lock guards block mutating commands while keeping unlock allowed (Review Focus #3).
-    expect(editor.commands.modeling.simplify.canExecute()).toBe(false);
-    expect(editor.commands.transform.moveToOriginBottom.canExecute()).toBe(false);
-    expect(editor.commands.scene.setLocked.canExecute(false)).toBe(true);
+    expect(editor.toolbox.get(SimplifyTool)!.commands.simplify.canExecute()).toBe(false);
+    expect(editor.toolbox.get(PlacementTool)!.commands.bottom.canExecute()).toBe(false);
+    expect(editor.commands.setLocked.canExecute(false)).toBe(true);
 
     // 3. Unlock -> simplify -> uncapped planeCut -> autoRepair (each step genuinely mutates).
-    editor.commands.scene.setLocked.execute(false);
+    editor.commands.setLocked.execute(false);
     expect(editor.busy).toBe(false);
     const s3 = captureSnapshot(editor, scene, sphere.mesh);
     expect(s3).toEqual({ ...s2, locked: false });
     expect(editor.view.getSnapshot().historyStack.cursor).toBe(3);
     snapshots.push(s3);
 
-    await editor.commands.modeling.simplify.execute({ targetTriangles: 20 });
+    await simplify(editor, 20);
     expect(editor.busy).toBe(false);
     const s4 = captureSnapshot(editor, scene, sphere.mesh);
     expect(s4.tris).toBeLessThan(s3.tris);
@@ -280,8 +314,7 @@ describe("headless editor command timeline E2E", () => {
     snapshots.push(s4);
 
     // Leave the cut uncapped so it creates a genuine open boundary for autoRepair to fill.
-    editor.commands.modeling.patch({ cutCap: false });
-    await editor.commands.modeling.planeCut.execute({ axis: "y", offset: 0 });
+    await planeCut(editor, 0, false);
     expect(editor.busy).toBe(false);
     const s5 = captureSnapshot(editor, scene, sphere.mesh);
     expect(s5.tris).not.toBe(s4.tris);
@@ -289,7 +322,7 @@ describe("headless editor command timeline E2E", () => {
     expect(editor.view.getSnapshot().historyStack.cursor).toBe(5);
     snapshots.push(s5);
 
-    await editor.commands.repair.autoRepair.execute();
+    await editor.toolbox.get(RepairTool)!.commands.auto.execute();
     expect(editor.busy).toBe(false);
     const s6 = captureSnapshot(editor, scene, sphere.mesh);
     expect(s6.tris).toBeGreaterThan(s5.tris);
@@ -322,8 +355,8 @@ describe("headless editor command timeline E2E", () => {
     editor.select(sphere.mesh);
 
     // Build a cursor position where both undo() and redo() are available.
-    editor.commands.scene.rename.execute("StepOne");
-    editor.commands.scene.rename.execute("StepTwo");
+    editor.commands.rename.execute("StepOne");
+    editor.commands.rename.execute("StepTwo");
     editor.undo();
     expect(itemOf(editor, sphere.mesh).name).toBe("StepOne");
     expect(editor.view.getSnapshot().historyStack.cursor).toBe(1);
@@ -342,17 +375,17 @@ describe("headless editor command timeline E2E", () => {
     expect(editor.busy).toBe(true);
 
     // Re-entrant commands across all domains report canExecute() === false and are ignored.
-    expect(editor.commands.scene.rename.canExecute("Blocked")).toBe(false);
-    expect(editor.commands.modeling.simplify.canExecute()).toBe(false);
-    expect(editor.commands.repair.autoRepair.canExecute()).toBe(false);
-    expect(editor.commands.transform.moveToOriginBottom.canExecute()).toBe(false);
-    expect(editor.commands.inspect.measureSelected.canExecute()).toBe(false);
+    expect(editor.commands.rename.canExecute("Blocked")).toBe(false);
+    expect(editor.toolbox.get(SimplifyTool)!.commands.simplify.canExecute()).toBe(false);
+    expect(editor.toolbox.get(RepairTool)!.commands.auto.canExecute()).toBe(false);
+    expect(editor.toolbox.get(PlacementTool)!.commands.bottom.canExecute()).toBe(false);
+    expect(editor.toolbox.get(InspectMetrologyTool)!.commands.fitPrimitive.canExecute()).toBe(false);
 
-    expect(editor.commands.scene.rename.execute("Blocked")).toBeUndefined();
-    expect(await editor.commands.modeling.simplify.execute({ targetTriangles: 20 })).toBeUndefined();
-    expect(await editor.commands.repair.autoRepair.execute()).toBeUndefined();
-    expect(editor.commands.transform.moveToOriginBottom.execute()).toBeUndefined();
-    expect(await editor.commands.inspect.measureSelected.execute()).toBeUndefined();
+    expect(editor.commands.rename.execute("Blocked")).toBeUndefined();
+    expect(await simplify(editor, 20)).toBeUndefined();
+    expect(await editor.toolbox.get(RepairTool)!.commands.auto.execute()).toBeUndefined();
+    expect(await editor.toolbox.get(PlacementTool)!.commands.bottom.execute()).toBeUndefined();
+    expect(await editor.toolbox.get(InspectMetrologyTool)!.commands.fitPrimitive.execute()).toBeUndefined();
 
     // Both undo() and redo() are blocked while busy.
     editor.undo();
@@ -365,7 +398,7 @@ describe("headless editor command timeline E2E", () => {
     await pending;
 
     expect(editor.runner.busy).toBe(false);
-    expect(editor.commands.scene.rename.canExecute("AfterHold")).toBe(true);
+    expect(editor.commands.rename.canExecute("AfterHold")).toBe(true);
 
     // Once idle, undo/redo work normally again.
     editor.undo();
@@ -425,8 +458,8 @@ describe("headless editor command timeline E2E", () => {
       });
 
       // Subsequent commands succeed cleanly after recovery.
-      editor.commands.scene.rename.execute("Recovered");
-      await editor.commands.modeling.simplify.execute({ targetTriangles: 20 });
+      editor.commands.rename.execute("Recovered");
+      await simplify(editor, 20);
       expect(editor.busy).toBe(false);
       expect(itemOf(editor, sphere.mesh).name).toBe("Recovered");
       expect(countLiveTriangles(scene, sphere.mesh)).toBeLessThan(trisBefore);
@@ -522,7 +555,7 @@ describe("headless editor command timeline E2E", () => {
     expect(editor.view.getSnapshot().historyStack.cursor).toBe(0);
 
     // Asking to simplify a 216-tri sphere to 99999 triangles produces a 0-change report.
-    const report = await editor.commands.modeling.simplify.execute({ targetTriangles: 99999 });
+    const report = await simplify(editor, 99999);
     expect(report).toBeDefined();
     expect(report?.collapsed).toBe(0);
     expect(report?.trianglesRemoved).toBe(0);
@@ -531,12 +564,12 @@ describe("headless editor command timeline E2E", () => {
     expect(editor.view.getSnapshot().historyStack.cursor).toBe(0);
 
     // After a real edit, another 0-change command still leaves cursor and steps unchanged.
-    editor.commands.scene.rename.execute("Renamed");
+    editor.commands.rename.execute("Renamed");
     expect(scene.canUndo()).toBe(true);
     expect(editor.view.getSnapshot().historyStack.steps).toHaveLength(1);
     expect(editor.view.getSnapshot().historyStack.cursor).toBe(1);
 
-    await editor.commands.modeling.simplify.execute({ targetTriangles: 99999 });
+    await simplify(editor, 99999);
     expect(editor.view.getSnapshot().historyStack.steps).toHaveLength(1);
     expect(editor.view.getSnapshot().historyStack.cursor).toBe(1);
 
@@ -571,7 +604,7 @@ describe("headless editor command timeline E2E", () => {
     expect(editor.view.getSnapshot().historyStack.cursor).toBe(0);
 
     // 2. Command-level planeCut missing the mesh completely rolls back cleanly with 0 history steps.
-    await editor.commands.modeling.planeCut.execute({ axis: "y", offset: 500, cap: true });
+    await planeCut(editor, 500, true);
     expect(scene.undoCount()).toBe(0);
     expect(scene.canUndo()).toBe(false);
     expect(editor.view.getSnapshot().historyStack.steps).toHaveLength(0);
@@ -644,7 +677,7 @@ describe("headless editor command timeline E2E", () => {
     expect(editor.view.getSnapshot().historyStack.cursor).toBe(0);
 
     // 2. Command-level 0-change planeCut missing the mesh.
-    await editor.commands.modeling.planeCut.execute({ axis: "y", offset: 500, cap: true });
+    await planeCut(editor, 500, true);
     await settleWorker(store, worker, sphere.mesh);
     expect(worker.undoCount).toBe(0);
     expect(worker.canUndo).toBe(false);
@@ -684,7 +717,7 @@ describe("headless editor command timeline E2E", () => {
     expect(editor.view.getSnapshot().historyStack.cursor).toBe(0);
 
     // 4. Real mutating command followed immediately by editor.undo() (no timer delay).
-    const mutated = await editor.commands.modeling.simplify.execute({ targetTriangles: 40 });
+    const mutated = await simplify(editor, 40);
     expect(mutated).toBeDefined();
     expect(mutated!.trianglesRemoved).toBeGreaterThan(0);
     editor.undo();
@@ -707,22 +740,19 @@ describe("headless editor command timeline E2E", () => {
     expect(countLiveTriangles(worker as unknown as Scene, sphere.mesh)).toBe(trisBefore);
   });
 
-  it("runs modeling.extrudeFaces headlessly on the unified timeline with undo/redo", async () => {
+  it("extrudes faces headlessly on the unified timeline with undo/redo", async () => {
     const { scene, store, state, editor } = setup();
     const sphere = addSphere(store, state, "ExtrudeTarget");
     editor.select(sphere.mesh);
 
     const trisBefore = countLiveTriangles(scene, sphere.mesh);
     const positionsBefore = scene.views(sphere.mesh).positions().slice();
-    expect(editor.commands.modeling.extrudeFaces.canExecute({ triangles: [0, 1, 2], distance: 1.5 })).toBe(true);
-    expect(editor.commands.modeling.extrudeFaces.canExecute({ triangles: [], distance: 1.5 })).toBe(false);
-
-    const result = await editor.commands.modeling.extrudeFaces.execute({
-      triangles: [0, 1, 2],
-      distance: 1.5,
-      direction: "region",
-    });
-    expect(result).toBeDefined();
+    const extrude = editor.toolbox.get(ExtrudeTool)!;
+    extrude.setFaces({ distance: 1.5, direction: "region" });
+    expect(extrude.commands.faces.canExecute()).toBe(false);
+    editor.document.setSelectedFaces(sphere.id, Uint32Array.of(0, 1, 2));
+    expect(extrude.commands.faces.canExecute()).toBe(true);
+    expect(await extrude.commands.faces.execute()).toBeDefined();
     const trisAfter = countLiveTriangles(scene, sphere.mesh);
     const positionsAfter = scene.views(sphere.mesh).positions().slice();
     expect(trisAfter).toBeGreaterThan(trisBefore);
@@ -748,7 +778,7 @@ describe("headless editor command timeline E2E", () => {
     expect(scene.views(sphere.mesh).positions()).toEqual(positionsAfter);
   });
 
-  it("atomically clears symmetry, surfaceField (mesh & distance target), metrology, boolPair, and alignPair on delete", async () => {
+  it("atomically clears symmetry, surfaceField (mesh & distance target), metrology, and alignPair on delete", async () => {
     const { scene, store, state, editor } = setup();
     const sphereA = addOffsetSphere(store, state, "SphereA", 0);
     const sphereB = addOffsetSphere(store, state, "SphereB", 15);
@@ -763,12 +793,8 @@ describe("headless editor command timeline E2E", () => {
       errorRms: 0.01,
       score: 0.99,
     });
-    const appliedThickness = await editor.commands.inspect.applySurfaceField.execute({
-      mesh: sphereA.mesh,
-      mode: "thickness",
-      autoRange: true,
-    });
-    expect(appliedThickness).toBeDefined();
+    const { applyField } = editor.toolbox.get(InspectMapsTool)!.commands;
+    expect(await applyField.execute({ mesh: sphereA.mesh, mode: "thickness" })).toBeDefined();
     editor.document.setSurfaceFieldValues({
       mesh: sphereA.mesh,
       values: Float32Array.from([1, 2, 3]),
@@ -776,10 +802,11 @@ describe("headless editor command timeline E2E", () => {
       min: 0,
       max: 5,
     });
-    expect(await editor.commands.inspect.fitPrimitive.execute({ mesh: sphereA.mesh, kind: "sphere" })).toBeDefined();
-    expect(await editor.commands.inspect.sliceContours.execute({ mesh: sphereA.mesh, normal: [0, 1, 0], count: 2 })).toBeDefined();
-    expect(await editor.commands.inspect.measureSelected.execute(sphereA.mesh)).toBeDefined();
-    editor.document.setBoolPair({ target: sphereA.mesh, source: sphereB.mesh });
+    const metrology = editor.toolbox.get(InspectMetrologyTool)!;
+    metrology.set({ kind: "sphere" });
+    metrology.setContours({ axis: "y", count: 2 });
+    expect(await metrology.commands.fitPrimitive.execute()).toBeDefined();
+    expect(await metrology.commands.sliceContours.execute()).toBeDefined();
     editor.document.setAlignPair({ moving: sphereA.mesh, fixed: sphereB.mesh });
 
     const preA = editor.document.getSnapshot();
@@ -790,8 +817,6 @@ describe("headless editor command timeline E2E", () => {
     expect(preA.lastFieldSummary).not.toBeNull();
     expect(preA.metrology.fittedPrimitive?.mesh).toBe(sphereA.mesh);
     expect(preA.metrology.contourSlices?.mesh).toBe(sphereA.mesh);
-    expect(preA.metrology.measure?.mesh).toBe(sphereA.mesh);
-    expect(preA.boolPair).toEqual({ target: sphereA.mesh, source: sphereB.mesh });
     expect(preA.alignPair).toEqual({ moving: sphereA.mesh, fixed: sphereB.mesh });
 
     let notificationsA = 0;
@@ -816,21 +841,14 @@ describe("headless editor command timeline E2E", () => {
     expect(postA.lastFieldSummary).toBeNull();
     expect(postA.metrology.fittedPrimitive).toBeNull();
     expect(postA.metrology.contourSlices).toBeNull();
-    expect(postA.metrology.measure).toBeNull();
-    expect(postA.boolPair).toEqual({ target: null, source: sphereB.mesh });
     expect(postA.alignPair).toEqual({ moving: null, fixed: sphereB.mesh });
 
-    // Case 2: sphereC is the distance surfaceField target (and boolPair.source / alignPair.fixed),
+    // Case 2: sphereC is the distance surfaceField target (and alignPair.fixed),
     // while metrology belongs to surviving sphereB.
-    const appliedDistance = await editor.commands.inspect.applySurfaceField.execute({
-      mesh: sphereB.mesh,
-      mode: "distance",
-      target: sphereC.mesh,
-      autoRange: true,
-    });
-    expect(appliedDistance).toBeDefined();
-    expect(await editor.commands.inspect.measureSelected.execute(sphereB.mesh)).toBeDefined();
-    editor.document.setBoolPair({ target: sphereB.mesh, source: sphereC.mesh });
+    const distance = { mesh: sphereB.mesh, mode: "distance", target: sphereC.mesh } as const;
+    expect(await applyField.execute(distance)).toBeDefined();
+    editor.select(sphereB.mesh);
+    expect(await metrology.commands.fitPrimitive.execute()).toBeDefined();
     editor.document.setAlignPair({ moving: sphereB.mesh, fixed: sphereC.mesh });
 
     let notificationsC = 0;
@@ -851,9 +869,8 @@ describe("headless editor command timeline E2E", () => {
     expect(postC.surfaceFieldValues).toBeNull();
     expect(postC.activeField).toEqual({ mesh: null, field: null, target: null });
     expect(postC.lastFieldSummary).toBeNull();
-    expect(postC.boolPair).toEqual({ target: sphereB.mesh, source: null });
     expect(postC.alignPair).toEqual({ moving: sphereB.mesh, fixed: null });
-    expect(postC.metrology.measure?.mesh).toBe(sphereB.mesh);
+    expect(postC.metrology.fittedPrimitive?.mesh).toBe(sphereB.mesh);
     expect([...store.getSnapshot().meshes.keys()]).toEqual([sphereB.mesh]);
   });
 });

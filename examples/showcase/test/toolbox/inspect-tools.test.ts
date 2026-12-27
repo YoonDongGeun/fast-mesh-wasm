@@ -6,10 +6,13 @@ import type { Vec3 } from "fast-mesh-wasm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toolHint, toolViewport } from "../../src/editor-core";
 import type { Item } from "../../src/editor-core/document/types";
+import { InspectMapsTool } from "../../src/features/inspect/tools/inspect-maps-tool";
 import { InspectMetrologyTool } from "../../src/features/inspect/tools/inspect-metrology-tool";
+import { InspectSectionTool } from "../../src/features/inspect/tools/inspect-section-tool";
 import { InspectTool } from "../../src/features/inspect/tools/inspect-tool";
 import { MapAsk } from "../../src/features/inspect/ux/map-colours";
 import { objectInfoOf } from "../../src/features/inspect/ux/object-info-state";
+import { addSection, moveSection, removeSection } from "../../src/features/inspect/ux/section-clip";
 import { NO_CUT_MESSAGE } from "../../src/features/inspect/ux/surface-path-actions";
 import { blobbySphere } from "../../src/io/demo";
 import { hold } from "../helpers/hold";
@@ -130,6 +133,31 @@ describe("section and clip box", () => {
       expect(toolViewport(w.editor.toolbox)).toMatchObject({ takesClicks: false, keepsSelection: true });
     }
   });
+
+  it("keeps what the plane cuts as polylines, as one transaction", async () => {
+    const tool = w.editor.toolbox.get(InspectSectionTool)!;
+    const { keep } = tool.commands;
+    expect(keep.canExecute()).toBe(false);
+    const box = w.addCube("Box");
+    w.editor.document.setMeshLocked(box.mesh, true);
+    addSection(w.editor, box);
+    await w.settle();
+    await keep.execute();
+    await w.settle();
+    expect(doc().polylines.map((p) => p.name)).toEqual(["Section"]);
+    expect(tool.getSnapshot().report).toMatchObject({ label: "Keep Section", text: 'Kept as "Section".', mesh: null });
+    expect(w.counts()).toEqual(allDone("Keep Section"));
+    expect(w.editor.view.getSnapshot().historyStack.steps[0].detail).toBe("Section");
+
+    moveSection(w.editor, { origin: [0, 0, 50], normal: [0, 0, 1] });
+    await w.settle();
+    await keep.execute();
+    await w.settle();
+    expect(tool.getSnapshot().report).toMatchObject({ text: "The section has no contours to keep yet.", error: true });
+    expect(w.counts()).toEqual(allDone("Keep Section"));
+    removeSection(w.editor);
+    expect(keep.canExecute()).toBe(false);
+  });
 });
 
 describe("metrology", () => {
@@ -156,6 +184,7 @@ describe("metrology", () => {
   });
   const sources = () => tool.sources.getSnapshot();
   const path = () => tool.path.getSnapshot();
+  const field = () => w.editor.toolbox.get(InspectMapsTool)!.commands.applyField;
   const overlay = () => doc().surfaceFieldValues;
 
   /** Clicks on the ball from outside, toward its middle. */
@@ -246,7 +275,7 @@ describe("metrology", () => {
         undo: () => w.editor.undo(),
         move: () => moveNow(ball, [0.2, 0, 0]),
         moveBack: () => w.editor.undo(),
-        remove: () => w.editor.commands.scene.remove.execute([ball.mesh]),
+        remove: () => w.editor.commands.remove.execute([ball.mesh]),
       };
       for (const [name, change] of Object.entries(changes)) {
         await mapFrom(UP);
@@ -268,7 +297,7 @@ describe("metrology", () => {
       w.store.setDisplay(ball.mesh, { visible: false });
       w.store.setDisplay(ball.mesh, { visible: true });
       await moveTo(other, [0, 3, 0]);
-      w.editor.commands.scene.remove.execute([other.mesh]);
+      w.editor.commands.remove.execute([other.mesh]);
       await w.settle();
       expect(path().path?.points).toHaveLength(2);
       expect(tool.sources.shown?.request.sources).toHaveLength(1);
@@ -360,7 +389,7 @@ describe("metrology", () => {
       const other = { mesh, values: new Float32Array(4), map: "turbo" as const, min: 0, max: 1, band: null };
       const later: Record<string, () => unknown> = {
         map: () => new MapAsk(w.editor).show(other),
-        field: () => w.editor.commands.inspect.applySurfaceField.execute({ mesh, mode: "thickness" }),
+        field: () => field().execute({ mesh, mode: "thickness" }),
       };
       for (const [name, colour] of Object.entries(later)) {
         const n = asks.length;
@@ -385,7 +414,7 @@ describe("metrology", () => {
       w.editor.openTool("inspectMetrology", "sources");
       for (const cancelled of [true, false]) {
         const n = fields.length;
-        const asked = w.editor.commands.inspect.applySurfaceField.execute({ mesh: ball.mesh, mode: "thickness" });
+        const asked = field().execute({ mesh: ball.mesh, mode: "thickness" });
         await vi.waitFor(() => expect(fields).toHaveLength(n + 1));
         click(UP);
         await vi.waitFor(() => expect(sources()).toMatchObject({ busy: true, sources: [{ slot: 0 }] }));
@@ -503,25 +532,26 @@ describe("metrology", () => {
       expect(path().path?.points).toHaveLength(1);
     });
 
-    it("trims the mesh to one side of the loop as one edit, which uses the picks up", async () => {
+    it("trims the mesh to one side of the loop as one transaction, which uses the picks up", async () => {
       await mapFrom(UP);
       await drawLoop();
-      await tool.path.trim("inside");
+      await tool.path.commands.trim.execute("inside");
       expect(on()).toBeNull();
       expect(path().path).toBeNull();
-      expect(path().status).toMatch(/^Trimmed along the loop: kept the inside \(\d+ triangles\)\.$/);
+      expect(path().report).toMatchObject({ label: "Trim Along Path", error: false });
+      expect(path().report!.text).toMatch(/^Kept the inside \(\d+ triangles\)\.$/);
       expect([sources().mesh, overlay()]).toEqual([null, null]);
       await w.settle();
       expect(w.counts()).toEqual(allDone("Trim Along Path"));
     });
 
-    it("splits the mesh into two as one edit", async () => {
+    it("splits the mesh into two as one transaction", async () => {
       await drawLoop();
-      await tool.path.split();
+      await tool.path.commands.split.execute();
       await w.settle();
       expect(doc().items.map((i) => i.name)).toEqual(["Ball", "Ball inside"]);
       expect(w.editor.selectedMesh).toBe(ball.mesh);
-      expect(path().status).toMatch(/"Ball" keeps the outside \(\d+ triangles\) and "Ball inside" holds the inside \(\d+\)\.$/);
+      expect(path().report!.text).toMatch(/^"Ball" keeps the outside \(\d+ triangles\) and "Ball inside" holds the inside \(\d+\)\.$/);
       expect(w.counts()).toEqual(allDone("Split Along Path"));
       w.editor.undo();
       await w.settle();
@@ -547,10 +577,11 @@ describe("metrology", () => {
       tool.path.closeLoop();
       await vi.waitFor(() => expect(path().path?.closed).toBe(true));
       const loop = path().path;
-      for (const cut of [() => tool.path.trim("outside"), () => tool.path.split()]) {
+      const { trim, split } = tool.path.commands;
+      for (const cut of [() => trim.execute("outside"), () => split.execute()]) {
         await cut();
         await w.settle();
-        expect(path()).toMatchObject({ error: NO_CUT_MESSAGE, status: null });
+        expect(path()).toMatchObject({ error: null, report: { text: NO_CUT_MESSAGE, error: true } });
         expect(path().path).toBe(loop);
         expect(tool.sources.shown).toBe(shown);
         expect(w.counts()).toEqual(allDone());
@@ -562,26 +593,35 @@ describe("metrology", () => {
     it("cuts nothing along a loop of the mesh as it was before a move that has yet to land", async () => {
       await drawLoop();
       let land!: () => void;
-      const edit = w.editor.edits.begin({ label: "Move" })!;
+      const transaction = w.editor.transactions.begin({ label: "Move" })!;
       w.store.setPlacement(ball.mesh, { ...w.store.scene.placement(ball.mesh), translation: [0, 0, 5] });
-      void edit.commit(new Promise<void>((resolve) => (land = resolve)));
-      const cut = tool.path.trim("inside");
+      void transaction.commit(new Promise<void>((resolve) => (land = resolve)));
+      const cut = tool.path.commands.trim.execute("inside");
       await tick();
       land();
       await cut;
       await w.settle();
-      expect(path()).toMatchObject({ path: null, error: "The mesh has changed: draw the loop again." });
+      expect(path().path).toBeNull();
+      expect(path().report).toMatchObject({ text: "The mesh has changed: draw the loop again.", error: true });
       expect(w.counts()).toEqual(allDone("Move"));
     });
 
-    it("is kept as a polyline, as one edit", async () => {
-      await drawPath(UP, SIDE);
-      tool.path.keep();
+    it("is kept as a polyline, as one transaction", async () => {
+      const { keep } = tool.path.commands;
+      await drawPath(UP);
+      expect(keep.canExecute()).toBe(false);
+      click(SIDE);
+      await vi.waitFor(() => expect(path().path?.points).toHaveLength(2));
+      w.editor.document.setMeshLocked(ball.mesh, true);
+      await keep.execute();
       await w.settle();
       expect(doc().polylines.map((p) => p.name)).toEqual(["Ball path"]);
-      expect(path()).toMatchObject({ status: 'Kept as "Ball path".', error: null });
+      expect(path()).toMatchObject({ report: { label: "Keep Path", text: 'Kept as "Ball path".' }, error: null });
       expect(path().path?.points).toHaveLength(2);
-      expect(w.counts()).toEqual(allDone("Edit Polylines"));
+      expect(w.counts()).toEqual(allDone("Keep Path"));
+      // What is drawn next, or nothing, is not about that any longer.
+      tool.path.clear();
+      expect(path()).toMatchObject({ path: null, report: null });
     });
   });
 });

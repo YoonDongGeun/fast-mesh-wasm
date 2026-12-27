@@ -1,8 +1,10 @@
 // The select panel's "Select by Criteria" block (#258): a criterion, its
 // settings (lengths and areas in the display unit), and the button that
 // selects its faces by the combine mode.
+import { useStoreSlice, useTool, useView } from "../../../editor-core/react";
 import { LengthInput } from "../../../shared/ui/LengthInput";
-import { fromDisplayArea, type LengthUnit, toDisplayArea } from "../../../shared/ux/units";
+import { fromDisplayArea, toDisplayArea } from "../../../shared/ux/units";
+import { FaceSelectTool } from "../tools/face-select-tool";
 import {
   BUILD_AXES,
   type BuildAxis,
@@ -10,16 +12,6 @@ import {
   CRITERION_OPTIONS,
   type FaceCriterion,
 } from "../ux/select-criteria";
-
-export interface SelectCriteriaSectionProps {
-  criterion: FaceCriterion;
-  params: CriteriaParams;
-  unit: LengthUnit;
-  disabled: boolean;
-  onCriterion: (criterion: FaceCriterion) => void;
-  onParams: (patch: Partial<CriteriaParams>) => void;
-  onSelect: () => void;
-}
 
 function AngleInput(props: {
   label: string;
@@ -52,8 +44,11 @@ function AngleInput(props: {
   );
 }
 
-export function SelectCriteriaSection(props: SelectCriteriaSectionProps) {
-  const { criterion, params, unit, disabled, onParams } = props;
+export function SelectCriteriaSection({ disabled }: { disabled: boolean }) {
+  const tool = useTool(FaceSelectTool);
+  const { criterion, criteria: params } = useStoreSlice(tool, (s) => s);
+  const unit = useView((s) => s.units);
+  const onParams = (change: Partial<CriteriaParams>) => tool.setCriteria(change);
   return (
     <div className="op" data-select-criteria>
       <span>Select by Criteria</span>
@@ -63,7 +58,7 @@ export function SelectCriteriaSection(props: SelectCriteriaSectionProps) {
           data-select-criterion
           value={criterion}
           disabled={disabled}
-          onChange={(e) => props.onCriterion(e.currentTarget.value as FaceCriterion)}
+          onChange={(e) => tool.set({ criterion: e.currentTarget.value as FaceCriterion })}
         >
           {CRITERION_OPTIONS.map((opt) => (
             <option key={opt.id} value={opt.id}>
@@ -193,7 +188,13 @@ export function SelectCriteriaSection(props: SelectCriteriaSectionProps) {
 
       {criterion === "boundary" ? <span className="muted">Uses the adjacency above.</span> : null}
 
-      <button type="button" className="primary" data-select-action="by-criterion" disabled={disabled} onClick={props.onSelect}>
+      <button
+        type="button"
+        className="primary"
+        data-select-action="by-criterion"
+        disabled={disabled}
+        onClick={() => void tool.commands.match.execute()}
+      >
         Select Faces
       </button>
     </div>

@@ -1,24 +1,17 @@
-// Surface Offset and Solidify Shell section of the Modeling & Resampling panel,
-// bound directly to `editor.commands.modeling.{offset,shell}`.
-import { isVoxelOffset } from "../../../editor-core/commands";
-import { useEditor, useStoreSlice } from "../../../editor-core/react";
-import type { Item } from "../../../editor-core/state/types";
+// Offset and Shell: how far the surface moves and by which way, and how thick a
+// wall the mesh is given.
+import { useTool, useToolPanel } from "../../../editor-core/react";
 import type { OffsetModeAlgorithm } from "../../../engine/workbench-ops";
 import { LengthInput } from "../../../shared/ui/LengthInput";
-import { fromDisplayLength, lengthInputValue, type LengthUnit } from "../../../shared/ux/units";
+import { ReportLine } from "../../../shared/ui/ReportLine";
+import { fromDisplayLength, lengthInputValue } from "../../../shared/ux/units";
+import { isVoxelOffset, OffsetTool } from "../tools/offset-tool";
+import type { ModelingSectionProps } from "./modeling-section";
 
-export function ModelingOffsetSection(props: {
-  activeItem: Item | null;
-  units: LengthUnit;
-  disabled: boolean;
-  showHeading: boolean;
-}) {
-  const { activeItem, units, disabled, showHeading } = props;
-  const editor = useEditor();
-  const cmd = editor.commands.modeling;
-  const m = useStoreSlice(cmd.state, (s) => s);
-  const canOffset = activeItem !== null && cmd.offset.canExecute({ mesh: activeItem.mesh });
-  const canShell = activeItem !== null && cmd.shell.canExecute({ mesh: activeItem.mesh });
+export function ModelingOffsetSection({ units, disabled, showHeading }: ModelingSectionProps) {
+  const tool = useTool(OffsetTool);
+  const { distance, algorithm, voxelSize, wall, report } = useToolPanel(tool);
+  const { offset, shell } = tool.commands;
 
   return (
     <div className="modeling-card-stack">
@@ -28,7 +21,7 @@ export function ModelingOffsetSection(props: {
           label="Distance"
           aria-label="Offset distance"
           data-modeling-offset-distance
-          mm={m.offsetDistance}
+          mm={distance}
           unit={units}
           presetsMm={[
             { label: "-1mm", value: -1 },
@@ -36,7 +29,7 @@ export function ModelingOffsetSection(props: {
             { label: "1mm", value: 1 },
             { label: "2mm", value: 2 },
           ]}
-          onMm={(offsetDistance) => cmd.patch({ offsetDistance })}
+          onMm={(mm) => tool.set({ distance: mm })}
         />
         <details className="inspect-accordion">
           <summary>Advanced</summary>
@@ -45,9 +38,9 @@ export function ModelingOffsetSection(props: {
             <select
               aria-label="Offset algorithm"
               data-modeling-offset-algorithm
-              value={m.offsetAlgorithm}
+              value={algorithm}
               disabled={disabled}
-              onChange={(e) => cmd.patch({ offsetAlgorithm: e.currentTarget.value as OffsetModeAlgorithm })}
+              onChange={(e) => tool.set({ algorithm: e.currentTarget.value as OffsetModeAlgorithm })}
             >
               <option value="auto">Auto</option>
               <option value="normal">Normal</option>
@@ -55,7 +48,7 @@ export function ModelingOffsetSection(props: {
               <option value="fhEdt">FH EDT</option>
             </select>
           </label>
-          {isVoxelOffset(m.offsetAlgorithm) ? (
+          {isVoxelOffset(algorithm) ? (
             <label className="field">
               voxel ({units})
               <input
@@ -65,10 +58,10 @@ export function ModelingOffsetSection(props: {
                 aria-label="Offset voxel size"
                 data-modeling-offset-voxel-size
                 placeholder="auto"
-                value={m.offsetVoxelSize === "" ? "" : lengthInputValue(Number(m.offsetVoxelSize), units)}
+                value={voxelSize === "" ? "" : lengthInputValue(Number(voxelSize), units)}
                 onChange={(e) => {
                   const typed = e.currentTarget.value;
-                  cmd.patch({ offsetVoxelSize: typed === "" ? "" : String(fromDisplayLength(Number(typed), units)) });
+                  tool.set({ voxelSize: typed === "" ? "" : String(fromDisplayLength(Number(typed), units)) });
                 }}
               />
             </label>
@@ -78,14 +71,10 @@ export function ModelingOffsetSection(props: {
           type="button"
           className="primary modeling-primary-cta"
           data-modeling-offset-run
-          disabled={disabled || !canOffset}
-          onClick={() => {
-            if (activeItem !== null) {
-              void cmd.offset.execute({ mesh: activeItem.mesh });
-            }
-          }}
+          disabled={disabled || !offset.canExecute()}
+          onClick={() => void offset.execute()}
         >
-          {isVoxelOffset(m.offsetAlgorithm) && m.offsetDistance === 0 ? "Voxel remesh" : "Offset"}
+          {isVoxelOffset(algorithm) && distance === 0 ? "Voxel remesh" : "Offset"}
         </button>
       </div>
       <div className="op modeling-card">
@@ -95,7 +84,7 @@ export function ModelingOffsetSection(props: {
           aria-label="Shell wall thickness"
           data-modeling-shell-thickness
           min={0}
-          mm={m.shellThickness}
+          mm={wall}
           unit={units}
           presetsMm={[
             { label: "0.5mm", value: 0.5 },
@@ -103,22 +92,19 @@ export function ModelingOffsetSection(props: {
             { label: "2mm", value: 2 },
             { label: "3mm", value: 3 },
           ]}
-          onMm={(mm) => cmd.patch({ shellThickness: Math.max(0, mm) })}
+          onMm={(mm) => tool.set({ wall: Math.max(0, mm) })}
         />
         <button
           type="button"
           className="modeling-sub-cta"
           data-modeling-shell-run
-          disabled={disabled || !canShell}
-          onClick={() => {
-            if (activeItem !== null) {
-              void cmd.shell.execute({ mesh: activeItem.mesh });
-            }
-          }}
+          disabled={disabled || !shell.canExecute()}
+          onClick={() => void shell.execute()}
         >
           Shell
         </button>
       </div>
+      <ReportLine report={report} />
     </div>
   );
 }

@@ -1,33 +1,29 @@
-// Landmark pair picking and alignment section for `AlignPanel` (#253).
-import type { MeshHandle } from "fast-mesh-wasm";
-import { useEditor, useStoreSlice, useSubTool, useTool } from "../../../editor-core/react";
-import { formatLength, type LengthUnit } from "../../../shared/ux/units";
+// Landmark pairs (#253): the button to pick them, and the alignment by them.
+import {
+  useCommandRunner,
+  useEditor,
+  useStoreSlice,
+  useSubTool,
+  useTool,
+  useToolPanel,
+  useView,
+} from "../../../editor-core/react";
+import { ReportLine } from "../../../shared/ui/ReportLine";
 import { AlignTool } from "../tools/align-tool";
 import type { LandmarkTool } from "../tools/landmark-tool";
-import { completePairs, landmarksProblem, MIN_LANDMARK_PAIRS } from "../ux/align-tools";
+import { completePairs, formatDistance, landmarksProblem, MIN_LANDMARK_PAIRS } from "../ux/align-tools";
 
-const length = (mm: number, units: LengthUnit) => (Number.isFinite(mm) ? formatLength(mm, units) : "Infinity");
-
-export interface LandmarkAlignSectionProps {
-  units: LengthUnit;
-  resolvedMoving: MeshHandle | null;
-  resolvedFixed: MeshHandle | null;
-  movingLocked: boolean;
-  anyBusy: boolean;
-  runnerBusy: boolean;
-}
-
-export function LandmarkAlignSection(props: LandmarkAlignSectionProps) {
-  const { units, resolvedMoving, resolvedFixed, movingLocked, anyBusy, runnerBusy } = props;
+export function LandmarkAlignSection() {
   const editor = useEditor();
-  const tool = useTool(AlignTool).landmarks;
-  const { landmarks, fit, error } = useStoreSlice(tool, (s) => s);
+  const { landmarks: tool, pair } = useTool(AlignTool);
+  const { allowScaling, fit, landmarks, report } = useToolPanel(tool);
+  const { activeId, busy } = useCommandRunner();
+  const units = useView((s) => s.units);
   const picking = useSubTool("align") === "landmarks";
-  const allowScaling = useStoreSlice(editor.commands.transform.state, (s) => s.allowScaling);
+  const { align } = tool.commands;
 
   const pairs = landmarks === null ? 0 : completePairs(landmarks);
   const problem = landmarks === null ? null : landmarksProblem(landmarks);
-  const canAlign = !anyBusy && !movingLocked && pairs >= MIN_LANDMARK_PAIRS && problem === null;
 
   return (
     <div className="op" data-align-landmarks>
@@ -37,7 +33,7 @@ export function LandmarkAlignSection(props: LandmarkAlignSectionProps) {
         data-align-pick
         data-align-action="landmarks-pick"
         aria-pressed={picking}
-        disabled={anyBusy || resolvedMoving === null || resolvedFixed === null || (movingLocked && !picking)}
+        disabled={busy || pair === null || (pair.item.locked && !picking)}
         title="Click a point on the moving mesh, then the matching point on the fixed mesh, for each pair"
         onClick={() => editor.openTool("align", picking ? null : "landmarks")}
       >
@@ -46,7 +42,7 @@ export function LandmarkAlignSection(props: LandmarkAlignSectionProps) {
       <button
         type="button"
         data-align-action="landmarks-undo"
-        disabled={anyBusy || landmarks === null}
+        disabled={busy || landmarks === null}
         onClick={() => tool.undoPoint()}
       >
         Undo Point
@@ -54,7 +50,7 @@ export function LandmarkAlignSection(props: LandmarkAlignSectionProps) {
       <button
         type="button"
         data-align-action="landmarks-clear"
-        disabled={anyBusy || (landmarks === null && error === null && fit === null)}
+        disabled={busy || (landmarks === null && report === null && fit === null)}
         onClick={() => tool.clear()}
       >
         Clear
@@ -64,19 +60,19 @@ export function LandmarkAlignSection(props: LandmarkAlignSectionProps) {
           type="checkbox"
           data-align-landmark-scale
           checked={allowScaling}
-          disabled={anyBusy}
-          onChange={(e) => editor.commands.transform.patch({ allowScaling: e.currentTarget.checked })}
+          disabled={busy}
+          onChange={(e) => tool.set({ allowScaling: e.currentTarget.checked })}
         />
         Uniform scale
       </label>
       <button
         type="button"
         data-align-action="landmarks-run"
-        disabled={!canAlign}
+        disabled={!align.canExecute()}
         title={`Move the moving mesh so its points meet their matches (at least ${MIN_LANDMARK_PAIRS} pairs), as one undo step`}
-        onClick={() => void tool.align()}
+        onClick={() => void align.execute()}
       >
-        {runnerBusy ? "Aligning..." : `Align ${pairs} Pairs`}
+        {activeId === align.id ? "Aligning..." : `Align ${pairs} Pairs`}
       </button>
       {picking || landmarks !== null ? (
         <p className="muted" data-align-landmark-count>
@@ -91,15 +87,11 @@ export function LandmarkAlignSection(props: LandmarkAlignSectionProps) {
           {problem}
         </p>
       ) : null}
-      {error !== null ? (
-        <p className="report error" data-align-landmark-error>
-          {error}
-        </p>
-      ) : null}
+      <ReportLine report={report} />
       {fit !== null ? (
         <div className="report" data-align-landmark-report>
           <div>
-            <strong>RMSE:</strong> <span data-align-landmark-rmse>{length(fit.rmse, units)}</span>
+            <strong>RMSE:</strong> <span data-align-landmark-rmse>{formatDistance(fit.rmse, units)}</span>
             {fit.scale !== 1 ? (
               <>
                 {" · "}
@@ -109,7 +101,7 @@ export function LandmarkAlignSection(props: LandmarkAlignSectionProps) {
           </div>
           <ol className="align-residuals" data-align-landmark-residuals>
             {fit.residuals.map((r, i) => (
-              <li key={i}>{length(r, units)}</li>
+              <li key={i}>{formatDistance(r, units)}</li>
             ))}
           </ol>
         </div>

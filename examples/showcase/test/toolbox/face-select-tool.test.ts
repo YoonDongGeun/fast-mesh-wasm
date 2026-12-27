@@ -6,9 +6,10 @@ import type { PointerPhase, PointerSample } from "fast-mesh-wasm/editor";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toolHint, toolViewport } from "../../src/editor-core";
 import type { Item } from "../../src/editor-core/document/types";
+import { countLiveTriangles } from "../../src/engine/ops/live-triangles";
 import { FaceSelectTool } from "../../src/features/select/tools/face-select-tool";
 import { drag, lookFromFront, tap } from "../helpers/pointer";
-import { createWorkerEditor, type WorkerEditor } from "../helpers/worker-editor";
+import { allDone, createWorkerEditor, type WorkerEditor } from "../helpers/worker-editor";
 
 const EYE: Vec3 = [0, 0, 10];
 /** The triangles of the harness's cube on the side of the viewer: this one below its diagonal, that one above it. */
@@ -178,7 +179,7 @@ describe("the box and the lasso", () => {
     letGo = holdBack("selectFacesScreen");
     w.editor.openTool("faceSelect", "box");
     stroke([-1.2, -1.2], [1.2, 1.2]);
-    await w.editor.commands.scene.remove.execute([box.mesh]);
+    await w.editor.commands.remove.execute([box.mesh]);
     letGo();
     await answered();
     expect(w.editor.document.getSnapshot().selectedFaces).toEqual({});
@@ -356,5 +357,142 @@ describe("all of them", () => {
     w.editor.select(none);
     w.editor.openTool("faceSelect", "box");
     expect(to("down", 0, 0)).toBe("pass");
+  });
+});
+
+/** The names and the live triangles of the meshes. */
+const meshes = () =>
+  w.editor.document
+    .getSnapshot()
+    .items.map(({ name, mesh }) => [name, countLiveTriangles(w.scene.views(mesh).indices())]);
+const report = () => tool.getSnapshot().report;
+
+describe("what is made of the selected faces", () => {
+  it("is a mesh of their own: copied, or moved out", async () => {
+    const { extract, detach } = tool.commands;
+    expect(extract.canExecute()).toBe(false);
+    select(FRONT);
+    await extract.execute();
+    await w.settle();
+    expect(meshes()).toEqual([["Box", 12], ["Box (Extract)", 2]]);
+    expect(selected()).toEqual(FRONT);
+    expect(report()).toMatchObject({ text: '2 faces as "Box (Extract)"', error: false, mesh: box.mesh });
+
+    const moved = await detach.execute();
+    await w.settle();
+    expect(moved).toMatchObject({ item: { name: "Box (Detached)" }, triangles: 2 });
+    expect(meshes()).toEqual([["Box", 10], ["Box (Extract)", 2], ["Box (Detached)", 2]]);
+    expect(selected()).toEqual([]);
+    expect(report()?.text).toBe('2 faces as "Box (Detached)"');
+    expect(w.counts()).toEqual(allDone("Extract Selected Faces", "Detach Selected Faces"));
+  });
+
+  it("is nothing, or a block of them, and the hole they leave can be filled", async () => {
+    const { delete: remove, extrude, fillHoles } = tool.commands;
+    select(FRONT);
+    expect(await remove.execute()).toEqual({ triangles: 2, vertices: 0 });
+    await w.settle();
+    expect(meshes()).toEqual([["Box", 10]]);
+    expect(report()?.text).toBe("2 faces");
+    await fillHoles.execute();
+    await w.settle();
+    expect(meshes()).toEqual([["Box", 12]]);
+    expect(report()?.text).toBe("1 hole filled");
+
+    select([0, 1]);
+    // By a step that suits the size of the mesh.
+    expect(await extrude.execute()).toEqual({ triangles: 2, distance: 0.25 });
+    await w.settle();
+    expect(meshes()).toEqual([["Box", 20]]);
+    expect(selected()).toEqual([]);
+    expect(report()?.text).toBe("2 faces by 0.25 mm");
+    expect(w.counts()).toEqual(allDone("Delete Selected Faces", "Fill Holes", "Extrude Selected Faces"));
+  });
+
+  it("fails when they are no longer there", async () => {
+    select([400]);
+    await tool.commands.delete.execute();
+    await w.settle();
+    expect(report()).toMatchObject({ text: "The selected faces are no longer there.", error: true });
+    expect(meshes()).toEqual([["Box", 12]]);
+    expect(w.counts()).toEqual(allDone());
+  });
+});
+
+describe("which faces are selected", () => {
+  it("changes by what is next to them, and leaves nothing to undo", async () => {
+    const { invert, grow, shrink, fillSelection, smooth, expand } = tool.commands;
+    expect([grow, shrink, fillSelection, smooth, expand].map((command) => command.canExecute())).toEqual(
+      Array(5).fill(false),
+    );
+    await invert.execute();
+    expect(selected()).toHaveLength(12);
+    select(FRONT);
+    await invert.execute();
+    expect(selected()).toHaveLength(10);
+    expect(report()).toMatchObject({ label: "Invert", text: "10 faces selected", error: false, mesh: box.mesh });
+    await fillSelection.execute();
+    expect(selected()).toHaveLength(12);
+
+    select([BELOW]);
+    await grow.execute();
+    const grown = selected().length;
+    expect(grown).toBeGreaterThan(1);
+    expect(report()?.text).toBe(`${grown} faces selected`);
+    await shrink.execute();
+    expect(selected().length).toBeLessThan(grown);
+    select([BELOW]);
+    await expand.execute();
+    expect(selected()).toHaveLength(12);
+
+    // Its neighbours decide about the one that is missing.
+    select([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    const smoothing = vi.spyOn(w.scene.repair, "smoothSelectionBoundary");
+    expect(await smooth.execute(2)).toHaveLength(12);
+    expect(smoothing.mock.lastCall?.[2]).toBe(2);
+    await smooth.execute();
+    expect(smoothing.mock.lastCall?.[2]).toBe(1);
+    expect(w.counts()).toEqual(allDone());
+  });
+
+  it("is what a search finds, joined as faces picked by hand are", async () => {
+    const { islands, match } = tool.commands;
+    tool.set({ criterion: "overhang", combineMode: "add" });
+    tool.setCriteria({ buildAxis: "-z" });
+    select([0]);
+    await match.execute();
+    expect(selected()).toEqual([0, ...FRONT]);
+    expect(report()).toMatchObject({ label: "Overhangs", text: "2 faces found, 3 selected" });
+    tool.set({ combineMode: "subtract", islandMaxFaces: 12 });
+    // The whole cube is one piece of twelve triangles.
+    await islands.execute();
+    expect(selected()).toEqual([]);
+    expect(report()).toMatchObject({ label: "Small islands", text: "12 faces found, 0 selected" });
+
+    tool.set({ criterion: "contact" });
+    await match.execute();
+    expect(report()).toMatchObject({ label: "Touching other meshes", error: true });
+  });
+
+  it("can be the mask of the sculpting tools, and come from it", async () => {
+    const { toMask, fromMask } = tool.commands;
+    expect([toMask.canExecute(), fromMask.canExecute()]).toEqual([false, false]);
+    select(FRONT);
+    await toMask.execute();
+    expect(w.editor.document.getSnapshot().sculptMask).toMatchObject({
+      mesh: box.mesh,
+      vertices: Uint32Array.of(4, 5, 6, 7),
+      slots: 8,
+    });
+    expect(report()?.text).toBe("4 vertices masked, of 2 faces");
+    tool.clear();
+    expect(selected()).toEqual([]);
+    expect(report()).toBeNull();
+    await fromMask.execute();
+    expect(selected()).toEqual(FRONT);
+    expect(report()?.text).toBe("2 faces found, 2 selected");
+    // The mask of another mesh is none for this one.
+    w.editor.select(w.addCube("Other", 1, [9, 0, 0]).mesh);
+    expect(fromMask.canExecute()).toBe(false);
   });
 });

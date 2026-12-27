@@ -3,7 +3,7 @@
 // can cut the mesh, which uses the path up; a path can be kept as a polyline.
 import type { MeshHandle, RayHit } from "fast-mesh-wasm";
 import type { Item } from "../../../editor-core/document/types";
-import { describeKept, EDIT_POLYLINES, keepPath } from "../../polylines/ux/polyline-actions";
+import { describeKept, keepPath } from "../../polylines/ux/polyline-actions";
 import { splitAlongPath, type TrimKeep, trimAlongPath } from "../ux/surface-path-actions";
 import {
   canClose,
@@ -27,19 +27,55 @@ export interface SurfacePathState {
   readonly path: SurfacePath | null;
   /** The engine is looking for the way to the point clicked last. */
   readonly tracing: boolean;
-  /** Why the last click or cut did nothing. */
+  /** Why the last click did nothing. */
   readonly error: string | null;
-  /** What the last cut or Keep did. */
-  readonly status: string | null;
 }
 
-const NOTHING = { mesh: null, path: null, error: null, status: null } as const;
-
-/** What the edits that cut along the path are called. */
-export const PATH_CUTS = { trim: "Trim Along Path", split: "Split Along Path" } as const;
+const NOTHING = { mesh: null, path: null, error: null } as const;
 
 export class SurfacePathTool extends SelectedMeshClicks<SurfacePathState> {
   readonly id = "path";
+  override readonly commands = {
+    /** Cuts one side of the loop off the mesh. */
+    trim: this.command({
+      label: "Trim Along Path",
+      on: (_state, keep: TrimKeep) => {
+        const item = this.#loopItem;
+        return item === null ? null : { item, keep };
+      },
+      run: async ({ item, keep }) => {
+        const loop = this.#beginCut();
+        const { triangles } = await trimAlongPath(this.editor.store, item.mesh, loop, keep);
+        return { text: `Kept the ${keep} (${triangles} triangles).` };
+      },
+    }),
+    /** Makes a mesh of its own of what is inside the loop. */
+    split: this.command({
+      label: "Split Along Path",
+      on: () => this.#loopItem,
+      run: async (item) => {
+        const loop = this.#beginCut();
+        const parts = await splitAlongPath(this.editor.store, this.editor, item, loop);
+        const { inside, insideTriangles, outsideTriangles } = parts;
+        return {
+          text:
+            `"${item.name}" keeps the outside (${outsideTriangles} triangles) ` +
+            `and "${inside.name}" holds the inside (${insideTriangles}).`,
+        };
+      },
+    }),
+    /** Lists the path as a polyline. It stays here too. */
+    keep: this.command({
+      label: "Keep Path",
+      on: ({ path }) => (path !== null && path.legs.length > 0 ? this.#item : null),
+      detail: ({ name }) => `${name} path`,
+      changes: () => [],
+      run: async ({ name }, { path }) => {
+        const { document, store } = this.editor;
+        return { text: describeKept(keepPath(document, store, path, name)) };
+      },
+    }),
+  };
   #tracing = new AbortController();
 
   constructor(private readonly metrology: InspectMetrologyTool) {
@@ -52,7 +88,8 @@ export class SurfacePathTool extends SelectedMeshClicks<SurfacePathState> {
 
   override onOpen(signal: AbortSignal): void {
     super.onOpen(signal);
-    this.patch({ error: null, status: null });
+    this.clearReport();
+    this.patch({ error: null });
   }
 
   protected override land(hit: RayHit): void | Promise<void> {
@@ -98,45 +135,8 @@ export class SurfacePathTool extends SelectedMeshClicks<SurfacePathState> {
 
   override clear(): void {
     this.cancelTracing();
+    this.clearReport();
     this.patch(NOTHING);
-  }
-
-  /** Cuts one side of the loop off the mesh. */
-  trim(keep: TrimKeep): Promise<void> {
-    return this.#cut(PATH_CUTS.trim, async ({ mesh }, path) => {
-      const { triangles } = await trimAlongPath(this.editor.store, mesh, path, keep);
-      return `Trimmed along the loop: kept the ${keep} (${triangles} triangles).`;
-    });
-  }
-
-  /** Makes a mesh of its own of what is inside the loop. */
-  split(): Promise<void> {
-    return this.#cut(PATH_CUTS.split, async (item, path) => {
-      const { inside, insideTriangles, outsideTriangles } = await splitAlongPath(
-        this.editor.store,
-        this.editor,
-        item,
-        path,
-      );
-      return (
-        `Split along the loop: "${item.name}" keeps the outside (${outsideTriangles} triangles) ` +
-        `and "${inside.name}" holds the inside (${insideTriangles}).`
-      );
-    });
-  }
-
-  /** Lists the path as a polyline. It stays here too. */
-  keep(): void {
-    const { document, runner, store } = this.editor;
-    const { mesh, path } = this.getSnapshot();
-    const item = mesh === null ? undefined : document.itemOf(mesh);
-    if (item === undefined) {
-      return;
-    }
-    const onError = (err: unknown) => this.#failed(err);
-    runner.runSync({ label: EDIT_POLYLINES, detail: `${item.name} path`, changes: [], onError }, () => {
-      this.patch({ status: describeKept(keepPath(document, store, path, item.name)), error: null });
-    });
   }
 
   async #trace(
@@ -163,31 +163,28 @@ export class SurfacePathTool extends SelectedMeshClicks<SurfacePathState> {
     );
   }
 
-  async #cut(label: string, run: (item: Item, path: SurfacePath) => Promise<string>): Promise<void> {
-    const { document, toolbox } = this.editor;
+  /** The mesh that the path is on. */
+  get #item(): Item | null {
     const { mesh } = this.getSnapshot();
-    const item = mesh === null ? undefined : document.itemOf(mesh);
-    if (item === undefined) {
-      return;
-    }
-    if (this.isOn) {
-      toolbox.back();
-    }
-    this.patch({ error: null, status: null });
-    const onError = (err: unknown) => this.#failed(err);
-    const status = await this.metrology.cut(item, { label, onError }, () => {
-      const { path } = this.getSnapshot();
-      if (path === null) {
-        throw new Error("The mesh has changed: draw the loop again.");
-      }
-      return run(document.itemOf(item.mesh) ?? item, path);
-    });
-    if (status !== undefined) {
-      this.patch({ status });
-    }
+    return mesh === null ? null : (this.editor.document.itemOf(mesh) ?? null);
   }
 
-  #failed(err: unknown): void {
-    this.patch({ error: err instanceof Error ? err.message : String(err) });
+  /** The mesh that can be cut along the path: the path is a loop. */
+  get #loopItem(): Item | null {
+    const { path, tracing } = this.getSnapshot();
+    return path !== null && path.closed && !tracing ? this.#item : null;
+  }
+
+  /** The loop to cut along. It is drawn no further. */
+  #beginCut(): SurfacePath {
+    if (this.isOn) {
+      this.editor.toolbox.back();
+    }
+    this.metrology.beginCut();
+    const { path } = this.getSnapshot();
+    if (path === null) {
+      throw new Error("The mesh has changed: draw the loop again.");
+    }
+    return path;
   }
 }

@@ -1,5 +1,5 @@
 // Destructive plane cut, offset/shell, resampling, extrusion, denoise, convex hull,
-// wrap, lattice, and relief modeling operations, inside the caller's edit. On a
+// wrap, lattice, and relief modeling operations, inside the caller's transaction. On a
 // `WorkerScene` they run in the Worker, so the page stays live meanwhile.
 import type {
   ConvexHullPoints,

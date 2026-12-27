@@ -1,5 +1,5 @@
 // Arrange (#266): packs the footprints of meshes on the build plate and drops
-// each onto it, inside the caller's edit. A footprint is the mesh's own projection
+// each onto it, inside the caller's transaction. A footprint is the mesh's own projection
 // onto the plate (`readWorldBoxes`), so any placement counts as it is; the
 // packing (`packRects`) turns meshes 90° about the up axis only. Meshes that
 // do not fit, and locked ones, stay where they are and are reported; a
@@ -117,12 +117,12 @@ export interface ArrangeReport {
   empty: string[];
 }
 
-/**
- * The meshes Arrange works on, in list order: the selected ones, or every
- * visible one.
- */
+/** Which meshes Arrange works on: the selected ones, or every visible one. */
+export type ArrangeScope = "selected" | "all";
+
+/** The meshes Arrange works on, in list order. */
 export function arrangeTargets(
-  scope: "selected" | "all",
+  scope: ArrangeScope,
   items: readonly Item[],
   multi: readonly MeshHandle[],
   selection: MeshHandle | null,

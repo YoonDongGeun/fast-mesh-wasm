@@ -5,7 +5,6 @@
 // hotspot.
 import type { Analysis, MeshHandle, RepairOp, SelfIntersectionMode } from "fast-mesh-wasm";
 import type { Editor } from "../../../editor-core";
-import { formatHealerDelta, healerCountsOf, type HealerMeshViews } from "../../../shared/domain/healer-metrics";
 import { worldPoint } from "../../../shared/domain/placement-math";
 import {
   countHealerOverlays,
@@ -14,6 +13,7 @@ import {
   type HealerOverlayCounts,
   isHealerOverlayKind,
 } from "./healer-defects";
+import { formatHealerDelta, healerCountsOf, type HealerMeshViews } from "./healer-metrics";
 
 export { formatHealerDelta, healerCountsOf, type HealerMeshViews };
 

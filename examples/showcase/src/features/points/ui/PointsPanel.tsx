@@ -1,51 +1,31 @@
 // Point cloud import, sampling, filtering, normal estimation, surface
 // reconstruction (#234) and convex hull panel.
-import type { SceneStore } from "fast-mesh-wasm/store";
-import { useSyncExternalStore } from "react";
-import type { Item } from "../../../editor-core/document/types";
-import { useDocument, useView } from "../../../editor-core/react";
+import {
+  useCommandRunner,
+  useDocument,
+  useEditor,
+  useTool,
+  useToolPanel,
+  useView,
+} from "../../../editor-core/react";
 import { LengthInput } from "../../../shared/ui/LengthInput";
+import { ReportLine } from "../../../shared/ui/ReportLine";
 import { formatPoint } from "../../../shared/ux/units";
+import { PointsTool, type ReconstructMethod } from "../tools/points-tool";
 import { computePointCloudBounds } from "../ux/point-cloud";
-import { type ReconstructUiMethod, usePointCloudOps } from "../ux/use-point-cloud-ops";
-
-export interface PointsPanelProps {
-  store: SceneStore;
-}
 
 /** Point Cloud import, filtering, normal estimation & surface reconstruction panel. */
-export function PointsPanel({ store }: PointsPanelProps) {
-  const items = useDocument((s) => s.items);
+export function PointsPanel() {
+  const { document } = useEditor();
+  const tool = useTool(PointsTool);
+  const { report, ...settings } = useToolPanel(tool);
+  const { activeId, busy } = useCommandRunner();
   const unit = useView((s) => s.units);
-  const metrology = useDocument((s) => s.metrology);
-  const selection = useSyncExternalStore(
-    store.subscribe,
-    () => store.getSnapshot().selection,
-    () => null,
-  );
-
-  const activeItem: Item | null = items.find((i) => i.mesh === selection) ?? items[0] ?? null;
-  const cloud = metrology.pointCloud;
+  const cloud = useDocument((s) => s.metrology.pointCloud);
+  const showOverlay = useDocument((s) => s.metrology.showPointCloudOverlay);
   const bounds = cloud === null ? null : computePointCloudBounds(cloud);
-
-  const ops = usePointCloudOps(store, activeItem, cloud);
-  const {
-    sorK,
-    sorStdRatio,
-    rorRadius,
-    rorMinNeighbors,
-    voxelSize,
-    normalsK,
-    reconstructMethod,
-    reconstructVoxelSize,
-    reconstructBallRadius,
-    reconstructK,
-    reconstructName,
-    busy,
-    error,
-    canReconstruct,
-    canHull,
-  } = ops;
+  const { load, sampleMesh, sampleSphere, filterSor, filterRor, downsample, estimateNormals, reconstruct, hull } =
+    tool.commands;
 
   return (
     <section className="panel" aria-label="Points" data-points-panel>
@@ -53,12 +33,7 @@ export function PointsPanel({ store }: PointsPanelProps) {
         <div className="op-head">
           <strong>Point Cloud Source</strong>
           {cloud !== null ? (
-            <button
-              type="button"
-              data-action="points-clear"
-              disabled={busy}
-              onClick={ops.onClear}
-            >
+            <button type="button" data-action="points-clear" disabled={busy} onClick={() => tool.clear()}>
               Clear
             </button>
           ) : null}
@@ -75,7 +50,9 @@ export function PointsPanel({ store }: PointsPanelProps) {
             onChange={(e) => {
               const file = e.currentTarget.files?.[0];
               e.currentTarget.value = "";
-              void ops.onFileSelected(file);
+              if (file !== undefined) {
+                void load.execute(file);
+              }
             }}
           />
         </label>
@@ -84,16 +61,16 @@ export function PointsPanel({ store }: PointsPanelProps) {
           <button
             type="button"
             data-action="points-sample-mesh"
-            disabled={busy || activeItem === null}
-            onClick={() => void ops.onSampleActiveMesh()}
+            disabled={!sampleMesh.canExecute()}
+            onClick={() => void sampleMesh.execute()}
           >
             Sample Active Mesh
           </button>
           <button
             type="button"
             data-action="points-sample-synthetic"
-            disabled={busy}
-            onClick={ops.onSampleSynthetic}
+            disabled={!sampleSphere.canExecute()}
+            onClick={() => void sampleSphere.execute()}
           >
             Sample Synthetic Cloud
           </button>
@@ -103,8 +80,8 @@ export function PointsPanel({ store }: PointsPanelProps) {
           <input
             type="checkbox"
             data-points-overlay
-            checked={metrology.showPointCloudOverlay}
-            onChange={(e) => ops.setShowOverlay(e.currentTarget.checked)}
+            checked={showOverlay}
+            onChange={(e) => document.setMetrology({ showPointCloudOverlay: e.currentTarget.checked })}
           />
           Show point cloud overlay
         </label>
@@ -128,11 +105,7 @@ export function PointsPanel({ store }: PointsPanelProps) {
           <p className="muted small">Load a cloud file or sample a mesh / synthetic sphere.</p>
         )}
 
-        {metrology.pointCloudReport !== null ? (
-          <p className="muted small" data-points-report>
-            {metrology.pointCloudReport}
-          </p>
-        ) : null}
+        <ReportLine report={report} of={[load, sampleMesh, sampleSphere]} />
       </div>
 
       <div className="op">
@@ -149,8 +122,8 @@ export function PointsPanel({ store }: PointsPanelProps) {
               data-points-sor-k
               min={1}
               step={1}
-              value={sorK}
-              onChange={(e) => ops.setSorK(Number(e.currentTarget.value))}
+              value={settings.sorK}
+              onChange={(e) => tool.set({ sorK: Number(e.currentTarget.value) })}
             />
           </label>
           <label className="field">
@@ -161,15 +134,15 @@ export function PointsPanel({ store }: PointsPanelProps) {
               data-points-sor-ratio
               min={0.1}
               step={0.1}
-              value={sorStdRatio}
-              onChange={(e) => ops.setSorStdRatio(Number(e.currentTarget.value))}
+              value={settings.sorStdRatio}
+              onChange={(e) => tool.set({ sorStdRatio: Number(e.currentTarget.value) })}
             />
           </label>
           <button
             type="button"
             data-action="points-filter-sor"
-            disabled={busy || cloud === null || cloud.count < 2}
-            onClick={() => void ops.onFilterSor()}
+            disabled={!filterSor.canExecute()}
+            onClick={() => void filterSor.execute()}
           >
             SOR
           </button>
@@ -182,9 +155,9 @@ export function PointsPanel({ store }: PointsPanelProps) {
               aria-label="ROR radius"
               data-points-ror-radius
               min={0.001}
-              mm={rorRadius}
+              mm={settings.rorRadius}
               unit={unit}
-              onMm={(mm) => ops.setRorRadius(mm)}
+              onMm={(rorRadius) => tool.set({ rorRadius })}
             />
           </label>
           <label className="field">
@@ -195,15 +168,15 @@ export function PointsPanel({ store }: PointsPanelProps) {
               data-points-ror-min
               min={0}
               step={1}
-              value={rorMinNeighbors}
-              onChange={(e) => ops.setRorMinNeighbors(Number(e.currentTarget.value))}
+              value={settings.rorMinNeighbors}
+              onChange={(e) => tool.set({ rorMinNeighbors: Number(e.currentTarget.value) })}
             />
           </label>
           <button
             type="button"
             data-action="points-filter-ror"
-            disabled={busy || cloud === null || cloud.count === 0}
-            onClick={() => void ops.onFilterRor()}
+            disabled={!filterRor.canExecute()}
+            onClick={() => void filterRor.execute()}
           >
             ROR
           </button>
@@ -216,16 +189,16 @@ export function PointsPanel({ store }: PointsPanelProps) {
               aria-label="Voxel size"
               data-points-voxel-size
               min={0.001}
-              mm={voxelSize}
+              mm={settings.voxelSize}
               unit={unit}
-              onMm={(mm) => ops.setVoxelSize(mm)}
+              onMm={(voxelSize) => tool.set({ voxelSize })}
             />
           </label>
           <button
             type="button"
             data-action="points-voxel-downsample"
-            disabled={busy || cloud === null || cloud.count === 0}
-            onClick={() => void ops.onVoxelDownsample()}
+            disabled={!downsample.canExecute()}
+            onClick={() => void downsample.execute()}
           >
             Voxel Downsample
           </button>
@@ -240,19 +213,20 @@ export function PointsPanel({ store }: PointsPanelProps) {
               data-points-normals-k
               min={3}
               step={1}
-              value={normalsK}
-              onChange={(e) => ops.setNormalsK(Number(e.currentTarget.value))}
+              value={settings.normalsK}
+              onChange={(e) => tool.set({ normalsK: Number(e.currentTarget.value) })}
             />
           </label>
           <button
             type="button"
             data-action="points-estimate-normals"
-            disabled={busy || cloud === null || cloud.count < 3}
-            onClick={() => void ops.onEstimateNormals()}
+            disabled={!estimateNormals.canExecute()}
+            onClick={() => void estimateNormals.execute()}
           >
             Estimate Normals
           </button>
         </div>
+        <ReportLine report={report} of={[filterSor, filterRor, downsample, estimateNormals]} />
       </div>
 
       <div className="op">
@@ -266,9 +240,9 @@ export function PointsPanel({ store }: PointsPanelProps) {
             <select
               aria-label="Reconstruction method"
               data-points-reconstruct-method
-              value={reconstructMethod}
+              value={settings.reconstructMethod}
               disabled={busy}
-              onChange={(e) => ops.setReconstructMethod(e.currentTarget.value as ReconstructUiMethod)}
+              onChange={(e) => tool.set({ reconstructMethod: e.currentTarget.value as ReconstructMethod })}
             >
               <option value="poisson">Poisson / Implicit MLS</option>
               <option value="bpa">Ball Pivoting (BPA)</option>
@@ -280,23 +254,23 @@ export function PointsPanel({ store }: PointsPanelProps) {
               type="text"
               aria-label="Reconstructed mesh name"
               data-points-reconstruct-name
-              value={reconstructName}
-              onChange={(e) => ops.setReconstructName(e.currentTarget.value)}
+              value={settings.reconstructName}
+              onChange={(e) => tool.set({ reconstructName: e.currentTarget.value })}
             />
           </label>
         </div>
 
         <div className="op-row">
-          {reconstructMethod === "poisson" ? (
+          {settings.reconstructMethod === "poisson" ? (
             <label className="field">
               voxel ({unit})
               <LengthInput
                 aria-label="Reconstruction voxel size"
                 data-points-reconstruct-voxel
                 min={0.001}
-                mm={reconstructVoxelSize}
+                mm={settings.reconstructVoxelSize}
                 unit={unit}
-                onMm={(mm) => ops.setReconstructVoxelSize(mm)}
+                onMm={(reconstructVoxelSize) => tool.set({ reconstructVoxelSize })}
               />
             </label>
           ) : (
@@ -306,9 +280,9 @@ export function PointsPanel({ store }: PointsPanelProps) {
                 aria-label="BPA ball radius"
                 data-points-reconstruct-radius
                 min={0.001}
-                mm={reconstructBallRadius}
+                mm={settings.reconstructBallRadius}
                 unit={unit}
-                onMm={(mm) => ops.setReconstructBallRadius(mm)}
+                onMm={(reconstructBallRadius) => tool.set({ reconstructBallRadius })}
               />
             </label>
           )}
@@ -320,19 +294,20 @@ export function PointsPanel({ store }: PointsPanelProps) {
               data-points-reconstruct-k
               min={3}
               step={1}
-              value={reconstructK}
-              onChange={(e) => ops.setReconstructK(Number(e.currentTarget.value))}
+              value={settings.reconstructK}
+              onChange={(e) => tool.set({ reconstructK: Number(e.currentTarget.value) })}
             />
           </label>
           <button
             type="button"
             data-action="points-reconstruct"
-            disabled={busy || cloud === null || cloud.count < 4 || !canReconstruct}
-            onClick={() => void ops.onReconstruct()}
+            disabled={!reconstruct.canExecute()}
+            onClick={() => void reconstruct.execute()}
           >
-            {ops.reconstructing ? "Working..." : "Reconstruct"}
+            {activeId === reconstruct.id ? "Working..." : "Reconstruct"}
           </button>
         </div>
+        <ReportLine report={report} of={[reconstruct]} />
       </div>
 
       <div className="op" data-points-hull-section>
@@ -343,18 +318,13 @@ export function PointsPanel({ store }: PointsPanelProps) {
         <button
           type="button"
           data-action="points-convex-hull"
-          disabled={busy || cloud === null || cloud.count < 4 || !canHull}
-          onClick={() => void ops.onConvexHull()}
+          disabled={!hull.canExecute()}
+          onClick={() => void hull.execute()}
         >
-          {ops.hulling ? "Working..." : "Convex Hull"}
+          {activeId === hull.id ? "Working..." : "Convex Hull"}
         </button>
+        <ReportLine report={report} of={[hull]} />
       </div>
-
-      {error !== null ? (
-        <p className="report error small" role="alert">
-          {error}
-        </p>
-      ) : null}
     </section>
   );
 }

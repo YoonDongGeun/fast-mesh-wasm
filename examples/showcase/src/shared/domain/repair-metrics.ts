@@ -2,10 +2,6 @@
 // shared across mesh-repair, mesh-edit, and inspect without circular feature imports.
 import type {
   Analysis,
-  AutoRepairPreset,
-  AutoRepairReport,
-  AutoRepairRequest,
-  JoinReport,
   LoopId,
   ManifoldReport,
   MeshHandle,
@@ -14,12 +10,10 @@ import type {
   RepairReport,
   SceneLike,
   SelfIntersectReport,
-  SelfIntersectionMode,
   SliverReport,
   SurfaceRemeshReport,
 } from "fast-mesh-wasm";
 import { type LengthUnit, toDisplayLength } from "../ux/units";
-import type { RepairOverlayKind } from "./view-types";
 
 /** The most entries the analysis lists (counts stay exact). */
 export const MAX_LISTED = 64;
@@ -40,6 +34,18 @@ export function hullSources<T extends { mesh: MeshHandle }>(
     }
   }
   return active === null ? [] : [active];
+}
+
+/** What a hull is called after the meshes it goes around. */
+export function hullMeshName(sources: readonly { readonly name: string }[]): string {
+  return sources.length === 1 ? `${sources[0].name} hull` : `Hull of ${sources.length} meshes`;
+}
+
+export function describeHull(r: { name: string; inputPoints: number; vertices: number; triangles: number }): string {
+  return (
+    `${r.name}: ${r.vertices.toLocaleString()} vertices, ${r.triangles.toLocaleString()} triangles ` +
+    `from ${r.inputPoints.toLocaleString()} points`
+  );
 }
 
 /** The longest side of the world box around `sources` (from their boxes' corners); 0 without geometry. */
@@ -116,16 +122,6 @@ export function summarize(a: Analysis): AnalysisSummary {
     s.degenerate === 0 &&
     s.duplicate === 0;
   return { ...s, clean };
-}
-
-/** How many issues of each overlay kind the summary holds (beyond the one largest component). */
-export function overlayIssueCounts(s: AnalysisSummary): Record<RepairOverlayKind, number> {
-  return {
-    holes: s.holes.length,
-    nonManifold: s.nonManifoldEdges,
-    degenerate: s.degenerate + s.duplicate,
-    components: Math.max(0, s.components.length - 1),
-  };
 }
 
 /** `1 triangle`, `2 triangles` (or the given plural). */
@@ -280,99 +276,4 @@ export function describeReport(op: RepairOp["op"], report: RepairReport, unit?: 
       throw new Error(`unreachable repair op: ${String(_exhaustive)}`);
     }
   }
-}
-
-export const AUTO_REPAIR_PRESET_LABELS: Record<AutoRepairPreset, string> = {
-  general: "General",
-  scan3d: "3D Scan",
-  print3d: "3D Print",
-  cadImport: "CAD Import",
-};
-
-export const SELF_INTERSECTION_MODE_LABELS: Record<SelfIntersectionMode, string> = {
-  none: "None",
-  deleteAndFill: "Delete & Fill",
-  cutAndStitch: "Cut & Stitch",
-  voxelHeal: "Voxel Heal",
-};
-
-export interface PresetRepairSettings {
-  preset: AutoRepairPreset;
-  selfIntersectionMode?: SelfIntersectionMode;
-  weldTolerance: number;
-  minTriangles: number;
-  /** Maximum hole edges (`0` means unbounded for fill presets, or keep boundary openings for `cadImport`). */
-  maxEdges: number;
-  fair: boolean;
-  voxelSize?: number;
-}
-
-export function buildPresetAutoRepairRequest(settings: PresetRepairSettings): AutoRepairRequest {
-  const req: AutoRepairRequest = {
-    kind: "auto",
-    preset: settings.preset,
-    weldTolerance: settings.weldTolerance,
-    minTriangles: settings.minTriangles,
-    fair: settings.fair,
-  };
-  if (settings.preset === "cadImport") {
-    if (settings.maxEdges > 0) {
-      req.maxEdges = settings.maxEdges;
-    }
-  } else {
-    req.maxEdges = settings.maxEdges > 0 ? settings.maxEdges : Number.POSITIVE_INFINITY;
-  }
-  if (settings.selfIntersectionMode !== undefined) {
-    req.selfIntersectionMode = settings.selfIntersectionMode;
-  }
-  if (settings.voxelSize !== undefined) {
-    req.voxelSize = settings.voxelSize;
-  }
-  return req;
-}
-
-/** The note under Auto repair: the default pipeline's order, or what the chosen preset tailors. */
-export function autoRepairNote(preset: AutoRepairPreset, siOverride: SelfIntersectionMode | "auto"): string {
-  return preset === "general" && siOverride === "auto"
-    ? "Order: weld → remove degenerate → orient → remove small components → fill holes. Uses the tolerance, “below”, “max edges” and “fair” settings above; one grouped undo step (Ctrl+Z). Reports one line per stage with before → after counts."
-    : `Preset ${AUTO_REPAIR_PRESET_LABELS[preset]}: tailors healing stages and tolerances (${preset === "print3d" ? "watertight solid with self-intersection healing + volumetric fallback" : preset === "scan3d" ? "non-manifold healing, outlier pruning, slivers & smooth hole filling" : preset === "cadImport" ? "duplicate & non-manifold cleanup keeping sharp CAD boundaries open" : "standard 5-stage cleanup"}) in one undo step (Ctrl+Z).`;
-}
-
-function beforeAfterCount(n: readonly [number, number], word: string, words = `${word}s`): string {
-  return `${plural(n[0], word, words)} → ${n[1] === 0 ? "none" : plural(n[1], word, words)}`;
-}
-
-export function formatPresetAutoRepairReport(
-  preset: AutoRepairPreset,
-  report: AutoRepairReport,
-  before: AnalysisSummary,
-  after: AnalysisSummary,
-  beforeSi?: boolean | null,
-  afterSi?: boolean | null,
-  unit?: LengthUnit,
-): { stageLines: string[]; summaryLine: string; line: string } {
-  const stageLines: string[] = [];
-  for (const [op, r] of Object.entries(report)) {
-    if (r !== undefined) {
-      stageLines.push(describeReport(op as RepairOp["op"], r as RepairReport, unit));
-    }
-  }
-  const parts = [
-    beforeAfterCount([before.holes.length, after.holes.length], "hole"),
-    beforeAfterCount([before.nonManifoldEdges, after.nonManifoldEdges], "non-manifold edge"),
-    beforeAfterCount([before.pinchVertices, after.pinchVertices], "pinch vertex", "pinch vertices"),
-    beforeAfterCount([before.components.length, after.components.length], "component"),
-  ];
-  if (beforeSi !== null && beforeSi !== undefined && afterSi !== null && afterSi !== undefined) {
-    parts.push(`self-intersections ${beforeSi ? "yes" : "none"} → ${afterSi ? "yes" : "none"}`);
-  }
-  const summaryLine = parts.join(", ");
-  const label = AUTO_REPAIR_PRESET_LABELS[preset];
-  const line = `Auto repair (${label}, one undo step): ${summaryLine}. ${stageLines.join("; ")}`;
-  return { stageLines, summaryLine, line };
-}
-
-/** One line for a join report. */
-export function describeJoin(report: JoinReport): string {
-  return `Join: copied ${plural(report.verticesAdded, "vertex", "vertices")} and ${plural(report.trianglesAdded, "triangle")}, bridged ${plural(report.bridgeTrianglesAdded, "triangle")}`;
 }

@@ -142,7 +142,7 @@ export function landed(store: SceneStore, mesh: MeshHandle): Promise<void> {
 /**
  * Settles once the scene has all of `items`, which were just added. Those it
  * refused leave the list: it never had them, so neither an undo nor a
- * cancelled edit takes them out. Rejects then.
+ * cancelled transaction takes them out. Rejects then.
  */
 export async function allLanded<T extends { readonly mesh: MeshHandle }>(
   store: SceneStore,
@@ -164,7 +164,7 @@ export async function allLanded<T extends { readonly mesh: MeshHandle }>(
 export const ADD_MESH = "Add Mesh";
 
 /**
- * Adds `mesh` to the scene and the list, inside the caller's edit, with its origin at `place.centre`.
+ * Adds `mesh` to the scene and the list, inside the caller's transaction, with its origin at `place.centre`.
  * The item lists at once: wait for the engine with {@link allLanded}.
  */
 export function addPrimitive<TApp extends MeshRegistrationPort>(

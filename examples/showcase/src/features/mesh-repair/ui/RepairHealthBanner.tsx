@@ -1,7 +1,7 @@
 // Health summary banner with 1-click 3D overlay highlight badges (#295).
 import { useEditor, useView } from "../../../editor-core/react";
 import type { Item } from "../../../editor-core/state/types";
-import type { AnalysisSummary } from "../ux/repair-summary";
+import type { AnalysisSummary } from "../../../shared/domain/repair-metrics";
 
 export function RepairHealthBanner(props: {
   item: Item;

@@ -1,87 +1,16 @@
-// Coarse + ICP multistage registration section for `AlignPanel`.
-import type { MeshHandle } from "fast-mesh-wasm";
-import { type MutableRefObject, useState } from "react";
-import { useEditor, useStoreSlice } from "../../../editor-core/react";
-import { formatLength, type LengthUnit } from "../../../shared/ux/units";
-import {
-  type AlignStage,
-  COARSE_METHODS,
-  ICP_OBJECTIVES,
-  multistageStages,
-  multistageWarning,
-} from "../ux/align-tools";
+// Coarse + ICP: the meshes are laid on one another by their shapes, and ICP goes on
+// from there.
+import { useCommandRunner, useTool, useToolPanel, useView } from "../../../editor-core/react";
+import { ReportLine } from "../../../shared/ui/ReportLine";
+import { AlignTool, type AlignSettings } from "../tools/align-tool";
+import { COARSE_METHODS, formatDistance, ICP_OBJECTIVES } from "../ux/align-tools";
 
-const length = (mm: number, units: LengthUnit) => (Number.isFinite(mm) ? formatLength(mm, units) : "Infinity");
-const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
-
-export interface MultistageAlignSectionProps {
-  units: LengthUnit;
-  resolvedMoving: MeshHandle | null;
-  resolvedFixed: MeshHandle | null;
-  movingLocked: boolean;
-  anyBusy: boolean;
-  runnerBusy: boolean;
-  canRun: boolean;
-  runRef: MutableRefObject<(() => void) | null>;
-  onBusyChange: (busy: boolean) => void;
-}
-
-export function MultistageAlignSection(props: MultistageAlignSectionProps) {
-  const { units, resolvedMoving, resolvedFixed, movingLocked, anyBusy, runnerBusy, canRun, runRef, onBusyChange } = props;
-  const editor = useEditor();
-  const transformState = editor.commands.transform.state;
-  const maxIterations = useStoreSlice(transformState, (s) => s.maxIterations);
-  const overlap = useStoreSlice(transformState, (s) => s.overlap);
-  const maxDistance = useStoreSlice(transformState, (s) => s.maxDistance);
-  const rawCoarseMethod = useStoreSlice(transformState, (s) => s.coarseMethod);
-  const coarseMethod: "orientedBoundingBox" | "pcaCentroid" =
-    rawCoarseMethod === "pcaCentroid" ? "pcaCentroid" : "orientedBoundingBox";
-  const objective = useStoreSlice(transformState, (s) => s.objective);
-
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [report, setReport] = useState<{ stages: AlignStage[]; warning: string | null } | null>(null);
-
-  const runMulti = async () => {
-    if (!canRun || resolvedMoving === null || resolvedFixed === null) return;
-    setBusy(true);
-    onBusyChange(true);
-    setError(null);
-    const prevError = editor.runner.getSnapshot().lastError;
-    try {
-      const res = await editor.commands.transform.multistageAlign.execute({
-        moving: resolvedMoving,
-        fixed: resolvedFixed,
-        coarseMethod,
-        objective,
-        maxIterations: Math.max(1, Math.round(maxIterations)),
-        overlap: Math.max(0.05, Math.min(1, overlap)),
-        maxDistance: maxDistance > 0 ? maxDistance : undefined,
-      });
-      if (res !== undefined) {
-        setReport({
-          stages: multistageStages(coarseMethod, res.coarse, res.fine),
-          warning: multistageWarning(res.coarse, res.fine),
-        });
-      } else {
-        const nextError = editor.runner.getSnapshot().lastError;
-        const msg =
-          nextError !== null && nextError !== prevError
-            ? nextError.message
-            : transformState.getSnapshot().error;
-        if (msg !== null) setError(msg);
-      }
-    } catch (e) {
-      setError(errorText(e));
-    } finally {
-      setBusy(false);
-      onBusyChange(false);
-    }
-  };
-
-  runRef.current = () => {
-    void runMulti();
-  };
+export function MultistageAlignSection() {
+  const tool = useTool(AlignTool);
+  const { coarseMethod, multistage, objective, report } = useToolPanel(tool);
+  const { activeId, busy } = useCommandRunner();
+  const units = useView((s) => s.units);
+  const { coarseIcp } = tool.commands;
 
   return (
     <div className="op" data-align-multistage>
@@ -92,12 +21,8 @@ export function MultistageAlignSection(props: MultistageAlignSectionProps) {
           aria-label="Coarse pre-alignment"
           data-align-coarse
           value={coarseMethod}
-          disabled={anyBusy}
-          onChange={(e) =>
-            editor.commands.transform.patch({
-              coarseMethod: e.currentTarget.value as "orientedBoundingBox" | "pcaCentroid",
-            })
-          }
+          disabled={busy}
+          onChange={(e) => tool.set({ coarseMethod: e.currentTarget.value as AlignSettings["coarseMethod"] })}
         >
           {COARSE_METHODS.map(([value, label]) => (
             <option key={value} value={value}>
@@ -112,12 +37,8 @@ export function MultistageAlignSection(props: MultistageAlignSectionProps) {
           aria-label="ICP metric"
           data-align-objective
           value={objective}
-          disabled={anyBusy}
-          onChange={(e) =>
-            editor.commands.transform.patch({
-              objective: e.currentTarget.value as typeof objective,
-            })
-          }
+          disabled={busy}
+          onChange={(e) => tool.set({ objective: e.currentTarget.value as AlignSettings["objective"] })}
         >
           {ICP_OBJECTIVES.map(([value, label]) => (
             <option key={value} value={value}>
@@ -129,29 +50,25 @@ export function MultistageAlignSection(props: MultistageAlignSectionProps) {
       <button
         type="button"
         data-align-action="multistage-run"
-        disabled={!canRun || anyBusy || movingLocked}
+        disabled={!coarseIcp.canExecute()}
         title="Pre-align by the meshes' shapes, then refine with ICP (the ICP options above), as one undo step"
-        onClick={() => void runMulti()}
+        onClick={() => void coarseIcp.execute()}
       >
-        {busy || runnerBusy ? "Aligning..." : "Coarse + ICP"}
+        {activeId === coarseIcp.id ? "Aligning..." : "Coarse + ICP"}
       </button>
-      {error !== null ? (
-        <p className="report error" data-align-multistage-error>
-          {error}
-        </p>
-      ) : null}
-      {report !== null ? (
+      <ReportLine report={report} of={[coarseIcp]} />
+      {multistage !== null ? (
         <div className="report" data-align-multistage-report>
-          {report.stages.map((s) => (
+          {multistage.stages.map((s) => (
             <div key={s.label} data-align-stage={s.status === null ? "coarse" : "icp"}>
-              <strong>{s.label}:</strong> RMSE <span data-align-stage-rmse>{length(s.rmse, units)}</span> ·{" "}
+              <strong>{s.label}:</strong> RMSE <span data-align-stage-rmse>{formatDistance(s.rmse, units)}</span> ·{" "}
               {s.iterations} {s.iterations === 1 ? "iteration" : "iterations"}
               {s.status !== null ? ` · ${s.status}` : ""}
             </div>
           ))}
-          {report.warning !== null ? (
+          {multistage.warning !== null ? (
             <div className="error" data-align-multistage-warning>
-              {report.warning}
+              {multistage.warning}
             </div>
           ) : null}
         </div>

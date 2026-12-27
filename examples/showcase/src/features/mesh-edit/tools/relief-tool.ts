@@ -1,7 +1,11 @@
 // Image to relief (#267): the files the dialog was handed (dropped on the page,
-// say), and the preview of its relief in the viewport.
+// say), the preview of its relief in the viewport, and adding the relief to the
+// scene.
+import type { Heightfield, PlacementInput } from "fast-mesh-wasm";
 import type { Editor } from "../../../editor-core/editor";
-import { ShowcaseTool } from "../../../editor-core/showcase-tool";
+import { EditorTool } from "../../../editor-core/editor-tool";
+import { ADD_MESH } from "../../../engine/ops/create-mesh";
+import { runAddRelief } from "../../../engine/workbench-ops";
 import type { ShapePreview } from "../../../shared/domain/shape-preview";
 import type { ReliefFiles } from "../ux/relief-files";
 
@@ -12,11 +16,37 @@ export interface ReliefState {
   readonly preview: ShapePreview | null;
 }
 
-export class ReliefTool extends ShowcaseTool<ReliefState> {
+/** A relief for the scene, and where and as what it lands. */
+export interface ReliefToAdd {
+  readonly name: string;
+  /** On its way already: the image goes with the dialog, which may be closed while the command waits its turn. */
+  readonly field: Promise<Heightfield>;
+  readonly placement: PlacementInput;
+}
+
+export class ReliefTool extends EditorTool<ReliefState> {
   readonly id = "relief";
+  override readonly commands = {
+    create: this.command({
+      label: ADD_MESH,
+      on: (_state, wanted: ReliefToAdd) => wanted,
+      detail: ({ name }) => name,
+      changes: () => [],
+      run: async ({ name, field, placement }) => {
+        const { store, document: app } = this.editor;
+        const { item } = await runAddRelief({ store, app, name, field: await field, placement });
+        return { value: item };
+      },
+    }),
+  };
 
   constructor(editor: Editor) {
     super(editor, { files: null, preview: null });
+  }
+
+  override onOpen(signal: AbortSignal): void {
+    super.onOpen(signal);
+    this.clearReport();
   }
 
   override onClose(): void {

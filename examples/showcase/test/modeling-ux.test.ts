@@ -1,51 +1,11 @@
-// The Modeling panel's pure behaviour: the Boolean source pick, the
-// simplify target and its fields, the cut slider range, when Offset may
-// run, the hollow request and the print-prep report lines.
-import type { MeshHandle } from "fast-mesh-wasm";
+// The Modeling panel's pure behaviour: the cut slider range, the hollow
+// request and the print-prep report lines.
 import { describe, expect, it } from "vitest";
-import type { Item } from "../src/editor-core/state/types";
 import { describeDrainResult } from "../src/features/mesh-edit/ux/drain-hole";
 import { describeHollowResult, hollowOptionsFrom } from "../src/features/mesh-edit/ux/hollow";
-import {
-  cutRangeAlong,
-  isVoxelOffset,
-  offsetBlocked,
-  pickOtherMesh,
-  simplifyPercentInput,
-  simplifyTargetFor,
-  triangleCountInput,
-} from "../src/editor-core/commands";
+import { cutRangeAlong } from "../src/features/mesh-edit/tools/plane-cut-tool";
 
-const mesh = (n: number) => ({ __mesh: n }) as unknown as MeshHandle;
-const item = (n: number) => ({ id: n, mesh: mesh(n) }) as unknown as Item;
-
-describe("modeling ops", () => {
-  it("picks a Boolean source other than the target", () => {
-    const items = [item(1), item(2), item(3)];
-    expect(pickOtherMesh(items, items[0]!.mesh, null)).toBe(items[1]!.mesh);
-    expect(pickOtherMesh(items, items[0]!.mesh, items[2]!.mesh)).toBe(items[2]!.mesh);
-    // The current pick stops counting once it is the target, or gone.
-    expect(pickOtherMesh(items, items[2]!.mesh, items[2]!.mesh)).toBe(items[0]!.mesh);
-    expect(pickOtherMesh(items, items[0]!.mesh, mesh(9))).toBe(items[1]!.mesh);
-    // A single mesh pairs with itself; none, with nothing.
-    expect(pickOtherMesh([items[0]!], items[0]!.mesh, null)).toBe(items[0]!.mesh);
-    expect(pickOtherMesh([], null, null)).toBeNull();
-  });
-
-  it("aims Simplify at a share of the live triangles, at least one", () => {
-    expect(simplifyTargetFor(1000, 50)).toBe(500);
-    expect(simplifyTargetFor(7, 30)).toBe(2);
-    expect(simplifyTargetFor(0, 50)).toBe(1);
-    expect(simplifyPercentInput("30")).toBe(30);
-    expect(simplifyPercentInput("250")).toBe(100);
-    expect(simplifyPercentInput("0")).toBe(50);
-    expect(simplifyPercentInput("")).toBe(50);
-    expect(simplifyPercentInput("-5")).toBe(1);
-    expect(triangleCountInput("12.4")).toBe(12);
-    expect(triangleCountInput("")).toBe(1);
-    expect(triangleCountInput("-3")).toBe(1);
-  });
-
+describe("Plane Cut", () => {
   it("pads the cut slider range a quarter of the extent (at least 1) along the axis", () => {
     const ext = { min: [0, -2, 10], max: [8, 2, 10.5], extents: [8, 4, 0.5] } as never;
     expect(cutRangeAlong(ext, "x")).toEqual([-2, 10]);
@@ -53,22 +13,6 @@ describe("modeling ops", () => {
     expect(cutRangeAlong(ext, "z")).toEqual([9, 11.5]);
     // A custom normal uses the z range.
     expect(cutRangeAlong(ext, "custom")).toEqual([9, 11.5]);
-  });
-
-  it("blocks Offset at zero distance on the normal offset, or with a bad voxel size", () => {
-    expect(isVoxelOffset("bvhSdf")).toBe(true);
-    expect(isVoxelOffset("fhEdt")).toBe(true);
-    expect(isVoxelOffset("auto")).toBe(false);
-    expect(isVoxelOffset("normal")).toBe(false);
-    expect(offsetBlocked("auto", 0, "")).toBe(true);
-    expect(offsetBlocked("normal", 0.5, "")).toBe(false);
-    // A voxel offset at zero distance is a voxel remesh.
-    expect(offsetBlocked("bvhSdf", 0, "")).toBe(false);
-    expect(offsetBlocked("fhEdt", 0.5, "0.4")).toBe(false);
-    expect(offsetBlocked("fhEdt", 0.5, "0")).toBe(true);
-    expect(offsetBlocked("bvhSdf", 0.5, "x")).toBe(true);
-    // The normal offset ignores the voxel field.
-    expect(offsetBlocked("normal", 0.5, "0")).toBe(false);
   });
 });
 
@@ -97,6 +41,6 @@ describe("print prep", () => {
     ).toBe("12 -> 40 tris · 1 cavity (28 cavity tris, 12.3 mm3)");
     const drain = { beforeTriangles: 40, afterTriangles: 72, report: { holesPunched: 1 } };
     expect(describeDrainResult({ ...drain, plugs: [] } as never)).toBe("40 -> 72 tris (1 hole)");
-    expect(describeDrainResult({ ...drain, plugs: [mesh(5)] } as never)).toBe("40 -> 72 tris (1 hole · 1 plug adopted)");
+    expect(describeDrainResult({ ...drain, plugs: [{ __mesh: 5 }] } as never)).toBe("40 -> 72 tris (1 hole · 1 plug adopted)");
   });
 });

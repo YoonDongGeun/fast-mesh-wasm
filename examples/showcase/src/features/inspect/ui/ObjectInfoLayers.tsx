@@ -53,19 +53,18 @@ export function ObjectInfoLayers(props: { scene: Scene | WorkerScene; items: rea
 /** Bumps once per settled geometry change of `mesh` (edits, undo, redo): what the overlays rebuild on. */
 function useGeometryVersion(mesh: MeshHandle): number {
   const editor = useEditor();
-  const runtime = useViewportRuntime();
   const [version, setVersion] = useState(0);
   // In a layout effect: no change slips between the render that read the buffers and the watch.
   useLayoutEffect(
     () =>
-      watchMesh({ editor, runtime }, mesh, {
+      watchMesh(editor, mesh, {
         onSettled: (kind) => {
           if (kind !== "placement") {
             setVersion((v) => v + 1);
           }
         },
       }),
-    [editor, mesh, runtime],
+    [editor, mesh],
   );
   return version;
 }

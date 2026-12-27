@@ -5,7 +5,7 @@ import { useDeform } from "../ux/use-deform";
 import { NumberField, VectorField } from "./DeformFields";
 
 export function DeformArapSection() {
-  const { tool, settings, item, rig, canApply } = useDeform();
+  const { tool, commands, settings, item, rig } = useDeform();
   const { weights, iterations, anchor, handle, step } = settings.arap;
   const none = item === null;
   return (
@@ -82,7 +82,12 @@ export function DeformArapSection() {
       </div>
 
       <div className="op-row">
-        <button type="button" className="primary" disabled={!canApply} onClick={() => void tool.apply("arap")}>
+        <button
+          type="button"
+          className="primary"
+          disabled={!commands.applyArap.canExecute()}
+          onClick={() => void commands.applyArap.execute()}
+        >
           Apply ARAP
         </button>
       </div>

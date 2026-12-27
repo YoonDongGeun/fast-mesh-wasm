@@ -1,6 +1,6 @@
-// What the polyline tools do to the scene (#268): keep curves as objects,
-// edit, offset and remove them, and make meshes of them, each inside the
-// caller's edit. Simplify and resample change the polylines themselves;
+// What is done to the polylines of the scene (#268): keep curves as objects,
+// edit and offset them, and make meshes of them, each inside the caller's
+// transaction. Simplify and resample change the polylines themselves;
 // offset adds new ones; a tube or an extrusion adds a mesh, as the Create
 // dialog adds a shape, and leaves the polyline. A tool that cannot do what it
 // is asked changes nothing and throws with the reason in words.
@@ -12,6 +12,7 @@ import type { InspectSection, Item } from "../../../editor-core/document/types";
 import type { ContourLike } from "../../../io/report";
 import { formatLength, type LengthUnit } from "../../../shared/ux/units";
 import { addPrimitive, allLanded, MAX_CREATE_TRIANGLES, readSectionContours } from "../../../engine/ops/create-mesh";
+import { plural } from "../../../shared/domain/repair-metrics";
 import { pathCurve, type SurfacePath } from "../../../shared/domain/section-math";
 import { selectMesh } from "../../../shared/domain/selection";
 import { extrudeGroup, type ExtrudeProblem, type ExtrudeSide, MAX_EXTRUDE_POINTS, planarGroups } from "./extrude-curves";
@@ -29,8 +30,6 @@ import { simplifyCurve } from "./simplify";
 import type { SolidMesh } from "./solid";
 import { resampleCurve, type ResampleOptions } from "./spline";
 import { buildTube, tubeProblem, tubeTriangles } from "./tube";
-
-export { activePolylines, EDIT_POLYLINES, removePolylines } from "./polyline-list";
 
 /** The palette colour fewest of `polylines` have (the first of equals). */
 export function nextColor(polylines: readonly Pick<Polyline, "color">[]): number {
@@ -108,6 +107,11 @@ export interface EditCounts {
   after: number;
   /** Nothing changed. */
   unchanged: boolean;
+}
+
+/** An edit's report: how many points there were, and how many there are. */
+export function describeEdit({ before, after, unchanged }: EditCounts): string {
+  return unchanged ? "nothing to change" : `${plural(before, "point")} → ${after.toLocaleString("en")}`;
 }
 
 export type PolylineEditHost = Pick<EditorDocument, "editPolylines"> & {

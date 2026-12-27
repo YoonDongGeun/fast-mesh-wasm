@@ -3,13 +3,13 @@
 import type { Editor } from "./editor";
 
 export class HistoryJump {
-  readonly #editor: Pick<Editor, "edits" | "runner" | "store" | "view">;
+  readonly #editor: Pick<Editor, "transactions" | "runner" | "store" | "view">;
   /** The row to go to; `null` when it is there. */
   #target: number | null = null;
   /** The row the last step should have led to; `null` before the first. */
   #expected: number | null = null;
 
-  constructor(editor: Pick<Editor, "edits" | "runner" | "store" | "view">) {
+  constructor(editor: Pick<Editor, "transactions" | "runner" | "store" | "view">) {
     this.#editor = editor;
   }
 
@@ -27,7 +27,7 @@ export class HistoryJump {
   }
 
   #next(): void {
-    if (!this.#editor.edits.whenIdle(this.#step)) {
+    if (!this.#editor.transactions.whenIdle(this.#step)) {
       this.#target = null;
     }
   }

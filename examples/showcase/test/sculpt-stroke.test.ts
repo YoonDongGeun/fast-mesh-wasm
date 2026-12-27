@@ -3,7 +3,7 @@
 // the same relative shape at any model size, one undo step per stroke, and
 // triangles that are split in the middle of a grab go on with it.
 import { type RepairOp, Scene } from "fast-mesh-wasm";
-import { type Edit, Edits } from "fast-mesh-wasm/editor";
+import { type Transaction, TransactionManager } from "fast-mesh-wasm/editor";
 import { describe, expect, it } from "vitest";
 import { inheritedSplits, protectMaskedDab } from "../src/features/sculpt/ux/mask-protect";
 import { brushOperation } from "../src/features/sculpt/ux/sculpt-brush";
@@ -71,8 +71,8 @@ const pullOf = (press: Vec, radius: number, direction: Vec, settings: SculptSett
     adaptiveReach: true,
   });
 
-/** An open edit of the scene, for a stroke to commit. */
-const editOf = (scene: Scene) => new Edits({ host: scene }).begin({ label: "Stroke" }) as Edit;
+/** An open transaction on the scene, for a stroke to commit. */
+const editOf = (scene: Scene) => new TransactionManager({ host: scene }).begin({ label: "Stroke" }) as Transaction;
 
 const R = 2;
 
@@ -193,13 +193,13 @@ describe("undo", () => {
   it("is_one_step_per_stroke", async () => {
     const s = setup();
     const before = Float32Array.from(s.scene.views(s.mesh).positions());
-    const edit = editOf(s.scene);
+    const transaction = editOf(s.scene);
     const stroke = new SculptStroke(s.apply);
     for (let k = 0; k <= 60; k++) {
       stroke.dab(inflate(0.5), onPath(k / 60));
     }
     stroke.end();
-    await edit.commit(stroke.done);
+    await transaction.commit(stroke.done);
     expect(stroke.dabs).toBeGreaterThan(5);
     expect(maxDifference(s.scene.views(s.mesh).positions(), before)).toBeGreaterThan(0.1);
     s.scene.undo();
@@ -211,7 +211,7 @@ describe("undo", () => {
     const s = setup();
     const v = s.scene.views(s.mesh);
     const before = Float32Array.from(v.positions());
-    const edit = editOf(s.scene);
+    const transaction = editOf(s.scene);
     const pull = grabbing(s, [R, 0, 0]);
     const stroke = new SculptStroke(s.apply);
     for (let k = 1; k <= 20; k++) {
@@ -227,7 +227,7 @@ describe("undo", () => {
       await Promise.resolve();
     }
     stroke.end();
-    await edit.commit(stroke.done);
+    await transaction.commit(stroke.done);
     expect(maxDifference(v.positions(), before)).toBeGreaterThan(0.5);
     s.scene.undo();
     expect(maxDifference(v.positions(), before)).toBe(0);
@@ -303,7 +303,7 @@ describe("engine-driven Grab + masked dabs + live splits (#177, #192, #197)", ()
     const before = Float32Array.from(v.positions());
     const press: Vec = [R, 0, 0];
     const radius = 0.6;
-    const edit = editOf(s.scene);
+    const transaction = editOf(s.scene);
     const stroke = new SculptStroke(() => Promise.resolve());
 
     // Press queues captureStrokeState in-order before moves.
@@ -339,7 +339,7 @@ describe("engine-driven Grab + masked dabs + live splits (#177, #192, #197)", ()
 
     moveGrab([1.2, 0.2, 0]);
     stroke.end();
-    await edit.commit(stroke.done);
+    await transaction.commit(stroke.done);
 
     const finalPos = v.positions();
     expect(maxDifference(finalPos.subarray(0, before.length), before)).toBeGreaterThan(0.8);

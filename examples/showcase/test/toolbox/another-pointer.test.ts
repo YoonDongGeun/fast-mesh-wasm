@@ -50,15 +50,15 @@ describe("a cube's", () => {
     ["on another ball of it", [-1, -1, 1]],
   ])("cage goes with the pen that holds a ball, whatever is %s", async (_, there) => {
     const tool = w.editor.toolbox.get(DeformTool)!;
-    await tool.buildLattice();
+    await tool.commands.buildLattice.execute();
     w.editor.openTool("deform", "ffdCage");
     pen("down", [1, 1, 1]);
     pen("move", [1.2, 1.1, 1]);
     meddle(there);
-    expect(w.editor.edits.current).toMatchObject({ label: "FFD Drag" });
+    expect(w.editor.transactions.current).toMatchObject({ label: "FFD Drag" });
     pen("move", [1.5, 1.3, 1]);
     pen("up", [1.5, 1.3, 1]);
-    expect(w.editor.edits.current).toBeNull();
+    expect(w.editor.transactions.current).toBeNull();
     await w.settle();
     expect(w.counts()).toEqual(allDone("FFD Drag"));
     const at = w.scene.views(mesh).positions().subarray(3 * RIGHT_ABOVE, 3 * RIGHT_ABOVE + 3);

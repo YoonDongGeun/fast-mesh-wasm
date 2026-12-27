@@ -4,7 +4,7 @@
 import type { MeshHandle, RayHit, Vec3 } from "fast-mesh-wasm";
 import type { PointerSample } from "fast-mesh-wasm/editor";
 import { type Drag, lateDragInput } from "../../../editor-core/drag-input";
-import { ShowcaseTool, type ToolViewport } from "../../../editor-core/showcase-tool";
+import { EditorTool, type ToolViewport } from "../../../editor-core/editor-tool";
 import type { BrushId } from "../../../shared/domain/sculpt-types";
 import type { SculptMethods } from "../../../shared/ux/settings";
 import { type BrushEffect, brushOperation } from "../ux/sculpt-brush";
@@ -17,7 +17,7 @@ const BUILDUP_MS = 24;
 const BUILDUP_FULL_MS = 240;
 
 /** What each of them shows under the pointer, and takes hold of when it is pressed. */
-export abstract class SurfaceBrush<TState extends object> extends ShowcaseTool<TState> {
+export abstract class SurfaceBrush<TState extends object> extends EditorTool<TState> {
   /** Which way it moves the surface, for its cursor: out (1), in (-1), or no such way (0). */
   readonly way: -1 | 0 | 1 = 0;
 

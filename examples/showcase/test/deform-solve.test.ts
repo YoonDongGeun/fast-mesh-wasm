@@ -44,10 +44,8 @@ const report = (contacts: number): FreeformReport => ({
 
 describe("deform solver plumbing", () => {
   it("formats_the_report_and_errors", () => {
-    expect(formatFreeformReport("FFD", report(0))).toBe("FFD: moved 7/25 verts, max disp 0.1235");
-    expect(formatFreeformReport("XPBD", report(4))).toBe(
-      "XPBD: moved 7/25 verts, max disp 0.1235, 4 self-collisions resolved",
-    );
+    expect(formatFreeformReport(report(0))).toBe("moved 7/25 verts, max disp 0.1235");
+    expect(formatFreeformReport(report(4))).toBe("moved 7/25 verts, max disp 0.1235, 4 self-collisions resolved");
     expect(formatError(new Error("boom"))).toBe("boom");
     expect(formatError("plain")).toBe("plain");
   });

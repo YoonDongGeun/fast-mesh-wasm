@@ -8,8 +8,9 @@ import { featureChunks } from "../src/app/ux/feature-chunks";
 import type { Item } from "../src/editor-core/document/types";
 import { SceneTreePanel } from "../src/editors/mesh/SceneTreePanel";
 import { objectInfoProbe } from "../src/features/inspect/ux/use-object-info";
+import { SimplifyTool } from "../src/features/mesh-edit/tools/simplify-tool";
 import { buildCommandPaletteItems } from "../src/shell/ux/command-registry";
-import { mountPanel, type Panel, untilDrawn } from "./helpers/one-edit";
+import { mountPanel, type Panel, untilDrawn } from "./helpers/one-transaction";
 import { createWorkerEditor, type WorkerEditor } from "./helpers/worker-editor";
 
 vi.mock("../src/features/home/ui/mesh-preview", () => ({ useMeshPreview: () => ({ url: null, empty: false }) }));
@@ -68,7 +69,7 @@ it("unfolds to the numbers of the mesh that is selected, and folds again", async
 it("has as many triangles as the line under it, after an edit too", async () => {
   const line = () => panel.host.querySelector(".scene-footer-meta")!.textContent;
   await panel.click(TOGGLE);
-  await act(async () => void (await w.editor.commands.modeling.subdivide.execute()));
+  await act(async () => void (await w.editor.toolbox.get(SimplifyTool)!.commands.subdivide.execute()));
   await untilDrawn(() => expect(shown("triangles")).toBe("48"));
   expect(line()).toContain("48 tris");
   await act(async () => w.store.select(small.mesh));

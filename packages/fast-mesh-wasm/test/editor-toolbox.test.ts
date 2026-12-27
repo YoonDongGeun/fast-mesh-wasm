@@ -2,6 +2,7 @@
 // one gives way to the next, and the input that comes and goes with them.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  type EditorCommand,
   NavigationLock,
   type PointerDecision,
   PointerRouter,
@@ -115,6 +116,29 @@ describe("Tool", () => {
     off();
     tool.size = 4;
     expect(heard).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a tool's commands", () => {
+  it("are found by name on the tool, and by whoever goes through the tools of a box", () => {
+    const log: string[] = [];
+    const cut: EditorCommand<[at?: number], string> = {
+      id: "cutter:cut",
+      label: "Cut",
+      canExecute: () => true,
+      execute: (at = 0) => `cut at ${at}`,
+    };
+    class Cutter extends Probe {
+      override readonly commands = { cut };
+    }
+    const cutter = new Cutter("cut", log);
+    expect(cutter.commands.cut.execute(2)).toBe("cut at 2");
+
+    const box = new ToolBox<Tools>();
+    box.add(new Probe("sculpt", log));
+    box.add(cutter);
+    const named = box.list().flatMap((tool) => Object.values(tool.commands).map(({ label }) => `${tool.id}: ${label}`));
+    expect(named).toEqual(["cut: Cut"]);
   });
 });
 

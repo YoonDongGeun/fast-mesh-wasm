@@ -8,7 +8,7 @@ import { meshState } from "fast-mesh-wasm/store";
 import type { Item } from "../../../editor-core/document/types";
 import type { Editor } from "../../../editor-core/editor";
 import { LiveValue } from "../../../editor-core/live-value";
-import { type PickOptions, ShowcaseTool, watch } from "../../../editor-core/showcase-tool";
+import { EditorTool, type PickOptions, watch } from "../../../editor-core/editor-tool";
 import { inspect } from "../../../editor-core/state/readouts";
 import { localHitNormal, localHitPoint } from "../../../engine/ops/surface-raycast";
 import type { BrushId } from "../../../shared/domain/sculpt-types";
@@ -80,7 +80,7 @@ const SMALLEST_SIZE = 0.001;
 /** What a notch of the wheel makes of the size, and how far it goes up. */
 const WHEEL = { larger: 1.1, smaller: 0.9, largest: 1.5 };
 
-export class SculptTool extends ShowcaseTool<SculptState> implements StrokeTool {
+export class SculptTool extends EditorTool<SculptState> implements StrokeTool {
   readonly id = "sculpt";
   readonly mask = new LiveMask(this.editor);
   readonly grab = new GrabTool(this);
@@ -101,6 +101,17 @@ export class SculptTool extends ShowcaseTool<SculptState> implements StrokeTool 
   ];
   readonly masking = new MaskTool(this);
   override readonly subTools = [...this.brushes, this.masking];
+  override readonly commands = {
+    /** Remeshes the middle of the mesh to work on as Dyntopo does what is under a brush. */
+    remeshRoi: this.command({
+      label: "Remesh ROI",
+      on: () => this.targetItem,
+      run: async (target, { dyntopoMode: mode, dyntopoDetail: detail }) => {
+        const brushRadius = this.radiusOn(target.mesh);
+        await applyDyntopoRoi({ scene: this.scene, target, mask: this.mask.current, mode, detail, brushRadius });
+      },
+    }),
+  };
   /** `null` where there is nothing to sculpt under the pointer. */
   readonly cursor = new LiveValue<SculptCursor | null>(null);
   /** What the pointer can meet: a locked mesh hides what is behind it, though it cannot be sculpted. */
@@ -237,19 +248,6 @@ export class SculptTool extends ShowcaseTool<SculptState> implements StrokeTool 
       this.#edges = { mesh, length: meanEdgeLength(views.positions(), views.indices()) ?? undefined };
     }
     return this.#edges.length;
-  }
-
-  /** Remeshes the middle of the mesh to work on as Dyntopo does what is under a brush. */
-  async remeshRoi(): Promise<void> {
-    const item = this.targetItem;
-    if (item === null) {
-      return;
-    }
-    await this.editor.runner.run({ label: "Remesh ROI", detail: item.name, changes: [item.mesh] }, () => {
-      const { dyntopoMode: mode, dyntopoDetail: detail } = this.getSnapshot();
-      const brushRadius = this.radiusOn(item.mesh);
-      return applyDyntopoRoi({ scene: this.scene, target: item, mask: this.mask.current, mode, detail, brushRadius });
-    });
   }
 
   /** Of the brushes and the mask, the one that is on. */

@@ -6,7 +6,7 @@ import type { SceneStore } from "fast-mesh-wasm/store";
 import type { EditorDocument, Item } from "../document/editor-document";
 import type { EditorView } from "../state/editor-view";
 
-/** Narrow editor contract consumed by headless domain command modules. */
+/** What of the editor a command needs that is not a tool's. */
 export interface CommandContext {
   readonly store: SceneStore;
   readonly document: EditorDocument;
