@@ -148,11 +148,16 @@ const metrics = (width, height) =>
  * A touch event: `touchStart` with every finger on the glass (new ids land),
  * `touchMove` with those that move, `touchEnd` with those that lift (none: all).
  */
-const fingers = (type, points) =>
-  browser.send("Input.dispatchTouchEvent", {
+const fingers = async (type, points) => {
+  await browser.send("Input.dispatchTouchEvent", {
     type,
     touchPoints: Object.entries(points).map(([id, [x, y]]) => ({ id: Number(id), x, y })),
   });
+  if (type === "touchEnd") {
+    liftedAt = Date.now();
+  }
+};
+let liftedAt = 0;
 const lift = () => fingers("touchEnd", {});
 
 /** `steps` interpolated touchMoves from `from` to `to` (finger id to [x, y]), both sharing their fingers. */
@@ -169,7 +174,11 @@ async function moveFingers(from, to, steps = 12) {
   await frames(); // the controls' update() ran
 }
 
+/** Chrome gives no click for a tap within about 100 ms of a quick drag's end: it takes it for the finger that stops a fling. */
+const TAP_AFTER_LIFT_MS = 200;
+
 async function tap(x, y) {
+  await sleep(Math.max(0, liftedAt + TAP_AFTER_LIFT_MS - Date.now()));
   await fingers("touchStart", { 0: [x, y] });
   await sleep(30);
   await lift();
