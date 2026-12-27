@@ -126,13 +126,6 @@ export function sampleMeshToPointCloud(
   mesh: MeshHandle,
   minSamples = 256,
 ): PackedPointCloud {
-  const maybeCustom = (
-    scene.inspect as { meshToPointCloud?: (m: MeshHandle) => PackedPointCloud } | undefined
-  )?.meshToPointCloud;
-  if (typeof maybeCustom === "function") {
-    return maybeCustom(mesh);
-  }
-
   const views = scene.views(mesh);
   const localPos = views.positions();
   const idx = views.indices();

@@ -5,7 +5,6 @@ import type {
   CollisionRule,
   ContourSlice,
   FieldHandle,
-  MeasureResult,
   MeshHandle,
   PackedPointCloud,
   SectionHandle,
@@ -44,12 +43,6 @@ export interface ActiveSurfaceFieldRef {
   readonly target: MeshHandle | null;
 }
 
-/** Boolean target/source mesh handles owned by `EditorDocument`. */
-export interface BoolPair {
-  readonly target: MeshHandle | null;
-  readonly source: MeshHandle | null;
-}
-
 /** Alignment moving/fixed mesh handles owned by `EditorDocument`. */
 export interface AlignPair {
   readonly moving: MeshHandle | null;
@@ -83,16 +76,14 @@ export interface ActiveColorbarLegend {
   readonly band: { readonly color: string; readonly label: string } | null;
 }
 
-/** All 8 metrology fields consolidated onto `EditorDocument` (with owning `mesh` handles). */
+/** What the metrology tools found, each with the mesh that it is about, and what of it is drawn. */
 export interface DocumentMetrologyState {
   readonly fittedPrimitive: PrimitiveFit | null;
   readonly showPrimitiveOverlay: boolean;
   readonly contourSlices: { readonly mesh: MeshHandle; readonly slices: readonly ContourSlice[] } | null;
   readonly showContoursOverlay: boolean;
-  readonly measure: { readonly mesh: MeshHandle; readonly result: MeasureResult } | null;
   readonly pointCloud: PackedPointCloud | null;
   readonly showPointCloudOverlay: boolean;
-  readonly pointCloudReport: string | null;
 }
 
 export interface EditorDocumentSnapshot {
@@ -123,7 +114,6 @@ export interface EditorDocumentSnapshot {
   readonly activeField: ActiveSurfaceFieldRef;
   readonly lastFieldSummary: FieldSummary | null;
   readonly metrology: DocumentMetrologyState;
-  readonly boolPair: BoolPair;
   readonly alignPair: AlignPair;
   readonly ruler: Ruler | null;
   readonly inspectSection: InspectSection | null;

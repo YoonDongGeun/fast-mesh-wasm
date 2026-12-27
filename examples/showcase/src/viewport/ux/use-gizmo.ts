@@ -1,5 +1,5 @@
 // The gizmo on the selected mesh: the mesh bindings it attaches to, as
-// `<FastMesh onBind>` delivers them, and its drag wiring. Each drag is an edit:
+// `<FastMesh onBind>` delivers them, and its drag wiring. Each drag is a transaction:
 // a move or turn goes to the mesh as it happens, through
 // `attachTransformControls`; a scale lands as one `applyMeshScale` on release.
 import { useThree } from "@react-three/fiber";
@@ -9,7 +9,7 @@ import { attachTransformControls, type MeshBinding } from "fast-mesh-wasm/three"
 import { useCallback, useEffect, useState } from "react";
 import type { TrackballControls } from "three/addons/controls/TrackballControls.js";
 import { TransformControls } from "three/addons/controls/TransformControls.js";
-import type { Edit, ReleaseLock } from "../../editor-core";
+import type { ReleaseLock, Transaction } from "../../editor-core";
 import { useEditor } from "../../editor-core/react";
 import type { GizmoMode } from "../../editor-core/state/types";
 import { applyMeshScale, scaleFactor } from "../../shared/domain/transform-math";
@@ -92,7 +92,7 @@ export function useGizmoDrag(params: {
     controls.attach(bound.object);
     const lifetime = new AbortController();
     const begin = (mesh: MeshHandle) =>
-      editor.edits.begin({
+      editor.transactions.begin({
         label: DRAG_LABEL[controls.mode],
         detail: editor.document.itemOf(mesh)?.name,
         changes: [mesh],
@@ -104,12 +104,12 @@ export function useGizmoDrag(params: {
     }
     // What the object has before a scale drag: not 1 on a mesh with a scale of its own.
     const startScale = bound.object.scale.clone();
-    let scaling: Edit | null = null;
-    const landScale = async (edit: Edit, factor: [number, number, number]) => {
-      await edit.ready;
-      if (!edit.signal.aborted) {
+    let scaling: Transaction | null = null;
+    const landScale = async (transaction: Transaction, factor: [number, number, number]) => {
+      await transaction.ready;
+      if (!transaction.signal.aborted) {
         await applyMeshScale(store, bound.mesh, factor).catch((err: unknown) => {
-          editor.view.showFailure(edit.label, err);
+          editor.view.showFailure(transaction.label, err);
           throw err;
         });
       }

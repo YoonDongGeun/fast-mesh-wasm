@@ -7,19 +7,18 @@
  * What they do lives in `ux/mesh-healer.ts`.
  */
 import type { Analysis, MeshHandle } from "fast-mesh-wasm";
-import { useMemo, useState } from "react";
-import { useEditor, useView } from "../../../editor-core/react";
+import { useMemo } from "react";
+import { useEditor, useTool, useToolPanel, useView } from "../../../editor-core/react";
 import type { HealerOverlayKind, RepairOverlayKind } from "../../../editor-core/state/types";
+import { plural } from "../../../shared/domain/repair-metrics";
+import { RepairTool } from "../tools/repair-tool";
 import { HEALER_OVERLAY_KINDS } from "../ux/healer-defects";
 import {
-  DEFAULT_SELECTIVE_HEAL,
   focusDefectHotspot,
   type HealerMeshViews,
   readHealerDefects,
   SELECTIVE_HEAL_CATEGORIES,
-  type SelectiveHealCategory,
 } from "../ux/mesh-healer";
-import { plural, type AnalysisSummary } from "../ux/repair-summary";
 import { HEALER_OVERLAY_COLORS } from "./healer-overlays";
 import { REPAIR_OVERLAY_COLORS } from "./repair-overlays";
 
@@ -41,23 +40,20 @@ export function MeshHealerSection(props: {
   scene: HealerMeshViews;
   mesh: MeshHandle;
   rawAnalysis: Analysis | null;
-  summary: AnalysisSummary;
-  disabled: boolean;
-  deltaLine: string | null;
-  onRunSelective: (enabled: Record<SelectiveHealCategory, boolean>) => Promise<void>;
+  /** Selective heal is done, or did nothing. */
+  onDone: () => void;
 }) {
-  const { scene, mesh, rawAnalysis, disabled, deltaLine, onRunSelective } = props;
+  const { scene, mesh, rawAnalysis, onDone } = props;
   const editor = useEditor();
   const healerKinds = useView((s) => s.healerOverlays);
-
-  const [selectedCats, setSelectedCats] = useState<Record<SelectiveHealCategory, boolean>>(DEFAULT_SELECTIVE_HEAL);
+  const tool = useTool(RepairTool);
+  const { heal: stages, healerDelta, report } = useToolPanel(tool);
+  const { heal } = tool.commands;
 
   const { hotspots, extraCounts } = useMemo(
     () => readHealerDefects(rawAnalysis, scene, mesh),
     [rawAnalysis, scene, mesh],
   );
-
-  const anySelected = Object.values(selectedCats).some(Boolean);
 
   return (
     <div className="healer-section" data-mesh-healer>
@@ -124,11 +120,8 @@ export function MeshHealerSection(props: {
             <input
               type="checkbox"
               data-healer-category={key}
-              checked={selectedCats[key]}
-              onChange={(e) => {
-                const on = e.currentTarget.checked;
-                setSelectedCats((prev) => ({ ...prev, [key]: on }));
-              }}
+              checked={stages[key]}
+              onChange={(e) => tool.setStage(key, e.currentTarget.checked)}
             />
             {label}
           </label>
@@ -136,17 +129,17 @@ export function MeshHealerSection(props: {
         <button
           type="button"
           data-repair-op="selectiveHeal"
-          disabled={disabled || !anySelected}
-          onClick={() => void onRunSelective(selectedCats)}
+          disabled={!heal.canExecute()}
+          onClick={() => void heal.execute().then(onDone)}
           title="Run only checked healing stages in one undo step"
         >
           Heal selected
         </button>
       </fieldset>
 
-      {deltaLine !== null ? (
+      {healerDelta !== null && report?.mesh === mesh ? (
         <p className="healer-delta small" data-healer-delta role="status">
-          <strong>Delta:</strong> {deltaLine}
+          <strong>Delta:</strong> {healerDelta}
         </p>
       ) : null}
     </div>

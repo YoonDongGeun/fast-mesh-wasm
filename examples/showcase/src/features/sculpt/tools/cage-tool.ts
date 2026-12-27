@@ -3,7 +3,7 @@ import type { PointerRay, PointerSample, ToolInput } from "fast-mesh-wasm/editor
 import { meshState } from "fast-mesh-wasm/store";
 import { Matrix4, Ray, Vector3 } from "three";
 import { type Drag, dragInput } from "../../../editor-core/drag-input";
-import { ShowcaseTool } from "../../../editor-core/showcase-tool";
+import { EditorTool } from "../../../editor-core/editor-tool";
 import { controlPointRadius } from "../ux/deform-gizmos";
 import { applyDisplacementToLattice, computeLatticeControlPoints, resetLatticeOffsets } from "../ux/ffd-lattice";
 import type { DeformTool } from "./deform-tool";
@@ -13,7 +13,7 @@ export interface CageState {
   readonly point: number | null;
 }
 
-export class CageTool extends ShowcaseTool<CageState> {
+export class CageTool extends EditorTool<CageState> {
   readonly id = "ffdCage";
   override readonly viewport = { takesClicks: true, hidesGizmo: true, gizmoKeysLeave: true };
   readonly #drag = dragInput((press) => this.#grab(press));

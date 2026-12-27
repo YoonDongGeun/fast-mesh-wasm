@@ -1,37 +1,34 @@
-// Boolean CSG section of the Modeling & Resampling panel: target/source mesh
-// pickers, visual Venn operation cards, Keep originals toggle, and direct
-// binding to `editor.commands.modeling.boolean`.
-import { BOOLEAN_OPERATIONS, pickOtherMesh } from "../../../editor-core/commands";
-import { useCommandRunner, useDocument, useEditor, useStoreSlice, useUnlock } from "../../../editor-core/react";
-import type { Item } from "../../../editor-core/state/types";
+// The boolean of two meshes: which is A and which is B, the operation, and
+// whether both are kept.
+import type { Item } from "../../../editor-core/document/types";
+import { useDocument, useTool, useToolPanel, useUnlock } from "../../../editor-core/react";
+import type { BooleanOperation } from "../../../engine/workbench-ops";
 import { LockedNote } from "../../../shared/ui/LockedNote";
+import { ReportLine } from "../../../shared/ui/ReportLine";
+import { BooleanTool } from "../tools/boolean-tool";
+import type { ModelingSectionProps } from "./modeling-section";
 
-export function ModelingBooleanSection(props: {
-  items: readonly Item[];
-  activeItem: Item | null;
-  showHeading: boolean;
-}) {
-  const { items, activeItem, showHeading } = props;
-  const editor = useEditor();
+const OPERATIONS: readonly (readonly [op: BooleanOperation, label: string, formula: string])[] = [
+  ["union", "Union", "A ∪ B"],
+  ["intersect", "Intersection", "A ∩ B"],
+  ["subtract", "Difference", "A − B"],
+];
+
+export function ModelingBooleanSection({ disabled, showHeading }: ModelingSectionProps) {
+  const tool = useTool(BooleanTool);
+  const { op: chosen, keepOriginals, report } = useToolPanel(tool);
+  const items = useDocument((s) => s.items);
   const unlock = useUnlock();
-  const cmd = editor.commands.modeling;
-  const m = useStoreSlice(cmd.state, (s) => s);
-  const boolPair = useDocument((s) => s.boolPair);
-  const runner = useCommandRunner(editor);
-  const busy = runner.busy;
-
-  const resolvedTarget =
-    (boolPair.target !== null && items.some((i) => i.mesh === boolPair.target) ? boolPair.target : null) ??
-    activeItem?.mesh ??
-    null;
-  const resolvedSource = pickOtherMesh(items, resolvedTarget, boolPair.source);
-  const targetItem = resolvedTarget === null ? null : (items.find((i) => i.mesh === resolvedTarget) ?? null);
-  const sourceItem = resolvedSource === null ? null : (items.find((i) => i.mesh === resolvedSource) ?? null);
-  const canBoolean =
-    targetItem !== null &&
-    sourceItem !== null &&
-    cmd.boolean.canExecute({ target: targetItem.mesh, source: sourceItem.mesh });
-  const locked = m.keepOriginals ? undefined : [targetItem, sourceItem].find((i) => i?.locked);
+  const { target, source } = tool;
+  const { combine } = tool.commands;
+  const locked = keepOriginals ? undefined : [target, source].find((item) => item?.locked);
+  const indexOf = (item: Item | null) => (item === null ? "" : String(items.indexOf(item)));
+  const meshAt = (index: string) => items[Number(index)]?.mesh ?? null;
+  const options = items.map((item, index) => (
+    <option key={item.id} value={String(index)}>
+      {item.name}
+    </option>
+  ));
 
   return (
     <div className="op modeling-card">
@@ -41,18 +38,11 @@ export function ModelingBooleanSection(props: {
         <select
           aria-label="Boolean target mesh"
           data-modeling-boolean-target
-          value={resolvedTarget === null ? "" : String(items.findIndex((i) => i.mesh === resolvedTarget))}
-          disabled={busy}
-          onChange={(e) => {
-            const idx = Number(e.currentTarget.value);
-            editor.document.setBoolPair({ target: items[idx]?.mesh ?? null });
-          }}
+          value={indexOf(target)}
+          disabled={disabled}
+          onChange={(e) => tool.set({ target: meshAt(e.currentTarget.value) })}
         >
-          {items.map((it, idx) => (
-            <option key={it.id} value={String(idx)}>
-              {it.name}
-            </option>
-          ))}
+          {options}
         </select>
       </div>
       <div className="picker">
@@ -60,65 +50,37 @@ export function ModelingBooleanSection(props: {
         <select
           aria-label="Boolean source mesh"
           data-modeling-boolean-source
-          value={resolvedSource === null ? "" : String(items.findIndex((i) => i.mesh === resolvedSource))}
-          disabled={busy}
-          onChange={(e) => {
-            const idx = Number(e.currentTarget.value);
-            editor.document.setBoolPair({ source: items[idx]?.mesh ?? null });
-          }}
+          value={indexOf(source)}
+          disabled={disabled}
+          onChange={(e) => tool.set({ source: meshAt(e.currentTarget.value) })}
         >
-          {items.map((it, idx) => (
-            <option key={it.id} value={String(idx)}>
-              {it.name}
-            </option>
-          ))}
+          {options}
         </select>
       </div>
       <div className="modes modeling-bool-cards" role="group" aria-label="Boolean operation">
-        {BOOLEAN_OPERATIONS.map(([op, label]) => {
-          const formula = op === "union" ? "A ∪ B" : op === "subtract" ? "A − B" : "A ∩ B";
-          return (
-            <button
-              key={op}
-              type="button"
-              className="visual-action-card bool-op-card"
-              data-modeling-boolean-op={op}
-              aria-pressed={m.boolOp === op}
-              disabled={busy}
-              onClick={() => cmd.patch({ boolOp: op })}
-            >
-              <svg viewBox="0 0 28 20" width="26" height="18" aria-hidden="true" className="bool-venn-icon">
-                {op === "union" ? (
-                  <>
-                    <circle cx="10" cy="10" r="6.5" fill="currentColor" fillOpacity="0.28" stroke="currentColor" strokeWidth="1.5" />
-                    <circle cx="18" cy="10" r="6.5" fill="currentColor" fillOpacity="0.28" stroke="currentColor" strokeWidth="1.5" />
-                  </>
-                ) : op === "subtract" ? (
-                  <>
-                    <circle cx="10" cy="10" r="6.5" fill="currentColor" fillOpacity="0.32" stroke="currentColor" strokeWidth="1.5" />
-                    <circle cx="18" cy="10" r="6.5" fill="none" stroke="currentColor" strokeWidth="1.4" strokeDasharray="2.5 2" />
-                  </>
-                ) : (
-                  <>
-                    <circle cx="10" cy="10" r="6.5" fill="none" stroke="currentColor" strokeWidth="1.3" opacity="0.6" />
-                    <circle cx="18" cy="10" r="6.5" fill="none" stroke="currentColor" strokeWidth="1.3" opacity="0.6" />
-                    <path d="M14 4.8a6.5 6.5 0 0 1 0 10.4 6.5 6.5 0 0 1 0-10.4Z" fill="currentColor" fillOpacity="0.55" />
-                  </>
-                )}
-              </svg>
-              <span className="bool-card-title">{label}</span>
-              <span className="bool-card-sym">{formula}</span>
-            </button>
-          );
-        })}
+        {OPERATIONS.map(([op, label, formula]) => (
+          <button
+            key={op}
+            type="button"
+            className="visual-action-card bool-op-card"
+            data-modeling-boolean-op={op}
+            aria-pressed={chosen === op}
+            disabled={disabled}
+            onClick={() => tool.set({ op })}
+          >
+            <VennIcon op={op} />
+            <span className="bool-card-title">{label}</span>
+            <span className="bool-card-sym">{formula}</span>
+          </button>
+        ))}
       </div>
       <label className="check">
         <input
           type="checkbox"
           data-modeling-keep-originals
-          checked={m.keepOriginals}
-          disabled={busy}
-          onChange={(e) => cmd.patch({ keepOriginals: e.currentTarget.checked })}
+          checked={keepOriginals}
+          disabled={disabled}
+          onChange={(e) => tool.set({ keepOriginals: e.currentTarget.checked })}
         />
         Keep originals
       </label>
@@ -127,15 +89,37 @@ export function ModelingBooleanSection(props: {
         type="button"
         className="primary modeling-primary-cta"
         data-modeling-boolean-run
-        disabled={busy || !canBoolean || items.length < 2}
-        onClick={() => {
-          if (targetItem !== null && sourceItem !== null) {
-            void cmd.boolean.execute({ target: targetItem.mesh, source: sourceItem.mesh });
-          }
-        }}
+        disabled={disabled || !combine.canExecute()}
+        onClick={() => void combine.execute()}
       >
         Run Boolean
       </button>
+      <ReportLine report={report} />
     </div>
+  );
+}
+
+/** What is left of two circles. */
+function VennIcon({ op }: { op: BooleanOperation }) {
+  return (
+    <svg viewBox="0 0 28 20" width="26" height="18" aria-hidden="true" className="bool-venn-icon">
+      {op === "union" ? (
+        <>
+          <circle cx="10" cy="10" r="6.5" fill="currentColor" fillOpacity="0.28" stroke="currentColor" strokeWidth="1.5" />
+          <circle cx="18" cy="10" r="6.5" fill="currentColor" fillOpacity="0.28" stroke="currentColor" strokeWidth="1.5" />
+        </>
+      ) : op === "subtract" ? (
+        <>
+          <circle cx="10" cy="10" r="6.5" fill="currentColor" fillOpacity="0.32" stroke="currentColor" strokeWidth="1.5" />
+          <circle cx="18" cy="10" r="6.5" fill="none" stroke="currentColor" strokeWidth="1.4" strokeDasharray="2.5 2" />
+        </>
+      ) : (
+        <>
+          <circle cx="10" cy="10" r="6.5" fill="none" stroke="currentColor" strokeWidth="1.3" opacity="0.6" />
+          <circle cx="18" cy="10" r="6.5" fill="none" stroke="currentColor" strokeWidth="1.3" opacity="0.6" />
+          <path d="M14 4.8a6.5 6.5 0 0 1 0 10.4 6.5 6.5 0 0 1 0-10.4Z" fill="currentColor" fillOpacity="0.55" />
+        </>
+      )}
+    </svg>
   );
 }

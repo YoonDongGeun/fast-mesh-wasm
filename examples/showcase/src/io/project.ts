@@ -597,8 +597,8 @@ export function collectProject(store: SceneStore, app: ProjectAppPort): ProjectD
  * Source volumes are not stored (tens of megabytes), so reopened meshes keep
  * their isosurface geometry but lose their volume link (`volumeId`).
  *
- * Nothing brings the old session back, so this is no edit: the undo history
- * starts over. Call it when no edit is open or landing (`edits.whenIdle`).
+ * Nothing brings the old session back, so this is no transaction: the undo history
+ * starts over. Call it when no transaction is open or landing (`transactions.whenIdle`).
  */
 export function restoreProject(store: SceneStore, app: ProjectAppPort, doc: ProjectDoc): void {
   store.clearHistory();

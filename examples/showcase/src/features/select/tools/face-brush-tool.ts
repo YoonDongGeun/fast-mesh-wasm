@@ -4,7 +4,7 @@ import type { MeshHandle } from "fast-mesh-wasm";
 import type { PointerRay, PointerSample } from "fast-mesh-wasm/editor";
 import { selectedFacesOf } from "../../../editor-core/document/selected-faces";
 import { type Drag, dragInput } from "../../../editor-core/drag-input";
-import { ShowcaseTool } from "../../../editor-core/showcase-tool";
+import { EditorTool } from "../../../editor-core/editor-tool";
 import { combineFaceSelection, EMPTY_U32 } from "../../../shared/domain/face-sets";
 import type { FaceSelectTool } from "./face-select-tool";
 
@@ -16,7 +16,7 @@ interface Painted {
   faces: Uint32Array;
 }
 
-export class FaceBrushTool extends ShowcaseTool<{ readonly radius: number }> {
+export class FaceBrushTool extends EditorTool<{ readonly radius: number }> {
   readonly id = "brush";
   override readonly viewport = { takesClicks: true, hidesGizmo: true, crosshair: true, gizmoKeysLeave: true };
   override readonly input = dragInput((press) => (press.altKey ? null : this.#stroke(press)));

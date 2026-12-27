@@ -13,7 +13,8 @@ import {
   toleranceLimit,
   topologyOf,
 } from "../src/features/collision/ux/collision-math";
-import { describeJoin, describeReport, summarize } from "../src/features/mesh-repair/ux/repair-summary";
+import { describeJoin } from "../src/features/mesh-repair/ux/repair-summary";
+import { describeReport, summarize } from "../src/shared/domain/repair-metrics";
 
 describe("collision math", () => {
   it("nice_scale", () => {

@@ -1,7 +1,7 @@
 // Text on a surface (#260), through Place Mesh: the text mesh is the
 // stamp, standing on its base at z = 0 and centred on the picked point, so
 // Embed & Union raises it out of the surface and Engrave cuts it in, as
-// one undoable edit of the target (the Place Mesh op). This module builds
+// one transaction on the target (the Place Mesh op). This module builds
 // that stamp and says in words what the settings will do.
 import { formatLength, type LengthUnit } from "../../../shared/ux/units";
 import { loadTextFont } from "./text-font";

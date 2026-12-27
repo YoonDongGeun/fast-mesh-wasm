@@ -1,8 +1,7 @@
 // The Metrology panel: distances and paths along the surface (#252), primitives
 // fitted to a mesh, and contour slices.
-import { useScene, useSelection } from "fast-mesh-wasm/react";
 import { type ReactNode, useRef } from "react";
-import { useDocument, useRegisterCommands, useView } from "../../../editor-core/react";
+import { useRegisterCommands } from "../../../editor-core/react";
 import { unfold } from "../../../shared/ux/unfold";
 import { ContourSliceControls } from "./ContourSliceControls";
 import { DistanceMapControls } from "./DistanceMapControls";
@@ -22,23 +21,18 @@ function Part(props: { command: string; title: string; open?: boolean; children:
 }
 
 export function MetrologyPanel() {
-  const store = useScene();
-  const [selection] = useSelection();
-  const items = useDocument((s) => s.items);
-  const unit = useView((s) => s.units);
-  const item = items.find((i) => i.mesh === selection) ?? null;
   return (
     <section className="panel inspect-panel-modern" aria-label="Metrology">
       <div className="inspect-accordions">
         <Part command="inspect:surface" title="Surface Geodesic Path" open>
-          <DistanceMapControls item={item} unit={unit} />
-          <SurfacePathControls item={item} unit={unit} />
+          <DistanceMapControls />
+          <SurfacePathControls />
         </Part>
         <Part command="inspect:primitive-fit" title="Primitive Fitting & Datum">
-          <PrimitiveFitControls store={store} items={items} item={item} unit={unit} />
+          <PrimitiveFitControls />
         </Part>
         <Part command="inspect:contours" title="Contour Slices">
-          <ContourSliceControls store={store} items={items} item={item} unit={unit} />
+          <ContourSliceControls />
         </Part>
       </div>
     </section>

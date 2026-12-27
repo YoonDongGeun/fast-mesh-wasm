@@ -14,7 +14,7 @@ import { duplicateMesh, runBooleanCsg, runConvexHull, runPlaneCut } from "../src
 import { restoreMember } from "../src/features/collision/ux/groups";
 import { collectProject, restoreProject } from "../src/io/project";
 import { selectMesh } from "../src/features/select/ux/selection";
-import { asEdit, createTestEditor } from "./helpers/editor-harness";
+import { asTransaction, createTestEditor } from "./helpers/editor-harness";
 
 const cleanups: (() => void | Promise<void>)[] = [];
 afterEach(async () => {
@@ -276,7 +276,7 @@ for (const [mode, open] of [
   ["WorkerScene", worker],
 ] as const) {
   describe(`tools that add or replace meshes (${mode})`, () => {
-    it("the old pattern still works: an empty mesh, listed, then filled as one edit", async () => {
+    it("the old pattern still works: an empty mesh, listed, then filled as one transaction", async () => {
       const h = await open();
       const { store, editor } = h;
       const g = boxGeometry(1, [0, 0, 0]);
@@ -314,7 +314,7 @@ for (const [mode, open] of [
       const b = addBox(h, "B", [1, 0, 0]);
       await h.settle();
 
-      const kept = asEdit(editor, () =>
+      const kept = asTransaction(editor, () =>
         runBooleanCsg({ store, app: editor.document, target: a, source: b, op: "union", keepOriginals: true }),
       );
       await h.settle();
@@ -333,7 +333,7 @@ for (const [mode, open] of [
       store.undo();
       await h.settle();
 
-      const replaced = asEdit(editor, () =>
+      const replaced = asTransaction(editor, () =>
         runBooleanCsg({ store, app: editor.document, target: a, source: b, op: "subtract", keepOriginals: false }),
       );
       for (let k = 0; k < 4; k++) {
@@ -361,7 +361,9 @@ for (const [mode, open] of [
       const a = addBox(h, "A");
       await h.settle();
 
-      const hull = asEdit(editor, () => runConvexHull({ store, app: editor.document, name: "A hull", sources: [a] }));
+      const hull = asTransaction(editor, () =>
+        runConvexHull({ store, app: editor.document, name: "A hull", sources: [a] }),
+      );
       await h.settle();
       const made = (await hull).item;
       await h.settle();
@@ -374,7 +376,7 @@ for (const [mode, open] of [
       store.undo();
       await h.settle();
 
-      const copied = asEdit(editor, async () => duplicateMesh(store, editor.document, a));
+      const copied = asTransaction(editor, async () => duplicateMesh(store, editor.document, a));
       await h.settle();
       const copy = await copied;
       expect(names(editor)).toEqual(["A", "A copy"]);
@@ -389,7 +391,9 @@ for (const [mode, open] of [
       store.undo();
       await h.settle();
 
-      const cut = asEdit(editor, () => runPlaneCut({ store, mesh: a.mesh, axis: "x", offset: 0, cap: true, keepSide: "+" }));
+      const cut = asTransaction(editor, () =>
+        runPlaneCut({ store, mesh: a.mesh, axis: "x", offset: 0, cap: true, keepSide: "+" }),
+      );
       for (let k = 0; k < 4; k++) {
         await h.settle();
       }
@@ -423,7 +427,7 @@ for (const [mode, open] of [
         preset: null,
       });
       await h.settle();
-      const failed = asEdit(editor, () =>
+      const failed = asTransaction(editor, () =>
         runBooleanCsg({ store, app: editor.document, target: a, source: open1, op: "union", keepOriginals: true }),
       );
       failed.catch(() => {});

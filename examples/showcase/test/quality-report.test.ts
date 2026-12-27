@@ -3,7 +3,6 @@
 // unit (a point split into x, y and z); the HTML with the panels' formatting,
 // its sections, and the mesh name escaped.
 import { describe, expect, it } from "vitest";
-import type { AnalysisSummary } from "../src/features/mesh-repair/ux/repair-summary";
 import type { ShownInspectMap } from "../src/features/inspect/ux/inspect-maps";
 import type { MeshInfo } from "../src/features/inspect/ux/object-info";
 import {
@@ -12,6 +11,7 @@ import {
   type QualityReportInput,
   qualityReportRows,
 } from "../src/features/inspect/ux/quality-report";
+import type { AnalysisSummary } from "../src/shared/domain/repair-metrics";
 import { formatArea, formatLength, formatVolume } from "../src/shared/ux/units";
 
 const INFO: MeshInfo = {

@@ -696,7 +696,7 @@ describe("Issue #195 Panel UI & Component Tests (JSDOM)", () => {
     store.setPlacement(item.mesh, { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [4, 5, 6] });
     store.select(item.mesh);
 
-    editor.commands.scene.duplicate.execute();
+    editor.commands.duplicate.execute();
     const items = editor.document.getSnapshot().items;
     expect(items.length).toBe(2);
     expect(items[1].name).toBe("Widget copy");
@@ -704,7 +704,7 @@ describe("Issue #195 Panel UI & Component Tests (JSDOM)", () => {
     expect(Array.from(scene.views(items[1].mesh).uvs()!)).toEqual(Array.from(scene.views(item.mesh).uvs()!));
 
     const firstTriBefore = Array.from(scene.views(items[1].mesh).indices().slice(0, 3));
-    expect(await editor.commands.scene.mirror.execute("y")).toBe(true);
+    expect(await editor.commands.mirror.execute("y")).toBe(true);
     const firstTriAfter = Array.from(scene.views(items[1].mesh).indices().slice(0, 3));
     expect(firstTriAfter).toEqual([firstTriBefore[0], firstTriBefore[2], firstTriBefore[1]]);
   });

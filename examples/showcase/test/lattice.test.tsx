@@ -1,4 +1,3 @@
-import type { Editor } from "../src/editor-core";
 // @vitest-environment jsdom
 // Lattice infill (#265): the settings, default lengths, options and lines, and
 // the wiring of the Modeling panel's section on a real Wasm Scene, SceneStore
@@ -13,7 +12,8 @@ import { act, createElement, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { init, Scene } from "../../../packages/fast-mesh-wasm/dist/web.js";
-import type { Item } from "../src/editor-core/state/types";
+import type { Editor } from "../src/editor-core";
+import type { Item } from "../src/editor-core/document/types";
 import { EditorProvider } from "../src/editor-core/react";
 import { LatticeSection } from "../src/features/mesh-edit/ui/LatticeSection";
 import { ModelingPanel } from "../src/features/mesh-edit/ui/ModelingPanel";
@@ -27,7 +27,7 @@ import {
   latticeOptions,
   latticeProblem,
 } from "../src/features/mesh-edit/ux/lattice";
-import { latticePreviewOf } from "../src/features/mesh-edit/ux/lattice-preview-state";
+import { LatticeTool } from "../src/features/mesh-edit/tools/lattice-tool";
 import { countLiveTriangles } from "../src/engine/ops/live-triangles";
 import { buildCommandPaletteItems } from "../src/shell/ux/command-registry";
 
@@ -178,7 +178,7 @@ function makeBox(h: number, inward = false): { positions: number[]; indices: num
 function harness(): { scene: Scene; store: SceneStore; editor: Editor } {
   const scene = new Scene();
   const store = createSceneStore(scene);
-  const { editor } = createTestEditor();
+  const { editor } = createTestEditor({ store });
   cleanups.push(() => {
     store.dispose();
     scene.free();
@@ -254,9 +254,13 @@ function section(store: SceneStore, editor: Editor) {
   return () => {
     const items = editor.document.getSnapshot().items;
     const activeItem = items.find((i) => i.mesh === store.getSnapshot().selection) ?? null;
-    return createElement(LatticeSection, { store, activeItem, units: "mm", disabled: false });
+    return createElement(LatticeSection, { activeItem, units: "mm", disabled: false, showHeading: false });
   };
 }
+
+/** The walls that show in a mesh. */
+const shown = (editor: Editor) => editor.toolbox.get(LatticeTool)!.getSnapshot().preview;
+const REPORT = '[data-tool-report="Fill with Lattice"]';
 
 /** Closed, manifold and free of self-intersections. */
 function expectClean(scene: Scene, mesh: MeshHandle): void {
@@ -286,8 +290,7 @@ describe("lattice section", () => {
 
     // The preview: the walls at the shell's inner face, and no change.
     await click($("[data-lattice-preview]"));
-    const preview = latticePreviewOf(editor);
-    const first = preview.getSnapshot();
+    const first = shown(editor);
     expect(first?.mesh).toBe(item.mesh);
     expect(first?.walls.indices.length).toBeGreaterThan(1000);
     expect(first?.walls.positions.every((c) => Math.abs(c) < 0.801)).toBe(true);
@@ -295,22 +298,22 @@ describe("lattice section", () => {
     expect(live(scene, item.mesh)).toBe(12);
     // It follows the settings.
     await click($('[data-lattice-kind="diamond"]'));
-    const second = preview.getSnapshot();
+    const second = shown(editor);
     expect(second).not.toBe(first);
     expect(second?.walls.indices.length).not.toBe(first?.walls.indices.length);
     // And goes when it is turned off.
     await click($("[data-lattice-preview]"));
-    expect(preview.getSnapshot()).toBeNull();
+    expect(shown(editor)).toBeNull();
     expect($("[data-lattice-preview-line]")).toBeNull();
 
     await click($("[data-lattice-preview]"));
-    expect(preview.getSnapshot()).not.toBeNull();
+    expect(shown(editor)).not.toBeNull();
     await click($("[data-lattice-run]"));
-    expect($("[data-lattice-report]")?.className).not.toContain("error");
-    expect(preview.getSnapshot()).toBeNull();
+    expect($(REPORT)?.className).not.toContain("error");
+    expect(shown(editor)).toBeNull();
     const triangles = live(scene, item.mesh) - 12;
     expect(triangles).toBeGreaterThan(1000);
-    expect($("[data-lattice-report]")?.textContent).toContain(
+    expect($(REPORT)?.textContent).toContain(
       `Block: Diamond lattice, ${triangles.toLocaleString("en")} triangles`,
     );
     expectClean(scene, item.mesh);
@@ -324,7 +327,7 @@ describe("lattice section", () => {
     await click($("[data-lattice-shell]"));
     expect($("[data-lattice-shell-thickness]")).toBeNull();
     await click($("[data-lattice-run]"));
-    expect($("[data-lattice-report]")?.textContent).toContain(
+    expect($(REPORT)?.textContent).toContain(
       `${live(scene, item.mesh).toLocaleString("en")} triangles`,
     );
     expectClean(scene, item.mesh);
@@ -351,7 +354,7 @@ describe("lattice section", () => {
     await click($("[data-lattice-shell]"));
     expect($("[data-lattice-plan]")?.textContent).toContain("Fills the cavity (3.38 mm³)");
     await click($("[data-lattice-run]"));
-    expect($("[data-lattice-report]")?.textContent).toContain("of the cavity is solid");
+    expect($(REPORT)?.textContent).toContain("of the cavity is solid");
     expectClean(scene, item.mesh);
 
     // A solid mesh has none.
@@ -368,7 +371,7 @@ describe("lattice section", () => {
     // Its preview says so too, and shows nothing.
     await click($("[data-lattice-preview]"));
     expect($("[data-lattice-preview-line]")?.textContent).toContain("no cavity");
-    expect(latticePreviewOf(editor).getSnapshot()).toBeNull();
+    expect(shown(editor)).toBeNull();
   });
 
   it("blocks a grid over the limit and bad lengths, and follows the mesh", async () => {
@@ -425,9 +428,9 @@ describe("lattice section", () => {
 
     // The panel goes, and the preview with it.
     await click($("[data-lattice-preview]"));
-    expect(latticePreviewOf(editor).getSnapshot()).not.toBeNull();
+    expect(shown(editor)).not.toBeNull();
     unmount();
-    expect(latticePreviewOf(editor).getSnapshot()).toBeNull();
+    expect(shown(editor)).toBeNull();
     await vi.advanceTimersByTimeAsync(500);
   });
 
@@ -439,7 +442,7 @@ describe("lattice section", () => {
     const { container } = mount(store, section(store, editor), editor);
     await rest();
     await click(container.querySelector("[data-lattice-run]"));
-    const report = container.querySelector("[data-lattice-report]");
+    const report = container.querySelector(REPORT);
     expect(report?.className).toContain("error");
     expect(report?.textContent).toContain("closed");
     expect(live(scene, item.mesh)).toBe(11);

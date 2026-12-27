@@ -20,6 +20,7 @@ import {
   HoverTip,
   ReliefDialog,
   TextDialog,
+  ViewportSelectionBar,
 } from "../../app/ui/feature-parts";
 import { coarsePointer, viewportHint } from "../../app/ux/viewport-hint";
 import { ViewportNavigationHud } from "../../features/view/ui/ViewCube";
@@ -37,7 +38,6 @@ import { ViewportColorbar } from "./ViewportColorbar";
 import { ViewportContextMenu } from "./ViewportContextMenu";
 import { ViewportHud } from "./ViewportHud";
 import { ViewportQuickBar } from "./ViewportQuickBar";
-import { ViewportSelectionBar } from "./ViewportSelectionBar";
 import "./mesh-editor.css";
 
 export function MeshEditorWorkspace(props: EditorContextProps) {
@@ -278,8 +278,8 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
               onOpenTool={(tool) => openToolForTargets(tool, vpMenu.targets)}
               onCreateAnalyzeGroup={() => {
                 const members = vpMenu.targets.map((t) => t.mesh);
-                editor.edits.whenIdle(() => {
-                  const name = editor.commands.scene.createAnalyzeGroup.execute(members);
+                editor.transactions.whenIdle(() => {
+                  const name = editor.commands.createAnalyzeGroup.execute(members);
                   if (name !== undefined) {
                     view.showToast(`Created analyze group "${name}"`, "success");
                   }
@@ -298,7 +298,7 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
               }}
               onIsolate={(targets) => {
                 if (editor.runner.busy) return;
-                editor.commands.scene.isolate.execute(targets.map((t) => t.mesh));
+                editor.commands.isolate.execute(targets.map((t) => t.mesh));
                 view.showToast(
                   targets.length === 1 ? `Isolated "${targets[0].name}"` : `Isolated ${targets.length} meshes`,
                   "info",
@@ -306,7 +306,7 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
               }}
               onShowAll={() => {
                 if (editor.runner.busy) return;
-                editor.commands.scene.showAll.execute();
+                editor.commands.showAll.execute();
                 view.showToast("All meshes visible", "info");
               }}
               onHide={(targets) => {
@@ -319,35 +319,29 @@ export function MeshEditorWorkspace(props: EditorContextProps) {
                 );
               }}
               onToggleLocked={(targets, locked) => {
-                editor.commands.scene.setLocked.execute(
+                editor.commands.setLocked.execute(
                   locked,
                   targets.map((t) => t.mesh),
                 );
                 view.showToast(locked ? "Locked" : "Unlocked", "info");
               }}
               onDuplicate={(item) =>
-                editor.edits.whenIdle(() => {
-                  if (editor.commands.scene.duplicate.execute(item.mesh) !== undefined) {
+                editor.transactions.whenIdle(() => {
+                  if (editor.commands.duplicate.execute(item.mesh) !== undefined) {
                     view.showToast(`Duplicated "${item.name}"`, "success");
                   }
                 })
               }
-              onMirror={(item) => {
-                const prevError = editor.runner.getSnapshot().lastError;
-                void editor.commands.scene.mirror.execute("x", item.mesh).then((ok) => {
+              onMirror={(item) =>
+                void editor.commands.mirror.execute("x", item.mesh).then((ok) => {
                   if (ok === true) {
                     view.showToast(`Mirrored "${item.name}" across X (Ctrl+Z to undo)`, "success");
-                    return;
                   }
-                  const nextError = editor.runner.getSnapshot().lastError;
-                  if (nextError !== null && nextError !== prevError && nextError.id === "scene:mirror") {
-                    view.showToast(`Mirror failed: ${nextError.message}`, "warn");
-                  }
-                });
-              }}
+                })
+              }
               onRemove={(targets) =>
-                editor.edits.whenIdle(() => {
-                  const removed = editor.commands.scene.remove.execute(targets.map((t) => t.mesh));
+                editor.transactions.whenIdle(() => {
+                  const removed = editor.commands.remove.execute(targets.map((t) => t.mesh));
                   if (removed !== undefined && removed.length > 0) {
                     const what = removed.length === 1 ? `"${removed[0].name}"` : `${removed.length} meshes`;
                     view.showToast(`Removed ${what} (Ctrl+Z to undo)`, "info");

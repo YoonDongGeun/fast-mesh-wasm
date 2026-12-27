@@ -2,7 +2,7 @@
 // the page), read in the image Worker; the relief's settings, which a height
 // map's JSON fills in; the live preview, a coarse relief generated in the
 // scene's Worker once edits settle; and Create, which samples the image in
-// full, adds the relief as one edit, selects it and closes the dialog.
+// full, adds the relief, selects it and closes the dialog.
 import { useScene } from "fast-mesh-wasm/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -13,11 +13,11 @@ import {
   useTool,
   useView,
 } from "../../../editor-core/react";
-import { generateRelief, runAddRelief } from "../../../engine/workbench-ops";
+import { generateRelief } from "../../../engine/workbench-ops";
 import { type HeightImageInfo, parseHeightMapFile } from "../../../io/height-image";
 import { closeHeightImage, heightImageGrid, openHeightImage } from "../../../io/height-image-client";
 import type { Vec3 } from "../../../io/mesh-data";
-import { ADD_MESH, defaultBaseSize, PREVIEW_DEBOUNCE_MS, uniqueName } from "../../../engine/ops/create-mesh";
+import { defaultBaseSize, PREVIEW_DEBOUNCE_MS, uniqueName } from "../../../engine/ops/create-mesh";
 import type { ShapePreview } from "../../../shared/domain/shape-preview";
 import { eulerDegToMat3 } from "../../transform/ux/transform-math";
 import {
@@ -57,9 +57,11 @@ function withComponent(v: Vec3, axis: number, value: number): Vec3 {
 
 export function useReliefTool() {
   const editor = useEditor();
-  const { busy, activeLabel } = useCommandRunner();
+  const { busy, activeId } = useCommandRunner();
   const store = useScene();
   const tool = useTool(ReliefTool);
+  /** Why the last Create came to nothing. */
+  const failure = useStoreSlice(tool, (s) => (s.report?.error ? s.report.text : null));
   const units = useView((s) => s.units);
   const items = useDocument((s) => s.items);
   const files = useStoreSlice(tool, (s) => s.files);
@@ -168,6 +170,7 @@ export function useReliefTool() {
       return;
     }
     setError(null);
+    tool.clearReport();
     let stale = false;
     const timer = setTimeout(() => {
       const { w, h, pixelSize } = reliefGrid(params, image, PREVIEW_SAMPLES);
@@ -191,7 +194,7 @@ export function useReliefTool() {
       clearTimeout(timer);
     };
     // `image` and `params` are what `key` spells.
-  }, [store, key, problem]);
+  }, [store, tool, key, problem]);
 
   // The last generated relief stays up while the next one is made.
   const shown = image !== null && problem === null ? (preview?.mesh ?? null) : null;
@@ -206,34 +209,30 @@ export function useReliefTool() {
     if (image === null || params === null || problem !== null || reading) {
       return;
     }
-    setError(null);
     const { life } = tool;
-    const named = name.trim() === "" ? "Relief" : name.trim();
-    const onError = (e: unknown) => setError(message(e));
     const { w, h, pixelSize } = reliefGrid(params, image);
-    // Asked for at once: the image goes with the dialog, which may be closed while the command waits.
-    const sampled = heightImageGrid(image.id, w, h, { scale: params.maxHeight, invert: params.invert });
-    sampled.catch(() => {});
-    const added = await editor.runner.run({ label: ADD_MESH, detail: named, changes: [], onError }, async () =>
-      runAddRelief({
-        store,
-        app: editor.document,
-        name: named,
-        field: { heights: await sampled, width: w, height: h, pixelSize, base: params.base },
-        placement: { rotation: eulerDegToMat3(rotationDeg), translation: centre },
-      }),
+    const field = heightImageGrid(image.id, w, h, { scale: params.maxHeight, invert: params.invert }).then(
+      (heights) => ({ heights, width: w, height: h, pixelSize, base: params.base }),
     );
+    // The command says so, if it gets to run.
+    field.catch(() => {});
+    const added = await tool.commands.create.execute({
+      name: name.trim() === "" ? "Relief" : name.trim(),
+      field,
+      placement: { rotation: eulerDegToMat3(rotationDeg), translation: centre },
+    });
     if (added !== undefined && !life.aborted) {
       editor.closeTool();
     }
   };
 
   const pending = image !== null && problem === null && preview?.key !== key;
+  const wrong = problem ?? error ?? failure;
   let status: { text: string; problem: boolean };
   if (reading) {
     status = { text: "Reading the image…", problem: false };
-  } else if (problem !== null || error !== null) {
-    status = { text: (problem ?? error) as string, problem: true };
+  } else if (wrong !== null) {
+    status = { text: wrong, problem: true };
   } else if (image === null || params === null) {
     status = { text: "Choose an image, or drop one on the page.", problem: false };
   } else {
@@ -261,7 +260,7 @@ export function useReliefTool() {
     status,
     ready: image !== null && params !== null && problem === null && !reading,
     busy,
-    creating: activeLabel === ADD_MESH,
+    creating: activeId === tool.commands.create.id,
     /** Takes the files of a file input: an image, and the JSON that may come with it. */
     pick: (picked: Iterable<File>) => {
       const { relief } = splitReliefFiles(picked);

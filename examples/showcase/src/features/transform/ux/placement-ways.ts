@@ -48,7 +48,7 @@ export const PLACEMENT_WAYS: Readonly<Record<PlacementWayId, PlacementWay>> = {
     groups: [0],
     prompt: () => "Click the face to lay the mesh on",
     place: (mesh, [face], { up }) => layFlat(mesh, face.normal, up),
-    report: ({ up }) => `Laid flat on ${up.toUpperCase()} = 0`,
+    report: ({ up }) => `Rests on ${up.toUpperCase()} = 0`,
   },
   alignPoints: {
     label: "Align to Axis",
@@ -56,14 +56,14 @@ export const PLACEMENT_WAYS: Readonly<Record<PlacementWayId, PlacementWay>> = {
     prompt: (done, { target }) =>
       `Click point ${done + 1} of 2: the direction from the first to the second turns onto ${target.toUpperCase()}`,
     place: (mesh, [from, to], { target }) => alignToAxis(mesh, sub(to.point, from.point), target),
-    report: ({ target }) => `Direction aligned to ${target.toUpperCase()}`,
+    report: ({ target }) => `The direction is along ${target.toUpperCase()}`,
   },
   alignFace: {
     label: "Align to Axis",
     groups: [0],
     prompt: (_done, { target }) => `Click a face: its normal turns onto ${target.toUpperCase()}`,
     place: (mesh, [face], { target }) => alignToAxis(mesh, face.normal, target),
-    report: ({ target }) => `Face normal aligned to ${target.toUpperCase()}`,
+    report: ({ target }) => `The face's normal is along ${target.toUpperCase()}`,
   },
   datum321: {
     label: "3-2-1 Alignment",
@@ -78,6 +78,6 @@ export const PLACEMENT_WAYS: Readonly<Record<PlacementWayId, PlacementWay>> = {
       const [a, b, c, from, to, origin] = spots.map((spot) => spot.point);
       return datumAlign(mesh, { plane: [a, b, c], line: [from, to], origin }, up);
     },
-    report: () => "3-2-1 alignment applied",
+    report: () => "The datum is at the origin",
   },
 };

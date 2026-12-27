@@ -2,29 +2,40 @@
 // onto a surface where it is clicked. Its settings stay as they were left, and
 // so does the text, which is also what the Text dialog writes.
 import type { MeshHandle } from "fast-mesh-wasm";
-import type { Item } from "../../../editor-core/document/types";
 import type { Editor } from "../../../editor-core/editor";
-import { ShowcaseTool } from "../../../editor-core/showcase-tool";
-import type { SurfacePoint } from "../ux/surface-orientation";
+import { EditorTool } from "../../../editor-core/editor-tool";
 import { DEFAULT_STAMP, executePlaceStampAtHit, type StampParams } from "../ux/surface-stamp";
 import type { TextParams } from "../ux/text-params";
-import { SurfaceClickTool } from "./surface-click-tool";
+import { type SurfaceClick, SurfaceClickTool } from "./surface-click-tool";
 
 /** The two ways a text goes onto a surface: out of it, or into it. */
 export type TextStampMode = "embedUnion" | "engraveSubtract";
 
-export class StampTool extends ShowcaseTool<StampParams> {
+export class StampTool extends EditorTool<StampParams> {
   readonly id = "stamp";
   readonly place = new SurfaceClickTool(this.editor, {
     id: "placeStamp",
     hint: "Click mesh surface to align and place stamp · Esc disarms",
-    press: (item, at) => void this.#press(item, at),
+    press: (click) => void this.commands.stamp.execute(click),
     skips: (mesh) => {
       const { stampSource, stampMesh } = this.getSnapshot();
       return stampSource === "sceneMesh" && mesh === stampMesh;
     },
   });
   override readonly subTools = [this.place];
+  override readonly commands = {
+    /** Where a surface was clicked. */
+    stamp: this.command({
+      label: "Surface Stamp",
+      on: (_params, click?: SurfaceClick) => click ?? null,
+      changes: ({ item }, { mode }) => (mode === "keepSeparate" ? [] : [item]),
+      run: async ({ item: { mesh, name }, at }, params) => {
+        const { store, document: app } = this.editor;
+        const { point: hitPoint, normal: hitNormal } = at();
+        await executePlaceStampAtHit({ store, app, target: mesh, targetName: name, hitPoint, hitNormal, params });
+      },
+    }),
+  };
 
   constructor(editor: Editor) {
     super(editor, DEFAULT_STAMP);
@@ -61,17 +72,5 @@ export class StampTool extends ShowcaseTool<StampParams> {
   placeText(mode: TextStampMode): void {
     this.patch({ stampSource: "text", mode, conformToSurface: true });
     this.editor.openTool("stamp", "placeStamp");
-  }
-
-  async #press({ mesh, name }: Item, where: () => SurfacePoint): Promise<void> {
-    const { document, runner, store } = this.editor;
-    const params = this.getSnapshot();
-    const changes = params.mode === "keepSeparate" ? [] : [mesh];
-    await runner.run({ label: "Surface Stamp", detail: name, changes }, async () => {
-      const { point, normal } = where();
-      const targetName = document.itemOf(mesh)?.name ?? name;
-      const at = { target: mesh, targetName, hitPoint: point, hitNormal: normal };
-      await executePlaceStampAtHit({ store, app: document, ...at, params });
-    });
   }
 }

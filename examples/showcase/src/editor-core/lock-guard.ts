@@ -1,8 +1,8 @@
-// What a lock holds (#235): an edit that would reshape, move or remove a locked
+// What a lock holds (#235): a transaction that would reshape, move or remove a locked
 // mesh does not open, and the user is told why. It is decided here alone, by the
-// meshes that each edit says it changes. A command asks `mayChange` only to say
+// meshes that each one says it changes. A command asks `mayChange` only to say
 // whether its button is of any use.
-import type { EditOptions } from "fast-mesh-wasm/editor";
+import type { TransactionOptions } from "fast-mesh-wasm/editor";
 import type { EditorDocument, Item } from "./document/editor-document";
 import type { EditorView } from "./state/editor-view";
 
@@ -12,7 +12,7 @@ export function mayChange(...items: readonly (Item | null | undefined)[]): boole
 }
 
 /** The editor's answer to `mayEdit`. */
-export function lockGuard(doc: EditorDocument, view: EditorView): (options: EditOptions) => boolean {
+export function lockGuard(doc: EditorDocument, view: EditorView): (options: TransactionOptions) => boolean {
   return ({ changes = [] }) => {
     const held = changes.flatMap((mesh) => doc.itemOf(mesh) ?? []).filter((item) => item.locked);
     if (held.length === 0) {

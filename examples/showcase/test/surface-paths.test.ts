@@ -49,13 +49,13 @@ import {
   polylineLength,
   slowMethodNote,
   startPath,
+  surfaceChanged,
   type SurfacePath,
   type SurfacePick,
-  surfacePicksChanged,
   traceLeg,
   undoPathPoint,
 } from "../src/features/inspect/ux/surface-paths";
-import { asEdit, createTestEditor } from "./helpers/editor-harness";
+import { asTransaction, createTestEditor } from "./helpers/editor-harness";
 
 beforeAll(async () => {
   await init();
@@ -183,11 +183,11 @@ function asyncScene(scene: Scene): SceneLike {
   } as unknown as SceneLike;
 }
 
-/** Trim and Split as the panel's buttons run them: one edit. */
+/** Trim and Split as the panel's buttons run them: one transaction. */
 const trimmed = (editor: Editor, item: Item, path: SurfacePath | null, keep: "inside" | "outside") =>
-  asEdit(editor, () => trimAlongPath(editor.store, item.mesh, path, keep));
+  asTransaction(editor, () => trimAlongPath(editor.store, item.mesh, path, keep));
 const splitUp = (editor: Editor, item: Item, path: SurfacePath) =>
-  asEdit(editor, () => splitAlongPath(editor.store, editor, item, path));
+  asTransaction(editor, () => splitAlongPath(editor.store, editor, item, path));
 
 describe("picks", () => {
   it("snap_to_the_hit_triangle's_nearest_vertex_in_world_coordinates", () => {
@@ -392,24 +392,24 @@ describe("scene changes", () => {
   });
 
   it("shape_placement_and_removal_clear_the_picks", () => {
-    expect(surfacePicksChanged([change(mesh, { positions: [[0, 3]] })], mesh)).toBe(true);
-    expect(surfacePicksChanged([change(mesh, { indices: "all" })], mesh)).toBe(true);
-    expect(surfacePicksChanged([change(mesh, { placementChanged: true })], mesh)).toBe(true);
-    expect(surfacePicksChanged([change(mesh, { capacityChanged: true })], mesh)).toBe(true);
-    expect(surfacePicksChanged([change(mesh, { removed: true })], mesh)).toBe(true);
+    expect(surfaceChanged([change(mesh, { positions: [[0, 3]] })], mesh)).toBe(true);
+    expect(surfaceChanged([change(mesh, { indices: "all" })], mesh)).toBe(true);
+    expect(surfaceChanged([change(mesh, { placementChanged: true })], mesh)).toBe(true);
+    expect(surfaceChanged([change(mesh, { capacityChanged: true })], mesh)).toBe(true);
+    expect(surfaceChanged([change(mesh, { removed: true })], mesh)).toBe(true);
   });
 
   it("colours_and_other_meshes_do_not", () => {
-    expect(surfacePicksChanged([], mesh)).toBe(false);
-    expect(surfacePicksChanged([change(mesh, { colors: "all", normals: "all" })], mesh)).toBe(false);
-    expect(surfacePicksChanged([change(other, { positions: "all", removed: true })], mesh)).toBe(false);
+    expect(surfaceChanged([], mesh)).toBe(false);
+    expect(surfaceChanged([change(mesh, { colors: "all", normals: "all" })], mesh)).toBe(false);
+    expect(surfaceChanged([change(other, { positions: "all", removed: true })], mesh)).toBe(false);
   });
 
   it("the_queries_record_no_change", async () => {
     const { scene, store, item } = setup();
     await loopThrough(store, item.mesh, capDirections(), "dijkstra");
     await runGeodesicMap(scene, { mesh: item.mesh, sources: [0], method: "heatMethod" });
-    expect(surfacePicksChanged(scene.commitFrame(), item.mesh)).toBe(false);
+    expect(surfaceChanged(scene.commitFrame(), item.mesh)).toBe(false);
   });
 });
 

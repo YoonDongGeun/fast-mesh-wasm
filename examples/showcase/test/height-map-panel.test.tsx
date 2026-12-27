@@ -158,7 +158,9 @@ async function bytesOf(blob: NodeBlob): Promise<Uint8Array> {
 }
 
 describe("export panel", () => {
-  const panel = (_app: Editor, scene: Scene) => [createElement(ExportPanel, { scene: scene as never, key: "e" })];
+  const panel = () => [createElement(ExportPanel, { key: "e" })];
+  /** What came of the export. */
+  const report = (c: HTMLElement) => q(c, '[data-tool-report="Export Height Map"]').textContent;
 
   it("exports the picked mesh as a 16-bit PNG and its JSON", async () => {
     const files = captureDownloads();
@@ -174,9 +176,7 @@ describe("export panel", () => {
     const doc = JSON.parse(Buffer.from(await bytesOf(files[1].blob)).toString("utf8")) as Record<string, unknown>;
     expect(doc).toMatchObject({ image: "Block-height-map.png", pixelSize: 0.125, heightRange: 1, meshes: ["Block"] });
     await vi.waitFor(() =>
-      expect(q(container, "[data-height-map-status]").textContent).toBe(
-        "32 × 16 px · 0.125 mm per pixel · heights 0 to 1 mm",
-      ),
+      expect(report(container)).toBe("Export Height Map: 32 × 16 px · 0.125 mm per pixel · heights 0 to 1 mm"),
     );
     expect(q<HTMLButtonElement>(container, '[data-action="export-height-map"]').disabled).toBe(false);
   });
@@ -203,7 +203,7 @@ describe("export panel", () => {
     expect(png.samples[0]).toBe(Math.round(0.2 * MAX_CODE));
     // The lowest above the highest: refused, with the reason.
     await act(async () => type(q<HTMLInputElement>(container, '[data-height-map="low"]'), "5"));
-    expect(q(container, "[data-height-map-status]").textContent).toMatch(/lowest height must be below/);
+    expect(q(container, "[data-height-map-problem]").textContent).toMatch(/lowest height must be below/);
     expect(q<HTMLButtonElement>(container, '[data-action="export-height-map"]').disabled).toBe(true);
     // Another view starts over from the meshes' own range.
     await act(async () => choose(q<HTMLSelectElement>(container, '[data-height-map="view"]'), "left"));
@@ -234,7 +234,7 @@ describe("export panel", () => {
 
     await act(async () => choose(q<HTMLSelectElement>(container, '[data-height-map="view"]'), "camera"));
     await act(async () => q<HTMLButtonElement>(container, '[data-action="export-height-map"]').click());
-    await vi.waitFor(() => expect(q(container, "[data-height-map-status]").textContent).toMatch(/no camera/));
+    await vi.waitFor(() => expect(report(container)).toMatch(/no camera/));
     expect(files).toHaveLength(2);
     expect(editor.document.getSnapshot().items).toHaveLength(3);
   });
@@ -413,7 +413,7 @@ describe("image to relief dialog", () => {
       panelOf(container).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     });
     expect(editor.toolbox.getSnapshot().tool).toBeNull();
-    expect(relief(editor)).toEqual({ files: null, preview: null });
+    expect(relief(editor)).toEqual({ files: null, preview: null, report: null });
     expect(editor.document.getSnapshot().items).toHaveLength(0);
   });
 

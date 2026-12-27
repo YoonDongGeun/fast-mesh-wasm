@@ -3,7 +3,7 @@
 // settings or the shape of the mesh change; what shows is what a split makes.
 import type { MeshChange } from "fast-mesh-wasm";
 import type { TapSample, ToolInput } from "fast-mesh-wasm/editor";
-import { ShowcaseTool } from "../../../editor-core/showcase-tool";
+import { EditorTool } from "../../../editor-core/editor-tool";
 import { localHitPoint, nearestCorner } from "../../../engine/ops/surface-raycast";
 import {
   executeSeedSplit,
@@ -46,10 +46,36 @@ function changesShape(change: MeshChange): boolean {
   return change.capacityChanged || change.positions.length > 0 || change.indices.length > 0;
 }
 
-export class SeedSplitTool extends ShowcaseTool<SeedSplitState> {
+export class SeedSplitTool extends EditorTool<SeedSplitState> {
   readonly id = "seeds";
   override readonly viewport = { takesClicks: true, hidesGizmo: true, crosshair: true };
   override readonly input: ToolInput = { onTap: (sample) => this.#click(sample) };
+  override readonly commands = {
+    /** Makes a mesh of each part, once there are two. */
+    split: this.command({
+      label: "Segment Split",
+      on: ({ parts }) => {
+        const { item } = this.#tool;
+        const isReady = item !== null && parts !== null && partCount(parts) >= 2;
+        return isReady ? { item, parts, shape: this.#partsShape } : null;
+      },
+      labelFor: ({ parts }) => seedSplitLabel(partCount(parts)),
+      changes: ({ item }, { keepOriginal }) => (keepOriginal ? [] : [item]),
+      run: async ({ item, parts: { seeds, labels }, shape }, { keepOriginal }) => {
+        if (shape !== this.#shape) {
+          throw new Error("the mesh has changed since its segments were worked out");
+        }
+        const { store, document: app, view } = this.editor;
+        const made = await executeSeedSplit({ store, app, item, seeds, labels, keepOriginal });
+        if (this.getSnapshot().seeds === seeds) {
+          this.clear();
+        }
+        const text = `Split into ${made.length} segments`;
+        view.showToast(`${text} (Ctrl+Z to undo)`, "success");
+        return { text: `${text} (${made.map(({ name }) => name).join(", ")})` };
+      },
+    }),
+  };
   readonly #tool: SegmentCutTool;
   #nextId = 1;
   /** Counts the shapes the mesh has had while it has seeds. */
@@ -109,11 +135,10 @@ export class SeedSplitTool extends ShowcaseTool<SeedSplitState> {
   /** Selects the faces of a seed's part. */
   selectFaces(id: number): void {
     const { document, view } = this.editor;
-    const { mesh } = this.#tool.getSnapshot();
-    const item = mesh === null ? undefined : document.itemOf(mesh);
+    const { item } = this.#tool;
     const { parts } = this.getSnapshot();
     const k = parts?.seeds.findIndex((seed) => seed.id === id) ?? -1;
-    if (item === undefined || parts === null || k < 0 || this.#partsShape !== this.#shape) {
+    if (item === null || parts === null || k < 0 || this.#partsShape !== this.#shape) {
       return;
     }
     const faces: number[] = [];
@@ -124,31 +149,6 @@ export class SeedSplitTool extends ShowcaseTool<SeedSplitState> {
     });
     document.setSelectedFaces(item.id, Uint32Array.from(faces));
     view.showToast(`Selected ${faces.length.toLocaleString()} faces from Segment ${k + 1}`, "info");
-  }
-
-  /** Makes a mesh of each part, if there are two and more. */
-  async split(): Promise<void> {
-    const { store, document: app } = this.editor;
-    const { parts, keepOriginal } = this.getSnapshot();
-    const shape = this.#partsShape;
-    if (parts === null || partCount(parts) < 2) {
-      return;
-    }
-    const { seeds, labels } = parts;
-    const step = { label: seedSplitLabel(partCount(parts)), failed: "Segment split failed", keepsMesh: keepOriginal };
-    const made = await this.#tool.cut(step, async (item) => {
-      if (shape !== this.#shape) {
-        throw new Error("the mesh has changed since its segments were worked out");
-      }
-      return executeSeedSplit({ store, app, item, seeds, labels, keepOriginal });
-    });
-    if (made === undefined) {
-      return;
-    }
-    if (this.getSnapshot().seeds === seeds) {
-      this.clear();
-    }
-    this.#tool.succeed(`Split into ${made.length} segments`, ` (${made.map((item) => item.name).join(", ")})`);
   }
 
   /** Works out the parts, if those on show are of something else and the panel is open on them. */
@@ -183,7 +183,8 @@ export class SeedSplitTool extends ShowcaseTool<SeedSplitState> {
     };
     work().catch((err: unknown) => {
       if (basis === this.#basis) {
-        this.#tool.fail("Preview failed", err);
+        const text = err instanceof Error ? err.message : String(err);
+        this.patch({ report: { label: "Preview", text, error: true, mesh } });
       }
     });
   }

@@ -1,26 +1,20 @@
 // The distance map in the Metrology panel (#252): how to measure, the sources,
 // and the map's legend, readout and iso-lines. `DistanceMapTool` takes the clicks.
-import type { Item } from "../../../editor-core/document/types";
-import { useDocument, useEditor, useStoreSlice, useSubTool, useTool } from "../../../editor-core/react";
+import { useEditor, useSelectedItem, useStoreSlice, useSubTool, useTool, useToolPanel, useView } from "../../../editor-core/react";
 import { LengthInput } from "../../../shared/ui/LengthInput";
-import type { LengthUnit } from "../../../shared/ux/units";
 import { InspectMetrologyTool } from "../tools/inspect-metrology-tool";
 import { geodesicLegend, geodesicReadoutLines } from "../ux/geodesic-map";
 import { GEODESIC_METHODS, slowMethodNote } from "../ux/surface-paths";
 import { FieldLegend } from "./FieldLegend";
 
-export function DistanceMapControls(props: {
-  /** The selected mesh, which the clicks go to. */
-  item: Item | null;
-  unit: LengthUnit;
-}) {
-  const { item, unit } = props;
+export function DistanceMapControls() {
   const editor = useEditor();
   const metrology = useTool(InspectMetrologyTool);
   const method = useStoreSlice(metrology, (s) => s.method);
   const tool = metrology.sources;
-  const { sources, busy, error, iso } = useStoreSlice(tool, (s) => s);
-  useDocument((s) => s.surfaceFieldValues); // Another colouring may take the map's place.
+  const { sources, busy, error, iso } = useToolPanel(tool);
+  const item = useSelectedItem(); // Which the clicks go to.
+  const unit = useView((s) => s.units);
   const picking = useSubTool("inspectMetrology") === "sources";
   const { shown } = tool;
   const legend = shown === null ? null : geodesicLegend(shown, unit);

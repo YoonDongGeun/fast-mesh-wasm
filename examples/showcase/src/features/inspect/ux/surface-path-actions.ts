@@ -1,4 +1,4 @@
-// Cutting a mesh along a closed path (#252), each inside the caller's edit.
+// Cutting a mesh along a closed path (#252), each inside the caller's transaction.
 //
 // Trim deletes one side of the loop (`boolean.trimByCurve`). Split keeps both
 // sides: it adds a copy of the mesh, trims the mesh to the outside and the copy
@@ -72,8 +72,8 @@ export interface PathTrimResult {
  * Trims `mesh` along the closed `path`, keeping `keep`. Of the part the loop
  * is on, the inside is the side away from its open edges, or on a closed part
  * the side with the smaller area. Other parts stay. A loop that cuts nothing
- * away throws {@link NO_CUT_MESSAGE}, its imprint in the mesh: run it in an
- * edit, which takes that back.
+ * away throws {@link NO_CUT_MESSAGE}, its imprint in the mesh: run it in a
+ * transaction, which takes that back.
  */
 export async function trimAlongPath(
   store: SceneStore,
@@ -160,7 +160,7 @@ export interface PathSplitResult {
  * outside (and every part the loop is not on), a new mesh named `<name> inside`
  * (listed once both are cut) holds the inside, with the origin, placement and
  * UVs it had there. A loop that cuts nothing away throws {@link NO_CUT_MESSAGE},
- * with the new mesh in the scene: run it in an edit, which takes that back.
+ * with the new mesh in the scene: run it in a transaction, which takes that back.
  */
 export async function splitAlongPath(
   store: SceneStore,

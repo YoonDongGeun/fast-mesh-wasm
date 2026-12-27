@@ -30,7 +30,7 @@ import { MetrologyPanel } from "../src/features/inspect/ui/MetrologyPanel";
 import { SectionPanel } from "../src/features/inspect/ui/SectionPanel";
 import { EditorProvider } from "../src/editor-core/react";
 import { createTestEditor } from "./helpers/editor-harness";
-import { exportContourSlicesDxf } from "../src/editor-core/commands/inspect";
+import { exportContourSlicesDxf } from "../src/features/inspect/ux/contours";
 import { PointsPanel } from "../src/features/points/ui/PointsPanel";
 import {
   computePointCloudBounds,
@@ -384,15 +384,11 @@ describe("#234 PointsPanel parsing, sampling, filtering & surface reconstruction
     expect(bounds!.min[0]).toBeLessThan(0);
     expect(bounds!.max[0]).toBeGreaterThan(0);
 
-    editor.document.setMetrology({
-      pointCloud: withNormals,
-      showPointCloudOverlay: true,
-      pointCloudReport: `Ready (${withNormals.count} points)`,
-    });
+    editor.document.setMetrology({ pointCloud: withNormals, showPointCloudOverlay: true });
 
     // Render PointsPanel HTML before & after reconstruction
     const htmlWithCloud = renderToStaticMarkup(
-      createElement(EditorProvider, { editor }, createElement(PointsPanel, { store })),
+      createElement(EditorProvider, { editor }, createElement(PointsPanel)),
     );
     expect(htmlWithCloud).toContain("data-points-panel");
     expect(htmlWithCloud).toContain('data-action="points-sample-mesh"');

@@ -1,7 +1,7 @@
 // Single source of truth for document metadata and all per-mesh derived state:
 // items, mesh groups, multi-selection, sculpt mask, polylines, collision/group pairs
 // and rule, repair analysis, symmetry plane, surfaceField (+ overlay values, activeField, lastFieldSummary),
-// metrology (all 8 fields), boolPair, alignPair, ruler, section plane and clip box.
+// metrology, alignPair, ruler, section plane and clip box.
 // Removing a mesh clears every dependent handle atomically in ONE state notification.
 // Zero React, Three.js, DOM, `features/`, `viewport/`, `shell/`, or `app/` imports.
 import type { CollisionRule, MeshHandle } from "fast-mesh-wasm";
@@ -48,7 +48,6 @@ import type {
   ActiveColorbarLegend,
   ActiveSurfaceFieldRef,
   AlignPair,
-  BoolPair,
   ClipBox,
   CollisionPair,
   DocumentMetrologyState,
@@ -64,7 +63,6 @@ import type {
 export type {
   ActiveSurfaceFieldRef,
   AlignPair,
-  BoolPair,
   CollisionPair,
   DocumentMetrologyState,
   EditorDocumentSnapshot,
@@ -87,10 +85,8 @@ export function createInitialMetrologyState(): DocumentMetrologyState {
     showPrimitiveOverlay: false,
     contourSlices: null,
     showContoursOverlay: false,
-    measure: null,
     pointCloud: null,
     showPointCloudOverlay: false,
-    pointCloudReport: null,
   };
 }
 
@@ -124,7 +120,6 @@ export function createInitialEditorDocument(): EditorDocumentSnapshot {
     activeField: EMPTY_ACTIVE_FIELD,
     lastFieldSummary: null,
     metrology: createInitialMetrologyState(),
-    boolPair: { target: null, source: null },
     alignPair: { moving: null, fixed: null },
     ruler: null,
     inspectSection: null,
@@ -181,14 +176,12 @@ function computeRemovedDependentsPatch(
   const m = snap.metrology;
   const clearFitted = m.fittedPrimitive?.mesh === mesh;
   const clearContours = m.contourSlices?.mesh === mesh;
-  const clearMeasure = m.measure?.mesh === mesh;
   const metrology =
-    clearFitted || clearContours || clearMeasure
+    clearFitted || clearContours
       ? {
           ...m,
           ...(clearFitted ? { fittedPrimitive: null } : {}),
           ...(clearContours ? { contourSlices: null } : {}),
-          ...(clearMeasure ? { measure: null } : {}),
         }
       : m;
 
@@ -203,13 +196,6 @@ function computeRemovedDependentsPatch(
     activeField: fieldInvalidated ? EMPTY_ACTIVE_FIELD : af,
     lastFieldSummary: fieldInvalidated ? null : snap.lastFieldSummary,
     metrology,
-    boolPair:
-      snap.boolPair.target === mesh || snap.boolPair.source === mesh
-        ? {
-            target: snap.boolPair.target === mesh ? null : snap.boolPair.target,
-            source: snap.boolPair.source === mesh ? null : snap.boolPair.source,
-          }
-        : snap.boolPair,
     alignPair:
       snap.alignPair.moving === mesh || snap.alignPair.fixed === mesh
         ? {
@@ -581,6 +567,15 @@ export class EditorDocument extends ExternalStore<EditorDocumentSnapshot> {
     this.#setPolylines(polylines, select);
   }
 
+  /** Removes polylines, as part of the transaction there is; when none of them is there, nothing changes. */
+  removePolylines(store: SceneStore, ids: readonly number[]): void {
+    const { polylines } = this.getSnapshot();
+    const left = polylines.filter((p) => !ids.includes(p.id));
+    if (left.length < polylines.length) {
+      this.editPolylines(store, left);
+    }
+  }
+
   resetPolylines(polylines: readonly Polyline[]): void {
     this.#polylineHistory.reset();
     this.#setPolylines(polylines, []);
@@ -683,10 +678,6 @@ export class EditorDocument extends ExternalStore<EditorDocumentSnapshot> {
     if (fit?.mesh === mesh) {
       this.setMetrology({ fittedPrimitive: { ...fitAt(fit, from), matrix: to } });
     }
-  }
-
-  setBoolPair(patch: Partial<BoolPair>): void {
-    this.patch({ boolPair: { ...this.getSnapshot().boolPair, ...patch } });
   }
 
   setAlignPair(patch: Partial<AlignPair>): void {

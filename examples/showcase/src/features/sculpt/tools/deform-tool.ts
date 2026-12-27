@@ -2,15 +2,16 @@
 // points that are pulled while others hold still (ARAP), by a force at a point
 // (Kelvinlet), or as cloth (XPBD). The panel's buttons do it by numbers, the
 // sub-tools by a drag in the viewport; both by the same settings, and by what is
-// set up on the mesh. What is protected stays where it is. Each is one edit.
+// set up on the mesh. What is protected stays where it is. Each is one transaction.
 import type { FreeformProtection, FreeformReport, MeshHandle, Vec3 } from "fast-mesh-wasm";
-import type { Edit, PointerRay, PointerSample } from "fast-mesh-wasm/editor";
+import type { PointerRay, PointerSample, Transaction } from "fast-mesh-wasm/editor";
 import type { Item } from "../../../editor-core/document/types";
 import type { Drag } from "../../../editor-core/drag-input";
 import type { Editor } from "../../../editor-core/editor";
 import { LiveValue } from "../../../editor-core/live-value";
-import { ShowcaseTool } from "../../../editor-core/showcase-tool";
+import { EditorTool, type ToolReport } from "../../../editor-core/editor-tool";
 import { liveVertices } from "../../../engine/ops/live-triangles";
+import { plural } from "../../../shared/domain/repair-metrics";
 import { localCenter } from "../../../shared/ux/mesh-center";
 import { protectionOf } from "../ux/deform-protection";
 import { type DeformRig, NO_RIG, withAnchors, withHandle } from "../ux/deform-rig";
@@ -34,8 +35,6 @@ import { ArapHandleTool, KelvinletDragTool } from "./surface-pull-tools";
 export interface DeformState extends DeformSettings {
   /** By mesh; `rigOf` gives an empty one for a mesh that has none. */
   readonly rigs: ReadonlyMap<MeshHandle, DeformRig>;
-  /** How the last thing went. */
-  readonly report: { readonly text: string; readonly error: boolean } | null;
 }
 
 /** What there is to see while something is dragged. */
@@ -46,11 +45,11 @@ export interface DeformView {
   readonly pull?: { readonly from: Vec3Tuple; readonly to: Vec3Tuple };
 }
 
-type Solve = (protect: FreeformProtection | undefined) => FreeformReport | Promise<FreeformReport>;
+type Solved = FreeformReport | Promise<FreeformReport>;
 
 /** What the pointer took hold of. */
 export interface DeformGrip {
-  /** The name of the edit. */
+  /** The name of the transaction. */
   readonly label: string;
   readonly item: Item;
   /** With which ray, at which point of the world. */
@@ -59,15 +58,13 @@ export interface DeformGrip {
   /** What a pull by so much looks like, in the mesh's own coordinates. Its rig is there to stay once it is let go. */
   show(by: Vec3Tuple): Omit<DeformView, "mesh">;
   /** Has the engine do it, once it is let go. */
-  solve(by: Vec3Tuple, protect: FreeformProtection | undefined): ReturnType<Solve>;
+  solve(by: Vec3Tuple, protect: FreeformProtection | undefined): Solved;
 }
 
 /** A pull by less than this is a click. */
 const STILL = 1e-6;
 
-const METHOD_NAMES: Record<DeformMethod, string> = { ffd: "FFD", arap: "ARAP", kelvinlet: "Kelvinlet", xpbd: "XPBD" };
-
-export class DeformTool extends ShowcaseTool<DeformState> {
+export class DeformTool extends EditorTool<DeformState> {
   readonly id = "deform";
   readonly cage = new CageTool(this);
   override readonly subTools = [
@@ -77,11 +74,40 @@ export class DeformTool extends ShowcaseTool<DeformState> {
     new KelvinletDragTool(this),
     new PinTool(this, "xpbdPin"),
   ];
+  override readonly commands = {
+    /** Puts a cage around the mesh, in place of the one it has. */
+    buildLattice: this.command({
+      label: "Build FFD Lattice",
+      undoable: false,
+      run: async ({ mesh }, { ffd: { dims, basis, padding } }) => {
+        const lattice = await this.scene.deform.buildFfdLattice(mesh, dims, basis, padding);
+        this.#setUp(mesh, { ...this.rigOf(mesh), lattice });
+        return { text: `${lattice.dims.join("x")} ${lattice.basis}` };
+      },
+    }),
+    applyFfd: this.#apply("FFD", (mesh, { ffd: { outsideMode } }, { lattice }, protect) => {
+      if (lattice === null) {
+        throw new Error("Build an FFD lattice before applying FFD.");
+      }
+      return this.scene.deform.applyFfd(mesh, { lattice, outsideMode, protect });
+    }),
+    applyArap: this.#apply("ARAP", (mesh, { arap }, rig, protect) =>
+      this.scene.deform.applyArap(mesh, arapOptions(arap, rig, protect)),
+    ),
+    applyKelvinlet: this.#apply("Kelvinlet", (mesh, { kelvinlet }, _rig, protect) => {
+      const load = buildKelvinletLoad(kelvinlet.kind, kelvinlet.force, kelvinlet.magnitude);
+      return this.scene.deform.applyKelvinlet(mesh, kelvinletOptions(kelvinlet, kelvinlet.center, load, protect));
+    }),
+    applyXpbd: this.#apply("XPBD", (mesh, { xpbd }, { anchors, handles }, protect) => {
+      const pins = anchorPins(this.scene.views(mesh).positions(), anchors);
+      return this.scene.deform.applyXpbd(mesh, { ...xpbd, pins, handles, protect });
+    }),
+  };
   /** As the drag has it that is on; `null` for none. */
   readonly dragged = new LiveValue<DeformView | null>(null);
 
   constructor(editor: Editor) {
-    super(editor, { ...DEFAULT_DEFORM, rigs: new Map(), report: null });
+    super(editor, { ...DEFAULT_DEFORM, rigs: new Map() });
   }
 
   setMethod(method: DeformMethod): void {
@@ -112,37 +138,27 @@ export class DeformTool extends ShowcaseTool<DeformState> {
     }
   }
 
-  buildLattice(): Promise<void> {
-    const run = async (mesh: MeshHandle) => {
-      const { dims, basis, padding } = this.getSnapshot().ffd;
-      const lattice = await this.scene.deform.buildFfdLattice(mesh, dims, basis, padding);
-      this.#setUp(mesh, { ...this.rigOf(mesh), lattice });
-      this.#say(`Built ${lattice.dims.join("x")} ${lattice.basis} FFD lattice.`);
-    };
-    return this.#run("Build FFD Lattice", run, false);
-  }
-
-  /** Moves a control point of the cage by the panel's numbers; the mesh only follows with {@link apply}. */
+  /** Moves a control point of the cage by the panel's numbers; the mesh only follows with `applyFfd`. */
   moveControlPoint(): void {
-    this.#change((rig) => {
-      if (rig.lattice === null) {
+    this.#change("Move Control Point", ({ lattice, ...rig }) => {
+      if (lattice === null) {
         throw new Error("Build an FFD lattice first.");
       }
       const { point, step } = this.getSnapshot().ffd;
-      const [i, j, k] = controlPointIn(rig.lattice.dims, point);
-      this.#say(`Moved FFD control point (${i}, ${j}, ${k}) by [${step.join(", ")}].`);
-      return { ...rig, lattice: moveFfdControlPoint(rig.lattice, i, j, k, step) };
+      const [i, j, k] = controlPointIn(lattice.dims, point);
+      return {
+        rig: { ...rig, lattice: moveFfdControlPoint(lattice, i, j, k, step) },
+        text: `(${i}, ${j}, ${k}) by [${step.join(", ")}]`,
+      };
     });
   }
 
   resetLattice(): void {
-    this.#change((rig) => {
-      if (rig.lattice === null) {
-        return rig;
-      }
-      this.#say("Reset FFD control point offsets to zero.");
-      return { ...rig, lattice: resetLatticeOffsets(rig.lattice) };
-    });
+    this.#change("Reset Lattice", (rig) =>
+      rig.lattice === null
+        ? { rig }
+        : { rig: { ...rig, lattice: resetLatticeOffsets(rig.lattice) }, text: "every control point is where it was" },
+    );
   }
 
   toggleAnchor(mesh: MeshHandle, vertex: number): void {
@@ -153,59 +169,97 @@ export class DeformTool extends ShowcaseTool<DeformState> {
 
   addAnchor(): void {
     const { anchor } = this.getSnapshot().arap;
-    this.#change((rig) => withAnchors(rig, rig.anchors.includes(anchor) ? rig.anchors : [...rig.anchors, anchor]));
+    this.#change("Add Anchor", (rig) => ({
+      rig: withAnchors(rig, rig.anchors.includes(anchor) ? rig.anchors : [...rig.anchors, anchor]),
+    }));
   }
 
   /** Holds the lowest fifth of the mesh, in place of what was held before. */
   pinBase(): void {
-    this.#change((rig, mesh) => {
+    this.#change("Pin Base", (rig, mesh) => {
       const views = this.scene.views(mesh);
       const band = bottomBandAnchors(views.positions(), liveVertices(views.indices()));
       if (band === null) {
-        return rig;
+        return { rig };
       }
       const { pinned, topVertex } = band;
       if (pinned.includes(this.getSnapshot().arap.handle) && !pinned.includes(topVertex)) {
         this.set("arap", { handle: topVertex });
       }
-      this.#say(`Pinned ${pinned.length} bottom-band vertices as anchors.`);
-      return withAnchors(rig, pinned);
+      return { rig: withAnchors(rig, pinned), text: `${plural(pinned.length, "vertex", "vertices")} held still` };
     });
   }
 
   clearAnchors(): void {
-    this.#change((rig) => ({ ...rig, anchors: [] }));
+    this.#change("Clear Anchors", (rig) => ({ rig: { ...rig, anchors: [] } }));
   }
 
   /** Has a vertex go somewhere by the panel's numbers. */
   addHandle(): void {
-    this.#change((rig, mesh) => {
+    this.#change("Add Handle", (rig, mesh) => {
       const { handle: vertex, step } = this.getSnapshot().arap;
       const target = handleTargetFromDelta(this.scene.views(mesh).positions(), vertex, step);
-      return withHandle(rig, { vertex, target });
+      return { rig: withHandle(rig, { vertex, target }) };
     });
   }
 
   clearHandles(): void {
-    this.#change((rig) => ({ ...rig, handles: [] }));
+    this.#change("Clear Handles", (rig) => ({ rig: { ...rig, handles: [] } }));
   }
 
   centerKelvinlet(): void {
-    this.#change((rig, mesh) => {
+    this.#change("Center", (rig, mesh) => {
       const [x, y, z] = localCenter(this.scene, mesh).map((c) => Number(c.toFixed(4)));
       this.set("kelvinlet", { center: [x, y, z] });
-      return rig;
+      return { rig };
     });
+  }
+
+  #setUp(mesh: MeshHandle, rig: DeformRig): void {
+    if (rig !== this.rigOf(mesh)) {
+      this.patch({ rigs: new Map(this.getSnapshot().rigs).set(mesh, rig) });
+    }
+  }
+
+  /** What a button changes of what is set up on the mesh to work on, and what there is to say of that, or why not. */
+  #change(
+    label: string,
+    change: (rig: DeformRig, mesh: MeshHandle) => { readonly rig: DeformRig; readonly text?: string },
+  ): void {
+    const mesh = this.workItem?.mesh;
+    if (mesh === undefined) {
+      return;
+    }
+    let report: ToolReport | null;
+    try {
+      const { rig, text } = change(this.rigOf(mesh), mesh);
+      this.#setUp(mesh, rig);
+      report = text === undefined ? null : { label, text, error: false, mesh };
+    } catch (err) {
+      report = { label, text: formatError(err), error: true, mesh };
+    }
+    this.patch({ report });
   }
 
   // ---- Deforming ----
 
-  /** Deforms the mesh to work on by the numbers of a method and what is set up on it. */
-  apply(method: DeformMethod): Promise<void> {
-    const name = METHOD_NAMES[method];
-    return this.#run(`Apply ${name}`, (mesh) =>
-      this.#solve(name, mesh, (protect) => this.#byNumbers(method, mesh, protect)),
-    );
+  /** The command of a method: by the panel's numbers, and by what is set up on the mesh. */
+  #apply(
+    method: string,
+    solve: (
+      mesh: MeshHandle,
+      settings: DeformSettings,
+      rig: DeformRig,
+      protect: FreeformProtection | undefined,
+    ) => Solved,
+  ) {
+    return this.command({
+      label: `Apply ${method}`,
+      run: async ({ mesh }, state) => {
+        const rig = state.rigs.get(mesh) ?? NO_RIG;
+        return { text: await this.#solve(mesh, state, (protect) => solve(mesh, state, rig, protect)) };
+      },
+    });
   }
 
   /** A drag in the viewport; `null` while a command runs or on a locked mesh: the camera keeps the pointer. */
@@ -215,8 +269,8 @@ export class DeformTool extends ShowcaseTool<DeformState> {
       return null;
     }
     const pulled = pointerPull(this.scene.matrix4(mesh), at, camera.direction, ray);
-    const edit = this.editor.edits.begin({ label, detail: name, changes: [mesh], signal: this.life });
-    if (edit === null) {
+    const transaction = this.editor.transactions.begin({ label, detail: name, changes: [mesh], signal: this.life });
+    if (transaction === null) {
       return null;
     }
     let by: Vec3Tuple = [0, 0, 0];
@@ -235,108 +289,49 @@ export class DeformTool extends ShowcaseTool<DeformState> {
         const { rig } = show(by);
         this.#setUp(mesh, rig);
         if (Math.hypot(...by) <= STILL) {
-          void edit.commit();
+          void transaction.commit();
           return;
         }
-        edit.onEnd((outcome) => {
+        transaction.onEnd((outcome) => {
           // Not over what was set up since.
           if (outcome === "cancelled" && this.rigOf(mesh) === rig) {
             this.#setUp(mesh, before);
           }
         });
-        void edit.commit(this.#land(edit, mesh, (protect) => solve(by, protect)));
+        void transaction.commit(this.#land(transaction, mesh, solve, by));
       },
       cancel: () => {
         this.dragged.set(null);
-        edit.cancel();
+        transaction.cancel();
       },
     };
   }
 
-  async #land(edit: Edit, mesh: MeshHandle, solve: Solve): Promise<void> {
+  /** Deforms the mesh as it was dragged, once the transaction is open. */
+  async #land(transaction: Transaction, mesh: MeshHandle, solve: DeformGrip["solve"], by: Vec3Tuple): Promise<void> {
+    const { label } = transaction;
+    const say = (text: string, error: boolean) => this.patch({ report: { label, text, error, mesh } });
     try {
-      await edit.ready;
-      if (!edit.signal.aborted) {
-        await this.#solve(edit.label, mesh, solve);
+      await transaction.ready;
+      if (!transaction.signal.aborted) {
+        say(await this.#solve(mesh, this.getSnapshot(), (protect) => solve(by, protect)), false);
       }
     } catch (err) {
-      this.#say(`${edit.label} failed: ${formatError(err)}`, true);
+      say(formatError(err), true);
       throw err;
     }
   }
 
-  /** The engine moves the vertices of `mesh`, all but the protected ones; the report says what came of it. */
-  async #solve(name: string, mesh: MeshHandle, solve: Solve): Promise<void> {
-    const report = await solve(this.#protection(mesh));
-    this.editor.store.commitFrame();
-    this.#say(formatFreeformReport(name, report));
-  }
-
-  #byNumbers(method: DeformMethod, mesh: MeshHandle, protect: FreeformProtection | undefined): ReturnType<Solve> {
-    const { deform } = this.scene;
-    const { ffd, arap, kelvinlet, xpbd } = this.getSnapshot();
-    const { lattice, anchors, handles } = this.rigOf(mesh);
-    switch (method) {
-      case "ffd":
-        if (lattice === null) {
-          throw new Error("Build an FFD lattice before applying FFD.");
-        }
-        return deform.applyFfd(mesh, { lattice, outsideMode: ffd.outsideMode, protect });
-      case "arap":
-        return deform.applyArap(mesh, arapOptions(arap, { anchors, handles }, protect));
-      case "kelvinlet": {
-        const load = buildKelvinletLoad(kelvinlet.kind, kelvinlet.force, kelvinlet.magnitude);
-        return deform.applyKelvinlet(mesh, kelvinletOptions(kelvinlet, kelvinlet.center, load, protect));
-      }
-      case "xpbd": {
-        const pins = anchorPins(this.scene.views(mesh).positions(), anchors);
-        return deform.applyXpbd(mesh, { ...xpbd, pins, handles, protect });
-      }
-    }
-  }
-
-  #protection(mesh: MeshHandle): FreeformProtection | undefined {
-    const { mask, pinBox } = this.getSnapshot().protection;
+  /** The engine moves the vertices of the mesh, all but the protected ones. Says what came of it. */
+  async #solve(
+    mesh: MeshHandle,
+    { protection: { mask, pinBox } }: DeformSettings,
+    solve: (protect: FreeformProtection | undefined) => Solved,
+  ): Promise<string> {
     const { sculptMask } = this.editor.document.getSnapshot();
     const masked = mask && sculptMask?.mesh === mesh ? sculptMask.vertices : [];
-    return protectionOf(this.scene.views(mesh), masked, pinBox.on ? pinBox : null);
-  }
-
-  // ---- What they have in common ----
-
-  /** A command on the mesh to work on. */
-  async #run(label: string, run: (mesh: MeshHandle) => Promise<void>, recordHistory = true): Promise<void> {
-    const item = this.workItem;
-    if (item === null) {
-      this.#say("Load or select a mesh before running deformation.", true);
-      return;
-    }
-    const onError = (err: unknown) => this.#say(`${label} failed: ${formatError(err)}`, true);
-    const step = { label, detail: item.name, recordHistory, onError };
-    await this.editor.runner.run({ ...step, changes: [item.mesh] }, () => run(item.mesh));
-  }
-
-  /** Changes what is set up on the mesh to work on, or says why not. */
-  #change(change: (rig: DeformRig, mesh: MeshHandle) => DeformRig): void {
-    const mesh = this.workItem?.mesh;
-    this.patch({ report: null });
-    try {
-      if (mesh === undefined) {
-        throw new Error("Load or select a mesh first.");
-      }
-      this.#setUp(mesh, change(this.rigOf(mesh), mesh));
-    } catch (err) {
-      this.#say(formatError(err), true);
-    }
-  }
-
-  #setUp(mesh: MeshHandle, rig: DeformRig): void {
-    if (rig !== this.rigOf(mesh)) {
-      this.patch({ rigs: new Map(this.getSnapshot().rigs).set(mesh, rig) });
-    }
-  }
-
-  #say(text: string, error = false): void {
-    this.patch({ report: { text, error } });
+    const report = await solve(protectionOf(this.scene.views(mesh), masked, pinBox.on ? pinBox : null));
+    this.editor.store.commitFrame();
+    return formatFreeformReport(report);
   }
 }

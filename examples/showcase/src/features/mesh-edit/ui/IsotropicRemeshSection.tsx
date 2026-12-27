@@ -1,54 +1,66 @@
-// The Modeling panel's isotropic remesh section (#254), beside simplify and
-// subdivide: the target edge length (the mesh's mean edge length until one
-// is typed), passes, Lock boundaries, Preserve creases and their angle, the
-// triangle count now and about how many the target gives, and the run.
-// What it does lives in `ux/use-isotropic-remesh.ts`.
-import type { SceneStore } from "fast-mesh-wasm/store";
-import type { Item } from "../../../editor-core/state/types";
+// The isotropic remesh (#254): the edge length to aim for, which is the mean of
+// the mesh's edges until another is asked for, about how many triangles that
+// makes, and what the passes leave as it is.
+import { useTool, useToolPanel } from "../../../editor-core/react";
 import { LengthInput } from "../../../shared/ui/LengthInput";
-import { formatLength, type LengthUnit } from "../../../shared/ux/units";
-import { MAX_REMESH_ITERATIONS } from "../ux/isotropic-remesh";
-import { useIsotropicRemesh } from "../ux/use-isotropic-remesh";
+import { ReportLine } from "../../../shared/ui/ReportLine";
+import { formatLength } from "../../../shared/ux/units";
+import { RemeshTool } from "../tools/remesh-tool";
+import {
+  creaseAngleInput,
+  defaultTargetEdge,
+  estimateRemeshTriangles,
+  MAX_REMESH_ITERATIONS,
+  remeshIterationsInput,
+} from "../ux/isotropic-remesh";
+import { useEdgeStats } from "../ux/use-edge-stats";
+import type { ModelingSectionProps } from "./modeling-section";
 
-export function IsotropicRemeshSection(props: {
-  store: SceneStore;
-  /** The selected mesh, else the first one. */
-  activeItem: Item | null;
-  units: LengthUnit;
-}) {
-  const { units } = props;
-  const r = useIsotropicRemesh(props);
-  const disabled = r.anyBusy || props.activeItem === null;
+/** What each button makes of the mean edge length. */
+const DENSITIES = [
+  ["coarse", "Coarse", 1.5],
+  ["medium", "Medium", 1.0],
+  ["fine", "Fine", 0.6],
+] as const;
 
-  const applyDensityPreset = (factor: number) => {
-    const base = r.stats.meanEdge > 0 ? r.stats.meanEdge : r.target > 0 ? r.target : 1;
-    r.setTarget(Math.max(0.01, Math.round(base * factor * 1000) / 1000));
+export function IsotropicRemeshSection({ activeItem, units, disabled }: ModelingSectionProps) {
+  const tool = useTool(RemeshTool);
+  const { iterations, lockBoundaries, preserveCreases, creaseAngleDeg, report } = useToolPanel(tool);
+  const { remesh } = tool.commands;
+  const mesh = activeItem?.mesh ?? null;
+  const { triangles, meanEdge, area } = useEdgeStats(mesh);
+  const asked = mesh === null ? null : tool.edgeFor(mesh);
+  const edge = asked ?? defaultTargetEdge(meanEdge);
+  const estimate = estimateRemeshTriangles(area, edge);
+
+  const setEdge = (length: number) => {
+    if (mesh !== null) {
+      tool.set({ edge: { mesh, length } });
+    }
+  };
+  const setDensity = (factor: number) => {
+    const base = meanEdge > 0 ? meanEdge : edge > 0 ? edge : 1;
+    setEdge(Math.max(0.01, Math.round(base * factor * 1000) / 1000));
   };
 
   return (
     <div className="op modeling-card" data-isotropic-section>
       <h3>Isotropic Remesh</h3>
       <p className="muted" data-isotropic-stats>
-        {props.activeItem?.name ?? "No mesh"}: {r.stats.triangles.toLocaleString("en")} triangles, mean edge{" "}
-        {formatLength(r.stats.meanEdge, units)}
-        {r.estimate > 0 ? ` → about ${r.estimate.toLocaleString("en")} triangles` : ""}
+        {activeItem?.name ?? "No mesh"}: {triangles.toLocaleString("en")} triangles, mean edge{" "}
+        {formatLength(meanEdge, units)}
+        {estimate > 0 ? ` → about ${estimate.toLocaleString("en")} triangles` : ""}
       </p>
 
       <div className="preset-chip-row" role="group" aria-label="Remesh density presets">
-        {(
-          [
-            ["coarse", "Coarse", 1.5],
-            ["medium", "Medium", 1.0],
-            ["fine", "Fine", 0.6],
-          ] as const
-        ).map(([id, label, factor]) => (
+        {DENSITIES.map(([id, label, factor]) => (
           <button
             key={id}
             type="button"
             className="preset-chip"
             data-remesh-preset={id}
             disabled={disabled}
-            onClick={() => applyDensityPreset(factor)}
+            onClick={() => setDensity(factor)}
           >
             {label}
           </button>
@@ -62,19 +74,19 @@ export function IsotropicRemeshSection(props: {
             aria-label="Isotropic remesh target edge length"
             data-isotropic-edge
             min={0}
-            mm={r.target}
+            mm={edge}
             unit={units}
             disabled={disabled}
-            onMm={r.setTarget}
+            onMm={setEdge}
           />
         </label>
         <button
           type="button"
           data-isotropic-edge-mean
-          aria-pressed={r.targetIsMean}
+          aria-pressed={asked === null}
           disabled={disabled}
           title="Use the mesh's mean edge length"
-          onClick={r.resetTargetToMean}
+          onClick={() => tool.set({ edge: null })}
         >
           Mean
         </button>
@@ -92,9 +104,9 @@ export function IsotropicRemeshSection(props: {
               step={1}
               aria-label="Isotropic remesh passes"
               data-isotropic-iterations
-              value={r.iterations}
+              value={iterations}
               disabled={disabled}
-              onChange={(e) => r.setIterationsText(e.currentTarget.value)}
+              onChange={(e) => tool.set({ iterations: remeshIterationsInput(e.currentTarget.value) })}
             />
           </label>
         </div>
@@ -103,9 +115,9 @@ export function IsotropicRemeshSection(props: {
             <input
               type="checkbox"
               data-isotropic-lock-boundaries
-              checked={r.lockBoundaries}
+              checked={lockBoundaries}
               disabled={disabled}
-              onChange={(e) => r.setLockBoundaries(e.currentTarget.checked)}
+              onChange={(e) => tool.set({ lockBoundaries: e.currentTarget.checked })}
             />
             Lock boundaries
           </label>
@@ -113,13 +125,13 @@ export function IsotropicRemeshSection(props: {
             <input
               type="checkbox"
               data-isotropic-creases
-              checked={r.preserveCreases}
+              checked={preserveCreases}
               disabled={disabled}
-              onChange={(e) => r.setPreserveCreases(e.currentTarget.checked)}
+              onChange={(e) => tool.set({ preserveCreases: e.currentTarget.checked })}
             />
             Preserve creases
           </label>
-          {r.preserveCreases ? (
+          {preserveCreases ? (
             <label className="field">
               angle (°)
               <input
@@ -129,9 +141,9 @@ export function IsotropicRemeshSection(props: {
                 step={1}
                 aria-label="Crease angle"
                 data-isotropic-crease-angle
-                value={r.creaseAngle}
+                value={creaseAngleDeg}
                 disabled={disabled}
-                onChange={(e) => r.setCreaseAngleText(e.currentTarget.value)}
+                onChange={(e) => tool.set({ creaseAngleDeg: creaseAngleInput(e.currentTarget.value) })}
               />
             </label>
           ) : null}
@@ -142,17 +154,12 @@ export function IsotropicRemeshSection(props: {
         type="button"
         className="primary modeling-primary-cta"
         data-isotropic-run
-        disabled={disabled || !r.canExecute}
-        onClick={() => void r.run()}
+        disabled={disabled || !remesh.canExecute()}
+        onClick={() => void remesh.execute()}
       >
         Remesh (Isotropic)
       </button>
-      {r.busy !== null ? <p className="muted busy">{r.busy}...</p> : null}
-      {r.report !== null ? (
-        <p className={r.report.error ? "report error" : "report"} data-isotropic-report>
-          <strong>{r.report.label}:</strong> {r.report.text}
-        </p>
-      ) : null}
+      <ReportLine report={report} />
     </div>
   );
 }

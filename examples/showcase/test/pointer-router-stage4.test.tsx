@@ -3,7 +3,7 @@
 // - painting the mask: a press on a mesh takes the pointer late and locks
 //   `orbit.enabled` until the release; one beside it leaves the drag to the camera
 // - a brush: `Ctrl+Wheel` changes its size and does not zoom, a press on a mesh
-//   begins the stroke's edit, and undo waits until that has landed
+//   begins the stroke's transaction, and undo waits until that has landed
 import type { MeshHandle, RayHit, Scene } from "fast-mesh-wasm";
 import { SceneProvider } from "fast-mesh-wasm/react";
 import { createSceneStore } from "fast-mesh-wasm/store";
@@ -170,7 +170,7 @@ describe("Stage 4 PointerRouter integration (the mask, a brush and hovering)", (
     expect(editor.pointer.activeCapture).toBeNull();
   });
 
-  it("a brush takes Ctrl+Wheel, claims the capture late, and holds undo while its edit is open or lands", async () => {
+  it("a brush takes Ctrl+Wheel, claims the capture late, and holds undo while its transaction is open or lands", async () => {
     let hit: RayHit | null = null;
     let resolveDab!: (v: { moved: number }) => void;
     const { store, editor, canvas, fakeOrbit, mesh } = makeRig({
@@ -190,12 +190,12 @@ describe("Stage 4 PointerRouter integration (the mask, a brush and hovering)", (
     expect(ctrlWheel.defaultPrevented).toBe(true);
     expect(radiusOn()).toBeGreaterThan(beforeRadius);
 
-    // 2. Hit on mesh -> late claim locks orbit & the stroke's edit is open
+    // 2. Hit on mesh -> late claim locks orbit & the stroke's transaction is open
     hit = { mesh, triangle: 0, distance: 5, point: [0.2, 0.2, 0], barycentric: [0.6, 0.2, 0.2] };
     canvas.dispatchEvent(pointerEvent("pointerdown", { clientX: 200, clientY: 150, pointerId: 5 }));
     await flush();
     expect(fakeOrbit.enabled).toBe(false);
-    expect(editor.edits.current?.label).toBe("Sculpt · Inflate (Vertex)");
+    expect(editor.transactions.current?.label).toBe("Sculpt · Inflate (Vertex)");
     expect(editor.pointer.activeCapture).toEqual({ pointerId: 5, handlerId: "sculpt/inflate", deferred: true });
 
     // Undo is ignored while the button is held
@@ -205,17 +205,17 @@ describe("Stage 4 PointerRouter integration (the mask, a brush and hovering)", (
     // 3. Release pointer -> unlocks orbit, and undo waits until the stroke has landed
     canvas.dispatchEvent(pointerEvent("pointerup", { clientX: 200, clientY: 150, pointerId: 5 }));
     expect(fakeOrbit.enabled).toBe(true);
-    expect(editor.edits.current).toBeNull();
-    expect(editor.edits.pending).toBe(true);
+    expect(editor.transactions.current).toBeNull();
+    expect(editor.transactions.pending).toBe(true);
 
     editor.undo();
     expect(undo).not.toHaveBeenCalled();
 
-    // The dab lands -> the edit is in the history -> the undo asked for meanwhile runs, once
+    // The dab lands -> the transaction is in the history -> the undo asked for meanwhile runs, once
     resolveDab({ moved: 1 });
     await flush();
     expect(undo).toHaveBeenCalledTimes(1);
-    expect(editor.edits.pending).toBe(false);
+    expect(editor.transactions.pending).toBe(false);
   });
 
   it("useHoverRay still resolves a stationary touch tap when a bubble-phase gizmo briefly sets runtime.dragging", async () => {

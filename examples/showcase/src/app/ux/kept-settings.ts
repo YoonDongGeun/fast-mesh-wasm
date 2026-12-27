@@ -1,7 +1,7 @@
 // The settings that outlast the visit. Each store saves its own when they
 // change, and leaves the others' alone: their code may still be on its way.
 import type { SceneStore } from "fast-mesh-wasm/store";
-import { Editor, EditorView, type ShowcaseTool } from "../../editor-core";
+import { Editor, type EditorTool, EditorView } from "../../editor-core";
 import { loadSettings, saveSettings, settingsFromSnapshot, type ShowcaseSettings } from "../../shared/ux/settings";
 
 /** Saves what `read` gives each time a change of `store` has changed it. */
@@ -21,7 +21,7 @@ function saveChanges(
 }
 
 /** Gives a tool its saved settings, and saves them again as they change. */
-export function keepToolSettings(tool: ShowcaseTool): () => void {
+export function keepToolSettings(tool: EditorTool): () => void {
   tool.applySettings(loadSettings());
   return saveChanges(tool, () => tool.settings());
 }

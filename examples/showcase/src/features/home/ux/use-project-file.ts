@@ -1,7 +1,7 @@
 // Saving and reopening the session as a project file (issue #126): saving
 // writes the session (meshes + placements + coloring/section state) through
 // the File System Access picker where available, else a download; opening
-// reads one back and replaces the session, once the last edit has landed. A
+// reads one back and replaces the session, once the last transaction has landed. A
 // failure is kept as the panel's message and shown as a toast; cancelling
 // stays silent.
 import { useState } from "react";
@@ -55,7 +55,7 @@ export function useProjectFile(): { message: string | null; save: () => void; op
         return;
       }
       const doc = parseProjectDoc(await file.text());
-      if (!editor.edits.whenIdle(() => replaceSession(doc))) {
+      if (!editor.transactions.whenIdle(() => replaceSession(doc))) {
         throw new Error("an edit is in progress");
       }
     } catch (error) {

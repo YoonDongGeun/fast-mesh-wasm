@@ -177,7 +177,7 @@ function type(panel: HTMLElement, selector: string, value: string): void {
 
 const positionsOf = (scene: SceneLike, mesh: MeshHandle) => Array.from(scene.views(mesh).positions());
 const indicesOf = (scene: SceneLike, mesh: MeshHandle) => Array.from(scene.views(mesh).indices());
-const report = (panel: HTMLElement) => panel.querySelector("[data-repair-report]")?.textContent ?? "";
+const report = (panel: HTMLElement) => panel.querySelector("[data-tool-report]")?.textContent ?? "";
 const readout = (panel: HTMLElement, key: string) =>
   panel.querySelector(`[data-surface-readout] [data-readout="${key}"] dd`)?.textContent ?? null;
 
@@ -259,7 +259,7 @@ describe("Denoise and Delaunay flips in the repair panel", () => {
     const { store, editor, item, panel } = mountPanel("Sheet", shearedGrid(6));
     await press(panel, "delaunayFlips");
     expect(report(panel)).toContain("Delaunay flips:");
-    const drag = editor.edits.begin({ label: "Drag" });
+    const drag = editor.transactions.begin({ label: "Drag" });
     await press(panel, "selectiveHeal");
     drag!.cancel();
     await flush();

@@ -16,17 +16,20 @@ import {
   useEditor,
   useRegisterCommands,
   useStoreSlice,
+  useTool,
+  useToolPanel,
   useUnlock,
 } from "../../../editor-core/react";
 import { LockedNote } from "../../../shared/ui/LockedNote";
+import { ReportLine } from "../../../shared/ui/ReportLine";
 import { formatLength, formatLengthValue, fromDisplayLength, type LengthUnit, rangeToDisplay, toDisplayLength } from "../../../shared/ux/units";
 import {
   type CollisionControllerState,
   useCollisionControllerState,
   useOptionalCollisionController,
 } from "../ux/collision-controller";
+import { CollisionTool } from "../tools/collision-tool";
 import { formatDistance } from "../ux/collision-math";
-import { collisionRulesOf, NUDGE } from "../ux/collision-rules";
 import {
   CUT_BACKEND_OPTIONS,
   CUT_TRIGGER_OPTIONS,
@@ -150,7 +153,7 @@ function CollisionPanelView(props: {
       ) : (
         <GroupMode scene={scene} items={items} group={group} heat={heat} groupContact={groupContact} />
       )}
-      <InterObjectRulesSection items={items} pair={pair} unit={units} />
+      <InterObjectRulesSection items={items} unit={units} />
     </section>
   );
 }
@@ -208,21 +211,20 @@ function RuleRange(props: {
 }
 
 /** How meshes answer when one is moved into another: for all, for the picked pair, and a step to try it. */
-function InterObjectRulesSection(props: { items: readonly Item[]; pair: CollisionPair; unit: LengthUnit }) {
-  const { items, pair, unit } = props;
-  const editor = useEditor();
+function InterObjectRulesSection(props: { items: readonly Item[]; unit: LengthUnit }) {
+  const { items, unit } = props;
+  const { document } = useEditor();
   const unlock = useUnlock();
-  const { document } = editor;
-  const { busy, activeLabel } = useCommandRunner();
+  const tool = useTool(CollisionTool);
+  const { report } = useToolPanel(tool);
+  const { rules, pair } = tool;
+  const { nudge } = tool.commands;
+  const { activeId } = useCommandRunner();
   const rule = useDocument((s) => s.collisionRule);
-  const rules = collisionRulesOf(editor);
-  const { nudged, groups, pairs } = useStoreSlice(rules, (s) => s);
+  const { groups, pairs } = useStoreSlice(rules, (s) => s);
   const modes = [rule.mode, ...Object.values(groups), ...Object.values(pairs)];
   const spares = items.some((i) => i.locked) && modes.some((mode) => mode === "cut" || mode === "softDeform");
-  const a = items.find((i) => i.mesh === pair.a);
-  const b = items.find((i) => i.mesh === pair.b);
-  const picked = a !== undefined && b !== undefined && a !== b ? ([a, b] as const) : null;
-  const pairMode = picked === null ? undefined : rules.pairMode(...picked);
+  const pairMode = pair === null ? undefined : rules.pairMode(pair.a, pair.b);
   const margin = rangeToDisplay({ min: 0, max: 10, step: 0.05, value: rule.contactMargin }, unit);
   const ref = useRef<HTMLDivElement>(null);
   useRegisterCommands({ "collision:rules": () => ref.current?.scrollIntoView({ block: "start" }) });
@@ -246,20 +248,20 @@ function InterObjectRulesSection(props: { items: readonly Item[]; pair: Collisio
         </p>
       ) : null}
 
-      {picked !== null ? (
+      {pair !== null ? (
         <div className="ops">
           <RuleSelect
             label="Pair A↔B Rule"
             control="pair-mode"
             value={pairMode ?? "default"}
             options={[{ value: "default", label: `Use Default (${rule.mode})` }, ...MODE_OPTIONS]}
-            onChange={(mode) => rules.setPairMode(...picked, mode === "default" ? null : mode)}
+            onChange={(mode) => rules.setPairMode(pair.a, pair.b, mode === "default" ? null : mode)}
           />
           <button
             type="button"
             data-collision-pair-clear
             disabled={pairMode === undefined}
-            onClick={() => rules.setPairMode(...picked, null)}
+            onClick={() => rules.setPairMode(pair.a, pair.b, null)}
           >
             Clear Override
           </button>
@@ -375,26 +377,20 @@ function InterObjectRulesSection(props: { items: readonly Item[]; pair: Collisio
         </label>
       </details>
 
-      {picked !== null ? (
+      {pair !== null ? (
         <div className="ops">
-          <LockedNote item={picked[1]} onUnlock={unlock} />
+          <LockedNote item={pair.b} onUnlock={unlock} />
           <button
             type="button"
             data-collision-nudge
-            disabled={busy || picked[1].locked}
-            onClick={() => void rules.nudge(...picked)}
+            disabled={!nudge.canExecute()}
+            onClick={() => void nudge.execute()}
           >
-            {activeLabel === NUDGE ? "Nudging..." : NUDGE}
+            {activeId === nudge.id ? "Nudging..." : nudge.label}
           </button>
         </div>
       ) : null}
-      {nudged === null ? null : nudged.failed ? (
-        <p className="warn small">{nudged.text}</p>
-      ) : (
-        <p className="report small" data-collision-report>
-          {nudged.text}
-        </p>
-      )}
+      <ReportLine report={report} />
     </div>
   );
 }

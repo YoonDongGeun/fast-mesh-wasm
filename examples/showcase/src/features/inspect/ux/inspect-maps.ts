@@ -5,14 +5,15 @@
 // the query's own numbers as the readouts. Its per-vertex values go to the
 // surface field overlay with a colormap range and an optional band of values
 // drawn in one colour: the tolerance band, faces that need no support, or
-// triangles past the quality threshold. No React and no three, so vitest
-// covers it; `use-inspect-maps.ts` wires it to the panel.
-import type { MeshChange, MeshHandle, SceneLike } from "fast-mesh-wasm";
+// triangles past the quality threshold. `InspectMapsTool` asks for them.
+import type { MeshHandle, SceneLike } from "fast-mesh-wasm";
+import type { ActiveColorbarLegend } from "../../../editor-core/document/types";
 import type { OverlayBand, SurfaceColormap, SurfaceFieldOverlayData } from "../../../editor-core/state/types";
 import type { Vec3 } from "../../../io/mesh-data";
 import { formatDistance } from "../../collision/ux/collision-math";
 import { formatArea, formatLength, type LengthUnit } from "../../../shared/ux/units";
 import { formatCoord } from "./inspect-tools";
+import { COLORMAPS } from "./surface-field";
 
 export type InspectMapKind = "deviation" | "overhang" | "quality";
 
@@ -86,6 +87,11 @@ export type InspectMapRequest =
   | { kind: "overhang"; mesh: MeshHandle; direction: Vec3; criticalAngleDeg: number }
   | { kind: "quality"; mesh: MeshHandle; metric: QualityMapMetric; threshold: number };
 
+/** The meshes that a query reads: its own, and the reference of a deviation. */
+export function meshesOf(request: InspectMapRequest): readonly MeshHandle[] {
+  return request.kind === "deviation" ? [request.mesh, request.reference] : [request.mesh];
+}
+
 /** The deviation statistics, in mm (signed ones keep their sign). */
 export interface DeviationReadout {
   min: number;
@@ -152,23 +158,9 @@ export const PAST_THRESHOLD_COLOR: readonly [number, number, number] = [0.9, 0.1
 /** World +Z, the default build direction. */
 export const WORLD_UP: Vec3 = [0, 0, 1];
 
-/**
- * The build direction: world +Z, or the camera's up in world space (the
- * second column of its world matrix, column-major), normalised. Without a
- * camera, or with a degenerate one, it is world +Z.
- */
-export function resolveBuildDirection(source: BuildDirectionSource, cameraWorld: ArrayLike<number> | null): Vec3 {
-  if (source === "worldZ" || cameraWorld === null) {
-    return [...WORLD_UP];
-  }
-  const x = cameraWorld[4];
-  const y = cameraWorld[5];
-  const z = cameraWorld[6];
-  const len = Math.hypot(x, y, z);
-  if (!(len > 0) || !Number.isFinite(len)) {
-    return [...WORLD_UP];
-  }
-  return [x / len, y / len, z / len];
+/** The build direction: world +Z, or which way is up in the view (`null` without one, which is +Z too). */
+export function resolveBuildDirection(source: BuildDirectionSource, viewUp: Readonly<Vec3> | null): Vec3 {
+  return [...(source === "worldZ" || viewUp === null ? WORLD_UP : viewUp)];
 }
 
 /**
@@ -386,6 +378,22 @@ export function inspectMapLegend(report: InspectMapReport, style: InspectMapStyl
   }
 }
 
+/** What the bar beside the view says of the colours of a map. */
+export function inspectMapColorbar(
+  report: InspectMapReport,
+  settings: InspectMapSettings,
+  unit: LengthUnit,
+): ActiveColorbarLegend {
+  const { map, lo, hi, band } = inspectMapLegend(report, styleInspectMap(report, settings), unit);
+  return {
+    title: INSPECT_MAP_KINDS.find(({ kind }) => kind === report.kind)!.label,
+    unit: report.kind === "deviation" ? unit : report.kind === "overhang" ? "°" : "",
+    gradient: COLORMAPS.find(({ id }) => id === map)!.gradient.replace("90deg", "to top"),
+    ticks: [hi, lo],
+    band,
+  };
+}
+
 /** A direction's components, for the readout. */
 function formatDirection(d: readonly number[]): string {
   return `(${d.map((x) => formatCoord(x)).join(", ")})`;
@@ -424,35 +432,4 @@ export function inspectMapReadoutLines(
       ];
     }
   }
-}
-
-/** Whether a change record's buffer range list says something changed. */
-function touched(r: MeshChange["positions"]): boolean {
-  return r === "all" || r.length > 0;
-}
-
-/**
- * What a batch of scene changes means for a shown map: `"clear"` when its
- * mesh or its reference was removed, `"refresh"` when either one's geometry
- * or placement changed (an edit, an undo or redo, a move), else `null`.
- * Colour-only changes leave it alone.
- */
-export function inspectMapChangeAction(
-  changes: readonly MeshChange[],
-  request: InspectMapRequest,
-): "clear" | "refresh" | null {
-  const watched = request.kind === "deviation" ? [request.mesh, request.reference] : [request.mesh];
-  let refresh = false;
-  for (const c of changes) {
-    if (!watched.includes(c.mesh)) {
-      continue;
-    }
-    if (c.removed) {
-      return "clear";
-    }
-    if (c.placementChanged || c.capacityChanged || touched(c.positions) || touched(c.indices)) {
-      refresh = true;
-    }
-  }
-  return refresh ? "refresh" : null;
 }

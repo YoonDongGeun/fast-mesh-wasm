@@ -1,15 +1,15 @@
 // @vitest-environment jsdom
 // The sculpt panel (#177, #192, #212, #229): every control shows and sets what
 // is the tool's, the brush's or the mask's. What the brushes do with it is in
-// `toolbox/sculpt-tool.test.ts`; that Remesh ROI is one edit, in
-// `edits/one-shot-select-sculpt.test.tsx`.
+// `toolbox/sculpt-tool.test.ts`; that Remesh ROI is one transaction, in
+// `transactions/one-shot-select-sculpt.test.tsx`.
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Item } from "../src/editor-core/document/types";
 import { SculptTool } from "../src/features/sculpt/tools/sculpt-tool";
 import { SculptPanel } from "../src/features/sculpt/ui/SculptPanel";
 import { DEFAULT_SCULPT } from "../src/features/sculpt/ux/sculpt-settings";
-import { mountPanel, type Panel } from "./helpers/one-edit";
+import { mountPanel, type Panel } from "./helpers/one-transaction";
 import { createWorkerEditor, type WorkerEditor } from "./helpers/worker-editor";
 
 let w: WorkerEditor;

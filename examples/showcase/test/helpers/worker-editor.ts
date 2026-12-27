@@ -5,7 +5,7 @@ import { Worker } from "node:worker_threads";
 import type { MeshHandle } from "fast-mesh-wasm";
 import { createSceneStore, type SceneStore } from "fast-mesh-wasm/store";
 import { createWorkerScene, type WorkerLike, type WorkerScene } from "fast-mesh-wasm/worker";
-import { Editor } from "../../src/editor-core";
+import { Editor, type EditorToolClass } from "../../src/editor-core";
 import type { Item } from "../../src/editor-core/document/editor-document";
 import { historyMistake } from "../../src/editor-core/history-watch";
 import { ALL_TOOLS, addTools } from "./tools";
@@ -62,7 +62,10 @@ export interface WorkerEditor {
   /** Adds a cube of half size `s` around `center`, not undoable, as an opened file is. */
   addCube(name: string, s?: number, center?: readonly [number, number, number]): Item;
   counts(): Counts;
-  /** Until no edit is open, waiting or landing, and the engine answered everything: History must then agree with it. */
+  /**
+   * Until no transaction is open, waiting or landing, and the engine answered
+   * everything: History must then agree with it.
+   */
   settle(): Promise<void>;
   dispose(): void;
 }
@@ -90,15 +93,15 @@ export function countsOf(editor: Editor): Counts {
   return { undo: undoCount, redo: redoCount, rows: steps.map((s) => s.label), cursor };
 }
 
-export async function createWorkerEditor(): Promise<WorkerEditor> {
+export async function createWorkerEditor(tools: readonly EditorToolClass[] = ALL_TOOLS): Promise<WorkerEditor> {
   const scene = await createWorkerScene({ createWorker: () => new NodeWorker() });
   const store = createSceneStore(scene);
   const editor = new Editor({ store });
-  addTools(editor, ...ALL_TOOLS);
+  addTools(editor, ...tools);
   const frames = setInterval(() => store.commitFrame(), 8);
   const busy = () =>
-    editor.edits.current !== null ||
-    editor.edits.pending ||
+    editor.transactions.current !== null ||
+    editor.transactions.pending ||
     editor.runner.busy ||
     store.stepPending ||
     store.getSnapshot().status === "computing";
@@ -133,7 +136,7 @@ export async function createWorkerEditor(): Promise<WorkerEditor> {
         }
       }
       throw new Error(
-        `not settled: open=${editor.edits.current?.label ?? "none"}, waiting=${editor.edits.pending}, ` +
+        `not settled: open=${editor.transactions.current?.label ?? "none"}, waiting=${editor.transactions.pending}, ` +
           `running=${editor.runner.getSnapshot().activeLabel ?? "none"}, store=${store.getSnapshot().status}`,
       );
     },

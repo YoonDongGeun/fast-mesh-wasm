@@ -4,18 +4,12 @@
 // defect reading and click-to-focus.
 import type { Analysis, BoundaryLoop, LoopId, MeshHandle } from "fast-mesh-wasm";
 import { describe, expect, it } from "vitest";
+import { AUTO_REPAIR_PRESET_LABELS, autoRepairNote } from "../src/features/mesh-repair/ux/auto-repair";
 import { HEALER_OVERLAY_KINDS, isHealerOverlayKind } from "../src/features/mesh-repair/ux/healer-defects";
 import { focusDefectHotspot, healerCountsOf, readHealerDefects } from "../src/features/mesh-repair/ux/mesh-healer";
-import { continuityGrade } from "../src/editor-core/commands";
-import {
-  type AnalysisSummary,
-  AUTO_REPAIR_PRESET_LABELS,
-  autoRepairNote,
-  overlayIssueCounts,
-  summarize,
-} from "../src/features/mesh-repair/ux/repair-summary";
-import { holeTargetsOf } from "../src/features/mesh-repair/ux/use-repair-loop-picks";
-import { voxelSizeField, wholeAtLeast, wholeNumber } from "../src/shared/domain/repair-options";
+import { voxelSizeField, wholeAtLeast, wholeNumber } from "../src/features/mesh-repair/ux/repair-options";
+import { continuityGrade, holeTargetsOf, overlayIssueCounts } from "../src/features/mesh-repair/ux/repair-summary";
+import { type AnalysisSummary, summarize } from "../src/shared/domain/repair-metrics";
 import { createTestEditor } from "./helpers/editor-harness";
 
 function loopId(minVertex: number, len: number): LoopId {

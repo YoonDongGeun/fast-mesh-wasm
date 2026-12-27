@@ -3,10 +3,8 @@
 // its header and escapes names, and the panel's row/contour readers gather
 // the live state (skipping meshes gone meanwhile).
 import { describe, expect, it } from "vitest";
-import {
-  buildCollisionRows,
-  readSectionContours,
-} from "../src/features/home/ux/export-actions";
+import { readSectionContours } from "../src/engine/ops/create-mesh";
+import { buildCollisionRows } from "../src/features/home/ux/collision-rows";
 import {
   collisionRowsToCsv,
   contoursToDxf,

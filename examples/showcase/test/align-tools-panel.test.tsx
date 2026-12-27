@@ -223,7 +223,7 @@ describe("landmark alignment (#253)", () => {
     expect(host.querySelector("[data-align-landmark-count]")?.textContent).toBe("4 pairs");
 
     await click(host.querySelector('[data-align-action="landmarks-run"]'));
-    expect(host.querySelector("[data-align-landmark-error]")).toBeNull();
+    expect(host.querySelector("[data-tool-report]")).toBeNull();
     expect(isPicking(editor)).toBe(false);
     expectClose(worldVertices(scene, moving), worldVertices(scene, fixed), 1e-6);
     expect(host.querySelector("[data-align-landmark-rmse]")?.textContent).toMatch(/ mm$/);
@@ -274,7 +274,7 @@ describe("coarse + ICP (#253)", () => {
     const before = scene.placement(moving.mesh);
 
     await click(host.querySelector('[data-align-action="multistage-run"]'));
-    expect(host.querySelector("[data-align-multistage-error]")).toBeNull();
+    expect(host.querySelector("[data-tool-report]")).toBeNull();
     const stages = [...host.querySelectorAll("[data-align-stage]")];
     expect(stages.map((s) => s.getAttribute("data-align-stage"))).toEqual(["coarse", "icp"]);
     expect(stages[0].textContent).toContain("Coarse (oriented bounding box)");
@@ -386,7 +386,7 @@ describe("symmetry plane (#253)", () => {
     expect(host.querySelector("[data-align-pick]")).toBeNull();
 
     await click(host.querySelector('[data-align-action="symmetry-detect"]'));
-    expect(host.querySelector("[data-align-symmetry-error]")).toBeNull();
+    expect(host.querySelector("[data-tool-report]")).toBeNull();
     const shown = editor.document.getSnapshot().symmetry!;
     expect(shown.mesh).toBe(box.mesh);
     expect(shown.score).toBeGreaterThan(0.99);
@@ -397,7 +397,7 @@ describe("symmetry plane (#253)", () => {
 
     const before = worldVertices(scene, box);
     await click(host.querySelector('[data-align-action="symmetry-mirror"]'));
-    expect(host.querySelector("[data-align-symmetry-mirrored]")).not.toBeNull();
+    expect(host.querySelector('[data-tool-report="Mirror Across Symmetry"]')?.textContent).toContain("Box is its mirror image");
     // A box mirrored across its mid plane covers itself: the same corners, in another order.
     const sort = (ps: number[][]) => ps.map((p) => p.map((v) => Math.round(v * 1e6) / 1e6)).sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
     expect(sort(worldVertices(scene, box))).toEqual(sort(before));
@@ -546,16 +546,17 @@ describe("align commands (#253)", () => {
     expect(second.host.querySelector<HTMLSelectElement>("[data-align-moving]")?.value).toBe("0");
     second.unmount();
 
-    // Headless CommandPalette multistage execution receives the exact persisted state.
-    const spy = vi.spyOn(editor.commands.transform.multistageAlign, "execute").mockResolvedValue(undefined);
+    // The command palette asks the same tool, which has kept its settings.
+    const tool = editor.toolbox.get(AlignTool)!;
+    const spy = vi.spyOn(tool.commands.coarseIcp, "execute").mockResolvedValue(undefined);
     expect(editor.document.getSnapshot().alignPair.moving).toBe(fixed.mesh);
-    expect(editor.commands.transform.state.getSnapshot()).toMatchObject({
+    expect(tool.getSnapshot()).toMatchObject({
       maxIterations: 25,
       overlap: 0.65,
       coarseMethod: "pcaCentroid",
       objective: "pointToPoint",
-      allowScaling: true,
     });
+    expect(tool.landmarks.getSnapshot().allowScaling).toBe(true);
     const multistageCmd = buildCommandPaletteItems({ editor,
       items: editor.document.getSnapshot().items,
       selection: moving.mesh,

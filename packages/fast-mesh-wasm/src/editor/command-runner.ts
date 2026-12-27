@@ -1,11 +1,11 @@
 // Runs the commands of an editor one at a time: busy state, cancellation by
-// AbortSignal, errors. Each run that changes something is one edit of `Edits`:
-// kept when the command is done, taken back when it fails or did nothing.
+// AbortSignal, errors. Each run that changes something is one transaction: kept
+// when the command is done, taken back when it fails or did nothing.
 // No React, DOM, Three.js, or WebAssembly glue.
 import { reportListenerError } from "../core.js";
 import type { MeshHandle } from "../handles.js";
 import type { HistoryEntry } from "../history.js";
-import type { Edit, EditOptions, Edits } from "./edits.js";
+import type { Transaction, TransactionManager, TransactionOptions } from "./transaction-manager.js";
 
 /** Declarative command contract shared by toolbars, menus, shortcuts, and palettes. */
 export interface EditorCommand<TArgs extends readonly unknown[] = [], TResult = void> {
@@ -18,11 +18,11 @@ export interface EditorCommand<TArgs extends readonly unknown[] = [], TResult = 
 
 /** Per-execution context passed to a `CommandRunner` body callback. */
 export interface CommandRunContext {
-  /** Aborted when the runner is disposed, and when the engine lost the run's edit (it was restarted). */
+  /** Aborted when the runner is disposed, and when the engine lost the run's transaction (it was restarted). */
   readonly signal: AbortSignal;
-  /** Adds an undo/redo entry to the run's edit (does nothing with `recordHistory: false`). */
+  /** Adds an undo/redo entry to the run's transaction (does nothing with `recordHistory: false`). */
   recordEntry(entry: HistoryEntry): void;
-  /** Marks the run as having done nothing: its edit is cancelled instead of committed. */
+  /** Marks the run as having done nothing: its transaction is cancelled instead of committed. */
   markNoOp(): void;
 }
 
@@ -31,15 +31,19 @@ export interface CommandRunOptions {
   readonly id?: string;
   readonly label: string;
   readonly detail?: string;
-  /** The meshes that the run changes, as {@link EditOptions.changes}. The run gives `undefined` when its edit is refused. */
+  /**
+   * The meshes that the run changes, as {@link TransactionOptions.changes}. The
+   * run gives `undefined` when its transaction is refused.
+   */
   readonly changes?: readonly MeshHandle[];
   readonly busyLabel?: string;
   /**
    * Default `true`. `false` for a command that leaves nothing to undo (a
-   * measurement, a colouring): it runs without an edit, also while one is open.
+   * measurement, a colouring): it runs without a transaction, also while one is
+   * open.
    */
   readonly recordHistory?: boolean;
-  /** Default `"ignore"`. `"throw"` throws an `Error` when another command is running or an edit is open. */
+  /** Default `"ignore"`. `"throw"` throws an `Error` when another command is running or a transaction is open. */
   readonly reentrant?: "ignore" | "throw";
   /** Default `false`. When `true`, rethrows errors after rolling back the step and updating `lastError`. */
   readonly rethrow?: boolean;
@@ -56,8 +60,8 @@ export interface CommandRunnerSnapshot {
 
 /** Constructor options for {@link CommandRunner}. */
 export interface CommandRunnerOptions {
-  /** Where the runs open their edits. */
-  readonly edits: Edits;
+  /** Where the runs open their transactions. */
+  readonly transactions: TransactionManager;
   readonly lifetime?: AbortSignal;
   readonly onError?: (error: unknown, options: CommandRunOptions) => void;
 }
@@ -66,8 +70,8 @@ export interface CommandRunnerOptions {
 interface ActiveRun {
   readonly options: CommandRunOptions;
   readonly controller: AbortController;
-  /** `null` with `recordHistory: false`, and before the edit began. */
-  edit: Edit | null;
+  /** `null` with `recordHistory: false`, and before the transaction began. */
+  transaction: Transaction | null;
   noOp: boolean;
   /** The run was asked for before it could start: the scene may have changed since. */
   waited: boolean;
@@ -83,9 +87,9 @@ function errorMessage(error: unknown): string {
 
 const isUnknownMesh = (error: unknown): boolean => (error as { code?: unknown } | null)?.code === "UNKNOWN_MESH";
 
-/** Runs synchronous and asynchronous commands one at a time, each as one edit of {@link Edits}. */
+/** Runs synchronous and asynchronous commands one at a time, each as one transaction of {@link TransactionManager}. */
 export class CommandRunner {
-  readonly #edits: Edits;
+  readonly #transactions: TransactionManager;
   readonly #lifetime?: AbortSignal;
   readonly #onError?: (error: unknown, options: CommandRunOptions) => void;
   readonly #listeners = new Set<() => void>();
@@ -95,7 +99,7 @@ export class CommandRunner {
   #disposed = false;
 
   constructor(options: CommandRunnerOptions) {
-    this.#edits = options.edits;
+    this.#transactions = options.transactions;
     this.#lifetime = options.lifetime;
     this.#onError = options.onError;
     this.#snapshot = this.#buildSnapshot();
@@ -133,16 +137,16 @@ export class CommandRunner {
   }
 
   /**
-   * Runs a synchronous command and returns its result. While something is to be
-   * done before it (see {@link Edits.pending}), it runs after that instead, and
-   * the call returns `undefined`: read what it changes in `body`, not before.
+   * Runs a synchronous command and returns its result. While something is to be done
+   * before it (see {@link TransactionManager.pending}), it runs after that instead,
+   * and the call returns `undefined`: read what it changes in `body`, not before.
    */
   runSync<T>(options: CommandRunOptions, body: (ctx: CommandRunContext) => T): T | undefined {
     if (!this.#mayStart(options)) {
       return undefined;
     }
-    if (options.recordHistory !== false && this.#edits.pending) {
-      this.#edits.whenIdle(() => {
+    if (options.recordHistory !== false && this.#transactions.pending) {
+      this.#transactions.whenIdle(() => {
         if (!this.#disposed) {
           this.#runNow({ ...options, rethrow: false }, body, true);
         }
@@ -153,9 +157,9 @@ export class CommandRunner {
   }
 
   /**
-   * Runs an asynchronous command, `busy` until its edit is in the history.
-   * While something is to be done before it (see {@link Edits.pending}), it is
-   * busy at once and starts after that.
+   * Runs an asynchronous command, `busy` until its transaction is in the history.
+   * While something is to be done before it (see {@link
+   * TransactionManager.pending}), it is busy at once and starts after that.
    */
   async run<T>(options: CommandRunOptions, body: (ctx: CommandRunContext) => Promise<T>): Promise<T | undefined> {
     if (!this.#mayStart(options)) {
@@ -166,13 +170,13 @@ export class CommandRunner {
       if (!this.#begin(run)) {
         return undefined;
       }
-      const ready = run.edit?.ready ?? null;
+      const ready = run.transaction?.ready ?? null;
       if (ready !== null) {
         run.waited = true;
         run.waiting = true;
         await ready;
         run.waiting = false;
-        if (run.controller.signal.aborted || run.edit?.signal.aborted) {
+        if (run.controller.signal.aborted || run.transaction?.signal.aborted) {
           return undefined;
         }
       }
@@ -180,7 +184,7 @@ export class CommandRunner {
       if (this.#undone(run)) {
         return run.controller.signal.aborted ? undefined : result;
       }
-      await run.edit?.commit();
+      await run.transaction?.commit();
       return run.controller.signal.aborted ? undefined : result;
     } catch (error) {
       if (this.#fail(run, error)) {
@@ -205,13 +209,13 @@ export class CommandRunner {
   #runNow<T>(options: CommandRunOptions, body: (ctx: CommandRunContext) => T, waited: boolean): T | undefined {
     const run = this.#enter(options, waited);
     try {
-      if (!this.#begin(run) || (run.edit?.ready ?? null) !== null) {
-        run.edit?.cancel();
+      if (!this.#begin(run) || (run.transaction?.ready ?? null) !== null) {
+        run.transaction?.cancel();
         return undefined;
       }
       const result = body(this.#context(run));
       if (!this.#undone(run)) {
-        void run.edit?.commit();
+        void run.transaction?.commit();
       }
       return run.controller.signal.aborted ? undefined : result;
     } catch (error) {
@@ -229,9 +233,10 @@ export class CommandRunner {
     if (this.#disposed || this.#lifetime?.aborted) {
       return false;
     }
-    const open = options.recordHistory === false ? null : this.#edits.current;
-    // In a job of `whenIdle`, a run that waits behind that has yet to have the current edit.
-    const goesFirst = this.#active === null || (this.#active.waiting && this.#edits.current === null);
+    const open = options.recordHistory === false ? null : this.#transactions.current;
+    // In a job of `whenIdle`, a run that waits behind that has yet to have the
+    // current transaction.
+    const goesFirst = this.#active === null || (this.#active.waiting && this.#transactions.current === null);
     if (goesFirst && open === null) {
       return true;
     }
@@ -246,7 +251,7 @@ export class CommandRunner {
     const run: ActiveRun = {
       options,
       controller: new AbortController(),
-      edit: null,
+      transaction: null,
       noOp: false,
       waited,
       waiting: false,
@@ -264,7 +269,10 @@ export class CommandRunner {
     }
   }
 
-  /** Begins the run's edit, open or waiting; `false` when it is refused, or a listener of the busy state got in the way. */
+  /**
+   * Begins the run's transaction, open or waiting; `false` when it is refused, or
+   * a listener of the busy state got in the way.
+   */
   #begin(run: ActiveRun): boolean {
     const { signal } = run.controller;
     if (signal.aborted) {
@@ -274,16 +282,16 @@ export class CommandRunner {
     if (recordHistory === false) {
       return true;
     }
-    run.edit = this.#edits.begin({ label, detail, changes, signal });
-    return run.edit !== null;
+    run.transaction = this.#transactions.begin({ label, detail, changes, signal });
+    return run.transaction !== null;
   }
 
   #context(run: ActiveRun): CommandRunContext {
     return {
-      signal: run.edit?.signal ?? run.controller.signal,
+      signal: run.transaction?.signal ?? run.controller.signal,
       recordEntry: (entry) => {
         if (!run.noOp) {
-          run.edit?.recordEntry(entry);
+          run.transaction?.recordEntry(entry);
         }
       },
       markNoOp: () => {
@@ -292,20 +300,20 @@ export class CommandRunner {
     };
   }
 
-  /** Takes back the edit of a run that did nothing or was stopped; whether it was one. */
+  /** Takes back the transaction of a run that did nothing or was stopped; whether it was one. */
   #undone(run: ActiveRun): boolean {
     if (!run.noOp && !run.controller.signal.aborted) {
       return false;
     }
-    run.edit?.cancel();
+    run.transaction?.cancel();
     return true;
   }
 
   /** Takes back a failed run and tells of its error; whether to throw it on. */
   #fail(run: ActiveRun, error: unknown): boolean {
-    run.edit?.cancel();
+    run.transaction?.cancel();
     if (run.controller.signal.aborted || (run.waited && isUnknownMesh(error))) {
-      // Stopped from outside, or the edit it waited for removed its mesh.
+      // Stopped from outside, or the transaction it waited for removed its mesh.
       return false;
     }
     const { options } = run;
@@ -330,7 +338,7 @@ export class CommandRunner {
     }
     this.#active = null;
     for (let run: ActiveRun | null = active; run !== null; run = run.outer) {
-      // Its edit is cancelled by this signal.
+      // Its transaction is cancelled by this signal.
       run.controller.abort();
     }
     this.#changed();

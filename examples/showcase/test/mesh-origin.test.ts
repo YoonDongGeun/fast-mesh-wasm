@@ -27,7 +27,7 @@ import { computeSceneBounds } from "../src/features/view/ux/camera";
 import { blobbySphere } from "../src/io/demo";
 import { buildProjectDoc, collectProject, parseProjectDoc, type ProjectDoc, restoreProject } from "../src/io/project";
 import { worldCenter } from "../src/shared/ux/mesh-center";
-import { asEdit, createTestEditor } from "./helpers/editor-harness";
+import { asTransaction, createTestEditor } from "./helpers/editor-harness";
 
 const cleanups: (() => void | Promise<void>)[] = [];
 afterEach(async () => {
@@ -264,7 +264,7 @@ for (const [mode, open] of [
         max: wantA.max.map((v, k) => Math.max(v, wantB.max[k])) as V3,
       };
       const kept = await h.settle(
-        asEdit(editor, () =>
+        asTransaction(editor, () =>
           runBooleanCsg({ store, app: editor.document, target: a, source: b, op: "union", keepOriginals: true }),
         ),
       );
@@ -272,7 +272,7 @@ for (const [mode, open] of [
       expectBounds(worldBounds(store.scene, kept.mesh), union);
       expectBounds(worldBounds(store.scene, a.mesh), wantA);
       const replaced = await h.settle(
-        asEdit(editor, () =>
+        asTransaction(editor, () =>
           runBooleanCsg({ store, app: editor.document, target: a, source: b, op: "union", keepOriginals: false }),
         ),
       );
@@ -283,7 +283,9 @@ for (const [mode, open] of [
       await h.settle();
       expectBounds(worldBounds(store.scene, a.mesh), wantA);
       const batch = await h.settle(
-        asEdit(editor, () => runBatchBoolean({ store, app: editor.document, inputs: [a, b], op: "union", keepInputs: true })),
+        asTransaction(editor, () =>
+          runBatchBoolean({ store, app: editor.document, inputs: [a, b], op: "union", keepInputs: true }),
+        ),
       );
       await h.settle();
       expectBounds(worldBounds(store.scene, batch.mesh), union);
@@ -298,7 +300,7 @@ for (const [mode, open] of [
       const b = addBox(h, "B", 0.5, [1, 0, 0], { rotation: identity, translation: [0, 0, 0], scale: [2, 2, 2] });
       await h.settle();
       const kept = await h.settle(
-        asEdit(editor, () =>
+        asTransaction(editor, () =>
           runBooleanCsg({ store, app: editor.document, target: a, source: b, op: "subtract", keepOriginals: true }),
         ),
       );

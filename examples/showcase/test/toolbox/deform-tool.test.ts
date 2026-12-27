@@ -1,9 +1,9 @@
 // Free-form deformation (#193) in the viewport and by the panel's buttons,
 // without a page: what a press takes hold of, what is set up on which mesh, and
 // what the engine is asked for. The engine is in a real Worker. That a drag is
-// one step, or none, is in `test/edits/deform-drags.test.tsx`.
+// one step, or none, is in `test/transactions/deform-drags.test.tsx`.
 import type { MeshHandle, Vec3 } from "fast-mesh-wasm";
-import type { PointerPhase, PointerSample } from "fast-mesh-wasm/editor";
+import type { EditorCommand, PointerPhase, PointerSample } from "fast-mesh-wasm/editor";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toolHint, toolViewport } from "../../src/editor-core";
 import type { Item } from "../../src/editor-core/document/types";
@@ -50,15 +50,15 @@ const vertex = (k: number, mesh = box.mesh) => [...w.scene.views(mesh).positions
 const domain = () => w.scene.deform;
 
 async function buildCage(): Promise<void> {
-  await tool.buildLattice();
+  await tool.commands.buildLattice.execute();
   expect(rig().lattice).not.toBeNull();
 }
 
 /** Moves a mesh, undoable; the engine is asked at once. */
 async function move(item: Item, translation: Vec3): Promise<void> {
-  const edit = w.editor.edits.begin({ label: "Move" })!;
+  const transaction = w.editor.transactions.begin({ label: "Move" })!;
   w.store.setPlacement(item.mesh, { ...w.store.scene.placement(item.mesh), translation });
-  void edit.commit();
+  void transaction.commit();
   await w.settle();
 }
 
@@ -84,7 +84,7 @@ describe("the deform tool", () => {
   );
 
   it("takes hold of a copy that lies on its original, shown or hidden", async () => {
-    const copy = w.editor.commands.scene.duplicate.execute(box.mesh)!;
+    const copy = w.editor.commands.duplicate.execute(box.mesh)!;
     await w.settle();
     expect(w.editor.selectedMesh).toBe(copy.mesh);
     w.editor.openTool("deform", "arapPin");
@@ -131,12 +131,12 @@ describe("the deform tool", () => {
   });
 
   it("needs a mesh", async () => {
-    w.editor.commands.scene.remove.execute([box.mesh]);
+    w.editor.commands.remove.execute([box.mesh]);
     await w.settle();
-    await tool.buildLattice();
-    expect(report()).toEqual({ text: "Load or select a mesh before running deformation.", error: true });
-    await tool.apply("kelvinlet");
-    expect(report()?.error).toBe(true);
+    expect(Object.values(tool.commands).filter((command) => command.canExecute())).toEqual([]);
+    tool.addHandle();
+    tool.pinBase();
+    expect(tool.getSnapshot().rigs.size).toBe(0);
     for (const id of ["ffdCage", "arapHandle", "arapPin"] as const) {
       w.editor.openTool("deform", id);
       expect(to("down", [0, 0, 1])).toBe("pass");
@@ -155,11 +155,11 @@ describe("the cage", () => {
   });
 
   it("has the ball under the pointer go with it, and the mesh once it is let go", async () => {
-    expect(report()).toEqual({ text: "Built 3x3x3 bernstein FFD lattice.", error: false });
+    expect(report()).toEqual({ label: "Build FFD Lattice", text: "3x3x3 bernstein", error: false, mesh: box.mesh });
     // Not in the middle of the ball: it goes as far as the pointer, and does not jump to it.
     expect(to("down", [1.02, 1, 1])).toBe("capture");
     expect(w.editor.scene.camera.navigationLocked).toBe(true);
-    expect(w.editor.edits.current).toMatchObject({ label: "FFD Drag" });
+    expect(w.editor.transactions.current).toMatchObject({ label: "FFD Drag" });
     to("move", [1.32, 1.2, 1]);
     expect(offset(point(2, 2, 2), tool.dragged.get()!.rig.lattice!)).toEqual(near([0.3, 0.2, 0]));
     to("move", [1.52, 1.3, 1]);
@@ -171,7 +171,7 @@ describe("the cage", () => {
     await w.settle();
     expect(vertex(RIGHT_ABOVE)).toEqual(near([1.5, 1.3, 1]));
     expect(w.counts()).toEqual(allDone("FFD Drag"));
-    expect(report()?.text).toMatch(/^FFD Drag: moved /);
+    expect(report()).toMatchObject({ label: "FFD Drag", text: expect.stringMatching(/^moved /), error: false });
   });
 
   it("moves the mesh by the last drag only", async () => {
@@ -193,7 +193,7 @@ describe("the cage", () => {
     w.editor.toolbox.back();
     expect(tool.dragged.get()).toBeNull();
     expect(tool.cage.getSnapshot().point).toBeNull();
-    expect(w.editor.edits.current).toBeNull();
+    expect(w.editor.transactions.current).toBeNull();
   });
 
   it("shows which ball the pointer is over", () => {
@@ -213,13 +213,13 @@ describe("the cage", () => {
 
   it("is where its mesh is, however that is turned", async () => {
     // A quarter turn, with which the mesh's x goes down.
-    const edit = w.editor.edits.begin({ label: "Turn" })!;
+    const transaction = w.editor.transactions.begin({ label: "Turn" })!;
     w.store.setPlacement(box.mesh, {
       ...w.store.scene.placement(box.mesh),
       rotation: [0, 1, 0, -1, 0, 0, 0, 0, 1],
       translation: [2, 0, 0],
     });
-    void edit.commit();
+    void transaction.commit();
     await w.settle();
     expect(to("down", [1, 1, 1])).toBe("capture");
     to("up", [1, 1.4, 1]);
@@ -247,7 +247,7 @@ describe("a pull at the surface", () => {
     w.editor.openTool("deform", "arapHandle");
     await press([0.9, 0.8, 1]);
     expect(w.editor.scene.camera.navigationLocked).toBe(true);
-    expect(w.editor.edits.current).toMatchObject({ label: "ARAP Drag" });
+    expect(w.editor.transactions.current).toMatchObject({ label: "ARAP Drag" });
     expect(tool.dragged.get()?.rig.handles).toEqual([{ vertex: RIGHT_ABOVE, target: [1, 1, 1] }]);
     to("move", [1.4, 1, 1]);
     expect(rig().handles).toEqual([]);
@@ -315,7 +315,7 @@ describe("a pull at the surface", () => {
     expect(tool.dragged.get()).toMatchObject({ mesh: box.mesh, pull: { from: near([0.5, 0.5, 1]) } });
     to("cancel", [0.5, 0.5, 1]);
     expect(tool.dragged.get()).toBeNull();
-    expect(w.editor.edits.current).toBeNull();
+    expect(w.editor.transactions.current).toBeNull();
   });
 
   it("takes effect though it was let go of before the engine answered", async () => {
@@ -337,7 +337,7 @@ describe("a pull at the surface", () => {
     await answered();
     expect(holds()).toBe(false);
     expect(rig().handles).toEqual([]);
-    expect(w.editor.edits.current).toBeNull();
+    expect(w.editor.transactions.current).toBeNull();
   });
 });
 
@@ -363,19 +363,19 @@ describe("the points that hold still", () => {
     const pinned = () => [...rig().anchors].sort((a, b) => a - b);
     tool.pinBase();
     expect(pinned()).toEqual([0, 1, 4, 5]);
-    expect(report()?.text).toBe("Pinned 4 bottom-band vertices as anchors.");
+    expect(report()).toMatchObject({ label: "Pin Base", text: "4 vertices held still" });
     const { indices } = { indices: w.scene.views(box.mesh).indices() };
     const uses = (t: number, v: number) => [0, 1, 2].some((c) => indices[3 * t + c] === v);
     const around = Uint32Array.from([...Array(12).keys()].filter((t) => uses(t, 0)));
     w.editor.document.setSelectedFaces(box.id, around);
-    const edit = w.editor.edits.begin({ label: "Delete" })!;
-    void edit.commit(Promise.resolve(w.scene.repair.deleteSelectedFaces(box.mesh, around)).then(() => {}));
+    const transaction = w.editor.transactions.begin({ label: "Delete" })!;
+    void transaction.commit(Promise.resolve(w.scene.repair.deleteSelectedFaces(box.mesh, around)).then(() => {}));
     await w.settle();
     tool.pinBase();
     expect(pinned()).toEqual([1, 4, 5]);
     tool.addHandle();
-    await tool.apply("arap");
-    expect(report()?.text).toMatch(/^ARAP: moved /);
+    await tool.commands.applyArap.execute();
+    expect(report()).toMatchObject({ label: "Apply ARAP", text: expect.stringMatching(/^moved /) });
   });
 
   it("are not those that are pulled: the last counts", async () => {
@@ -404,57 +404,60 @@ describe("what is set up on a mesh", () => {
     w.editor.openTool("deform", "ffdCage");
     expect(to("down", [1, 1, 1])).toBe("pass");
     to("up", [1, 1, 1]);
-    await tool.apply("ffd");
-    expect(report()).toEqual({ text: "Apply FFD failed: Build an FFD lattice before applying FFD.", error: true });
+    await tool.commands.applyFfd.execute();
+    const why = "Build an FFD lattice before applying FFD.";
+    expect(report()).toEqual({ label: "Apply FFD", text: why, error: true, mesh: other.mesh });
     expect(toast()).toBe("Apply FFD failed: Build an FFD lattice before applying FFD.");
     expect(rig(other.mesh)).toMatchObject({ lattice: null, anchors: [], handles: [] });
     // With none selected it works on the first.
     w.editor.select(null);
     expect(to("down", [1, 1, 1])).toBe("capture");
     to("cancel", [1, 1, 1]);
-    w.editor.commands.scene.remove.execute([box.mesh]);
+    w.editor.commands.remove.execute([box.mesh]);
     await w.settle();
     expect(tool.getSnapshot().rigs.size).toBe(0);
   });
 });
 
 describe("the panel's buttons", () => {
-  const applied = async (method: "ffd" | "arap" | "kelvinlet" | "xpbd", label: string) => {
-    await tool.apply(method);
+  const applied = async (command: EditorCommand<[], unknown>) => {
+    await command.execute();
     await w.settle();
-    expect(report()).toEqual({ text: expect.stringMatching(new RegExp(`^${label}: moved `)), error: false });
+    expect(report()).toMatchObject({ label: command.label, text: expect.stringMatching(/^moved /), error: false });
     return w.counts().rows.at(-1);
   };
 
-  it("apply each method with what is set, as one edit", async () => {
+  it("apply each method with what is set, as one transaction", async () => {
+    const { applyFfd, applyArap, applyKelvinlet, applyXpbd } = tool.commands;
     await buildCage();
     tool.set("ffd", { point: [2, 2, 2], step: [0.5, 0, 0], outsideMode: "ignore" });
     tool.moveControlPoint();
     expect(offset(point(2, 2, 2))).toEqual([0.5, 0, 0]);
-    expect(report()?.text).toBe("Moved FFD control point (2, 2, 2) by [0.5, 0, 0].");
+    expect(report()).toMatchObject({ label: "Move Control Point", text: "(2, 2, 2) by [0.5, 0, 0]" });
     const ffd = vi.spyOn(domain(), "applyFfd");
-    expect(await applied("ffd", "FFD")).toBe("Apply FFD");
+    expect(await applied(applyFfd)).toBe("Apply FFD");
     expect(ffd.mock.calls[0][1]).toMatchObject({ lattice: rig().lattice, outsideMode: "ignore" });
     tool.resetLattice();
     expect(offset(point(2, 2, 2))).toEqual([0, 0, 0]);
+    expect(report()?.label).toBe("Reset Lattice");
 
     tool.set("arap", { anchor: LEFT_BELOW, handle: RIGHT_ABOVE, step: [0, 0.5, 0] });
     tool.addAnchor();
     tool.addAnchor();
     tool.addHandle();
     expect(rig().anchors).toEqual([LEFT_BELOW]);
-    expect(await applied("arap", "ARAP")).toBe("Apply ARAP");
+    expect(await applied(applyArap)).toBe("Apply ARAP");
 
     tool.centerKelvinlet();
     expect(tool.getSnapshot().kelvinlet.center[1]).toBeGreaterThan(0);
     const kelvinlet = vi.spyOn(domain(), "applyKelvinlet");
     tool.set("kelvinlet", { kind: "scale", magnitude: 0.1 });
-    expect(await applied("kelvinlet", "Kelvinlet")).toBe("Apply Kelvinlet");
+    expect(await applied(applyKelvinlet)).toBe("Apply Kelvinlet");
     expect(kelvinlet.mock.calls[0][1]).toMatchObject({ load: { kind: "scale", magnitude: 0.1 } });
 
     const xpbd = vi.spyOn(domain(), "applyXpbd");
     tool.clearHandles();
-    expect(await applied("xpbd", "XPBD")).toBe("Apply XPBD");
+    expect(await applied(applyXpbd)).toBe("Apply XPBD");
     expect(xpbd.mock.calls[0][1]).toMatchObject({
       substeps: 4,
       iterations: 4,
@@ -473,25 +476,26 @@ describe("the panel's buttons", () => {
   it("move a control point that the cage has", async () => {
     tool.set("ffd", { dims: [2, 2, 2], point: [1, 2, 1], step: [0, 0.25, 0] });
     tool.moveControlPoint();
-    expect(report()).toEqual({ text: "Build an FFD lattice first.", error: true });
+    expect(report()).toMatchObject({ text: "Build an FFD lattice first.", error: true });
     await buildCage();
     tool.moveControlPoint();
-    expect(report()?.text).toBe("Moved FFD control point (1, 1, 1) by [0, 0.25, 0].");
+    expect(report()?.text).toBe("(1, 1, 1) by [0, 0.25, 0]");
   });
 
   it("say why it did not work", async () => {
     tool.set("arap", { handle: 99 });
     tool.addHandle();
-    expect(report()).toEqual({ text: "Vertex 99 is out of range.", error: true });
+    const why = { text: "Vertex 99 is out of range.", error: true };
+    expect(report()).toEqual({ label: "Add Handle", ...why, mesh: box.mesh });
     vi.spyOn(domain(), "applyKelvinlet").mockRejectedValue(new Error("no room"));
-    await tool.apply("kelvinlet");
-    expect(report()).toEqual({ text: "Apply Kelvinlet failed: no room", error: true });
+    await tool.commands.applyKelvinlet.execute();
+    expect(report()).toMatchObject({ label: "Apply Kelvinlet", text: "no room", error: true });
     expect(w.counts()).toEqual(allDone());
   });
 });
 
 describe("what is protected", () => {
-  const solve = async (how: () => Promise<void>) => {
+  const solve = async (how: () => Promise<unknown>) => {
     const spy = vi.spyOn(domain(), "applyKelvinlet");
     await how();
     await w.settle();
@@ -501,7 +505,7 @@ describe("what is protected", () => {
       ? null
       : { vertices: Array.from(protect.vertices), weights: Array.from(protect.weights!) };
   };
-  const byButton = () => tool.apply("kelvinlet");
+  const byButton = () => tool.commands.applyKelvinlet.execute();
   const byDrag = async () => {
     w.editor.openTool("deform", "kelvinletDrag");
     to("down", [0.5, 0.25, 1]);

@@ -1,18 +1,18 @@
 // The showcase's editor, without a page: `BaseEditorCore` of `fast-mesh-wasm/editor` with
 // what all parts of it share, `document` (the scene), `view` (the screen) and `toolbox` (the
-// tools). It changes through `commands` and `edits`; `pointer` hands out the input.
+// tools). It changes through `commands` and `transactions`; `pointer` hands out the input.
 import type { MeshHandle } from "fast-mesh-wasm";
 import { BaseEditorCore } from "fast-mesh-wasm/editor";
 import type { SceneStore } from "fast-mesh-wasm/store";
 import { selectMesh } from "../shared/domain/selection";
 import { resetSettings } from "../shared/ux/settings";
 import { CommandBus } from "./command-bus";
-import { createShowcaseCommands, type ShowcaseCommands } from "./commands";
+import { SceneCommands } from "./commands/scene-commands";
 import { EditorDocument, type Item } from "./document/editor-document";
 import { installHistoryTracker } from "./history-stack";
 import { lockGuard } from "./lock-guard";
-import { ShowcasePointerRouter } from "./pointer-router";
-import { allTools, type ShowcaseTool, type ShowcaseToolBox, toolViewport } from "./showcase-tool";
+import { EditorPointerRouter } from "./pointer-router";
+import { allTools, type EditorTool, type EditorToolBox, toolViewport } from "./editor-tool";
 import { createViewCameraPort, EditorView } from "./state/editor-view";
 import type { CameraPreset, CameraStep, GizmoMode } from "./state/types";
 import { isPanelTool, tabOpens, type ToolId, type ToolMap, type ToolTab, toolEntry } from "./tool-catalog";
@@ -21,7 +21,7 @@ import { isPanelTool, tabOpens, type ToolId, type ToolMap, type ToolTab, toolEnt
 export interface EditorState {
   readonly document: EditorDocument;
   readonly view: EditorView;
-  readonly toolbox: ShowcaseToolBox;
+  readonly toolbox: EditorToolBox;
 }
 
 export interface EditorOptions {
@@ -32,20 +32,21 @@ export interface EditorOptions {
   readonly trackHistory?: boolean;
 }
 
-export class Editor extends BaseEditorCore<EditorState, ToolMap, CameraPreset, CameraStep, ShowcaseTool> {
+export class Editor extends BaseEditorCore<EditorState, ToolMap, CameraPreset, CameraStep, EditorTool> {
   readonly document: EditorDocument;
   readonly state: EditorState;
   readonly view: EditorView;
-  declare readonly pointer: ShowcasePointerRouter;
+  declare readonly pointer: EditorPointerRouter;
   readonly commandBus: CommandBus;
-  readonly commands: ShowcaseCommands;
+  /** Those of no tool; a tool has its own. */
+  readonly commands = new SceneCommands(this);
 
   constructor(options: EditorOptions) {
     const view = options.view ?? new EditorView();
     const doc = options.document ?? new EditorDocument({ onHistoryNotice: (text) => view.setHistoryNotice(text) });
     super({
       store: options.store,
-      pointer: new ShowcasePointerRouter(),
+      pointer: new EditorPointerRouter(),
       mayEdit: lockGuard(doc, view),
       onAfterCancel: () => doc.syncMeshes(options.store),
       runnerOptions: { onError: (err, opts) => view.showFailure(opts.label, err) },
@@ -67,7 +68,6 @@ export class Editor extends BaseEditorCore<EditorState, ToolMap, CameraPreset, C
       const items = this.document.getSnapshot().items;
       if (items !== prevItems) { prevItems = items; this.scene.cleanup.syncLiveMeshes(items.map((i) => i.mesh)); }
     }));
-    this.commands = createShowcaseCommands(this);
   }
 
   get selectedItem(): Item | null {
@@ -125,7 +125,6 @@ export class Editor extends BaseEditorCore<EditorState, ToolMap, CameraPreset, C
   }
 
   protected override onBeforeDispose(): void {
-    this.commands.dispose();
     this.commandBus.dispose();
   }
 }

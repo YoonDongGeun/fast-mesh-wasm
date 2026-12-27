@@ -16,7 +16,7 @@ import { batchInputs } from "../src/features/mesh-edit/ux/batch-boolean";
 import { defaultTargetEdge, edgeStats } from "../src/features/mesh-edit/ux/isotropic-remesh";
 import { demoMeshes } from "../src/io/demo";
 import { bounds } from "../src/io/mesh-data";
-import { asEdit, createTestEditor } from "./helpers/editor-harness";
+import { asTransaction, createTestEditor } from "./helpers/editor-harness";
 
 function boxGeometry(h: number, c: readonly [number, number, number]) {
   const [cx, cy, cz] = c;
@@ -124,12 +124,12 @@ function threeBoxes(store: SceneStore, editor: Editor): Item[] {
   ];
 }
 
-/** The multi-mesh boolean as its button runs it: inside one edit. */
+/** The multi-mesh boolean as its button runs it: inside one transaction. */
 function runBatch(
   editor: Editor,
   params: Omit<Parameters<typeof runBatchBoolean>[0], "store" | "app">,
 ): ReturnType<typeof runBatchBoolean> {
-  return asEdit(editor, () => runBatchBoolean({ store: editor.store, app: editor.document, ...params }));
+  return asTransaction(editor, () => runBatchBoolean({ store: editor.store, app: editor.document, ...params }));
 }
 
 /** Shift-clicks `items` in order, so the first is the primary. */

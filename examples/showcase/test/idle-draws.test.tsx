@@ -6,7 +6,7 @@ import { act, Profiler } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Item } from "../src/editor-core/document/types";
 import { SceneTreePanel } from "../src/editors/mesh/SceneTreePanel";
-import { mountPanel, type Panel, untilDrawn } from "./helpers/one-edit";
+import { mountPanel, type Panel, untilDrawn } from "./helpers/one-transaction";
 import { createWorkerEditor, type WorkerEditor } from "./helpers/worker-editor";
 
 vi.mock("../src/features/home/ui/mesh-preview", () => ({ useMeshPreview: () => ({ url: null, empty: false }) }));
@@ -48,9 +48,9 @@ describe("the scene panel", () => {
 
   const move = (item: Item, x: number) =>
     act(async () => {
-      const edit = w.editor.edits.begin({ label: "Move" })!;
+      const transaction = w.editor.transactions.begin({ label: "Move" })!;
       w.store.setPlacement(item.mesh, { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [x, 0, 0] });
-      await edit.commit();
+      await transaction.commit();
       await w.settle();
     });
 

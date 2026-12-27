@@ -4,7 +4,7 @@ import type { RayHit } from "fast-mesh-wasm";
 import type { PointerRay } from "fast-mesh-wasm/editor";
 import type { Item } from "../../../editor-core/document/types";
 import { type Drag, lateDragInput } from "../../../editor-core/drag-input";
-import { ShowcaseTool } from "../../../editor-core/showcase-tool";
+import { EditorTool } from "../../../editor-core/editor-tool";
 import { localHitPoint, nearestCorner } from "../../../engine/ops/surface-raycast";
 import { withHandle } from "../ux/deform-rig";
 import { arapOptions, buildKelvinletLoadFromDrag, kelvinletOptions } from "../ux/deform-solve";
@@ -13,7 +13,7 @@ import type { DeformTool } from "./deform-tool";
 
 const plus = (a: Readonly<Vec3Tuple>, b: Readonly<Vec3Tuple>): Vec3Tuple => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 
-abstract class SurfacePullTool extends ShowcaseTool {
+abstract class SurfacePullTool extends EditorTool {
   override readonly viewport = { takesClicks: true, hidesGizmo: true, gizmoKeysLeave: true };
   override readonly input = lateDragInput<RayHit>(
     (press, answer) => {

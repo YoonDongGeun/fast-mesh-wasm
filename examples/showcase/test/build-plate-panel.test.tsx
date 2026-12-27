@@ -116,6 +116,9 @@ async function type(el: HTMLInputElement | HTMLSelectElement, value: string): Pr
   });
 }
 
+/** What Arrange said last. */
+const ARRANGED = '[data-tool-report="Arrange on Plate"]';
+
 async function click(el: HTMLElement): Promise<void> {
   await act(async () => el.click());
 }
@@ -168,7 +171,7 @@ describe("Build Plate panel (#266)", () => {
     await act(async () => editor.view.setBuildPlate({ width: 30, depth: 30, origin: [0, 0] }));
     const third = scene.placement(items[1].mesh);
     await click(arrange);
-    await vi.waitFor(() => expect(q(host, "[data-build-plate-report]").textContent).toBe("Arranged 2 meshes"));
+    await vi.waitFor(() => expect(q(host, ARRANGED).textContent).toBe("Arrange on Plate: Arranged 2 meshes"));
     expect(editor.view.getSnapshot().buildPlate.visible).toBe(true);
     for (const i of [items[0], items[2]]) {
       const b = bounds(scene, i);
@@ -195,7 +198,7 @@ describe("Build Plate panel (#266)", () => {
     await act(async () => editor.view.setBuildPlate({ width: 7, depth: 14, origin: [0, 0], spacing: 1, keepClear: false }));
     await click(q<HTMLButtonElement>(host, '[data-build-plate-action="arrange"]'));
     await vi.waitFor(() =>
-      expect(q(host, "[data-build-plate-report]").textContent).toContain("Arranged 2 of 3 meshes, 2 turned 90°"),
+      expect(q(host, ARRANGED).textContent).toContain("Arranged 2 of 3 meshes, 2 turned 90°"),
     );
     expect(q(host, "[data-build-plate-left]").textContent).toBe("No room left on the plate: Part 1");
     expect(bounds(scene, items[2]).max[1] - bounds(scene, items[2]).min[1]).toBeCloseTo(8, 9);
@@ -228,7 +231,9 @@ describe("Build Plate panel (#266)", () => {
     await type(q<HTMLInputElement>(host, '[data-multi-clone="spacing"]'), "1");
     await click(run);
     await vi.waitFor(() =>
-      expect(q(host, "[data-multi-clone-report]").textContent).toBe("Added 4 copies of Part 1, selected with it"),
+      expect(q(host, '[data-tool-report="Clone Mesh"]').textContent).toBe(
+        "Clone Mesh: Added 4 copies of Part 1, selected with it",
+      ),
     );
     const copies = editor.document.getSnapshot().items.slice(3);
     expect(copies.map((c) => c.name)).toEqual(["Part 1 copy", "Part 1 copy 2", "Part 1 copy 3", "Part 1 copy 4"]);
@@ -236,7 +241,7 @@ describe("Build Plate panel (#266)", () => {
     expect(bounds(scene, copies[3]).min[0]).toBeCloseTo(-3 - 4 * 31.4, 6);
     expect(q(host, "[data-build-plate-scope]").textContent).toContain("Selected meshes (5)");
     await click(q<HTMLButtonElement>(host, '[data-build-plate-action="arrange"]'));
-    await vi.waitFor(() => expect(q(host, "[data-build-plate-report]").textContent).toBe("Arranged 5 meshes"));
+    await vi.waitFor(() => expect(q(host, ARRANGED).textContent).toBe("Arrange on Plate: Arranged 5 meshes"));
     await act(async () => store.undo());
     await act(async () => store.undo());
     expect(scene.canUndo()).toBe(false);
@@ -265,7 +270,7 @@ describe("Build Plate panel (#266)", () => {
     expect(editor.view.getSnapshot().buildPlate.visible).toBe(true);
     expect(command("action:build-plate-toggle").title).toBe("Build Plate: Hide");
     await act(async () => command("action:build-plate-arrange").run());
-    await vi.waitFor(() => expect(q(host, "[data-build-plate-report]").textContent).toBe("Arranged 1 mesh"));
+    await vi.waitFor(() => expect(q(host, ARRANGED).textContent).toBe("Arrange on Plate: Arranged 1 mesh"));
     expect(bounds(scene, items[0]).min[2]).toBe(0);
     // jsdom has no layout to scroll.
     Element.prototype.scrollIntoView = () => {};

@@ -7,20 +7,16 @@ import {
   useStoreSlice,
   useSubTool,
   useTool,
+  useToolPanel,
   useUnlock,
 } from "../../../editor-core/react";
 import type { Item } from "../../../editor-core/state/types";
 import { Icon, type IconName } from "../../../shared/ui/Icons";
 import { LockedNote } from "../../../shared/ui/LockedNote";
+import { ReportLine } from "../../../shared/ui/ReportLine";
 import { partCount } from "../tools/seed-split-tool";
 import { type SegmentCutMode, SegmentCutTool } from "../tools/segment-cut-tool";
-import {
-  LINE_CUT_LABELS,
-  type SegmentAlgorithm,
-  segmentColorFor,
-  seedSplitLabel,
-  type SegmentSeed,
-} from "../ux/segment-cut";
+import { LINE_CUT_LABELS, type SegmentAlgorithm, segmentColorFor, type SegmentSeed } from "../ux/segment-cut";
 
 const MODES: readonly { mode: SegmentCutMode; icon: IconName; label: string }[] = [
   { mode: "line", icon: "scissors", label: "2-Point Line Cut" },
@@ -30,7 +26,7 @@ const MODES: readonly { mode: SegmentCutMode; icon: IconName; label: string }[] 
 export function SegmentCutPanel() {
   const editor = useEditor();
   const unlock = useUnlock();
-  const { mode, mesh, report } = useStoreSlice(useTool(SegmentCutTool), (s) => s);
+  const { mode, mesh } = useStoreSlice(useTool(SegmentCutTool), (s) => s);
   const item = useDocument((s) => s.items.find((i) => i.mesh === mesh));
   const picking = useSubTool("segmentCut") !== null;
   return (
@@ -74,12 +70,6 @@ export function SegmentCutPanel() {
           </div>
 
           {mode === "line" ? <LineCutSection item={item} /> : <SeedSplitSection item={item} />}
-
-          {report ? (
-            <p className={report.error ? "report error small" : "report small"} data-segment-report>
-              {report.text}
-            </p>
-          ) : null}
         </>
       )}
     </section>
@@ -93,9 +83,9 @@ const POINTS = [
 
 function LineCutSection({ item }: { item: Item }) {
   const { line } = useTool(SegmentCutTool);
-  const { points, plane, cap } = useStoreSlice(line, (s) => s);
+  const { points, cap, report } = useToolPanel(line);
   const { busy, activeLabel } = useCommandRunner();
-  const cannotCut = busy || plane === null || item.locked;
+  const { cut } = line.commands;
   return (
     <div className="op modeling-card" data-segment-line-section>
       <p className="muted small">
@@ -131,8 +121,8 @@ function LineCutSection({ item }: { item: Item }) {
         type="button"
         className="primary modeling-primary-cta"
         data-segment-line-action="split"
-        disabled={cannotCut}
-        onClick={() => void line.cut("split")}
+        disabled={!cut.canExecute("split")}
+        onClick={() => void cut.execute("split")}
       >
         {activeLabel === LINE_CUT_LABELS.split ? "Splitting…" : "Split into 2 Meshes"}
       </button>
@@ -141,16 +131,16 @@ function LineCutSection({ item }: { item: Item }) {
         <button
           type="button"
           data-segment-line-action="keepA"
-          disabled={cannotCut}
-          onClick={() => void line.cut("keepA")}
+          disabled={!cut.canExecute("keepA")}
+          onClick={() => void cut.execute("keepA")}
         >
           Keep Side A
         </button>
         <button
           type="button"
           data-segment-line-action="keepB"
-          disabled={cannotCut}
-          onClick={() => void line.cut("keepB")}
+          disabled={!cut.canExecute("keepB")}
+          onClick={() => void cut.execute("keepB")}
         >
           Keep Side B
         </button>
@@ -165,6 +155,7 @@ function LineCutSection({ item }: { item: Item }) {
       >
         Clear Points
       </button>
+      <ReportLine report={report} />
     </div>
   );
 }
@@ -176,9 +167,10 @@ const ALGORITHMS: readonly { id: SegmentAlgorithm; label: string }[] = [
 
 function SeedSplitSection({ item }: { item: Item }) {
   const { seeds: tool } = useTool(SegmentCutTool);
-  const state = useStoreSlice(tool, (s) => s);
-  const { seeds, parts } = state;
-  const { busy, activeLabel } = useCommandRunner();
+  const state = useToolPanel(tool);
+  const { seeds, parts, report } = state;
+  const { busy, activeId } = useCommandRunner();
+  const { split } = tool.commands;
   const count = partCount(parts);
   return (
     <div className="modeling-card-stack" data-segment-seeds-section>
@@ -288,15 +280,16 @@ function SeedSplitSection({ item }: { item: Item }) {
           type="button"
           className="primary modeling-primary-cta"
           data-segment-seeds-split
-          disabled={busy || count < 2 || (item.locked && !state.keepOriginal)}
-          onClick={() => void tool.split()}
+          disabled={!split.canExecute()}
+          onClick={() => void split.execute()}
         >
-          {activeLabel === seedSplitLabel(count)
+          {activeId === split.id
             ? "Splitting…"
             : count >= 2
               ? `Split into ${count} Segments`
               : "Place 2+ Seeds to Split"}
         </button>
+        <ReportLine report={report} />
       </div>
     </div>
   );

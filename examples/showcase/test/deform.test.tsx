@@ -341,7 +341,7 @@ describe("free-form deformation (#193)", () => {
 
     const tool = editor.toolbox.get(DeformTool)!;
     const rig = () => tool.rigOf(item.mesh);
-    const report = () => container.querySelector('[data-testid="deform-report"]')?.textContent;
+    const report = () => container.querySelector("[data-tool-report]")?.textContent;
 
     // What is on in the viewport.
     const press = (label: string) => {
@@ -373,7 +373,7 @@ describe("free-form deformation (#193)", () => {
     expect(movedLattice.offsets[cpIdx * 3 + 1]).toBeCloseTo(0.25, 6);
 
     await clickAndFlush(getBtn("Apply FFD"));
-    expect(report()).toContain("FFD:");
+    expect(report()).toContain("Apply FFD: moved ");
     const afterMasked0 = readPos(store, item.mesh, 0);
     const afterTopCenter22 = readPos(store, item.mesh, 22);
     expect(new THREE.Vector3(...afterMasked0).distanceTo(new THREE.Vector3(...beforeMasked0))).toBeLessThan(1e-6);
@@ -384,7 +384,7 @@ describe("free-form deformation (#193)", () => {
     expect(tool.getSnapshot().method).toBe("kelvinlet");
     act(() => getBtn("Center").click());
     await clickAndFlush(getBtn("Apply Kelvinlet"));
-    expect(report()).toContain("Kelvinlet:");
+    expect(report()).toContain("Apply Kelvinlet: moved ");
 
     // Switch to XPBD tab, toggle self-collision checkbox, and apply.
     act(() => getBtn("XPBD").click());
@@ -401,7 +401,7 @@ describe("free-form deformation (#193)", () => {
     expect(tool.getSnapshot().xpbd.selfCollision).toBe(true);
 
     await clickAndFlush(getBtn("Apply XPBD"));
-    expect(report()).toContain("XPBD:");
+    expect(report()).toContain("Apply XPBD: moved ");
 
     // Switch to ARAP tab, pin base, add handle, and apply.
     act(() => getBtn("ARAP").click());
@@ -411,6 +411,6 @@ describe("free-form deformation (#193)", () => {
     act(() => getBtn("Add Handle (+Delta)").click());
     expect(rig().handles.length).toBeGreaterThan(0);
     await clickAndFlush(getBtn("Apply ARAP"));
-    expect(report()).toContain("ARAP:");
+    expect(report()).toContain("Apply ARAP: moved ");
   });
 });

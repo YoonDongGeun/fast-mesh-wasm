@@ -168,7 +168,6 @@ async function setup(patch: Partial<ObjectInfoState>) {
     await act(async () => root.unmount());
     editor.dispose();
     view.bindings = new Map();
-    view.setDragging(false);
     bound.dispose();
     store.dispose();
   });
@@ -216,7 +215,7 @@ function expectAround(box: { min: number[]; max: number[] }, corners: number[][]
 }
 
 /** A gizmo on the mesh, through the same attachment as the app's: press, move, release. */
-function gizmo(scene: Scene, bound: ReturnType<typeof bindMesh>) {
+function gizmo({ editor, scene, bound }: Pick<Awaited<ReturnType<typeof setup>>, "editor" | "scene" | "bound">) {
   const controls = Object.assign(new THREE.EventDispatcher<never>() as THREE.EventDispatcher<any>, {
     object: bound.object as THREE.Object3D,
     dragging: false,
@@ -227,7 +226,7 @@ function gizmo(scene: Scene, bound: ReturnType<typeof bindMesh>) {
   const setHeld = (held: boolean) => {
     controls.dragging = held;
     controls.dispatchEvent({ type: "dragging-changed", value: held });
-    view.setDragging(held);
+    editor.pointer.setDragging(held);
   };
   return {
     press: () => setHeld(true),
@@ -243,7 +242,7 @@ function gizmo(scene: Scene, bound: ReturnType<typeof bindMesh>) {
 describe("object overlays in the viewport (#257)", () => {
   for (const space of ["local", "world"] as const) {
     it(`the ${space} bounding box follows a held gizmo drag, its release and its undo`, async () => {
-      const { scene, store, item, bound, frame, find } = await setup({ showBox: true, space });
+      const { scene, store, editor, item, bound, frame, find } = await setup({ showBox: true, space });
       const group = () => find("object-info-box");
       expect(group()).not.toBeNull();
       // The local box hangs off the mesh, the world box off the scene.
@@ -252,7 +251,7 @@ describe("object overlays in the viewport (#257)", () => {
       expectAround(drawnBox(group()), placedCorners(scene, item.mesh));
       expect(drawnBox(group())).toEqual({ min: [0, 0, 0], max: SIZE });
 
-      const g = gizmo(scene, bound);
+      const g = gizmo({ editor, scene, bound });
       g.press();
       g.move([3, -1, 2]);
       store.commitFrame();
@@ -294,7 +293,7 @@ describe("object overlays in the viewport (#257)", () => {
     expect(before.max).toEqual(SIZE.map((x) => expect.closeTo(x + length, 4)));
 
     const builds = objectInfoProbe.normalBuilds;
-    const g = gizmo(scene, bound);
+    const g = gizmo({ editor, scene, bound });
     g.press();
     g.move([5, 0, 0]);
     store.commitFrame();
@@ -479,7 +478,7 @@ describe("object overlays in the viewport (#257)", () => {
     const label = group().children.find((c) => c instanceof THREE.Sprite)!;
     expect(label.visible).toBe(true);
     const at = label.getWorldPosition(new THREE.Vector3()).toArray();
-    const g = gizmo(scene, bound);
+    const g = gizmo({ editor, scene, bound });
     g.press();
     g.move([9, 9, 9]);
     g.release();

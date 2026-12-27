@@ -75,8 +75,8 @@ export function SceneTreeRow(props: SceneTreeRowProps) {
 
   const commitRename = () => {
     const trimmed = draftName.trim();
-    if (trimmed.length > 0 && trimmed !== item.name && editor.commands.scene.rename.canExecute(trimmed, item.mesh)) {
-      editor.commands.scene.rename.execute(trimmed, item.mesh);
+    if (trimmed.length > 0 && trimmed !== item.name && editor.commands.rename.canExecute(trimmed, item.mesh)) {
+      editor.commands.rename.execute(trimmed, item.mesh);
     }
     onFinishRename();
   };
@@ -95,7 +95,7 @@ export function SceneTreeRow(props: SceneTreeRowProps) {
               type="checkbox"
               checked={state.desired.visible}
               disabled={runner.busy}
-              onChange={() => editor.commands.scene.toggleVisible.execute(item.mesh)}
+              onChange={() => editor.commands.toggleVisible.execute(item.mesh)}
             />
             Visibility
           </label>
@@ -104,7 +104,7 @@ export function SceneTreeRow(props: SceneTreeRowProps) {
               type="checkbox"
               checked={item.locked}
               disabled={runner.busy}
-              onChange={(e) => editor.commands.scene.setLocked.execute(e.currentTarget.checked, [item.mesh])}
+              onChange={(e) => editor.commands.setLocked.execute(e.currentTarget.checked, [item.mesh])}
             />
             Lock
           </label>
@@ -115,7 +115,7 @@ export function SceneTreeRow(props: SceneTreeRowProps) {
               disabled={runner.busy}
               onChange={(e) => {
                 const v = e.currentTarget.value;
-                editor.commands.scene.setShadingOverride.execute(
+                editor.commands.setShadingOverride.execute(
                   v === "" ? null : (v as DiagnosticShadingMode),
                   item.mesh,
                 );
@@ -146,9 +146,9 @@ export function SceneTreeRow(props: SceneTreeRowProps) {
           <button
             type="button"
             className="primary scene-inspector-action"
-            disabled={!editor.commands.scene.duplicate.canExecute(item.mesh)}
+            disabled={!editor.commands.duplicate.canExecute(item.mesh)}
             onClick={() => {
-              editor.commands.scene.duplicate.execute(item.mesh);
+              editor.commands.duplicate.execute(item.mesh);
               setMenuOpen(false);
             }}
           >
@@ -157,9 +157,9 @@ export function SceneTreeRow(props: SceneTreeRowProps) {
           <button
             type="button"
             className="scene-inspector-action"
-            disabled={!editor.commands.scene.mirror.canExecute("x", item.mesh)}
+            disabled={!editor.commands.mirror.canExecute("x", item.mesh)}
             onClick={() => {
-              void editor.commands.scene.mirror.execute("x", item.mesh);
+              void editor.commands.mirror.execute("x", item.mesh);
               setMenuOpen(false);
             }}
           >
@@ -168,10 +168,10 @@ export function SceneTreeRow(props: SceneTreeRowProps) {
           <button
             type="button"
             className="scene-inspector-action danger"
-            disabled={!editor.commands.scene.remove.canExecute([item.mesh])}
+            disabled={!editor.commands.remove.canExecute([item.mesh])}
             onClick={() => {
               setMenuOpen(false);
-              editor.commands.scene.remove.execute([item.mesh]);
+              editor.commands.remove.execute([item.mesh]);
             }}
           >
             <Icon name="trash" size={12} /> Remove
@@ -269,7 +269,7 @@ export function SceneTreeRow(props: SceneTreeRowProps) {
           aria-pressed={!state.desired.visible}
           disabled={runner.busy}
           title={state.desired.visible ? "Hide (H)" : "Show (H)"}
-          onClick={() => editor.commands.scene.toggleVisible.execute(item.mesh)}
+          onClick={() => editor.commands.toggleVisible.execute(item.mesh)}
         >
           <Icon name={state.desired.visible ? "eye" : "eyeOff"} size={13} />
         </button>
@@ -280,7 +280,7 @@ export function SceneTreeRow(props: SceneTreeRowProps) {
           aria-pressed={item.locked}
           disabled={runner.busy}
           title={item.locked ? "Unlock" : "Lock"}
-          onClick={() => editor.commands.scene.setLocked.execute(!item.locked, [item.mesh])}
+          onClick={() => editor.commands.setLocked.execute(!item.locked, [item.mesh])}
         >
           <Icon name={item.locked ? "lock" : "unlock"} size={13} />
         </button>
@@ -295,9 +295,9 @@ export function SceneTreeRow(props: SceneTreeRowProps) {
         <button
           type="button"
           className="scene-row-icon danger is-hover-only"
-          disabled={!editor.commands.scene.remove.canExecute([item.mesh])}
+          disabled={!editor.commands.remove.canExecute([item.mesh])}
           title="Remove the mesh"
-          onClick={() => editor.commands.scene.remove.execute([item.mesh])}
+          onClick={() => editor.commands.remove.execute([item.mesh])}
         >
           <Icon name="trash" size={13} />
         </button>

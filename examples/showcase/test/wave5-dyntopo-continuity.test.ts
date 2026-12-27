@@ -147,7 +147,7 @@ describe("Showcase Wave 5 Wasm Scene integration (#210 & #212)", () => {
     const beforeTris = scene.inspect.triangleQuality(item.mesh).liveTriangleCount;
 
     const opts = buildDyntopoOptions("constant-detail", 0.08, item.radius);
-    const edit = editor.edits.begin({ label: "Stroke" });
+    const transaction = editor.transactions.begin({ label: "Stroke" });
     const radius = 0.45;
     const brush: StrokeBrush = {
       radius,
@@ -167,7 +167,7 @@ describe("Showcase Wave 5 Wasm Scene integration (#210 & #212)", () => {
     stroke.dab(brush, [0.1, 0, 0], true);
     await stroke.flush();
     stroke.end();
-    await edit?.commit(stroke.done);
+    await transaction?.commit(stroke.done);
 
     const afterTris = scene.inspect.triangleQuality(item.mesh).liveTriangleCount;
     expect(afterTris).toBeGreaterThan(beforeTris);

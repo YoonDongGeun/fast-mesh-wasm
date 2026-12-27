@@ -14,9 +14,9 @@ import type { DeformSettings, KelvinletKind } from "./deform-settings";
 import type { Vec3Tuple } from "./ffd-lattice";
 
 /** What a solve did, in one line. */
-export function formatFreeformReport(label: string, report: FreeformReport): string {
+export function formatFreeformReport(report: FreeformReport): string {
   const { verticesMoved, verticesEvaluated, maxDisplacement, selfCollisionContactsResolved: contacts } = report;
-  const moved = `${label}: moved ${verticesMoved}/${verticesEvaluated} verts, max disp ${maxDisplacement.toFixed(4)}`;
+  const moved = `moved ${verticesMoved}/${verticesEvaluated} verts, max disp ${maxDisplacement.toFixed(4)}`;
   return contacts > 0 ? `${moved}, ${contacts} self-collisions resolved` : moved;
 }
 

@@ -4,7 +4,8 @@
 // tools, the shell actions, and a select and a lock command per loaded
 // object.
 import type { MeshHandle } from "fast-mesh-wasm";
-import type { CommandPaletteItem, Editor } from "../../editor-core";
+import { type CommandPaletteItem, type Editor, openToolWith } from "../../editor-core";
+import { mayChange } from "../../editor-core/lock-guard";
 import type { CameraPreset, DiagnosticShadingMode, GizmoMode, Item } from "../../editor-core/state/types";
 import type { SubToolOf, ToolTab } from "../../editor-core/tool-catalog";
 import { buildPlateCommands } from "../../features/build-plate/ux/build-plate-commands";
@@ -12,6 +13,7 @@ import { createPrimitiveCommands } from "../../features/home/ux/create-commands"
 import { reliefCommands } from "../../features/mesh-edit/ux/relief-commands";
 import { textCommands } from "../../features/mesh-edit/ux/text-commands";
 import { polylineCommands } from "../../features/polylines/ux/polyline-commands";
+import type { RepairTool } from "../../features/mesh-repair/tools/repair-tool";
 import { SURFACE_CLEANUP_COMMANDS } from "../../features/mesh-repair/ux/surface-cleanup-commands";
 import { deformCommands } from "../../features/sculpt/ux/deform-commands";
 import { transformCommands } from "../../features/transform/ux/transform-commands";
@@ -471,23 +473,15 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
 
   cmds.push(...transformCommands(editor));
 
-  // Denoise and Delaunay flips execute directly through `editor.commands.repair` (#264).
-  for (const c of SURFACE_CLEANUP_COMMANDS) {
-    const cmd = c.op === "denoise" ? editor.commands.repair.denoise : editor.commands.repair.delaunayFlips;
+  // Denoise and Delaunay flips run at once, in the Repair panel (#264).
+  for (const { op, label, keywords } of SURFACE_CLEANUP_COMMANDS) {
     cmds.push({
-      id: `repair:${c.op}`,
-      title: c.label,
+      id: `repair:${op}`,
+      title: label,
       category: "Action",
-      keywords: c.keywords,
-      disabled: selection === null || !cmd.canExecute({ mesh: selection }),
-      run: () => {
-        editor.openTool("repair");
-        if (selection !== null) {
-          void (c.op === "denoise"
-            ? editor.commands.repair.denoise.execute({ mesh: selection })
-            : editor.commands.repair.delaunayFlips.execute({ mesh: selection }));
-        }
-      },
+      keywords,
+      disabled: editor.runner.busy || !mayChange(items.find((i) => i.mesh === selection)),
+      run: () => openToolWith<RepairTool>(editor, "repair", (tool) => void tool.commands[op].execute()),
     });
   }
 
@@ -504,9 +498,9 @@ export function buildCommandPaletteItems(ctx: CommandPaletteContext): CommandPal
       title: `${item.locked ? "Unlock" : "Lock"} Object: ${item.name}`,
       category: "Object",
       keywords: `lock unlock protect freeze ${item.name}`,
-      disabled: !editor.commands.scene.setLocked.canExecute(!item.locked, [item.mesh]),
+      disabled: !editor.commands.setLocked.canExecute(!item.locked, [item.mesh]),
       run: () => {
-        editor.commands.scene.setLocked.execute(!item.locked, [item.mesh]);
+        editor.commands.setLocked.execute(!item.locked, [item.mesh]);
       },
     });
   }

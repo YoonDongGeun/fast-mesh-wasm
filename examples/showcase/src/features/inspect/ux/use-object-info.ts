@@ -16,7 +16,6 @@ import type { Vec3 } from "../../../io/mesh-data";
 import { downloadReportText, reportFileName } from "../../../io/report";
 import { MAX_LISTED, summarize } from "../../../shared/domain/repair-metrics";
 import type { LengthUnit } from "../../../shared/ux/units";
-import { useViewportRuntime, type ViewportRuntime } from "../../../viewport/ux/viewport-runtime";
 import {
   type Box,
   type MeasureInfo,
@@ -120,18 +119,19 @@ export function meshChangeKind(changes: readonly MeshChange[], mesh: MeshHandle)
  * mesh goes. Returns the function that stops watching.
  */
 export function watchMesh(
-  { editor, runtime }: { editor: Editor; runtime: ViewportRuntime },
+  editor: Editor,
   mesh: MeshHandle,
   on: { onSettled: (kind: MeshChangeKind) => void; onRemoved?: () => void; hold?: () => boolean },
 ): () => void {
   let pending: MeshChangeKind | null = null;
-  const settled = whenStill({ editor, runtime, hold: on.hold }, OBJECT_INFO_REFRESH_MS, () => {
+  const follow = () => {
     if (pending !== null) {
       const kind = pending;
       pending = null;
       on.onSettled(kind);
     }
-  });
+  };
+  const settled = whenStill(editor, OBJECT_INFO_REFRESH_MS, follow, on.hold);
   const off = editor.store.scene.onChanges((changes) => {
     const kind = meshChangeKind(changes, mesh);
     if (kind === "removed") {
@@ -170,7 +170,6 @@ export function useObjectInfo(
   mesh: MeshHandle,
 ): { info: MeshInfo | null; measuring: boolean } {
   const editor = useEditor();
-  const runtime = useViewportRuntime();
   const [state, setState] = useState<{ mesh: MeshHandle; info: MeshInfo; measuring: boolean } | null>(null);
 
   useEffect(() => {
@@ -215,7 +214,7 @@ export function useObjectInfo(
         if (!alive || n !== seq) {
           return;
         }
-        if (large() && (isSculpting(editor) || editor.edits.current !== null || runtime.dragging)) {
+        if (large() && (isSculpting(editor) || editor.transactions.current !== null || editor.pointer.dragging)) {
           measureTimer = setTimeout(measure, LARGE_MEASURE_DELAY_MS);
           return;
         }
@@ -237,7 +236,7 @@ export function useObjectInfo(
     };
 
     refresh("topology");
-    const stop = watchMesh({ editor, runtime }, mesh, {
+    const stop = watchMesh(editor, mesh, {
       onSettled: refresh,
       onRemoved: () => {
         seq++;
@@ -251,7 +250,7 @@ export function useObjectInfo(
       clearTimeout(measureTimer);
       stop();
     };
-  }, [editor, scene, mesh, runtime]);
+  }, [editor, scene, mesh]);
 
   const current = state !== null && state.mesh === mesh ? state : null;
   return { info: current?.info ?? null, measuring: current?.measuring ?? false };

@@ -20,9 +20,9 @@ import { createSceneStore, type SceneStore } from "fast-mesh-wasm/store";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { EditorProvider } from "../src/editor-core/react";
+import { InspectMapsTool, MAP_REFRESH_MS } from "../src/features/inspect/tools/inspect-maps-tool";
 import { ColorMapsPanel } from "../src/features/inspect/ui/ColorMapsPanel";
 import { createTestEditor } from "./helpers/editor-harness";
-import { INSPECT_MAP_REFRESH_MS, inspectMapProbe } from "../src/features/inspect/ux/use-inspect-maps";
 import { formatArea, formatLength } from "../src/shared/ux/units";
 import { formatDistance } from "../src/features/collision/ux/collision-math";
 
@@ -96,7 +96,10 @@ function setup() {
   cleanups.push(() => {
     store.dispose();
   });
-  return { scene, store, editor, a, b };
+  const tool = editor.toolbox.get(InspectMapsTool)!;
+  // The map of a closed panel waits until it is opened again.
+  editor.openTool("inspectMaps");
+  return { scene, store, editor, tool, a, b };
 }
 
 function mount(editor: Editor, store: SceneStore): HTMLElement {
@@ -137,7 +140,7 @@ async function click(el: HTMLElement): Promise<void> {
   });
 }
 
-async function settle(ms = INSPECT_MAP_REFRESH_MS + 100): Promise<void> {
+async function settle(ms = MAP_REFRESH_MS + 100): Promise<void> {
   await act(async () => {
     await new Promise((r) => setTimeout(r, ms));
   });
@@ -145,15 +148,21 @@ async function settle(ms = INSPECT_MAP_REFRESH_MS + 100): Promise<void> {
 
 const readout = (host: HTMLElement) => host.querySelector("[data-inspect-map-readout]")?.textContent ?? null;
 
+/** A query of the engine for the test itself, and each time that the panel's tool asks it from now on. */
+function watch<K extends "meshDeviation" | "triangleQuality">(scene: Scene, name: K) {
+  const query = scene.inspect[name].bind(scene.inspect) as Scene["inspect"][K];
+  return { query, asks: vi.spyOn(scene.inspect, name as "meshDeviation").mock.calls };
+}
+
 describe("inspect maps section (#251)", () => {
   it("shows a deviation map with the SDK's readouts, a legend and a tolerance band", async () => {
-    const { scene, store, editor, a, b } = setup();
+    const { scene, store, editor, tool, a, b } = setup();
     const host = mount(editor, store);
     expect(q(host, '[data-inspect-map-kind="deviation"]').getAttribute("aria-pressed")).toBe("true");
 
-    const runs = inspectMapProbe.runs;
+    const { query, asks } = watch(scene, "meshDeviation");
     await click(q(host, '[data-action="inspect-map-show"]'));
-    const sdk = scene.inspect.meshDeviation(a.mesh, b.mesh, { signed: false });
+    const sdk = query(a.mesh, b.mesh, { signed: false });
     const overlay = editor.document.getSnapshot().surfaceFieldValues;
     expect(overlay?.mesh).toBe(a.mesh);
     expect(Array.from(overlay?.values ?? [])).toEqual(Array.from(sdk.vertexDeviations));
@@ -163,15 +172,15 @@ describe("inspect maps section (#251)", () => {
     expect(readout(host)).toContain(`RMS ${formatLength(sdk.rms, "mm")}`);
     expect(readout(host)).toContain("to outer");
     expect(host.querySelector("[data-inspect-maps] .legend-bar")).not.toBeNull();
-    expect(inspectMapProbe.runs).toBe(runs + 1);
-    expect(inspectMapProbe.shown).toMatchObject({ kind: "deviation", mesh: "inner", reference: "outer" });
+    expect(asks).toHaveLength(1);
+    expect(tool.shownMap).toMatchObject({ kind: "deviation", request: { mesh: a.mesh, reference: b.mesh } });
 
     // The tolerance band restyles without a new query.
     await click(q(host, "[data-inspect-map-tolerance-on]"));
     expect(editor.document.getSnapshot().surfaceFieldValues?.band).toMatchObject({ lo: -0.1, hi: 0.1 });
     expect(editor.document.getSnapshot().surfaceFieldValues?.values).toBe(overlay?.values);
     expect(q(host, "[data-legend-band]").textContent).toContain("within 0.1 mm");
-    expect(inspectMapProbe.runs).toBe(runs + 1);
+    expect(asks).toHaveLength(1);
 
     // Units follow the setting.
     await act(async () => editor.view.setUnits("in"));
@@ -180,16 +189,16 @@ describe("inspect maps section (#251)", () => {
 
     // Signed runs the query again.
     await click(q(host, "[data-inspect-map-signed]"));
-    const signed = scene.inspect.meshDeviation(a.mesh, b.mesh, { signed: true });
+    const signed = query(a.mesh, b.mesh, { signed: true });
     expect(readout(host)).toContain(`max ${formatLength(signed.max, "in")}`);
     expect(readout(host)).toContain("signed, to outer");
-    expect(inspectMapProbe.runs).toBe(runs + 2);
+    expect(asks).toHaveLength(2);
 
     // Clear removes it.
     await click(q(host, '[data-action="inspect-map-clear"]'));
     expect(editor.document.getSnapshot().surfaceFieldValues).toBeNull();
     expect(readout(host)).toBeNull();
-    expect(inspectMapProbe.shown).toBeNull();
+    expect(tool.shownMap).toBeNull();
   });
 
   it("shows the map that is on its way though the one before is restyled meanwhile", async () => {
@@ -215,22 +224,22 @@ describe("inspect maps section (#251)", () => {
     const { scene, store, editor, a, b } = setup();
     const host = mount(editor, store);
     await click(q(host, '[data-action="inspect-map-show"]'));
-    const before = scene.inspect.meshDeviation(a.mesh, b.mesh).max;
+    const { query, asks } = watch(scene, "meshDeviation");
+    const before = query(a.mesh, b.mesh).max;
     expect(readout(host)).toContain(`max ${formatLength(before, "mm")}`);
 
     // Pull one corner far out of the reference: the map follows once the edit settles.
-    const runs = inspectMapProbe.runs;
     await act(async () => {
       scene.edit(a.mesh, [{ op: "setPositions", vertices: [7], positions: Float64Array.from([3, 3, 3]) }]);
       store.commitFrame();
     });
     await settle();
-    const after = scene.inspect.meshDeviation(a.mesh, b.mesh).max;
+    const after = query(a.mesh, b.mesh).max;
     expect(after).toBeGreaterThan(before);
-    expect(inspectMapProbe.runs).toBe(runs + 1);
+    expect(asks).toHaveLength(1);
     expect(readout(host)).toContain(`max ${formatLength(after, "mm")}`);
     expect(Array.from(editor.document.getSnapshot().surfaceFieldValues?.values ?? [])).toEqual(
-      Array.from(scene.inspect.meshDeviation(a.mesh, b.mesh).vertexDeviations),
+      Array.from(query(a.mesh, b.mesh).vertexDeviations),
     );
 
     await act(async () => {
@@ -238,7 +247,7 @@ describe("inspect maps section (#251)", () => {
       store.commitFrame();
     });
     await settle();
-    expect(inspectMapProbe.runs).toBe(runs + 2);
+    expect(asks).toHaveLength(2);
     expect(readout(host)).toContain(`max ${formatLength(before, "mm")}`);
 
     // A frame without a geometry change leaves it alone.
@@ -246,7 +255,7 @@ describe("inspect maps section (#251)", () => {
       store.commitFrame();
     });
     await settle();
-    expect(inspectMapProbe.runs).toBe(runs + 2);
+    expect(asks).toHaveLength(2);
 
     // Removing the reference clears the map.
     await act(async () => {
@@ -263,28 +272,28 @@ describe("inspect maps section (#251)", () => {
     const host = mount(editor, store);
     await click(q(host, '[data-inspect-map-kind="quality"]'));
     await click(q(host, '[data-action="inspect-map-show"]'));
-    const runs = inspectMapProbe.runs;
-    const stroke = editor.edits.begin({ label: "Stroke" });
+    const { query, asks } = watch(scene, "triangleQuality");
+    const stroke = editor.transactions.begin({ label: "Stroke" });
     await act(async () => {
       scene.edit(a.mesh, [{ op: "setPositions", vertices: [7], positions: Float64Array.from([1, 1, 3]) }]);
       store.commitFrame();
     });
-    await settle(INSPECT_MAP_REFRESH_MS * 3);
-    expect(inspectMapProbe.runs).toBe(runs);
+    await settle(MAP_REFRESH_MS * 3);
+    expect(asks).toHaveLength(0);
     // Released, but it still lands.
     let land = () => {};
     void stroke?.commit(new Promise<void>((resolve) => (land = resolve)));
-    await settle(INSPECT_MAP_REFRESH_MS * 3);
-    expect(inspectMapProbe.runs).toBe(runs);
+    await settle(MAP_REFRESH_MS * 3);
+    expect(asks).toHaveLength(0);
     land();
-    await settle(INSPECT_MAP_REFRESH_MS * 2);
-    expect(inspectMapProbe.runs).toBe(runs + 1);
-    const quality = scene.inspect.triangleQuality(a.mesh, { metric: "aspectRatio", sliverThreshold: 10 });
+    await settle(MAP_REFRESH_MS * 2);
+    expect(asks).toHaveLength(1);
+    const quality = query(a.mesh, { metric: "aspectRatio", sliverThreshold: 10 });
     expect(readout(host)).toContain(`min ${formatDistance(quality.min)}`);
   });
 
   it("overhang and quality maps, one at a time with the surface field", async () => {
-    const { scene, store, editor, a } = setup();
+    const { scene, store, editor, tool, a } = setup();
     const host = mount(editor, store);
 
     await click(q(host, '[data-inspect-map-kind="overhang"]'));
@@ -310,13 +319,13 @@ describe("inspect maps section (#251)", () => {
     await click(q(host, '[data-inspect-map-kind="quality"]'));
     const quality = scene.inspect.triangleQuality(a.mesh, { metric: "aspectRatio", sliverThreshold: 10 });
     expect(readout(host)).toContain(`${quality.sliverTriangleCount} of ${quality.liveTriangleCount} triangles above 10`);
-    expect(inspectMapProbe.shown?.kind).toBe("quality");
+    expect(tool.shownMap?.kind).toBe("quality");
 
     // A surface field mode takes the overlay: the map goes.
     await click(q(host, '[data-inspect-field-mode="meanCurvature"]'));
     expect(editor.document.getSnapshot().surfaceField.mode).toBe("meanCurvature");
     expect(readout(host)).toBeNull();
-    expect(inspectMapProbe.shown).toBeNull();
+    expect(tool.shownMap).toBeNull();
 
     // Showing a map turns the surface field off.
     await click(q(host, '[data-action="inspect-map-show"]'));
@@ -349,29 +358,12 @@ describe("inspect maps section (#251)", () => {
   });
 
   it("keeps surfaceField.mode truthful when runner.busy prevents clearSurfaceField", async () => {
-    const { store, editor, a } = setup();
-    const host = document.createElement("div");
-    document.body.appendChild(host);
-    const root: Root = createRoot(host);
-    cleanups.push(() => {
-      act(() => root.unmount());
-      host.remove();
-      editor.dispose();
-    });
-
-    await act(async () => {
-      root.render(
-        <SceneProvider store={store}>
-          <EditorProvider editor={editor}>
-            <ColorMapsPanel />
-          </EditorProvider>
-        </SceneProvider>,
-      );
-    });
+    const { store, editor, tool, a } = setup();
+    const host = mount(editor, store);
 
     // Enable a surface field first so mode, activeField, and summary are populated.
     await act(async () => {
-      await editor.commands.inspect.applySurfaceField.execute({ mesh: a.mesh, mode: "thickness" });
+      await tool.commands.applyField.execute({ mesh: a.mesh, mode: "thickness" });
     });
     const beforeDoc = editor.document.getSnapshot();
     expect(beforeDoc.surfaceField.mode).toBe("thickness");
@@ -402,7 +394,7 @@ describe("inspect maps section (#251)", () => {
     });
     expect(editor.runner.busy).toBe(false);
     // The map that was asked for takes the field's place now.
-    expect(inspectMapProbe.shown?.kind).toBe("quality");
+    expect(tool.shownMap?.kind).toBe("quality");
     expect(editor.document.getSnapshot()).toMatchObject({ surfaceField: { mode: "none" }, lastFieldSummary: null });
   });
 });

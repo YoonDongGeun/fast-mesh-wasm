@@ -1,21 +1,17 @@
 // Placement & Datum (#256): puts the selected mesh on the origin, or where it
 // goes by what is clicked on it (a sub-tool for each way of that), or bakes
-// where it is into its vertices. Each is one edit.
+// where it is into its vertices.
 import type { MeshHandle } from "fast-mesh-wasm";
+import type { Item } from "../../../editor-core/document/types";
 import type { Editor } from "../../../editor-core/editor";
-import { ShowcaseTool } from "../../../editor-core/showcase-tool";
-import { placeMesh } from "../../../engine/ops/placement-ops";
-import { type OriginAnchor, planeToWorld, sub } from "../../../shared/domain/placement-math";
+import { EditorTool } from "../../../editor-core/editor-tool";
+import { applyTransform, placeMesh } from "../../../engine/ops/placement-ops";
+import { moveToOrigin, type OriginAnchor, planeToWorld, sub } from "../../../shared/domain/placement-math";
 import { formatLength } from "../../../shared/ux/units";
 import type { PlacementAxes, PlacementWay, PlacementWayId, Spot } from "../ux/placement-ways";
 import { PlacementPickTool } from "./placement-pick-tool";
 
-export interface PlacementState {
-  /** How the last one went, and on which mesh. */
-  readonly report: { readonly mesh: MeshHandle; readonly text: string; readonly error: boolean } | null;
-}
-
-export class PlacementTool extends ShowcaseTool<PlacementState> {
+export class PlacementTool extends EditorTool<PlacementAxes> {
   readonly id = "placement";
   readonly picks: Readonly<Record<PlacementWayId, PlacementPickTool>> = {
     layFlat: new PlacementPickTool(this, "layFlat"),
@@ -24,9 +20,52 @@ export class PlacementTool extends ShowcaseTool<PlacementState> {
     datum321: new PlacementPickTool(this, "datum321"),
   };
   override readonly subTools = Object.values(this.picks);
+  override readonly commands = {
+    center: this.#toOrigin("Move to Origin (Center)", "center"),
+    bottom: this.#toOrigin("Move to Origin (Bottom)", "bottom"),
+    /** Bakes the placement into the vertices. Says whether there was something to bake. */
+    applyTransform: this.command({
+      label: "Apply Transform",
+      run: async ({ mesh }, _axes, ctx) => {
+        this.#stopPicking();
+        const { document, store } = this.editor;
+        const before = this.scene.matrix4(mesh);
+        const applied = await applyTransform(store, mesh);
+        if (applied && !ctx.signal.aborted) {
+          const after = this.scene.matrix4(mesh);
+          ctx.recordEntry({
+            undo: () => document.keepInPlace(mesh, after, before),
+            redo: () => document.keepInPlace(mesh, before, after),
+          });
+          document.keepInPlace(mesh, before, after);
+        }
+        const isFar = this.scene.placement(mesh).translation.some((c) => c !== 0);
+        const text = isFar
+          ? `${applied ? "Only a translation is left" : "Already only a translation"}: the mesh is too far from its origin to do without`
+          : `The placement ${applied ? "is now" : "already is"} the identity`;
+        return { value: applied, text };
+      },
+    }),
+    /** Places a mesh by the spots clicked on it. */
+    place: this.command({
+      label: "Place by Clicks",
+      on: (_axes, way: PlacementWay, mesh: MeshHandle, spots: readonly Spot[]) => {
+        const item = this.editor.document.itemOf(mesh);
+        return item === undefined ? null : { item, way, spots };
+      },
+      labelFor: ({ way }) => way.label,
+      run: async ({ item: { mesh }, way, spots }, axes) => {
+        const placed = placeMesh(this.editor.store, mesh, (it) => {
+          const inWorld = spots.map(({ point, normal }) => planeToWorld(it.matrix, point, normal));
+          return way.place(it, inWorld, axes);
+        });
+        return { text: placed === null ? "Already in place" : way.report(axes) };
+      },
+    }),
+  };
 
   constructor(editor: Editor) {
-    super(editor, { report: null });
+    super(editor, { up: "z", target: "+z" });
   }
 
   /** The last click places the mesh at once: none is waited for until it is asked for. */
@@ -34,110 +73,44 @@ export class PlacementTool extends ShowcaseTool<PlacementState> {
     return null;
   }
 
+  /** What is placed is the selected mesh, and nothing without one. */
+  protected override get workItem(): Item | null {
+    return this.editor.selectedItem;
+  }
+
+  /** The mesh to click on: the selected one, unless it is locked. */
+  get target(): MeshHandle | null {
+    const item = this.workItem;
+    return item === null || item.locked ? null : item.mesh;
+  }
+
+  /** What was said of a mesh goes with it. */
   override forget(mesh: MeshHandle): void {
-    if (mesh === this.getSnapshot().report?.mesh) {
+    if (this.getSnapshot().report?.mesh === mesh) {
       this.clearReport();
     }
   }
 
-  /** The mesh to place: the selected one, unless it is locked. */
-  get target(): MeshHandle | null {
-    const item = this.editor.selectedItem;
-    return item === null || item.locked ? null : item.mesh;
-  }
-
-  get axes(): PlacementAxes {
-    const { upAxis, alignTargetAxis } = this.editor.commands.transform.state.getSnapshot();
-    return { up: upAxis, target: alignTargetAxis };
-  }
-
-  /** Places the mesh by the spots clicked on it. */
-  place(way: PlacementWay, mesh: MeshHandle, spots: readonly Spot[]): void {
-    const { document, runner, store } = this.editor;
-    const { axes } = this;
-    const onError = (err: unknown) => this.#report(mesh, err instanceof Error ? err.message : String(err), true);
-    runner.runSync({ label: way.label, detail: document.itemOf(mesh)?.name, changes: [mesh], onError }, () => {
-      const placed = placeMesh(store, mesh, (it) => {
-        const inWorld = spots.map(({ point, normal }) => planeToWorld(it.matrix, point, normal));
-        return way.place(it, inWorld, axes);
-      });
-      this.#report(mesh, placed === null ? "Already in place" : way.report(axes));
-    });
+  set(change: Partial<PlacementAxes>): void {
+    this.patch(change);
   }
 
   /** Moves the middle of the mesh, or of its bottom, to the origin. */
-  toOrigin(anchor: OriginAnchor): void {
-    const { commands, document, edits, store, view } = this.editor;
-    const { moveToOriginBottom, moveToOriginCenter, state } = commands.transform;
-    const move = anchor === "center" ? moveToOriginCenter : moveToOriginBottom;
-    const mesh = this.target;
-    if (mesh === null || !move.canExecute(mesh)) {
-      return;
-    }
-    this.#stopPicking();
-    // In turn: how far it goes is known once what came before it has landed.
-    edits.whenIdle(() => {
-      if (document.itemOf(mesh) === undefined) {
-        return;
-      }
-      commands.transform.patch({ error: null });
-      const before = store.scene.placement(mesh).translation;
-      const placed = move.execute(mesh);
-      const { error } = state.getSnapshot();
-      if (error !== null) {
-        this.#report(mesh, error, true);
-      } else if (placed === null) {
-        this.#report(mesh, "Already at the origin");
-      } else if (placed !== undefined) {
-        const way = formatLength(Math.hypot(...sub(placed.translation, before)), view.getSnapshot().units);
-        this.#report(mesh, `${anchor === "center" ? "Centre" : "Bottom centre"} moved to the origin (${way})`);
-      }
+  #toOrigin(label: string, anchor: OriginAnchor) {
+    return this.command({
+      label,
+      run: async ({ mesh }, { up }) => {
+        this.#stopPicking();
+        const { store, view } = this.editor;
+        const from = this.scene.placement(mesh).translation;
+        const placed = placeMesh(store, mesh, (it) => moveToOrigin(it, anchor, up));
+        if (placed === null) {
+          return { text: "Already there" };
+        }
+        const way = Math.hypot(...sub(placed.translation, from));
+        return { text: `Moved by ${formatLength(way, view.getSnapshot().units)}` };
+      },
     });
-  }
-
-  /** Bakes the placement into the vertices. Says whether there was something to bake. */
-  async applyTransform(): Promise<boolean> {
-    const { commands, store } = this.editor;
-    const { applyTransform, state } = commands.transform;
-    const mesh = this.target;
-    if (mesh === null || !applyTransform.canExecute(mesh)) {
-      return false;
-    }
-    this.#stopPicking();
-    commands.transform.patch({ error: null });
-    const applied = await applyTransform.execute(mesh);
-    const { error } = state.getSnapshot();
-    if (applied === undefined) {
-      if (error !== null) {
-        this.#report(mesh, error, true);
-      }
-      return false;
-    }
-    const stays = store.scene.placement(mesh).translation.some((c) => c !== 0);
-    if (applied) {
-      this.#report(
-        mesh,
-        stays
-          ? "Transform applied: so far from the mesh's origin, the placement keeps a translation"
-          : "Transform applied: the placement is now the identity",
-      );
-    } else {
-      this.#report(
-        mesh,
-        stays
-          ? "The placement is only a translation, which stays so far from the mesh's origin"
-          : "The placement already is the identity",
-      );
-    }
-    return applied;
-  }
-
-  clearReport(): void {
-    this.patch({ report: null });
-  }
-
-  #report(mesh: MeshHandle, text: string, error = false): void {
-    this.patch({ report: { mesh, text, error } });
   }
 
   #stopPicking(): void {

@@ -35,7 +35,7 @@ import { eulerDegToMat3 } from "../src/features/transform/ux/transform-math";
 import { blobbySphere, openShellWithPiece, roundedBox } from "../src/io/demo";
 import type { MeshData, Vec3 } from "../src/io/mesh-data";
 import { bounds } from "../src/io/mesh-data";
-import { asEdit, createTestEditor } from "./helpers/editor-harness";
+import { asTransaction, createTestEditor } from "./helpers/editor-harness";
 
 const cleanups: (() => void | Promise<void>)[] = [];
 afterEach(async () => {
@@ -118,11 +118,11 @@ const HOSTS = [
   ["WorkerScene", worker],
 ] as const;
 
-/** Arrange and Multi-Clone as their buttons run them: one edit. */
+/** Arrange and Multi-Clone as their buttons run them: one transaction. */
 const arrange = (h: Harness, items: readonly Item[], plate: BuildPlate) =>
-  asEdit(h.editor, () => arrangeMeshes({ store: h.store, app: h.editor.document, items, plate }));
+  asTransaction(h.editor, () => arrangeMeshes({ store: h.store, app: h.editor.document, items, plate }));
 const clone = (h: Harness, item: Item, layout: CloneLayout) =>
-  asEdit(h.editor, () => cloneMesh({ store: h.store, app: h.editor.document, item, layout, up: "z" }));
+  asTransaction(h.editor, () => cloneMesh({ store: h.store, app: h.editor.document, item, layout, up: "z" }));
 
 function addData(h: Harness, name: string, data: MeshData): Item {
   const { center, radius } = bounds(data.positions);

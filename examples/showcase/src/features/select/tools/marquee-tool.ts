@@ -3,7 +3,7 @@
 import type { PointerSample, ViewportRect } from "fast-mesh-wasm/editor";
 import type { Item } from "../../../editor-core/document/types";
 import { type Drag, dragInput } from "../../../editor-core/drag-input";
-import { ShowcaseTool } from "../../../editor-core/showcase-tool";
+import { EditorTool } from "../../../editor-core/editor-tool";
 import {
   boxCorners,
   clientToLocalPixels,
@@ -22,7 +22,7 @@ function longer({ points }: Marquee, to: Pixel): readonly Pixel[] {
   return Math.hypot(to[0] - x, to[1] - y) < LASSO_STEP_PX ? points : [...points, to];
 }
 
-export class MarqueeTool extends ShowcaseTool {
+export class MarqueeTool extends EditorTool {
   override readonly viewport = { takesClicks: true, hidesGizmo: true, crosshair: true, gizmoKeysLeave: true };
   override readonly input = dragInput((press) => this.#drag(press));
 

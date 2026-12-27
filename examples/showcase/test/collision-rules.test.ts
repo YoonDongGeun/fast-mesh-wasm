@@ -5,8 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Item } from "../src/editor-core/document/types";
 import { type CollisionRules, collisionRulesOf } from "../src/features/collision/ux/collision-rules";
 import { DEFAULT_COLLISION_RULE } from "../src/shared/domain/collision-rule";
-import { trianglesOf } from "./helpers/one-edit";
-import { allDone, createWorkerEditor, placementX, type WorkerEditor } from "./helpers/worker-editor";
+import { createWorkerEditor, type WorkerEditor } from "./helpers/worker-editor";
 
 let w: WorkerEditor;
 let rules: CollisionRules;
@@ -74,7 +73,7 @@ describe("collision rules", () => {
   it("leave with a mesh, and are back with it as they are by then", async () => {
     rules.setPairMode(a, b, "rigid");
     rules.setPairMode(a, c, "cut");
-    w.editor.commands.scene.remove.execute([b.mesh]);
+    w.editor.commands.remove.execute([b.mesh]);
     await w.settle();
     w.editor.document.setCollisionRule({ rigidSlide: false });
     expect(ruleOf(a, c)).toMatchObject({ mode: "cut", rigidSlide: false });
@@ -87,7 +86,7 @@ describe("collision rules", () => {
   it("do not come back with a mesh when they went out of use while it was gone", async () => {
     const id = group(a, b, c);
     rules.setGroupMode(id, "cut");
-    w.editor.commands.scene.remove.execute([b.mesh]);
+    w.editor.commands.remove.execute([b.mesh]);
     await w.settle();
     rules.setGroupMode(id, null);
     expect(ruleOf(a, c).mode).toBe("passThrough");
@@ -156,49 +155,11 @@ describe("with one of two meshes locked, the rule of the pair", () => {
     w.editor.document.setCollisionRule({ mode: "cut" });
     lock(a);
     expect(modes()).toEqual(["passThrough", "passThrough", "cut"]);
-    w.editor.commands.scene.remove.execute([b.mesh]);
+    w.editor.commands.remove.execute([b.mesh]);
     await w.settle();
     w.editor.document.setCollisionRule({ mode: "rigid" });
     w.editor.undo();
     await w.settle();
     expect(modes()).toEqual(["rigid", "rigid", "rigid"]);
-  });
-
-  it("leaves the locked mesh whole when another is moved into it", async () => {
-    w.editor.document.setCollisionRule({ mode: "cut" });
-    lock(a);
-    const [whole, moving] = [trianglesOf(w, a.mesh), trianglesOf(w, b.mesh)];
-    await rules.nudge(a, b);
-    await w.settle();
-    // From x = 4 to -2, and once more to the middle of A.
-    await rules.nudge(a, b);
-    await w.settle();
-    expect(trianglesOf(w, a.mesh)).toEqual(whole);
-    expect(trianglesOf(w, b.mesh)).toEqual(moving);
-    expect(rules.getSnapshot().nudged?.failed).toBe(false);
-  });
-});
-
-describe("a nudge of B toward A", () => {
-  it("is one edit, as far as the rules let it, and says what came of it", async () => {
-    await rules.nudge(a, b);
-    await w.settle();
-    expect(w.counts()).toEqual(allDone("Nudge B toward A"));
-    expect(placementX(w.store, b.mesh)).toBeCloseTo(-2, 6);
-    expect(rules.getSnapshot().nudged).toEqual({ text: expect.stringContaining("active pair"), failed: false });
-
-    w.editor.document.setCollisionRule({ mode: "rigid" });
-    await rules.nudge(a, b);
-    await w.settle();
-    // One step more would be half way into A: it is held off.
-    expect(placementX(w.store, b.mesh)).toBeGreaterThan(-2.1);
-  });
-
-  it("says why it could not", async () => {
-    vi.spyOn(w.scene, "moveWithCollision").mockRejectedValue(new Error("no room"));
-    await rules.nudge(a, b);
-    await w.settle();
-    expect(rules.getSnapshot().nudged).toEqual({ text: "no room", failed: true });
-    expect(w.counts()).toEqual(allDone());
   });
 });

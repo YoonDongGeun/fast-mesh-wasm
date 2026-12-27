@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useKeyboardShortcuts } from "../../src/app/ux/use-keyboard-shortcuts";
 import { type Editor, type ToolViewport, toolViewport } from "../../src/editor-core";
 import { EditorProvider } from "../../src/editor-core/react";
-import { allTools } from "../../src/editor-core/showcase-tool";
+import { allTools } from "../../src/editor-core/editor-tool";
 import { TOOL_CATALOG, type ToolId, type ToolTab, toolEntry, toolsOf } from "../../src/editor-core/tool-catalog";
 import { keepCurves } from "../../src/features/polylines/ux/polyline-actions";
 import { buildCommandPaletteItems } from "../../src/shell/ux/command-registry";

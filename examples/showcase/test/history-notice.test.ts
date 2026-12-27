@@ -221,7 +221,7 @@ describe.each([
     const h = await make(1000);
     const a = addBall(h, "Ball");
     await h.settle();
-    h.editor.commands.scene.duplicate.execute(a.mesh);
+    h.editor.commands.duplicate.execute(a.mesh);
     await h.settle();
     expect([items(h), notice(h)]).toEqual([["Ball", "Ball copy"], null]);
     h.store.undo();

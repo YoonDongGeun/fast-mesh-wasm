@@ -1,5 +1,5 @@
 // Rigid ICP, landmark, multistage registration, and reflection symmetry plane detection.
-// What moves a mesh runs inside the caller's edit.
+// What moves a mesh runs inside the caller's transaction.
 import type {
   CoarseAlignMethod,
   IcpObjective,

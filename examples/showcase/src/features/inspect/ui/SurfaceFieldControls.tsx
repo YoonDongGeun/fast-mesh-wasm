@@ -1,119 +1,25 @@
-// Surface field analysis controls (curvature, thickness, distance) for the Inspect panel.
-// Binds directly to `EditorDocument` and `editor.commands.inspect`.
-import type { MeshHandle } from "fast-mesh-wasm";
-import { useState } from "react";
-import { COLORMAPS, SURFACE_FIELD_MODES } from "../../../editor-core/commands/inspect";
-import type { Item } from "../../../editor-core/document/editor-document";
-import { useCommandRunner, useDocument, useEditor } from "../../../editor-core/react";
-import type { SurfaceColormap, SurfaceFieldMode, SurfaceFieldState } from "../../../editor-core/state/types";
+// The surface field in the Color Maps panel: the distance to another mesh,
+// thickness or curvature, and how it is coloured. `InspectMapsTool` finds it.
+import type { Item } from "../../../editor-core/document/types";
+import { useCommandRunner, useDocument, useTool, useToolPanel, useView } from "../../../editor-core/react";
+import type { SurfaceColormap } from "../../../editor-core/state/types";
 import { LengthInput } from "../../../shared/ui/LengthInput";
-import type { LengthUnit } from "../../../shared/ux/units";
+import { ReportLine } from "../../../shared/ui/ReportLine";
+import { InspectMapsTool } from "../tools/inspect-maps-tool";
+import { COLORMAPS, SURFACE_FIELD_MODES } from "../ux/surface-field";
 import { FieldLegend } from "./FieldLegend";
 
-export function SurfaceFieldControls(props: {
-  items: readonly Item[];
-  selection: MeshHandle | null;
-  unit: LengthUnit;
-}) {
-  const { items, selection, unit } = props;
-  const editor = useEditor();
-  const runner = useCommandRunner(editor);
+export function SurfaceFieldControls() {
+  const tool = useTool(InspectMapsTool);
+  const { report } = useToolPanel(tool);
+  const { activeId, busy } = useCommandRunner();
+  const items = useDocument((s) => s.items);
   const sf = useDocument((s) => s.surfaceField);
   const summary = useDocument((s) => s.lastFieldSummary);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const inspectedMesh =
-    (sf.mesh !== null && items.some((i) => i.mesh === sf.mesh) ? sf.mesh : null) ??
-    (selection !== null && items.some((i) => i.mesh === selection) ? selection : null) ??
-    items[0]?.mesh ??
-    null;
-  const targetMesh =
-    (sf.target !== null && items.some((i) => i.mesh === sf.target) && sf.target !== inspectedMesh ? sf.target : null) ??
-    items.find((i) => i.mesh !== inspectedMesh)?.mesh ??
-    null;
-
-  const computeAndApply = async (nextState: SurfaceFieldState, autoRange: boolean) => {
-    setError(null);
-    if (nextState.mode === "none" || nextState.mesh === null) {
-      editor.commands.inspect.clearSurfaceField.execute();
-      return;
-    }
-    setBusy(true);
-    const prevError = editor.runner.getSnapshot().lastError;
-    try {
-      const applied = await editor.commands.inspect.applySurfaceField.execute({
-        mesh: nextState.mesh,
-        mode: nextState.mode,
-        target: nextState.target,
-        map: nextState.map,
-        min: nextState.min,
-        max: nextState.max,
-        maxDistance: nextState.maxDistance,
-        autoRange,
-      });
-      if (applied === undefined) {
-        const nextError = editor.runner.getSnapshot().lastError;
-        if (nextError !== null && nextError !== prevError && nextError.id === "inspect:apply-surface-field") {
-          setError(nextError.message);
-        }
-      }
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const switchMode = (mode: SurfaceFieldMode) => {
-    const nextState: SurfaceFieldState = { ...sf, mode, mesh: inspectedMesh, target: targetMesh };
-    editor.document.setSurfaceField(nextState);
-    void computeAndApply(nextState, true);
-  };
-
-  const chooseMesh = (index: number) => {
-    const nextMesh = items[index]?.mesh ?? null;
-    const nextTarget = targetMesh === nextMesh ? (items.find((i) => i.mesh !== nextMesh)?.mesh ?? null) : targetMesh;
-    const nextState: SurfaceFieldState = { ...sf, mesh: nextMesh, target: nextTarget };
-    editor.document.setSurfaceField(nextState);
-    void computeAndApply(nextState, true);
-  };
-
-  const chooseTarget = (index: number) => {
-    const nextTarget = items[index]?.mesh ?? null;
-    const nextState: SurfaceFieldState = { ...sf, mesh: inspectedMesh, target: nextTarget };
-    editor.document.setSurfaceField(nextState);
-    void computeAndApply(nextState, true);
-  };
-
-  const setLimit = (mm: number) => {
-    const nextMax = Math.max(0.01, mm);
-    const nextState: SurfaceFieldState = { ...sf, mesh: inspectedMesh, target: targetMesh, maxDistance: nextMax };
-    editor.document.setSurfaceField({ maxDistance: nextMax });
-    void computeAndApply(nextState, false);
-  };
-
-  const updateAppearance = (patch: { map?: SurfaceColormap; min?: number; max?: number }) => {
-    editor.commands.inspect.updateSurfaceFieldAppearance({
-      ...patch,
-      mesh: inspectedMesh,
-      target: targetMesh,
-    });
-  };
-
-  const setRangeEnd = (end: "min" | "max", v: number) => {
-    if (Number.isFinite(v)) updateAppearance(end === "min" ? { min: v } : { max: v });
-  };
-
-  const autoRange = () => {
-    if (summary === null) return;
-    const lo = summary.min;
-    const hi = summary.max > summary.min ? summary.max : summary.min + 1;
-    updateAppearance({ min: lo, max: hi });
-  };
-
-  const mapMeta = COLORMAPS.find((c) => c.id === sf.map) ?? COLORMAPS[0];
-  const anyBusy = busy || runner.busy;
+  const unit = useView((s) => s.units);
+  const { fieldItem, fieldTarget } = tool;
+  const { applyField } = tool.commands;
+  const indexOf = (item: Item | null) => (item === null ? "" : String(items.indexOf(item)));
 
   return (
     <div className="op surface-field-panel">
@@ -126,8 +32,8 @@ export function SurfaceFieldControls(props: {
             data-inspect-field-mode={m.id}
             aria-pressed={sf.mode === m.id}
             title={m.title}
-            disabled={anyBusy || (m.id !== "none" && items.length === 0) || (m.id === "distance" && items.length < 2)}
-            onClick={() => switchMode(m.id)}
+            disabled={m.id === "none" ? busy : !applyField.canExecute({ mode: m.id })}
+            onClick={() => (m.id === "none" ? tool.clearField() : void applyField.execute({ mode: m.id }))}
           >
             {m.label}
           </button>
@@ -141,9 +47,9 @@ export function SurfaceFieldControls(props: {
             <select
               aria-label="Field source mesh"
               data-inspect-field-mesh
-              value={inspectedMesh === null ? "" : String(items.findIndex((i) => i.mesh === inspectedMesh))}
-              disabled={anyBusy}
-              onChange={(e) => chooseMesh(Number(e.currentTarget.value))}
+              value={indexOf(fieldItem)}
+              disabled={busy}
+              onChange={(e) => void applyField.execute({ mesh: items[Number(e.currentTarget.value)]?.mesh })}
             >
               {items.map((it, idx) => (
                 <option key={it.id} value={String(idx)}>
@@ -159,20 +65,17 @@ export function SurfaceFieldControls(props: {
               <select
                 aria-label="Distance target mesh"
                 data-inspect-field-target
-                value={targetMesh === null ? "" : String(items.findIndex((i) => i.mesh === targetMesh))}
-                disabled={anyBusy}
-                onChange={(e) => chooseTarget(Number(e.currentTarget.value))}
+                value={indexOf(fieldTarget)}
+                disabled={busy}
+                onChange={(e) => void applyField.execute({ target: items[Number(e.currentTarget.value)]?.mesh })}
               >
                 {items
-                  .filter((it) => it.mesh !== inspectedMesh)
-                  .map((it) => {
-                    const idx = items.indexOf(it);
-                    return (
-                      <option key={it.id} value={String(idx)}>
-                        {it.name}
-                      </option>
-                    );
-                  })}
+                  .filter((it) => it !== fieldItem)
+                  .map((it) => (
+                    <option key={it.id} value={indexOf(it)}>
+                      {it.name}
+                    </option>
+                  ))}
               </select>
             </div>
           ) : null}
@@ -184,7 +87,7 @@ export function SurfaceFieldControls(props: {
                 aria-label="Field colormap"
                 data-inspect-field-map
                 value={sf.map}
-                onChange={(e) => updateAppearance({ map: e.currentTarget.value as SurfaceColormap })}
+                onChange={(e) => tool.styleField({ map: e.currentTarget.value as SurfaceColormap })}
               >
                 {COLORMAPS.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -202,7 +105,7 @@ export function SurfaceFieldControls(props: {
                   min={0.01}
                   mm={sf.maxDistance}
                   unit={unit}
-                  onMm={(mm) => setLimit(mm)}
+                  onMm={(mm) => void tool.setFieldLimit(mm)}
                 />
               </label>
             ) : null}
@@ -217,7 +120,7 @@ export function SurfaceFieldControls(props: {
                 aria-label="Field range minimum"
                 data-inspect-field-min
                 value={Number(sf.min.toFixed(4))}
-                onChange={(e) => setRangeEnd("min", Number(e.currentTarget.value))}
+                onChange={(e) => tool.styleField({ min: Number(e.currentTarget.value) })}
               />
             </label>
             <label className="field">
@@ -228,20 +131,20 @@ export function SurfaceFieldControls(props: {
                 aria-label="Field range maximum"
                 data-inspect-field-max
                 value={Number(sf.max.toFixed(4))}
-                onChange={(e) => setRangeEnd("max", Number(e.currentTarget.value))}
+                onChange={(e) => tool.styleField({ max: Number(e.currentTarget.value) })}
               />
             </label>
             <button
               type="button"
               data-inspect-field-auto
               disabled={summary === null}
-              onClick={autoRange}
+              onClick={() => tool.fitFieldRange()}
             >
               Auto
             </button>
           </div>
 
-          <FieldLegend map={mapMeta.id} lo={sf.min.toPrecision(3)} hi={sf.max.toPrecision(3)} />
+          <FieldLegend map={sf.map} lo={sf.min.toPrecision(3)} hi={sf.max.toPrecision(3)} />
 
           {summary !== null ? (
             <p className="muted" data-inspect-field-stats>
@@ -251,8 +154,8 @@ export function SurfaceFieldControls(props: {
         </div>
       ) : null}
 
-      {anyBusy ? <p className="muted busy">Computing surface field...</p> : null}
-      {error !== null ? <p className="report error">{error}</p> : null}
+      {activeId === applyField.id ? <p className="muted busy">Computing surface field...</p> : null}
+      <ReportLine report={report} />
     </div>
   );
 }

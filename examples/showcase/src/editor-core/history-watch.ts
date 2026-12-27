@@ -1,6 +1,6 @@
 // Watches that the History panel and the engine hold the same steps, for the
-// tests and the browser checks. `test/edit-boundaries.test.ts` sees which files
-// change the scene, but not whether they do it inside an edit; this sees what
+// tests and the browser checks. `test/transaction-boundaries.test.ts` sees which files
+// change the scene, but not whether they do it inside a transaction; this sees what
 // really happened, on the paths that were taken.
 import type { SceneStore } from "fast-mesh-wasm/store";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
@@ -12,8 +12,8 @@ import { HISTORY_ROWS } from "./state/editor-view";
 const QUIET_MS = 100;
 
 /**
- * What is wrong with the History rows, or `null`. Only of use while no edit is
- * open and the engine has answered. `rowsDropped`: the panel, being full, has
+ * What is wrong with the History rows, or `null`. Only of use while no transaction
+ * is open and the engine has answered. `rowsDropped`: the panel, being full, has
  * let go of its oldest rows since the history was last empty.
  */
 export function historyMistake(
@@ -27,7 +27,7 @@ export function historyMistake(
   if ((undoCount > cursor && !rowsDropped) || redoCount !== undone) {
     return `History has ${cursor} steps done and ${undone} undone, the engine ${undoCount} and ${redoCount}`;
   }
-  return steps.some((s) => s.label === UNNAMED_STEP) ? "a change was made outside of editor.edits" : null;
+  return steps.some((s) => s.label === UNNAMED_STEP) ? "a change was made outside of editor.transactions" : null;
 }
 
 /** Resolves once a Worker has answered all it was asked: it does so in order. */
@@ -45,7 +45,7 @@ export function installHistoryWatch(
   editor: Editor,
   report: (message: string) => void = (message) => console.error(message),
 ): () => void {
-  const { store, view, edits } = editor;
+  const { store, view, transactions } = editor;
   let timer: ReturnType<typeof setTimeout> | undefined;
   /** Counts what happened to the history. */
   let now = 0;
@@ -56,7 +56,7 @@ export function installHistoryWatch(
   const look = (sure: boolean) => {
     clearTimeout(timer);
     timer = setTimeout(() => {
-      const idle = edits.whenIdle(() => {
+      const idle = transactions.whenIdle(() => {
         const mistake = historyMistake(editor, rowsDropped);
         if (mistake === null) {
           told = false;

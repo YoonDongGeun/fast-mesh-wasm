@@ -3,6 +3,7 @@
 // requests in between, and the export can be cancelled), and the two files it
 // makes: a 16-bit PNG and a JSON with the image's scale and place.
 import type { HeightMap, HeightMapFrame, HeightMapOptions, MeshHandle, Scene } from "fast-mesh-wasm";
+import type { CameraPose } from "fast-mesh-wasm/editor";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import type { CameraPreset } from "../../../editor-core/state/types";
 import { heightMapFile } from "../../../io/height-image";
@@ -41,19 +42,13 @@ export interface HeightMapParams {
 
 export const DEFAULT_HEIGHT_MAP: HeightMapParams = { view: "top", resolution: 1024, range: null };
 
-/** What a camera gives: its world matrix, column-major. */
-export interface CameraLike {
-  matrixWorld: { elements: ArrayLike<number> };
-}
-
 /** The directions an image looks along and has up, or `null` for the current view without a camera. */
-export function viewAxes(view: HeightMapView, camera: CameraLike | null): { direction: Vec3; up: Vec3 } | null {
+export function viewAxes(
+  view: HeightMapView,
+  camera: Pick<CameraPose, "direction" | "up"> | null,
+): { direction: Vec3; up: Vec3 } | null {
   if (view === "camera") {
-    if (camera === null) {
-      return null;
-    }
-    const m = camera.matrixWorld.elements;
-    return { direction: [-m[8], -m[9], -m[10]], up: [m[4], m[5], m[6]] };
+    return camera === null ? null : { direction: [...camera.direction], up: [...camera.up] };
   }
   const { dir, up } = presetFrame(view);
   return { direction: [0 - dir[0], 0 - dir[1], 0 - dir[2]], up };

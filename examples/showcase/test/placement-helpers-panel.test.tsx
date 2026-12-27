@@ -123,12 +123,15 @@ function bounds(scene: Scene, item: Item) {
   return { min: b.min.map((v) => v + 0), max: b.max.map((v) => v + 0) };
 }
 
+/** What the panel says of the last thing it did. */
+const report = (host: Element) => host.querySelector("[data-tool-report]");
+
 describe("placement helpers panel (#256)", () => {
   it("moves the centre and the bottom centre to the origin, one undo step each, reporting in the unit", async () => {
     const { scene, store, item, host } = setup();
     await click(host.querySelector('[data-placement-action="origin-center"]'));
     expect(bounds(scene, item)).toEqual({ min: [-1, -2, -3], max: [1, 2, 3] });
-    expect(host.querySelector("[data-placement-report]")?.textContent).toContain("mm");
+    expect(report(host)?.textContent).toMatch(/^Move to Origin \(Center\): Moved by [\d.]+ mm$/);
     await act(async () => {
       store.undo();
     });
@@ -147,7 +150,7 @@ describe("placement helpers panel (#256)", () => {
     });
     await click(host.querySelector('[data-placement-action="origin-bottom"]'));
     expect(bounds(scene, item)).toEqual({ min: [-1, 0, -3], max: [1, 4, 3] });
-    expect(host.querySelector("[data-placement-report]")?.className).toBe("report");
+    expect(report(host)?.className).toBe("report");
   });
 
   it("asks for a face to lay the mesh on, from the quick card too, and lays it on the one clicked", async () => {
@@ -177,7 +180,7 @@ describe("placement helpers panel (#256)", () => {
     });
     // The +X face now faces down on Z = 0; the box turned about its centre.
     expect(bounds(scene, item)).toEqual({ min: [7, 18, 0], max: [13, 22, 2] });
-    expect(host.querySelector("[data-placement-report]")?.textContent).toBe("Laid flat on Z = 0");
+    expect(report(host)?.textContent).toBe("Lay Flat: Rests on Z = 0");
     await act(async () => {
       store.undo();
     });
@@ -197,14 +200,13 @@ describe("placement helpers panel (#256)", () => {
       });
     }
     // Two clicks on one spot say no direction.
-    const report = () => host.querySelector("[data-placement-report]");
     expect(prompt()).toBeUndefined();
-    expect(report()?.className).toBe("report error");
+    expect(report(host)?.className).toBe("report error");
     const mesh = store.getSnapshot().selection;
     await act(async () => store.select(other.mesh));
-    expect(report()).toBeNull();
+    expect(report(host)).toBeNull();
     await act(async () => store.select(mesh));
-    expect(report()).not.toBeNull();
+    expect(report(host)).not.toBeNull();
   });
 
   it("applies the transform as one undo step and reads 1x scale after", async () => {
@@ -222,7 +224,7 @@ describe("placement helpers panel (#256)", () => {
     expect(scene.placement(item.mesh)).toEqual({ rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [0, 0, 0], scale: [1, 1, 1] });
     expect(bounds(scene, item)).toEqual(before);
     expect(host.querySelector<HTMLInputElement>('[data-transform-scale="x"]')?.value).toBe("1");
-    expect(host.querySelector("[data-placement-report]")?.textContent).toContain("identity");
+    expect(report(host)?.textContent).toBe("Apply Transform: The placement is now the identity");
     await act(async () => {
       store.undo();
     });
@@ -314,7 +316,7 @@ describe("placement helpers panel (#256)", () => {
     });
     first.unmount();
 
-    // Remounted panel reads persisted options from editor.commands.transform.state (not hardcoded defaults).
+    // The tool has kept what was set in the panel before.
     const second = mountPanel();
     expect(second.host.querySelector<HTMLSelectElement>("[data-placement-up]")?.value).toBe("y");
     expect(second.host.querySelector<HTMLSelectElement>("[data-placement-target]")?.value).toBe("-x");

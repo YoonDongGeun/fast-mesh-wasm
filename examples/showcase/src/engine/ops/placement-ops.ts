@@ -1,4 +1,4 @@
-// The placement helpers' store calls (#256), inside the caller's edit. Move to
+// The placement helpers' store calls (#256), inside the caller's transaction. Move to
 // origin, lay flat, align to axis and 3-2-1 each set the mesh's placement once.
 // Apply transform bakes the placement into the vertices: it sets the
 // identity placement and then writes the world positions the old one put

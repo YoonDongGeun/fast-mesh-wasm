@@ -3,7 +3,7 @@ import { useDeform } from "../ux/use-deform";
 import { NumberField, VectorField } from "./DeformFields";
 
 export function DeformXpbdSection() {
-  const { tool, settings, rig, canApply } = useDeform();
+  const { tool, commands, settings, rig } = useDeform();
   const { xpbd } = settings;
   return (
     <div className="op">
@@ -94,8 +94,8 @@ export function DeformXpbdSection() {
         <button
           type="button"
           className="primary"
-          disabled={!canApply}
-          onClick={() => void tool.apply("xpbd")}
+          disabled={!commands.applyXpbd.canExecute()}
+          onClick={() => void commands.applyXpbd.execute()}
         >
           Apply XPBD
         </button>

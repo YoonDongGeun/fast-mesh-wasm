@@ -3,7 +3,6 @@ import type {
   ContourSlice,
   FieldHandle,
   FittedPrimitiveReport,
-  MeasureResult,
   MeshHandle,
   Scene,
 } from "fast-mesh-wasm";
@@ -77,13 +76,6 @@ const FAKE_CONTOUR_SLICES = [
   { plane: { origin: [0, 0, 0], normal: [0, 0, 1] }, loops: [] },
 ] as unknown as readonly ContourSlice[];
 
-const FAKE_MEASURE = {
-  volume: 1,
-  surfaceArea: 6,
-  bboxMin: [0, 0, 0],
-  bboxMax: [1, 1, 1],
-} as unknown as MeasureResult;
-
 const cleanups: (() => void)[] = [];
 
 afterEach(() => {
@@ -93,7 +85,7 @@ afterEach(() => {
 });
 
 describe("EditorDocument atomic cleanup & Editor disposal", () => {
-  it("clears the sculpt mask, symmetry, surfaceField, metrology, boolPair.target, and alignPair.moving in a single notification on mesh removal", () => {
+  it("clears the sculpt mask, symmetry, surfaceField, metrology, and alignPair.moving in a single notification on mesh removal", () => {
     const { scene, removeField } = createInspectSpyScene();
     const store = createSceneStore(scene);
     const editor = new Editor({ store });
@@ -137,9 +129,7 @@ describe("EditorDocument atomic cleanup & Editor disposal", () => {
       showPrimitiveOverlay: true,
       contourSlices: { mesh: itemA.mesh, slices: FAKE_CONTOUR_SLICES },
       showContoursOverlay: true,
-      measure: { mesh: itemA.mesh, result: FAKE_MEASURE },
     });
-    editor.document.setBoolPair({ target: itemA.mesh, source: itemB.mesh });
     editor.document.setAlignPair({ moving: itemA.mesh, fixed: itemB.mesh });
     editor.document.setSculptMask({ mesh: itemA.mesh, vertices: Uint32Array.of(1), slots: 8 }, "Painted again");
 
@@ -161,8 +151,6 @@ describe("EditorDocument atomic cleanup & Editor disposal", () => {
     expect(snap.lastFieldSummary).toBeNull();
     expect(snap.metrology.fittedPrimitive).toBeNull();
     expect(snap.metrology.contourSlices).toBeNull();
-    expect(snap.metrology.measure).toBeNull();
-    expect(snap.boolPair).toEqual({ target: null, source: itemB.mesh });
     expect(snap.alignPair).toEqual({ moving: null, fixed: itemB.mesh });
     expect(snap).toMatchObject({ sculptMask: null, sculptMaskNotice: null });
     expect(removeField).toHaveBeenCalledWith(fieldHandle);

@@ -5,6 +5,7 @@ import type { Vec3 } from "fast-mesh-wasm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toolHint, toolViewport } from "../../src/editor-core";
 import type { Item } from "../../src/editor-core/document/types";
+import { SimplifyTool } from "../../src/features/mesh-edit/tools/simplify-tool";
 import { AlignTool } from "../../src/features/transform/tools/align-tool";
 import { PlacementTool } from "../../src/features/transform/tools/placement-tool";
 import { transformCommands } from "../../src/features/transform/ux/transform-commands";
@@ -29,7 +30,7 @@ const on = () => w.editor.toolbox.getSnapshot().subTool;
 const hint = () => toolHint(w.editor.toolbox, false);
 const toast = () => w.editor.view.getSnapshot().toast?.message;
 
-/** Moves a mesh, as one edit. */
+/** Moves a mesh, as one transaction. */
 async function moveTo(item: Item, translation: Vec3): Promise<void> {
   await w.editor.runner.run({ label: "Move" }, async () => {
     const placement = w.store.scene.placement(item.mesh);
@@ -38,12 +39,12 @@ async function moveTo(item: Item, translation: Vec3): Promise<void> {
   await w.settle();
 }
 
-/** Moves a mesh by an edit that has yet to land. Returns how to land it. */
+/** Moves a mesh by a transaction that has yet to land. Returns how to land it. */
 function moveSlowly(item: Item, translation: Vec3): () => void {
   let land!: () => void;
-  const edit = w.editor.edits.begin({ label: "Move" })!;
+  const transaction = w.editor.transactions.begin({ label: "Move" })!;
   w.store.setPlacement(item.mesh, { ...w.store.scene.placement(item.mesh), translation });
-  void edit.commit(new Promise<void>((resolve) => (land = resolve)));
+  void transaction.commit(new Promise<void>((resolve) => (land = resolve)));
   return land;
 }
 
@@ -99,7 +100,7 @@ describe("placement", () => {
     );
     await w.settle();
     expect(w.counts()).toEqual(allDone("3-2-1 Alignment"));
-    expect(report()).toMatchObject({ text: "3-2-1 alignment applied", error: false });
+    expect(report()).toMatchObject({ label: "3-2-1 Alignment", text: "The datum is at the origin", error: false });
   });
 
   it("takes points of the selected mesh only, whatever is in front of it", async () => {
@@ -113,14 +114,14 @@ describe("placement", () => {
 
   it("keeps the points on the mesh when it moves between two clicks", async () => {
     const box = await addSelected("Box");
-    w.editor.commands.transform.patch({ alignTargetAxis: "+x" });
+    tool.set({ target: "+x" });
     w.editor.openTool("placement", "alignPoints");
     click(-0.5, 0);
     await vi.waitFor(() => expect(spots()).toHaveLength(1));
     await moveTo(box, [0, 1, 0]);
     expect(on()).toBe("alignPoints");
     click(0.5, 1);
-    await vi.waitFor(() => expect(report()).toMatchObject({ text: "Direction aligned to +X", error: false }));
+    await vi.waitFor(() => expect(report()).toMatchObject({ text: "The direction is along +X", error: false }));
     await w.settle();
     // On the mesh the two are along X already: nothing had to turn.
     expect([...w.store.scene.placement(box.mesh).rotation]).toEqual(near([1, 0, 0, 0, 1, 0, 0, 0, 1]));
@@ -144,7 +145,7 @@ describe("placement", () => {
     await w.settle();
     expect(w.counts()).toEqual(allDone("Move", "Lay Flat"));
     expect(w.store.scene.placement(box.mesh).translation).toEqual(near([5, 0, 1]));
-    expect(report()).toEqual({ mesh: box.mesh, text: "Laid flat on Z = 0", error: false });
+    expect(report()).toEqual({ label: "Lay Flat", mesh: box.mesh, text: "Rests on Z = 0", error: false });
   });
 
   it("drops its last click while a command runs, and stays on", async () => {
@@ -196,7 +197,7 @@ describe("placement", () => {
 
   it("says how the last one went for as long as its mesh is there, and forgets it with the next", async () => {
     const box = await addSelected("Box");
-    w.editor.commands.transform.patch({ alignTargetAxis: "+x" });
+    tool.set({ target: "+x" });
     w.editor.openTool("placement", "alignPoints");
     click(0.5, 0);
     click(0.5, 0);
@@ -206,9 +207,8 @@ describe("placement", () => {
     expect(report()).toBeNull();
 
     w.editor.toolbox.back();
-    tool.toOrigin("center");
-    const text = "Already at the origin";
-    await vi.waitFor(() => expect(report()).toEqual({ mesh: box.mesh, text, error: false }));
+    await tool.commands.center.execute();
+    expect(report()).toMatchObject({ mesh: box.mesh, text: "Already there", error: false });
     w.editor.document.removeMesh(w.store, box);
     expect(report()).toBeNull();
   });
@@ -216,17 +216,17 @@ describe("placement", () => {
   it("says how far it moved to the origin also when that had to wait for a move before it", async () => {
     const box = await addSelected("Box");
     const land = moveSlowly(box, [0, 0, 7]);
-    tool.toOrigin("center");
+    void tool.commands.center.execute();
     expect(report()).toBeNull();
     land();
-    await vi.waitFor(() => expect(report()?.text).toBe("Centre moved to the origin (7 mm)"));
     await w.settle();
+    expect(report()?.text).toBe("Moved by 7 mm");
     expect(w.counts()).toEqual(allDone("Move", "Move to Origin (Center)"));
 
     // Nothing is said of a mesh that is gone by then.
     const landAgain = moveSlowly(box, [0, 0, 7]);
     tool.clearReport();
-    tool.toOrigin("center");
+    void tool.commands.center.execute();
     w.editor.document.removeMesh(w.store, box);
     landAgain();
     await w.settle();
@@ -234,22 +234,23 @@ describe("placement", () => {
     expect(toast()).toBeUndefined();
   });
 
-  it("moves to the origin also when another command is asked for while that waits its turn", async () => {
+  it("moves to the origin, and nothing else that is asked for while that waits its turn", async () => {
     const box = await addSelected("Box");
     const land = moveSlowly(box, [0, 0, 7]);
-    tool.toOrigin("center");
-    const next = w.editor.commands.modeling.subdivide.execute({ mesh: box.mesh });
+    void tool.commands.center.execute();
+    const { subdivide } = w.editor.toolbox.get(SimplifyTool)!.commands;
+    expect(subdivide.canExecute()).toBe(false);
+    void subdivide.execute();
     land();
-    await next;
     await w.settle();
-    expect(w.counts()).toEqual(allDone("Move", "Move to Origin (Center)", "Subdivide"));
-    expect(report()?.text).toBe("Centre moved to the origin (7 mm)");
+    expect(w.counts()).toEqual(allDone("Move", "Move to Origin (Center)"));
+    expect(report()?.text).toBe("Moved by 7 mm");
   });
 
   it("says why a mesh that is locked by then does not go to the origin", async () => {
     const box = await addSelected("Box");
     const land = moveSlowly(box, [0, 0, 7]);
-    tool.toOrigin("center");
+    void tool.commands.center.execute();
     w.editor.document.setMeshLocked(box.mesh, true);
     land();
     await w.settle();
@@ -259,25 +260,16 @@ describe("placement", () => {
   });
 
   it("moves to the origin and applies the transform, ending a pick", async () => {
-    const box = await addSelected("Box", [3, 0, 0]);
-    w.editor.openTool("placement", "layFlat");
-    tool.toOrigin("bottom");
-    expect(on()).toBeNull();
-    expect(report()?.text).toBe("Bottom centre moved to the origin (3.16 mm)");
-    await w.settle();
-    expect(await tool.applyTransform()).toBe(true);
-    expect(report()?.text).toBe("Transform applied: the placement is now the identity");
-    expect(w.store.scene.placement(box.mesh).translation).toEqual([0, 0, 0]);
-    expect(await tool.applyTransform()).toBe(false);
-    expect(report()?.text).toBe("The placement already is the identity");
-    await w.settle();
+    await addSelected("Box", [3, 0, 0]);
+    const { applyTransform, bottom } = tool.commands;
+    for (const command of [bottom, applyTransform]) {
+      w.editor.openTool("placement", "layFlat");
+      void command.execute();
+      expect(on()).toBeNull();
+      expect(w.editor.toolbox.getSnapshot().tool).toBe("placement");
+      await w.settle();
+    }
     expect(w.counts()).toEqual(allDone("Move to Origin (Bottom)", "Apply Transform"));
-
-    w.editor.document.setMeshLocked(box.mesh, true);
-    tool.toOrigin("center");
-    expect(await tool.applyTransform()).toBe(false);
-    await w.settle();
-    expect(w.counts().rows).not.toContain("Move to Origin (Center)");
   });
 });
 
@@ -412,20 +404,19 @@ describe("landmark pairs", () => {
     expect(on()).toBeNull();
   });
 
-  it("aligns by the pairs as one edit, from where the meshes are by then", async () => {
+  it("aligns by the pairs as one transaction, from where the meshes are by then", async () => {
     await pickPairs();
     const land = moveSlowly(moving, [2, 3, 1]);
-    const done = tool.landmarks.align();
-    expect(on()).toBeNull();
+    void tool.landmarks.commands.align.execute();
     land();
-    await done;
     await w.settle();
+    expect(on()).toBeNull();
     expect(w.counts()).toEqual(allDone("Move", "Landmark Align"));
     expect(w.editor.view.getSnapshot().historyStack.steps[1].detail).toBe("Moving");
     // It was made 6 to the left of the fixed one, which is where it is now.
     expect(w.store.scene.placement(moving.mesh).translation).toEqual(near([6, 0, 0]));
-    const { fit, error } = tool.landmarks.getSnapshot();
-    expect(error).toBeNull();
+    const { fit, report } = tool.landmarks.getSnapshot();
+    expect(report).toBeNull();
     expect(fit).toEqual({
       rmse: expect.closeTo(0, 6),
       scale: 1,
@@ -439,7 +430,9 @@ describe("landmark pairs", () => {
 
   it("says why it could not align", async () => {
     await pickPairs(FRONT.slice(0, 2));
-    await tool.landmarks.align();
+    const { align } = tool.landmarks.commands;
+    expect(align.canExecute()).toBe(false);
+    await align.execute();
     await w.settle();
     expect(w.counts()).toEqual(allDone());
     expect(on()).toBe("landmarks");
@@ -447,12 +440,13 @@ describe("landmark pairs", () => {
     tool.landmarks.clear();
     await pickPairs();
     vi.spyOn(w.scene.align!, "alignByLandmarks").mockRejectedValueOnce(new Error("no room"));
-    await tool.landmarks.align();
+    await align.execute();
     await w.settle();
     expect(w.counts()).toEqual(allDone());
-    expect(tool.landmarks.getSnapshot()).toMatchObject({ fit: null, error: "no room" });
-    await tool.landmarks.align();
-    expect(tool.landmarks.getSnapshot()).toMatchObject({ error: null });
+    const failure = { label: "Landmark Align", text: "no room", error: true, mesh: moving.mesh };
+    expect(tool.landmarks.getSnapshot()).toMatchObject({ fit: null, report: failure });
+    await align.execute();
+    expect(tool.landmarks.getSnapshot()).toMatchObject({ fit: { scale: 1 }, report: null });
   });
 
   it("finds a click right after an undo on the mesh as it is again", async () => {

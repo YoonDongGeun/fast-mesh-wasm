@@ -5,27 +5,31 @@ import type { ToolInput } from "fast-mesh-wasm/editor";
 import type { Item } from "../../../editor-core/document/types";
 import type { Editor } from "../../../editor-core/editor";
 import { LiveValue } from "../../../editor-core/live-value";
-import { type PickOptions, ShowcaseTool } from "../../../editor-core/showcase-tool";
+import { EditorTool, type PickOptions } from "../../../editor-core/editor-tool";
 import { computeHitPointAndWorldNormal, type SurfacePoint } from "../ux/surface-orientation";
 
 export interface SurfaceSpot extends SurfacePoint {
   readonly mesh: MeshHandle;
 }
 
-/** What makes one of these tools its own. */
+/** A mesh that was clicked. */
 export interface SurfaceClick {
+  readonly item: Item;
+  /** Where, and which way the surface faces there. Ask it in the command's run, when the mesh is where it will be. */
+  readonly at: () => SurfacePoint;
+}
+
+/** What makes one of these tools its own. */
+export interface SurfaceClickOptions {
   readonly id: string;
   readonly hint: string;
-  /**
-   * What a click on `item` does. `at` says where, and which way the surface
-   * faces; ask it in the command's run, when the mesh is where it will be.
-   */
-  readonly press: (item: Item, at: () => SurfacePoint) => void;
+  /** What a click does. */
+  readonly press: (click: SurfaceClick) => void;
   /** Whether a mesh is looked past, as locked and hidden ones are. */
   readonly skips?: (mesh: MeshHandle) => boolean;
 }
 
-export class SurfaceClickTool extends ShowcaseTool {
+export class SurfaceClickTool extends EditorTool {
   readonly id: string;
   override readonly viewport = { takesClicks: true, hidesGizmo: true, crosshair: true, gizmoKeysLeave: true };
   override readonly input: ToolInput = {
@@ -37,18 +41,18 @@ export class SurfaceClickTool extends ShowcaseTool {
   };
   /** The surface under the pointer. */
   readonly spot = new LiveValue<SurfaceSpot | null>(null);
-  readonly #click: SurfaceClick;
+  readonly #options: SurfaceClickOptions;
   readonly #surfaces: PickOptions = {
     accept: (mesh) => {
       const item = this.editor.document.itemOf(mesh);
-      return item !== undefined && !item.locked && this.#click.skips?.(mesh) !== true;
+      return item !== undefined && !item.locked && this.#options.skips?.(mesh) !== true;
     },
   };
 
-  constructor(editor: Editor, click: SurfaceClick) {
+  constructor(editor: Editor, options: SurfaceClickOptions) {
     super(editor, {});
-    this.#click = click;
-    this.id = click.id;
+    this.#options = options;
+    this.id = options.id;
   }
 
   override onClose(): void {
@@ -62,7 +66,7 @@ export class SurfaceClickTool extends ShowcaseTool {
   }
 
   override hint(): string {
-    return this.#click.hint;
+    return this.#options.hint;
   }
 
   #spotAt(hit: RayHit | null): SurfaceSpot | null {
@@ -75,12 +79,13 @@ export class SurfaceClickTool extends ShowcaseTool {
     if (item === undefined) {
       return;
     }
-    this.#click.press(item, () => {
-      const at = this.#spotAt(hit);
-      if (at === null) {
+    const at = () => {
+      const spot = this.#spotAt(hit);
+      if (spot === null) {
         throw new Error("The surface is no longer there.");
       }
-      return at;
-    });
+      return spot;
+    };
+    this.#options.press({ item, at });
   }
 }

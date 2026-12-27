@@ -17,8 +17,7 @@ import type { Item } from "../src/editor-core/state/types";
 import { EditorProvider } from "../src/editor-core/react";
 import { ModelingPanel } from "../src/features/mesh-edit/ui/ModelingPanel";
 import { createTestEditor } from "./helpers/editor-harness";
-import { describeHull, hullMeshName } from "../src/editor-core/commands";
-import { hullSources } from "../src/shared/domain/repair-metrics";
+import { describeHull, hullMeshName, hullSources } from "../src/shared/domain/repair-metrics";
 import { PointsPanel } from "../src/features/points/ui/PointsPanel";
 import { countLiveTriangles } from "../src/engine/ops/live-triangles";
 
@@ -136,7 +135,7 @@ describe("convex hull actions", () => {
     expect(hull.name).toBe("Hull of 2 meshes");
     expect(store.getSnapshot().selection).toBe(hull.mesh);
     expect(live(scene, hull.mesh)).toBe(12);
-    expect(panel.querySelector("[data-modeling-report]")?.textContent).toContain(
+    expect(panel.querySelector('[data-tool-report="Convex hull"]')?.textContent).toContain(
       "Hull of 2 meshes: 8 vertices, 12 triangles from 16 points",
     );
 
@@ -170,7 +169,7 @@ describe("convex hull actions", () => {
     store.commitFrame();
     const panel = mount(store, createElement(ModelingPanel), editor);
     await click(panel.querySelector("[data-modeling-hull-run]"));
-    const report = panel.querySelector("[data-modeling-report]");
+    const report = panel.querySelector('[data-tool-report="Convex hull"]');
     expect(report?.className).toContain("error");
     expect(report?.textContent).toContain("coplanar");
     expect(editor.document.getSnapshot().items.length).toBe(1);
@@ -180,15 +179,16 @@ describe("convex hull actions", () => {
     const { scene, store, editor } = harness();
     const { positions } = makeBox([10, 0, 0], 2);
     const cloud = packPointCloud(Float32Array.from([...positions, 10, 0, 0, 10.5, 0.5, 0.5]));
-    editor.document.setMetrology({ pointCloud: cloud, pointCloudReport: null });
-    const panel = mount(store, createElement(PointsPanel, { store }), editor);
+    editor.document.setMetrology({ pointCloud: cloud });
+    const panel = mount(store, createElement(PointsPanel), editor);
     await click(panel.querySelector('[data-action="points-convex-hull"]'));
 
     const items = editor.document.getSnapshot().items;
     expect(items.map((i) => i.name)).toEqual(["Point cloud hull"]);
     expect(live(scene, items[0].mesh)).toBe(12);
     expect(scene.bounds(items[0].mesh)).not.toBeNull();
-    expect(editor.document.getSnapshot().metrology.pointCloudReport).toContain("8 vertices, 12 triangles from 10 points");
+    const report = panel.querySelector('[data-tool-report="Point Cloud Hull"]');
+    expect(report?.textContent).toContain("8 vertices, 12 triangles from 10 points");
     // The cloud stays.
     expect(editor.document.getSnapshot().metrology.pointCloud?.count).toBe(10);
     store.undo();

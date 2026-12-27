@@ -1,22 +1,30 @@
 // The Build Plate panel's Multi-Clone section (#266): copies of the selected
 // mesh in a grid on the floor or in a line along an axis.
-import { useScene, useSelection } from "fast-mesh-wasm/react";
 import { useRef } from "react";
-import { useDocument, useRegisterCommands } from "../../../editor-core/react";
+import {
+  useCommandRunner,
+  useRegisterCommands,
+  useSelectedItem,
+  useTool,
+  useToolPanel,
+  useView,
+} from "../../../editor-core/react";
 import { LengthInput } from "../../../shared/ui/LengthInput";
+import { ReportLine } from "../../../shared/ui/ReportLine";
 import type { SignedAxis } from "../../transform/ux/placement-math";
-import { type CloneLayout, cloneColumns, MAX_COPIES } from "../ux/multi-clone";
-import { useMultiClone } from "../ux/use-multi-clone";
+import { BuildPlateTool } from "../tools/build-plate-tool";
+import { type CloneLayout, cloneColumns, cloneProblem, MAX_COPIES } from "../ux/multi-clone";
 
 const AXES: readonly SignedAxis[] = ["+x", "-x", "+y", "-y", "+z", "-z"];
 
 export function MultiCloneSection() {
-  const store = useScene();
-  const [selection] = useSelection();
-  const items = useDocument((s) => s.items);
-  const selectedItem = selection === null ? null : (items.find((i) => i.mesh === selection) ?? null);
-  const c = useMultiClone(store, selectedItem);
-  const { layout } = c;
+  const tool = useTool(BuildPlateTool);
+  const { layout, report } = useToolPanel(tool);
+  const { clone } = tool.commands;
+  const { activeId } = useCommandRunner();
+  const units = useView((s) => s.units);
+  const selectedItem = useSelectedItem();
+  const problem = selectedItem === null ? null : cloneProblem(layout, selectedItem.triangles);
   const copiesRef = useRef<HTMLInputElement>(null);
   useRegisterCommands({
     "tool:multi-clone": () => {
@@ -34,7 +42,7 @@ export function MultiCloneSection() {
           <select
             data-multi-clone="pattern"
             value={layout.pattern}
-            onChange={(e) => c.set({ pattern: e.currentTarget.value as CloneLayout["pattern"] })}
+            onChange={(e) => tool.setLayout({ pattern: e.currentTarget.value as CloneLayout["pattern"] })}
           >
             <option value="grid">Grid</option>
             <option value="linear">Linear</option>
@@ -50,7 +58,7 @@ export function MultiCloneSection() {
             max={MAX_COPIES}
             step={1}
             value={layout.copies}
-            onChange={(e) => c.set({ copies: Number(e.currentTarget.value) })}
+            onChange={(e) => tool.setLayout({ copies: Number(e.currentTarget.value) })}
           />
         </label>
         {layout.pattern === "grid" ? (
@@ -63,7 +71,7 @@ export function MultiCloneSection() {
               step={1}
               value={layout.columns ?? ""}
               placeholder={String(cloneColumns(layout) || 1)}
-              onChange={(e) => c.set({ columns: e.currentTarget.value === "" ? null : Number(e.currentTarget.value) })}
+              onChange={(e) => tool.setLayout({ columns: e.currentTarget.value === "" ? null : Number(e.currentTarget.value) })}
             />
           </label>
         ) : (
@@ -72,7 +80,7 @@ export function MultiCloneSection() {
             <select
               data-multi-clone="axis"
               value={layout.axis}
-              onChange={(e) => c.set({ axis: e.currentTarget.value as SignedAxis })}
+              onChange={(e) => tool.setLayout({ axis: e.currentTarget.value as SignedAxis })}
             >
               {AXES.map((a) => (
                 <option key={a} value={a}>
@@ -83,13 +91,13 @@ export function MultiCloneSection() {
           </label>
         )}
         <label className="field" title="The gap between neighbours">
-          <span>Spacing ({c.units})</span>
+          <span>Spacing ({units})</span>
           <LengthInput
             data-multi-clone="spacing"
             min={0}
             mm={layout.spacing}
-            unit={c.units}
-            onMm={(spacing) => c.set({ spacing })}
+            unit={units}
+            onMm={(spacing) => tool.setLayout({ spacing })}
           />
         </label>
       </div>
@@ -97,24 +105,20 @@ export function MultiCloneSection() {
         <button
           type="button"
           data-multi-clone-action="run"
-          disabled={!c.ready}
+          disabled={!clone.canExecute()}
           title="Add the copies as new meshes (one undo step)"
-          onClick={() => void c.run()}
+          onClick={() => void clone.execute()}
         >
-          {c.cloning ? "Copying…" : "Make Copies"}
+          {activeId === clone.id ? "Copying…" : "Make Copies"}
         </button>
       </div>
       {selectedItem === null ? <p className="muted small">Select the mesh to copy.</p> : null}
-      {c.problem !== null ? (
+      {problem !== null ? (
         <p className="warn small" data-multi-clone-problem>
-          {c.problem}
+          {problem}
         </p>
       ) : null}
-      {c.report !== null ? (
-        <p className={c.report.error ? "report error" : "report"} data-multi-clone-report role="status">
-          {c.report.text}
-        </p>
-      ) : null}
+      <ReportLine report={report} of={[clone]} />
     </div>
   );
 }

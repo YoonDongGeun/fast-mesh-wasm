@@ -1,6 +1,6 @@
 // The command palette's deformation entries (#193): each opens the tool on its method.
 import type { CommandPaletteItem, Editor } from "../../../editor-core";
-import { openToolWith } from "../../../editor-core/showcase-tool";
+import { openToolWith } from "../../../editor-core/editor-tool";
 import type { DeformTool } from "../tools/deform-tool";
 import type { DeformMethod } from "./deform-settings";
 

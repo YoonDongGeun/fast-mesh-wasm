@@ -2,8 +2,8 @@
 // Delaunay flip fields parse, the face region they run on, the report lines
 // and the before/after readouts. No React, no engine calls.
 import type { DelaunayFlipReport, DenoiseReport, Placement, SurfaceStats } from "fast-mesh-wasm";
+import { plural } from "../../../shared/domain/repair-metrics";
 import { formatLength, type LengthUnit } from "../../../shared/ux/units";
-import { plural } from "./repair-summary";
 
 export { SURFACE_CLEANUP_COMMANDS } from "./surface-cleanup-commands";
 

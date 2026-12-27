@@ -2,11 +2,11 @@
 // another mesh is selected; what was clicked is kept until then.
 import type { MeshHandle, RayHit } from "fast-mesh-wasm";
 import type { ToolInput } from "fast-mesh-wasm/editor";
-import { ShowcaseTool, watch } from "../../../editor-core/showcase-tool";
+import { EditorTool, watch } from "../../../editor-core/editor-tool";
 
 export abstract class SelectedMeshClicks<
   TState extends { readonly mesh: MeshHandle | null },
-> extends ShowcaseTool<TState> {
+> extends EditorTool<TState> {
   override readonly viewport = { takesClicks: true, hidesGizmo: true, crosshair: true };
   override readonly input: ToolInput = {
     onTap: (sample) =>

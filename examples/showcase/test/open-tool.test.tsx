@@ -2,13 +2,21 @@
 // One way to open a tool: it brings its tab and its panel, wherever it is asked for.
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { type Editor, ShowcaseTool, toolHint, type ToolViewport, toolViewport } from "../src/editor-core";
-import { useStoreSlice, useTool, useToolHint, useToolViewport, useView } from "../src/editor-core/react";
+import { type Editor, EditorTool, toolHint, type ToolViewport, toolViewport } from "../src/editor-core";
+import {
+  useEditor,
+  useStoreSlice,
+  useTool,
+  useToolHint,
+  useToolPanel,
+  useToolViewport,
+  useView,
+} from "../src/editor-core/react";
 import { createTestEditor, renderWithEditor } from "./helpers/editor-harness";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-class Card extends ShowcaseTool {
+class Card extends EditorTool {
   constructor(
     editor: Editor,
     readonly id: string,
@@ -23,7 +31,7 @@ class Card extends ShowcaseTool {
 }
 
 class FaceSelect extends Card {
-  override readonly subTools: readonly ShowcaseTool[];
+  override readonly subTools: readonly EditorTool[];
   constructor(editor: Editor) {
     super(editor, "faceSelect", { crosshair: true, keepsSelection: true }, null);
     this.subTools = [
@@ -148,7 +156,7 @@ describe("the tool that is on", () => {
 });
 
 /** Picks two points, and says how many are missing. */
-class Pick extends ShowcaseTool<{ readonly left: number }> {
+class Pick extends EditorTool<{ readonly left: number }> {
   readonly id = "segmentCut";
   override readonly viewport = { takesClicks: true };
   constructor(editor: Editor) {
@@ -187,11 +195,45 @@ describe("useToolViewport and useToolHint", () => {
   });
 });
 
+describe("useToolPanel", () => {
+  it("draws the panel again also when there is something else to work on, or a command runs", async () => {
+    function Panel() {
+      const { left } = useToolPanel(useTool(Pick));
+      const { document, runner, selectedMesh } = useEditor();
+      const { multi } = document.getSnapshot();
+      return `${left} left, ${multi.length} picked, ${selectedMesh === null ? "none" : "one"} selected, ${runner.busy ? "busy" : "idle"}`;
+    }
+    const page = await renderWithEditor(<Panel />, { tools: [Pick] });
+    const { editor, store, container } = page;
+    const shown = async (change: () => unknown) => {
+      await act(async () => void change());
+      return container.textContent;
+    };
+    expect(await shown(() => editor.toolbox.get(Pick)!.picked())).toBe("1 left, 0 picked, none selected, idle");
+    const box = editor.document.addMesh(store, {
+      name: "Box",
+      positions: new Float64Array(9),
+      indices: Uint32Array.of(0, 1, 2),
+      center: [0, 0, 0],
+      radius: 1,
+      volumeId: null,
+      preset: null,
+    });
+    expect(await shown(() => editor.document.setMulti([box.mesh]))).toBe("1 left, 1 picked, none selected, idle");
+    expect(await shown(() => store.select(box.mesh))).toBe("1 left, 1 picked, one selected, idle");
+    let end!: () => void;
+    const run = () => editor.runner.run({ label: "Wait", recordHistory: false }, () => new Promise<void>((done) => (end = done)));
+    expect(await shown(run)).toBe("1 left, 1 picked, one selected, busy");
+    expect(await shown(() => end())).toBe("1 left, 1 picked, one selected, idle");
+    await page.unmount();
+  });
+});
+
 describe("useTool", () => {
   afterEach(() => vi.restoreAllMocks());
 
   it("finds the tool of a panel", async () => {
-    let found: ShowcaseTool | null = null;
+    let found: EditorTool | null = null;
     function Panel() {
       found = useTool(FaceSelect);
       return null;

@@ -3,7 +3,7 @@
 import type { MeshHandle } from "fast-mesh-wasm";
 import { describe, expect, it } from "vitest";
 import type { Item } from "../src/editor-core/state/types";
-import { pickDistinctMesh } from "../src/editor-core/commands/transform";
+import { pickDistinctMesh } from "../src/features/transform/ux/align-meshes";
 
 const [a, b, c, gone] = [1, 2, 3, 4].map((n) => n as unknown as MeshHandle);
 const items = [a, b, c].map((mesh) => ({ mesh }) as unknown as Item);

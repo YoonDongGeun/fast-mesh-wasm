@@ -2,8 +2,9 @@
 // summary collection for the Repair panel.
 import { useEditor, useView } from "../../../editor-core/react";
 import { REPAIR_OVERLAY_KINDS, type RepairOverlayKind } from "../../../editor-core/state/types";
+import { type AnalysisSummary, plural } from "../../../shared/domain/repair-metrics";
 import { formatLength, type LengthUnit } from "../../../shared/ux/units";
-import { type AnalysisSummary, overlayIssueCounts, plural } from "../ux/repair-summary";
+import { overlayIssueCounts } from "../ux/repair-summary";
 import { REPAIR_OVERLAY_COLORS } from "./repair-overlays";
 
 /** The holes listed by size. */

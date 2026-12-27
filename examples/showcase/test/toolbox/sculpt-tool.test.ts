@@ -6,7 +6,7 @@ import type { MeshHandle, Vec3 } from "fast-mesh-wasm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toolHint, toolViewport } from "../../src/editor-core";
 import type { Item } from "../../src/editor-core/document/types";
-import { type ToolViewport, toolTarget } from "../../src/editor-core/showcase-tool";
+import { type ToolViewport, toolTarget } from "../../src/editor-core/editor-tool";
 import { DabBrushTool } from "../../src/features/sculpt/tools/brush-tool";
 import { SculptTool } from "../../src/features/sculpt/tools/sculpt-tool";
 import { METHOD_OPTIONS } from "../../src/features/sculpt/ux/sculpt-brush";
@@ -187,12 +187,12 @@ describe("the mesh to work on", () => {
 
   it("is another when it is removed; the mask that was being painted ends with its mesh", async () => {
     w.editor.openTool("sculpt", "clay");
-    await w.editor.commands.scene.remove.execute([a.mesh]);
+    await w.editor.commands.remove.execute([a.mesh]);
     expect(settings().target).toBe(b.mesh);
     expect(isOn().subTool).toBe("clay");
     w.editor.openTool("sculpt", "mask");
     const c = addMesh("Gamma", 1, 9);
-    await w.editor.commands.scene.remove.execute([b.mesh]);
+    await w.editor.commands.remove.execute([b.mesh]);
     expect(settings().target).toBe(c.mesh);
     expect(isOn()).toEqual({ tool: "sculpt", subTool: null });
   });
@@ -242,7 +242,7 @@ describe("while it is closed", () => {
     w.editor.select(a.mesh);
     w.editor.openTool("sculpt", "inflate");
     w.editor.closeTool();
-    await w.editor.commands.scene.remove.execute([a.mesh]);
+    await w.editor.commands.remove.execute([a.mesh]);
     expect(settings().target).toBeNull();
     w.editor.openTool("sculpt", null);
     expect(settings().target).toBe(b.mesh);

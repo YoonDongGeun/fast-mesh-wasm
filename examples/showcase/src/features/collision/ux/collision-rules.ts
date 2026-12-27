@@ -8,22 +8,15 @@ import { ExternalStore } from "fast-mesh-wasm/editor";
 import type { CommandContext } from "../../../editor-core/commands/define-command";
 import type { Item } from "../../../editor-core/document/types";
 import { DEFAULT_COLLISION_RULE } from "../../../shared/domain/collision-rule";
-import { worldCenter } from "../../../shared/ux/mesh-center";
-import { nudgeOffset, summarizeCollisionStepReport } from "./collision-math";
 
-export type CollisionRulesHost = Pick<CommandContext, "store" | "document" | "runner" | "lifetime">;
+export type CollisionRulesHost = Pick<CommandContext, "store" | "document" | "lifetime">;
 
 export interface CollisionRulesState {
   /** The groups' own modes, by group id. No id is used twice: that of a removed group waits for its way back. */
   readonly groups: Readonly<Record<number, CollisionMode>>;
   /** The pairs' own modes, by the ids of the two items. They come before those of the groups. */
   readonly pairs: Readonly<Record<string, CollisionMode>>;
-  /** What the latest nudge did, or why it could not. */
-  readonly nudged: { readonly text: string; readonly failed: boolean } | null;
 }
-
-/** The label of a nudge, in History and while it runs. */
-export const NUDGE = "Nudge B toward A";
 
 interface PairRule {
   readonly a: Item;
@@ -63,7 +56,7 @@ export class CollisionRules extends ExternalStore<CollisionRulesState> {
   #parted = new Map<string, PairRule>();
 
   constructor(host: CollisionRulesHost) {
-    super({ groups: {}, pairs: {}, nudged: null });
+    super({ groups: {}, pairs: {} });
     this.#host = host;
     host.lifetime.addEventListener("abort", host.document.subscribe(this.#sync), { once: true });
     this.#sync();
@@ -83,27 +76,6 @@ export class CollisionRules extends ExternalStore<CollisionRulesState> {
 
   pairMode(a: Item, b: Item): CollisionMode | undefined {
     return this.getSnapshot().pairs[pairKey(a, b)];
-  }
-
-  /** Moves B one step toward A, as far as the rules let it: one edit. They hold what is locked and in its way. */
-  async nudge(a: Item, b: Item): Promise<void> {
-    const { store, runner } = this.#host;
-    this.patch({ nudged: null });
-    const onError = (error: unknown) =>
-      this.patch({ nudged: { text: error instanceof Error ? error.message : String(error), failed: true } });
-    const report = await runner.run({ label: NUDGE, detail: b.name, changes: [b.mesh], onError }, async () => {
-      const { scene } = store;
-      if (scene.bounds?.(a.mesh) === null || scene.bounds?.(b.mesh) === null) {
-        throw new Error("Empty mesh cannot be nudged.");
-      }
-      const at = scene.placement(b.mesh);
-      const step = nudgeOffset(worldCenter(scene, a.mesh), worldCenter(scene, b.mesh));
-      const translation = at.translation.map((x, k) => x + step[k]) as [number, number, number];
-      return scene.moveWithCollision!(b.mesh, { ...at, translation }, true);
-    });
-    if (report !== undefined) {
-      this.patch({ nudged: { text: summarizeCollisionStepReport(report), failed: false } });
-    }
   }
 
   /** Brings the scene in line with the document and the modes. */

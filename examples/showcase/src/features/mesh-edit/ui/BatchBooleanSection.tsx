@@ -1,32 +1,22 @@
-// The Modeling panel's multi-mesh boolean section (#254): the shift-clicked
-// meshes (primary first), union all / primary minus others / intersect all,
-// the backend, Keep inputs, and direct binding to `editor.commands.modeling.batchBoolean`.
+// The boolean of the shift-clicked meshes (#254): which they are, the first one
+// against the others, the operation, the way it is computed, and whether they
+// are kept.
 import type { BooleanMethod } from "fast-mesh-wasm";
-import { useSelection } from "fast-mesh-wasm/react";
-import { useCommandRunner, useDocument, useEditor, useStoreSlice, useUnlock } from "../../../editor-core/react";
-import type { Item } from "../../../editor-core/state/types";
+import { useTool, useToolPanel, useUnlock } from "../../../editor-core/react";
 import { LockedNote } from "../../../shared/ui/LockedNote";
-import { BATCH_BOOLEAN_METHODS, BATCH_BOOLEAN_OPERATIONS, batchBlocked, batchInputs } from "../ux/batch-boolean";
+import { ReportLine } from "../../../shared/ui/ReportLine";
+import { BatchBooleanTool } from "../tools/batch-boolean-tool";
+import { BATCH_BOOLEAN_METHODS, BATCH_BOOLEAN_OPERATIONS, batchBlocked } from "../ux/batch-boolean";
+import type { ModelingSectionProps } from "./modeling-section";
 
-export function BatchBooleanSection(props: { items: readonly Item[] }) {
-  const { items } = props;
-  const editor = useEditor();
+export function BatchBooleanSection({ disabled }: ModelingSectionProps) {
+  const tool = useTool(BatchBooleanTool);
+  const { op: chosen, method, keepInputs, report } = useToolPanel(tool);
   const unlock = useUnlock();
-  const cmd = editor.commands.modeling;
-  const m = useStoreSlice(cmd.state, (s) => s);
-  const runner = useCommandRunner(editor);
-  const multi = useDocument((s) => s.multi);
-  const [primary] = useSelection();
-
-  const inputs = batchInputs(multi, primary, items);
-  const inputHandles = inputs.map((i) => i.mesh);
+  const { inputs } = tool;
+  const { combine } = tool.commands;
   const blocked = batchBlocked(inputs.length);
-  const canExecute = cmd.batchBoolean.canExecute({ inputs: inputHandles });
-  const locked = m.batchKeepInputs ? undefined : inputs.find((i) => i.locked);
-  const opBusy =
-    runner.busy && runner.activeId === "modeling:batch-boolean" ? (runner.activeLabel ?? "Running") : null;
-  const report = m.report !== null && m.report.label === "Multi-mesh boolean" ? m.report : null;
-  const busy = runner.busy;
+  const locked = keepInputs ? undefined : inputs.find((item) => item.locked);
 
   return (
     <div className="op" data-batch-boolean-section>
@@ -35,10 +25,10 @@ export function BatchBooleanSection(props: { items: readonly Item[] }) {
         <p className="muted">Shift-click meshes to combine; the first one is the primary.</p>
       ) : (
         <ol className="muted" data-batch-boolean-inputs aria-label="Multi-mesh boolean inputs">
-          {inputs.map((it, idx) => (
-            <li key={it.id}>
-              {it.name}
-              {idx === 0 ? " (primary)" : ""}
+          {inputs.map((item, index) => (
+            <li key={item.id}>
+              {item.name}
+              {index === 0 ? " (primary)" : ""}
             </li>
           ))}
         </ol>
@@ -49,9 +39,9 @@ export function BatchBooleanSection(props: { items: readonly Item[] }) {
             key={op}
             type="button"
             data-batch-boolean-op={op}
-            aria-pressed={m.batchOp === op}
-            disabled={busy}
-            onClick={() => cmd.patch({ batchOp: op })}
+            aria-pressed={chosen === op}
+            disabled={disabled}
+            onClick={() => tool.set({ op })}
           >
             {label}
           </button>
@@ -63,12 +53,12 @@ export function BatchBooleanSection(props: { items: readonly Item[] }) {
           <select
             aria-label="Multi-mesh boolean method"
             data-batch-boolean-method
-            value={m.batchMethod}
-            disabled={busy}
-            onChange={(e) => cmd.patch({ batchMethod: e.currentTarget.value as BooleanMethod })}
+            value={method}
+            disabled={disabled}
+            onChange={(e) => tool.set({ method: e.currentTarget.value as BooleanMethod })}
           >
-            {BATCH_BOOLEAN_METHODS.map(([method, label]) => (
-              <option key={method} value={method}>
+            {BATCH_BOOLEAN_METHODS.map(([id, label]) => (
+              <option key={id} value={id}>
                 {label}
               </option>
             ))}
@@ -78,9 +68,9 @@ export function BatchBooleanSection(props: { items: readonly Item[] }) {
           <input
             type="checkbox"
             data-batch-boolean-keep
-            checked={m.batchKeepInputs}
-            disabled={busy}
-            onChange={(e) => cmd.patch({ batchKeepInputs: e.currentTarget.checked })}
+            checked={keepInputs}
+            disabled={disabled}
+            onChange={(e) => tool.set({ keepInputs: e.currentTarget.checked })}
           />
           Keep inputs
         </label>
@@ -90,22 +80,17 @@ export function BatchBooleanSection(props: { items: readonly Item[] }) {
       <button
         type="button"
         data-batch-boolean-run
-        disabled={busy || !canExecute}
-        title={m.batchKeepInputs ? "The result is a new mesh" : "The primary takes the result; the others are removed (one undo step)"}
-        onClick={() => {
-          if (canExecute) {
-            void cmd.batchBoolean.execute({ inputs: inputHandles });
-          }
-        }}
+        disabled={disabled || !combine.canExecute()}
+        title={
+          keepInputs
+            ? "The result is a new mesh"
+            : "The primary takes the result; the others are removed (one undo step)"
+        }
+        onClick={() => void combine.execute()}
       >
         {blocked === null ? `Run on ${inputs.length} meshes` : "Run Multi Boolean"}
       </button>
-      {opBusy !== null ? <p className="muted busy">{opBusy}...</p> : null}
-      {report !== null ? (
-        <p className={report.error ? "report error" : "report"} data-batch-boolean-report>
-          <strong>{report.label}:</strong> {report.text}
-        </p>
-      ) : null}
+      <ReportLine report={report} />
     </div>
   );
 }

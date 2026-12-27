@@ -30,7 +30,7 @@ import { InspectMetrologyTool } from "../src/features/inspect/tools/inspect-metr
 import { SurfacePathLayer } from "../src/features/inspect/ui/SurfacePathLayer";
 import { createTestEditor } from "./helpers/editor-harness";
 import { pathSegments, pickFromHit, startPath, traceLeg, extendPath } from "../src/features/inspect/ux/surface-paths";
-import { exportContourSlicesDxf, sliceCurves } from "../src/editor-core/commands/inspect";
+import { exportContourSlicesDxf, sliceCurves } from "../src/features/inspect/ux/contours";
 import { DEFAULT_STAMP, executePlaceStampAtHit } from "../src/features/mesh-edit/ux/surface-stamp";
 import {
   buildContourSegmentsGeometry,

@@ -70,6 +70,10 @@ export const PolylinePanel = lazyPanel(featureChunks.polylines, (m) => m.Polylin
   height: 89,
 });
 
+// ---- In the toolbar ----
+
+export const QuickRepairButtons = lazyPart(featureChunks.meshRepair, (m) => m.QuickRepairButtons);
+
 // ---- In the left panel ----
 
 export const ObjectInfoBox = lazyPanel(featureChunks.inspect, (m) => m.ObjectInfoBox, {
@@ -83,6 +87,7 @@ export const ObjectInfoBox = lazyPanel(featureChunks.inspect, (m) => m.ObjectInf
 export const HoverTip = lazyPart(featureChunks.collision, (m) => m.HoverTip);
 export const FaceSelectionMarquee = lazyPart(featureChunks.select, (m) => m.FaceSelectionMarquee);
 export const SculptMenu = lazyPart(featureChunks.sculpt, (m) => m.SculptMenu);
+export const ViewportSelectionBar = lazyPart(featureChunks.select, (m) => m.ViewportSelectionBar);
 
 /** A dialog shows while its tool is open. */
 const useDialogOf = (tool: DialogToolId) => () => {

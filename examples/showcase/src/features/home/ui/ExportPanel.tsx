@@ -1,18 +1,29 @@
 // The export panel (issue #127): the selected mesh out to STL/OBJ/PLY/glTF,
 // the inspect section's contours out to DXF/SVG, the collision summary
-// out to CSV (the actions in `ux/export-actions`), and a height map of meshes
-// out to a 16-bit PNG (#267, `HeightMapSection`). Errors show in the panel;
-// cancelling never applies (downloads have no picker to cancel).
-import type { Scene } from "fast-mesh-wasm";
-import type { WorkerScene } from "fast-mesh-wasm/worker";
+// out to CSV, and a height map of meshes out to a 16-bit PNG (#267,
+// `HeightMapSection`): what the `ExportTool` saves, with its settings.
+import { useDocument, useTool, useToolPanel } from "../../../editor-core/react";
 import { exportFileName, type MeshExportFormat } from "../../../io/export";
-import { MESH_FORMATS, useExportActions } from "../ux/export-actions";
+import { ReportLine } from "../../../shared/ui/ReportLine";
+import { ExportTool } from "../tools/export-tool";
 import { HeightMapSection } from "./HeightMapSection";
 
-export function ExportPanel(props: { scene: Scene | WorkerScene }) {
-  const { scene } = props;
-  const { items, section, picked, format, setFormat, setMeshId, message, exportMesh, exportSection, exportReport } =
-    useExportActions(scene);
+const MESH_FORMATS: readonly { format: MeshExportFormat; label: string }[] = [
+  { format: "stl", label: "STL" },
+  { format: "obj", label: "OBJ" },
+  { format: "ply", label: "PLY" },
+  { format: "3mf", label: "3MF" },
+  { format: "gltf", label: "glTF" },
+  { format: "glb", label: "GLB" },
+];
+
+export function ExportPanel() {
+  const tool = useTool(ExportTool);
+  const { format, report } = useToolPanel(tool);
+  const items = useDocument((s) => s.items);
+  const { mesh, section, collisions } = tool.commands;
+  const { item } = tool;
+  const pick = (id: string) => tool.set({ picked: items.find((i) => String(i.id) === id)?.mesh ?? null });
 
   return (
     <section className="panel" aria-label="Export">
@@ -24,8 +35,8 @@ export function ExportPanel(props: { scene: Scene | WorkerScene }) {
           <span>Mesh</span>
           <select
             data-pick="export-mesh"
-            value={picked === null ? "" : String(picked.id)}
-            onChange={(e) => setMeshId(e.currentTarget.value || null)}
+            value={item === null ? "" : String(item.id)}
+            onChange={(e) => pick(e.currentTarget.value)}
           >
             {items.map((i) => (
               <option key={i.id} value={String(i.id)}>
@@ -36,7 +47,11 @@ export function ExportPanel(props: { scene: Scene | WorkerScene }) {
         </label>
         <label className="picker">
           <span>Format</span>
-          <select data-format="export-mesh" value={format} onChange={(e) => setFormat(e.currentTarget.value as MeshExportFormat)}>
+          <select
+            data-format="export-mesh"
+            value={format}
+            onChange={(e) => tool.set({ format: e.currentTarget.value as MeshExportFormat })}
+          >
             {MESH_FORMATS.map((f) => (
               <option key={f.format} value={f.format}>
                 {f.label}
@@ -47,19 +62,20 @@ export function ExportPanel(props: { scene: Scene | WorkerScene }) {
         <button
           type="button"
           data-action="export-mesh"
-          disabled={picked === null}
-          onClick={exportMesh}
+          disabled={!mesh.canExecute()}
+          onClick={() => void mesh.execute()}
           title={`Download the mesh as ${exportFileName("mesh", format)}`}
         >
           Export mesh
         </button>
       </div>
+      <ReportLine report={report} of={[mesh]} />
       <div className="row">
         <button
           type="button"
           data-action="export-section-dxf"
-          disabled={section === null}
-          onClick={() => exportSection("dxf")}
+          disabled={!section.canExecute("dxf")}
+          onClick={() => void section.execute("dxf")}
           title="Download the section contours as DXF"
         >
           Section DXF
@@ -67,24 +83,27 @@ export function ExportPanel(props: { scene: Scene | WorkerScene }) {
         <button
           type="button"
           data-action="export-section-svg"
-          disabled={section === null}
-          onClick={() => exportSection("svg")}
+          disabled={!section.canExecute("svg")}
+          onClick={() => void section.execute("svg")}
           title="Download the section contours as SVG"
         >
           Section SVG
         </button>
       </div>
+      <ReportLine report={report} of={[section]} />
       <div className="row">
-        <button type="button" data-action="export-report-csv" onClick={exportReport} title="Download the collision summary as CSV">
+        <button
+          type="button"
+          data-action="export-report-csv"
+          disabled={!collisions.canExecute()}
+          onClick={() => void collisions.execute()}
+          title="Download the collision summary as CSV"
+        >
           Collision CSV
         </button>
       </div>
-      <HeightMapSection scene={scene} picked={picked} />
-      {message !== null ? (
-        <p className="error" role="alert">
-          {message}
-        </p>
-      ) : null}
+      <ReportLine report={report} of={[collisions]} />
+      <HeightMapSection />
     </section>
   );
 }

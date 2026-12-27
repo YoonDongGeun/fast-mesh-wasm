@@ -1,28 +1,15 @@
-// Modeling & Resampling panel (#195): Boolean CSG (with Keep originals), destructive Plane Cut,
-// Offset & Shell (Solidify), Quadric Simplify, and Loop Subdivide; then the Print Prep sections
-// (#236): Hollow Mesh, Lattice Infill (#265), Drain Hole and Surface Stamp (a built-in, text or
-// scene stamp; text since #260). Sections bind directly to `editor.commands.modeling.*`.
-import { useScene, useSelection } from "fast-mesh-wasm/react";
-import { useEffect, useState } from "react";
-import { cutRangeAlong, hullMeshName, simplifyTargetFor } from "../../../editor-core/commands";
-import {
-  useCommandRunner,
-  useDocument,
-  useEditor,
-  useStoreSlice,
-  useUnlock,
-  useView,
-} from "../../../editor-core/react";
-import { extractLiveMeshData } from "../../../engine/workbench-ops";
-import { hullSources } from "../../../shared/domain/repair-metrics";
+// The Modeling & Resampling panel (#195, #236): the sections of the tools that
+// reshape a mesh, or make a new one of several. It shows the one whose tool is
+// open, and all of them while none is.
+import type { ComponentType } from "react";
+import { useCommandRunner, useDocument, useUnlock, useView, useWorkItem } from "../../../editor-core/react";
 import { LockedNote } from "../../../shared/ui/LockedNote";
-import { computeLocalExtents } from "../../transform/ux/transform-math";
-import { localToWorld } from "../ux/batch-boolean";
-import { useHollow } from "../ux/use-hollow";
 import { BatchBooleanSection } from "./BatchBooleanSection";
+import { ConvexHullSection } from "./ConvexHullSection";
 import { ExtrudeSection } from "./ExtrudeSection";
 import { IsotropicRemeshSection } from "./IsotropicRemeshSection";
 import { LatticeSection } from "./LatticeSection";
+import type { ModelingSectionProps } from "./modeling-section";
 import { ModelingBooleanSection } from "./ModelingBooleanSection";
 import { ModelingDrainSection } from "./ModelingDrainSection";
 import { ModelingHollowSection } from "./ModelingHollowSection";
@@ -31,86 +18,35 @@ import { ModelingPlaneCutSection } from "./ModelingPlaneCutSection";
 import { ModelingSimplifySection } from "./ModelingSimplifySection";
 import { ModelingStampSection } from "./ModelingStampSection";
 
-export type ModelingToolId =
-  | "boolean"
-  | "batchBoolean"
-  | "planeCut"
-  | "offset"
-  | "extrude"
-  | "convexHull"
-  | "simplify"
-  | "remesh"
-  | "hollow"
-  | "lattice"
-  | "drain"
-  | "stamp";
+/** In the order they are shown. */
+const SECTIONS = {
+  boolean: ModelingBooleanSection,
+  batchBoolean: BatchBooleanSection,
+  planeCut: ModelingPlaneCutSection,
+  offset: ModelingOffsetSection,
+  extrude: ExtrudeSection,
+  convexHull: ConvexHullSection,
+  simplify: ModelingSimplifySection,
+  remesh: IsotropicRemeshSection,
+  hollow: ModelingHollowSection,
+  lattice: LatticeSection,
+  drain: ModelingDrainSection,
+  stamp: ModelingStampSection,
+} satisfies Record<string, ComponentType<ModelingSectionProps>>;
+
+export type ModelingToolId = keyof typeof SECTIONS;
+
+const TOOLS = Object.keys(SECTIONS) as ModelingToolId[];
 
 /** What makes a new mesh, or says itself which of its meshes is locked. */
 const LEAVES_ACTIVE: ReadonlySet<ModelingToolId | null> = new Set(["boolean", "batchBoolean", "convexHull"]);
 
-export function ModelingPanel(props: { tool?: ModelingToolId | null }) {
-  const { tool = null } = props;
-  const editor = useEditor();
+export function ModelingPanel({ tool = null }: { tool?: ModelingToolId | null }) {
   const unlock = useUnlock();
-  const cmd = editor.commands.modeling;
-  const m = useStoreSlice(cmd.state, (s) => s);
-  const runner = useCommandRunner(editor);
-  const store = useScene();
-  const [selection] = useSelection();
-  const items = useDocument((s) => s.items);
-  const multi = useDocument((s) => s.multi);
+  const { busy, activeLabel } = useCommandRunner();
+  const hasMeshes = useDocument((s) => s.items.length > 0);
   const units = useView((s) => s.units);
-  const hollow = useHollow();
-
-  const selectedItem = selection === null ? null : (items.find((i) => i.mesh === selection) ?? null);
-  const activeItem = selectedItem ?? items[0] ?? null;
-
-  const [liveTris, setLiveTris] = useState(0);
-  const [cutBounds, setCutBounds] = useState<[number, number]>([-50, 50]);
-  const simplifyUseRatio = m.simplifyMode === "percent";
-
-  useEffect(() => {
-    if (activeItem === null) {
-      setLiveTris(0);
-      setCutBounds([-50, 50]);
-      return;
-    }
-    const updateStats = () => {
-      try {
-        const snap = extractLiveMeshData(store.scene, activeItem.mesh);
-        const tris = Math.floor(snap.indices.length / 3);
-        setLiveTris(tris);
-        if (simplifyUseRatio) {
-          const nextTarget = simplifyTargetFor(tris, m.simplifyPercent);
-          if (cmd.state.getSnapshot().simplifyTarget !== nextTarget) {
-            cmd.patch({ simplifyTarget: nextTarget });
-          }
-        }
-        const world = localToWorld(store.scene.matrix4(activeItem.mesh), snap.positions);
-        setCutBounds(cutRangeAlong(computeLocalExtents(world, snap.indices), m.cutAxis));
-      } catch {
-        setLiveTris(activeItem.triangles);
-      }
-    };
-    updateStats();
-    const unsubStore = store.subscribe(updateStats);
-    const unsubScene = store.scene.onChanges((changes) => {
-      if (changes.some((c) => c.mesh === activeItem.mesh)) {
-        updateStats();
-      }
-    });
-    return () => {
-      unsubStore();
-      unsubScene();
-    };
-  }, [activeItem, store, cmd, m.cutAxis, simplifyUseRatio, m.simplifyPercent]);
-
-  const sources = hullSources(items, multi, activeItem);
-  const sourceHandles = sources.map((i) => i.mesh);
-  const canRunHull = sources.length > 0 && cmd.convexHull.canExecute({ sources: sourceHandles });
-  const busy = runner.busy ? (runner.activeLabel ?? "Running") : null;
-  const disabled = busy !== null || activeItem === null;
-  const show = (id: ModelingToolId): boolean => tool === null || tool === id;
+  const activeItem = useWorkItem();
   const showHeading = tool === null;
 
   return (
@@ -121,121 +57,20 @@ export function ModelingPanel(props: { tool?: ModelingToolId | null }) {
         </header>
       ) : null}
 
-      {items.length === 0 ? (
-        <p className="muted">Load or duplicate a mesh to enable CSG, plane cut, offset, shell, and resampling.</p>
-      ) : (
+      {hasMeshes ? (
         <>
           <LockedNote item={LEAVES_ACTIVE.has(tool) ? null : activeItem} onUnlock={unlock} />
-          {/* ---- 1. Boolean CSG ---- */}
-          {show("boolean") ? (
-            <ModelingBooleanSection items={items} activeItem={activeItem} showHeading={showHeading} />
-          ) : null}
-
-          {/* ---- 1b. Multi-mesh Boolean (#254) ---- */}
-          {show("batchBoolean") ? <BatchBooleanSection items={items} /> : null}
-
-          {/* ---- 2. Destructive Plane Cut ---- */}
-          {show("planeCut") ? (
-            <ModelingPlaneCutSection
-              activeItem={activeItem}
-              units={units}
-              cutBounds={cutBounds}
-              disabled={disabled}
-              showHeading={showHeading}
-            />
-          ) : null}
-
-          {/* ---- 3. Offset & Shell ---- */}
-          {show("offset") ? (
-            <ModelingOffsetSection activeItem={activeItem} units={units} disabled={disabled} showHeading={showHeading} />
-          ) : null}
-
-          {/* ---- Extrude Faces & Base (#262) ---- */}
-          {show("extrude") ? <ExtrudeSection activeItem={activeItem} units={units} /> : null}
-
-          {/* ---- Convex Hull ---- */}
-          {show("convexHull") ? (
-            <div className="op modeling-card" data-modeling-hull-section>
-              {showHeading ? <h3>Convex Hull</h3> : null}
-              <p className="muted small" data-modeling-hull-sources>
-                {sources.length > 1
-                  ? `Hull of ${sources.length} selected meshes, as a new mesh.`
-                  : `Hull of ${activeItem?.name ?? "the selection"}, as a new mesh. Shift-click to add meshes.`}
-              </p>
-              <button
-                type="button"
-                className="primary modeling-primary-cta"
-                data-modeling-hull-run
-                disabled={disabled || !canRunHull}
-                onClick={() => {
-                  if (canRunHull) {
-                    void cmd.convexHull.execute({ sources: sourceHandles, name: hullMeshName(sources) });
-                  }
-                }}
-              >
-                Convex Hull
-              </button>
-            </div>
-          ) : null}
-
-          {/* ---- 4. Resampling ---- */}
-          {show("simplify") ? (
-            <ModelingSimplifySection
-              activeItem={activeItem}
-              liveTris={liveTris}
-              disabled={disabled}
-              showHeading={showHeading}
-            />
-          ) : null}
-
-          {/* ---- 4b. Isotropic Remesh (#254) ---- */}
-          {show("remesh") ? <IsotropicRemeshSection store={store} activeItem={activeItem} units={units} /> : null}
-
-          {/* ---- 5. Print Prep — Hollow Mesh ---- */}
-          {show("hollow") ? (
-            <ModelingHollowSection
-              activeItem={activeItem}
-              units={units}
-              hollow={hollow}
-              disabled={disabled}
-              showHeading={showHeading}
-            />
-          ) : null}
-
-          {/* ---- 5b. Lattice Infill (#265) ---- */}
-          {show("lattice") ? (
-            <LatticeSection store={store} activeItem={activeItem} units={units} disabled={disabled} />
-          ) : null}
-
-          {/* ---- 6. Print Prep — Drain Hole ---- */}
-          {show("drain") ? (
-            <ModelingDrainSection
-              activeItem={activeItem}
-              units={units}
-              disabled={disabled}
-              showHeading={showHeading}
-            />
-          ) : null}
-
-          {/* ---- 7. Print Prep — Surface Stamp (Place Mesh) ---- */}
-          {show("stamp") ? (
-            <ModelingStampSection
-              items={items}
-              activeItem={activeItem}
-              units={units}
-              disabled={disabled}
-              showHeading={showHeading}
-            />
-          ) : null}
+          {TOOLS.filter((id) => tool === null || tool === id).map((id) => {
+            const Section = SECTIONS[id];
+            const disabled = busy || activeItem === null;
+            return <Section key={id} activeItem={activeItem} units={units} disabled={disabled} showHeading={showHeading} />;
+          })}
         </>
+      ) : (
+        <p className="muted">Load or duplicate a mesh to enable CSG, plane cut, offset, shell, and resampling.</p>
       )}
 
-      {busy !== null ? <p className="muted busy">{busy}...</p> : null}
-      {m.report !== null ? (
-        <p className={m.report.error ? "report error" : "report"} data-modeling-report>
-          <strong>{m.report.label}:</strong> {m.report.text}
-        </p>
-      ) : null}
+      {busy ? <p className="muted busy">{activeLabel ?? "Running"}...</p> : null}
     </section>
   );
 }

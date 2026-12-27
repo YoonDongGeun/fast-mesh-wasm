@@ -4,11 +4,11 @@
 import { type Analysis, type AutoRepairReport, type RepairOp, Scene } from "fast-mesh-wasm";
 import { createSceneStore } from "fast-mesh-wasm/store";
 import { describe, expect, it } from "vitest";
-import { describeAutoRepairSummary } from "../src/editor-core/commands/repair/format";
+import { RepairTool } from "../src/features/mesh-repair/tools/repair-tool";
+import { buildAutoRepairRequest, describeAutoRepairSummary } from "../src/features/mesh-repair/ux/auto-repair";
 import { countRepairOverlays } from "../src/features/mesh-repair/ux/repair-overlay-data";
 import { openShellWithPiece } from "../src/io/demo";
 import { describeReport, summarize } from "../src/shared/domain/repair-metrics";
-import { buildAutoRepairRequest } from "../src/shared/domain/repair-options";
 import { createTestEditor } from "./helpers/editor-harness";
 
 /** An analysis with nothing to report, then the given fields. */
@@ -153,9 +153,11 @@ describe("auto-repair on demo mesh C", () => {
       preset: null,
     });
     const triangles = scene.triangleCount(mesh);
-    const { repair } = editor.commands;
-    await repair.autoRepair.execute({ mesh, ...panel });
-    expect(repair.state.getSnapshot().report?.line).toBe(BEFORE_140);
+    store.select(mesh);
+    const tool = editor.toolbox.get(RepairTool)!;
+    tool.set(panel);
+    await tool.commands.auto.execute();
+    expect(tool.getSnapshot().report?.text).toBe(BEFORE_140);
     expect(scene.triangleCount(mesh)).toBe(3960);
     // One undo step back to the loaded mesh.
     expect(scene.undoCount()).toBe(1);

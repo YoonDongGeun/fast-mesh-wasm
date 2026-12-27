@@ -4,11 +4,11 @@ import {
   CommandRunner,
   type CommandRunnerOptions,
   type EditorCommand,
-  type EditOptions,
   type EditorCore,
-  Edits,
-  type EditsOptions,
   type StepHost,
+  TransactionManager,
+  type TransactionManagerOptions,
+  type TransactionOptions,
 } from "../src/editor/index.js";
 import type { MeshHandle } from "../src/handles.js";
 
@@ -27,13 +27,13 @@ function mockHost() {
   return { host, calls, entries };
 }
 
-/** A runner over edits of its own, as `BaseEditorCore` makes them. */
+/** A runner over transactions of its own, as `BaseEditorCore` makes them. */
 function runnerOver(
   host: StepHost,
-  options: Omit<CommandRunnerOptions, "edits"> & Pick<EditsOptions, "onAfterCancel"> = {},
+  options: Omit<CommandRunnerOptions, "transactions"> & Pick<TransactionManagerOptions, "onAfterCancel"> = {},
 ): CommandRunner {
   const { onAfterCancel, ...rest } = options;
-  return new CommandRunner({ edits: new Edits({ host, onAfterCancel }), ...rest });
+  return new CommandRunner({ transactions: new TransactionManager({ host, onAfterCancel }), ...rest });
 }
 
 describe("CommandRunner", () => {
@@ -396,9 +396,9 @@ describe("CommandRunner and what the editor allows", () => {
   it("runs nothing that it refuses, and is free again; a command that only reads is not asked about", async () => {
     const locked = 1 as unknown as MeshHandle;
     const { host, calls } = mockHost();
-    const mayEdit = vi.fn(({ changes = [] }: EditOptions) => !changes.includes(locked));
+    const mayEdit = vi.fn(({ changes = [] }: TransactionOptions) => !changes.includes(locked));
     const onError = vi.fn();
-    const runner = new CommandRunner({ edits: new Edits({ host, mayEdit }), onError });
+    const runner = new CommandRunner({ transactions: new TransactionManager({ host, mayEdit }), onError });
     const body = vi.fn(async () => "ran");
     expect(runner.runSync({ label: "Center", changes: [locked] }, body)).toBeUndefined();
     await expect(runner.run({ label: "Remesh", changes: [locked] }, body)).resolves.toBeUndefined();
@@ -414,13 +414,13 @@ describe("CommandRunner and what the editor allows", () => {
   });
 });
 
-describe("CommandRunner beside the other edits", () => {
+describe("CommandRunner beside the other transactions", () => {
   const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
-  function setup(options: Pick<EditsOptions, "mayEdit"> = {}) {
+  function setup(options: Pick<TransactionManagerOptions, "mayEdit"> = {}) {
     const { host, calls } = mockHost();
     const listeners = new Set<(event: { readonly type: string }) => void>();
-    const edits = new Edits({
+    const transactions = new TransactionManager({
       ...options,
       host: {
         ...host,
@@ -431,21 +431,21 @@ describe("CommandRunner beside the other edits", () => {
       },
     });
     const onError = vi.fn();
-    const runner = new CommandRunner({ edits, onError });
+    const runner = new CommandRunner({ transactions, onError });
     let land!: () => void;
     const work = new Promise<void>((resolve) => {
       land = resolve;
     });
     return {
-      edits,
+      transactions,
       runner,
       calls,
       onError,
       land,
-      /** An edit of a tool: open. */
-      openEdit: () => edits.begin({ label: "Stroke" }),
+      /** A transaction of a tool: open. */
+      openTransaction: () => transactions.begin({ label: "Stroke" }),
       /** One that lands until `land()`. */
-      landingEdit: () => void edits.begin({ label: "Stroke" })?.commit(work),
+      landingTransaction: () => void transactions.begin({ label: "Stroke" })?.commit(work),
       lose: () => {
         for (const listener of [...listeners]) {
           listener({ type: "clear" });
@@ -454,9 +454,9 @@ describe("CommandRunner beside the other edits", () => {
     };
   }
 
-  it("ignores a command while an edit is open, or throws; one that only reads runs", async () => {
-    const { runner, calls, openEdit } = setup();
-    const stroke = openEdit();
+  it("ignores a command while a transaction is open, or throws; one that only reads runs", async () => {
+    const { runner, calls, openTransaction } = setup();
+    const stroke = openTransaction();
     const body = vi.fn(async () => "ran");
     await expect(runner.run({ label: "Fill Holes" }, body)).resolves.toBeUndefined();
     expect(runner.runSync({ label: "Rename" }, body)).toBeUndefined();
@@ -471,15 +471,15 @@ describe("CommandRunner beside the other edits", () => {
     expect(calls).toEqual(["begin:Stroke", "end"]);
   });
 
-  it("is busy at once while an edit lands, and starts after it", async () => {
-    const { edits, runner, calls, landingEdit, land } = setup();
-    landingEdit();
+  it("is busy at once while a transaction lands, and starts after it", async () => {
+    const { transactions, runner, calls, landingTransaction, land } = setup();
+    landingTransaction();
     const done = runner.run({ label: "Fill Holes", busyLabel: "Filling" }, async () => {
       calls.push("body");
       return "filled";
     });
     expect(runner.getSnapshot()).toMatchObject({ busy: true, activeLabel: "Filling" });
-    expect(edits.begin({ label: "Another stroke" })).toBeNull();
+    expect(transactions.begin({ label: "Another stroke" })).toBeNull();
     await expect(runner.run({ label: "Second" }, async () => "no")).resolves.toBeUndefined();
     await tick();
     expect(calls).toEqual(["begin:Stroke"]);
@@ -489,9 +489,9 @@ describe("CommandRunner beside the other edits", () => {
     expect(runner.busy).toBe(false);
   });
 
-  it("puts a synchronous command off while an edit lands, and keeps the order of what was asked for", async () => {
-    const { runner, calls, landingEdit, land } = setup();
-    landingEdit();
+  it("puts a synchronous command off while a transaction lands, and keeps the order of what was asked for", async () => {
+    const { runner, calls, landingTransaction, land } = setup();
+    landingTransaction();
     const rename = () => calls.push("rename");
     expect(runner.runSync({ label: "Rename" }, rename)).toBeUndefined();
     expect(runner.busy).toBe(false);
@@ -508,11 +508,11 @@ describe("CommandRunner beside the other edits", () => {
   });
 
   it("runs a synchronous command at once in a job, before what waits behind that, and gives its value back", async () => {
-    const { edits, runner, calls, landingEdit, land } = setup();
-    landingEdit();
+    const { transactions, runner, calls, landingTransaction, land } = setup();
+    landingTransaction();
     const given: unknown[] = [];
-    edits.whenIdle(() => given.push(runner.runSync({ label: "Duplicate" }, () => "the copy")));
-    edits.whenIdle(() => calls.push("undo"));
+    transactions.whenIdle(() => given.push(runner.runSync({ label: "Duplicate" }, () => "the copy")));
+    transactions.whenIdle(() => calls.push("undo"));
     const filled = runner.run({ label: "Fill Holes" }, async () => calls.push("fill"));
     land();
     await filled;
@@ -530,7 +530,7 @@ describe("CommandRunner beside the other edits", () => {
     let answered: Promise<void> | null = null;
     let x = 10;
     const { host } = mockHost();
-    const edits = new Edits({
+    const transactions = new TransactionManager({
       host: {
         ...host,
         get changePending() {
@@ -539,7 +539,7 @@ describe("CommandRunner beside the other edits", () => {
         settleStep: () => answered ?? undefined,
       },
     });
-    const runner = new CommandRunner({ edits });
+    const runner = new CommandRunner({ transactions });
     const undo = () => {
       answered = new Promise((resolve) => {
         answer = () => {
@@ -549,7 +549,7 @@ describe("CommandRunner beside the other edits", () => {
         };
       });
     };
-    edits.whenIdle(undo);
+    transactions.whenIdle(undo);
     const seen: number[] = [];
     expect(runner.runSync({ label: "Nudge" }, () => seen.push(x))).toBeUndefined();
     const done = runner.run({ label: "Fill Holes" }, async () => seen.push(x));
@@ -560,10 +560,10 @@ describe("CommandRunner beside the other edits", () => {
     expect(seen).toEqual([0, 0]);
   });
 
-  it("says nothing when the mesh went with the edit it waited for; reports that error otherwise", async () => {
+  it("says nothing when the mesh went with the transaction it waited for; reports that error otherwise", async () => {
     const unknownMesh = () => Object.assign(new Error("unknown mesh"), { code: "UNKNOWN_MESH" });
-    const { runner, calls, onError, landingEdit, land } = setup();
-    landingEdit();
+    const { runner, calls, onError, landingTransaction, land } = setup();
+    landingTransaction();
     runner.runSync({ label: "Rename" }, () => {
       throw unknownMesh();
     });
@@ -581,8 +581,8 @@ describe("CommandRunner beside the other edits", () => {
 
   it("does not start a command that waited and is refused by then", async () => {
     let locked = false;
-    const { runner, calls, onError, landingEdit, land } = setup({ mayEdit: () => !locked });
-    landingEdit();
+    const { runner, calls, onError, landingTransaction, land } = setup({ mayEdit: () => !locked });
+    landingTransaction();
     const body = vi.fn(async () => "ran");
     runner.runSync({ label: "Center" }, body);
     const filled = runner.run({ label: "Fill Holes" }, body);
@@ -596,20 +596,20 @@ describe("CommandRunner beside the other edits", () => {
   });
 
   it("drops a command that still waits when disposed", async () => {
-    const { edits, runner, calls, landingEdit, land } = setup();
-    landingEdit();
+    const { transactions, runner, calls, landingTransaction, land } = setup();
+    landingTransaction();
     const body = vi.fn(async () => "ran");
     runner.runSync({ label: "Rename" }, body);
     const filled = runner.run({ label: "Fill Holes" }, body);
     runner.dispose();
-    edits.dispose();
+    transactions.dispose();
     land();
     await expect(filled).resolves.toBeUndefined();
     expect(body).not.toHaveBeenCalled();
     expect(calls).toEqual(["begin:Stroke", "cancel"]);
   });
 
-  it("aborts the signal of a command whose edit the engine lost, and still reports its error", async () => {
+  it("aborts the signal of a command whose transaction the engine lost, and still reports its error", async () => {
     const { runner, calls, onError, lose } = setup();
     let fail!: (error: Error) => void;
     let signal: AbortSignal | undefined;

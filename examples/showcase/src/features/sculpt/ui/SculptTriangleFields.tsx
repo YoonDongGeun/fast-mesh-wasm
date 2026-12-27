@@ -1,5 +1,6 @@
 // What strokes do to the triangles, in the sculpt panel.
 import type { DyntopoMode } from "fast-mesh-wasm";
+import { useToolPanel } from "../../../editor-core/react";
 import { formatLength } from "../../../shared/ux/units";
 import { DYNTOPO_MODE_OPTIONS, REMESH_TRI_LIMIT, remeshTooBig } from "../ux/sculpt-remesh";
 import { type MeshMode, meshModeOf } from "../ux/sculpt-settings";
@@ -78,8 +79,8 @@ export function StrokeRemeshFields() {
 }
 
 export function DyntopoFields() {
-  const { tool, settings, item, meshRadius, units, busy } = useSculpt();
-  const { dyntopo, dyntopoMode, dyntopoDetail } = settings;
+  const { tool, meshRadius, units } = useSculpt();
+  const { dyntopo, dyntopoMode, dyntopoDetail } = useToolPanel(tool);
   return (
     <div className="toolbox-section" role="group" aria-label="Dynamic topology">
       <button
@@ -127,9 +128,9 @@ export function DyntopoFields() {
           <button
             type="button"
             data-action="sculpt-dyntopo-apply"
-            disabled={item === null || busy}
+            disabled={!tool.commands.remeshRoi.canExecute()}
             title="Clean/subdivide the Dyntopo ROI around the mesh center"
-            onClick={() => void tool.remeshRoi()}
+            onClick={() => void tool.commands.remeshRoi.execute()}
           >
             Remesh ROI
           </button>

@@ -3,3 +3,4 @@
 export { tools } from "../tools";
 export { FaceSelectionLayer, FaceSelectionMarquee } from "./FaceSelectionLayer";
 export { SelectPanel } from "./SelectPanel";
+export { ViewportSelectionBar } from "./ViewportSelectionBar";

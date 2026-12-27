@@ -1,35 +1,13 @@
 // The repair panel's loop picks: the two Bridge loops, the two Arc bridge
 // loops, the Fill continuity target, and Join's source mesh with a loop on
 // each side, plus the source's holes and the shift-clicked Join queue.
-import type { BoundaryLoop, MeshHandle, Scene } from "fast-mesh-wasm";
+import type { MeshHandle, Scene } from "fast-mesh-wasm";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
 import { useEffect, useRef, useState } from "react";
 import { useDocument } from "../../../editor-core/react";
 import type { Item } from "../../../editor-core/state/types";
+import { type AnalysisSummary, MAX_LISTED, summarize } from "../../../shared/domain/repair-metrics";
 import { nextJoinSource } from "../../select/ux/selection";
-import { type AnalysisSummary, summarize } from "./repair-summary";
-import { MAX_LISTED } from "./use-repair-analysis";
-
-/** A hole of the summary with the raw analysis loop it came from (its index and vertices). */
-export type HoleTarget = AnalysisSummary["holes"][number] & {
-  /** Its place in the summary's list (largest first). */
-  displayIndex: number;
-  /** Its index among the raw analysis loops (the summary's place when not found). */
-  loopIndex: number;
-  /** The raw loop's vertices, when the raw analysis has that loop. */
-  vertices: Uint32Array | undefined;
-};
-
-/** Matches each summary hole to its raw analysis loop (same smallest vertex and length). */
-export function holeTargetsOf(summary: AnalysisSummary | null, rawLoops: readonly BoundaryLoop[]): HoleTarget[] {
-  return (summary?.holes ?? []).map((h, displayIndex) => {
-    const rawIdx = rawLoops.findIndex(
-      (l) => l.closed && l.id.minVertex === h.id.minVertex && l.id.len === h.id.len,
-    );
-    const loopIndex = rawIdx >= 0 ? rawIdx : displayIndex;
-    return { ...h, displayIndex, loopIndex, vertices: rawLoops[loopIndex]?.vertices };
-  });
-}
 
 export function useRepairLoopPicks(args: {
   scene: Scene | WorkerScene;

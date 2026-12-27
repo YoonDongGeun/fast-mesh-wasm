@@ -32,7 +32,7 @@ import {
   type PlacementWayId,
   type Spot,
 } from "../src/features/transform/ux/placement-ways";
-import { asEdit, createTestEditor } from "./helpers/editor-harness";
+import { asTransaction, createTestEditor } from "./helpers/editor-harness";
 import { tap } from "./helpers/pointer";
 
 const cleanups: (() => void)[] = [];
@@ -407,7 +407,7 @@ describe("placement helpers through the engine (#256)", () => {
     const before = engineBounds(scene, mesh);
     const positionsBefore = Array.from(scene.views(mesh).positions());
     const placementBefore = scene.placement(mesh);
-    expect(await asEdit(editor, () => applyTransform(store, mesh))).toBe(true);
+    expect(await asTransaction(editor, () => applyTransform(store, mesh))).toBe(true);
     const after = scene.placement(mesh);
     expect(after.rotation).toEqual([1, 0, 0, 0, 1, 0, 0, 0, 1]);
     expect(after.translation).toEqual([0, 0, 0]);
@@ -425,7 +425,7 @@ describe("placement helpers through the engine (#256)", () => {
       ];
       expect(n0(w)).toEqual(vertexUnder(scaled, i));
     }
-    expect(await asEdit(editor, () => applyTransform(store, mesh))).toBe(false);
+    expect(await asTransaction(editor, () => applyTransform(store, mesh))).toBe(false);
 
     store.undo();
     expect(scene.placement(mesh)).toEqual(placementBefore);

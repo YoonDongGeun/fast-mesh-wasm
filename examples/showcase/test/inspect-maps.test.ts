@@ -1,10 +1,9 @@
 // The inspect maps' ux logic (#251) against the real engine: each map's
 // readouts are the SDK query's own numbers (on a local scene and through a
 // promise-returning one, as a WorkerScene answers), the requests, styles,
-// legends and readout lines, the band-aware overlay colour, and which scene
-// changes refresh or clear a shown map.
-import { init, type MeshChange, type MeshHandle, Scene, type SceneLike } from "fast-mesh-wasm";
-import * as THREE from "three";
+// legends and readout lines, and the band-aware overlay colour. When a map is
+// looked for, and when it goes, is in `toolbox/inspect-maps-tool.test.ts`.
+import { init, type MeshHandle, Scene, type SceneLike } from "fast-mesh-wasm";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { evaluateOverlayColor, evaluateSurfaceColormap } from "../src/engine/workbench-ops";
 import {
@@ -13,10 +12,10 @@ import {
   type InspectMapReport,
   type InspectMapRequest,
   type InspectMapSettings,
-  inspectMapChangeAction,
   inspectMapLegend,
   inspectMapOverlay,
   inspectMapReadoutLines,
+  meshesOf,
   NO_SUPPORT_COLOR,
   PAST_THRESHOLD_COLOR,
   resolveBuildDirection,
@@ -26,6 +25,7 @@ import {
   TOLERANCE_COLOR,
   WORLD_UP,
 } from "../src/features/inspect/ux/inspect-maps";
+import { surfaceChanged } from "../src/features/inspect/ux/surface-paths";
 
 beforeAll(async () => {
   await init();
@@ -193,7 +193,8 @@ describe("runInspectMap readouts are the SDK's", () => {
     ];
     for (const request of requests) {
       await runInspectMap(scene, request);
-      expect(inspectMapChangeAction(scene.commitFrame(), request)).toBeNull();
+      const changes = scene.commitFrame();
+      expect(meshesOf(request).filter((mesh) => surfaceChanged(changes, mesh))).toEqual([]);
     }
   });
 
@@ -245,25 +246,18 @@ describe("requests", () => {
     expect(resolveReference(null, null, [m1, m2])).toBe(m1);
   });
 
-  it("the_build_direction_is_world_z_or_the_camera_up", () => {
-    expect(resolveBuildDirection("worldZ", null)).toEqual([0, 0, 1]);
+  it("the_build_direction_is_world_z_or_which_way_is_up_in_the_view", () => {
+    expect(resolveBuildDirection("worldZ", [0, 1, 0])).toEqual([0, 0, 1]);
+    expect(resolveBuildDirection("viewUp", [0, 0.6, 0.8])).toEqual([0, 0.6, 0.8]);
     expect(resolveBuildDirection("viewUp", null)).toEqual([0, 0, 1]);
-    const camera = new THREE.PerspectiveCamera();
-    camera.position.set(5, 0, 0);
-    camera.up.set(0, 1, 0);
-    camera.lookAt(0, 0, 0);
-    camera.updateMatrixWorld();
-    const up = resolveBuildDirection("viewUp", camera.matrixWorld.elements);
-    expect(up[0]).toBeCloseTo(0, 9);
-    expect(up[1]).toBeCloseTo(1, 9);
-    expect(up[2]).toBeCloseTo(0, 9);
-    // Rolled 90° about the view axis: up turns with it.
-    camera.rotateZ(Math.PI / 2);
-    camera.updateMatrixWorld();
-    const rolled = resolveBuildDirection("viewUp", camera.matrixWorld.elements);
-    expect(Math.hypot(...rolled)).toBeCloseTo(1, 9);
-    expect(Math.abs(rolled[2])).toBeCloseTo(1, 9);
-    expect(resolveBuildDirection("viewUp", new Float32Array(16))).toEqual([0, 0, 1]);
+  });
+
+  it("a_request_reads_its_mesh_and_a_deviation_its_reference_too", () => {
+    const read = (kind: InspectMapSettings["kind"]) =>
+      meshesOf(buildInspectMapRequest({ ...DEFAULT_INSPECT_MAP_SETTINGS, kind }, m1, m2, WORLD_UP)!);
+    expect(read("quality")).toEqual([m1]);
+    expect(read("overhang")).toEqual([m1]);
+    expect(read("deviation")).toEqual([m1, m2]);
   });
 });
 
@@ -393,50 +387,5 @@ describe("styles, legends and readouts", () => {
       readout: { past: 1, total: 12, min: 10, max: 60, mean: 40 },
     });
     expect(inspectMapReadoutLines(angle, "in")).toEqual(["1 of 12 triangles below 20°", "min 10° · mean 40° · max 60°"]);
-  });
-});
-
-describe("inspectMapChangeAction", () => {
-  const mesh = { id: "a" } as unknown as MeshHandle;
-  const reference = { id: "b" } as unknown as MeshHandle;
-  const other = { id: "c" } as unknown as MeshHandle;
-  const change = (m: MeshHandle, patch: Partial<MeshChange> = {}): MeshChange => ({
-    mesh: m,
-    added: false,
-    removed: false,
-    placementChanged: false,
-    capacityChanged: false,
-    positions: [],
-    normals: [],
-    colors: [],
-    indices: [],
-    fieldsChanged: [],
-    sectionsChanged: [],
-    ...patch,
-  });
-  const quality: InspectMapRequest = { kind: "quality", mesh, metric: "aspectRatio", threshold: 10 };
-  const deviation: InspectMapRequest = { kind: "deviation", mesh, reference, signed: false };
-
-  it("geometry_and_placement_refresh", () => {
-    expect(inspectMapChangeAction([change(mesh, { positions: [[0, 3]] })], quality)).toBe("refresh");
-    expect(inspectMapChangeAction([change(mesh, { indices: "all" })], quality)).toBe("refresh");
-    expect(inspectMapChangeAction([change(mesh, { placementChanged: true })], quality)).toBe("refresh");
-    expect(inspectMapChangeAction([change(mesh, { capacityChanged: true })], quality)).toBe("refresh");
-  });
-
-  it("colours_and_other_meshes_do_not", () => {
-    expect(inspectMapChangeAction([], quality)).toBeNull();
-    expect(inspectMapChangeAction([change(mesh, { colors: "all", normals: "all" })], quality)).toBeNull();
-    expect(inspectMapChangeAction([change(other, { positions: "all" })], quality)).toBeNull();
-    expect(inspectMapChangeAction([change(reference, { positions: "all" })], quality)).toBeNull();
-  });
-
-  it("the_deviation_reference_counts_too", () => {
-    expect(inspectMapChangeAction([change(reference, { placementChanged: true })], deviation)).toBe("refresh");
-    expect(inspectMapChangeAction([change(reference, { removed: true })], deviation)).toBe("clear");
-  });
-
-  it("removal_clears_first", () => {
-    expect(inspectMapChangeAction([change(mesh, { positions: "all" }), change(mesh, { removed: true })], quality)).toBe("clear");
   });
 });

@@ -1,9 +1,9 @@
-// The gizmo's drags as edits. `attachTransformControls` moves a mesh through a
-// scene's `drag()`; here that also begins the edit the drag belongs to.
+// The gizmo's drags as transactions. `attachTransformControls` moves a mesh through a
+// scene's `drag()`; here that also begins the transaction the drag belongs to.
 import type { DragSession, MeshHandle, Placement, PlacementInput } from "fast-mesh-wasm";
 import type { TransformControlsScene } from "fast-mesh-wasm/three";
 import * as THREE from "three";
-import type { Edit } from "../../editor-core";
+import type { Transaction } from "../../editor-core";
 
 /** A drag that never starts: the gizmo puts the mesh back and ignores the rest of the gesture. */
 const NO_DRAG: DragSession = { active: false, move() {}, end() {}, cancel() {} };
@@ -63,32 +63,32 @@ function placementOf({ turn, at, arm, scale }: Stand): Placement {
 
 /**
  * `scene` for `attachTransformControls`, with every drag of a mesh inside the
- * edit `begin` opens for it, committed when the gizmo lets go. No drag starts
+ * transaction `begin` opens for it, committed when the gizmo lets go. No drag starts
  * when `begin` returns `null`.
  *
- * While the edit waits for what came before it, nothing is sent, and the mesh
+ * While the transaction waits for what came before it, nothing is sent, and the mesh
  * is shown where the hand has it or left it: the next drag starts there. Once
  * it opens, the drag moves and turns the mesh from where it stands by then,
- * which another edit may have changed.
+ * which another transaction may have changed.
  */
 export function editedDrags(
   scene: TransformControlsScene,
-  begin: (mesh: MeshHandle) => Edit | null,
+  begin: (mesh: MeshHandle) => Transaction | null,
 ): TransformControlsScene {
-  /** Where the latest drag of each mesh left it, while its edit waits. */
+  /** Where the latest drag of each mesh left it, while its transaction waits. */
   const left = new Map<MeshHandle, Stand>();
   const standing = (mesh: MeshHandle) => left.get(mesh) ?? standOf(scene, mesh);
 
   const drag = (mesh: MeshHandle): DragSession => {
     const from = standing(mesh);
-    const edit = begin(mesh);
-    if (edit === null) {
+    const transaction = begin(mesh);
+    if (transaction === null) {
       return NO_DRAG;
     }
     let active = true;
     let session: DragSession | undefined;
     let latest: PlacementInput | undefined;
-    /** Where the mesh stood when the edit opened, if not at `from`. */
+    /** Where the mesh stood when the transaction opened, if not at `from`. */
     let now: Stand | undefined;
     const send = () => {
       if (latest !== undefined && session?.active) {
@@ -101,7 +101,7 @@ export function editedDrags(
         now = sameStand(from, stands) ? undefined : stands;
         session = scene.drag(mesh);
       } catch (error) {
-        edit.cancel();
+        transaction.cancel();
         throw error;
       }
       send();
@@ -112,15 +112,15 @@ export function editedDrags(
         left.delete(mesh);
       }
     };
-    edit.onEnd(() => {
+    transaction.onEnd(() => {
       active = false;
       forget();
     });
-    if (edit.ready === null) {
+    if (transaction.ready === null) {
       start();
     } else {
-      void edit.ready.then(() => {
-        if (edit.signal.aborted) {
+      void transaction.ready.then(() => {
+        if (transaction.signal.aborted) {
           return;
         }
         forget();
@@ -155,9 +155,9 @@ export function editedDrags(
           left.set(mesh, ending);
         }
         session?.end();
-        void edit.commit();
+        void transaction.commit();
       },
-      cancel: edit.cancel,
+      cancel: transaction.cancel,
     };
   };
   return {

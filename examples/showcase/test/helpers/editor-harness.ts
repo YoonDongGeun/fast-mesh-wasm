@@ -10,8 +10,8 @@ import {
   Editor,
   type EditorDocument,
   type EditorOptions,
+  type EditorToolClass,
   type EditorView,
-  type ShowcaseToolClass,
 } from "../../src/editor-core";
 import { EditorProvider } from "../../src/editor-core/react";
 import { ALL_TOOLS, addTools } from "./tools";
@@ -51,7 +51,7 @@ export interface TestEditorHarness {
 
 export interface TestEditorOptions extends Partial<EditorOptions> {
   /** The tools whose code has come: all of them, unless named. */
-  readonly tools?: readonly ShowcaseToolClass[];
+  readonly tools?: readonly EditorToolClass[];
 }
 
 /** Creates an isolated `{ editor, document, view, store, scene, dispose }` harness. */
@@ -76,8 +76,8 @@ export function createTestEditor(opts?: TestEditorOptions): TestEditorHarness {
   };
 }
 
-/** Runs `work` as one edit, as the app runs what a button does; rejects as `work` does. */
-export function asEdit<T>(editor: Editor, work: () => Promise<T>): Promise<T> {
+/** Runs `work` as one transaction, as the app runs what a button does; rejects as `work` does. */
+export function asTransaction<T>(editor: Editor, work: () => Promise<T>): Promise<T> {
   return editor.runner.run({ label: "Test", rethrow: true }, work) as Promise<T>;
 }
 

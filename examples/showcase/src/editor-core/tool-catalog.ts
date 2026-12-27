@@ -1,7 +1,7 @@
 // Every tool of the editor, in the order its buttons show: its names, where its
 // panel is, and its sub-tools. Plain data, so that the page can offer a tool
-// before the tool's code has been fetched. A tool with settings or pointer input
-// has a class as well, in `features/<area>/tools/`.
+// before the tool's code has been fetched. What the tool holds and does is in its
+// class, in `features/<area>/tools/`.
 import type { ToolBoxState } from "fast-mesh-wasm/editor";
 import type { IconName } from "../shared/ui/Icons";
 

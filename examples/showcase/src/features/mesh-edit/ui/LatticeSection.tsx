@@ -1,28 +1,21 @@
-// The Modeling panel's lattice section (#265), next to Hollow Mesh: the
-// lattice type, cell size, wall thickness, optional shell and what is filled,
-// the grid, triangles and memory the settings take, a preview on a coarse
-// grid, and the fill of the active mesh as one undo step. What it does lives
-// in `ux/use-lattice.ts`.
+// Lattice Infill (#265), next to Hollow Mesh: the lattice type, cell size, wall
+// thickness, optional shell and what is filled; the grid, triangles and memory
+// that these take, a preview on a coarse grid, and the fill.
 import type { LatticeRegion } from "fast-mesh-wasm";
-import type { SceneStore } from "fast-mesh-wasm/store";
-import type { Item } from "../../../editor-core/state/types";
+import { useCommandRunner, useTool, useToolPanel } from "../../../editor-core/react";
 import { LengthInput } from "../../../shared/ui/LengthInput";
-import type { LengthUnit } from "../../../shared/ux/units";
+import { ReportLine } from "../../../shared/ui/ReportLine";
+import { LatticeTool } from "../tools/lattice-tool";
 import { describeLatticePlan, LATTICE_KINDS } from "../ux/lattice";
 import { useLattice } from "../ux/use-lattice";
+import type { ModelingSectionProps } from "./modeling-section";
 
-export function LatticeSection(props: {
-  store: SceneStore;
-  /** The selected mesh, else the first one. */
-  activeItem: Item | null;
-  units: LengthUnit;
-  /** Whether another operation runs. */
-  disabled: boolean;
-}) {
-  const { activeItem, units } = props;
-  const l = useLattice(props);
-  const { settings, lengths } = l;
-  const disabled = props.disabled || activeItem === null;
+export function LatticeSection({ activeItem, units, disabled }: ModelingSectionProps) {
+  const tool = useTool(LatticeTool);
+  const { settings, isPreviewing, report } = useToolPanel(tool);
+  const { activeId } = useCommandRunner();
+  const { fill } = tool.commands;
+  const { lengths, voxel, plan, planError, preview, blocked } = useLattice(activeItem, units);
 
   return (
     <div className="op" data-lattice-section>
@@ -39,7 +32,7 @@ export function LatticeSection(props: {
             aria-pressed={settings.kind === id}
             disabled={disabled}
             title={title}
-            onClick={() => l.update({ kind: id })}
+            onClick={() => tool.set({ kind: id })}
           >
             {label}
           </button>
@@ -55,7 +48,7 @@ export function LatticeSection(props: {
             mm={lengths.cell}
             unit={units}
             disabled={disabled}
-            onMm={(mm) => l.update({ cell: mm > 0 ? mm : null })}
+            onMm={(mm) => tool.set({ cell: mm > 0 ? mm : null })}
           />
         </label>
         <label className="field" title="At most a third of the cell size">
@@ -67,7 +60,7 @@ export function LatticeSection(props: {
             mm={lengths.wall}
             unit={units}
             disabled={disabled}
-            onMm={(mm) => l.update({ wall: mm > 0 ? mm : null })}
+            onMm={(mm) => tool.set({ wall: mm > 0 ? mm : null })}
           />
         </label>{" "}
         <button
@@ -76,7 +69,7 @@ export function LatticeSection(props: {
           aria-pressed={settings.cell === null && settings.wall === null}
           disabled={disabled}
           title="A sixth of the part per cell, and 15% of the cell per wall"
-          onClick={() => l.update({ cell: null, wall: null })}
+          onClick={() => tool.set({ cell: null, wall: null })}
         >
           Auto
         </button>
@@ -88,7 +81,7 @@ export function LatticeSection(props: {
             data-lattice-shell
             checked={settings.shell}
             disabled={disabled}
-            onChange={(e) => l.update({ shell: e.currentTarget.checked })}
+            onChange={(e) => tool.set({ shell: e.currentTarget.checked })}
           />
           Shell
         </label>{" "}
@@ -102,7 +95,7 @@ export function LatticeSection(props: {
               mm={lengths.shell}
               unit={units}
               disabled={disabled}
-              onMm={(mm) => l.update({ shellThickness: mm > 0 ? mm : null })}
+              onMm={(mm) => tool.set({ shellThickness: mm > 0 ? mm : null })}
             />
           </label>
         ) : null}
@@ -115,7 +108,7 @@ export function LatticeSection(props: {
             data-lattice-region
             value={settings.region}
             disabled={disabled}
-            onChange={(e) => l.update({ region: e.currentTarget.value as LatticeRegion })}
+            onChange={(e) => tool.set({ region: e.currentTarget.value as LatticeRegion })}
           >
             <option value="auto">Auto (cavity if hollow)</option>
             <option value="inside">Inside</option>
@@ -128,10 +121,10 @@ export function LatticeSection(props: {
             aria-label="Lattice voxel size"
             data-lattice-voxel
             min={0}
-            mm={l.voxel}
+            mm={voxel}
             unit={units}
             disabled={disabled}
-            onMm={(mm) => l.update({ voxel: mm > 0 ? mm : null })}
+            onMm={(mm) => tool.set({ voxel: mm > 0 ? mm : null })}
           />
         </label>{" "}
         <button
@@ -140,28 +133,28 @@ export function LatticeSection(props: {
           aria-pressed={settings.voxel === null}
           disabled={disabled}
           title="2.5 voxels to a wall"
-          onClick={() => l.update({ voxel: null })}
+          onClick={() => tool.set({ voxel: null })}
         >
           Auto
         </button>
       </div>
-      {l.planError !== null ? (
-        <p className={l.planError.error ? "report error" : "muted small"} data-lattice-plan role="status">
-          {l.planError.text}
+      {planError !== null ? (
+        <p className={planError.error ? "report error" : "muted small"} data-lattice-plan role="status">
+          {planError.text}
         </p>
-      ) : l.plan !== null ? (
-        <p className={l.plan.fits ? "muted small" : "report error"} data-lattice-plan>
-          {describeLatticePlan(l.plan, units)}
+      ) : plan !== null ? (
+        <p className={plan.fits ? "muted small" : "report error"} data-lattice-plan>
+          {describeLatticePlan(plan, units)}
         </p>
       ) : null}
       <div className="op-row">
         <button
           type="button"
           data-lattice-preview
-          aria-pressed={l.previewing}
+          aria-pressed={isPreviewing}
           disabled={disabled}
           title="Show the walls on a coarse grid, in the see-through mesh"
-          onClick={() => l.setPreviewing(!l.previewing)}
+          onClick={() => tool.setPreviewing(!isPreviewing)}
         >
           Preview
         </button>{" "}
@@ -169,31 +162,28 @@ export function LatticeSection(props: {
           type="button"
           className="primary"
           data-lattice-run
-          disabled={disabled || l.blocked || activeItem?.locked}
+          disabled={disabled || blocked || !fill.canExecute()}
           title="Fill the mesh with the lattice (one undo step)"
-          onClick={() => void l.run()}
+          onClick={() => void fill.execute()}
         >
           Fill with Lattice
         </button>
       </div>
-      {l.previewBusy ? (
+      {preview.busy ? (
         <p className="busy small" data-lattice-preview-busy>
           Preview: computing…
         </p>
-      ) : l.previewLine !== null ? (
-        <p className={l.previewLine.error ? "report error" : "muted small"} data-lattice-preview-line role="status">
-          {l.previewLine.text}
+      ) : preview.line !== null ? (
+        <p className={preview.line.error ? "report error" : "muted small"} data-lattice-preview-line role="status">
+          {preview.line.text}
         </p>
       ) : null}
-      {l.filling ? (
+      {activeId === fill.id ? (
         <p className="busy small" data-lattice-busy>
           Lattice: computing… <span className="progress" aria-hidden="true" />
         </p>
-      ) : l.report !== null ? (
-        <p className={l.report.error ? "report error" : "report"} data-lattice-report role="status">
-          {l.report.text}
-        </p>
       ) : null}
+      <ReportLine report={report} />
     </div>
   );
 }

@@ -4,6 +4,7 @@ import type { ComponentType } from "react";
 import { useEditor, useSubTool, useUnlock } from "../../../editor-core/react";
 import type { SubToolOf } from "../../../editor-core/tool-catalog";
 import { LockedNote } from "../../../shared/ui/LockedNote";
+import { ReportLine } from "../../../shared/ui/ReportLine";
 import type { DeformMethod } from "../ux/deform-settings";
 import { useDeform } from "../ux/use-deform";
 import { DeformArapSection } from "./DeformArapSection";
@@ -80,15 +81,7 @@ export function DeformPanel() {
       <Section />
       <DeformProtectionSection />
 
-      {report === null ? null : report.error ? (
-        <div className="report error" role="alert">
-          {report.text}
-        </div>
-      ) : (
-        <div className="report" data-testid="deform-report">
-          {report.text}
-        </div>
-      )}
+      <ReportLine report={report} />
     </div>
   );
 }

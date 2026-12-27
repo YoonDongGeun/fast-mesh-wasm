@@ -16,7 +16,7 @@ import {
   detectSliverTriangles,
   type HealerOverlayCounts,
   trianglesIntersect,
-} from "../../../shared/domain/healer-metrics";
+} from "./healer-metrics";
 
 export {
   countHealerOverlays,

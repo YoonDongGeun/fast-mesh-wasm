@@ -4,11 +4,19 @@
 import type { Scene } from "fast-mesh-wasm";
 import { useSelection } from "fast-mesh-wasm/react";
 import type { WorkerScene } from "fast-mesh-wasm/worker";
-import { useState } from "react";
 import type { Item } from "../../../editor-core/document/types";
-import { useCommandRunner, useDocument, useEditor, useRegisterCommands, useSubTool, useView } from "../../../editor-core/react";
+import {
+  useDocument,
+  useEditor,
+  useRegisterCommands,
+  useSubTool,
+  useTool,
+  useToolPanel,
+  useView,
+} from "../../../editor-core/react";
+import { ReportLine } from "../../../shared/ui/ReportLine";
 import { formatCoordLength, formatPoint, type LengthUnit } from "../../../shared/ux/units";
-import { describeKept, EDIT_POLYLINES, keepSection } from "../../polylines/ux/polyline-actions";
+import { InspectSectionTool } from "../tools/inspect-section-tool";
 import { formatCoord } from "../ux/inspect-tools";
 import {
   addSection,
@@ -70,23 +78,13 @@ export function SectionPanel({ scene }: Pick<PartProps, "scene">) {
 
 function SectionControls({ scene, item, unit }: PartProps) {
   const editor = useEditor();
-  const { busy } = useCommandRunner();
+  const tool = useTool(InspectSectionTool);
+  const { report } = useToolPanel(tool);
   const on = useSubTool("inspectSection") === "section";
   const empty = useDocument((s) => s.items.length === 0);
   const section = useDocument((s) => s.inspectSection);
-  const [kept, setKept] = useState<{ text: string; error: boolean } | null>(null);
-  /** Lists the plane's contours as polylines: one edit. */
-  const keep = () => {
-    if (section === null) {
-      return;
-    }
-    const { document, runner, store } = editor;
-    const onError = (e: unknown) => setKept({ text: e instanceof Error ? e.message : String(e), error: true });
-    runner.runSync({ label: EDIT_POLYLINES, detail: "Section", changes: [], onError }, () =>
-      setKept({ text: describeKept(keepSection(document, store, scene, section)), error: false }),
-    );
-  };
-  useRegisterCommands({ "polyline:section-keep": keep });
+  const { keep } = tool.commands;
+  useRegisterCommands({ "polyline:section-keep": () => void keep.execute() });
   if (section === null) {
     return on ? (
       <div className="readout" data-readout="section">
@@ -153,9 +151,9 @@ function SectionControls({ scene, item, unit }: PartProps) {
         <button
           type="button"
           data-action="section-keep"
-          disabled={busy}
+          disabled={!keep.canExecute()}
           title="Keep the plane's contours as polyline objects of the scene"
-          onClick={keep}
+          onClick={() => void keep.execute()}
         >
           Keep contours
         </button>{" "}
@@ -163,11 +161,7 @@ function SectionControls({ scene, item, unit }: PartProps) {
           Remove plane
         </button>
       </p>
-      {kept !== null ? (
-        <p className={kept.error ? "report error small" : "muted small"} data-section-kept>
-          {kept.text}
-        </p>
-      ) : null}
+      <ReportLine report={report} />
     </div>
   );
 }

@@ -1,34 +1,40 @@
 // The repair panel's wrap section (#263): the gap that closes, the voxel size
 // (by detail or directly), projection onto the input, the grid and memory the
-// settings take, and the run on the selected meshes as one new mesh. What it
-// does lives in `ux/use-wrap.ts`.
-import type { SceneStore } from "fast-mesh-wasm/store";
-import type { Item } from "../../../editor-core/state/types";
+// settings take, and the run on the selected meshes as one new mesh.
+import { useCommandRunner, useTool, useToolPanel, useView } from "../../../editor-core/react";
 import { LengthInput } from "../../../shared/ui/LengthInput";
-import type { LengthUnit } from "../../../shared/ux/units";
-import { useWrap } from "../ux/use-wrap";
-import { describeWrapPlan, MAX_WRAP_DETAIL, MIN_WRAP_DETAIL, wrapDetailInput, type WrapSizing } from "../ux/wrap";
+import { ReportLine } from "../../../shared/ui/ReportLine";
+import { RepairTool } from "../tools/repair-tool";
+import { useWrapPlan } from "../ux/use-wrap-plan";
+import {
+  defaultWrapGap,
+  describeWrapPlan,
+  detailVoxelSize,
+  MAX_WRAP_DETAIL,
+  MIN_WRAP_DETAIL,
+  wrapDetailInput,
+  type WrapSizing,
+} from "../ux/wrap";
 
-export function WrapSection(props: {
-  store: SceneStore;
-  items: readonly Item[];
-  /** The selected mesh. */
-  activeItem: Item | null;
-  units: LengthUnit;
-  /** Whether another repair runs. */
-  disabled: boolean;
-}) {
-  const { activeItem, units } = props;
-  const w = useWrap(props);
-  const disabled = props.disabled || w.anyBusy;
+export function WrapSection() {
+  const tool = useTool(RepairTool);
+  const { wrap: settings, report } = useToolPanel(tool);
+  const { wrap } = tool.commands;
+  const { busy, activeId } = useCommandRunner();
+  const units = useView((s) => s.units);
+  const { extent, plan, error } = useWrapPlan(tool);
+  const sources = tool.wrapSources;
+  // In mm: as typed, or what goes with the size of the meshes.
+  const gap = settings.gap ?? defaultWrapGap(extent);
+  const voxelSize = settings.voxelSize ?? detailVoxelSize(extent, settings.detail);
 
   return (
     <div className="op" data-wrap-section>
       <h3>Wrap</h3>
       <p className="muted small" data-wrap-sources>
-        {w.sources.length > 1
-          ? `A closed envelope around ${w.sources.length} selected meshes, as a new mesh.`
-          : `A closed envelope around ${activeItem?.name ?? "the selection"}, as a new mesh. Shift-click to add meshes.`}
+        {sources.length > 1
+          ? `A closed envelope around ${sources.length} selected meshes, as a new mesh.`
+          : `A closed envelope around ${sources[0]?.name ?? "the selection"}, as a new mesh. Shift-click to add meshes.`}
       </p>
       <div className="op-row">
         <label className="field" title="Gaps and holes narrower than this are closed">
@@ -37,19 +43,19 @@ export function WrapSection(props: {
             aria-label="Wrap gap"
             data-wrap-gap
             min={0}
-            mm={w.gap}
+            mm={gap}
             unit={units}
-            disabled={disabled}
-            onMm={(mm) => w.update({ gap: Math.max(0, mm) })}
+            disabled={busy}
+            onMm={(mm) => tool.setWrap({ gap: Math.max(0, mm) })}
           />
         </label>
         <button
           type="button"
           data-wrap-gap-auto
-          aria-pressed={w.gapIsAuto}
-          disabled={disabled}
+          aria-pressed={settings.gap === null}
+          disabled={busy}
           title="Two percent of the selection's size"
-          onClick={() => w.update({ gap: null })}
+          onClick={() => tool.setWrap({ gap: null })}
         >
           Auto
         </button>
@@ -60,19 +66,19 @@ export function WrapSection(props: {
           <select
             aria-label="Wrap voxel sizing"
             data-wrap-sizing
-            value={w.settings.sizing}
-            disabled={disabled}
+            value={settings.sizing}
+            disabled={busy}
             onChange={(e) => {
               const sizing = e.currentTarget.value as WrapSizing;
               // A direct voxel size starts at the one the detail gave.
-              w.update(sizing === "voxel" ? { sizing, voxelSize: w.voxelSize } : { sizing });
+              tool.setWrap(sizing === "voxel" ? { sizing, voxelSize } : { sizing });
             }}
           >
             <option value="detail">Detail</option>
             <option value="voxel">Voxel size</option>
           </select>
         </label>
-        {w.settings.sizing === "detail" ? (
+        {settings.sizing === "detail" ? (
           <label className="field" title="Voxels along the longest side of the selection">
             detail
             <input
@@ -82,9 +88,9 @@ export function WrapSection(props: {
               min={MIN_WRAP_DETAIL}
               max={MAX_WRAP_DETAIL}
               step={8}
-              value={w.settings.detail}
-              disabled={disabled}
-              onChange={(e) => w.update({ detail: wrapDetailInput(e.currentTarget.value) })}
+              value={settings.detail}
+              disabled={busy}
+              onChange={(e) => tool.setWrap({ detail: wrapDetailInput(e.currentTarget.value) })}
             />
           </label>
         ) : (
@@ -94,10 +100,10 @@ export function WrapSection(props: {
               aria-label="Wrap voxel size"
               data-wrap-voxel
               min={0}
-              mm={w.voxelSize}
+              mm={voxelSize}
               unit={units}
-              disabled={disabled}
-              onMm={(mm) => w.update({ voxelSize: mm > 0 ? mm : null })}
+              disabled={busy}
+              onMm={(mm) => tool.setWrap({ voxelSize: mm > 0 ? mm : null })}
             />
           </label>
         )}
@@ -105,40 +111,38 @@ export function WrapSection(props: {
           <input
             type="checkbox"
             data-wrap-project
-            checked={w.settings.project}
-            disabled={disabled}
-            onChange={(e) => w.update({ project: e.currentTarget.checked })}
+            checked={settings.project}
+            disabled={busy}
+            onChange={(e) => tool.setWrap({ project: e.currentTarget.checked })}
           />
           Project onto input
         </label>
       </div>
-      {w.planError !== null ? (
+      {error !== null ? (
         <p className="report error" data-wrap-plan role="alert">
-          {w.planError}
+          {error}
         </p>
-      ) : w.plan !== null ? (
-        <p className={w.plan.fits ? "muted small" : "report error"} data-wrap-plan>
-          {describeWrapPlan(w.plan, units)}
+      ) : plan !== null ? (
+        <p className={plan.fits ? "muted small" : "report error"} data-wrap-plan>
+          {describeWrapPlan(plan, units)}
         </p>
       ) : null}
       <button
         type="button"
         data-wrap-run
-        disabled={disabled || w.blocked || !w.canExecute}
+        disabled={error !== null || plan?.fits === false || !wrap.canExecute()}
         title="Build a closed, manifold envelope of the selected meshes as a new mesh (one undo step)"
-        onClick={() => void w.run()}
+        onClick={() => void wrap.execute()}
       >
         Wrap
       </button>
-      {w.busy ? (
+      {busy && activeId === wrap.id ? (
         <p className="busy small" data-wrap-busy>
           Wrap: computing… <span className="progress" aria-hidden="true" />
         </p>
-      ) : w.report !== null ? (
-        <p className={w.report.error ? "report error" : "report"} data-wrap-report role="status">
-          {w.report.text}
-        </p>
-      ) : null}
+      ) : (
+        <ReportLine report={report} of={[wrap]} />
+      )}
     </div>
   );
 }

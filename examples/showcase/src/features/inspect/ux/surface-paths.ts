@@ -263,11 +263,11 @@ function touched(r: MeshChange["positions"]): boolean {
 }
 
 /**
- * Whether a batch of scene changes clears the picks on `mesh`: its removal,
- * or a change of its shape (an edit, a trim, an undo or redo) or placement.
- * Colour-only changes keep them.
+ * Whether `changes` leave the surface of `mesh` other than it was: in another
+ * shape (an edit, a trim, an undo or redo), in another place, or gone. Colours
+ * alone do not count.
  */
-export function surfacePicksChanged(changes: readonly MeshChange[], mesh: MeshHandle): boolean {
+export function surfaceChanged(changes: readonly MeshChange[], mesh: MeshHandle): boolean {
   return changes.some(
     (c) =>
       c.mesh === mesh &&

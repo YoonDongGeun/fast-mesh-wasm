@@ -128,6 +128,23 @@ async function pick(h: Harness, el: HTMLSelectElement | null, value: string): Pr
   await frame(h);
 }
 
+/** Joins the source that the repair panel has picked, by the first hole of each mesh. */
+async function join(h: Harness, host: HTMLElement, source: string): Promise<void> {
+  for (const side of ["a", "b"]) {
+    const select = () => host.querySelector<HTMLSelectElement>(`[data-join-loop="${side}"]`);
+    await vi.waitFor(async () => {
+      await frame(h);
+      expect(select()?.options.length).toBeGreaterThan(1);
+    }, { timeout: 5000 });
+    await pick(h, select(), "0");
+  }
+  const button = host.querySelector<HTMLButtonElement>('[data-action="join"]')!;
+  expect(button.disabled).toBe(false);
+  await click(h, button);
+  const report = () => host.querySelector('[data-tool-report="Join"]')?.textContent ?? "";
+  await vi.waitFor(() => expect(report()).toContain(`${source} removed (undo brings it back)`), { timeout: 5000 });
+}
+
 describe("the panels' mesh-making buttons", () => {
   it("Extract and Split faces: undo removes the new row, redo brings it back", async () => {
     const h = open();
@@ -136,7 +153,7 @@ describe("the panels' mesh-making buttons", () => {
     const host = mount(h, <SelectPanel />);
     for (const [action, name, left] of [
       ["extract", "Box (Extract)", 12],
-      ["split", "Box (Split)", 10],
+      ["split", "Box (Detached)", 10],
     ] as const) {
       act(() => h.editor.document.setSelectedFaces(box.id, Uint32Array.of(0, 1)));
       await click(h, host.querySelector(`[data-select-action="${action}"]`));
@@ -158,7 +175,7 @@ describe("the panels' mesh-making buttons", () => {
   it("Reconstruct surface: undo removes the new row, redo brings it back", async () => {
     const h = open();
     h.editor.document.setMetrology({ pointCloud: createSyntheticSphereCloud(200, 1) });
-    const host = mount(h, <PointsPanel store={h.store} />);
+    const host = mount(h, <PointsPanel />);
     await click(h, host.querySelector('[data-action="points-reconstruct"]'));
     await vi.waitFor(() => expect(h.editor.document.getSnapshot().items).toHaveLength(1), { timeout: 5000 });
     await frame(h);
@@ -184,22 +201,8 @@ describe("the panels' mesh-making buttons", () => {
     // The adds are reported before the panel listens: it analyses once.
     h.store.commitFrame();
     const host = mount(h, <RepairPanel scene={h.scene} />);
-    const loop = async (side: "a" | "b") => {
-      const select = () => host.querySelector<HTMLSelectElement>(`[data-join-loop="${side}"]`);
-      await vi.waitFor(async () => {
-        await frame(h);
-        expect(select()?.options.length).toBeGreaterThan(1);
-      }, { timeout: 5000 });
-      await pick(h, select(), "0");
-    };
     await pick(h, host.querySelector("[data-join-source]"), String(source.id));
-    await loop("a");
-    await loop("b");
-    const join = host.querySelector<HTMLButtonElement>('[data-action="join"]')!;
-    expect(join.disabled).toBe(false);
-    await click(h, join);
-    const report = () => host.querySelector("[data-repair-report]")?.textContent ?? "";
-    await vi.waitFor(() => expect(report()).toContain("Source removed (undo brings it back)"), { timeout: 5000 });
+    await join(h, host, "Source");
     expect(h.editor.document.getSnapshot().items).toEqual([a]);
     expect(live(h, a)).toBe(12);
     await history(h, "undo");
@@ -210,6 +213,22 @@ describe("the panels' mesh-making buttons", () => {
     await history(h, "redo");
     expect(h.editor.document.getSnapshot().items).toEqual([a]);
     expect(live(h, a)).toBe(12);
+  });
+
+  it("Join: the next of the meshes that were shift-clicked is offered as soon as one is in", async () => {
+    const h = open();
+    const square = (z: number) => [0, 0, z, 1, 0, z, 1, 1, z, 0, 1, z];
+    const target = add(h, "Target", square(0), [0, 2, 1, 0, 3, 2]);
+    const [first, next] = ["First", "Next"].map((name, k) => add(h, name, square(k + 1), [0, 1, 2, 0, 2, 3]));
+    h.store.select(target.mesh);
+    h.editor.document.setMulti([target.mesh, first.mesh, next.mesh]);
+    h.store.commitFrame();
+    const host = mount(h, <RepairPanel scene={h.scene} />);
+    const source = () => host.querySelector<HTMLSelectElement>("[data-join-source]")?.value;
+    expect(source()).toBe(String(first.id));
+    await join(h, host, "First");
+    expect(names(h)).toEqual(["Target", "Next"]);
+    expect(source()).toBe(String(next.id));
   });
 });
 

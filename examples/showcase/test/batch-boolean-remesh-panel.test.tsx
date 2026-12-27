@@ -1,4 +1,3 @@
-import type { Editor } from "../src/editor-core";
 // @vitest-environment jsdom
 // The Modeling panel's #254 sections wired to a real wasm Scene: the
 // multi-mesh boolean lists the shift-clicked meshes and runs on three of
@@ -15,10 +14,11 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { init, Scene } from "../../../packages/fast-mesh-wasm/dist/web.js";
 import type { Engine } from "../src/app/App";
-import type { Item } from "../src/editor-core/state/types";
+import type { Editor } from "../src/editor-core";
+import type { Item } from "../src/editor-core/document/types";
 import { MeshTopTools, MeshToolStrip } from "../src/editors/mesh/MeshToolStrip";
 import { ModelingPanel } from "../src/features/mesh-edit/ui/ModelingPanel";
-import { STATS_DELAY_MS } from "../src/features/mesh-edit/ux/use-isotropic-remesh";
+import { STATS_DELAY_MS } from "../src/features/mesh-edit/ux/use-edge-stats";
 import { selectMesh } from "../src/features/select/ux/selection";
 import type { Loader } from "../src/io/loader";
 import type { EditorFileActions } from "../src/shell/editors/registry";
@@ -146,7 +146,7 @@ describe("Modeling panel: multi-mesh boolean", () => {
     await setChecked(container.querySelector<HTMLInputElement>("[data-batch-boolean-keep]"), false);
     await click(run());
 
-    const report = container.querySelector("[data-batch-boolean-report]");
+    const report = container.querySelector('[data-tool-report="Multi-mesh boolean"]');
     expect(report?.classList.contains("error")).toBe(false);
     expect(report?.textContent).toMatch(/^Multi-mesh boolean: Difference of 3 meshes → A: \d+ triangles/);
     expect(editor.document.getSnapshot().items).toEqual([a]);
@@ -167,7 +167,7 @@ describe("Modeling panel: multi-mesh boolean", () => {
     expect(container.querySelector<HTMLSelectElement>("[data-batch-boolean-method]")?.value).toBe("manifold");
     await click(container.querySelector("[data-batch-boolean-run]"));
     expect(editor.document.getSnapshot().items.map((i) => i.name)).toEqual(["A", "B", "C", "A union +2"]);
-    expect(container.querySelector("[data-batch-boolean-report]")?.textContent).toContain("inputs kept");
+    expect(container.querySelector('[data-tool-report="Multi-mesh boolean"]')?.textContent).toContain("inputs kept");
   });
 });
 
@@ -254,7 +254,7 @@ describe("Modeling panel: isotropic remesh", () => {
       lockCreases: false,
       mode: "isotropic",
     });
-    const report = container.querySelector("[data-isotropic-report]");
+    const report = container.querySelector('[data-tool-report="Isotropic remesh"]');
     expect(report?.classList.contains("error")).toBe(false);
     const after = liveTriangles(scene, a.mesh);
     expect(after).toBeGreaterThan(12);

@@ -154,7 +154,7 @@ describe("SurfaceFieldControls on WorkerScene", () => {
       root.render(
         <SceneProvider store={store}>
           <EditorProvider editor={editor}>
-            <SurfaceFieldControls items={[item]} selection={item.mesh} unit="mm" />
+            <SurfaceFieldControls />
           </EditorProvider>
         </SceneProvider>,
       );

@@ -1,7 +1,7 @@
 // Unit tests for the headless Editor architecture built on `fast-mesh-wasm/editor`:
 // - CleanupRegistry deterministic reverse-order overlay-before-mesh disposal
 // - CameraBridge & EditorScene renderer attachment/detachment
-// - ShowcasePointerRouter's input groups and drag listeners
+// - EditorPointerRouter's input groups and drag listeners
 // - the showcase's own openTool / closeTool over the SDK's ToolBox
 // - Editor full lifecycle teardown (`dispose()`) & EditorCore interface conformance
 // - ThreeViewportAdapter integration with EditorScene
@@ -16,10 +16,10 @@ import {
   CleanupRegistry,
   Editor,
   type EditorCore,
+  type EditorState,
+  type EditorTool,
   HANDLE_INPUT_SLOTS,
   SCENE_INPUT_SLOTS,
-  type EditorState,
-  type ShowcaseTool,
   type ToolMap,
   type ViewportRenderer,
 } from "../src/editor-core";
@@ -115,7 +115,7 @@ describe("CameraBridge", () => {
 describe("Editor lifecycle, ToolBox, PointerRouter, and EditorScene", () => {
   it("satisfies the official EditorCore interface from fast-mesh-wasm/editor", () => {
     const { editor } = makeEditor();
-    const core: EditorCore<EditorState, ToolMap, CameraPreset, CameraStep, ShowcaseTool> = editor;
+    const core: EditorCore<EditorState, ToolMap, CameraPreset, CameraStep, EditorTool> = editor;
     expect(core.store).toBe(editor.store);
     expect(core.state).toBe(editor.state);
     expect(core.scene).toBe(editor.scene);
